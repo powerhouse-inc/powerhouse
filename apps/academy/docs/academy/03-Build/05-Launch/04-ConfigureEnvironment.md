@@ -310,8 +310,9 @@ in it, so pieces can reach services on your machine during development.
 **Webhook origin.** A webhook URL the runtime hands out uses `PUBLIC_URL`, then
 `RENDER_EXTERNAL_URL`, then `HEROKU_APP_DEFAULT_DOMAIN_NAME`, and falls back to
 `http://localhost:<port>`. Set one of them wherever a provider has to reach the
-reactor. This is not `PH_SWITCHBOARD_PUBLIC_URL`, which sets the attachment
-service URL.
+reactor. Switchboard also takes `PH_SWITCHBOARD_PUBLIC_URL`, the URL of its
+attachment service (Switchboard itself), as its public URL when none of them
+is set.
 
 ```bash
 PUBLIC_URL=https://switchboard.example.com

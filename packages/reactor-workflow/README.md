@@ -809,8 +809,9 @@ names because they are not workflow settings:
 - `PUBLIC_URL` (then `RENDER_EXTERNAL_URL`, then
   `HEROKU_APP_DEFAULT_DOMAIN_NAME`) — the origin a minted webhook URL carries.
   Unset, endpoints are advertised as `http://localhost:<port>`, which is not
-  something a provider can call. This is **not** `PH_SWITCHBOARD_PUBLIC_URL`,
-  which sets the attachment service base URL instead.
+  something a provider can call. Switchboard also reads
+  `PH_SWITCHBOARD_PUBLIC_URL`, its attachment service's base URL, as the
+  public URL when none of those is set.
 
 Pieces are also read from the registry the host installs packages from —
 `packageRegistryUrl` in `powerhouse.config.json`, or `PH_REGISTRY_URL`. It

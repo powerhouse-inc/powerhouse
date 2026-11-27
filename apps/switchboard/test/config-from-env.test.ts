@@ -951,3 +951,27 @@ describe("switchboardConfigFromEnv REACTOR_UNDO_V3", () => {
     ).toStrictEqual({ protocol: { featureFlags: { undoV3: false } } });
   });
 });
+
+describe("switchboardConfigFromEnv's public URL", () => {
+  it("is PH_SWITCHBOARD_PUBLIC_URL when PUBLIC_URL is unset", () => {
+    const config = mapped({ PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example" });
+    expect(config.server.publicUrl).toBe("https://sb.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("is PUBLIC_URL when both are set", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://public.example",
+      PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example",
+    });
+    expect(config.server.publicUrl).toBe("https://public.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("is unset when neither names one", () => {
+    expect(
+      mapped({ PUBLIC_URL: "", PH_SWITCHBOARD_PUBLIC_URL: " " }).server
+        .publicUrl,
+    ).toBeUndefined();
+  });
+});

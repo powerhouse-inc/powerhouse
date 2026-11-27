@@ -24,6 +24,16 @@ function isLoopbackAddress(address: string | undefined | null): boolean {
   );
 }
 
+/**
+ * Whether a server bound to `host` (unset: every interface) can be reached
+ * from beyond this computer.
+ */
+export function bindsBeyondLoopback(host: string | undefined): boolean {
+  if (host === undefined || host === "") return true;
+  const name = host.toLowerCase();
+  return !(LOOPBACK_HOSTS.has(name) || isLoopbackAddress(name));
+}
+
 /** The host's base path as an issuer's path: "" for "/", else "/base". */
 export function basePathOf(basePath: string): string {
   const joined = posix.join("/", basePath);

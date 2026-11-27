@@ -25,7 +25,10 @@ import type { IHttpAdapter } from "../src/graphql/gateway/types.js";
 import { createWsAuthHandlers } from "../src/graphql/graphql-manager.js";
 import { SubgraphWsRouter } from "../src/graphql/subgraph-ws-router.js";
 import type { Context } from "../src/graphql/types.js";
-import { bearerAudiencesOf } from "../src/http/oauth-metadata.js";
+import {
+  bearerAudiencesOf,
+  bindsBeyondLoopback,
+} from "../src/http/oauth-metadata.js";
 import { AuthService } from "../src/services/auth.service.js";
 import { UNUSED_CLIENTS } from "./utils/client-halves.js";
 
@@ -127,6 +130,26 @@ describe("the audience set of a request", () => {
         }),
       ),
     ).toEqual(["sb.lan", "sb.lan:443"]);
+  });
+});
+
+describe("where a host without PUBLIC_URL warns that it takes any name", () => {
+  it("is a host others can reach: one bound to every interface or a network address", () => {
+    for (const host of [undefined, "", "0.0.0.0", "::", "10.0.0.5", "sb.lan"]) {
+      expect(bindsBeyondLoopback(host), String(host)).toBe(true);
+    }
+  });
+
+  it("is not a host bound to loopback", () => {
+    for (const host of [
+      "localhost",
+      "127.0.0.1",
+      "127.0.0.2",
+      "::1",
+      "[::1]",
+    ]) {
+      expect(bindsBeyondLoopback(host), host).toBe(false);
+    }
   });
 });
 

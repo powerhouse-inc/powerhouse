@@ -79,6 +79,7 @@ import { hostSessionOfKey } from "@powerhousedao/shared/clis/host-sessions";
 import { mountCredentialRoutes } from "./http/credential-routes.js";
 import {
   AUDIENCE_WITHOUT_PUBLIC_URL,
+  bindsBeyondLoopback,
   issuerOf,
   mcpResourceMetadataUrl,
   mountOAuthMetadata,
@@ -1126,7 +1127,14 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const bearerOrigin = options.server?.publicUrl
     ? withScheme(options.server.publicUrl)
     : undefined;
-  if (!bearerOrigin) logger.info(AUDIENCE_WITHOUT_PUBLIC_URL);
+  // A host others can reach takes whatever name they give: worth a warning.
+  if (!bearerOrigin) {
+    if (bindsBeyondLoopback(options.server?.host)) {
+      logger.warn(AUDIENCE_WITHOUT_PUBLIC_URL);
+    } else {
+      logger.info(AUDIENCE_WITHOUT_PUBLIC_URL);
+    }
+  }
   const authService = new AuthService({
     enabled: authEnabled,
     ...(bearerOrigin ? { publicOrigin: bearerOrigin } : {}),

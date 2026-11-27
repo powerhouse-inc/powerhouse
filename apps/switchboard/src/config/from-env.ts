@@ -63,6 +63,11 @@ export function switchboardConfigFromEnv(
     logLevel: logLevelFromEnv(env.LOG_LEVEL, logger),
     server: {
       ...api.server,
+      // PH_SWITCHBOARD_PUBLIC_URL names this switchboard's public URL (its
+      // attachment service is this switchboard), so it counts as PUBLIC_URL
+      // when that is unset: bearers bind to it, and it is the OAuth issuer.
+      publicUrl:
+        api.server?.publicUrl ?? blankAsUnset(env.PH_SWITCHBOARD_PUBLIC_URL),
       port: options.bin
         ? binPortFromEnv(env.PH_SWITCHBOARD_PORT)
         : portFromEnv(env.PORT, logger),

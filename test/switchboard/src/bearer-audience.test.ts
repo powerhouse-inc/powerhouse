@@ -167,6 +167,8 @@ type Booted = {
   port: number;
   origin: string;
   logs: () => string;
+  /** What it wrote to stderr: warnings and errors. */
+  warnings: () => string;
   stop(): Promise<void>;
 };
 
@@ -182,6 +184,8 @@ async function boot(
     JSON.stringify({ logLevel: "info" }),
   );
   let logs = "";
+  // Warnings and errors: the logger writes them to stderr.
+  let stderr = "";
   const proc: ChildProcess = spawn(...SWITCHBOARD_COMMAND, {
     cwd: root,
     env: {
@@ -199,7 +203,10 @@ async function boot(
     windowsHide: true,
   });
   proc.stdout?.on("data", (chunk: Buffer) => (logs += chunk.toString()));
-  proc.stderr?.on("data", (chunk: Buffer) => (logs += chunk.toString()));
+  proc.stderr?.on("data", (chunk: Buffer) => {
+    logs += chunk.toString();
+    stderr += chunk.toString();
+  });
   const origin = `http://localhost:${port}`;
   const start = Date.now();
   for (;;) {
@@ -218,6 +225,7 @@ async function boot(
     port,
     origin,
     logs: () => logs,
+    warnings: () => stderr,
     async stop() {
       if (proc.exitCode === null) {
         await new Promise<void>((done) => {
@@ -438,8 +446,9 @@ describe("a host without PUBLIC_URL", () => {
     await (sb as Booted | undefined)?.stop();
   }, 30_000);
 
-  it("says at boot that a host on a network should set PUBLIC_URL", () => {
-    expect(sb.logs()).toContain(
+  it("warns at boot that a host on a network should set PUBLIC_URL", () => {
+    // It listens on every interface: a warning, which a LOG_LEVEL of warn shows.
+    expect(sb.warnings()).toContain(
       "without PUBLIC_URL this host takes the name each request gives",
     );
   });
