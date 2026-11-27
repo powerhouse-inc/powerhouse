@@ -250,6 +250,31 @@ describe("makeAuthConnection (F3g)", () => {
       authorization: "Bearer named",
     });
   });
+
+  it("warns once about a provider that ignores its target, as the HTTP client does", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const part = (value: unknown) =>
+        btoa(JSON.stringify(value))
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+      // A 6.4 bearer (marked) that names no host, whatever it was asked.
+      const unnamed = `${part({ alg: "ES256" })}.${part({ phAud: 1 })}.sig`;
+      const auth = makeAuthConnection(
+        () => Promise.resolve(unnamed),
+        socketUrl,
+      );
+      await auth.connectionParams();
+      await auth.connectionParams();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
+        `names no host (no aud) for ${socketUrl}`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });
 
 describe("startDocumentChangesSubscription", () => {

@@ -48,17 +48,11 @@ export function BackendAuthGate({
         localSignIn.status !== "ended" ? (
           <LocalSignInPrompt state={localSignIn} />
         ) : mode === "public-url" ? (
-          <>
-            <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
-              Open this server at its public URL
-            </h1>
-            <p className="text-sm text-core-muted">
-              This server{where} takes sign-ins only for the URL it is set up
-              with (its <code>PUBLIC_URL</code>), and this page reached it under
-              another name. Open the app at that URL: signing in again here does
-              not help.
-            </p>
-          </>
+          <WrongNameNotice
+            publicUrl={refusal?.publicUrl}
+            expected={refusal?.expected}
+            where={where}
+          />
         ) : mode === "login" && localSignIn?.status === "ended" ? (
           <>
             <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
@@ -117,6 +111,58 @@ export function BackendAuthGate({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The page reached its backend under a name the backend takes no bearers
+ * for (`audience-mismatch`). It names `PUBLIC_URL` only when the backend
+ * has one; else the name it said it takes; else its own address.
+ */
+function WrongNameNotice({
+  publicUrl,
+  expected,
+  where,
+}: {
+  publicUrl: string | undefined;
+  expected: string | undefined;
+  where: string;
+}) {
+  const [title, body] = publicUrl
+    ? [
+        "Open this server at its public URL",
+        <>
+          This server{where} takes sign-ins only for its public URL,{" "}
+          <code className="break-all">{publicUrl}</code> (its{" "}
+          <code>PUBLIC_URL</code>), and this page reached it under another name.
+          Open the app there: signing in again here does not help.
+        </>,
+      ]
+    : expected
+      ? [
+          "Open this server at the address it expects",
+          <>
+            This server{where} takes sign-ins only for{" "}
+            <code className="break-all">{expected}</code>, and this page reached
+            it under another name. Open the app at that address: signing in
+            again here does not help.
+          </>,
+        ]
+      : [
+          "Open this server at its own address",
+          <>
+            This server{where} takes sign-ins only for its own address, and this
+            page reached it under another name. Open the app at the
+            server&apos;s own address: signing in again here does not help.
+          </>,
+        ];
+  return (
+    <>
+      <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
+        {title}
+      </h1>
+      <p className="text-sm text-core-muted">{body}</p>
+    </>
   );
 }
 

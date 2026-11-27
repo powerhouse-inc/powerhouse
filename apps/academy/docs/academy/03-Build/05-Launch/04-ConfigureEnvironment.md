@@ -344,7 +344,10 @@ which a caller chooses, so set one on any host reached over a network or
 through a proxy, to the URL its clients use. The host says at boot what it
 runs without. A host that answers under more than one name (`www` and the
 apex, a second domain) lists the others in `PUBLIC_URL_ALIASES`; a bearer may
-name any of them.
+name any of them. Each entry is an origin (`https://www.example.com`) or a
+bare `host[:port]`, taken as https: an entry with a wildcard or a path, or
+one that does not parse, stops the boot with a message that names it, as a
+wildcard would match no bearer.
 
 **A proxy on the same computer must say it forwarded.** The host counts a
 request over loopback that names no proxy (no `X-Forwarded-For`, `X-Forwarded-*`

@@ -9,6 +9,7 @@ import {
 import {
   bearerTargetOf,
   retriesWithoutAudience,
+  warnIfBearerIgnoresTarget,
   type BearerTarget,
   type BearerTokenProvider,
 } from "./auth.js";
@@ -275,6 +276,9 @@ export function makeAuthConnection(
     async connectionParams(): Promise<ConnectionParams> {
       const target = bearerTargetOf(wsUrl);
       const token = await tokenProvider(target);
+      // As the HTTP client does: a provider used only for subscriptions
+      // that ignores its target is named once too.
+      warnIfBearerIgnoresTarget(target, token);
       sent = token ? target : undefined;
       if (!token) {
         return {};

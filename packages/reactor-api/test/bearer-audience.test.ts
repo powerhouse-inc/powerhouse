@@ -26,10 +26,12 @@ import { createWsAuthHandlers } from "../src/graphql/graphql-manager.js";
 import { SubgraphWsRouter } from "../src/graphql/subgraph-ws-router.js";
 import type { Context } from "../src/graphql/types.js";
 import {
+  assertPublicUrlAliases,
   bearerAudiencesOf,
   bindsBeyondLoopback,
   configuredAudiences,
   originAuthority,
+  requestNameOf,
 } from "../src/http/oauth-metadata.js";
 import { AuthService } from "../src/services/auth.service.js";
 import { UNUSED_CLIENTS } from "./utils/client-halves.js";
@@ -177,6 +179,49 @@ describe("the other names a host answers under (PUBLIC_URL_ALIASES)", () => {
     expect(originAuthority("https://sb.example.com:443")).toBe(
       "sb.example.com",
     );
+  });
+
+  it("are origins, or the boot stops naming the entry", () => {
+    expect(() =>
+      assertPublicUrlAliases([
+        ...aliases,
+        "http://localhost:4001",
+        " https://sb.example.org ",
+      ]),
+    ).not.toThrow();
+    expect(() => assertPublicUrlAliases(undefined)).not.toThrow();
+    for (const [entry, why] of [
+      ["*.sb.example.com", "is a wildcard"],
+      ["https://*.sb.example.com", "is a wildcard"],
+      ["https://sb.example.com/graphql", "has a path"],
+      ["sb.example.com/app", "has a path"],
+      ["https://sb.example.com?x=1", "has a path, query or fragment"],
+      ["https://", "does not parse as an origin"],
+      ["sb example.com", "does not parse as an origin"],
+      ["ftp://sb.example.com", "names the scheme ftp:"],
+      ["https://user@sb.example.com", "carries user info"],
+    ] as const) {
+      expect(
+        () => assertPublicUrlAliases(["www.sb.example.com", entry]),
+        entry,
+      ).toThrow(`PUBLIC_URL_ALIASES: "${entry}" ${why}`);
+    }
+  });
+});
+
+describe("the name a request reached a host without configured names under", () => {
+  it("is the host a proxy names, else Host", () => {
+    expect(
+      requestNameOf(
+        req("127.0.0.1:4001", "127.0.0.1", 4001, {
+          "x-forwarded-host": "Studio.example.com, inner",
+        }),
+      ),
+    ).toBe("studio.example.com");
+    expect(requestNameOf(req("SB.lan:4001", "10.0.0.5", 4001))).toBe(
+      "sb.lan:4001",
+    );
+    expect(requestNameOf(req(undefined, "10.0.0.5", 4001))).toBeUndefined();
   });
 });
 
@@ -366,8 +411,10 @@ describe("a host's check without a request", () => {
     const other = await service.verifyBearer(
       `Bearer ${await caller.bearer({ aud: "sb.example.org" })}`,
     );
+    // It names the audience URL as what it takes, not as a PUBLIC_URL.
     expect(await (other as Response).json()).toMatchObject({
       reason: "audience-mismatch",
+      expected: "https://sb.example.com",
     });
     const both = authService(
       "https://public.example.com",
@@ -416,6 +463,25 @@ describe.each(adapters)("a host's bearers (%s)", (_name, makeAdapter) => {
       reason: "audience-mismatch",
       errors: [{ extensions: { reason: "audience-mismatch" } }],
     });
+  });
+
+  it("names, refusing a bearer for another host, what it takes: PUBLIC_URL, else the name it was reached under", async () => {
+    const token = await caller.bearer({ aud: "h.example.net" });
+    const strictRefusal = await post(strict.port, token);
+    expect(strictRefusal.body).toMatchObject({
+      publicUrl: "https://sb.example.com",
+      errors: [{ extensions: { publicUrl: "https://sb.example.com" } }],
+    });
+    expect(strictRefusal.body.expected).toBeUndefined();
+    const openRefusal = await post(open.port, token, "sb.lan:4001");
+    expect(openRefusal.body).toMatchObject({ expected: "sb.lan:4001" });
+    expect(openRefusal.body.publicUrl).toBeUndefined();
+    // Other refusals name neither.
+    const missing = await post(
+      strict.port,
+      await caller.bearer({ aud: false }),
+    );
+    expect(missing.body.publicUrl).toBeUndefined();
   });
 
   it("refuses a marked bearer that names no host", async () => {

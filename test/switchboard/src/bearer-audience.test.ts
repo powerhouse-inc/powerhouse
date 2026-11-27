@@ -47,6 +47,9 @@ const DOCUMENTS_QUERY = JSON.stringify({
 
 type Body = {
   reason?: string;
+  /** What an `audience-mismatch` refusal says the host takes. */
+  publicUrl?: string;
+  expected?: string;
   data?: unknown;
   errors?: { message?: string; extensions?: { reason?: string } }[];
 };
@@ -236,6 +239,15 @@ async function boot(
       .catch(() => false);
     if (ready) break;
     if (Date.now() - start > 120_000 || proc.exitCode !== null) {
+      // Nothing of a failed boot stays: its process, nor its folder.
+      if (proc.exitCode === null) {
+        await new Promise<void>((done) => {
+          proc.once("close", () => done());
+          proc.kill();
+          setTimeout(() => done(), 10_000).unref();
+        });
+      }
+      rmSync(root, { recursive: true, force: true });
       throw new Error(`The switchboard was not ready. Logs:\n${logs}`);
     }
     await new Promise((r) => setTimeout(r, 250));
@@ -509,7 +521,7 @@ describe("a host with PUBLIC_URL", () => {
     expect(answer.body.data).toEqual({ __typename: "Query" });
   });
 
-  it("does not take the Host a request gives", async () => {
+  it("does not take the Host a request gives, and names its PUBLIC_URL refusing it", async () => {
     const answer = await post(
       PORT,
       await caller.bearer({ aud: "sb.lan:4027" }),
@@ -517,6 +529,7 @@ describe("a host with PUBLIC_URL", () => {
     );
     expect(answer.status).toBe(401);
     expect(answer.body.reason).toBe("audience-mismatch");
+    expect(answer.body.publicUrl).toBe("https://sb.f3g.test");
   });
 
   it("is an OAuth issuer on a network: registration and the device grant off loopback are read", async () => {
@@ -728,6 +741,9 @@ describe("a switchboard with PH_SWITCHBOARD_PUBLIC_URL and no PUBLIC_URL", () =>
       const refused = await post(PORT, await caller.bearer({ aud }), host);
       expect(refused.status, aud).toBe(401);
       expect(refused.body.reason, aud).toBe("audience-mismatch");
+      // What it takes, which is not a PUBLIC_URL.
+      expect(refused.body.expected, aud).toBe("https://sb.f3g.test");
+      expect(refused.body.publicUrl, aud).toBeUndefined();
     }
   });
 
@@ -743,6 +759,23 @@ describe("a switchboard with PH_SWITCHBOARD_PUBLIC_URL and no PUBLIC_URL", () =>
     );
     expect(metadata.status).toBe(404);
   });
+});
+
+describe("a switchboard whose PUBLIC_URL_ALIASES lists what is no origin", () => {
+  it("does not start, naming the entry", async () => {
+    const failed = await boot(4030, renown.url, "https://sb.f3g.test", {
+      PUBLIC_URL_ALIASES: "https://www.sb.f3g.test,*.sb.f3g.test",
+    }).then(
+      async (sb) => {
+        await sb.stop();
+        return "";
+      },
+      (error: unknown) => String(error),
+    );
+    expect(failed).toContain(
+      'PUBLIC_URL_ALIASES: "*.sb.f3g.test" is a wildcard',
+    );
+  }, 180_000);
 });
 
 /** The two requests an OAuth client starts with: an empty registration and device grant. */

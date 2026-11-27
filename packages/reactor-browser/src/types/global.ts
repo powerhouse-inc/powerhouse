@@ -132,6 +132,13 @@ export type BackendAuthState = {
    * URL (F3g), which signing in again does not fix.
    */
   reason?: string;
+  /**
+   * With `audience-mismatch`, what the backend takes bearers for, when it
+   * said: its PUBLIC_URL (`publicUrl`), else the name it takes instead
+   * (`expected`). Neither: an older backend, or a sync channel's refusal.
+   */
+  publicUrl?: string;
+  expected?: string;
   /** When it was refused, ISO. */
   at: string;
 };

@@ -138,7 +138,13 @@ routes, `/mcp`, the attachments and the WebSocket pass theirs. A bearer whose
 Every refused bearer's 401 names its reason in `WWW-Authenticate`
 (`error_description`), the body's `reason` and a GraphQL error's
 `extensions.reason`, so a client tells this host from a pre-F3g one, which
-names none and gets one retry without `aud`. The WebSocket closes 4403 with
+names none and gets one retry without `aud`. An `audience-mismatch` 401 also
+names what the host takes, beside `reason` in the body and the extensions:
+`publicUrl` (its `PUBLIC_URL`), else `expected` (the audience URL, or the
+name the request reached it under, `requestNameOf`); Connect's gate says
+where to open the app with it. `PUBLIC_URL_ALIASES` entries must be origins
+(`assertPublicUrlAliases`): a wildcard, a path or an entry that does not
+parse stops the boot, naming it. The WebSocket closes 4403 with
 `audience-mismatch` or `audience-missing` for those two, else
 `bearer-refused`; `bearer-rejected` is what a pre-F3g host closes every
 bearer refusal with, so a client retries once without `aud` on it alone. The enrolment routes refuse a request whose signed `origin`

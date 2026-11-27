@@ -196,6 +196,68 @@ export function bearerAudiencesOf(
   return audiences;
 }
 
+/**
+ * The name `req` reached a host without configured names under: the host a
+ * proxy says its client used, else `Host` (`host[:port]`, lower case). It is
+ * what such a host takes a bearer for; undefined when the request names none.
+ */
+export function requestNameOf(req: RequestOrigin): string | undefined {
+  for (const name of [...forwardedHosts(req), req.headers.host]) {
+    if (!name) continue;
+    try {
+      const host = withoutTrailingDot(new URL(`http://${name}`).host);
+      if (host) return host;
+    } catch {
+      // Not a host name: the next one, if any.
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Stops the boot on a `PUBLIC_URL_ALIASES` entry that is not an origin: a
+ * wildcard (it would match no bearer), a path, query or fragment, user
+ * info, a scheme other than http(s), or one that does not parse. A typo must
+ * not silently widen or drop a name. A bare `host[:port]` is taken as https.
+ */
+export function assertPublicUrlAliases(
+  aliases: readonly string[] | undefined,
+): void {
+  for (const raw of aliases ?? []) {
+    const entry = raw.trim();
+    const why = aliasProblemOf(entry);
+    if (why) {
+      throw new Error(
+        `PUBLIC_URL_ALIASES: "${entry}" ${why}. List each other name the host answers under as an origin (https://www.example.com) or host[:port], comma-separated.`,
+      );
+    }
+  }
+}
+
+function aliasProblemOf(entry: string): string | undefined {
+  if (entry === "") return "is empty";
+  if (entry.includes("*")) {
+    return "is a wildcard, which matches no bearer: a bearer names one host";
+  }
+  let url: URL;
+  try {
+    url = new URL(entry.includes("://") ? entry : `https://${entry}`);
+  } catch {
+    return "does not parse as an origin";
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return `names the scheme ${url.protocol}, not http or https`;
+  }
+  if (url.hostname === "") return "names no host";
+  if (url.username !== "" || url.password !== "") {
+    return "carries user info, which an origin has not";
+  }
+  if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
+    return "has a path, query or fragment: a bearer names an origin, never a path";
+  }
+  return undefined;
+}
+
 /** The hosts `X-Forwarded-Host` and `Forwarded` name: the first hop's. */
 function forwardedHosts(req: RequestOrigin): string[] {
   const hosts: string[] = [];

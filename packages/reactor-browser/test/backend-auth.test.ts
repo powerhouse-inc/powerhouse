@@ -148,6 +148,59 @@ describe("handleSyncRefusal", () => {
     });
   });
 
+  it("records what the backend takes bearers for, and keeps it through a sync refusal for the same reason", () => {
+    const backend = "http://sb.test/graphql";
+    recordBackendAuthError(
+      {
+        response: {
+          status: 401,
+          body: JSON.stringify({
+            reason: "audience-mismatch",
+            publicUrl: "https://sb.example.com",
+          }),
+        },
+      },
+      backend,
+    );
+    expect(getPHStore()?.backendAuth).toMatchObject({
+      reason: "audience-mismatch",
+      publicUrl: "https://sb.example.com",
+    });
+    // A sync channel's refusal names only its reason.
+    handleSyncRefusal(
+      "http://sb.test/graphql/r",
+      { status: 401, reason: "audience-mismatch" },
+      backend,
+    );
+    expect(getPHStore()?.backendAuth).toMatchObject({
+      reason: "audience-mismatch",
+      publicUrl: "https://sb.example.com",
+    });
+    // Another reason drops it.
+    handleSyncRefusal(
+      "http://sb.test/graphql/r",
+      { status: 401, reason: "expired" },
+      backend,
+    );
+    expect(getPHStore()?.backendAuth?.publicUrl).toBeUndefined();
+    recordBackendAuthError(
+      {
+        response: {
+          status: 401,
+          body: JSON.stringify({
+            reason: "audience-mismatch",
+            expected: "sb.lan:4001",
+          }),
+        },
+      },
+      backend,
+    );
+    expect(getPHStore()?.backendAuth).toMatchObject({
+      expected: "sb.lan:4001",
+    });
+    expect(getPHStore()?.backendAuth?.publicUrl).toBeUndefined();
+  });
+
   it("records a refusal that names no reason without asking the handler", () => {
     const answered: unknown[] = [];
     setCredentialRefusalHandler((refusal) => {

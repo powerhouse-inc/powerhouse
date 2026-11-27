@@ -8,6 +8,7 @@ import {
 import {
   bearerAudiencesOf,
   configuredAudiences,
+  requestNameOf,
   type RequestOrigin,
 } from "../http/oauth-metadata.js";
 import { nodeRequestOf } from "../http/node-request.js";
@@ -60,17 +61,34 @@ export const BEARER_REFUSALS = {
 } as const;
 
 /**
+ * What an `audience-mismatch` refusal says the host takes bearers for, so a
+ * client can tell the person where to open it: `publicUrl`, its PUBLIC_URL;
+ * else `expected`, the name it takes instead (Switchboard's audience URL, or
+ * the name the request reached it under).
+ */
+export type AudienceNames = { publicUrl?: string; expected?: string };
+
+/**
  * 401 for a bearer that is refused, naming why (F3g): in `WWW-Authenticate`,
  * in the body's `reason` and in a GraphQL error's `extensions`, so a client
- * tells this host's answer from a pre-F3g host's (which names none).
+ * tells this host's answer from a pre-F3g host's (which names none). `names`
+ * go beside the reason.
  */
-export function bearerRefused(error: string, reason: string): Response {
+export function bearerRefused(
+  error: string,
+  reason: string,
+  names: AudienceNames = {},
+): Response {
   return new Response(
     JSON.stringify({
       error,
       reason,
+      ...names,
       errors: [
-        { message: error, extensions: { code: "UNAUTHENTICATED", reason } },
+        {
+          message: error,
+          extensions: { code: "UNAUTHENTICATED", reason, ...names },
+        },
       ],
     }),
     {
@@ -380,7 +398,13 @@ export class AuthService implements ICredentialInvalidator {
         options.request,
       );
       if (!verified) {
-        return bearerRefused(BEARER_REFUSALS[refusal], refusal);
+        return bearerRefused(
+          BEARER_REFUSALS[refusal],
+          refusal,
+          refusal === "audience-mismatch"
+            ? this.audienceNamesOf(options.request)
+            : {},
+        );
       }
       const user = this.extractUserFromVerification(verified);
       if (!user) {
@@ -639,6 +663,16 @@ export class AuthService implements ICredentialInvalidator {
     };
     if (request) return [...bearerAudiencesOf(request, names)];
     return configuredAudiences(names);
+  }
+
+  /** What an `audience-mismatch` refusal of a bearer sent with `request` names. */
+  private audienceNamesOf(request: RequestOrigin | undefined): AudienceNames {
+    if (this.config.publicOrigin)
+      return { publicUrl: this.config.publicOrigin };
+    const expected =
+      this.config.audienceOrigin ??
+      (request ? requestNameOf(request) : undefined);
+    return expected ? { expected } : {};
   }
 
   /** Verify the auth bearer token, and the host it names. */

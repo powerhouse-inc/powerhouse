@@ -182,12 +182,23 @@ export async function answerCredentialRefusal(
 }
 
 /**
- * The status and reason of a refusal, from graphql-request's error: the
- * body's `reason`, else `WWW-Authenticate`'s `error_description`.
+ * A refusal as {@link bearerRefusalOf} reads it. An `audience-mismatch`
+ * refusal of an F3g host also names what the host takes bearers for:
+ * `publicUrl` (its PUBLIC_URL), else `expected` (the name it takes instead).
  */
-export function bearerRefusalOf(
-  error: unknown,
-): { status: number; reason?: string } | undefined {
+export type HostRefusal = {
+  status: number;
+  reason?: string;
+  publicUrl?: string;
+  expected?: string;
+};
+
+/**
+ * The status and reason of a refusal, from graphql-request's error: the
+ * body's `reason`, else `WWW-Authenticate`'s `error_description`; and the
+ * names the body gives (`publicUrl`, `expected`).
+ */
+export function bearerRefusalOf(error: unknown): HostRefusal | undefined {
   const response = (
     error as
       | {
@@ -199,10 +210,16 @@ export function bearerRefusalOf(
   if (typeof response?.status !== "number") return undefined;
   const { status } = response;
   let reason: string | undefined;
+  let names: Pick<HostRefusal, "publicUrl" | "expected"> = {};
   if (typeof response.body === "string") {
     try {
-      const body = JSON.parse(response.body) as { reason?: unknown };
+      const body = JSON.parse(response.body) as {
+        reason?: unknown;
+        publicUrl?: unknown;
+        expected?: unknown;
+      };
       if (typeof body.reason === "string") reason = body.reason;
+      names = audienceNamesOf(body);
     } catch {
       // A refusal without a JSON body names its reason in the header, if anywhere.
     }
@@ -215,7 +232,22 @@ export function bearerRefusalOf(
   reason ??= challenge
     ? /error_description="([^"]*)"/.exec(challenge)?.[1]
     : undefined;
-  return reason ? { status, reason } : { status };
+  return reason ? { status, reason, ...names } : { status };
+}
+
+/** The names a refusal's body gives of what its host takes: strings only. */
+function audienceNamesOf(body: {
+  publicUrl?: unknown;
+  expected?: unknown;
+}): Pick<HostRefusal, "publicUrl" | "expected"> {
+  return {
+    ...(typeof body.publicUrl === "string" && body.publicUrl !== ""
+      ? { publicUrl: body.publicUrl }
+      : {}),
+    ...(typeof body.expected === "string" && body.expected !== ""
+      ? { expected: body.expected }
+      : {}),
+  };
 }
 
 /** The reason a 401 names, from graphql-request's error or a response body. */

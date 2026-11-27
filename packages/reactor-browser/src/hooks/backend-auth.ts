@@ -128,13 +128,29 @@ export function handleSyncRefusal(
     void answerCredentialRefusal({ reason: refusal.reason, url });
   }
   if (!isOwnBackend(url, ownBackend)) return;
+  // A sync channel's refusal names no more than its reason: what the same
+  // backend said it takes, refusing for the same reason, stays.
+  const before = backendAuthEventFunctions.getSnapshot();
   setBackendAuth({
     requiresAuth: true,
     status: refusal.status,
     backend: url,
     ...(refusal.reason ? { reason: refusal.reason } : {}),
+    ...(refusal.reason && before?.reason === refusal.reason
+      ? namesOf(before)
+      : {}),
     at: new Date().toISOString(),
   });
+}
+
+/** The names of what a backend takes bearers for, of a refusal or a state. */
+function namesOf(
+  from: Pick<BackendAuthState, "publicUrl" | "expected">,
+): Pick<BackendAuthState, "publicUrl" | "expected"> {
+  return {
+    ...(from.publicUrl ? { publicUrl: from.publicUrl } : {}),
+    ...(from.expected ? { expected: from.expected } : {}),
+  };
 }
 
 /** Records the refusal `error` carries, if it is one; returns whether it was. */
@@ -144,12 +160,13 @@ export function recordBackendAuthError(
 ): boolean {
   const status = backendAuthStatusOf(error);
   if (status === null) return false;
-  const reason = bearerRefusalOf(error)?.reason;
+  const refusal = bearerRefusalOf(error);
   setBackendAuth({
     requiresAuth: true,
     status,
     backend,
-    ...(reason ? { reason } : {}),
+    ...(refusal?.reason ? { reason: refusal.reason } : {}),
+    ...(refusal ? namesOf(refusal) : {}),
     at: new Date().toISOString(),
   });
   return true;

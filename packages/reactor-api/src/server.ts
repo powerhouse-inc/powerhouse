@@ -78,6 +78,7 @@ import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import { hostSessionOfKey } from "@powerhousedao/shared/clis/host-sessions";
 import { mountCredentialRoutes } from "./http/credential-routes.js";
 import {
+  assertPublicUrlAliases,
   AUDIENCE_URL_WITHOUT_PUBLIC_URL,
   AUDIENCE_WITHOUT_PUBLIC_URL,
   bindsBeyondLoopback,
@@ -878,6 +879,8 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     optionAuth.access,
     optionAuth.skipCredentialVerification ?? false,
   );
+  // A host's other names, each an origin: a typo stops the boot.
+  assertPublicUrlAliases(options.server?.publicUrlAliases);
   const authEnabled =
     licensed || (optionAuth.enabled ?? fileAuth?.enabled ?? false);
   const configuredRenown: RenownConfig | undefined = fileAuth?.renown;
