@@ -1,4 +1,5 @@
 import type { RegistryPackage } from "@powerhousedao/shared/registry";
+import type { AccessTokenConsent, AccessTokenRow } from "./access-tokens.js";
 
 export const mockPackages: RegistryPackage[] = [
   {
@@ -167,3 +168,41 @@ export const mockDocumentModelEditorOptions = [
   { label: "V1", value: "document-model-editor" },
   { label: "V2", value: "document-model-editor-v2" },
 ];
+
+export const mockAccessTokenHost = "https://switchboard.example.com";
+
+export const mockAccessTokenRows: AccessTokenRow[] = [
+  {
+    id: "3f9c1a2b7d4e4f60a1b2c3d4e5f60718",
+    label: "billing script",
+    grant: "device",
+    clientId: "connect",
+    createdAt: "2026-11-02T09:14:00.000Z",
+    expiresAt: "2026-12-02T09:14:00.000Z",
+    lastUsedAt: "2026-11-26T17:40:00.000Z",
+  },
+  {
+    id: "7a01bb34c9d84e1f9e2d3c4b5a697887",
+    label: "Claude",
+    grant: "code",
+    clientId: "Claude",
+    createdAt: "2026-11-20T12:00:00.000Z",
+    expiresAt: "2026-12-20T12:00:00.000Z",
+    lastUsedAt: null,
+  },
+];
+
+export const mockAccessTokenConsent: AccessTokenConsent = {
+  host: mockAccessTokenHost,
+  hostDid: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
+  sessionDid: "did:key:zDnaeWz9yPcoAx2VsUu1QX3gCm4y6Ux3P9fQ8HHdeiL1oPtpV",
+  label: "billing script",
+  may: "sign document changes as you; no administration",
+  endsAt: "2026-12-27T18:00:00.000Z",
+  days: 30,
+  clientId: "connect",
+  requestedFrom: "203.0.113.7",
+  requestedAt: "2026-11-27T18:00:00.000Z",
+  warning: "Approve only a code you started yourself in the last 10 minutes.",
+  userCode: "WXYZ-BCDF",
+};
