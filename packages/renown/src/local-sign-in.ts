@@ -57,6 +57,8 @@ const SESSION_RENEW_AHEAD_DAYS = 14;
 
 const DAY_MS = 86_400_000;
 const SESSION_DID = /^did:key:z[1-9A-HJ-NP-Za-km-z]{20,}$/;
+/** The record kind of a page's credential: only such a record signs a page in. */
+const PAGE_RECORD_SOURCE = "browser";
 
 function refuse(
   status: LocalSignInRefusal["status"],
@@ -209,7 +211,7 @@ export function createLocalSignInIssuer(o: {
     writeCredentialRecord({
       dataDir: o.dataDir,
       credential: credential as CredentialLike,
-      source: "browser",
+      source: PAGE_RECORD_SOURCE,
       writtenBy: "connect sign-in",
     });
     // Unlocked with a password: the sessions that cannot ask for one get
@@ -271,10 +273,18 @@ export function createLocalSignInIssuer(o: {
       return refuse(401, "not-issued-here");
     }
     const id = credentialRecordId(binding);
-    if (!readCredentialRecord({ dataDir: o.dataDir, id })) {
+    const record = readCredentialRecord({ dataDir: o.dataDir, id });
+    if (!record) {
       return readCredentialWithdrawal({ dataDir: o.dataDir, id })
         ? refuse(401, "withdrawn")
         : refuse(401, "not-issued-here");
+    }
+    // A page's credential is recorded as the page's (`source: "browser"`,
+    // by issuePage); any other kind with the label "connect" is none: a
+    // host session labelled so on the local switchboard, whose record lands
+    // in this data folder, does not pass as a page.
+    if (record.source !== PAGE_RECORD_SOURCE) {
+      return refuse(401, "not-issued-here");
     }
     if (credentialEndsWithin(carried as CredentialLike, 0, now())) {
       return refuse(401, "expired");
@@ -328,33 +338,37 @@ export function createLocalSignInIssuer(o: {
 
     // F3e part 2: a switchboard's host session key, for a page signed in
     // here. Nothing is recorded in this store: the switchboard records the
-    // credential when it approves its grant.
-    hostSessionCredential: ({ bearer, password, audiences, grant }) =>
-      serial(async () => {
-        const page = await pageOf(bearer, audiences);
-        if (isRefusal(page)) return page;
-        const read = await grant();
-        if (!read.ok) return read;
-        if (!SESSION_DID.test(read.sessionDid)) {
-          return refuse(400, "bad-session");
-        }
-        // The signer decides what it signs, whatever the switchboard said.
-        const problem = hostSessionGrantProblem(read);
-        if (problem) {
-          return {
-            ok: false as const,
-            status: 409 as const,
-            reason: "bad-grant" as const,
-            error: `This computer signs no such grant: ${problem}.`,
-          };
-        }
-        return asPseudonym(password, async (identity) => ({
+    // credential when it approves its grant. The bearer is checked first,
+    // and the grant read from the switchboard, outside the queue: a
+    // switchboard's answer holds no sign-in, renewal or unlock. Only the
+    // signing waits its turn.
+    hostSessionCredential: async ({ bearer, password, audiences, grant }) => {
+      const page = await pageOf(bearer, audiences);
+      if (isRefusal(page)) return page;
+      const read = await grant();
+      if (!read.ok) return read;
+      if (!SESSION_DID.test(read.sessionDid)) {
+        return refuse(400, "bad-session");
+      }
+      // The signer decides what it signs, whatever the switchboard said.
+      const problem = hostSessionGrantProblem(read);
+      if (problem) {
+        return {
+          ok: false as const,
+          status: 409 as const,
+          reason: "bad-grant" as const,
+          error: `This computer signs no such grant: ${problem}.`,
+        };
+      }
+      return serial(() =>
+        asPseudonym(password, async (identity) => ({
           ok: true as const,
           credential: await identity.issueSessionCredential!(read.sessionDid, {
             label: read.label,
             expiresInDays: read.days,
           }),
-        }));
-      }),
+        })),
+      );
+    },
   };
 }

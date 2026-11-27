@@ -81,7 +81,8 @@ that tab:
   says it is Connect (`client_id=connect`), but any client may say that: what
   binds the token to the switchboard is its label (see
   [A token names its host](#a-token-names-its-host)). A locked pseudonym asks
-  its password.
+  its password; each wrong one slows the next try, and after five the tab
+  asks no more until you open Connect by a fresh sign-in link.
 
   While that server runs, any code on Connect's origin can ask it for a
   token: the tab, but also an editor package or a dependency loaded into the

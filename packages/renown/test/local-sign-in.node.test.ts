@@ -471,6 +471,54 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
     }
   });
 
+  it("reads the grant outside its queue: a switchboard that takes its time holds no sign-in", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const tab = await page();
+    const first = issued(await issuer.signIn({ sessionDid: tab.did }));
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    const approving = issuer.hostSessionCredential({
+      bearer: await tab.bearer(first),
+      grant: async () => {
+        await answered;
+        return {
+          ok: true as const,
+          sessionDid: HOST_KEY,
+          label: LABEL,
+          days: 7,
+          authority: AUTHORITY,
+        };
+      },
+    });
+    // While the switchboard has not answered, another page signs in.
+    const other = await page();
+    expect(await issuer.signIn({ sessionDid: other.did })).toMatchObject({
+      ok: true,
+    });
+    answer();
+    expect(await approving).toMatchObject({ ok: true });
+  });
+
+  it("takes no other kind of record for a page: a host session labelled connect is none", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const tab = await page();
+    const first = issued(await issuer.signIn({ sessionDid: tab.did }));
+    const bearer = await tab.bearer(first);
+    expect(await issuer.renew({ bearer })).toMatchObject({ ok: true });
+    // The same credential, recorded as the local switchboard records a host
+    // session's: its key is a switchboard's, not a page's.
+    writeCredentialRecord({
+      dataDir,
+      credential: first.credential as CredentialLike,
+      source: "host-session",
+    });
+    expect(await issuer.renew({ bearer })).toEqual({
+      ok: false,
+      status: 401,
+      reason: "not-issued-here",
+    });
+  });
+
   it("asks a locked key's password again in a new process", async () => {
     const before = await locked();
     const tab = await page();

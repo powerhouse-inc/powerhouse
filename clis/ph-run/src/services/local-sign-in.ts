@@ -78,6 +78,10 @@ const MAX_BODY_BYTES = 16 * 1024;
 const RENEW_EVERY_MS = 12 * 60 * 60_000;
 /** How long `__ph/approve` waits for a switchboard, per request. */
 const HOST_TIMEOUT_MS = 10_000;
+/** The most of a switchboard's answer `__ph/approve` reads. */
+const MAX_HOST_BODY_BYTES = 64 * 1024;
+/** The most of this server's own `powerhouse.config.json` it reads. */
+const MAX_CONFIG_BYTES = 1024 * 1024;
 const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded"];
 
@@ -231,11 +235,14 @@ async function servedSwitchboards(
       new URL(`${base}powerhouse.config.json`, pageOrigin),
       {
         headers: { accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(HOST_TIMEOUT_MS),
       },
     );
     if (!response.ok) return [];
-    const config = (await response.json()) as { connect?: unknown } | null;
+    const config = JSON.parse(await cappedText(response, MAX_CONFIG_BYTES)) as {
+      connect?: unknown;
+    } | null;
     return connectConfigSwitchboards(
       (config?.connect ?? undefined) as Parameters<
         typeof connectConfigSwitchboards
@@ -267,7 +274,40 @@ function approveRefusal(
   return { ok: false, status, reason, ...(error ? { error } : {}) };
 }
 
-/** A switchboard's answer, as JSON (an object), with its status. */
+class TooLargeError extends Error {}
+
+/**
+ * A response's body as text, refused past `max` bytes (by its length, and
+ * while it is read): an answer is read no further than this.
+ */
+async function cappedText(response: Response, max: number): Promise<string> {
+  const length = Number(response.headers.get("content-length"));
+  if (Number.isFinite(length) && length > max) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new TooLargeError();
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      throw new TooLargeError();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * A switchboard's answer, as JSON (an object), with its status. No
+ * redirect is followed (the switchboard is the one asked, at the URL the
+ * page names), and no answer is read past 64 KB.
+ */
 async function hostCall(
   fetch: typeof globalThis.fetch,
   url: string,
@@ -275,20 +315,36 @@ async function hostCall(
 ): Promise<
   { status: number; body: Record<string, unknown> } | LocalSignInApproveRefusal
 > {
+  const origin = new URL(url).origin;
   let response: Response;
+  let text: string;
   try {
     response = await fetch(url, {
       ...init,
+      redirect: "error",
       signal: AbortSignal.timeout(HOST_TIMEOUT_MS),
     });
+    text = await cappedText(response, MAX_HOST_BODY_BYTES);
   } catch (error) {
+    if (error instanceof TooLargeError) {
+      return approveRefusal(
+        409,
+        "host-refused",
+        `${origin} answered more than ${MAX_HOST_BODY_BYTES / 1024} KB: not read.`,
+      );
+    }
     return approveRefusal(
       502,
       "host-unreachable",
-      `${new URL(url).origin} cannot be reached: ${error instanceof Error ? error.message : String(error)}`,
+      `${origin} cannot be reached (no redirect is followed): ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const body = (await response.json().catch(() => ({}))) as unknown;
+  let body: unknown;
+  try {
+    body = JSON.parse(text) as unknown;
+  } catch {
+    body = {};
+  }
   return {
     status: response.status,
     body:
@@ -330,6 +386,75 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
         tries.delete(nonce);
       }
     }
+  };
+
+  /**
+   * Wrong passwords on the bearer routes (renew, unlock, approve), per page
+   * session (the bearer's signer): each one slows the next try (1, 2, 4,
+   * 8 s), and five refuse any more until the page signs in again by a
+   * link, as five use a sign-in code up. Code in the page holds its
+   * bearer; it gets five guesses, not a stream of scrypt runs.
+   */
+  const wrongPasswords = new Map<string, { count: number; until: number }>();
+  const pageKeyOf = (bearer: string): string => {
+    try {
+      const payload = JSON.parse(
+        Buffer.from(bearer.split(".")[1] ?? "", "base64url").toString("utf8"),
+      ) as { iss?: unknown };
+      return typeof payload.iss === "string" ? payload.iss : bearer;
+    } catch {
+      return bearer;
+    }
+  };
+  /** The answer to a password try that must wait or may not be made; else undefined. */
+  const passwordHeld = (
+    bearer: string,
+    password: string | undefined,
+  ): { status: number; body: Record<string, unknown> } | undefined => {
+    if (password === undefined) return undefined;
+    const held = wrongPasswords.get(pageKeyOf(bearer));
+    if (!held) return undefined;
+    if (held.count >= PASSWORD_TRIES) {
+      return {
+        status: 429,
+        body: {
+          reason: "too-many-tries",
+          error: `${PASSWORD_TRIES} wrong passwords: open Connect by a fresh sign-in link (run ph dev or ph vetra again) to try again.`,
+        },
+      };
+    }
+    const wait = held.until - now();
+    return wait > 0
+      ? {
+          status: 429,
+          body: {
+            reason: "slow-down",
+            retryAfterMs: wait,
+            error: `A wrong password: try again in ${Math.ceil(wait / 1000)} s.`,
+          },
+        }
+      : undefined;
+  };
+  /** Counts a wrong password (and answers it), or forgets them after a right one. */
+  const passwordAnswered = (
+    res: ServerResponse,
+    bearer: string,
+    password: string | undefined,
+    result: { ok: true } | LocalSignInRefusal | LocalSignInApproveRefusal,
+  ): boolean => {
+    if (password === undefined) return false;
+    const key = pageKeyOf(bearer);
+    if (result.ok || result.reason !== "wrong-password") {
+      if (result.ok) wrongPasswords.delete(key);
+      return false;
+    }
+    const count = (wrongPasswords.get(key)?.count ?? 0) + 1;
+    wrongPasswords.set(key, { count, until: now() + 1000 * 2 ** (count - 1) });
+    answer(res, 401, {
+      reason: "wrong-password",
+      triesLeft: Math.max(0, PASSWORD_TRIES - count),
+    });
+    return true;
   };
 
   let issuer: Promise<LocalSignInIssuer> | undefined;
@@ -383,6 +508,8 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     });
     if (result.ok) {
       used.set(check.nonce, check.expiresAt);
+      // A sign-in by link is the person's own: the page tries afresh.
+      wrongPasswords.delete(sessionDid);
       answer(res, 200, result);
       return;
     }
@@ -411,6 +538,11 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       return;
     }
     const password = stringOf(body.password);
+    const held = passwordHeld(bearer, password);
+    if (held) {
+      answer(res, held.status, held.body);
+      return;
+    }
     const result = await (
       await issuerOf()
     ).renew({
@@ -418,6 +550,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       ...(password === undefined ? {} : { password }),
       audiences: audiencesOf(req),
     });
+    if (passwordAnswered(res, bearer, password, result)) return;
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
   }
@@ -440,9 +573,15 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       });
       return;
     }
+    const held = passwordHeld(bearer, password);
+    if (held) {
+      answer(res, held.status, held.body);
+      return;
+    }
     const result = await (
       await issuerOf()
     ).unlock({ bearer, password, sessions, audiences: audiencesOf(req) });
+    if (passwordAnswered(res, bearer, password, result)) return;
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
   }
@@ -487,6 +626,11 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
         error:
           "Send hostUrl (a switchboard's URL), userCode, and the sessionDid, label and days the page showed.",
       });
+      return;
+    }
+    const held = passwordHeld(bearer, password);
+    if (held) {
+      answer(res, held.status, held.body);
       return;
     }
     const pageOrigin = `http://${header(req, "host")!.toLowerCase()}`;
@@ -616,6 +760,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
         };
       },
     });
+    if (passwordAnswered(res, bearer, password, result)) return;
     if (!result.ok) {
       refused(res, result);
       return;

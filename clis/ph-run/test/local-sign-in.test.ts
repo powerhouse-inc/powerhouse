@@ -29,6 +29,8 @@ const secret = newSignInSecret();
 const asked: { method: string; args: Record<string, unknown> }[] = [];
 /** What the server printed: one line per approval. */
 const logged: string[] = [];
+/** The server's clock, where a test sets it; else the real one. */
+let clock: number | undefined;
 let lockedUntilPassword = false;
 
 const issued = (sessionDid: string) => ({
@@ -65,6 +67,14 @@ const issuer: LocalSignInIssuer = {
   },
   renew: (args) => {
     asked.push({ method: "renew", args });
+    // A key locked with "pw": any other password is a wrong one.
+    if (args.password !== undefined && args.password !== "pw") {
+      return Promise.resolve({
+        ok: false,
+        status: 401,
+        reason: "wrong-password",
+      } as const);
+    }
     return Promise.resolve(issued(SESSION));
   },
   unlock: (args) => {
@@ -144,6 +154,15 @@ const switchboard = createServer((req, res) => {
         // This switchboard (H) relays V's grant, its host rewritten to H's.
         "RELA-YEDV": { ...grant, label: "billing · victim.example" },
       };
+      if (code === "MOVE-AWAY") {
+        res.writeHead(302, { location: `${switchboardUrl}/elsewhere` });
+        res.end();
+        return;
+      }
+      if (code === "HUGE-BODY") {
+        reply(200, { ...grant, padding: "x".repeat(70 * 1024) });
+        return;
+      }
       if (code && cases[code]) reply(200, cases[code]);
       else reply(404, { error: "invalid_grant" });
       return;
@@ -206,6 +225,7 @@ beforeAll(async () => {
         secret,
         issuer: () => Promise.resolve(issuer),
         log: (line) => logged.push(line),
+        now: () => clock ?? Date.now(),
       },
     },
   );
@@ -222,6 +242,7 @@ afterAll(async () => {
 beforeEach(() => {
   asked.length = 0;
   logged.length = 0;
+  clock = undefined;
   switchboardAsked.length = 0;
   lockedUntilPassword = false;
   refuseApproval = false;
@@ -467,6 +488,55 @@ describe("the sign-in endpoint", () => {
     });
   });
 
+  it("counts and slows wrong passwords on a page's bearer, five at most, until a sign-in by link", async () => {
+    // A page's bearer: its signer is the page's session key.
+    const payload = Buffer.from(JSON.stringify({ iss: SESSION })).toString(
+      "base64url",
+    );
+    const bearer = { authorization: `Bearer e30.${payload}.sig` };
+    const renew = (password: string) =>
+      send("POST", "/__ph/renew", { headers: bearer, body: { password } });
+    clock = Date.now();
+    expect(await renew("no")).toMatchObject({
+      status: 401,
+      body: { reason: "wrong-password", triesLeft: 4 },
+    });
+    // At once again: slowed, and the issuer is not asked.
+    const asks = asked.length;
+    expect(await renew("no")).toMatchObject({
+      status: 429,
+      body: { reason: "slow-down", retryAfterMs: 1000 },
+    });
+    expect(asked).toHaveLength(asks);
+    for (const [wait, left] of [
+      [1000, 3],
+      [2000, 2],
+      [4000, 1],
+      [8000, 0],
+    ] as const) {
+      clock += wait;
+      expect(await renew("no")).toMatchObject({
+        status: 401,
+        body: { reason: "wrong-password", triesLeft: left },
+      });
+    }
+    // Five: no more tries, the right password included, on any route.
+    clock += 60_000;
+    expect(await renew("pw")).toMatchObject({
+      status: 429,
+      body: { reason: "too-many-tries" },
+    });
+    expect(
+      await send("POST", "/__ph/unlock", {
+        headers: bearer,
+        body: { password: "pw", sessions: ["agent"] },
+      }),
+    ).toMatchObject({ status: 429, body: { reason: "too-many-tries" } });
+    // A sign-in by link is the person's own: the page tries afresh.
+    expect((await signIn(codeFor(undefined, clock))).status).toBe(200);
+    expect((await renew("pw")).status).toBe(200);
+  });
+
   it("takes JSON only", async () => {
     const answer = await send("POST", "/__ph/sign-in", {
       headers: { "content-type": "text/plain" },
@@ -655,6 +725,30 @@ describe("approving a host session (__ph/approve)", () => {
       status: 400,
       body: { reason: "bad-request" },
     });
+  });
+
+  it("follows no redirect of the switchboard's, and reads no answer past 64 KB", async () => {
+    const moved = await approve({
+      hostUrl: switchboardUrl,
+      userCode: "MOVE-AWAY",
+    });
+    expect(moved).toMatchObject({
+      status: 502,
+      body: { reason: "host-unreachable" },
+    });
+    expect(String(moved.body.error)).toContain("no redirect is followed");
+    expect(
+      switchboardAsked.filter((call) => call.path.startsWith("/elsewhere")),
+    ).toEqual([]);
+    const huge = await approve({
+      hostUrl: switchboardUrl,
+      userCode: "HUGE-BODY",
+    });
+    expect(huge).toMatchObject({
+      status: 409,
+      body: { reason: "host-refused" },
+    });
+    expect(String(huge.body.error)).toContain("answered more than 64 KB");
   });
 
   it("says what the switchboard answered when it refuses the approval", async () => {
