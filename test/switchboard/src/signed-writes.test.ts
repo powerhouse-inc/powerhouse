@@ -49,13 +49,20 @@ async function operationsOf(
   documentId: string,
   actionTypes: string[],
 ): Promise<Operation[]> {
-  const page = await client.getOperations(
+  // Every page: the suite's store outlives a run, so the drive's operations
+  // grow past one page and the newest ones are on the last.
+  let page = await client.getOperations(
     documentId,
     undefined,
     { actionTypes },
     { cursor: "0", limit: 1000 },
   );
-  return page.results;
+  const operations = [...page.results];
+  while (page.next) {
+    page = await page.next();
+    operations.push(...page.results);
+  }
+  return operations;
 }
 
 const keyOf = (operation: Operation) =>
