@@ -33,6 +33,42 @@ function writeWith(token: string) {
   });
 }
 
+type Signer = {
+  user?: { address?: string };
+  app?: { name?: string; key?: string };
+};
+
+/** The signers of a document's operations, as the switchboard reports them. */
+async function signersOf(id: string, token: string): Promise<Signer[]> {
+  const response = await fetch(`${REACTOR_URL}/graphql`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      query: `query ($id: String!) {
+        documentOperations(filter: { documentIdOrSlug: $id }) {
+          items { action { type context { signer { user { address } app { name key } } } } }
+        }
+      }`,
+      variables: { id },
+    }),
+  });
+  const body = (await response.json()) as {
+    data?: {
+      documentOperations?: {
+        items: { action: { context?: { signer?: Signer } } }[];
+      };
+    };
+    errors?: unknown[];
+  };
+  expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
+  return (body.data?.documentOperations?.items ?? []).map(
+    (item) => item.action.context?.signer ?? {},
+  );
+}
+
 test("a token made in Settings writes as the person until it is withdrawn there", async ({
   page,
 }) => {
@@ -77,7 +113,27 @@ test("a token made in Settings writes as the person until it is withdrawn there"
   };
   expect(written.status).toBe(200);
   expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
-  expect(body.data?.DocumentModel?.createEmptyDocument?.id).toBeTruthy();
+  const id = body.data?.DocumentModel?.createEmptyDocument?.id;
+  expect(id).toBeTruthy();
+
+  // Who signed it: the person signed in in the tab, through the token's
+  // session, under its label.
+  const person = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          ph?: { renown?: { user?: { address: string } } };
+        }
+      ).ph?.renown?.user?.address,
+  );
+  expect(person).toBeTruthy();
+  const signers = await signersOf(id!, token);
+  expect(signers.length).toBeGreaterThan(0);
+  for (const signer of signers) {
+    expect(signer?.user?.address?.toLowerCase()).toBe(person!.toLowerCase());
+    expect(signer?.app?.name).toBe(LABEL);
+    expect(signer?.app?.key).toMatch(/^did:key:z/);
+  }
 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(shown).toHaveCount(0);

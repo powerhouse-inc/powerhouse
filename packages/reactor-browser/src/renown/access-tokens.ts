@@ -160,7 +160,10 @@ export interface AccessTokenService {
     grant: AccessTokenGrant,
     o?: { wait?: boolean; signal?: AbortSignal },
   ): Promise<AccessTokenIssued>;
-  /** Drops a grant the person did not approve, where the switchboard lets it. */
+  /**
+   * Drops a grant whose token was not shown, by its device code: denied
+   * while pending, its session withdrawn once approved.
+   */
   cancel(grant: AccessTokenGrant): Promise<void>;
 }
 
@@ -875,11 +878,13 @@ export function createAccessTokenService(
     },
 
     async cancel(grant) {
-      // The switchboard takes a deny from its own pages only; a code nobody
-      // approves expires in ten minutes anyway.
+      // The client that started the grant drops it by its device code: the
+      // switchboard denies it while it is pending, and withdraws its
+      // session once approved but never collected. Best effort: a code
+      // nobody approves expires in ten minutes anyway.
       await json(`${grant.host.base}/oauth/device/deny`, {
         user_code: grant.userCode,
-        nonce: grant.nonce,
+        device_code: grant.deviceCode,
       }).catch(() => undefined);
     },
   };

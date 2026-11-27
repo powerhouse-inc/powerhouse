@@ -182,7 +182,10 @@ function switchboard(
           }
         );
       case "POST /oauth/device/deny":
-        return { status: 403, body: { error: "access_denied" } };
+        // The requester's own drop, by its device code.
+        return call.json?.device_code === "device-1"
+          ? { status: 200, body: { status: "denied" } }
+          : { status: 403, body: { error: "access_denied" } };
       default:
         return { status: 404, body: {} };
     }
@@ -570,6 +573,19 @@ describe("a new token, approved in place", () => {
     await expect(
       tab.start(HOST, { label: "ci", days: 7 }),
     ).rejects.toMatchObject({ reason: "other-origin" });
+  });
+
+  it("drops a grant left unapproved by its device code, which the switchboard takes from any origin", async () => {
+    const renown = await signedIn("browser");
+    const { fetch, calls } = switchboard();
+    const service = createAccessTokenService({ renown, hosts: [HOST], fetch });
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    await service.cancel(grant);
+    expect(calls.at(-1)).toMatchObject({
+      method: "POST",
+      url: `${HOST.base}/oauth/device/deny`,
+      json: { user_code: "WXYZ-BCDF", device_code: "device-1" },
+    });
   });
 
   it("says why when it is denied, expired, or nobody is signed in", async () => {

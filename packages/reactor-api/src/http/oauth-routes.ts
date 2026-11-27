@@ -682,9 +682,15 @@ export function mountOAuthRoutes(
   const consentAction = async (
     req: IncomingMessage,
     res: ServerResponse,
-    from: "any" | "own-page" | "own-page-required",
+    /**
+     * `own-page-or-requester`: as `own-page`, or from any origin with the
+     * grant's device code, which only the client that started it holds
+     * (Connect's tab dropping its own request).
+     */
+    from: "any" | "own-page" | "own-page-required" | "own-page-or-requester",
   ): Promise<
-    { grant: DeviceGrant; params: Params; issuer: string } | undefined
+    | { grant: DeviceGrant; params: Params; issuer: string; requester: boolean }
+    | undefined
   > => {
     const issuer = issuerFor(req, res);
     if (!issuer) return undefined;
@@ -698,7 +704,8 @@ export function mountOAuthRoutes(
           (origin === "null" && site === "same-origin");
     const ownSite =
       site === undefined || site === "same-origin" || site === "none";
-    if (from !== "any" && (!ownOrigin || !ownSite)) {
+    const crossSite = from !== "any" && (!ownOrigin || !ownSite);
+    const refuseCrossSite = () => {
       if (page) {
         send(
           res,
@@ -712,11 +719,32 @@ export function mountOAuthRoutes(
       } else {
         oauthError(res, "access_denied", "Cross-site request refused.", 403);
       }
+    };
+    if (crossSite && from !== "own-page-or-requester") {
+      refuseCrossSite();
       return undefined;
     }
     const params = await paramsOf(req);
     const grant = grantByCode(req, res, params.user_code, page);
     if (!grant) return undefined;
+    // The requester's own word, by the device code it was given.
+    const deviceCode = text(params.device_code);
+    if (from === "own-page-or-requester" && deviceCode !== undefined) {
+      if (grant.code || grantIdOf(deviceCode) !== grant.id) {
+        oauthError(
+          res,
+          "access_denied",
+          "The device code is not this grant's.",
+          403,
+        );
+        return undefined;
+      }
+      return { grant, params, issuer, requester: true };
+    }
+    if (crossSite) {
+      refuseCrossSite();
+      return undefined;
+    }
     if (!grantNonceHolds(grant, params.nonce, now())) {
       if (page) {
         send(
@@ -738,7 +766,7 @@ export function mountOAuthRoutes(
       }
       return undefined;
     }
-    return { grant, params, issuer };
+    return { grant, params, issuer, requester: false };
   };
 
   // ------------------------------------------------------------- routes
@@ -1248,17 +1276,31 @@ export function mountOAuthRoutes(
   };
 
   const denyRoute = async (req: IncomingMessage, res: ServerResponse) => {
-    const action = await consentAction(req, res, "own-page");
+    // The consent page's Deny, or the client that started the grant
+    // dropping it by its device code (Connect's tab, from its own origin).
+    const action = await consentAction(req, res, "own-page-or-requester");
     if (!action) return;
-    const { grant, issuer } = action;
+    const { grant, issuer, requester } = action;
     if (grant.status === "pending") {
       writeDeviceGrant(dataDir, { ...grant, status: "denied" });
       stopRenownPoll(grant.id);
       logger.info(
-        'Host session @id "@label": grant denied',
+        requester
+          ? 'Host session @id "@label": grant dropped by its client'
+          : 'Host session @id "@label": grant denied',
         shortHostSessionId(grant.sessionId),
         grant.label,
       );
+    } else if (requester && grant.status === "approved") {
+      // Its client gives up a token it never took: the session goes.
+      dropGrant(grant);
+      logger.info(
+        'Host session @id "@label": approved grant dropped by its client',
+        shortHostSessionId(grant.sessionId),
+        grant.label,
+      );
+      json(res, 200, { status: "dropped" });
+      return;
     }
     // An MCP client's sign-in: the browser goes back to it with the answer.
     if (fromForm(req) && grant.code) {

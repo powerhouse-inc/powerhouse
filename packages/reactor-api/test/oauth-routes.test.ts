@@ -630,6 +630,55 @@ describe("the consent page", () => {
     expect(await denied.text()).toContain("Denied");
   });
 
+  it("takes a deny from the client that started the grant, from any origin, by its device code", async () => {
+    const started = await start();
+    const elsewhere = { origin: "http://localhost:3000" };
+    // Without the device code (or with another's), it is a cross-site post.
+    expect(
+      (
+        await post(
+          "/oauth/device/deny",
+          { user_code: started.user_code },
+          elsewhere,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          "/oauth/device/deny",
+          { user_code: started.user_code, device_code: "not-this-one" },
+          elsewhere,
+        )
+      ).status,
+    ).toBe(403);
+    expect((await poll(started)).body.error).toBe("authorization_pending");
+    const denied = await post(
+      "/oauth/device/deny",
+      { user_code: started.user_code, device_code: started.device_code },
+      elsewhere,
+    );
+    expect(denied.status).toBe(200);
+    expect(await denied.json()).toEqual({ status: "denied" });
+    expect((await poll(started)).body.error).toBe("access_denied");
+  });
+
+  it("lets the client drop an approved grant whose token it never took: its session is withdrawn", async () => {
+    const started = await start();
+    expect((await approve(started)).status).toBe(200);
+    const [grant] = listDeviceGrants(dataDir);
+    const dropped = await post(
+      "/oauth/device/deny",
+      { user_code: started.user_code, device_code: started.device_code },
+      { origin: "http://localhost:3000" },
+    );
+    expect(dropped.status).toBe(200);
+    expect(await dropped.json()).toEqual({ status: "dropped" });
+    expect((await poll(started)).body.error).toBe("invalid_grant");
+    expect(readHostSession({ dataDir, id: grant!.sessionId })).toBeUndefined();
+    expect(withdrawn).toEqual([grant!.sessionDid]);
+  });
+
   it("takes a button posted with `Origin: null` from a same-origin page", async () => {
     const started = await start();
     const pending = await pendingOf(started.user_code);

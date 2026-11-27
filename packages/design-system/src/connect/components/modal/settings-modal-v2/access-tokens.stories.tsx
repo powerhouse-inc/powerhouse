@@ -134,8 +134,9 @@ export const ShownOnce: Story = {
     flow: {
       step: "issued",
       issued: {
-        token:
-          "phs_3f9c1a2b7d4e4f60a1b2c3d4e5f60718_Xq2bVt8mN3pL0sKj5Hw7Yr9Uf1Ac4Ed6Gi8Ok0Qm2So",
+        // Obviously no real token: a real one's secret is 43 characters,
+        // which secret scanners match.
+        token: "phs_00000000000000000000000000000000_EXAMPLE-not-a-real-token",
         label: "billing script",
         expiresAt: "2026-12-27T18:00:00.000Z",
         graphqlUrl: `${HOST}/graphql`,

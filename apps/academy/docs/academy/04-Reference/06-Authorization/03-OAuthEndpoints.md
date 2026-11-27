@@ -107,7 +107,7 @@ page on this host; only a loopback redirect URI gets them as a redirect.
 | `GET oauth/device?user_code=` | the consent page (RFC 8628 3.3): plain HTML, no script, framing denied |
 | `GET oauth/device/pending?user_code=` | the grant's details as JSON, for `ph token approve` |
 | `POST oauth/device/approve` | JSON `{ user_code, credential, nonce }`: the person's credential for the session's key |
-| `POST oauth/device/deny` | the page's Deny |
+| `POST oauth/device/deny` | the page's Deny; or, from any origin, the client that started the grant, with `{ user_code, device_code }`: a pending grant is denied, an approved one whose token it never took is dropped and its session withdrawn |
 | `POST oauth/device/renown` | the page's **Approve with Renown**: sends a Renown login to Renown's console |
 
 Approval checks that the grant is pending and unexpired, that the credential

@@ -333,7 +333,10 @@ the origin in the page's own form posts (under `no-referrer` it sends
 `Origin: null`); `Origin: null` counts only with `Sec-Fetch-Site:
 same-origin`. A code grant's page also lets its forms reach the redirect
 URI's origin (`form-action`, which browsers check on the redirect), where
-its Deny goes.
+its Deny goes. `device/deny` is also taken from any origin with the grant's
+`device_code`, which only the client that started it holds (Connect's tab
+cancelling its own request): a pending grant is denied, an approved one
+whose token was never collected is dropped and its session withdrawn.
 
 `AuthService.authenticate()` (the old Express middleware signature) is kept for
 backwards compatibility but is `@deprecated`. New code uses `authenticateRequest()`.
