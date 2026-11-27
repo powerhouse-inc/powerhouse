@@ -153,6 +153,16 @@ function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
 const stringOf = (value: unknown): string | undefined =>
   typeof value === "string" ? value : undefined;
 
+/**
+ * The names a page's bearer may give this endpoint (F3g): the Host it was
+ * reached at, which {@link notLocal} has checked is this computer's at this
+ * port.
+ */
+function audiencesOf(req: IncomingMessage): string[] {
+  const host = header(req, "host")?.toLowerCase();
+  return host ? [host] : [];
+}
+
 function bearerOf(req: IncomingMessage): string | undefined {
   const match = /^Bearer\s+(\S+)$/i.exec(header(req, "authorization") ?? "");
   return match?.[1];
@@ -263,6 +273,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     ).renew({
       bearer,
       ...(password === undefined ? {} : { password }),
+      audiences: audiencesOf(req),
     });
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
@@ -288,7 +299,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     }
     const result = await (
       await issuerOf()
-    ).unlock({ bearer, password, sessions });
+    ).unlock({ bearer, password, sessions, audiences: audiencesOf(req) });
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
   }

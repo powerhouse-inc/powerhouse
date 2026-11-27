@@ -155,8 +155,17 @@ export function callerAnswers(o: {
           );
         }
         case "bearer": {
-          const expiresIn = (payload as { expiresIn?: unknown } | null)
-            ?.expiresIn;
+          const asked = payload as {
+            expiresIn?: unknown;
+            aud?: unknown;
+          } | null;
+          const expiresIn = asked?.expiresIn;
+          // The host the instance sends it to (F3g): it asks by the request's
+          // URL; without one, the store's URL names it.
+          const aud =
+            typeof asked?.aud === "string" || asked?.aud === false
+              ? asked.aud
+              : undefined;
           return {
             token: await (
               await opened()
@@ -165,6 +174,7 @@ export function callerAnswers(o: {
                 typeof expiresIn === "number" && expiresIn > 0
                   ? Math.min(expiresIn, 3600)
                   : 600,
+              ...(aud === undefined ? {} : { aud }),
             }),
           };
         }

@@ -108,18 +108,26 @@ async function readRemoteInfo(
   timeoutMs: number,
 ): Promise<Record<string, unknown> | undefined> {
   try {
-    const token = await tokenProvider?.();
-    const res = await fetch(`${endpoint}/inspection`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({
-        query: "query ReactorInspectionInfo { inspection { info } }",
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const url = `${endpoint}/inspection`;
+    const send = (token: string | undefined) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          query: "query ReactorInspectionInfo { inspection { info } }",
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    // The bearer names the switchboard (F3g); once more without for a
+    // pre-F3g one.
+    const { fetchWithBearer } =
+      await import("@powerhousedao/reactor-browser/graphql-client");
+    const { response: res } = tokenProvider
+      ? await fetchWithBearer(url, tokenProvider, send)
+      : { response: await send(undefined) };
     if (!res.ok) return undefined;
     const body = (await res.json()) as {
       data?: { inspection?: { info?: Record<string, unknown> } };

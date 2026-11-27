@@ -267,22 +267,38 @@ export async function executeKeyframesAction(
   }
 }
 
-/** A request against `endpoint` with `bearer`, refusing a GraphQL error. */
+/**
+ * A request against `endpoint` with `bearer`, refusing a GraphQL error.
+ * `withoutAudience` mints the bearer a pre-F3g host takes (no `aud`): such a
+ * host's refusal of one that names it (a 401 naming no reason) is sent once
+ * more with it, and the requests after go with it too.
+ */
 export function keyframesRequest(
   endpoint: string,
   bearer: string | undefined,
   fetchImpl: typeof fetch = fetch,
+  withoutAudience?: () => Promise<string | undefined>,
 ): KeyframesRequest {
-  return async <T>(query: string, variables: Record<string, unknown> = {}) => {
-    const response = await fetchImpl(endpoint, {
+  let current = bearer;
+  let retry = withoutAudience;
+  const send = (query: string, variables: Record<string, unknown>) =>
+    fetchImpl(endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+        ...(current ? { authorization: `Bearer ${current}` } : {}),
       },
       body: JSON.stringify({ query, variables }),
     });
-    const text = await response.text();
+  return async <T>(query: string, variables: Record<string, unknown> = {}) => {
+    let response = await send(query, variables);
+    let text = await response.text();
+    if (response.status === 401 && retry && !reasonOf(text)) {
+      current = await retry();
+      retry = undefined;
+      response = await send(query, variables);
+      text = await response.text();
+    }
     let body: GraphqlResponse<T>;
     try {
       body = JSON.parse(text) as GraphqlResponse<T>;
@@ -311,13 +327,25 @@ function defaultGraphqlUrl(): string {
   return `http://localhost:${port}/graphql`;
 }
 
-async function bearerToken(given: string | undefined): Promise<string> {
-  const known = given ?? process.env.PH_ACCESS_TOKEN;
-  if (known) return known;
-  const { generateAccessToken } = await import("@renown/sdk/node");
+/** The reason a refusal's body names, if it is JSON that names one. */
+function reasonOf(text: string): string | undefined {
+  try {
+    const { reason } = JSON.parse(text) as { reason?: unknown };
+    return typeof reason === "string" ? reason : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The login's bearer for `endpoint`, naming its host unless `aud` is false (F3g). */
+async function loginBearer(endpoint: string, aud = true): Promise<string> {
+  const { bearerAudienceOf, generateAccessToken } =
+    await import("@renown/sdk/node");
   const { getRenown } = await import("./auth.js");
+  const named = aud ? bearerAudienceOf(endpoint) : undefined;
   const { token } = await generateAccessToken(await getRenown(), {
     expiresIn: 3600,
+    ...(named ? { aud: named } : {}),
   });
   return token;
 }
@@ -331,9 +359,13 @@ export async function runKeyframesCommand(
     err: (line) => console.error(line),
   };
   try {
+    const endpoint = keyframesEndpoint(args.url ?? defaultGraphqlUrl());
+    const known = args.token ?? process.env.PH_ACCESS_TOKEN;
     const request = keyframesRequest(
-      keyframesEndpoint(args.url ?? defaultGraphqlUrl()),
-      await bearerToken(args.token),
+      endpoint,
+      known || (await loginBearer(endpoint)),
+      fetch,
+      known ? undefined : () => loginBearer(endpoint, false),
     );
     return await executeKeyframesAction(args, {
       request,

@@ -10,7 +10,7 @@ import type {
 /** The person's session the own reactor opens at its first write. */
 type PersonSession = {
   actionSigner: ISigner;
-  bearer(o?: { expiresIn?: number; aud?: string }): Promise<string>;
+  bearer(o?: { expiresIn?: number; aud?: string | false }): Promise<string>;
 };
 
 /**
@@ -57,8 +57,14 @@ export function withPersonSigning<R extends DocumentRegistry = AnyRegistry>(
     ready: () => true,
     open: async () => (await open()).actionSigner,
   };
-  const tokenProvider: BearerTokenProvider = async () =>
-    session ? (await session).bearer({ expiresIn: 600 }) : undefined;
+  // It names the host the request goes to (F3g), else the switchboard's.
+  const tokenProvider: BearerTokenProvider = async (target) =>
+    session
+      ? (await session).bearer({
+          expiresIn: 600,
+          ...(target ? { aud: target.aud } : {}),
+        })
+      : undefined;
   return {
     ...remote,
     signer,

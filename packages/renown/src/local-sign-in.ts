@@ -232,14 +232,22 @@ export function createLocalSignInIssuer(o: {
     };
   }
 
-  /** The page session a bearer is of, when its credential was issued here. */
+  /**
+   * The page session a bearer is of, when its credential was issued here.
+   * With `audiences` (the endpoint's names), it must name one of them (F3g).
+   */
   async function pageOf(
     bearer: string,
+    audiences?: readonly string[],
   ): Promise<{ sessionDid: string } | LocalSignInRefusal> {
-    const verified = await verifyAuthBearerToken(bearer).catch(
-      () => false as const,
-    );
-    if (!verified) return refuse(401, "bad-bearer");
+    let reason: LocalSignInRefusal["reason"] = "bad-bearer";
+    const verified = await verifyAuthBearerToken(bearer, {
+      ...(audiences ? { audiences } : {}),
+      onRefused: (why) => {
+        reason = why;
+      },
+    }).catch(() => false as const);
+    if (!verified) return refuse(401, reason);
     // The bearer's signer: the page's session key.
     const { issuer } = verified as { issuer?: unknown };
     if (typeof issuer !== "string") return refuse(401, "bad-bearer");
@@ -281,21 +289,21 @@ export function createLocalSignInIssuer(o: {
         );
       }),
 
-    renew: ({ bearer, password }) =>
+    renew: ({ bearer, password, audiences }) =>
       serial(async () => {
-        const page = await pageOf(bearer);
+        const page = await pageOf(bearer, audiences);
         if (isRefusal(page)) return page;
         return asPseudonym(password, (identity) =>
           issuePage(identity, page.sessionDid),
         );
       }),
 
-    unlock: ({ bearer, password, sessions }) =>
+    unlock: ({ bearer, password, sessions, audiences }) =>
       serial(async () => {
         if (sessions.some((label) => !declared.has(label))) {
           return refuse(403, "undeclared-session");
         }
-        const page = await pageOf(bearer);
+        const page = await pageOf(bearer, audiences);
         if (isRefusal(page)) return page;
         const result = await asPseudonym(password, async (identity) => ({
           ok: true as const,

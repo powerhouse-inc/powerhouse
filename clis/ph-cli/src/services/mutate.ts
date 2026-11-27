@@ -764,7 +764,9 @@ export async function runMutate(
     client = new GraphQLReactorClient({
       url: host.graphql,
       signer: session.actionSigner,
-      tokenProvider: () => session.bearer(),
+      // It names the host it goes to (F3g); none to a pre-F3g host's retry.
+      tokenProvider: (target) =>
+        session.bearer(target ? { aud: target.aud } : {}),
       realtime: false,
       ...(held ? { documentModels: () => held.current() } : {}),
     });

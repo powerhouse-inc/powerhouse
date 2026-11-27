@@ -71,6 +71,8 @@ export type LocalSignInRefusal = {
   reason:
     | "bad-session"
     | "bad-bearer"
+    | "audience-mismatch"
+    | "audience-missing"
     | "not-issued-here"
     | "withdrawn"
     | "expired"
@@ -93,16 +95,21 @@ export interface LocalSignInIssuer {
     sessionDid: string;
     password?: string;
   }): Promise<LocalSignInIssued | LocalSignInRefusal>;
-  /** A new credential for the session whose bearer carries one issued here. */
+  /**
+   * A new credential for the session whose bearer carries one issued here.
+   * With `audiences` (the endpoint's names, F3g), the bearer must name one.
+   */
   renew(o: {
     bearer: string;
     password?: string;
+    audiences?: readonly string[];
   }): Promise<LocalSignInIssued | LocalSignInRefusal>;
   /** Unlocks the key for the declared `sessions`, for that bearer's page. */
   unlock(o: {
     bearer: string;
     password: string;
     sessions: readonly string[];
+    audiences?: readonly string[];
   }): Promise<
     { ok: true; sessions: LocalSignInSession[] } | LocalSignInRefusal
   >;

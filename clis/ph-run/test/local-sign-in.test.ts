@@ -322,11 +322,18 @@ describe("the sign-in endpoint", () => {
         body: { sessions: ["agent"] },
       }),
     ).toMatchObject({ status: 400, body: { reason: "bad-request" } });
+    // The page's bearer must name the endpoint as the page reached it (F3g).
+    const audiences = [`localhost:${port}`];
     expect(asked).toEqual([
-      { method: "renew", args: { bearer: "page.jwt" } },
+      { method: "renew", args: { bearer: "page.jwt", audiences } },
       {
         method: "unlock",
-        args: { bearer: "page.jwt", password: "pw", sessions: ["agent"] },
+        args: {
+          bearer: "page.jwt",
+          password: "pw",
+          sessions: ["agent"],
+          audiences,
+        },
       },
     ]);
     expect(await send("GET", "/__ph/renew")).toMatchObject({

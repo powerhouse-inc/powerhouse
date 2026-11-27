@@ -13,7 +13,8 @@ export const accessTokenArgs = {
   audience: option({
     long: "audience",
     type: optional(string),
-    description: "Target audience URL for the token",
+    description:
+      "The host the token is for (its aud): its URL or host[:port]. A 6.4 host refuses a token that names another host, or none",
   }),
   ...debugArgs,
 };

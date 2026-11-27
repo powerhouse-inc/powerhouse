@@ -186,4 +186,25 @@ describe("the caller's signer", () => {
       expect(await bearerForRequest(ownToken)).toBe("bearer-own");
     });
   });
+
+  it("asks the caller for a bearer naming the request's host, one per host (F3g)", async () => {
+    const { asks, asked } = caller("alice");
+    const signing = callerSigningOf(asks)!;
+    const ownToken = vi.fn(() => Promise.resolve("bearer-own"));
+    const target = { url: "http://sb.test/graphql", aud: "sb.test" } as const;
+    await withCallerSigning(signing, async () => {
+      await bearerForRequest(ownToken, target);
+      await bearerForRequest(ownToken, target);
+      await bearerForRequest(ownToken, { ...target, aud: false });
+    });
+    expect(
+      asked.filter((a) => a.kind === "bearer").map((a) => a.payload),
+    ).toEqual([
+      { expiresIn: 600, aud: "sb.test" },
+      { expiresIn: 600, aud: false },
+    ]);
+    // The instance's own bearer is asked for the same host.
+    await bearerForRequest(ownToken, target);
+    expect(ownToken).toHaveBeenCalledWith(target);
+  });
 });

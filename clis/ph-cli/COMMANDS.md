@@ -703,19 +703,21 @@ Token Details:
   - Subject (sub): Your CLI's DID
   - Credential Subject: Chain ID, network ID, and address (if authenticated)
   - Expiration (exp): Based on --expiry option
-  - Audience (aud): If --audience is specified
+  - Audience (aud): If --audience is specified. A 6.4 host takes a token
+    only when it names that host (F3g): pass its URL or host[:port]
+  - The claim phAud, which says the token names its host when it has an aud
 
 Output:
 - Token information (DID, address, expiry) is printed to stderr
 - The token itself is printed to stdout for easy piping/copying
 
 This allows you to use the command in scripts:
-  TOKEN=$(ph access-token)
+  TOKEN=$(ph access-token --audience http://localhost:4001)
   curl -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql
 
 Usage with APIs:
   Generate token and use with curl
-  TOKEN=$(ph access-token --expiry 1d)
+  TOKEN=$(ph access-token --expiry 1d --audience http://localhost:4001)
   curl -X POST http://localhost:4001/graphql \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer $TOKEN" \
@@ -736,7 +738,7 @@ Token expiry duration. Supports: "7d" (days), "24h" (hours), "3600" or "3600s" (
 **usage:** `--expiry <str>`<br>
 **default**: `7d`
 #### Audience <br>
-Target audience URL for the token<br><br>
+The host the token is for (its aud): its URL or host[:port]. A 6.4 host refuses a token that names another host, or none<br><br>
 **usage:** `--audience <str>`<br>
 
 

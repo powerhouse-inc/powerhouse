@@ -349,6 +349,56 @@ describe("keyframesRequest", () => {
     );
   });
 
+  it("goes once more without aud to a pre-F3g host, never on a named refusal", async () => {
+    const authorizations: (string | undefined)[] = [];
+    const answers = [
+      // A pre-F3g host refuses the aud and names no reason.
+      new Response(JSON.stringify({ error: "Verification failed" }), {
+        status: 401,
+      }),
+    ];
+    const fetchImpl = vi.fn((_url: string, init: RequestInit) => {
+      authorizations.push(
+        (init.headers as Record<string, string>).authorization,
+      );
+      return Promise.resolve(answers.shift() ?? new Response('{"data":{}}'));
+    });
+    const request = keyframesRequest(
+      "http://host/graphql/inspection-admin",
+      "named",
+      fetchImpl as unknown as typeof fetch,
+      () => Promise.resolve("unnamed"),
+    );
+    await request("query { a }");
+    await request("query { a }");
+    expect(authorizations).toEqual([
+      "Bearer named",
+      "Bearer unnamed",
+      "Bearer unnamed",
+    ]);
+
+    const named = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            reason: "audience-mismatch",
+            errors: [{ message: "for another host" }],
+          }),
+          { status: 401 },
+        ),
+      ),
+    );
+    await expect(
+      keyframesRequest(
+        "http://host/graphql/inspection-admin",
+        "named",
+        named as unknown as typeof fetch,
+        () => Promise.resolve("unnamed"),
+      )("query { a }"),
+    ).rejects.toThrow("for another host");
+    expect(named).toHaveBeenCalledTimes(1);
+  });
+
   it("points at the switch on an answer that is not GraphQL", async () => {
     const request = keyframesRequest("http://host", undefined, (() =>
       Promise.resolve(

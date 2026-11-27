@@ -55,9 +55,15 @@ export interface CallerAsks {
 /** The caller's signer and bearer, for the command that runs for it. */
 export interface CallerSigning {
   signer(): Promise<ISigner>;
-  /** Undefined when the caller does not lend its bearer. */
-  bearer(): Promise<string | undefined>;
+  /**
+   * Undefined when the caller does not lend its bearer. It names the host
+   * `target` asks for (F3g); without one, the caller's store's.
+   */
+  bearer(target?: BearerFor): Promise<string | undefined>;
 }
+
+/** The host a lent bearer names: as `BearerTarget` of reactor-browser. */
+export type BearerFor = { url: string; aud: string | false };
 
 interface Scope {
   open: boolean;
@@ -152,7 +158,8 @@ const BEARER_MARGIN_MS = 60_000;
 export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
   if (!caller.asks.has("sign-action")) return undefined;
   let signer: Promise<ISigner> | undefined;
-  let bearer: { token: string; until: number } | undefined;
+  // One per host a bearer names (F3g); "" is the caller's default.
+  const bearers = new Map<string, { token: string; until: number }>();
   const identity = async (): Promise<SignerIdentity> => {
     if (caller.signer) return caller.signer;
     const answer = await caller.ask("signer");
@@ -171,20 +178,23 @@ export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
           signer = undefined;
           throw error;
         })),
-    bearer: async () => {
+    bearer: async (target) => {
       if (!caller.asks.has("bearer")) return undefined;
-      if (bearer && bearer.until > Date.now()) return bearer.token;
+      const key = target ? String(target.aud) : "";
+      const held = bearers.get(key);
+      if (held && held.until > Date.now()) return held.token;
       const answer = (await caller.ask("bearer", {
         expiresIn: BEARER_SECONDS,
+        ...(target ? { aud: target.aud } : {}),
       })) as { token?: unknown } | null;
       if (typeof answer?.token !== "string" || answer.token === "") {
         return undefined;
       }
-      bearer = {
+      bearers.set(key, {
         token: answer.token,
         until: Date.now() + BEARER_SECONDS * 1000 - BEARER_MARGIN_MS,
-      };
-      return bearer.token;
+      });
+      return answer.token;
     },
   };
 }
@@ -229,16 +239,18 @@ export function signerForWrite(
 }
 
 /**
- * The bearer of a request made now: the caller's while its command runs and
- * the caller lends one, else `own`'s.
+ * The bearer of a request made now to `target`: the caller's while its
+ * command runs and the caller lends one, else `own`'s; it names the host
+ * `target` asks for (F3g).
  */
 export async function bearerForRequest(
-  own: (() => Promise<string | undefined>) | undefined,
+  own: ((target?: BearerFor) => Promise<string | undefined>) | undefined,
+  target?: BearerFor,
 ): Promise<string | undefined> {
   const scope = scopes.getStore();
   if (scope?.open) {
-    const lent = await scope.caller.bearer();
+    const lent = await scope.caller.bearer(target);
     if (lent !== undefined) return lent;
   }
-  return own?.();
+  return own?.(target);
 }

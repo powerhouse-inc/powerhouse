@@ -114,8 +114,13 @@ async function page() {
     credential: PowerhouseVerifiableCredential;
   };
   const address = credential.issuer.ethereumAddress;
-  const bearer = () =>
-    crypto.getBearerToken(address, { expiresIn: 600, credential });
+  // It names the host it goes to (F3g), as a client's token provider asks.
+  const bearer = (target?: { aud: string | false }) =>
+    crypto.getBearerToken(address, {
+      expiresIn: 600,
+      credential,
+      ...(target?.aud ? { aud: target.aud } : {}),
+    });
   return { crypto, credential, address, bearer };
 }
 
@@ -171,7 +176,7 @@ describe("sign-in by link", () => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${await tab.bearer()}`,
+          authorization: `Bearer ${await tab.bearer({ aud: new URL(graphql).host })}`,
         },
         body: JSON.stringify({ query: "{ __typename }" }),
       });

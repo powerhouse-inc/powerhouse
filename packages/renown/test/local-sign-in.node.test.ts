@@ -160,6 +160,33 @@ describe("createLocalSignInIssuer", () => {
     issued(await issuer.signIn({ sessionDid: other.did }));
   });
 
+  it("renews for a bearer that names the endpoint, given its names (F3g)", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const crypto = await new RenownCryptoBuilder()
+      .withKeyPairStorage(new MemoryKeyStorage())
+      .build();
+    const first = issued(await issuer.signIn({ sessionDid: crypto.did }));
+    const credential = first.credential as PowerhouseVerifiableCredential;
+    const bearer = (aud?: string) =>
+      crypto.getBearerToken(credential.issuer.ethereumAddress, {
+        expiresIn: 600,
+        credential,
+        ...(aud ? { aud } : {}),
+      });
+    const audiences = ["localhost:3000"];
+    expect(
+      await issuer.renew({ bearer: await bearer("localhost:4000"), audiences }),
+    ).toEqual({ ok: false, status: 401, reason: "audience-mismatch" });
+    expect(await issuer.renew({ bearer: await bearer(), audiences })).toEqual({
+      ok: false,
+      status: 401,
+      reason: "audience-missing",
+    });
+    issued(
+      await issuer.renew({ bearer: await bearer("localhost:3000"), audiences }),
+    );
+  });
+
   it("renews for a bearer that carries a credential it issued, and nothing else", async () => {
     const issuer = createLocalSignInIssuer({ dataDir, env });
     const tab = await page();
