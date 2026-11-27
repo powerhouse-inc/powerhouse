@@ -43,8 +43,10 @@ let withdrawn: { files: LoginFiles; renownUrl: string; keyPair?: unknown }[];
 let answers: WithdrawResult[];
 /** What Renown's read model answers, in turn; "active" when none is left. */
 let checks: DelegationCredentialStatus[];
-let checked: LoginFiles[];
+let checked: { files: LoginFiles; renownUrl: string }[];
 let fetched: string[];
+const STAGING = "https://renown-staging.vetra.io";
+const LEGACY = "https://www.renown.id";
 
 const credential = (sessionDid: string, days = 30) => ({
   id: `urn:uuid:${sessionDid.slice(-8)}`,
@@ -159,8 +161,8 @@ function io(over: Partial<IdentityStepIo> = {}): IdentityStepIo {
       withdrawn.push({ files, renownUrl, ...(keyPair ? { keyPair } : {}) });
       return Promise.resolve(answers.shift() ?? { status: "withdrawn" });
     },
-    check: (files) => {
-      checked.push(files);
+    check: (files, renownUrl) => {
+      checked.push({ files, renownUrl });
       return Promise.resolve(checks.shift() ?? "active");
     },
     envKey: () => Promise.resolve(undefined),
@@ -427,8 +429,11 @@ describe("ph migrate's identity step", () => {
     expect(await run(false)).toBe(0);
     expect(checked).toEqual([
       {
-        file: path.join(ph, ".renown.json"),
-        keypair: path.join(ph, ".keypair.json"),
+        files: {
+          file: path.join(ph, ".renown.json"),
+          keypair: path.join(ph, ".keypair.json"),
+        },
+        renownUrl: RENOWN,
       },
     ]);
     expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
@@ -472,13 +477,14 @@ describe("ph migrate's identity step", () => {
           keyMissing: true,
         },
       ];
-      checks = [status];
+      // Never held here: the other known Renowns never held it either.
+      checks = status === "absent" ? [status, "absent", "absent"] : [status];
       out = [];
       expect(await run(false)).toBe(0);
       expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
       expect(out.join("\n")).toContain(
         status === "absent"
-          ? `${RENOWN} never held the project's Renown login`
+          ? `The project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, and ${LEGACY} (where \`ph login\` logged in before 6.4) never held it, ${STAGING} (6.4's default Renown) never held it, so there was nothing to withdraw`
           : `${RENOWN} holds the project's Renown login of ada (${PERSON}) as expired`,
       );
     }
@@ -536,6 +542,142 @@ describe("ph migrate's identity step", () => {
     answers = [{ status: "unavailable", reason: "fetch failed" }];
     expect(await run(false)).toBe(1);
     expect(checked).toEqual([]);
+  });
+
+  describe("at another Renown", () => {
+    const legacyLogin = () => {
+      write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+      write(path.join(ph, ".keypair.json"), '{"instance":"key"}');
+    };
+    const runDefault = (over?: Partial<IdentityStepIo>) =>
+      migrateIdentity(
+        { projectDir: project, dryRun: false, renownUrl: LEGACY },
+        io(over),
+      );
+
+    it("withdraws a login the first Renown never held at the known Renown that holds it", async () => {
+      legacyLogin();
+      // 6.3's `ph login` logged in at PH_CONNECT_RENOWN_URL, set in both places.
+      write(
+        path.join(project, ".env"),
+        "PH_CONNECT_RENOWN_URL=https://renown.staging.test/\n",
+      );
+      answers = [{ status: "not-found" }, { status: "withdrawn" }];
+      checks = ["absent", "active"];
+      expect(
+        await runDefault({
+          env: {
+            PH_IDENTITY_HOME: path.join(root, "home"),
+            PH_CONNECT_RENOWN_URL: "https://renown.staging.test",
+          },
+        }),
+      ).toBe(0);
+      // Each known Renown once, the one asked first not again.
+      expect(checked.map((c) => c.renownUrl)).toEqual([
+        STAGING,
+        "https://renown.staging.test",
+      ]);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([
+        LEGACY,
+        "https://renown.staging.test",
+      ]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(tombstoneOf(INSTANCE_DID)).toMatchObject({ by: "command" });
+      const text = out.join("\n");
+      expect(text).toContain(
+        `The project's Renown login of ada (${PERSON}) was never held at ${LEGACY}, but https://renown.staging.test (PH_CONNECT_RENOWN_URL, where 6.3's \`ph login\` logged in; PH_CONNECT_RENOWN_URL in .env) holds it: withdrawing it there.`,
+      );
+      expect(text).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at https://renown.staging.test; kept its credential as a tombstone`,
+      );
+      expect(text).not.toContain("holds the project's Renown login of ada");
+    });
+
+    it("keeps the files when another known Renown does not answer, naming it and the command", async () => {
+      legacyLogin();
+      answers = [{ status: "not-found" }];
+      checks = ["unknown", "absent"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([LEGACY, STAGING]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+      expect(tombstoneOf(INSTANCE_DID)).toBeUndefined();
+      const text = out.join("\n");
+      expect(text).toContain(
+        `Kept .ph/.renown.json: the project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, and ${LEGACY} (where \`ph login\` logged in before 6.4) did not answer whether it holds it.`,
+      );
+      expect(text).toContain(
+        `Once ${LEGACY} answers, run \`ph migrate --identity --renown-url ${LEGACY}\`.`,
+      );
+      expect(text).not.toContain("Run `ph login` once");
+    });
+
+    it("finishes only when every known Renown holds it no more or never did", async () => {
+      legacyLogin();
+      answers = [{ status: "not-found" }];
+      checks = ["absent", "revoked"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([LEGACY, STAGING]);
+      expect(withdrawn).toHaveLength(1);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain(
+        `The project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, and ${LEGACY} (where \`ph login\` logged in before 6.4) never held it, ${STAGING} (6.4's default Renown) withdrew it already, so there was nothing to withdraw; kept its credential as a tombstone`,
+      );
+    });
+
+    it("tries the PH_RENOWN_PRIVATE_KEY key at the Renown that holds a login whose key file is gone, before deleting anything", async () => {
+      // A Cloud Studio: its key lived in PH_RENOWN_PRIVATE_KEY, never in a file.
+      write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+      const keyPair = { publicKey: { kty: "EC" }, privateKey: { kty: "EC" } };
+      const keyGone: WithdrawResult = {
+        status: "unavailable",
+        reason: "its session key is gone",
+        keyMissing: true,
+      };
+      let filesWhenWithdrawn: boolean | undefined;
+      answers = [keyGone, keyGone];
+      checks = ["absent", "active"];
+      expect(
+        await run(false, {
+          envKey: (did) =>
+            Promise.resolve(did === INSTANCE_DID ? keyPair : undefined),
+          withdraw: (files, renownUrl, key) => {
+            withdrawn.push({
+              files,
+              renownUrl,
+              ...(key ? { keyPair: key } : {}),
+            });
+            if (key) filesWhenWithdrawn = fs.existsSync(files.file);
+            return Promise.resolve(answers.shift() ?? { status: "withdrawn" });
+          },
+        }),
+      ).toBe(0);
+      expect(withdrawn.map((w) => [w.renownUrl, "keyPair" in w])).toEqual([
+        [RENOWN, false],
+        [LEGACY, false],
+        [LEGACY, true],
+      ]);
+      expect(filesWhenWithdrawn).toBe(true);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at ${LEGACY} with the key in PH_RENOWN_PRIVATE_KEY, which its credential names`,
+      );
+    });
+
+    it("keeps a login that names no credential when another known Renown holds it", async () => {
+      const stored = JSON.parse(login(INSTANCE_DID)) as {
+        user: { credential: { id?: string } };
+      };
+      delete stored.user.credential.id;
+      write(path.join(ph, ".renown.json"), JSON.stringify(stored));
+      checks = ["absent", "absent", "active"];
+      expect(await run(false)).toBe(0);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+      const text = out.join("\n");
+      expect(text).toContain(
+        `names no credential, so nothing withdraws it here, and ${STAGING} (6.4's default Renown) holds it.`,
+      );
+      expect(text).toContain(`Withdraw it with your wallet at ${STAGING}/me`);
+    });
   });
 
   it("keeps a login that names no credential and points to the wallet, unless Renown holds it no more", async () => {

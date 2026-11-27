@@ -913,7 +913,7 @@ Convert only this directory of the document models directory into a code-first m
 **usage:** `--document-model <str>`<br>
 
 #### Renown Url <br>
-The Renown the logins from before 6.4 were made at, which withdraws them. Defaults to https://www.renown.id, where `ph login` logged in before 6.4; no environment variable sets it, so a 6.4 setting for the current Renown never sends the withdraws elsewhere.<br><br>
+The Renown asked first to withdraw the logins from before 6.4. Defaults to https://www.renown.id, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of https://www.renown.id, https://renown-staging.vetra.io and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it.<br><br>
 **usage:** `--renown-url <str>`<br>
 
 

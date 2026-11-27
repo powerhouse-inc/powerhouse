@@ -8,7 +8,7 @@ import {
   positional,
   string,
 } from "cmd-ts";
-import { LEGACY_RENOWN_URL } from "../constants.js";
+import { DEFAULT_RENOWN_URL, LEGACY_RENOWN_URL } from "../constants.js";
 import { debugArgs } from "./common.js";
 
 const versionDescription =
@@ -80,7 +80,7 @@ export const migrateArgs = {
   renownUrl: option({
     type: optional(string),
     long: "renown-url",
-    description: `The Renown the logins from before 6.4 were made at, which withdraws them. Defaults to ${LEGACY_RENOWN_URL}, where \`ph login\` logged in before 6.4; no environment variable sets it, so a 6.4 setting for the current Renown never sends the withdraws elsewhere.`,
+    description: `The Renown asked first to withdraw the logins from before 6.4. Defaults to ${LEGACY_RENOWN_URL}, where \`ph login\` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of ${LEGACY_RENOWN_URL}, ${DEFAULT_RENOWN_URL} and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's \`ph login\` logged in there), and withdraws the login at the one that holds it.`,
   }),
   dryRun: flag({
     type: optional(boolean),
