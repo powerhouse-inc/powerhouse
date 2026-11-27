@@ -93,6 +93,9 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+/** The door's own name: its bearers name it, and it checks them without a request. */
+const DOOR_HOST = "sb.door.test";
+
 function door(enabled: boolean, refuseUnseenOffline = false) {
   const verifier = createCredentialVerifier({ dataDir, refuseUnseenOffline });
   verifiers.push(verifier);
@@ -101,6 +104,7 @@ function door(enabled: boolean, refuseUnseenOffline = false) {
     resolveIdentity: true,
     admins: [],
     credentialVerificationCacheTtlMs: 0,
+    publicOrigin: `https://${DOOR_HOST}`,
     verifyCredential: (p) =>
       verifier.check(
         {
@@ -125,6 +129,7 @@ describe("the door, auth off", () => {
     writeCredentialRecord({ dataDir, credential, source: "cli" });
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential,
     });
     const context = await door(false).verifyBearer(`Bearer ${bearer}`);
@@ -147,6 +152,7 @@ describe("the door, auth off", () => {
     const other = await credentialFor(PERSON, (await newKey()).did);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential: other,
     });
     const refused = await service.verifyBearer(`Bearer ${bearer}`);
@@ -165,6 +171,7 @@ describe("the door, auth off", () => {
     const credential = await credentialFor(PERSON, session.did);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential,
     });
     expect(await door(false).verifyBearer(`Bearer ${bearer}`)).toMatchObject({
@@ -185,6 +192,7 @@ describe("the door, auth off", () => {
     const service = door(false);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
     });
     const user = await service.authenticateWebSocketConnection({
       authorization: `Bearer ${bearer}`,

@@ -391,8 +391,7 @@ export async function withdrawLoginAt(o: {
     const { credentialId } = login;
     await withBearerFor(
       endpoint,
-      (aud) =>
-        renown.getBearerToken({ expiresIn: 600, ...(aud ? { aud } : {}) }),
+      (aud) => renown.getBearerToken({ expiresIn: 600, aud }),
       (token) => client.revokeCredential(credentialId, { token }),
       switchboardRefusalOf,
     );
@@ -585,13 +584,17 @@ export type SessionBearerOptions = {
   aud?: string | false;
 };
 
-/** The `aud` of a session's bearer: asked, else the target's, else none. */
+/**
+ * The `aud` of a session's bearer: asked, as given (a URL counts by its
+ * authority at an F3g host, and a verifier that matches `aud` exactly, a
+ * registry's, gets the URL it was given); else the target's authority; else
+ * none. `false` names none for a host that reads no `aud`.
+ */
 function sessionAudience(
   asked: string | false | undefined,
   target: SessionTarget | undefined,
-): string | undefined {
-  if (asked === false) return undefined;
-  if (asked !== undefined) return bearerAudienceOf(asked) ?? asked;
+): string | false | undefined {
+  if (asked !== undefined) return asked;
   return target?.url ? bearerAudienceOf(target.url) : undefined;
 }
 
@@ -894,10 +897,11 @@ export async function openSession(o: {
       return credential;
     },
     bearer: (b = {}) => {
+      // `aud: false` (a pre-F3g host's retry) lives a minute at most.
       const aud = sessionAudience(b.aud, o.target);
       return crypto.getBearerToken(active.address, {
         expiresIn: b.expiresIn ?? 600,
-        ...(aud ? { aud } : {}),
+        ...(aud === undefined || aud === "" ? {} : { aud }),
         credential,
       });
     },

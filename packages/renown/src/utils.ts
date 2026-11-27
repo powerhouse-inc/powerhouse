@@ -10,6 +10,12 @@ import {
   BEARER_AUDIENCE_CLAIM,
   type BearerRefusal,
 } from "./bearer-audience.js";
+
+/**
+ * How long a 6.4 bearer that names no host (`aud: false`, the retry for a
+ * pre-F3g host) lives at most, in seconds, whatever its caller asks.
+ */
+export const NAMELESS_BEARER_MAX_SECONDS = 60;
 import {
   CARRIED_CREDENTIAL_CLAIM,
   compactCarriedCredential,
@@ -198,6 +204,16 @@ export async function createAuthBearerToken(
   const carried = options?.credential
     ? compactCarriedCredential(options.credential)
     : undefined;
+  // `aud: false`: for a host that reads no `aud` (the one retry for a
+  // pre-F3g host). A hostile host that pretends to be old gets this bearer,
+  // which 6.3 hosts take: it lives a minute at most, whatever was asked.
+  const forOldHost = options?.aud === false;
+  const asked = options?.expiresIn;
+  const expiresIn = forOldHost
+    ? asked !== undefined && asked > 0
+      ? Math.min(asked, NAMELESS_BEARER_MAX_SECONDS)
+      : NAMELESS_BEARER_MAX_SECONDS
+    : asked;
   const vcPayload: JwtCredentialPayload = {
     sub: issuer.did,
     vc: {
@@ -209,14 +225,14 @@ export async function createAuthBearerToken(
         address,
       } satisfies IAuthCredentialSubject,
     },
-    aud: options?.aud,
+    ...(typeof options?.aud === "string" ? { aud: options.aud } : {}),
     // Every bearer says it names its host when it has an `aud` (F3g).
     [BEARER_AUDIENCE_CLAIM]: 1,
     ...(carried ? { [CARRIED_CREDENTIAL_CLAIM]: carried } : {}),
   };
 
   const jwt = await createVerifiableCredentialJwt(vcPayload, issuer, {
-    expiresIn: options?.expiresIn,
+    expiresIn,
   });
   return jwt;
 }

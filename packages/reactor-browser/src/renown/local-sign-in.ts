@@ -319,7 +319,7 @@ export function createLocalSignIn(o: LocalSignInOptions): LocalSignIn {
       renewLocalSignIn(o, {
         bearer: await renown.getBearerToken({
           expiresIn: 60,
-          ...(named && aud ? { aud } : {}),
+          ...(named && aud ? { aud } : { aud: false }),
         }),
         ...(password === undefined ? {} : { password }),
       });

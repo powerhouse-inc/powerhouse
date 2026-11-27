@@ -1,5 +1,6 @@
 import { consoleLogin } from "./console-login.js";
 import type { CreateBearerTokenOptions, IRenown, User } from "./types.js";
+import { NAMELESS_BEARER_MAX_SECONDS } from "./utils.js";
 
 const SECONDS_IN_DAY = 24 * 60 * 60;
 
@@ -124,12 +125,19 @@ export async function generateAccessToken(
   }
 
   const token = await renown.getBearerToken(options ?? {});
+  // A bearer that names no host for an old one (`aud: false`) lives a
+  // minute at most (F3g).
+  const asked = options?.expiresIn ?? 0;
+  const expiresIn =
+    options?.aud === false
+      ? Math.min(asked > 0 ? asked : Infinity, NAMELESS_BEARER_MAX_SECONDS)
+      : asked;
 
   return {
     token,
     did: renown.did,
     address: user.address,
-    expiresIn: options?.expiresIn ?? 0,
+    expiresIn,
   };
 }
 

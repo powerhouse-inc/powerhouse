@@ -8,8 +8,15 @@ import {
 } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fetchWithBearer } from "@powerhousedao/reactor-browser/graphql-client";
 import { listCredentialRecords } from "@powerhousedao/shared/clis/credential-records";
-import { buildAndSignCredential, enrolCredential } from "@renown/sdk/node";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
+import {
+  buildAndSignCredential,
+  enrolCredential,
+  verifyAuthBearerToken,
+  verifyAuthCredential,
+} from "@renown/sdk/node";
 import { testCaller, type TestCaller } from "@renown/sdk/testing";
 import { createClient } from "graphql-ws";
 import { privateKeyToAccount } from "viem/accounts";
@@ -86,6 +93,18 @@ function post(
     r.on("error", reject);
     r.end(query);
   });
+}
+
+/** A bearer's claims, read without verifying it. */
+function claimsOf(jwt: string): {
+  aud?: unknown;
+  phAud?: unknown;
+  /** Its only time claim: did-jwt-vc writes no `iat`. */
+  exp: number;
+} {
+  return JSON.parse(
+    Buffer.from(jwt.split(".")[1]!, "base64url").toString("utf8"),
+  ) as { aud?: unknown; phAud?: unknown; exp: number };
 }
 
 /** What a query that reaches a subgraph answered: its data, and no error. */
@@ -391,6 +410,59 @@ describe("a host with PUBLIC_URL", () => {
       ).resolves.toMatchObject({ expiresAt: credential.expirationDate });
     } finally {
       await close(h.server);
+    }
+  });
+
+  it("a host that answers as pre-F3g gets one retry, whose bearer is refused here and by the registry's check and lives a minute", async () => {
+    // H verifies as a 6.3 host does: did-jwt without an audience, which
+    // refuses any `aud`, with a 401 that names no reason.
+    const sent: string[] = [];
+    const h = await stub(async (req) => {
+      const token = String(req.headers.authorization).split(" ")[1]!;
+      sent.push(token);
+      return (await verifyAuthBearerToken(token))
+        ? [200, JSON.stringify({ data: { __typename: "Query" } })]
+        : [401, JSON.stringify({ error: "Verification failed" })];
+    });
+    try {
+      const url = `${h.url}/graphql`;
+      const { response } = await fetchWithBearer(
+        url,
+        (target) => caller.bearer(target ? { aud: target.aud } : {}),
+        (token) =>
+          fetch(url, {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              ...(token ? { authorization: `Bearer ${token}` } : {}),
+            },
+            body: QUERY,
+          }),
+      );
+      expect(response.status).toBe(200);
+      // Once named, once more without: no third request.
+      expect(sent).toHaveLength(2);
+      expect(claimsOf(sent[0]!).aud).toBe(new URL(h.url).host);
+      const retry = claimsOf(sent[1]!);
+      expect(retry.aud).toBeUndefined();
+      expect(retry.phAud).toBe(1);
+      // It holds for a minute at most from when it was minted, just now.
+      const left = retry.exp - Date.now() / 1000;
+      expect(left).toBeGreaterThan(0);
+      expect(left).toBeLessThanOrEqual(60);
+      // Replayed here, it is refused: it names no host.
+      const replayed = await post(PORT, sent[1]!);
+      expect(replayed.status).toBe(401);
+      expect(replayed.body.reason).toBe("audience-missing");
+      // The registry checks by its audience set: refused before any lookup.
+      expect(
+        await verifyAuthCredential(sent[1]!, {
+          audiences: ["registry.f3g.test"],
+        }),
+      ).toBeUndefined();
+    } finally {
+      await close(h.server);
+      bearerAudiences.clear();
     }
   });
 

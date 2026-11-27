@@ -252,10 +252,11 @@ describe("ambientRenownTokenProvider", () => {
     const getBearerToken = installRenownUser("token-1");
 
     await ambientRenownTokenProvider({ url, aud: "switchboard.test" });
+    // For a pre-F3g host: none, which the SDK mints for a minute at most.
     await ambientRenownTokenProvider({ url, aud: false });
     expect(getBearerToken.mock.calls).toEqual([
       [{ expiresIn: 600, aud: "switchboard.test" }],
-      [{ expiresIn: 600 }],
+      [{ expiresIn: 600, aud: false }],
     ]);
   });
 });

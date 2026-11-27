@@ -337,7 +337,10 @@ function reasonOf(text: string): string | undefined {
   }
 }
 
-/** The login's bearer for `endpoint`, naming its host unless `aud` is false (F3g). */
+/**
+ * The login's bearer for `endpoint`, naming its host unless `aud` is false
+ * (F3g): the retry for a pre-F3g host, which lives a minute, not an hour.
+ */
 async function loginBearer(endpoint: string, aud = true): Promise<string> {
   const { bearerAudienceOf, generateAccessToken } =
     await import("@renown/sdk/node");
@@ -345,7 +348,7 @@ async function loginBearer(endpoint: string, aud = true): Promise<string> {
   const named = aud ? bearerAudienceOf(endpoint) : undefined;
   const { token } = await generateAccessToken(await getRenown(), {
     expiresIn: 3600,
-    ...(named ? { aud: named } : {}),
+    aud: named ?? false,
   });
   return token;
 }

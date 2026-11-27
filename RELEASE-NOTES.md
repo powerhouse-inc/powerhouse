@@ -6,7 +6,7 @@ A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it
 
 ⚠️ **Breaking (6.4 dev channel):** an enrolment without `origin` is refused. Clients on 6.4.0-next.6 or older cannot enrol at a host of this release: vetra-cli must bump with next.7. `ph access-token` tokens need `--audience <url>` for a 6.4 host.
 
-✅ **Compatible:** a 6.3 client's bearer (no marker, no `aud`) is accepted as before. A host older than this refuses any `aud`; a 6.4 client then sends the request once more without it.
+✅ **Compatible:** a 6.3 client's bearer (no marker, no `aud`) is accepted as before. A host older than this refuses any `aud`; a 6.4 client then sends the request once more without it, with a bearer that lives a minute at most. The package registry and every 6.4 host refuse that bearer, also when a host verifies without a request (`AuthService.verifyBearer(header)`).
 
 ✅ **What to try:** `TOKEN=$(ph access-token --audience other.example)`, then send it to your switchboard (`curl -i -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql`): it answers 401 with `error_description="audience-mismatch"`. With `--audience http://localhost:4001` it is taken.
 

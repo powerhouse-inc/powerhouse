@@ -108,8 +108,10 @@ describe("AuthService.authenticateRequest()", () => {
         makeRequest("GET", { authorization: "Bearer valid-token" }),
       );
 
-      // No request, no PUBLIC_URL: no audience set to check (F3g).
+      // No request, no PUBLIC_URL: an empty audience set, so a 6.4 bearer
+      // that names no host is refused too (F3g).
       expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token", {
+        audiences: [],
         onRefused: expect.any(Function),
       });
       expect(result).toEqual({
@@ -220,7 +222,7 @@ describe("AuthService.authenticateRequest()", () => {
 
       expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith(
         "my-secret-token",
-        { onRefused: expect.any(Function) },
+        { audiences: [], onRefused: expect.any(Function) },
       );
     });
   });
@@ -343,8 +345,9 @@ describe("AuthService.authenticateRequest()", () => {
         admins: ADMINS,
         auth_enabled: true,
       });
-      // No request, no PUBLIC_URL: no audience set to check (F3g).
+      // No request, no PUBLIC_URL: an empty audience set (F3g).
       expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token", {
+        audiences: [],
         onRefused: expect.any(Function),
       });
     });

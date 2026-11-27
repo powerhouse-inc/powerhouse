@@ -17,6 +17,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { toString } from "uint8arrays";
+import { bearerAudienceOf } from "./bearer-audience.js";
 import { DEFAULT_RENOWN_NETWORK_ID } from "./constants.js";
 import { openSession, type SessionBearerOptions } from "./identity.js";
 import type { PowerhouseVerifiableCredential } from "./types.js";
@@ -88,7 +89,10 @@ export async function testCaller(o: {
     bearer: (b = {}) =>
       session.bearer({
         ...b,
-        ...(b.aud === undefined && o.url ? { aud: o.url } : {}),
+        // By default the host's authority, as a client's target names it.
+        ...(b.aud === undefined && o.url
+          ? { aud: bearerAudienceOf(o.url) ?? o.url }
+          : {}),
       }),
     legacyBearer: (b = {}) =>
       createVerifiableCredentialJwt(

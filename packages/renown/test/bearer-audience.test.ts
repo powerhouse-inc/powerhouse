@@ -7,7 +7,12 @@ import {
 } from "../src/bearer-audience.js";
 import { MemoryKeyStorage, RenownCryptoBuilder } from "../src/crypto/index.js";
 import type { BearerRefusal } from "../src/bearer-audience.js";
-import { createAuthBearerToken, verifyAuthBearerToken } from "../src/utils.js";
+import { verifyAuthCredential } from "../src/credential.js";
+import {
+  createAuthBearerToken,
+  NAMELESS_BEARER_MAX_SECONDS,
+  verifyAuthBearerToken,
+} from "../src/utils.js";
 
 async function crypto() {
   return new RenownCryptoBuilder()
@@ -222,5 +227,83 @@ describe("what a client learns of old hosts", () => {
       false,
     );
     expect(isPreAudienceRefusal({ status: 403 })).toBe(false);
+  });
+});
+
+/** A bearer's claims, read without verifying it. */
+function claimsOf(jwt: string): Record<string, unknown> {
+  return JSON.parse(
+    Buffer.from(jwt.split(".")[1]!, "base64url").toString("utf8"),
+  ) as Record<string, unknown>;
+}
+
+/**
+ * How long a bearer just minted lives, in whole seconds from now: did-jwt-vc
+ * writes only `exp`. Rounded up, so a bearer minted a moment ago still
+ * counts its full lifetime.
+ */
+function lifetimeOf(claims: Record<string, unknown>): number {
+  return Math.ceil(Number(claims.exp) - Date.now() / 1000);
+}
+
+/** That a bearer just minted lives `seconds`, give or take the test's own time. */
+function expectLifetime(claims: Record<string, unknown>, seconds: number) {
+  const lifetime = lifetimeOf(claims);
+  expect(lifetime).toBeLessThanOrEqual(seconds);
+  expect(lifetime).toBeGreaterThanOrEqual(seconds - 2);
+}
+
+describe("the bearer a client mints for a host that reads no aud", () => {
+  it("names none, keeps the marker and lives a minute at most, whatever was asked", async () => {
+    const key = await crypto();
+    for (const expiresIn of [3600, undefined, 0]) {
+      const claims = claimsOf(
+        await createAuthBearerToken(1, "eip155", "0x1", key.issuer, {
+          aud: false,
+          ...(expiresIn === undefined ? {} : { expiresIn }),
+        }),
+      );
+      expect(claims.aud).toBeUndefined();
+      expect(claims[BEARER_AUDIENCE_CLAIM]).toBe(1);
+      expectLifetime(claims, NAMELESS_BEARER_MAX_SECONDS);
+    }
+    // A shorter one stays as short; a bearer that names its host is as asked.
+    const short = claimsOf(
+      await createAuthBearerToken(1, "eip155", "0x1", key.issuer, {
+        aud: false,
+        expiresIn: 10,
+      }),
+    );
+    expectLifetime(short, 10);
+    const named = claimsOf(
+      await createAuthBearerToken(1, "eip155", "0x1", key.issuer, {
+        aud: "sb.example.com",
+        expiresIn: 3600,
+      }),
+    );
+    expectLifetime(named, 3600);
+  });
+
+  it("is refused by a verifier with an audience set, as the registry's", async () => {
+    const key = await crypto();
+    const nameless = await createAuthBearerToken(
+      1,
+      "eip155",
+      "0x1",
+      key.issuer,
+      {
+        aud: false,
+      },
+    );
+    // Refused before any credential is looked up: no Renown is asked.
+    expect(
+      await verifyAuthCredential(nameless, { audiences: ["registry.test"] }),
+    ).toBeUndefined();
+    const reasons: BearerRefusal[] = [];
+    await verifyAuthBearerToken(nameless, {
+      audiences: ["registry.test"],
+      onRefused: (reason) => reasons.push(reason),
+    });
+    expect(reasons).toEqual(["audience-missing"]);
   });
 });

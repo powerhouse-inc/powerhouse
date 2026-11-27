@@ -198,7 +198,12 @@ carries no marker: a host takes it as before, and such a bearer can still be
 replayed at another host for its lifetime (up to ten minutes). A host older
 than this refuses any `aud` and names no reason; a 6.4 client then sends the
 request once more without `aud`, keeping the marker, and that host's later
-bearers too. It never does so for `audience-mismatch`. `ph access-token`
+bearers too. It never does so for `audience-mismatch`. A host that only
+pretends to be old gets that bearer as well, and a 6.3 host takes it: so it
+lives a minute at most, whatever its caller asked, and every 6.4 host and the
+package registry refuse it (`audience-missing`), a host's own check without a
+request included. Only a Renown session cookie's check (`verifyRenownSession`)
+still takes one. `ph access-token`
 names a host only with `--audience <url or host[:port]>`; give it one for a
 6.4 host.
 

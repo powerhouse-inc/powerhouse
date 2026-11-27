@@ -397,7 +397,13 @@ export type PKHDid = {
 
 export interface CreateBearerTokenOptions {
   expiresIn?: number;
-  aud?: string;
+  /**
+   * The host the bearer is for (F3g). `false` names none, for a host that
+   * reads no `aud` (the one retry for a pre-F3g host): such a bearer lives
+   * at most a minute (`NAMELESS_BEARER_MAX_SECONDS`), whatever `expiresIn`
+   * asks, as a host that only pretends to be old gets it too.
+   */
+  aud?: string | false;
   /** The credential naming the session key: the bearer carries it, so a host
    * can check its signature while Renown cannot be asked. */
   credential?: PowerhouseVerifiableCredential;

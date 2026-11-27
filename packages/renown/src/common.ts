@@ -288,10 +288,12 @@ export class Renown implements IRenown {
     const endpoint = this.#switchboard.endpoint;
     const attempts = 5;
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      // In process (no endpoint) nothing reads `aud`; over HTTP it names
+      // the switchboard, or none (`false`, a minute) for a pre-F3g one.
       const aud = endpoint ? bearerAudiences.audFor(endpoint) : false;
       const token = await this.#crypto.getBearerToken(address, {
         expiresIn: 600,
-        ...(aud ? { aud } : {}),
+        ...(endpoint ? { aud } : {}),
       });
       try {
         await this.#switchboard.upsertUserProfile(address, profile, { token });

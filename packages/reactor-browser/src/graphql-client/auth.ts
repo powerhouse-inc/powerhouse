@@ -94,9 +94,10 @@ export async function ambientRenownTokenProvider(
     return undefined;
   }
 
+  // `aud: false` (a pre-F3g host's retry) mints a bearer that lives a minute.
   return renown.getBearerToken({
     expiresIn: ambientTokenExpiresInSeconds,
-    ...(target?.aud ? { aud: target.aud } : {}),
+    ...(target ? { aud: target.aud } : {}),
   });
 }
 

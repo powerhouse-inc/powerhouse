@@ -76,7 +76,7 @@ export function useGetSwitchboardLink(
       const token = user?.address
         ? await renown?.getBearerToken({
             expiresIn: 600,
-            ...(aud ? { aud } : {}),
+            ...(aud === undefined ? {} : { aud }),
           })
         : undefined;
 

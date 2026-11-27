@@ -104,7 +104,11 @@ audience set, a bearer that names another host is refused
 (`audience-missing`); a bearer with neither (a 6.3 client's) passes as
 before. A pre-F3g host refuses any `aud`; `bearerAudiences` keeps which hosts
 answered so (a 401 that names no reason), and a client sends them their next
-bearers without `aud`.
+bearers without `aud` (`aud: false`). Such a bearer lives a minute at most
+(`NAMELESS_BEARER_MAX_SECONDS`), whatever `expiresIn` asks: a host that only
+pretends to be old gets it too. `verifyAuthCredential(token, { audiences })`
+refuses it, as the package registry does; `verifyRenownSession` still takes
+one.
 
 ## Wallet adapters (in-page sign-in)
 

@@ -298,6 +298,42 @@ const adapters: [string, () => IHttpAdapter][] = [
   ["fastify", () => new FastifyHttpAdapter()],
 ];
 
+describe("a host's check without a request", () => {
+  it("refuses a 6.4 bearer that names no host, also without PUBLIC_URL", async () => {
+    for (const service of [
+      authService(),
+      authService("https://sb.example.com"),
+    ]) {
+      const refused = await service.verifyBearer(
+        `Bearer ${await caller.bearer({ aud: false })}`,
+      );
+      expect(refused).toBeInstanceOf(Response);
+      expect(await (refused as Response).json()).toMatchObject({
+        reason: "audience-missing",
+      });
+      // A 6.3 client's bearer (no marker, no aud) passes as before.
+      expect(
+        await service.verifyBearer(`Bearer ${await caller.legacyBearer()}`),
+      ).toMatchObject({ user: { address: caller.address } });
+    }
+  });
+
+  it("takes a bearer that names one of its configured names, and only those", async () => {
+    const service = authService("https://sb.example.com", ["sb.example.net"]);
+    for (const aud of ["https://sb.example.com", "sb.example.net"]) {
+      expect(
+        await service.verifyBearer(`Bearer ${await caller.bearer({ aud })}`),
+      ).toMatchObject({ user: { address: caller.address } });
+    }
+    const other = await authService().verifyBearer(
+      `Bearer ${await caller.bearer({ aud: "sb.example.com" })}`,
+    );
+    expect(await (other as Response).json()).toMatchObject({
+      reason: "audience-mismatch",
+    });
+  });
+});
+
 describe.each(adapters)("a host's bearers (%s)", (_name, makeAdapter) => {
   let open: Host;
   let strict: Host;

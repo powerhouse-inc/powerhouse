@@ -207,7 +207,8 @@ describe("fetchDriveInfo", () => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(getBearerToken.mock.calls).toEqual([
         [{ expiresIn: 600, aud: "switchboard.test" }],
-        [{ expiresIn: 600 }],
+        // None, for a minute at most: the SDK caps `aud: false`.
+        [{ expiresIn: 600, aud: false }],
       ]);
     });
 

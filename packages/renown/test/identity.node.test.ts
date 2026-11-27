@@ -717,11 +717,13 @@ describe("openSession", () => {
       audiences: ["host.test"],
     });
     expect(named && named.payload.aud).toBe("host.test");
+    // One it is asked for goes as given: a host matches a URL by its
+    // authority, and a verifier that matches exactly gets its own URL.
     const other = await verifyAuthBearerToken(
       await remote.bearer({ aud: "https://Other.test:443/graphql" }),
       { audiences: ["other.test"] },
     );
-    expect(other && other.payload.aud).toBe("other.test");
+    expect(other && other.payload.aud).toBe("https://Other.test:443/graphql");
     const none = await remote.bearer({ aud: false });
     expect(await verifyAuthBearerToken(none)).not.toBe(false);
   });

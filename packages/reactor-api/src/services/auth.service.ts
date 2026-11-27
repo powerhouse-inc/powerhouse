@@ -43,8 +43,9 @@ export type BearerOptions = {
   /**
    * The request the bearer came with: the host it names must be this one
    * (F3g), as {@link bearerAudiencesOf} reads it. A Fetch Request an HTTP
-   * adapter built brings its own. Without one, a host with PUBLIC_URL holds
-   * bearers to it, and one without verifies as before F3g.
+   * adapter built brings its own. Without one, a bearer must name one of
+   * the host's configured names (PUBLIC_URL, PUBLIC_URL_ALIASES), and a 6.4
+   * bearer that names no host is refused; a 6.3 one passes as before.
    */
   request?: RequestOrigin;
 };
@@ -618,19 +619,19 @@ export class AuthService implements ICredentialInvalidator {
   /**
    * The authorities a bearer sent with `request` may name (F3g): the
    * request's audience set; without a request, the host's configured names
-   * (PUBLIC_URL, PUBLIC_URL_ALIASES) when it has any, else none to check
-   * (as before F3g).
+   * (PUBLIC_URL, PUBLIC_URL_ALIASES), none when it has none. Either way a
+   * 6.4 bearer that names no host is refused (`audience-missing`): it is
+   * what a client mints for a host that answers as a pre-F3g one, and no
+   * 6.4 client sends one to a host that reads `aud`. A 6.3 bearer (no
+   * marker, no `aud`) passes as before.
    */
-  private audiencesOf(
-    request: RequestOrigin | undefined,
-  ): string[] | undefined {
+  private audiencesOf(request: RequestOrigin | undefined): string[] {
     const names = {
       publicOrigin: this.config.publicOrigin,
       aliases: this.config.publicAliases,
     };
     if (request) return [...bearerAudiencesOf(request, names)];
-    const configured = configuredAudiences(names);
-    return configured.length > 0 ? configured : undefined;
+    return configuredAudiences(names);
   }
 
   /** Verify the auth bearer token, and the host it names. */
@@ -644,7 +645,7 @@ export class AuthService implements ICredentialInvalidator {
     const audiences = this.audiencesOf(request);
     let refusal: keyof typeof BEARER_REFUSALS = "bad-bearer";
     const verified = await verifyAuthBearerToken(token, {
-      ...(audiences ? { audiences } : {}),
+      audiences,
       onRefused: (reason) => {
         refusal = reason;
       },
