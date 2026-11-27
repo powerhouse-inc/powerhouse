@@ -8,7 +8,6 @@ import {
 import {
   bearerAudiencesOf,
   configuredAudiences,
-  requestNameOf,
   type RequestOrigin,
 } from "../http/oauth-metadata.js";
 import { nodeRequestOf } from "../http/node-request.js";
@@ -63,8 +62,10 @@ export const BEARER_REFUSALS = {
 /**
  * What an `audience-mismatch` refusal says the host takes bearers for, so a
  * client can tell the person where to open it: `publicUrl`, its PUBLIC_URL;
- * else `expected`, the name it takes instead (Switchboard's audience URL, or
- * the name the request reached it under).
+ * else `expected`, Switchboard's audience URL. A host with neither names
+ * nothing: the name a request reached it under is what a proxy in front
+ * wrote (its upstream, a cluster's service name), which nobody can open and
+ * nobody outside should read.
  */
 export type AudienceNames = { publicUrl?: string; expected?: string };
 
@@ -401,9 +402,7 @@ export class AuthService implements ICredentialInvalidator {
         return bearerRefused(
           BEARER_REFUSALS[refusal],
           refusal,
-          refusal === "audience-mismatch"
-            ? this.audienceNamesOf(options.request)
-            : {},
+          refusal === "audience-mismatch" ? this.audienceNames() : {},
         );
       }
       const user = this.extractUserFromVerification(verified);
@@ -665,14 +664,17 @@ export class AuthService implements ICredentialInvalidator {
     return configuredAudiences(names);
   }
 
-  /** What an `audience-mismatch` refusal of a bearer sent with `request` names. */
-  private audienceNamesOf(request: RequestOrigin | undefined): AudienceNames {
-    if (this.config.publicOrigin)
+  /**
+   * What an `audience-mismatch` refusal names: the host's configured names
+   * only (see {@link AudienceNames}), never the request's.
+   */
+  private audienceNames(): AudienceNames {
+    if (this.config.publicOrigin) {
       return { publicUrl: this.config.publicOrigin };
-    const expected =
-      this.config.audienceOrigin ??
-      (request ? requestNameOf(request) : undefined);
-    return expected ? { expected } : {};
+    }
+    return this.config.audienceOrigin
+      ? { expected: this.config.audienceOrigin }
+      : {};
   }
 
   /** Verify the auth bearer token, and the host it names. */

@@ -186,7 +186,7 @@ describe("BackendAuthGate", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("names PUBLIC_URL only for a backend that has one: else the address it expects, or its own", () => {
+  it("names PUBLIC_URL as the address only for a backend that has one: else the address it expects, or tells the operator", () => {
     setBackendAuth({
       requiresAuth: true,
       status: 401,
@@ -212,7 +212,10 @@ describe("BackendAuthGate", () => {
     render(<BackendAuthGate mode="public-url" />);
     dialog = screen.getByRole("dialog").textContent;
     expect(dialog).toContain("Open this server at its own address");
-    expect(dialog).not.toContain("PUBLIC_URL");
+    // No name to open: what the operator does about a proxy in front.
+    expect(dialog).toContain("forward the address the page asked for");
+    expect(dialog).toContain("Host");
+    expect(dialog).toContain("set the server's PUBLIC_URL");
     expect(screen.queryByRole("button")).toBeNull();
   });
 

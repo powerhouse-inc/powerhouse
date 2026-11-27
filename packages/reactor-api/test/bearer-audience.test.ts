@@ -31,7 +31,6 @@ import {
   bindsBeyondLoopback,
   configuredAudiences,
   originAuthority,
-  requestNameOf,
 } from "../src/http/oauth-metadata.js";
 import { AuthService } from "../src/services/auth.service.js";
 import { UNUSED_CLIENTS } from "./utils/client-halves.js";
@@ -206,22 +205,6 @@ describe("the other names a host answers under (PUBLIC_URL_ALIASES)", () => {
         entry,
       ).toThrow(`PUBLIC_URL_ALIASES: "${entry}" ${why}`);
     }
-  });
-});
-
-describe("the name a request reached a host without configured names under", () => {
-  it("is the host a proxy names, else Host", () => {
-    expect(
-      requestNameOf(
-        req("127.0.0.1:4001", "127.0.0.1", 4001, {
-          "x-forwarded-host": "Studio.example.com, inner",
-        }),
-      ),
-    ).toBe("studio.example.com");
-    expect(requestNameOf(req("SB.lan:4001", "10.0.0.5", 4001))).toBe(
-      "sb.lan:4001",
-    );
-    expect(requestNameOf(req(undefined, "10.0.0.5", 4001))).toBeUndefined();
   });
 });
 
@@ -465,7 +448,7 @@ describe.each(adapters)("a host's bearers (%s)", (_name, makeAdapter) => {
     });
   });
 
-  it("names, refusing a bearer for another host, what it takes: PUBLIC_URL, else the name it was reached under", async () => {
+  it("names, refusing a bearer for another host, its PUBLIC_URL; without configured names, nothing", async () => {
     const token = await caller.bearer({ aud: "h.example.net" });
     const strictRefusal = await post(strict.port, token);
     expect(strictRefusal.body).toMatchObject({
@@ -473,9 +456,15 @@ describe.each(adapters)("a host's bearers (%s)", (_name, makeAdapter) => {
       errors: [{ extensions: { publicUrl: "https://sb.example.com" } }],
     });
     expect(strictRefusal.body.expected).toBeUndefined();
-    const openRefusal = await post(open.port, token, "sb.lan:4001");
-    expect(openRefusal.body).toMatchObject({ expected: "sb.lan:4001" });
-    expect(openRefusal.body.publicUrl).toBeUndefined();
+    // The name it was reached under is a proxy's upstream as often as not
+    // (127.0.0.1:4001, a cluster's service name): never handed back.
+    for (const host of ["sb.lan:4001", "127.0.0.1:4001"]) {
+      const openRefusal = await post(open.port, token, host);
+      expect(openRefusal.body.reason, host).toBe("audience-mismatch");
+      expect(openRefusal.body.expected, host).toBeUndefined();
+      expect(openRefusal.body.publicUrl, host).toBeUndefined();
+      expect(JSON.stringify(openRefusal.body), host).not.toContain(host);
+    }
     // Other refusals name neither.
     const missing = await post(
       strict.port,

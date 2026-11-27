@@ -140,9 +140,11 @@ Every refused bearer's 401 names its reason in `WWW-Authenticate`
 `extensions.reason`, so a client tells this host from a pre-F3g one, which
 names none and gets one retry without `aud`. An `audience-mismatch` 401 also
 names what the host takes, beside `reason` in the body and the extensions:
-`publicUrl` (its `PUBLIC_URL`), else `expected` (the audience URL, or the
-name the request reached it under, `requestNameOf`); Connect's gate says
-where to open the app with it. `PUBLIC_URL_ALIASES` entries must be origins
+`publicUrl` (its `PUBLIC_URL`), else `expected` (the audience URL); a host
+with neither names nothing, since the name a request reached it under is
+often a proxy's upstream or a cluster's service name. Connect's gate says
+where to open the app with it, and without a name tells the operator to set
+`PUBLIC_URL` or have the proxy forward the host. `PUBLIC_URL_ALIASES` entries must be origins
 (`assertPublicUrlAliases`): a wildcard, a path or an entry that does not
 parse stops the boot, naming it. The WebSocket closes 4403 with
 `audience-mismatch` or `audience-missing` for those two, else

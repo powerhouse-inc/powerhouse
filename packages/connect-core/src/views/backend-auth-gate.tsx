@@ -116,8 +116,10 @@ export function BackendAuthGate({
 
 /**
  * The page reached its backend under a name the backend takes no bearers
- * for (`audience-mismatch`). It names `PUBLIC_URL` only when the backend
- * has one; else the name it said it takes; else its own address.
+ * for (`audience-mismatch`). It names `PUBLIC_URL` as the address to open
+ * only when the backend has one; else the name it said it takes. A backend
+ * with neither names nothing (what a request reached it under is a proxy's
+ * upstream as often as not), so the text says what its operator can do.
  */
 function WrongNameNotice({
   publicUrl,
@@ -151,9 +153,13 @@ function WrongNameNotice({
       : [
           "Open this server at its own address",
           <>
-            This server{where} takes sign-ins only for its own address, and this
-            page reached it under another name. Open the app at the
-            server&apos;s own address: signing in again here does not help.
+            This server{where} takes sign-ins only for the address it is reached
+            at, and this page reached it under another name: signing in again
+            here does not help. Open the app at the server&apos;s own address.
+            If a proxy is in front of it, its operator must have the proxy
+            forward the address the page asked for (the <code>Host</code>{" "}
+            header), or set the server&apos;s <code>PUBLIC_URL</code> to the
+            address its users open.
           </>,
         ];
   return (

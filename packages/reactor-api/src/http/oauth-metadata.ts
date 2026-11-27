@@ -197,24 +197,6 @@ export function bearerAudiencesOf(
 }
 
 /**
- * The name `req` reached a host without configured names under: the host a
- * proxy says its client used, else `Host` (`host[:port]`, lower case). It is
- * what such a host takes a bearer for; undefined when the request names none.
- */
-export function requestNameOf(req: RequestOrigin): string | undefined {
-  for (const name of [...forwardedHosts(req), req.headers.host]) {
-    if (!name) continue;
-    try {
-      const host = withoutTrailingDot(new URL(`http://${name}`).host);
-      if (host) return host;
-    } catch {
-      // Not a host name: the next one, if any.
-    }
-  }
-  return undefined;
-}
-
-/**
  * Stops the boot on a `PUBLIC_URL_ALIASES` entry that is not an origin: a
  * wildcard (it would match no bearer), a path, query or fragment, user
  * info, a scheme other than http(s), or one that does not parse. A typo must

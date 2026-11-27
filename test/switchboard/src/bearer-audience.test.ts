@@ -209,10 +209,15 @@ async function boot(
   let logs = "";
   // Warnings and errors: the logger writes them to stderr.
   let stderr = "";
+  // Neither public URL comes from the shell: a developer's exported one
+  // would make a host of neither an audience-URL host. A test sets its own.
+  const inherited: NodeJS.ProcessEnv = { ...process.env };
+  delete inherited.PUBLIC_URL;
+  delete inherited.PH_SWITCHBOARD_PUBLIC_URL;
   const proc: ChildProcess = spawn(...SWITCHBOARD_COMMAND, {
     cwd: root,
     env: {
-      ...process.env,
+      ...inherited,
       PH_SWITCHBOARD_PORT: String(port),
       PH_USER_DATA_DIR: store,
       PH_IDENTITY_HOME: join(root, "switchboard-home"),
@@ -685,7 +690,7 @@ describe("a host without PUBLIC_URL", () => {
     expect(answer.body.reason).toBe("bad-bearer");
   });
 
-  it("still refuses a bearer for another host", async () => {
+  it("still refuses a bearer for another host, naming no name of its own", async () => {
     const answer = await post(
       PORT,
       await caller.bearer({ aud: "h.example.net" }),
@@ -693,6 +698,10 @@ describe("a host without PUBLIC_URL", () => {
     );
     expect(answer.status).toBe(401);
     expect(answer.body.reason).toBe("audience-mismatch");
+    // The name a request came under (a proxy's upstream, often) is not
+    // handed back: it has neither PUBLIC_URL nor an audience URL.
+    expect(answer.body.expected).toBeUndefined();
+    expect(answer.body.publicUrl).toBeUndefined();
   });
 });
 
