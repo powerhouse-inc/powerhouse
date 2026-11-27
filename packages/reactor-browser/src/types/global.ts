@@ -28,6 +28,7 @@ import type { PHToastFn } from "./toast.js";
 import type { IPackageManager } from "./vetra.js";
 import type { DraggingNode } from "../hooks/node-drag-and-drop.js";
 import type { DriveNodesCache } from "../hooks/drive-nodes.js";
+import type { AccessTokenService } from "../renown/access-tokens.js";
 import type { IWorkerAdminClient } from "../rpc/admin-client.js";
 import type { IInspectorProxy } from "../rpc/inspector-proxy.js";
 import type { WorkerPackageSource } from "@powerhousedao/reactor/rpc";
@@ -206,6 +207,11 @@ export type PHGlobal = PHGlobalConfig & {
   backendAuth?: BackendAuthState;
   /** Sign-in by link, when it needs the person; see `renown/local-sign-in.ts`. */
   localSignIn?: LocalSignInState;
+  /**
+   * Access tokens (host sessions) at the switchboards that issue them, once
+   * found after boot; see `renown/access-tokens.ts`.
+   */
+  accessTokens?: AccessTokenService;
   /** Per-drive node caches; see `hooks/drive-nodes.ts`. */
   driveNodes?: DriveNodesCache;
   documentCache?: IDocumentCache;

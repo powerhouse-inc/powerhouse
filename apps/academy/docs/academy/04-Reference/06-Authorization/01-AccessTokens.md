@@ -61,6 +61,30 @@ who you are on this computer:
 prints the new token before it withdraws the old one: if the withdrawal then
 fails, you keep the new token and the command says which session to withdraw.
 
+### In Connect
+
+Connect's **Settings, Access Tokens** does the same in the browser. The tab
+shows where a switchboard Connect is configured for (its backends, its remote
+default drives) issues tokens. It lists your tokens there (label, how it was
+granted and by whom, created, ends, last used), each with **Withdraw**, which
+asks first. **New token** takes a label and 1 to 30 days, starts the
+switchboard's device grant (`client_id=connect`), and shows what you would
+allow, as the consent page does. How you approve depends on who you are in
+that tab:
+
+- **Signed in by link** (`ph dev`, `ph vetra`): the server on your computer
+  that serves the page signs the session's credential with your pseudonym
+  (`POST __ph/approve`). It approves only for a switchboard this Connect is
+  configured for, only a code Connect asked for, and reads the grant from that
+  switchboard itself. A locked pseudonym asks its password.
+- **This browser's pseudonym** (a hosted Connect without a login): the page
+  signs the credential itself.
+- **A Renown login**: the switchboard's consent page opens in a new tab;
+  approve there with Renown, and the tab shows the token once you have.
+
+The token is shown once, with a `curl` example against the switchboard's
+`/graphql`.
+
 ## Use it
 
 Send it as a bearer to `/graphql`:

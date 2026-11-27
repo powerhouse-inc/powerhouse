@@ -1,5 +1,17 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — access tokens in Connect's settings
+
+Connect's **Settings, Access Tokens** lists, makes and withdraws your access tokens (host session tokens) at a switchboard Connect is configured for, where that switchboard issues them. A new token runs the switchboard's device grant (`client_id=connect`), shows what you allow, and is approved in place: by this browser's pseudonym, by the server that serves the page for a page signed in by link (`ph dev`, `ph vetra`), or on the switchboard's own page with Renown. The token is shown once, with a `curl` example.
+
+✨ **New:** the server that serves Connect on your computer answers `POST __ph/approve { hostUrl, userCode }` with the page's bearer, as `__ph/renew` does: it reads the grant from the switchboard, approves only for a switchboard the served config names and only a code Connect asked for, and signs the session's credential with your pseudonym. reactor-browser exports the page's side (`discoverAccessTokenHosts`, `createAccessTokenService`, `useAccessTokens`), and `connectConfigSwitchboards` (`@powerhousedao/shared/host-tokens`) names the switchboards a Connect config is set up for.
+
+⚠️ **Changed (6.4 dev channel):** `LocalSignInIssuer` (`@powerhousedao/shared/clis/local-sign-in`) has a new method, `hostSessionCredential`; an issuer of your own must add it. A settings tab's `enabled` may read the router's store: Connect's settings read the tabs again when the store changes.
+
+✅ **What to try:** `ph vetra`, open Connect by its sign-in link, Settings, Access Tokens, New token. Then `curl` the token against the switchboard's `/graphql`, withdraw it in the tab, and the next request answers 401.
+
+---
+
 ## 🚀 **Unreleased** — a bearer names the host it is for
 
 A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it goes to, and the claim `phAud` marks it. A host refuses a bearer that names another host (`audience-mismatch`) or, marked, none (`audience-missing`), and says why in `WWW-Authenticate`, the body's `reason` and the GraphQL error's `extensions.reason`; an enrolment signs the host's `origin`, and a host refuses one signed for another. So a host you send a bearer or an enrolment to cannot use it at another host. A host knows its name from `PUBLIC_URL`: set it on any host reached over a network or through a proxy. Without `PUBLIC_URL`, Switchboard takes `PH_SWITCHBOARD_PUBLIC_URL` (its attachment service's URL) as the name bearers and enrolments must give, and nothing more. What else `PUBLIC_URL` turns on stays keyed on `PUBLIC_URL` alone, as before: host sessions for a network host (the OAuth issuer with its client registration, device and code grants and `/mcp` sign-in challenge, which without it answer over loopback only), the origin of webhook URLs, and `X-Forwarded-For` for the credential and OAuth routes' limits. So a switchboard that sets only `PH_SWITCHBOARD_PUBLIC_URL` binds bearers to that name and opens nothing new; set `PUBLIC_URL` to issue host sessions on a network. A host without `PUBLIC_URL` says at boot what it runs without, at `warn` when it listens beyond loopback. A host that answers under more names (`www` and the apex, a second domain) lists them in `PUBLIC_URL_ALIASES`, comma-separated origins. Renown's switchboard is a host too: the SDK's profile writes and login withdrawals name it, with the same one retry for a Renown older than this.

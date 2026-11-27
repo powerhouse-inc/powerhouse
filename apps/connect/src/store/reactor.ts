@@ -23,7 +23,10 @@ import {
   addPHEventHandlers,
   addRemoteDrive,
   bearerTargetOf,
+  createAccessTokenService,
   createBrowserIdentity,
+  discoverAccessTokenHosts,
+  setAccessTokens,
   createLocalSignIn,
   createSwitchboardDirectory,
   credentialRefusalHandler,
@@ -103,7 +106,10 @@ import {
 } from "@powerhousedao/connect-core/runtime";
 import { placementIdb } from "../utils/placement-idb.js";
 import { setDrivePlacements } from "./drive-placements.js";
-import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
+import {
+  connectConfigSwitchboards,
+  switchboardOfDrive,
+} from "@powerhousedao/shared/host-tokens";
 import { getSharedDeps, pageSharedImports } from "../shared-deps.js";
 import { isPackagedConnectDist } from "../utils/build-info.js";
 import {
@@ -733,6 +739,34 @@ export async function createReactor(
   setDocumentCache(documentCache);
   setRenown(renown);
   setFeatures(features);
+
+  // Access tokens (F3e part 2): the settings tab shows once a switchboard
+  // this Connect is configured for is found to issue them. In the
+  // background: a switchboard that does not answer must not hold the boot.
+  // The desktop shell signs its page in with its own key.
+  if (!desktopShell()) {
+    void discoverAccessTokenHosts(
+      connectConfigSwitchboards(runtimeConfig.connect, window.location.origin),
+    )
+      .then((hosts) => {
+        if (hosts.length === 0) return;
+        setAccessTokens(
+          createAccessTokenService({
+            renown,
+            hosts,
+            localEndpoint: signInEndpoint,
+            browserCredential: (grant) => browserIdentity.credentialFor(grant),
+            ensureSignedIn: () => browserIdentity.ensure(),
+          }),
+        );
+      })
+      .catch((error: unknown) =>
+        logger.warn(
+          "Could not ask the switchboards for access tokens: @error",
+          error,
+        ),
+      );
+  }
 
   // Add default/remote drives in the background so the app renders immediately.
   // They are tracked before the drives are set, so a waiting route sees them pending.

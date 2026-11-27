@@ -175,9 +175,10 @@ export function accessTokenCurl(issued: {
   ].join("\n");
 }
 
+/** "Label: value"; on a narrow tab the value goes under its label. */
 function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="flex items-start gap-2 text-sm">
+    <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
       <dt className="shrink-0 text-muted-foreground">{label}:</dt>
       <dd className="min-w-0 wrap-break-word text-foreground">{value}</dd>
     </div>
@@ -494,9 +495,9 @@ function Issued({
         {accessTokenDate(issued.expiresAt)}. Keep it secret: whoever holds it
         signs document changes as you until then, or until you withdraw it.
       </p>
-      <div className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
+      <div className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
         <code
-          className="min-w-0 flex-1 font-mono text-xs break-all"
+          className="min-w-0 flex-1 basis-40 font-mono text-xs break-all"
           data-testid="access-token-value"
         >
           {issued.token}
@@ -504,8 +505,8 @@ function Issued({
         <CopyButton text={issued.token} label="Copy the token" />
       </div>
       <p className="text-sm">Send it as a bearer token, for example:</p>
-      <div className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
-        <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs">
+      <div className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
+        <pre className="min-w-0 flex-1 basis-40 overflow-x-auto font-mono text-xs">
           {curl}
         </pre>
         <CopyButton text={curl} label="Copy the example" />
@@ -627,6 +628,12 @@ export function AccessTokens(props: AccessTokensProps) {
   } = props;
   const id = useId();
   const count = list.status === "ready" ? list.rows.length : undefined;
+  // The confirmation keeps its text while it closes.
+  const [lastWithdrawal, setLastWithdrawal] = useState(withdrawal);
+  if (withdrawal && withdrawal !== lastWithdrawal) {
+    setLastWithdrawal(withdrawal);
+  }
+  const asked = withdrawal ?? lastWithdrawal;
   return (
     <div
       className={twMerge(
@@ -708,13 +715,13 @@ export function AccessTokens(props: AccessTokensProps) {
         }}
         header="Withdraw this token?"
         body={
-          withdrawal && (
+          asked && (
             <div className="flex flex-col gap-2">
               <p>
-                &quot;{withdrawal.row.label}&quot; stops working at once: its
-                next request is refused. This cannot be undone.
+                &quot;{asked.row.label}&quot; stops working at once: its next
+                request is refused. This cannot be undone.
               </p>
-              {withdrawal.error && (
+              {withdrawal?.error && (
                 <p role="alert" className="text-sm text-destructive">
                   {withdrawal.error}
                 </p>

@@ -330,4 +330,57 @@ describe("Connect settings page", () => {
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     expect(history.location.pathname).toBe("/");
   });
+
+  it("lists Access Tokens once a switchboard is found to issue them, without a reload", async () => {
+    mount("/settings/about");
+    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    expect(screen.queryByRole("link", { name: "Access Tokens" })).toBeNull();
+    const service = {
+      hosts: [
+        {
+          base: "http://sb.test",
+          issuer: "http://sb.test",
+          graphqlUrl: "http://sb.test/graphql",
+        },
+      ],
+      approval: () => "browser" as const,
+      signer: () => "Anonymous 0x1a2b…9f3c, this browser's pseudonym",
+      list: vi.fn(() => Promise.resolve([])),
+      withdraw: vi.fn(),
+      start: vi.fn(),
+      approve: vi.fn(),
+      collect: vi.fn(),
+      cancel: vi.fn(),
+    };
+    try {
+      act(() => {
+        store.accessTokens = service;
+      });
+      // Found after boot: the tab joins the others, before Danger Zone.
+      const nav = screen.getByRole("navigation", { name: "Settings" });
+      await vi.waitFor(() =>
+        expect(
+          Array.from(nav.querySelectorAll("a")).map((a) => a.textContent),
+        ).toEqual([
+          "Package Manager",
+          "Default Editors",
+          "Access Tokens",
+          "Reports",
+          "Danger Zone",
+          "About",
+        ]),
+      );
+      click(tabLink("Access Tokens"));
+      await vi.waitFor(() =>
+        expect(
+          screen.getByText(/No access tokens on this switchboard yet/),
+        ).toBeTruthy(),
+      );
+      expect(service.list).toHaveBeenCalledWith(service.hosts[0]);
+    } finally {
+      act(() => {
+        store.accessTokens = undefined;
+      });
+    }
+  });
 });

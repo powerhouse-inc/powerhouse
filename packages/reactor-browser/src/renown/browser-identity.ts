@@ -51,6 +51,16 @@ export interface BrowserIdentity {
   renew(): Promise<void>;
   /** Enrols the current credential at the switchboard of `url`: whether it took. */
   enrolAt(url: string): Promise<boolean>;
+  /**
+   * A credential of the signed-in pseudonym for another key: a switchboard's
+   * host session key (an access token, F3e part 2), under its label and
+   * days. Undefined when the pseudonym signed in is not kept here.
+   */
+  credentialFor(o: {
+    sessionDid: string;
+    label: string;
+    days: number;
+  }): Promise<PowerhouseVerifiableCredential | undefined>;
   /** Renews now and every six hours. */
   start(): void;
   stop(): void;
@@ -172,6 +182,17 @@ export function createBrowserIdentity(
         enrolling.set(base, running);
       }
       return running;
+    },
+    async credentialFor({ sessionDid, label, days }) {
+      const pseudonym = await currentPseudonym();
+      return pseudonym
+        ? issueBrowserCredential(pseudonym, {
+            sessionDid,
+            label,
+            expiresInDays: days,
+            ...(o.chainId === undefined ? {} : { chainId: o.chainId }),
+          })
+        : undefined;
     },
     start() {
       const run = () =>

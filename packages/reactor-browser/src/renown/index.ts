@@ -69,3 +69,17 @@ export {
   type BrowserIdentity,
   type BrowserIdentityOptions,
 } from "./browser-identity.js";
+export {
+  ACCESS_TOKEN_CLIENT_ID,
+  AccessTokenError,
+  createAccessTokenService,
+  discoverAccessTokenHosts,
+  type AccessTokenApproval,
+  type AccessTokenConsentDetails,
+  type AccessTokenGrant,
+  type AccessTokenHost,
+  type AccessTokenIssued,
+  type AccessTokenService,
+  type AccessTokenServiceOptions,
+  type AccessTokenSession,
+} from "./access-tokens.js";
