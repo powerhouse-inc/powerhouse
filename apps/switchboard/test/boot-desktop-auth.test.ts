@@ -155,7 +155,11 @@ describe(
       key?: IRenownCrypto,
       address?: string,
     ): Promise<number> => {
-      const bearer = key ? await key.getBearerToken(address) : undefined;
+      const bearer = key
+        ? await key.getBearerToken(address, {
+            aud: `127.0.0.1:${String(switchboard!.port)}`,
+          })
+        : undefined;
       const response = await fetch(
         `http://127.0.0.1:${String(switchboard!.port)}/graphql`,
         {

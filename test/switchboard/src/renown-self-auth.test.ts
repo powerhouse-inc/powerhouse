@@ -197,8 +197,12 @@ describe("switchboard as its own renown auth provider", () => {
       .withKeyPairStorage(new MemoryKeyStorage())
       .withChainId(CHAIN_ID)
       .build();
-    bearerToken = await appCrypto.getBearerToken(account.address);
-    strangerToken = await strangerCrypto.getBearerToken(account.address);
+    // Each names this switchboard (F3g).
+    const aud = new URL(ENDPOINT).host;
+    bearerToken = await appCrypto.getBearerToken(account.address, { aud });
+    strangerToken = await strangerCrypto.getBearerToken(account.address, {
+      aud,
+    });
     appSigner = new RenownCryptoSigner(appCrypto, "switchboard", {
       address: account.address,
       networkId: "eip155",

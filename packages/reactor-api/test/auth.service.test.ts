@@ -108,7 +108,10 @@ describe("AuthService.authenticateRequest()", () => {
         makeRequest("GET", { authorization: "Bearer valid-token" }),
       );
 
-      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token");
+      // No request, no PUBLIC_URL: no audience set to check (F3g).
+      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token", {
+        onRefused: expect.any(Function),
+      });
       expect(result).toEqual({
         user: {
           address: "0xuser",
@@ -215,7 +218,10 @@ describe("AuthService.authenticateRequest()", () => {
         makeRequest("POST", { authorization: "Bearer my-secret-token" }),
       );
 
-      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("my-secret-token");
+      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith(
+        "my-secret-token",
+        { onRefused: expect.any(Function) },
+      );
     });
   });
 
@@ -337,7 +343,10 @@ describe("AuthService.authenticateRequest()", () => {
         admins: ADMINS,
         auth_enabled: true,
       });
-      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token");
+      // No request, no PUBLIC_URL: no audience set to check (F3g).
+      expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("valid-token", {
+        onRefused: expect.any(Function),
+      });
     });
 
     it("returns a 401 Response when token verification returns false", async () => {

@@ -162,6 +162,7 @@ describe(
     ): Promise<number> => {
       const bearer = await key.getBearerToken(account.address, {
         expiresIn: 60,
+        aud: `127.0.0.1:${String(switchboard!.port)}`,
         ...(credential ? { credential } : {}),
       });
       const response = await fetch(

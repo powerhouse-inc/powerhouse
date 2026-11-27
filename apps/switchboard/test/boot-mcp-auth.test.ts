@@ -67,12 +67,15 @@ const logger = {
   child: () => logger,
 } as unknown as ILogger;
 
-// A Renown login's bearer: a JWT signed by a fresh did:key, naming `address`.
+// A Renown login's bearer: a JWT signed by a fresh did:key, naming `address`
+// and the switchboard it is sent to (F3g).
 async function bearerFor(address: string): Promise<string> {
   const crypto = await new RenownCryptoBuilder()
     .withKeyPairStorage(new MemoryKeyStorage())
     .build();
-  return crypto.getBearerToken(address);
+  return crypto.getBearerToken(address, {
+    aud: `127.0.0.1:${switchboard!.port}`,
+  });
 }
 
 let tempRoot = "";

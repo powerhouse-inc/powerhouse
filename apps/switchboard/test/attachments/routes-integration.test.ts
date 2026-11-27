@@ -229,6 +229,7 @@ describe("authenticated S3 reservation production path", () => {
       });
       expect(verifyBearer).toHaveBeenCalledWith("Bearer valid-token", {
         hostSessions: true,
+        request: expect.anything() as unknown,
       });
       expect(presign).toHaveBeenCalledOnce();
       expect(send).not.toHaveBeenCalled();

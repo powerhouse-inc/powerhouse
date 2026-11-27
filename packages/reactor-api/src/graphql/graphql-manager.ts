@@ -54,10 +54,12 @@ import {
   type RunDetachedOptions,
 } from "../utils/detached.js";
 import {
+  BearerRefusedError,
   createCredentialInvalidator,
   type AuthService,
   type User,
 } from "../services/auth.service.js";
+import type { RequestOrigin } from "../http/oauth-metadata.js";
 import type { IAttachmentClientProvider } from "../services/authorized-attachment.service.js";
 import type {
   CanonicalDocumentId,
@@ -135,6 +137,8 @@ import {
   WsCredentialMonitor,
 } from "./ws-credential-monitor.js";
 import {
+  WS_CLOSE_REASON_AUDIENCE_MISMATCH,
+  WS_CLOSE_REASON_AUDIENCE_MISSING,
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
   WS_CLOSE_REASON_BEARER_REJECTED,
   type FetchHandler,
@@ -301,17 +305,27 @@ export function createWsAuthHandlers(opts: {
 
       if (opts.authService) {
         try {
-          user =
-            await opts.authService.authenticateWebSocketConnection(
-              connectionParams,
-            );
+          // graphql-ws/use/ws: the connection is `ctx.extra`, with the upgrade.
+          const { request } = connection as { request?: RequestOrigin };
+          user = await opts.authService.authenticateWebSocketConnection(
+            connectionParams,
+            request,
+          );
         } catch (error) {
           // `warn`: the caller sent a bad token, the server is fine.
           opts.logger.warn(
             "Refusing WebSocket connection: @error",
             error instanceof Error ? error.message : error,
           );
-          return refuseConnection(connection, WS_CLOSE_REASON_BEARER_REJECTED);
+          // A bearer for another host, or for none: the client must mint
+          // another, not retry this one (F3g).
+          const reason =
+            error instanceof BearerRefusedError &&
+            (error.reason === WS_CLOSE_REASON_AUDIENCE_MISMATCH ||
+              error.reason === WS_CLOSE_REASON_AUDIENCE_MISSING)
+              ? error.reason
+              : WS_CLOSE_REASON_BEARER_REJECTED;
+          return refuseConnection(connection, reason);
         }
       }
 

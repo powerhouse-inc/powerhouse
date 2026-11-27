@@ -15,7 +15,7 @@ export const AUTHORIZATION_CODE_GRANT = "authorization_code";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
-function isLoopbackAddress(address: string | undefined): boolean {
+function isLoopbackAddress(address: string | undefined | null): boolean {
   if (!address) return false;
   return (
     address === "::1" ||
@@ -42,6 +42,37 @@ function forwarded(req: Pick<IncomingMessage, "headers">): boolean {
   );
 }
 
+/** What the host's name for a request is read from: its headers and socket. */
+export type RequestOrigin = Pick<IncomingMessage, "headers"> & {
+  /** Absent: a request this host cannot tell came from this computer. */
+  socket?: {
+    remoteAddress?: string | undefined;
+    localPort?: number | undefined;
+  };
+};
+
+/** Made over loopback and through no proxy: a client on this computer. */
+function loopbackRequest(req: RequestOrigin): boolean {
+  return isLoopbackAddress(req.socket?.remoteAddress) && !forwarded(req);
+}
+
+function encryptedRequest(req: RequestOrigin): boolean {
+  return (
+    (req.socket as { encrypted?: boolean } | undefined)?.encrypted === true
+  );
+}
+
+/** The request's `Host` as a URL, when it is one. */
+function hostUrlOf(req: RequestOrigin): URL | undefined {
+  const host = req.headers.host;
+  if (!host) return undefined;
+  try {
+    return new URL(`http://${host}`);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The issuer: the configured public URL plus the base path; without one, the
  * request's own origin, but only for a request made over loopback to a
@@ -49,24 +80,92 @@ function forwarded(req: Pick<IncomingMessage, "headers">): boolean {
  * its PUBLIC_URL). Undefined when it cannot be told: {@link noIssuer} says why.
  */
 export function issuerOf(
-  req: IncomingMessage,
+  req: RequestOrigin,
   o: { publicOrigin: string | undefined; basePath: string },
 ): string | undefined {
   const base = basePathOf(o.basePath);
   if (o.publicOrigin) return `${o.publicOrigin.replace(/\/+$/, "")}${base}`;
-  const host = req.headers.host;
-  if (!host || !isLoopbackAddress(req.socket.remoteAddress)) return undefined;
-  if (forwarded(req)) return undefined;
-  let url: URL;
+  if (!loopbackRequest(req)) return undefined;
+  const url = hostUrlOf(req);
+  if (!url || !LOOPBACK_HOSTS.has(url.hostname)) return undefined;
+  return `${encryptedRequest(req) ? "https" : "http"}://${url.host}${base}`;
+}
+
+const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
+
+/** `host[:port]` as a bearer names it: lower case, the scheme's default port dropped. */
+function authorityOf(scheme: string, host: string): string | undefined {
   try {
-    url = new URL(`http://${host}`);
+    const authority = new URL(`${scheme}://${host}`).host.toLowerCase();
+    return authority === "" ? undefined : authority;
   } catch {
     return undefined;
   }
-  if (!LOOPBACK_HOSTS.has(url.hostname)) return undefined;
-  const encrypted = (req.socket as { encrypted?: boolean }).encrypted === true;
-  return `${encrypted ? "https" : "http"}://${url.host}${base}`;
 }
+
+/**
+ * The authorities a bearer sent to this host may name (`aud`, F3g), by the
+ * rule {@link issuerOf} names the host by: its PUBLIC_URL's; for a request
+ * from this computer (loopback, through no proxy) the loopback names at its
+ * own port, and the request's `Host` when it names a loopback host; without
+ * PUBLIC_URL, also the request's `Host`, whoever sent it, and the host a
+ * proxy says its client used (`X-Forwarded-Host`, `Forwarded`): a host
+ * reached over a network binds bearers to itself only once PUBLIC_URL is set.
+ */
+export function bearerAudiencesOf(
+  req: RequestOrigin,
+  o: { publicOrigin: string | undefined },
+): Set<string> {
+  const audiences = new Set<string>();
+  const add = (authority: string | undefined) => {
+    if (authority) audiences.add(authority);
+  };
+  if (o.publicOrigin) {
+    try {
+      add(new URL(o.publicOrigin).host.toLowerCase());
+    } catch {
+      // A PUBLIC_URL that is no URL names nothing.
+    }
+  }
+  const host = hostUrlOf(req);
+  const anyScheme = (name: string) => {
+    add(authorityOf("http", name));
+    add(authorityOf("https", name));
+  };
+  if (loopbackRequest(req)) {
+    const scheme = encryptedRequest(req) ? "https" : "http";
+    const port = req.socket?.localPort;
+    for (const name of LOOPBACK_NAMES) {
+      add(authorityOf(scheme, port ? `${name}:${port}` : name));
+    }
+    if (host && LOOPBACK_HOSTS.has(host.hostname)) anyScheme(host.host);
+  }
+  if (!o.publicOrigin) {
+    if (host) anyScheme(host.host);
+    // A proxy in front (Studio's, Connect's dev server) names the host its
+    // client used here; without PUBLIC_URL it counts as `Host` does.
+    for (const named of forwardedHosts(req)) anyScheme(named);
+  }
+  return audiences;
+}
+
+/** The hosts `X-Forwarded-Host` and `Forwarded` name: the first hop's. */
+function forwardedHosts(req: RequestOrigin): string[] {
+  const hosts: string[] = [];
+  const first = (value: string | string[] | undefined) =>
+    (Array.isArray(value) ? value[0] : value)?.split(",")[0]?.trim();
+  const xfh = first(req.headers["x-forwarded-host"]);
+  if (xfh) hosts.push(xfh);
+  const forwardedHost = /(?:^|;)\s*host="?([^";,]+)"?/i.exec(
+    first(req.headers.forwarded) ?? "",
+  )?.[1];
+  if (forwardedHost) hosts.push(forwardedHost);
+  return hosts;
+}
+
+/** What a host without PUBLIC_URL says at boot about the bearers it takes. */
+export const AUDIENCE_WITHOUT_PUBLIC_URL =
+  "Bearers name the host they are for: without PUBLIC_URL this host takes the name each request gives (its Host header). A host reached over a network should set PUBLIC_URL to the URL its clients use, to make bearers bind to it.";
 
 /** Why {@link issuerOf} named no issuer for `req`: both name PUBLIC_URL. */
 export function noIssuer(req: Pick<IncomingMessage, "headers">): string {

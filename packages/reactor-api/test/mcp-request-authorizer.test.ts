@@ -25,14 +25,18 @@ const PROTECTED = "doc-protected";
 const OPEN_DOC = "doc-open";
 const SLUGS: Record<string, string> = { "protected-slug": PROTECTED };
 
+// From the network, to a host without PUBLIC_URL: its Host names it (F3g).
 const request = (authorization?: string) =>
-  ({ headers: { authorization } }) as IncomingMessage;
+  ({
+    headers: { authorization, host: "mcp.test" },
+    socket: { remoteAddress: "10.0.0.5" },
+  }) as unknown as IncomingMessage;
 
 async function bearer(address: string): Promise<string> {
   const crypto = await new RenownCryptoBuilder()
     .withKeyPairStorage(new MemoryKeyStorage())
     .build();
-  return `Bearer ${await crypto.getBearerToken(address)}`;
+  return `Bearer ${await crypto.getBearerToken(address, { aud: "mcp.test" })}`;
 }
 
 // Resolves the way the reactor's resolveIdOrSlug does, over a fixed set.
@@ -160,14 +164,39 @@ describe("createMcpRequestAuthorizer", () => {
     expect((await admitted(documentPermissions())).label).toBeUndefined();
   });
 
-  it("answers a bad bearer with a 401", async () => {
+  it("answers a bad bearer with a 401 that names why", async () => {
     await expect(
       documentPermissions()(request("Bearer not-a-jwt")),
     ).resolves.toEqual({
       authorized: false,
       status: 401,
       message: "Authentication failed",
+      headers: {
+        "WWW-Authenticate":
+          'Bearer error="invalid_token", error_description="bad-bearer"',
+      },
     });
+  });
+
+  it("refuses a bearer for another host, and one that names none (F3g)", async () => {
+    const crypto = await new RenownCryptoBuilder()
+      .withKeyPairStorage(new MemoryKeyStorage())
+      .build();
+    for (const [options, reason] of [
+      [{ aud: "other.test" }, "audience-mismatch"],
+      [{}, "audience-missing"],
+    ] as const) {
+      const token = await crypto.getBearerToken(USER, options);
+      await expect(
+        documentPermissions()(request(`Bearer ${token}`)),
+      ).resolves.toMatchObject({
+        authorized: false,
+        status: 401,
+        headers: {
+          "WWW-Authenticate": `Bearer error="invalid_token", error_description="${reason}"`,
+        },
+      });
+    }
   });
 
   it("admits anonymous callers unless the require-authenticated-caller floor is on", async () => {
@@ -240,8 +269,8 @@ describe("createMcpRequestAuthorizer", () => {
 describe("challenges, on a host that issues host session tokens", () => {
   const METADATA = "http://host/.well-known/oauth-protected-resource/mcp";
   const oauth = { resourceMetadataUrl: () => METADATA };
-  const header = (error?: string) => ({
-    "WWW-Authenticate": `Bearer resource_metadata="${METADATA}", scope="documents:write"${error ? `, error="${error}"` : ""}`,
+  const header = (error?: string, description?: string) => ({
+    "WWW-Authenticate": `Bearer resource_metadata="${METADATA}", scope="documents:write"${error ? `, error="${error}"` : ""}${description ? `, error_description="${description}"` : ""}`,
   });
 
   it("names the resource metadata and the scope when it refuses", async () => {
@@ -251,7 +280,7 @@ describe("challenges, on a host that issues host session tokens", () => {
       authorized: false,
       status: 401,
       message: "Authentication failed",
-      headers: header("invalid_token"),
+      headers: header("invalid_token", "bad-bearer"),
     });
     expect(
       await documentPermissions({ oauth, requireAuthenticatedCaller: true })(

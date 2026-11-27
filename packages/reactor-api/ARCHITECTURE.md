@@ -117,6 +117,29 @@ internal coupling point between `auth-middleware.ts` and `graphql-manager.ts`.
 | a self-signed JWT of a session key, carrying or naming its credential | the token's signature, then the credential verifier (the store's records, then Renown) | `record`, `renown`, `last-answer`, `signature` |
 | `phs_<id>_<secret>`, a token of a session the caller delegated to this host | `HostSessions` (`src/services/host-sessions.ts`): the session file in `<dataDir>/.ph/host-sessions`, the hash of the secret, both ends, then the same credential verifier | `host-session` |
 
+A self-signed bearer names the host it is for (F3g): `aud` is the authority
+(`host[:port]`) of the URL its client sent it to, and every 6.4 client marks
+its bearers with `phAud`. `verifyBearer` reads the request's audience set
+(`bearerAudiencesOf` in `src/http/oauth-metadata.ts`, by `issuerOf`'s rule):
+the authority of `PUBLIC_URL`; for a request over loopback through no proxy,
+the loopback names at the host's own port and a loopback `Host`; without
+`PUBLIC_URL`, also the request's `Host` and the host a proxy names
+(`X-Forwarded-Host`, `Forwarded`), whoever sent them (the boot says a host on
+a network should set `PUBLIC_URL`). With `PUBLIC_URL`, a request a proxy
+forwarded takes only `PUBLIC_URL`'s name. The HTTP adapters bind each Fetch Request to its Node request
+(`src/http/node-request.ts`) so the GraphQL door reads the socket; package
+routes, `/mcp`, the attachments and the WebSocket pass theirs. A bearer whose
+`aud` is outside the set is refused `audience-mismatch`, a marked one without
+`aud` `audience-missing`; one with neither (a 6.3 client's) passes as before.
+Every refused bearer's 401 names its reason in `WWW-Authenticate`
+(`error_description`), the body's `reason` and a GraphQL error's
+`extensions.reason`, so a client tells this host from a pre-F3g one, which
+names none and gets one retry without `aud`. The WebSocket closes 4403 with
+`audience-mismatch` or `audience-missing` for those two, else
+`bearer-rejected`. The enrolment routes refuse a request whose signed `origin`
+is outside the set, so a challenge relayed from another host cannot be signed
+for this one.
+
 The verifier (`@renown/sdk/node` `createCredentialVerifier`) keeps at most
 10,000 of Renown's answers in memory, and as many "Renown cannot be reached"
 marks, oldest out first. While Renown is down, a flood of fresh credentials

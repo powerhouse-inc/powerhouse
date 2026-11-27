@@ -5,6 +5,11 @@ import {
   verifyAuthBearerToken,
   type PowerhouseVerifiableCredential,
 } from "@renown/sdk";
+import {
+  bearerAudiencesOf,
+  type RequestOrigin,
+} from "../http/oauth-metadata.js";
+import { nodeRequestOf } from "../http/node-request.js";
 import type { AccessGate } from "./access-gate.js";
 import {
   isHostSessionUser,
@@ -34,7 +39,58 @@ export type BearerOptions = {
    * {@link hostSessionNotAccepted}.
    */
   hostSessions?: boolean;
+  /**
+   * The request the bearer came with: the host it names must be this one
+   * (F3g), as {@link bearerAudiencesOf} reads it. A Fetch Request an HTTP
+   * adapter built brings its own. Without one, a host with PUBLIC_URL holds
+   * bearers to it, and one without verifies as before F3g.
+   */
+  request?: RequestOrigin;
 };
+
+/** Why a bearer is refused, beyond its credential's own reasons. */
+export const BEARER_REFUSALS = {
+  "bad-bearer": "Verification failed",
+  "audience-mismatch":
+    "This bearer is for another host (its aud names it). Mint it for this host's URL; behind a proxy, this host needs PUBLIC_URL set to the URL its clients use.",
+  "audience-missing":
+    "This bearer names no host (no aud), though its client marks its bearers as naming theirs. Mint it for this host's URL.",
+} as const;
+
+/**
+ * 401 for a bearer that is refused, naming why (F3g): in `WWW-Authenticate`,
+ * in the body's `reason` and in a GraphQL error's `extensions`, so a client
+ * tells this host's answer from a pre-F3g host's (which names none).
+ */
+export function bearerRefused(error: string, reason: string): Response {
+  return new Response(
+    JSON.stringify({
+      error,
+      reason,
+      errors: [
+        { message: error, extensions: { code: "UNAUTHENTICATED", reason } },
+      ],
+    }),
+    {
+      status: 401,
+      headers: {
+        "content-type": "application/json",
+        "www-authenticate": `Bearer error="invalid_token", error_description="${reason}"`,
+      },
+    },
+  );
+}
+
+/** A WebSocket's bearer was refused; `reason` as {@link bearerRefused} names it. */
+export class BearerRefusedError extends Error {
+  constructor(
+    message: string,
+    readonly reason: string,
+  ) {
+    super(`${message} (${reason})`);
+    this.name = "BearerRefusedError";
+  }
+}
 
 /** The error a surface that takes no host session token answers one with. */
 export const HOST_SESSION_NOT_ACCEPTED = "host-session-not-accepted";
@@ -139,6 +195,13 @@ export interface AuthConfig {
   operators?: { has(address: string): boolean };
   /** The door for host session tokens; absent, every one is refused. */
   hostSessions?: HostSessionDoor;
+  /**
+   * The configured public URL (PUBLIC_URL), when there is one: bearers
+   * must name it, or a loopback name for a request from this computer
+   * (F3g, {@link bearerAudiencesOf}). Without one, a request's own `Host`
+   * counts too.
+   */
+  publicOrigin?: string;
 }
 
 /** What a caller the access gate refused is told. */
@@ -267,9 +330,10 @@ export class AuthService implements ICredentialInvalidator {
         auth_enabled: this.config.enabled,
       };
     }
+    const node = options.request ?? nodeRequestOf(request);
     return this.verifyBearer(
       request.headers.get("authorization") ?? undefined,
-      options,
+      node ? { ...options, request: node } : options,
     );
   }
 
@@ -298,27 +362,23 @@ export class AuthService implements ICredentialInvalidator {
       return this.verifyHostSessionToken(token, options);
     }
     try {
-      const verified = await this.verifyToken(token);
+      const { verified, refusal } = await this.verifyToken(
+        token,
+        options.request,
+      );
       if (!verified) {
-        return new Response(JSON.stringify({ error: "Verification failed" }), {
-          status: 401,
-        });
+        return bearerRefused(BEARER_REFUSALS[refusal], refusal);
       }
       const user = this.extractUserFromVerification(verified);
       if (!user) {
-        return new Response(JSON.stringify({ error: "Missing credentials" }), {
-          status: 401,
-        });
+        return bearerRefused("Missing credentials", "bad-bearer");
       }
       if (!this.config.skipCredentialVerification) {
         const check = await this.checkCredential(user, verified);
         if (!check.ok) {
-          return new Response(
-            JSON.stringify({
-              error: "Credentials no longer valid",
-              ...(check.reason ? { reason: check.reason } : {}),
-            }),
-            { status: 401 },
+          return bearerRefused(
+            "Credentials no longer valid",
+            check.reason ?? "credential-refused",
           );
         }
       }
@@ -335,9 +395,7 @@ export class AuthService implements ICredentialInvalidator {
         auth_enabled: this.config.enabled,
       };
     } catch {
-      return new Response(JSON.stringify({ error: "Authentication failed" }), {
-        status: 401,
-      });
+      return bearerRefused("Authentication failed", "bad-bearer");
     }
   }
 
@@ -370,9 +428,14 @@ export class AuthService implements ICredentialInvalidator {
 
   // `null` when there is nobody to resolve: resolution off, or no bearer sent.
 
-  /** Throws only for a bearer that is present and unusable, as HTTP 401s it. */
+  /**
+   * Throws only for a bearer that is present and unusable, as HTTP 401s it;
+   * {@link BearerRefusedError} says why. `request` is the upgrade's: the
+   * bearer must name this host (F3g).
+   */
   async authenticateWebSocketConnection(
     connectionParams: Record<string, unknown>,
+    request?: RequestOrigin,
   ): Promise<User | null> {
     if (!this.resolvesIdentity) {
       return null;
@@ -408,21 +471,22 @@ export class AuthService implements ICredentialInvalidator {
       return verdict.user;
     }
 
-    const verified = await this.verifyToken(token);
+    const { verified, refusal } = await this.verifyToken(token, request);
     if (!verified) {
-      throw new Error("Token verification failed");
+      throw new BearerRefusedError("Token verification failed", refusal);
     }
 
     const user = this.extractUserFromVerification(verified);
     if (!user) {
-      throw new Error("Invalid credentials");
+      throw new BearerRefusedError("Invalid credentials", "bad-bearer");
     }
 
     if (!this.config.skipCredentialVerification) {
       const check = await this.checkCredential(user, verified);
       if (!check.ok) {
-        throw new Error(
-          `Credentials no longer valid${check.reason ? ` (${check.reason})` : ""}`,
+        throw new BearerRefusedError(
+          "Credentials no longer valid",
+          check.reason ?? "credential-refused",
         );
       }
     }
@@ -546,10 +610,40 @@ export class AuthService implements ICredentialInvalidator {
   }
 
   /**
-   * Verify the auth bearer token
+   * The authorities a bearer sent with `request` may name (F3g): the
+   * request's audience set; without a request, PUBLIC_URL's when there is
+   * one, else none to check (as before F3g).
    */
-  private async verifyToken(token: string) {
-    return await verifyAuthBearerToken(token);
+  private audiencesOf(
+    request: RequestOrigin | undefined,
+  ): string[] | undefined {
+    const publicOrigin = this.config.publicOrigin;
+    if (request) return [...bearerAudiencesOf(request, { publicOrigin })];
+    if (!publicOrigin) return undefined;
+    try {
+      return [new URL(publicOrigin).host.toLowerCase()];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Verify the auth bearer token, and the host it names. */
+  private async verifyToken(
+    token: string,
+    request: RequestOrigin | undefined,
+  ): Promise<
+    | { verified: VerifiedCredential; refusal?: undefined }
+    | { verified: false; refusal: keyof typeof BEARER_REFUSALS }
+  > {
+    const audiences = this.audiencesOf(request);
+    let refusal: keyof typeof BEARER_REFUSALS = "bad-bearer";
+    const verified = await verifyAuthBearerToken(token, {
+      ...(audiences ? { audiences } : {}),
+      onRefused: (reason) => {
+        refusal = reason;
+      },
+    });
+    return verified ? { verified } : { verified: false, refusal };
   }
 
   /**

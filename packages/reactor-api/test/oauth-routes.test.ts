@@ -668,7 +668,10 @@ describe("a person's sessions", () => {
       label: "ph-cli",
     });
     writeCredentialRecord({ dataDir, credential, source: "cli" });
-    return key.getBearerToken(account.address, { expiresIn: 60 });
+    return key.getBearerToken(account.address, {
+      expiresIn: 60,
+      aud: new URL(url).host,
+    });
   }
 
   it("lists and withdraws them for their own bearer only", async () => {
@@ -903,7 +906,7 @@ describe("a session nobody collected", () => {
     });
     const listed = await fetch(`${url}/oauth/sessions`, {
       headers: {
-        authorization: `Bearer ${await key.getBearerToken(PERSON.address, { expiresIn: 60 })}`,
+        authorization: `Bearer ${await key.getBearerToken(PERSON.address, { expiresIn: 60, aud: new URL(url).host })}`,
       },
     });
     expect(await listed.json()).toEqual({ sessions: [] });

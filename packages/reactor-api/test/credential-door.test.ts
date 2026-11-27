@@ -329,6 +329,56 @@ describe("enrolment routes", () => {
     expect((await post("credentials/enrol", body)).status).toBe(400);
   });
 
+  it("refuses an enrolment relayed from another host (F3g)", async () => {
+    // H hands the client this host's challenge, and posts the signed
+    // request on: the client signed H's origin, which is not this host.
+    const relay = createServer((req, res) => {
+      const target = new URL(req.url ?? "/", hostUrl);
+      let body = "";
+      req.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      req.on("end", () => {
+        void fetch(target, {
+          method: req.method,
+          headers: { "content-type": "application/json" },
+          ...(req.method === "POST" ? { body } : {}),
+        }).then(async (answer) => {
+          res.statusCode = answer.status;
+          res.setHeader("content-type", "application/json");
+          res.end(await answer.text());
+        });
+      });
+    });
+    await new Promise<void>((resolve) =>
+      relay.listen(0, "127.0.0.1", () => resolve()),
+    );
+    try {
+      const address = relay.address();
+      const relayUrl = `http://127.0.0.1:${typeof address === "object" ? address?.port : 0}/`;
+      const credential = await credentialFor(PERSON, "did:key:zRelayed");
+      await expect(
+        enrolCredential({
+          hostUrl: relayUrl,
+          credential,
+          signTypedData: signAs(PERSON),
+        }),
+      ).rejects.toThrow(/signed for 127\.0\.0\.1:\d+, not this host/);
+      await expect(
+        withdrawEnrolment({
+          hostUrl: relayUrl,
+          chainId: 1,
+          signTypedData: signAs(PERSON),
+        }),
+      ).rejects.toThrow(/not this host/);
+      expect(listCredentialRecords({ dataDir })).toEqual([]);
+      // Asked of this host itself, it is kept.
+      await expect(
+        enrolCredential({ hostUrl, credential, signTypedData: signAs(PERSON) }),
+      ).resolves.toMatchObject({ expiresAt: credential.expirationDate });
+    } finally {
+      await new Promise<void>((resolve) => relay.close(() => resolve()));
+    }
+  });
+
   it("makes room at a full address by its least recently used record, leaving no tombstone", async () => {
     // 50 records of the person, as fifty CI runs with a fresh home leave them.
     const written: { id: string; session: string }[] = [];

@@ -19,6 +19,7 @@ import type {
   AdapterRouteHandle,
   TlsOptions,
 } from "./types.js";
+import { bindNodeRequest } from "../../http/node-request.js";
 import { normalizePath } from "./path-normalize.js";
 import { runNodeHandler, type NodeHandler } from "./run-node-handler.js";
 
@@ -353,7 +354,10 @@ export class FastifyHttpAdapter implements IHttpAdapter {
   ): Promise<FastifyReply> {
     const url = buildUrl(req);
     const headers = buildHeaders(req);
-    const fetchReq = new Request(url, { method: "GET", headers });
+    const fetchReq = bindNodeRequest(
+      new Request(url, { method: "GET", headers }),
+      req.raw,
+    );
     const response = await entry.handler(fetchReq);
     writeResponse(reply, response);
     if (response.body === null) {
@@ -384,7 +388,10 @@ async function serveFetchHandler(
     body = JSON.stringify(req.body);
   }
   const response = await handler(
-    new Request(url, { method: req.method, headers, body }),
+    bindNodeRequest(
+      new Request(url, { method: req.method, headers, body }),
+      req.raw,
+    ),
   );
   writeResponse(reply, response);
   if (response.body === null) {

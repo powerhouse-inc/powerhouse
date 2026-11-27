@@ -14,6 +14,7 @@ import {
 } from "@powerhousedao/shared/clis/credential-records";
 import type { IHttpScope } from "@powerhousedao/shared/processors";
 import {
+  audienceIn,
   checkCredentialFor,
   expandCarriedCredential,
   recoverCredentialRecordRequestSigner,
@@ -23,14 +24,17 @@ import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { clientAddress, perMinuteLimit } from "./client-limits.js";
 import { BodyTooLargeError, readBody, writeError } from "./node-response.js";
+import { bearerAudiencesOf } from "./oauth-metadata.js";
 
 /**
  * Enrolment for a caller with no file access to this host (hosted Connect with
  * a browser pseudonym): a request signed by the address's own key makes the
  * host keep, or withdraw, a credential's record in its data folder. Public
  * routes, outside the authenticated-caller floor: the caller has no accepted
- * credential yet. The host names itself and hands out single-use nonces.
- * It keeps at most 50 records per address: a new one past that evicts the
+ * credential yet. The host names itself and hands out single-use nonces; a
+ * request names the host's URL as its client used it (`origin`), which must
+ * be in the host's audience set, so a challenge relayed from another host
+ * cannot be signed for it (F3g). It keeps at most 50 records per address: a new one past that evicts the
  * address's least recently used record (no tombstone), so a CI job that
  * enrols a fresh session key per run keeps working.
  */
@@ -52,6 +56,12 @@ export interface CredentialRoutesOptions {
    * from a peer inside the deployment.
    */
   trustProxy?: boolean;
+  /**
+   * The configured public URL (PUBLIC_URL): a request must name it as its
+   * `origin`, or a loopback name from this computer; without one, the
+   * request's `Host` counts too ({@link bearerAudiencesOf}, F3g).
+   */
+  publicOrigin?: string;
   now?: () => number;
 }
 
@@ -80,6 +90,7 @@ function asRequest(value: unknown): CredentialRecordRequest | undefined {
   return r &&
     (r.action === "enrol" || r.action === "withdraw") &&
     typeof r.host === "string" &&
+    typeof r.origin === "string" &&
     typeof r.nonce === "string" &&
     typeof r.sessionDid === "string" &&
     typeof r.credentialId === "string"
@@ -118,6 +129,7 @@ export function mountCredentialRoutes(
   };
 
   const verifiedRequest = async (
+    req: IncomingMessage,
     res: ServerResponse,
     body: { request?: unknown; signature?: unknown },
     action: CredentialRecordRequest["action"],
@@ -130,11 +142,25 @@ export function mountCredentialRoutes(
     }
     const request = asRequest(body.request);
     if (!request || request.action !== action) {
-      json(res, 400, { error: `Expected a signed "${action}" request` });
+      json(res, 400, {
+        error: `Expected a signed "${action}" request, naming the host's origin (a client older than 6.4.0-next.7 must update)`,
+      });
       return undefined;
     }
     if (request.host !== host) {
       json(res, 400, { error: "The request names another host" });
+      return undefined;
+    }
+    // Signed for the URL the client used: a challenge relayed from another
+    // host cannot be (F3g).
+    const audiences = bearerAudiencesOf(req, {
+      publicOrigin: options.publicOrigin,
+    });
+    if (!audienceIn(request.origin, audiences)) {
+      json(res, 400, {
+        error: `The request was signed for ${request.origin}, not this host (${[...audiences].join(", ") || "no name"}). Behind a proxy, this host needs PUBLIC_URL set to the URL its clients use.`,
+        reason: "origin-mismatch",
+      });
       return undefined;
     }
     if (!takeNonce(request.nonce)) {
@@ -174,7 +200,13 @@ export function mountCredentialRoutes(
       json(res, 400, { error: "No credential to enrol" });
       return;
     }
-    const verified = await verifiedRequest(res, body, "enrol", binding.chainId);
+    const verified = await verifiedRequest(
+      req,
+      res,
+      body,
+      "enrol",
+      binding.chainId,
+    );
     if (!verified) return;
     const { request, signer } = verified;
     if (
@@ -259,7 +291,7 @@ export function mountCredentialRoutes(
       json(res, 400, { error: "No chain id" });
       return;
     }
-    const verified = await verifiedRequest(res, body, "withdraw", chainId);
+    const verified = await verifiedRequest(req, res, body, "withdraw", chainId);
     if (!verified) return;
     const { request, signer } = verified;
     const ids =

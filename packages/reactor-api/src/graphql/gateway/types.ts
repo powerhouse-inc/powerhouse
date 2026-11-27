@@ -58,11 +58,19 @@ export const WS_CLOSE_REASON_BEARER_REJECTED = "bearer-rejected";
 /** An admitted connection's credential was revoked or no longer verifies. */
 export const WS_CLOSE_REASON_CREDENTIAL_REVOKED = "credential-revoked";
 
+/** The bearer is for another host (its `aud`, F3g). */
+export const WS_CLOSE_REASON_AUDIENCE_MISMATCH = "audience-mismatch";
+
+/** The bearer names no host though its client marks it as naming one (F3g). */
+export const WS_CLOSE_REASON_AUDIENCE_MISSING = "audience-missing";
+
 /** Every reason a refusal closes with, for a client matching on the set. */
 export const WS_AUTH_CLOSE_REASONS = [
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
   WS_CLOSE_REASON_BEARER_REJECTED,
   WS_CLOSE_REASON_CREDENTIAL_REVOKED,
+  WS_CLOSE_REASON_AUDIENCE_MISMATCH,
+  WS_CLOSE_REASON_AUDIENCE_MISSING,
 ] as const;
 
 export type WsDisposer = { dispose: () => void | Promise<void> };

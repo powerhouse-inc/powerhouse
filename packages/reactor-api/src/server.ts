@@ -78,6 +78,7 @@ import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import { hostSessionOfKey } from "@powerhousedao/shared/clis/host-sessions";
 import { mountCredentialRoutes } from "./http/credential-routes.js";
 import {
+  AUDIENCE_WITHOUT_PUBLIC_URL,
   issuerOf,
   mcpResourceMetadataUrl,
   mountOAuthMetadata,
@@ -1120,8 +1121,15 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
       optionAuth.access.gateUrl,
     );
   }
+  // The configured public URL, if any (see `configured` below): bearers must
+  // name it, and a host without one takes the name each request gives (F3g).
+  const bearerOrigin = options.server?.publicUrl
+    ? withScheme(options.server.publicUrl)
+    : undefined;
+  if (!bearerOrigin) logger.info(AUDIENCE_WITHOUT_PUBLIC_URL);
   const authService = new AuthService({
     enabled: authEnabled,
+    ...(bearerOrigin ? { publicOrigin: bearerOrigin } : {}),
     ...(accessGate ? { accessGate } : {}),
     resolveIdentity: resolveCallerIdentity,
     admins,
@@ -1352,6 +1360,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
           );
         },
         trustProxy: limitsTrustProxy,
+        ...(configured ? { publicOrigin: configured } : {}),
       },
     );
   }
