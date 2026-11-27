@@ -1,9 +1,13 @@
 import {
   checkSignInCode,
   LOCAL_SIGN_IN_ROUTES,
+  LOCAL_SIGN_IN_TOKEN_CLIENT,
+  type LocalSignInApproveRefusal,
+  type LocalSignInHostGrant,
   type LocalSignInIssuer,
   type LocalSignInRefusal,
 } from "@powerhousedao/shared/clis/local-sign-in";
+import { connectConfigSwitchboards } from "@powerhousedao/shared/host-tokens";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import net from "node:net";
 import type { ConnectMiddleware } from "./connect-serve.js";
@@ -18,12 +22,16 @@ import type { ConnectMiddleware } from "./connect-serve.js";
  *   POST __ph/renew     a bearer of that key: a new credential
  *   POST __ph/unlock    the bearer and `{ password, sessions }`: the declared
  *                       sessions' credentials
+ *   POST __ph/approve   the bearer and `{ hostUrl, userCode, password? }`:
+ *                       approves a host session the page asked a switchboard
+ *                       for (F3e part 2), signed by the person's pseudonym
  *
  * Only for this computer: a loopback socket and no proxy, the Host one of its
  * own names with the port this server listens on, and on a POST an Origin
  * that is that host. No CORS header, so no other page reads an answer. The
  * credentials come from `issuer` (`@renown/sdk/local-sign-in`, loaded at the
- * first request); this module checks the request and the code.
+ * first request); this module checks the request and the code, and talks to
+ * the switchboard for `__ph/approve`.
  */
 
 export interface LocalSignInOptions {
@@ -38,6 +46,15 @@ export interface LocalSignInOptions {
   now?: () => number;
   /** How often the declared sessions are renewed (default 12 hours). */
   renewEveryMs?: number;
+  /**
+   * The switchboards this Connect is configured for (bases, `<origin>[/
+   * <prefix>]`), as a page on `pageOrigin` sees them: `__ph/approve`
+   * approves for these only. By default the ones the config this server
+   * serves the page names (`powerhouse.config.json`).
+   */
+  switchboards?: (pageOrigin: string) => Promise<readonly string[]>;
+  /** How `__ph/approve` reaches a switchboard; the global fetch by default. */
+  fetch?: typeof globalThis.fetch;
 }
 
 export type LocalSignInStep = ConnectMiddleware & {
@@ -49,6 +66,8 @@ export type LocalSignInStep = ConnectMiddleware & {
 const PASSWORD_TRIES = 5;
 const MAX_BODY_BYTES = 16 * 1024;
 const RENEW_EVERY_MS = 12 * 60 * 60_000;
+/** How long `__ph/approve` waits for a switchboard, per request. */
+const HOST_TIMEOUT_MS = 10_000;
 const LOCAL_NAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PROXY_HEADERS = ["x-forwarded-for", "x-forwarded-host", "forwarded"];
 
@@ -72,7 +91,10 @@ function answer(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
-function refused(res: ServerResponse, refusal: LocalSignInRefusal): void {
+function refused(
+  res: ServerResponse,
+  refusal: LocalSignInRefusal | LocalSignInApproveRefusal,
+): void {
   const { ok: _ok, status, ...body } = refusal;
   answer(res, status, body);
 }
@@ -168,13 +190,123 @@ function bearerOf(req: IncomingMessage): string | undefined {
   return match?.[1];
 }
 
+/** A switchboard's base as a page names it: http(s), no query, no trailing slash. */
+export function switchboardBaseOf(url: string): string | undefined {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    return undefined;
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return undefined;
+  }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+}
+
+/**
+ * The switchboards the config this server serves a page on `pageOrigin`
+ * names: what the page itself boots with.
+ */
+async function servedSwitchboards(
+  pageOrigin: string,
+  base: string,
+  fetch: typeof globalThis.fetch,
+): Promise<readonly string[]> {
+  try {
+    const response = await fetch(
+      new URL(`${base}powerhouse.config.json`, pageOrigin),
+      {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(HOST_TIMEOUT_MS),
+      },
+    );
+    if (!response.ok) return [];
+    const config = (await response.json()) as { connect?: unknown } | null;
+    return connectConfigSwitchboards(
+      (config?.connect ?? undefined) as Parameters<
+        typeof connectConfigSwitchboards
+      >[0],
+      pageOrigin,
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** What a switchboard's `oauth/device/pending` says of a grant. */
+type PendingGrant = {
+  user_code?: unknown;
+  status?: unknown;
+  host?: unknown;
+  session_did?: unknown;
+  label?: unknown;
+  days?: unknown;
+  client_id?: unknown;
+  nonce?: unknown;
+};
+
+function approveRefusal(
+  status: LocalSignInApproveRefusal["status"],
+  reason: LocalSignInApproveRefusal["reason"],
+  error?: string,
+): LocalSignInApproveRefusal {
+  return { ok: false, status, reason, ...(error ? { error } : {}) };
+}
+
+/** A switchboard's answer, as JSON (an object), with its status. */
+async function hostCall(
+  fetch: typeof globalThis.fetch,
+  url: string,
+  init: RequestInit = {},
+): Promise<
+  { status: number; body: Record<string, unknown> } | LocalSignInApproveRefusal
+> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(HOST_TIMEOUT_MS),
+    });
+  } catch (error) {
+    return approveRefusal(
+      502,
+      "host-unreachable",
+      `${new URL(url).origin} cannot be reached: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const body = (await response.json().catch(() => ({}))) as unknown;
+  return {
+    status: response.status,
+    body:
+      body && typeof body === "object" && !Array.isArray(body)
+        ? (body as Record<string, unknown>)
+        : {},
+  };
+}
+
+const describeOAuthError = (body: Record<string, unknown>, status: number) =>
+  typeof body.error_description === "string"
+    ? body.error_description
+    : typeof body.error === "string"
+      ? body.error
+      : `HTTP ${status}`;
+
 export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
   const now = o.now ?? Date.now;
   const base = o.base ?? "/";
+  const fetch = o.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const switchboardsOf =
+    o.switchboards ??
+    ((pageOrigin: string) => servedSwitchboards(pageOrigin, base, fetch));
   const routes = {
     signIn: `${base}${LOCAL_SIGN_IN_ROUTES.signIn}`,
     renew: `${base}${LOCAL_SIGN_IN_ROUTES.renew}`,
     unlock: `${base}${LOCAL_SIGN_IN_ROUTES.unlock}`,
+    approve: `${base}${LOCAL_SIGN_IN_ROUTES.approve}`,
   };
   // Codes taken, and wrong passwords per code, until the code expires.
   const used = new Map<string, number>();
@@ -304,6 +436,157 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     else refused(res, result);
   }
 
+  /**
+   * A host session the page asked a switchboard for (F3e part 2), approved
+   * as the person's pseudonym: the page's bearer must carry a credential
+   * issued here, the switchboard must be one this Connect is configured
+   * for, and the grant is read from that switchboard itself: pending, its
+   * own, and asked by Connect (`client_id=connect`). The credential goes
+   * to the switchboard's `oauth/device/approve`; the page then collects the
+   * token there.
+   */
+  async function approve(req: IncomingMessage, res: ServerResponse) {
+    const body = await readJson(req);
+    const bearer = bearerOf(req);
+    if (!bearer) {
+      answer(res, 401, { reason: "bad-bearer" });
+      return;
+    }
+    const hostUrl = stringOf(body.hostUrl);
+    const userCode = stringOf(body.userCode);
+    const password = stringOf(body.password);
+    const host = hostUrl === undefined ? undefined : switchboardBaseOf(hostUrl);
+    if (!host || !userCode) {
+      answer(res, 400, {
+        reason: "bad-request",
+        error: "Send hostUrl (a switchboard's URL) and userCode.",
+      });
+      return;
+    }
+    const pageOrigin = `http://${header(req, "host")!.toLowerCase()}`;
+    let nonce: string | undefined;
+    let shownCode = userCode;
+    const result = await (
+      await issuerOf()
+    ).hostSessionCredential({
+      bearer,
+      audiences: audiencesOf(req),
+      ...(password === undefined ? {} : { password }),
+      grant: async (): Promise<
+        LocalSignInHostGrant | LocalSignInApproveRefusal
+      > => {
+        if (!(await switchboardsOf(pageOrigin)).includes(host)) {
+          return approveRefusal(
+            403,
+            "unconfigured-host",
+            `${host} is not a switchboard this Connect is configured for.`,
+          );
+        }
+        const read = await hostCall(
+          fetch,
+          `${host}/oauth/device/pending?user_code=${encodeURIComponent(userCode)}`,
+        );
+        if ("ok" in read) return read;
+        if (read.status === 404) {
+          return approveRefusal(
+            404,
+            "unknown-code",
+            `${host} knows no code ${userCode}, or it has expired.`,
+          );
+        }
+        if (read.status !== 200) {
+          return approveRefusal(
+            409,
+            "host-refused",
+            describeOAuthError(read.body, read.status),
+          );
+        }
+        const pending = read.body as PendingGrant;
+        const issuer =
+          typeof pending.host === "string"
+            ? switchboardBaseOf(pending.host)
+            : undefined;
+        if (issuer !== host) {
+          return approveRefusal(
+            409,
+            "other-host",
+            `The code is ${String(pending.host)}'s, not ${host}'s.`,
+          );
+        }
+        if (pending.status !== "pending") {
+          return approveRefusal(
+            409,
+            "not-pending",
+            `The code was already ${String(pending.status)}.`,
+          );
+        }
+        if (pending.client_id !== LOCAL_SIGN_IN_TOKEN_CLIENT) {
+          return approveRefusal(
+            403,
+            "other-client",
+            `The code was asked by ${String(pending.client_id)}, not by this Connect: approve it with \`ph token approve\` or on the switchboard's page.`,
+          );
+        }
+        if (
+          typeof pending.session_did !== "string" ||
+          typeof pending.label !== "string" ||
+          typeof pending.days !== "number" ||
+          typeof pending.nonce !== "string"
+        ) {
+          return approveRefusal(
+            409,
+            "host-refused",
+            `${host} described the grant in a form this Connect does not read.`,
+          );
+        }
+        nonce = pending.nonce;
+        if (typeof pending.user_code === "string") {
+          shownCode = pending.user_code;
+        }
+        return {
+          ok: true,
+          sessionDid: pending.session_did,
+          label: pending.label,
+          days: pending.days,
+        };
+      },
+    });
+    if (!result.ok) {
+      refused(res, result);
+      return;
+    }
+    const approved = await hostCall(fetch, `${host}/oauth/device/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        user_code: shownCode,
+        credential: result.credential,
+        nonce,
+      }),
+    });
+    if ("ok" in approved) {
+      refused(res, approved);
+      return;
+    }
+    if (approved.status !== 200) {
+      refused(
+        res,
+        approveRefusal(
+          409,
+          "host-refused",
+          describeOAuthError(approved.body, approved.status),
+        ),
+      );
+      return;
+    }
+    answer(res, 200, {
+      ok: true,
+      session: approved.body.session,
+      address: approved.body.address,
+      expiresAt: approved.body.expires_at,
+    });
+  }
+
   const step = ((req, res, next) => {
     const pathname = (req.url ?? "/").split("?")[0];
     const route =
@@ -313,7 +596,9 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
           ? "renew"
           : pathname === routes.unlock
             ? "unlock"
-            : undefined;
+            : pathname === routes.approve
+              ? "approve"
+              : undefined;
     if (!route) {
       next();
       return;
@@ -331,7 +616,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       answer(res, 405, { reason: "bad-method" });
       return;
     }
-    const handle = { signIn, renew, unlock }[route];
+    const handle = { signIn, renew, unlock, approve }[route];
     handle(req, res).catch((error: unknown) => {
       if (res.headersSent) return;
       if (error instanceof BodyError) {

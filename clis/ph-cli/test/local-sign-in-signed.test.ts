@@ -70,6 +70,22 @@ beforeAll(async () => {
     },
     { signalHandlers: false, fatalErrorShutdown: false },
   );
+  // The page's config names the switchboard: `__ph/approve` approves for it.
+  fs.writeFileSync(
+    path.join(dist, "powerhouse.config.json"),
+    JSON.stringify({
+      connect: {
+        instance: {
+          remoteBackends: [
+            {
+              name: "sb",
+              url: `http://127.0.0.1:${switchboard!.port}/d/powerhouse`,
+            },
+          ],
+        },
+      },
+    }),
+  );
   connect = await runConnectServer(
     { outDir: dist, port: 0, host: "127.0.0.1", strictPort: true } as never,
     undefined,
@@ -189,4 +205,102 @@ describe("sign-in by link", () => {
     expect(refused.status).toBe(401);
     expect(await refused.json()).toMatchObject({ reason: "withdrawn-here" });
   }, 60_000);
+
+  it("approves a host session the page asked the switchboard for: its token writes as the person until it is withdrawn", async () => {
+    const tab = await page();
+    const origin = new URL(connect.resolvedUrls.local[0]!).origin;
+    const sb = `http://127.0.0.1:${switchboard!.port}`;
+    const form = (url: string, fields: Record<string, string>) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams(fields).toString(),
+      });
+    // The Access tokens screen's grant: Connect asks for it.
+    const started = (await (
+      await form(`${sb}/oauth/device_authorization`, {
+        client_id: "connect",
+        ph_label: "billing script",
+        ph_days: "1",
+      })
+    ).json()) as { device_code: string; user_code: string };
+    const approved = await fetch(`${origin}/__ph/approve`, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json",
+        // It names the endpoint as the page reached it (F3g).
+        authorization: `Bearer ${await tab.bearer({ aud: new URL(origin).host })}`,
+      },
+      body: JSON.stringify({ hostUrl: sb, userCode: started.user_code }),
+    });
+    const approval = (await approved.json()) as Record<string, unknown>;
+    expect(approved.status, JSON.stringify(approval)).toBe(200);
+    expect(String(approval.address).toLowerCase()).toBe(
+      tab.address.toLowerCase(),
+    );
+
+    // Polled once: the token, for the person, under the label asked.
+    const token = (await (
+      await form(`${sb}/oauth/token`, {
+        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+        device_code: started.device_code,
+        client_id: "connect",
+      })
+    ).json()) as {
+      access_token: string;
+      ph_session: string;
+      ph_label: string;
+      ph_address: string;
+    };
+    expect(token.access_token).toMatch(/^phs_/);
+    expect(token.ph_label).toBe("billing script");
+    expect(token.ph_address.toLowerCase()).toBe(tab.address.toLowerCase());
+
+    const write = () =>
+      fetch(`${sb}/graphql`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token.access_token}`,
+        },
+        body: JSON.stringify({
+          query: "mutation { DocumentModel { createEmptyDocument { id } } }",
+        }),
+      });
+    const written = await write();
+    const body = (await written.json()) as {
+      data?: { DocumentModel?: { createEmptyDocument?: { id: string } } };
+      errors?: unknown[];
+    };
+    expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
+    const id = body.data!.DocumentModel!.createEmptyDocument!.id;
+    const operations = (
+      await switchboard!.reactor.getOperations(id, undefined, undefined, {
+        cursor: "",
+        limit: 100,
+      })
+    ).results;
+    expect(operations.length).toBeGreaterThan(0);
+    for (const operation of operations) {
+      const signer = operation.action.context?.signer;
+      expect(signer?.user.address.toLowerCase()).toBe(
+        tab.address.toLowerCase(),
+      );
+      expect(signer?.app.name).toBe("billing script");
+    }
+
+    // The page withdraws it with its own bearer: the next request is refused.
+    const withdrawn = await fetch(
+      `${sb}/oauth/sessions/${token.ph_session}/withdraw`,
+      {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${await tab.bearer({ aud: new URL(sb).host })}`,
+        },
+      },
+    );
+    expect(withdrawn.status).toBe(200);
+    expect((await write()).status).toBe(401);
+  }, 120_000);
 });

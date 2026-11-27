@@ -42,9 +42,10 @@ import { verifyAuthBearerToken } from "./utils.js";
  * The issuing side of sign-in by link (F3d), for the process that serves
  * Connect on this computer: credentials signed by the person's pseudonym for
  * a page's session key, and for the data-folder sessions the host declares
- * (the Studio agent), with their records in the store's data folder. The key
- * is unlocked once, with the password the page sends, and kept in this
- * process's memory only.
+ * (the Studio agent), with their records in the store's data folder; and,
+ * for a page signed in here, for a switchboard's host session key the page
+ * asked for (F3e part 2, `__ph/approve`). The key is unlocked once, with the
+ * password the page sends, and kept in this process's memory only.
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -322,6 +323,27 @@ export function createLocalSignInIssuer(o: {
           return [];
         }
         return declaredSessions(identity, declared);
+      }),
+
+    // F3e part 2: a switchboard's host session key, for a page signed in
+    // here. Nothing is recorded in this store: the switchboard records the
+    // credential when it approves its grant.
+    hostSessionCredential: ({ bearer, password, audiences, grant }) =>
+      serial(async () => {
+        const page = await pageOf(bearer, audiences);
+        if (isRefusal(page)) return page;
+        const read = await grant();
+        if (!read.ok) return read;
+        if (!SESSION_DID.test(read.sessionDid)) {
+          return refuse(400, "bad-session");
+        }
+        return asPseudonym(password, async (identity) => ({
+          ok: true as const,
+          credential: await identity.issueSessionCredential!(read.sessionDid, {
+            label: read.label,
+            expiresInDays: read.days,
+          }),
+        }));
       }),
   };
 }

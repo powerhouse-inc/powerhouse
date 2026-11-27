@@ -25,7 +25,16 @@ export const LOCAL_SIGN_IN_ROUTES = {
   signIn: "__ph/sign-in",
   renew: "__ph/renew",
   unlock: "__ph/unlock",
+  /** Approves a host session the page asked a switchboard for (F3e part 2). */
+  approve: "__ph/approve",
 } as const;
+
+/**
+ * The OAuth client a Connect page names when it asks a switchboard for a
+ * host session (its Access tokens screen): the only client whose grants
+ * `__ph/approve` approves.
+ */
+export const LOCAL_SIGN_IN_TOKEN_CLIENT = "connect";
 
 /** How long a code may wait for its exchange. */
 export const LOCAL_SIGN_IN_CODE_TTL_MS = 10 * 60_000;
@@ -85,6 +94,35 @@ export type LocalSignInRefusal = {
 };
 
 /**
+ * A switchboard's pending device grant that a page asked for (F3e part 2),
+ * as `__ph/approve` read it from the switchboard itself: the session key to
+ * sign a credential for, its label and its days.
+ */
+export type LocalSignInHostGrant = {
+  ok: true;
+  sessionDid: string;
+  label: string;
+  days: number;
+};
+
+/** Why `__ph/approve` approved nothing, past the issuer's own refusals. */
+export type LocalSignInApproveRefusal = {
+  ok: false;
+  status: 400 | 403 | 404 | 409 | 502;
+  reason:
+    | "bad-request"
+    | "unconfigured-host"
+    | "unknown-code"
+    | "other-host"
+    | "not-pending"
+    | "other-client"
+    | "host-unreachable"
+    | "host-refused";
+  /** What the switchboard said, or why. */
+  error?: string;
+};
+
+/**
  * Issues what the endpoint hands out, as the person's own identity
  * (`@renown/sdk/local-sign-in`). The endpoint checks the request first: the
  * code, the origin, the host.
@@ -115,6 +153,23 @@ export interface LocalSignInIssuer {
   >;
   /** Renews the declared sessions near their end, while the key is unlocked. */
   renewSessions(): Promise<LocalSignInSession[]>;
+  /**
+   * A credential for a switchboard's host session key (F3e part 2), signed
+   * by the person's pseudonym, for the page whose bearer carries a
+   * credential issued here (named for `audiences`, F3g). `grant` reads the
+   * grant from the switchboard once the bearer holds; its refusal is handed
+   * back as it is.
+   */
+  hostSessionCredential(o: {
+    bearer: string;
+    password?: string;
+    audiences?: readonly string[];
+    grant: () => Promise<LocalSignInHostGrant | LocalSignInApproveRefusal>;
+  }): Promise<
+    | { ok: true; credential: unknown }
+    | LocalSignInRefusal
+    | LocalSignInApproveRefusal
+  >;
 }
 
 const NONCE_BYTES = 16;
