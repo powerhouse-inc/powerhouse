@@ -399,6 +399,114 @@ describe("keyframesRequest", () => {
     expect(named).toHaveBeenCalledTimes(1);
   });
 
+  /**
+   * Follows a preview that runs for `runsMs` at a host on a fake clock, each
+   * request taking `stepMs`. A pre-F3g host (`old`) refuses an `aud` as 6.3
+   * does; either host refuses a bearer past its `exp` (an old one naming no
+   * reason). The login's bearers are minted as Renown's SDK mints them: one
+   * that names the host lives an hour, one that names none a minute.
+   */
+  async function follow(o: { old: boolean; runsMs: number; stepMs: number }) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const segment = (value: unknown) =>
+        Buffer.from(JSON.stringify(value)).toString("base64url");
+      const jwt = (claims: Record<string, unknown>) =>
+        `${segment({ alg: "ES256" })}.${segment(claims)}.sig`;
+      const claimsOf = (token: string) =>
+        JSON.parse(
+          Buffer.from(token.split(".")[1], "base64url").toString(),
+        ) as { aud?: string; exp: number };
+      const seconds = () => Math.floor(Date.now() / 1000);
+      const start = Date.now();
+      const minted = { named: 0, nameless: 0 };
+      const mintNamed = () => {
+        minted.named += 1;
+        return Promise.resolve(
+          jwt({ aud: "host", phAud: 1, exp: seconds() + 3600 }),
+        );
+      };
+      const mintNameless = () => {
+        minted.nameless += 1;
+        return Promise.resolve(jwt({ phAud: 1, exp: seconds() + 60 }));
+      };
+      const sent: { aud?: string; left: number }[] = [];
+      const runOfNow = (state: KeyframeCleanupRun["state"]) =>
+        runOf({
+          state,
+          documentsSeen: Math.floor((Date.now() - start) / 1000),
+        });
+      const fetchImpl = vi.fn((_url: string, init: RequestInit) => {
+        const token = (
+          init.headers as Record<string, string>
+        ).authorization.slice("Bearer ".length);
+        vi.setSystemTime(Date.now() + o.stepMs);
+        const claims = claimsOf(token);
+        sent.push({ aud: claims.aud, left: claims.exp * 1000 - Date.now() });
+        const expired = claims.exp * 1000 <= Date.now();
+        if (expired || (o.old && claims.aud !== undefined)) {
+          const refusal = o.old
+            ? { error: "Verification failed" }
+            : { error: "Verification failed", reason: "bad-bearer" };
+          return Promise.resolve(
+            new Response(JSON.stringify(refusal), { status: 401 }),
+          );
+        }
+        const { query } = JSON.parse(init.body as string) as { query: string };
+        const data =
+          query === KEYFRAME_ADMIN_OPERATIONS.startCleanup
+            ? { inspectionStartKeyframeCleanup: runOfNow("running") }
+            : {
+                inspectionKeyframeCleanup: runOfNow(
+                  Date.now() - start > o.runsMs ? "done" : "running",
+                ),
+              };
+        return Promise.resolve(new Response(JSON.stringify({ data })));
+      });
+      const out: string[] = [];
+      const request = keyframesRequest(
+        "http://host/graphql/inspection-admin",
+        await mintNamed(),
+        fetchImpl as unknown as typeof fetch,
+        mintNameless,
+        mintNamed,
+      );
+      const code = await executeKeyframesAction(
+        { action: "preview" },
+        {
+          request,
+          output: { out: (line) => out.push(line), err: () => undefined },
+          pollIntervalMs: 0,
+        },
+      );
+      return { code, out, sent, minted, tookMs: Date.now() - start };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("follows a run at a pre-F3g host for longer than a minute, renewing its nameless bearer", async () => {
+    const run = await follow({ old: true, runsMs: 150_000, stepMs: 2_000 });
+
+    expect(run.code).toBe(0);
+    expect(run.tookMs).toBeGreaterThan(150_000);
+    expect(run.out.join("\n")).toContain("Preview: done");
+    // One request named the host; every one after went without aud, alive.
+    expect(run.sent[0].aud).toBe("host");
+    expect(
+      run.sent.slice(1).every((s) => s.aud === undefined && s.left > 0),
+    ).toBe(true);
+    expect(run.minted.nameless).toBeGreaterThanOrEqual(3);
+  });
+
+  it("follows a run at an F3g host for longer than an hour, renewing the bearer that names it", async () => {
+    const run = await follow({ old: false, runsMs: 9_000_000, stepMs: 10_000 });
+
+    expect(run.code).toBe(0);
+    expect(run.sent.every((s) => s.aud === "host" && s.left > 0)).toBe(true);
+    expect(run.minted).toEqual({ named: 3, nameless: 0 });
+  });
+
   it("points at the switch on an answer that is not GraphQL", async () => {
     const request = keyframesRequest("http://host", undefined, (() =>
       Promise.resolve(

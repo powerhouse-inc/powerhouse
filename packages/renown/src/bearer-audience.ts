@@ -135,6 +135,32 @@ export function createBearerAudiences(): BearerAudiences {
 export const bearerAudiences: BearerAudiences = createBearerAudiences();
 
 /**
+ * When `token` ends, in milliseconds since the epoch: its `exp`, read
+ * without verifying it. Undefined for a token that is not a JWT or names no
+ * end. A client that keeps a bearer for more than one request reads it, so
+ * that it never sends one past its life: a bearer that names no host (the
+ * retry for a pre-F3g host) lives a minute at most.
+ */
+export function bearerExpiresAt(token: string): number | undefined {
+  const parts = token.split(".");
+  if (parts.length !== 3) return undefined;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+      ),
+    ) as { exp?: unknown } | null;
+    const exp = claims?.exp;
+    return typeof exp === "number" && Number.isFinite(exp)
+      ? exp * 1000
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Runs `call` with a bearer `mint` makes for `url`: one that names `url`'s
  * host (`aud`), or none when it answered as a pre-F3g host before. When a
  * pre-F3g host refuses the one that names it (`refusalOf` reads the status

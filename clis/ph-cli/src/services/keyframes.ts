@@ -5,6 +5,7 @@ import {
 } from "@powerhousedao/reactor";
 import { getConfig } from "@powerhousedao/shared/clis";
 import { DEFAULT_SWITCHBOARD_PORT } from "@powerhousedao/shared/clis/constants";
+import { bearerExpiresAt } from "@renown/sdk/bearer-audience";
 
 export type KeyframesAction =
   | "preview"
@@ -267,20 +268,38 @@ export async function executeKeyframesAction(
   }
 }
 
+/** A bearer the command minted is minted afresh when less than this is left. */
+export const RENEW_BEFORE_END_MS = 15_000;
+
 /**
  * A request against `endpoint` with `bearer`, refusing a GraphQL error.
  * `withoutAudience` mints the bearer a pre-F3g host takes (no `aud`): such a
  * host's refusal of one that names it (a 401 naming no reason) is sent once
- * more with it, and the requests after go with it too.
+ * more with it, and the requests after go with such a bearer too. It lives a
+ * minute at most, so it is minted afresh before it ends (less than
+ * {@link RENEW_BEFORE_END_MS} left, read from its `exp`): a run followed for
+ * longer is never polled with an expired one. `withAudience`, when given,
+ * mints `bearer` afresh the same way. A bearer given without a minter (the
+ * caller's own token) is sent as it is.
  */
 export function keyframesRequest(
   endpoint: string,
   bearer: string | undefined,
   fetchImpl: typeof fetch = fetch,
   withoutAudience?: () => Promise<string | undefined>,
+  withAudience?: () => Promise<string | undefined>,
 ): KeyframesRequest {
   let current = bearer;
-  let retry = withoutAudience;
+  let mint = withAudience;
+  // Set once the host answered as a pre-F3g one, for the rest of the run.
+  let old = false;
+  const renew = async () => {
+    if (!mint || current === undefined) return;
+    const ends = bearerExpiresAt(current);
+    if (ends !== undefined && ends - Date.now() < RENEW_BEFORE_END_MS) {
+      current = await mint();
+    }
+  };
   const send = (query: string, variables: Record<string, unknown>) =>
     fetchImpl(endpoint, {
       method: "POST",
@@ -291,11 +310,13 @@ export function keyframesRequest(
       body: JSON.stringify({ query, variables }),
     });
   return async <T>(query: string, variables: Record<string, unknown> = {}) => {
+    await renew();
     let response = await send(query, variables);
     let text = await response.text();
-    if (response.status === 401 && retry && !reasonOf(text)) {
-      current = await retry();
-      retry = undefined;
+    if (response.status === 401 && withoutAudience && !old && !reasonOf(text)) {
+      old = true;
+      mint = withoutAudience;
+      current = await mint();
       response = await send(query, variables);
       text = await response.text();
     }
@@ -340,6 +361,7 @@ function reasonOf(text: string): string | undefined {
 /**
  * The login's bearer for `endpoint`, naming its host unless `aud` is false
  * (F3g): the retry for a pre-F3g host, which lives a minute, not an hour.
+ * Either is minted again before it ends ({@link keyframesRequest}).
  */
 async function loginBearer(endpoint: string, aud = true): Promise<string> {
   const { bearerAudienceOf, generateAccessToken } =
@@ -369,6 +391,7 @@ export async function runKeyframesCommand(
       known || (await loginBearer(endpoint)),
       fetch,
       known ? undefined : () => loginBearer(endpoint, false),
+      known ? undefined : () => loginBearer(endpoint),
     );
     return await executeKeyframesAction(args, {
       request,

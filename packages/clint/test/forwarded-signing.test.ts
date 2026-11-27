@@ -207,4 +207,68 @@ describe("the caller's signer", () => {
     await bearerForRequest(ownToken, target);
     expect(ownToken).toHaveBeenCalledWith(target);
   });
+
+  it("sends a live bearer throughout a command longer than a minute, a nameless one too", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const segment = (value: unknown) =>
+        Buffer.from(JSON.stringify(value)).toString("base64url");
+      const endOf = (token: string) =>
+        (
+          JSON.parse(
+            Buffer.from(token.split(".")[1], "base64url").toString(),
+          ) as { exp: number }
+        ).exp * 1000;
+      const asked: unknown[] = [];
+      // The caller mints as Renown's SDK does: a bearer that names no host
+      // (aud: false) lives a minute, whatever was asked.
+      const asks: CallerAsks = {
+        signer: identity("alice"),
+        asks: new Set(["signer", "sign-action", "bearer"]),
+        ask: (kind, payload) => {
+          asked.push(payload);
+          const { expiresIn, aud } = payload as {
+            expiresIn: number;
+            aud: string | false;
+          };
+          const life = aud === false ? 60 : expiresIn;
+          const claims = {
+            phAud: 1,
+            ...(aud === false ? {} : { aud }),
+            exp: Math.floor(Date.now() / 1000) + life,
+          };
+          return Promise.resolve({
+            token: `${segment({ alg: "ES256" })}.${segment(claims)}.sig`,
+          });
+        },
+      };
+      const signing = callerSigningOf(asks)!;
+      const ownToken = vi.fn(() => Promise.resolve("bearer-own"));
+      const old = { url: "http://old.test/graphql", aud: false } as const;
+      const named = { url: "http://sb.test/graphql", aud: "sb.test" } as const;
+      await withCallerSigning(signing, async () => {
+        for (let second = 0; second <= 180; second += 5) {
+          vi.setSystemTime(new Date(Date.UTC(2026, 10, 27) + second * 1000));
+          for (const target of [old, named]) {
+            const token = (await bearerForRequest(ownToken, target))!;
+            expect(
+              endOf(token) - Date.now(),
+              `${target.url} at ${second}s`,
+            ).toBeGreaterThan(10_000);
+          }
+        }
+      });
+      const nameless = asked.filter(
+        (p) => (p as { aud: unknown }).aud === false,
+      );
+      // Kept 45 seconds of its minute: asked afresh every 45 to 50 seconds.
+      expect(nameless.length).toBeGreaterThanOrEqual(4);
+      expect(nameless.length).toBeLessThanOrEqual(5);
+      // The one that names its host lives ten minutes: asked once.
+      expect(asked.length - nameless.length).toBe(1);
+      expect(ownToken).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

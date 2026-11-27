@@ -112,7 +112,9 @@ bearers without `aud` (`aud: false`). Such a bearer lives a minute at most
 (`NAMELESS_BEARER_MAX_SECONDS`), whatever `expiresIn` asks: a host that only
 pretends to be old gets it too. `verifyAuthCredential(token, { audiences })`
 refuses it, as the package registry does; `verifyRenownSession` still takes
-one.
+one. A client that keeps a bearer for more than one request reads when it
+ends (`bearerExpiresAt(token)`, from `@renown/sdk/bearer-audience`) and mints
+a new one shortly before, never sending one past its life.
 
 ## Wallet adapters (in-page sign-in)
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BEARER_AUDIENCE_CLAIM,
   bearerAudienceOf,
+  bearerExpiresAt,
   createBearerAudiences,
   isPreAudienceRefusal,
 } from "../src/bearer-audience.js";
@@ -314,5 +315,28 @@ describe("the bearer a client mints for a host that reads no aud", () => {
       onRefused: (reason) => reasons.push(reason),
     });
     expect(reasons).toEqual(["audience-missing"]);
+  });
+
+  it("says when it ends, so that a client that keeps it renews it in time", async () => {
+    const key = await crypto();
+    const before = Date.now();
+    const nameless = await createAuthBearerToken(
+      1,
+      "eip155",
+      "0x1",
+      key.issuer,
+      { aud: false, expiresIn: 3600 },
+    );
+    const ends = bearerExpiresAt(nameless);
+    expect(ends).toBeDefined();
+    expect(ends!).toBeGreaterThan(before);
+    expect(ends!).toBeLessThanOrEqual(
+      Date.now() + NAMELESS_BEARER_MAX_SECONDS * 1000 + 1000,
+    );
+    expect(bearerExpiresAt("not-a-jwt")).toBeUndefined();
+    expect(bearerExpiresAt("a.b.c")).toBeUndefined();
+    // A JWT that names no end.
+    const endless = `e30.${btoa(JSON.stringify({ sub: "x" }))}.sig`;
+    expect(bearerExpiresAt(endless)).toBeUndefined();
   });
 });

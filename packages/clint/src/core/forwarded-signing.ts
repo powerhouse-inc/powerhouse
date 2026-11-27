@@ -5,6 +5,7 @@ import type {
   ISigner,
   Signature,
 } from "@powerhousedao/shared/document-model";
+import { bearerExpiresAt } from "@renown/sdk/bearer-audience";
 
 /**
  * A forwarded command signs as its caller. The command runs in the instance
@@ -150,9 +151,24 @@ export function forwardedSigner(
   return signer as unknown as ISigner;
 }
 
-/** A bearer is minted for ten minutes and kept until one is left. */
+/**
+ * A bearer is asked for ten minutes and kept until shortly before it ends,
+ * as its own `exp` says: a minute before, or a quarter of its life when that
+ * is less. A bearer that names no host (the retry for a pre-F3g host) lives
+ * a minute whatever was asked, so it is kept 45 seconds. One whose end
+ * cannot be read is kept until a minute before the ten asked for.
+ */
 const BEARER_SECONDS = 600;
 const BEARER_MARGIN_MS = 60_000;
+
+/** Until when a bearer lent at `now` is lent again, without asking. */
+export function bearerHeldUntil(token: string, now: number): number {
+  const asked = now + BEARER_SECONDS * 1000 - BEARER_MARGIN_MS;
+  const ends = bearerExpiresAt(token);
+  if (ends === undefined) return asked;
+  const margin = Math.min(BEARER_MARGIN_MS, Math.max(0, (ends - now) / 4));
+  return Math.min(asked, ends - margin);
+}
 
 /** The signing of a command whose caller lists the {@link SIGNING_ASKS}. */
 export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
@@ -192,7 +208,7 @@ export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
       }
       bearers.set(key, {
         token: answer.token,
-        until: Date.now() + BEARER_SECONDS * 1000 - BEARER_MARGIN_MS,
+        until: bearerHeldUntil(answer.token, Date.now()),
       });
       return answer.token;
     },
