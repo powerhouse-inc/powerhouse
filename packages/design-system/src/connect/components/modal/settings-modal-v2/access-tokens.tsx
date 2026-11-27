@@ -162,15 +162,36 @@ const GRANTS: Record<string, string> = {
   code: "App sign-in",
 };
 
-/** A request with the token, as a tool would send it. */
+/**
+ * A plain http(s) URL a shell reads as it is: a host, an optional port and a
+ * path of unreserved characters. No quote, `$`, backtick, `;` or space.
+ */
+const SHELL_PLAIN_URL =
+  /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?(?:\/[A-Za-z0-9._~%/-]*)?$/;
+
+/** A host session token as switchboards issue them: `phs_<id>_<secret>`. */
+const ACCESS_TOKEN_FORMAT = /^phs_[0-9a-f]{32}_[A-Za-z0-9_-]+$/;
+
+/**
+ * A request with the token, as a tool would send it, the URL and the token
+ * in single quotes; undefined when either is not in the form a switchboard
+ * gives (a plain http(s) URL, a `phs_` token): nothing the switchboard wrote
+ * is put in a command the person pastes into a shell.
+ */
 export function accessTokenCurl(issued: {
   token: string;
   graphqlUrl: string;
-}): string {
+}): string | undefined {
+  if (
+    !SHELL_PLAIN_URL.test(issued.graphqlUrl) ||
+    !ACCESS_TOKEN_FORMAT.test(issued.token)
+  ) {
+    return undefined;
+  }
   return [
-    `curl -X POST ${issued.graphqlUrl} \\`,
-    `  -H "Authorization: Bearer ${issued.token}" \\`,
-    `  -H "Content-Type: application/json" \\`,
+    `curl -X POST '${issued.graphqlUrl}' \\`,
+    `  -H 'Authorization: Bearer ${issued.token}' \\`,
+    `  -H 'Content-Type: application/json' \\`,
     `  -d '{"query":"{ __typename }"}'`,
   ].join("\n");
 }
@@ -504,13 +525,25 @@ function Issued({
         </code>
         <CopyButton text={issued.token} label="Copy the token" />
       </div>
-      <p className="text-sm">Send it as a bearer token, for example:</p>
-      <div className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
-        <pre className="min-w-0 flex-1 basis-40 overflow-x-auto font-mono text-xs">
-          {curl}
-        </pre>
-        <CopyButton text={curl} label="Copy the example" />
-      </div>
+      {curl ? (
+        <>
+          <p className="text-sm">Send it as a bearer token, for example:</p>
+          <div className="flex flex-wrap items-start gap-2 rounded-md border border-border bg-muted px-3 py-2">
+            <pre className="min-w-0 flex-1 basis-40 overflow-x-auto font-mono text-xs">
+              {curl}
+            </pre>
+            <CopyButton text={curl} label="Copy the example" />
+          </div>
+        </>
+      ) : (
+        <p className="text-sm">
+          Send it as a bearer token (
+          <code>Authorization: Bearer &lt;token&gt;</code>) to the
+          switchboard&apos;s <code>/graphql</code>. No example is shown: the
+          switchboard&apos;s address or the token is not in the form this page
+          puts in a shell command.
+        </p>
+      )}
       <div>
         <button type="button" className={primaryButton} onClick={onDone}>
           Done

@@ -4,6 +4,7 @@ import {
   type IRenown,
   type PowerhouseVerifiableCredential,
 } from "@renown/sdk";
+import { logger } from "document-model";
 import {
   answerCredentialRefusal,
   fetchWithBearer,
@@ -215,15 +216,70 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
+ * A plain http(s) URL: a host, an optional port and a path of unreserved
+ * characters, no user, query or fragment. Nothing in it means anything to
+ * a shell, so the page may show it in a command.
+ */
+const PLAIN_URL =
+  /^https?:\/\/(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?(?:\/[A-Za-z0-9._~%/-]*)?$/;
+
+/** A host session token as switchboards issue them: `phs_<id>_<secret>`. */
+export const ACCESS_TOKEN_FORMAT = /^phs_[0-9a-f]{32}_[A-Za-z0-9_-]+$/;
+
+/**
+ * The issuer a switchboard's metadata names, as this page takes it; or why
+ * it is not taken. RFC 8414 3.3: the issuer is the URL the metadata was
+ * asked at, so it must be http(s) on the origin the page reaches the
+ * switchboard at (`base`), and a plain URL: the page shows it, and puts it
+ * in a `curl` example.
+ */
+function issuerOf(
+  claimed: string | undefined,
+  base: string,
+): { issuer: string } | { why: string } {
+  if (!claimed) return { why: "its metadata names no issuer" };
+  let url: URL;
+  try {
+    url = new URL(claimed);
+  } catch {
+    return { why: `its issuer ${JSON.stringify(claimed)} is no URL` };
+  }
+  const origin = new URL(base).origin;
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return { why: `its issuer ${JSON.stringify(claimed)} is no http(s) URL` };
+  }
+  if (url.origin !== origin) {
+    return {
+      why: `its issuer ${url.origin} is not the origin it is reached at, ${origin} (RFC 8414 3.3)`,
+    };
+  }
+  const issuer = withoutTrailingSlash(claimed);
+  if (!PLAIN_URL.test(issuer) || withoutTrailingSlash(url.href) !== issuer) {
+    return {
+      why: `its issuer ${JSON.stringify(claimed)} is no plain URL (a user, query, fragment, or characters a shell reads)`,
+    };
+  }
+  return { issuer };
+}
+
+/**
  * Which of the switchboards at `bases` issue access tokens: those whose
- * authorization server metadata (RFC 8414) answers with a device grant.
- * One that does not answer, or answers without, is left out.
+ * authorization server metadata (RFC 8414) answers with a device grant, and
+ * names an issuer on the switchboard's own origin. One that does not answer,
+ * or answers without, is left out; one whose issuer is not taken is left
+ * out with a warning that says why.
  */
 export async function discoverAccessTokenHosts(
   bases: readonly string[],
-  o: { fetch?: typeof globalThis.fetch } = {},
+  o: {
+    fetch?: typeof globalThis.fetch;
+    /** Where a switchboard left out for its issuer is named (the log). */
+    warn?: (message: string) => void;
+  } = {},
 ): Promise<AccessTokenHost[]> {
   const fetch = o.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const warn =
+    o.warn ?? ((message: string) => logger.warn("@message", message));
   const found = await Promise.all(
     [...new Set(bases.map(withoutTrailingSlash))].map(async (base) => {
       let url: URL;
@@ -242,14 +298,18 @@ export async function discoverAccessTokenHosts(
         );
         if (!response.ok) return undefined;
         const metadata = await bodyOf(response);
-        const issuer = text(metadata.issuer);
-        if (!issuer || !text(metadata.device_authorization_endpoint)) {
+        if (!text(metadata.device_authorization_endpoint)) return undefined;
+        const taken = issuerOf(text(metadata.issuer), base);
+        if ("why" in taken) {
+          warn(
+            `Access tokens: the switchboard at ${base} is left out: ${taken.why}.`,
+          );
           return undefined;
         }
         const host: AccessTokenHost = {
           base,
-          issuer: withoutTrailingSlash(issuer),
-          graphqlUrl: `${withoutTrailingSlash(issuer)}/graphql`,
+          issuer: taken.issuer,
+          graphqlUrl: `${taken.issuer}/graphql`,
         };
         return host;
       } catch {
@@ -401,6 +461,14 @@ export function createAccessTokenService(
     const token = text(body.access_token);
     if (!token) {
       throw new AccessTokenError("The switchboard issued no token.");
+    }
+    // Shown, copied and put in a shell command: only the form a switchboard
+    // issues. What it is otherwise is not said: it may be a secret.
+    if (!ACCESS_TOKEN_FORMAT.test(token)) {
+      throw new AccessTokenError(
+        "The switchboard issued a token that is no host session token (phs_<id>_<secret>): it is not shown.",
+        "bad-token",
+      );
     }
     const seconds = typeof body.expires_in === "number" ? body.expires_in : 0;
     return {
