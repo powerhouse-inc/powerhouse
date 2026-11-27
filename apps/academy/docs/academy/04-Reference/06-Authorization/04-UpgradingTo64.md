@@ -61,9 +61,9 @@ Each item acts on what it finds, so a second run says `nothing to do`:
 ### How a login is withdrawn
 
 The step asks `https://www.renown.id` first, where `ph login` logged in before
-6.4, or the Renown you name with `--renown-url <url>`. No environment variable
-changes which Renown is asked first. The step prints which Renown it asks and
-why.
+6.4, or the Renown you name with `--renown-url <url>` (an `http:` or `https:`
+URL). No environment variable changes which Renown is asked first. The step
+prints which Renown it asks and why.
 
 A login file does not say which Renown it was made at. So when the first
 Renown answers that it never held a login, that is no proof the login is gone,
@@ -83,12 +83,17 @@ For each login the step goes on until one of these settles it:
 2. **Withdrawn with its own key.** A bearer of the login's session key
    (`.ph/.keypair.json`, or the agent's) asks Renown to withdraw the
    credential. Renown withdraws it: done.
-3. **Refused, or the key file is gone.** The step asks Renown's read model,
-   which needs no proof, whether it still holds the credential. Withdrawn
-   already (with your wallet, say) or expired there: done.
+3. **Refused, the key file gone, or another answer.** When Renown refuses the
+   key, the key file is gone, or Renown answers with an error (or offers no
+   withdraw), the step asks Renown's read model, which needs no proof,
+   whether it still holds the credential. Withdrawn already (with your
+   wallet, say) or expired there: done.
 4. **The key is in `PH_RENOWN_PRIVATE_KEY`.** A login before 6.4 signed with
-   that variable's key when it was set. When the key file is gone and the
+   that variable's key when it was set. When the key file is gone, or Renown
+   refused a key file that is not the key the credential names, and the
    variable holds the key the credential names, the step withdraws with it.
+   ph-cli loads no `.env`: set the variable in the environment of
+   `ph migrate` itself.
 5. **Never held there.** Renown answers that it holds no such credential, or
    its read model never held it: the step asks the other Renowns above. One
    that holds the login withdraws it, with the same keys as in steps 2 to 4,
@@ -100,13 +105,15 @@ For each login the step goes on until one of these settles it:
 6. **Otherwise** the item's files stay, the step prints why and Renown's page
    (`<renown>/me`) where you withdraw it with your wallet, and the command
    exits 1. Withdraw it there, then run `ph migrate --identity` again: step 3
-   finds it withdrawn and finishes the item.
+   finds it withdrawn and finishes the item. Or delete the file once you
+   have withdrawn it.
 
 When Renown cannot be reached at all, the item's files stay and a later run
 tries again. A login that names no credential cannot be withdrawn by its id:
 the step keeps its files, unless the read models say it is held nowhere, and
 points you to your wallet's page; withdraw it there, then run the step again
-(or delete the file). The other items go on in every case.
+(or delete the file once you have withdrawn it). The other items go on in
+every case.
 
 A 6.4 switchboard that finds these files logs a warning naming them and
 `ph migrate`. It never withdraws or deletes anything itself.

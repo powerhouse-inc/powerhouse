@@ -1054,7 +1054,7 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 
 **Document Model** - Convert only this directory of the document models directory into a code-first model. Repeat it for more directories. Implies --document-models. - Usage: `--document-model <str>`
 
-**Renown Url** - The Renown asked first to withdraw the logins from before 6.4. Defaults to `https://www.renown.id`, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of `https://www.renown.id`, `https://renown-staging.vetra.io` and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it. - Usage: `--renown-url <str>`
+**Renown Url** - The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to `https://www.renown.id`, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of `https://www.renown.id`, `https://renown-staging.vetra.io` and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it. - Usage: `--renown-url <str>`
 
 
 

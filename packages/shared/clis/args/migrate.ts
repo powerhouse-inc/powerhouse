@@ -80,7 +80,7 @@ export const migrateArgs = {
   renownUrl: option({
     type: optional(string),
     long: "renown-url",
-    description: `The Renown asked first to withdraw the logins from before 6.4. Defaults to ${LEGACY_RENOWN_URL}, where \`ph login\` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of ${LEGACY_RENOWN_URL}, ${DEFAULT_RENOWN_URL} and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's \`ph login\` logged in there), and withdraws the login at the one that holds it.`,
+    description: `The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to ${LEGACY_RENOWN_URL}, where \`ph login\` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of ${LEGACY_RENOWN_URL}, ${DEFAULT_RENOWN_URL} and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's \`ph login\` logged in there), and withdraws the login at the one that holds it.`,
   }),
   dryRun: flag({
     type: optional(boolean),

@@ -41,17 +41,19 @@ import path from "node:path";
  *    (`.ph/unsigned-writes/`): summarised once, by code and field, and deleted.
  *
  * Each item acts on what exists, so a second run has nothing to do. A dry run
- * asks Renown nothing and writes nothing. A withdraw Renown refuses, or one
- * whose key is gone, asks Renown's read model whether it still holds the
- * credential: revoked or expired, the item is done as withdrawn; a key gone
- * but in PH_RENOWN_PRIVATE_KEY withdraws with that key. A Renown that never
- * held it (not found, or absent from its read model) is no proof it is gone:
- * the read models of the other known Renowns (`otherRenowns`) are asked, and
- * one that holds it withdraws it; one that does not answer keeps the files as
- * a finding. Only when each says it holds it no more, or never did, is the
- * item done. Otherwise the item's files stay, the step says why and where to
- * withdraw by hand (after which a run finishes it), and exits 1; the other
- * items go on.
+ * asks Renown nothing and writes nothing. A withdraw Renown refuses, one
+ * whose key is gone, or one Renown answered otherwise, asks Renown's read
+ * model whether it still holds the credential: revoked or expired, the item
+ * is done as withdrawn; a key gone (or refused, and not the one the
+ * credential names) but in PH_RENOWN_PRIVATE_KEY withdraws with that key. A
+ * Renown that never held it (not found, or absent from its read model) is no
+ * proof it is gone: the read models of the other known Renowns
+ * (`otherRenowns`) are asked, and one that holds it withdraws it; one that
+ * does not answer keeps the files as a finding. Only when each says it holds
+ * it no more, or never did, is the item done. Otherwise the item's files
+ * stay, the step says why and where to withdraw by hand (after which a run
+ * finishes it, or the files may be deleted), and exits 1; the other items go
+ * on.
  *
  * Outside a project (`projectDir` unset, PH_USER_DATA_DIR set) the step acts
  * on the data folder only, never on the current folder's files. It removes
@@ -79,6 +81,8 @@ export type IdentityStepIo = {
   ) => Promise<DelegationCredentialStatus>;
   /** The key in PH_RENOWN_PRIVATE_KEY when it is `did`'s; renown's `envSessionKey` by default. */
   envKey?: (did: string) => Promise<JwkKeyPair | undefined>;
+  /** The did:key of the key in a key file; renown's `keyFileDid` by default. */
+  keyDid?: (file: string) => Promise<string | undefined>;
   /** The files git tracks under `dir`, relative to it; `git ls-files` by default. */
   gitTracked?: (dir: string) => string[];
 };
@@ -212,6 +216,11 @@ async function defaultCheck(
   return checkLoginAt({ files, renownUrl });
 }
 
+async function defaultKeyDid(file: string): Promise<string | undefined> {
+  const { keyFileDid } = await import("@renown/sdk/identity");
+  return keyFileDid(file);
+}
+
 /** Says once, before the first question to Renown, which Renown it is and why. */
 function sayRenown(step: Step): void {
   if (step.renownSaid) return;
@@ -302,9 +311,9 @@ type Attempt =
   /** The files stay; the step said why. */
   | { kind: "kept" };
 
-/** "Withdraw it with your wallet at ..." to the end of the line. */
-const byWallet = (url: string, o: Item) =>
-  `Withdraw it with your wallet at ${url}, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes. ${o.removed} stay until then.`;
+/** "withdraw it with your wallet at ..." to the end of the line. */
+const byWallet = (url: string, o: Item, capital = false) =>
+  `${capital ? "W" : "w"}ithdraw it with your wallet at ${url}, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes; or delete ${o.removed} once you have withdrawn it. ${o.removed} stay until then.`;
 
 const withdraw = (step: Step) => step.io.withdraw ?? defaultWithdraw;
 const check = (step: Step) => step.io.check ?? defaultCheck;
@@ -334,7 +343,11 @@ async function withdrawAt(
     return { kind: "never" };
   }
   const keyMissing = result.status === "unavailable" && result.keyMissing;
-  if (result.status === "refused" || keyMissing) {
+  const answered =
+    result.status === "refused" ||
+    keyMissing ||
+    (result.status === "unavailable" && result.answered);
+  if (answered) {
     const status = known ?? (await check(step)(o.files, renownUrl));
     if (status === "absent") return { kind: "never" };
     const gone = goneAt(renownUrl, status, `${o.what} of ${who}`);
@@ -346,8 +359,13 @@ async function withdrawAt(
     }
   }
   let failure = result;
+  let envKeyTried = false;
   const subject = storedCredential(o.files.file)?.credentialSubject?.id;
-  if (subject && keyMissing) {
+  const otherKey =
+    result.status === "refused" &&
+    subject !== undefined &&
+    (await (step.io.keyDid ?? defaultKeyDid)(o.files.keypair)) !== subject;
+  if (subject && (keyMissing || otherKey)) {
     const keyPair = await (
       step.io.envKey ??
       (async (did: string) => {
@@ -356,6 +374,7 @@ async function withdrawAt(
       })
     )(subject);
     if (keyPair) {
+      envKeyTried = true;
       const again = await withdraw(step)(o.files, renownUrl, keyPair);
       if (again.status === "withdrawn") {
         return {
@@ -376,19 +395,29 @@ async function withdrawAt(
       step,
       `Could not withdraw ${o.what} of ${who}: ${renownUrl} did not take its key as proof (${failure.reason}).`,
     );
-    say(step, `  ${byWallet(failure.revokeUrl, o)}`);
+    say(step, `  ${byWallet(failure.revokeUrl, o, true)}`);
     return { kind: "kept" };
   }
   say(
     step,
     `Could not withdraw ${o.what} of ${who} at ${renownUrl}: ${failure.reason}.`,
   );
-  say(
-    step,
-    failure.keyMissing
-      ? `  ${byWallet(meUrl, o)}`
-      : `  Run \`ph migrate --identity\` again, or withdraw it with your wallet at ${meUrl}. ${o.removed} stay until then.`,
-  );
+  if (failure.keyMissing && !envKeyTried) {
+    say(
+      step,
+      `  If PH_RENOWN_PRIVATE_KEY holds its key, set it in the environment of \`ph migrate\` (ph-cli loads no .env) and run it again; else ${byWallet(meUrl, o)}`,
+    );
+  } else if (failure.keyMissing || failure.answered) {
+    say(
+      step,
+      `  Run \`ph migrate --identity\` again later, or ${byWallet(meUrl, o)}`,
+    );
+  } else {
+    say(
+      step,
+      `  Run \`ph migrate --identity\` again once ${renownUrl} answers, or ${byWallet(meUrl, o)}`,
+    );
+  }
   return { kind: "kept" };
 }
 
@@ -477,7 +506,7 @@ async function withdrawAnywhere(
       step,
       `Could not withdraw ${o.what} of ${who}: ${renown.url} (${renown.why}) holds a credential for its key, but answers that it never held the one the login names.`,
     );
-    say(step, `  ${byWallet(new URL("/me", renown.url).href, o)}`);
+    say(step, `  ${byWallet(new URL("/me", renown.url).href, o, true)}`);
   }
   return undefined;
 }
@@ -524,7 +553,7 @@ async function loginWithoutCredential(
   say(
     step,
     subject
-      ? `  Withdraw it with your wallet at ${meUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and deletes ${o.removed}.`
+      ? `  Withdraw it with your wallet at ${meUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and deletes ${o.removed}; or delete ${o.removed} once you have withdrawn it.`
       : `  Withdraw it with your wallet at ${meUrl}, then delete ${o.removed}.`,
   );
   return undefined;
@@ -1078,7 +1107,8 @@ export async function migrateIdentity(
   const heading = step.dryRun
     ? "Identity step (dry run: nothing is asked of Renown and nothing is written):"
     : "Identity step:";
-  if (step.acted === 0 && step.findings === 0) {
+  // A withdraw that failed is said too, though nothing else was done.
+  if (step.acted === 0 && step.findings === 0 && step.failed === 0) {
     io.out(`${heading} nothing to do.`);
   } else {
     io.out(heading);

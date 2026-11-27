@@ -39,6 +39,7 @@ import {
   checkLoginAt,
   consoleApprovalUrl,
   envSessionKey,
+  keyFileDid,
   LoginExpiredError,
   logoutHome,
   openSession,
@@ -325,7 +326,17 @@ describe("withdrawLogin and logoutHome", () => {
     expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
       status: "unavailable",
       reason: "Document not found",
+      // Renown's answer all the same: its read model can be asked.
+      answered: true,
     });
+    // A server error is no answer.
+    stubRenown(() => new Response("bad gateway", { status: 502 }));
+    const failed = await withdrawLogin({ renownUrl: RENOWN, env });
+    expect(failed).toMatchObject({
+      status: "unavailable",
+      reason: "Switchboard request failed: 502",
+    });
+    expect(failed).not.toHaveProperty("answered");
     // An older renown-package: its fallback's exact text.
     const calls: string[] = [];
     vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
@@ -471,7 +482,28 @@ describe("withdrawLogin and logoutHome", () => {
     expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
       status: "unavailable",
       reason: `${RENOWN} offers no withdraw`,
+      answered: true,
     });
+    // Nothing answered at all: no read model to ask either.
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(new TypeError("no network in this test")),
+    );
+    const unreached = await withdrawLogin({ renownUrl: RENOWN, env });
+    expect(unreached).toMatchObject({
+      status: "unavailable",
+      reason: `${RENOWN} did not answer`,
+    });
+    expect(unreached).not.toHaveProperty("answered");
+  });
+
+  it("read the did of a key file without making a key", async () => {
+    const { paths, did } = await writeLogin();
+    expect(await keyFileDid(paths.keypair)).toBe(did);
+    const missing = path.join(root, "nowhere", ".keypair.json");
+    expect(await keyFileDid(missing)).toBeUndefined();
+    expect(fs.existsSync(missing)).toBe(false);
+    fs.writeFileSync(paths.keypair, "not a key");
+    expect(await keyFileDid(paths.keypair)).toBeUndefined();
   });
 });
 

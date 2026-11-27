@@ -166,6 +166,9 @@ function io(over: Partial<IdentityStepIo> = {}): IdentityStepIo {
       return Promise.resolve(checks.shift() ?? "active");
     },
     envKey: () => Promise.resolve(undefined),
+    // Each key file holds the key its login's credential names.
+    keyDid: (file) =>
+      Promise.resolve(file.includes("agent") ? AGENT_DID : INSTANCE_DID),
     gitTracked: () => [],
     ...over,
   };
@@ -456,7 +459,7 @@ describe("ph migrate's identity step", () => {
     expect(await run(false)).toBe(1);
     expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
     expect(out.join("\n")).toContain(
-      `Withdraw it with your wallet at ${RENOWN}/me, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes.`,
+      `Withdraw it with your wallet at ${RENOWN}/me, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes; or delete .ph/.renown.json once you have withdrawn it.`,
     );
     // Withdrawn with the wallet: the key is still refused, the read model says so.
     answers = [refused];
@@ -531,8 +534,12 @@ describe("ph migrate's identity step", () => {
     checks = ["unknown"];
     expect(await run(false)).toBe(1);
     expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
-    expect(out.join("\n")).toContain(
-      `Withdraw it with your wallet at ${RENOWN}/me, then run \`ph migrate --identity\` again`,
+    const text = out.join("\n");
+    expect(text).toContain(
+      "If PH_RENOWN_PRIVATE_KEY holds its key, set it in the environment of `ph migrate` (ph-cli loads no .env) and run it again",
+    );
+    expect(text).toContain(
+      `else withdraw it with your wallet at ${RENOWN}/me, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes; or delete .ph/.renown.json once you have withdrawn it.`,
     );
   });
 
@@ -542,6 +549,81 @@ describe("ph migrate's identity step", () => {
     answers = [{ status: "unavailable", reason: "fetch failed" }];
     expect(await run(false)).toBe(1);
     expect(checked).toEqual([]);
+    expect(out.join("\n")).toContain(
+      `Run \`ph migrate --identity\` again once ${RENOWN} answers, or withdraw it with your wallet at ${RENOWN}/me`,
+    );
+  });
+
+  it("asks the read model when Renown answered the withdraw otherwise, and finishes a login it withdrew", async () => {
+    write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+    write(path.join(ph, ".keypair.json"), '{"instance":"key"}');
+    answers = [
+      {
+        status: "unavailable",
+        reason: `${RENOWN} offers no withdraw`,
+        answered: true,
+      },
+    ];
+    checks = ["revoked"];
+    expect(await run(false)).toBe(0);
+    expect(checked.map((c) => c.renownUrl)).toEqual([RENOWN]);
+    expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+    expect(out.join("\n")).toContain(
+      `${RENOWN} withdrew the project's Renown login of ada (${PERSON}) already`,
+    );
+
+    // While it still holds it: kept, with the wallet and the way out by hand,
+    // said although nothing else is left to do.
+    write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+    answers = [
+      { status: "unavailable", reason: "Internal error", answered: true },
+    ];
+    checks = ["active"];
+    out = [];
+    expect(await run(false)).toBe(1);
+    expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+    expect(out[0]).toBe("Identity step:");
+    expect(out.join("\n")).toContain(
+      `Run \`ph migrate --identity\` again later, or withdraw it with your wallet at ${RENOWN}/me, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes; or delete .ph/.renown.json once you have withdrawn it.`,
+    );
+  });
+
+  it("withdraws with the PH_RENOWN_PRIVATE_KEY key when Renown refuses a key file that is not the credential's", async () => {
+    write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+    write(path.join(ph, ".keypair.json"), '{"another":"key"}');
+    const keyPair = { publicKey: { kty: "EC" }, privateKey: { kty: "EC" } };
+    const refused: WithdrawResult = {
+      status: "refused",
+      reason: "Forbidden: not the issuer",
+      revokeUrl: `${RENOWN}/me`,
+    };
+    const asked: string[] = [];
+    const envKey = (did: string) => {
+      asked.push(did);
+      return Promise.resolve(did === INSTANCE_DID ? keyPair : undefined);
+    };
+    answers = [refused, { status: "withdrawn" }];
+    checks = ["active"];
+    expect(
+      await run(false, {
+        envKey,
+        keyDid: () => Promise.resolve("did:key:zDnaeAnotherKey"),
+      }),
+    ).toBe(0);
+    expect(asked).toEqual([INSTANCE_DID]);
+    expect(withdrawn.at(-1)).toMatchObject({ renownUrl: RENOWN, keyPair });
+    expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+    expect(out.join("\n")).toContain(
+      "with the key in PH_RENOWN_PRIVATE_KEY, which its credential names",
+    );
+
+    // The key file is the credential's own: a refusal is not retried.
+    write(path.join(ph, ".renown.json"), login(INSTANCE_DID));
+    answers = [refused];
+    checks = ["active"];
+    asked.length = 0;
+    expect(await run(false, { envKey })).toBe(1);
+    expect(asked).toEqual([]);
   });
 
   describe("at another Renown", () => {
@@ -863,6 +945,21 @@ describe("ph migrate --identity", () => {
     expect(result.stdout).toContain(
       "Would withdraw the project's Renown login",
     );
+    expect(tree(project)).toEqual(before);
+  }, 60_000);
+
+  it("takes an http: or https: URL for --renown-url, and says so otherwise", () => {
+    write(path.join(project, "package.json"), '{"name":"legacy"}');
+    legacyProject();
+    const before = tree(project);
+    for (const url of ["www.renown.id", "ftp://renown.test"]) {
+      const result = cli(["--identity", "--renown-url", url]);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(
+        `--renown-url takes the http: or https: URL of a Renown, such as https://www.renown.id; "${url}" is none.`,
+      );
+      expect(result.stderr).not.toMatch(/\n\s+at /);
+    }
     expect(tree(project)).toEqual(before);
   }, 60_000);
 

@@ -53,7 +53,10 @@ import type { RenownCrypto } from "./crypto/renown-crypto.js";
 import { RenownCryptoBuilder } from "./crypto/renown-crypto-builder.js";
 import { RenownCryptoSigner } from "./crypto/signer.js";
 import type { JwkKeyPair } from "./crypto/types.js";
-import { resolveSwitchboardEndpoint } from "./discovery.js";
+import {
+  discoverSwitchboard,
+  resolveSwitchboardEndpoint,
+} from "./discovery.js";
 import { RenownBuilder } from "./init.node.js";
 import { SwitchboardClient, SwitchboardRequestError } from "./switchboard.js";
 import type { IRenown, PowerhouseVerifiableCredential, User } from "./types.js";
@@ -261,14 +264,18 @@ export type WithdrawResult =
   /** Renown did not take the login's own bearer: the wallet must sign. */
   | { status: "refused"; reason: string; revokeUrl: string }
   /**
-   * Nothing could ask Renown: the login lapses at its expiry. `keyMissing`:
-   * the login's session key file is gone, so no run can withdraw it this way.
+   * Not withdrawn: the login lapses at its expiry. `keyMissing`: the login's
+   * session key file is gone, so no run can withdraw it this way. `answered`:
+   * Renown answered, with neither a withdraw nor a refusal (an error, or no
+   * withdraw offered), so its read model can still say whether it holds the
+   * credential; unset when nothing answered (a network failure).
    */
   | {
       status: "unavailable";
       reason: string;
       expiresAt?: string;
       keyMissing?: true;
+      answered?: true;
     };
 
 // How the switchboard words a refusal (FORBIDDEN, UNAUTHENTICATED, 401, 403).
@@ -289,6 +296,19 @@ function credentialNotFound(error: unknown, credentialId: string): boolean {
   }
   const message = error instanceof Error ? error.message : String(error);
   return message === `Credential not found: ${credentialId}`;
+}
+
+/**
+ * Whether a failed withdraw came back as Renown's answer: a GraphQL error, an
+ * HTTP status below 500, or an empty answer. A network failure, a timeout or
+ * a 5xx is no answer.
+ */
+function renownAnswered(error: unknown): boolean {
+  if (error instanceof SwitchboardRequestError) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  const status = /^Switchboard request failed: (\d{3})$/.exec(message)?.[1];
+  if (status) return Number(status) < 500;
+  return message === "Switchboard returned no data";
 }
 
 /**
@@ -341,12 +361,16 @@ export async function withdrawLoginAt(o: {
       keyMissing: true,
     };
   }
-  const endpoint = await resolveSwitchboardEndpoint({ baseUrl });
+  const discovered = await discoverSwitchboard({ baseUrl });
+  const endpoint = discovered.endpoint;
   if (!endpoint) {
     return {
       status: "unavailable",
-      reason: `${baseUrl} offers no withdraw`,
+      reason: discovered.answered
+        ? `${baseUrl} offers no withdraw`
+        : `${baseUrl} did not answer`,
       ...lapses,
+      ...(discovered.answered ? { answered: true as const } : {}),
     };
   }
   try {
@@ -367,7 +391,12 @@ export async function withdrawLoginAt(o: {
     if (credentialNotFound(error, login.credentialId)) {
       return { status: "not-found" };
     }
-    return { status: "unavailable", reason, ...lapses };
+    return {
+      status: "unavailable",
+      reason,
+      ...lapses,
+      ...(renownAnswered(error) ? { answered: true as const } : {}),
+    };
   }
 }
 
@@ -439,6 +468,22 @@ export async function envSessionKey(
     keyPair = "keyPair" in parsed ? parsed.keyPair : parsed;
     if (!keyPair?.publicKey || !keyPair.privateKey) return undefined;
     return (await cryptoOf(keyPair)).did === did ? keyPair : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The did:key of the session key kept in `file`, read only (no key is made);
+ * undefined when the file is missing or holds no key.
+ */
+export async function keyFileDid(file: string): Promise<string | undefined> {
+  if (!fs.existsSync(file)) return undefined;
+  try {
+    const keyPair = await new NodeKeyStorage(file, {
+      envKeyName: null,
+    }).loadKeyPair();
+    return keyPair ? (await cryptoOf(keyPair)).did : undefined;
   } catch {
     return undefined;
   }
