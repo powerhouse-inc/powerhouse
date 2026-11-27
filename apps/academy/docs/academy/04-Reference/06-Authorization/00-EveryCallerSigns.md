@@ -196,6 +196,14 @@ the one before. The batch is not atomic: when a job fails, the others' writes
 stay. `ph mutate` then prints every job with the file's entries it sent and
 its state (also as `jobs` in `--json`), and which entries to send again.
 
+A host can also store an action without applying it: its reducer threw (a
+wrong input, say), or a policy denied it. The job completes and the operation
+changes nothing. `ph mutate` reads back what the host made of each action and
+exits 1 when it rejected one, naming the entry and the host's error. In a
+batch that job reads `applied, entry 1 rejected`, and its `rejected` in
+`--json` (`{ entry, type, error }`) carries the errors; a single action's are
+`rejected` at the top.
+
 With `PH_IDENTITY_KEY` set, `ph mutate` signs as that identity: the same
 command serves a person at a terminal and a CI job (keep its
 `PH_IDENTITY_HOME` between runs, see above). Outside a project (and without

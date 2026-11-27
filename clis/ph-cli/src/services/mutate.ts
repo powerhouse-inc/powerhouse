@@ -23,7 +23,10 @@ import { configPackageModels, findProjectDir } from "./project-models.js";
  * file of plain actions (`<document> --actions`), a create (`--create`, built
  * and filed here as every Powerhouse client builds one) and a delete
  * (`--delete`, the signed DELETE_DOCUMENT the switchboard completes). Actions
- * are plain objects: no document model is needed but for a create.
+ * are plain objects: no document model is needed but for a create. An action
+ * the host stored without applying it (its reducer threw, or a policy denied
+ * it) fails the command, as reactor-mcp's `addActions` reads it: by the job's
+ * result, else the stored operations.
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -447,7 +450,19 @@ export function jobsOf(
   return jobs;
 }
 
-/** A job of a batch that failed, as the person (and `--json`) reads it. */
+/**
+ * An action the host stored without applying it: its reducer threw, or a
+ * policy denied it. The job still completes, and the operation changes
+ * nothing (decision 1 of the part 4b review: the command fails for it).
+ */
+export type RejectedEntry = {
+  /** Its entry in the `--actions` file (0-based); 0 for a single action. */
+  entry: number;
+  type: string;
+  error: string;
+};
+
+/** A job of a batch, as the person (and `--json`) reads it. */
 export type BatchJobReport = {
   key: string;
   scope: string;
@@ -457,9 +472,11 @@ export type BatchJobReport = {
   /** As the host reports it: READ_READY or WRITE_READY applied, FAILED did not. */
   status: string;
   error?: string;
+  /** The entries of an applied job the host rejected. */
+  rejected?: RejectedEntry[];
 };
 
-/** A batch with a failed job: every job's state, for a retry to skip what applied. */
+/** A batch with a failed job or a rejected entry: every job's state, for a retry to skip what applied. */
 class MutateBatchError extends MutateError {
   constructor(
     message: string,
@@ -469,54 +486,204 @@ class MutateBatchError extends MutateError {
   }
 }
 
-/** Every planned job's state after a batch failed (`jobs` as the host gave them). */
+/** A single action the host rejected. */
+class MutateRejectedError extends MutateError {
+  constructor(
+    message: string,
+    readonly rejected: RejectedEntry[],
+  ) {
+    super(message);
+  }
+}
+
+/** What the host made of an action: `kind` and, unless applied, why. */
+type Outcome =
+  | { kind: "applied" }
+  | { kind: "reducer-error"; message: string }
+  | { kind: "denied"; reason: string };
+
+const applied = (status: string) =>
+  status === "READ_READY" || status === "WRITE_READY";
+
+/** Why the host did not apply an action; undefined when it applied it. */
+function rejection(outcome: Outcome | undefined): string | undefined {
+  if (!outcome) return "the host stored no operation for it";
+  if (outcome.kind === "denied") return `denied: ${outcome.reason}`;
+  if (outcome.kind === "reducer-error") return outcome.message;
+  return undefined;
+}
+
+/** The outcomes a job's result names, by action id. */
+function resultOutcomes(
+  jobs: Readonly<Record<string, JobLike>>,
+): Map<string, Outcome> {
+  return new Map(
+    Object.values(jobs).flatMap(
+      (job) =>
+        job?.result?.actions.map((a) => [a.actionId, a as Outcome] as const) ??
+        [],
+    ),
+  );
+}
+
+type JobLike = {
+  status: string;
+  error?: { message?: string };
+  result?: { actions: ({ actionId: string } & Outcome)[] };
+};
+
+/**
+ * Every planned job's state after a batch (`jobs` as the host gave them):
+ * an applied job's entries the host rejected. `outcomes`, by action id, is
+ * every sent action's, read back: one it lacks was stored as no operation.
+ * Without it the jobs' own results tell, and an action they do not name is
+ * not known to be rejected.
+ */
 export function batchReport(
   planned: readonly PlannedJob[],
-  jobs: Readonly<
-    Record<string, { status: string; error?: { message?: string } }>
-  >,
+  jobs: Readonly<Record<string, JobLike>>,
+  outcomes?: ReadonlyMap<string, Outcome>,
 ): BatchJobReport[] {
+  const known = outcomes ?? resultOutcomes(jobs);
   return planned.map((job) => {
     const info = jobs[job.key];
+    const status = info?.status ?? "UNKNOWN";
+    const rejected = applied(status)
+      ? job.actions.flatMap((action, index): RejectedEntry[] => {
+          const outcome = known.get(action.id);
+          if (!outcome && !outcomes) return [];
+          const error = rejection(outcome);
+          return error
+            ? [{ entry: job.entries[0] + index, type: action.type, error }]
+            : [];
+        })
+      : [];
     return {
       key: job.key,
       scope: job.scope,
       entries: job.entries,
       types: typesOf(job.actions),
-      status: info?.status ?? "UNKNOWN",
+      status,
       ...(info?.error?.message ? { error: info.error.message } : {}),
+      ...(rejected.length > 0 ? { rejected } : {}),
     };
   });
 }
 
-/** How a failed batch reads: one line per job, then what a retry sends. */
+const entryList = (entries: readonly number[]) =>
+  `${entries.length === 1 ? "entry" : "entries"} ${entries.join(", ")}`;
+
+/** How a batch with a failed job or a rejected entry reads: one line per job, then what a retry sends. */
 export function describeBatch(jobs: readonly BatchJobReport[]): string[] {
-  const applied = (job: BatchJobReport) =>
-    job.status === "READ_READY" || job.status === "WRITE_READY";
   const entries = ([first, last]: [number, number]) =>
     first === last ? `entry ${first}` : `entries ${first}-${last}`;
-  const rest = jobs.filter((job) => !applied(job));
+  const rest = jobs.filter((job) => !applied(job.status));
+  const rejected = jobs.flatMap((job) => job.rejected ?? []);
+  const state = (job: BatchJobReport) =>
+    !applied(job.status)
+      ? `${job.status}${job.error ? `: ${job.error}` : ""}`
+      : job.rejected
+        ? `applied, ${entryList(job.rejected.map((r) => r.entry))} rejected`
+        : "applied";
   return [
     `The actions went as ${jobs.length} jobs, one per run of one scope. A batch is not atomic: a job's failure leaves the others' writes.`,
-    ...jobs.map(
-      (job) =>
-        `  ${job.key}  ${entries(job.entries)} (${job.scope}: ${job.types.join(", ")})  ${applied(job) ? "applied" : job.status}${job.error ? `: ${job.error}` : ""}`,
-    ),
-    rest.length === jobs.length
-      ? "Nothing applied: send the file again."
-      : `Applied ones are on the document: resend only ${rest.map((job) => entries(job.entries)).join(", ")}.`,
+    ...jobs.flatMap((job) => [
+      `  ${job.key}  ${entries(job.entries)} (${job.scope}: ${job.types.join(", ")})  ${state(job)}`,
+      ...(job.rejected ?? []).map(
+        (r) => `      entry ${r.entry} (${r.type}): ${r.error}`,
+      ),
+    ]),
+    ...(rest.length === 0
+      ? []
+      : [
+          rest.length === jobs.length
+            ? "Nothing applied: send the file again."
+            : `Applied ones are on the document: resend only ${rest.map((job) => entries(job.entries)).join(", ")}.`,
+        ]),
+    ...(rejected.length > 0
+      ? [
+          `The host stored ${entryList(rejected.map((r) => r.entry))} without applying ${rejected.length === 1 ? "it" : "them"}, so ${rejected.length === 1 ? "it" : "they"} changed nothing: fix ${rejected.length === 1 ? "it" : "them"} before sending ${rejected.length === 1 ? "it" : "them"} again.`,
+        ]
+      : []),
   ];
+}
+
+/**
+ * The outcome of each of `actions` the host stored, by action id: `known`,
+ * then, for any it does not name, the document's stored operations of their
+ * types (a host whose answer carries neither).
+ */
+async function outcomesOf(
+  client: GraphQLReactorClient,
+  document: string,
+  branch: string,
+  actions: readonly Action[],
+  known: Map<string, Outcome>,
+): Promise<Map<string, Outcome>> {
+  const missing = actions.filter((action) => !known.has(action.id));
+  if (missing.length === 0) return known;
+  const { operationOutcome } =
+    await import("@powerhousedao/shared/document-model");
+  for (const scope of new Set(missing.map((action) => action.scope))) {
+    const inScope = missing.filter((action) => action.scope === scope);
+    const ids = new Set(inScope.map((action) => action.id));
+    let page = await client.getOperations(
+      document,
+      { branch, scopes: [scope] },
+      { actionTypes: typesOf(inScope) },
+      { cursor: "0", limit: 100 },
+    );
+    for (;;) {
+      for (const operation of page.results) {
+        if (ids.has(operation.action.id)) {
+          known.set(operation.action.id, operationOutcome(operation));
+        }
+      }
+      if (!page.next || inScope.every((action) => known.has(action.id))) break;
+      page = await page.next();
+    }
+  }
+  return known;
 }
 
 async function sendActions(
   client: GraphQLReactorClient,
   plan: Extract<Plan, { kind: "actions" }>,
+  fromFile: boolean,
 ): Promise<PHDocument> {
   const { document, branch, actions } = plan;
   // One action is stamped and signed against the document's head; several
   // are signed one by one in a batch, so no model has to predict the chain.
   if (actions.length === 1) {
-    return client.execute(document, branch, actions);
+    const written = await client.execute(document, branch, actions);
+    const { operationOutcome } =
+      await import("@powerhousedao/shared/document-model");
+    const returned = new Map(
+      Object.values(written.operations ?? {})
+        .flat()
+        .map((operation) => [operation.action.id, operationOutcome(operation)]),
+    );
+    const outcomes = await outcomesOf(
+      client,
+      written.header.id,
+      branch,
+      actions,
+      new Map(
+        actions.flatMap((action) => {
+          const outcome = returned.get(action.id);
+          return outcome ? [[action.id, outcome] as const] : [];
+        }),
+      ),
+    );
+    const error = rejection(outcomes.get(actions[0].id));
+    if (error) {
+      const action = actions[0];
+      throw new MutateRejectedError(
+        `The host rejected ${fromFile ? `entry 0 of --actions (${action.type})` : action.type} on ${written.header.id}: ${error}. It stored the action without applying it, so the document did not change.`,
+        [{ entry: 0, type: action.type, error }],
+      );
+    }
+    return written;
   }
   const planned = jobsOf(document, branch, actions);
   let jobs: Awaited<ReturnType<GraphQLReactorClient["executeBatch"]>>["jobs"];
@@ -528,9 +695,26 @@ async function sendActions(
     const { BatchJobFailedError } =
       await import("@powerhousedao/reactor-browser/graphql-client");
     if (!BatchJobFailedError.isError(error)) throw error;
+    // Already failing: the jobs' own results name what they rejected.
     throw new MutateBatchError(
       `Failed: ${error.message}`,
       batchReport(planned, error.jobs),
+    );
+  }
+  const sent = planned.filter((job) => applied(jobs[job.key]?.status ?? ""));
+  const outcomes = await outcomesOf(
+    client,
+    document,
+    branch,
+    sent.flatMap((job) => job.actions),
+    resultOutcomes(jobs),
+  );
+  const report = batchReport(planned, jobs, outcomes);
+  const rejected = report.flatMap((job) => job.rejected ?? []);
+  if (rejected.length > 0) {
+    throw new MutateBatchError(
+      `The host rejected ${entryList(rejected.map((r) => r.entry))} of --actions on ${document}: ${rejected.map((r) => `${r.type}: ${r.error}`).join("; ")}.`,
+      report,
     );
   }
   const last = Object.values(jobs).at(-1);
@@ -587,7 +771,11 @@ export async function runMutate(
 
     switch (plan.kind) {
       case "actions": {
-        const document = await sendActions(client, plan);
+        const document = await sendActions(
+          client,
+          plan,
+          args.actions !== undefined,
+        );
         const types = typesOf(plan.actions);
         const scopes = [...new Set(plan.actions.map((a) => a.scope))];
         if (args.json) {
@@ -691,6 +879,8 @@ function failed(error: unknown, args: MutateArgs, io: MutateIo): number {
   const refusals = refusalsOf(error);
   const message = error instanceof Error ? error.message : String(error);
   const batch = error instanceof MutateBatchError ? error.jobs : undefined;
+  const rejected =
+    error instanceof MutateRejectedError ? error.rejected : undefined;
   if (args.json) {
     io.out(
       JSON.stringify(
@@ -698,6 +888,7 @@ function failed(error: unknown, args: MutateArgs, io: MutateIo): number {
           ok: false,
           ...(refusals.length > 0 ? { refusals } : { error: message }),
           ...(batch ? { jobs: batch } : {}),
+          ...(rejected ? { rejected } : {}),
         },
         null,
         2,
