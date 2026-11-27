@@ -302,6 +302,7 @@ describe("enrolment routes", () => {
     const elsewhere = {
       action: "enrol" as const,
       host: "did:key:zOtherHost",
+      origin: new URL(hostUrl).host,
       nonce,
       sessionDid: "did:key:zBrowser",
       credentialId: credential.id,

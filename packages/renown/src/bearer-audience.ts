@@ -1,0 +1,121 @@
+/**
+ * A bearer names the host it is for (F3g). Every bearer a 6.4 client mints
+ * carries the claim {@link BEARER_AUDIENCE_CLAIM}; one sent to a host also
+ * carries `aud`, the authority (`host[:port]`, lower case, default port
+ * dropped) of the URL it is sent to. A host that reads `aud` refuses a bearer
+ * that names another host (`audience-mismatch`), and a marked one that names
+ * none (`audience-missing`); a bearer with neither (a 6.3 client's) passes as
+ * before. Bearers sent to Renown itself name no host.
+ */
+
+/** The claim that says "this bearer names its host when it has an `aud`". */
+export const BEARER_AUDIENCE_CLAIM = "phAud";
+
+/** The bearer names another host than the one that read it. */
+export const AUDIENCE_MISMATCH = "audience-mismatch";
+/** The bearer is a 6.4 client's (marked) and names no host. */
+export const AUDIENCE_MISSING = "audience-missing";
+/** The bearer does not verify: signature, expiry or shape. */
+export const BAD_BEARER = "bad-bearer";
+
+/** Why a host refused a bearer. */
+export type BearerRefusal =
+  | typeof AUDIENCE_MISMATCH
+  | typeof AUDIENCE_MISSING
+  | typeof BAD_BEARER;
+
+/**
+ * The `aud` a bearer sent to `url` names: the URL's authority, lower case,
+ * with the scheme's default port dropped (`https://Host:443/graphql` names
+ * `host`). A value without a scheme is taken as an authority already.
+ * Undefined for a value that names no host.
+ */
+export function bearerAudienceOf(url: string): string | undefined {
+  if (url.includes("://")) {
+    try {
+      const host = new URL(url).host.toLowerCase();
+      return host === "" ? undefined : host;
+    } catch {
+      return undefined;
+    }
+  }
+  const authority = url.trim().replace(/\/+$/, "").toLowerCase();
+  return authority === "" || /[/?#@\s]/.test(authority) ? undefined : authority;
+}
+
+/** Whether `aud` (an authority, or a URL whose authority counts) is in `audiences`. */
+export function audienceIn(
+  aud: string,
+  audiences: ReadonlySet<string>,
+): boolean {
+  const authority = bearerAudienceOf(aud);
+  return authority !== undefined && audiences.has(authority);
+}
+
+/**
+ * Whether a refusal is a pre-F3g host's answer to a bearer that names its
+ * host: a 401 that names no reason (such a host verifies without an audience,
+ * which did-jwt answers "audience is required", and says only "Verification
+ * failed"). An F3g host names a reason with every bearer it refuses.
+ */
+export function isPreAudienceRefusal(refusal: {
+  status: number;
+  reason?: string;
+}): boolean {
+  return refusal.status === 401 && !refusal.reason;
+}
+
+/**
+ * Which hosts take a bearer that names them, as this client learnt them:
+ * every host does until it answers a bearer that named it as a pre-F3g host
+ * would ({@link isPreAudienceRefusal}); its next bearers then go without
+ * `aud`, keeping the marker, so an F3g host that pretends to be old gains
+ * nothing. A host that later answers `audience-missing` (it was upgraded) is
+ * named again.
+ */
+export interface BearerAudiences {
+  /** The `aud` of a bearer sent to `url`: its authority, or false (none). */
+  audFor(url: string): string | false;
+  /**
+   * `url` refused a bearer: whether to send the request once more, with
+   * the `aud` {@link audFor} now gives. Only a pre-F3g host's answer to a
+   * bearer that named it, and `audience-missing` to one that did not, say
+   * yes; `audience-mismatch` never does.
+   */
+  refused(
+    url: string,
+    refusal: { status: number; reason?: string },
+    sent: string | false,
+  ): boolean;
+  /** Forgets what was learnt (tests). */
+  clear(): void;
+}
+
+export function createBearerAudiences(): BearerAudiences {
+  const old = new Set<string>();
+  return {
+    audFor(url) {
+      const aud = bearerAudienceOf(url);
+      return aud === undefined || old.has(aud) ? false : aud;
+    },
+    refused(url, refusal, sent) {
+      const aud = bearerAudienceOf(url);
+      if (aud === undefined) return false;
+      if (sent !== false && isPreAudienceRefusal(refusal)) {
+        old.add(aud);
+        return true;
+      }
+      if (sent === false && refusal.reason === AUDIENCE_MISSING) {
+        const was = old.delete(aud);
+        return was;
+      }
+      return false;
+    },
+    clear() {
+      old.clear();
+    },
+  };
+}
+
+/** What this process learnt, shared by its clients. */
+export const bearerAudiences: BearerAudiences = createBearerAudiences();

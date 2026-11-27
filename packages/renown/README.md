@@ -89,7 +89,22 @@ const { networkId, chainId, address } = parsePkhDid("did:pkh:eip155:1:0x...");
 
 // Verify a bearer token
 const result = await verifyAuthBearerToken(jwt); // false | AuthVerifiedCredential
+
+// A host verifies with its audience set: the authorities it answers to
+const forUs = await verifyAuthBearerToken(jwt, {
+  audiences: ["sb.example.com"],
+  onRefused: (reason) => console.warn(reason), // "audience-mismatch", ...
+});
 ```
+
+Every bearer carries the claim `phAud`. A bearer sent to a host names it in
+`aud`: the authority of the URL it goes to (`bearerAudienceOf(url)`). With an
+audience set, a bearer that names another host is refused
+(`audience-mismatch`), and a marked one without `aud` too
+(`audience-missing`); a bearer with neither (a 6.3 client's) passes as
+before. A pre-F3g host refuses any `aud`; `bearerAudiences` keeps which hosts
+answered so (a 401 that names no reason), and a client sends them their next
+bearers without `aud`.
 
 ## Wallet adapters (in-page sign-in)
 

@@ -706,6 +706,7 @@ describe("credential record requests", () => {
     const request: CredentialRecordRequest = {
       action: "enrol",
       host: "did:key:zHost",
+      origin: "sb.test",
       nonce: "00ff",
       sessionDid: SESSION,
       credentialId: "urn:uuid:1",
@@ -724,6 +725,14 @@ describe("credential record requests", () => {
     expect(
       await recoverCredentialRecordRequestSigner(
         { ...request, host: "did:key:zElsewhere" },
+        signature,
+        1,
+      ),
+    ).not.toBe(person.address);
+    // The origin is signed: a request relayed to another host does not verify.
+    expect(
+      await recoverCredentialRecordRequestSigner(
+        { ...request, origin: "other.test" },
         signature,
         1,
       ),

@@ -67,6 +67,32 @@ describe("testCaller", () => {
     }
   });
 
+  it("names its host when given one, and mints a 6.3 client's bearer on request", async () => {
+    const caller = await testCaller({ dataDir, url: "http://127.0.0.1:4001" });
+    homes.push(caller.home);
+    const host = ["127.0.0.1:4001"];
+    const named = await verifyAuthBearerToken(await caller.bearer(), {
+      audiences: host,
+    });
+    expect(named && named.payload.aud).toBe("127.0.0.1:4001");
+    const reasons: string[] = [];
+    const onRefused = (reason: string) => reasons.push(reason);
+    expect(
+      await verifyAuthBearerToken(await caller.bearer({ aud: false }), {
+        audiences: host,
+        onRefused,
+      }),
+    ).toBe(false);
+    expect(reasons).toEqual(["audience-missing"]);
+    // No marker, no aud: taken as before.
+    const legacy = await verifyAuthBearerToken(await caller.legacyBearer(), {
+      audiences: host,
+    });
+    expect(legacy).not.toBe(false);
+    expect(legacy && legacy.payload.phAud).toBeUndefined();
+    expect(legacy && legacy.issuer).toBe(caller.signer.app?.key);
+  });
+
   it("gives each caller its own pseudonym and session", async () => {
     const a = await testCaller({ dataDir });
     const b = await testCaller({ dataDir });

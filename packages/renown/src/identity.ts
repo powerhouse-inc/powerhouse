@@ -43,6 +43,7 @@ import {
 } from "@powerhousedao/shared/clis/sessions";
 import { randomUUID } from "node:crypto";
 import type { ISigner } from "@powerhousedao/shared/document-model";
+import { bearerAudienceOf } from "./bearer-audience.js";
 import { enrolCredential } from "./credential-enrolment.js";
 import { MemoryKeyStorage } from "./crypto/memory-key-storage.js";
 import {
@@ -552,10 +553,32 @@ export interface OpenSession {
   /** Signs actions as the session; `app.name` is the credential's label. */
   actionSigner: ISigner;
   credential: PowerhouseVerifiableCredential;
-  /** A bearer of the session that carries its credential (`phCredential`). */
-  bearer(o?: { expiresIn?: number; aud?: string }): Promise<string>;
+  /**
+   * A bearer of the session that carries its credential (`phCredential`).
+   * It names the host it is for (`aud`): the target's URL by default, or
+   * the authority of `aud` (a URL or `host[:port]`); `aud: false` names none
+   * (Renown itself, or a pre-F3g host's retry).
+   */
+  bearer(o?: SessionBearerOptions): Promise<string>;
   /** Makes the credential known where `target` checks it. */
   enrol(target: SessionTarget): Promise<void>;
+}
+
+/** What {@link OpenSession.bearer} mints. */
+export type SessionBearerOptions = {
+  expiresIn?: number;
+  /** The host the bearer is for: a URL or `host[:port]`; false: none. */
+  aud?: string | false;
+};
+
+/** The `aud` of a session's bearer: asked, else the target's, else none. */
+function sessionAudience(
+  asked: string | false | undefined,
+  target: SessionTarget | undefined,
+): string | undefined {
+  if (asked === false) return undefined;
+  if (asked !== undefined) return bearerAudienceOf(asked) ?? asked;
+  return target?.url ? bearerAudienceOf(target.url) : undefined;
 }
 
 async function cryptoOf(keyPair: JwkKeyPair): Promise<RenownCrypto> {
@@ -856,12 +879,14 @@ export async function openSession(o: {
     get credential() {
       return credential;
     },
-    bearer: (b = {}) =>
-      crypto.getBearerToken(active.address, {
+    bearer: (b = {}) => {
+      const aud = sessionAudience(b.aud, o.target);
+      return crypto.getBearerToken(active.address, {
         expiresIn: b.expiresIn ?? 600,
-        ...(b.aud ? { aud: b.aud } : {}),
+        ...(aud ? { aud } : {}),
         credential,
-      }),
+      });
+    },
     enrol,
   };
 }

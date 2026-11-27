@@ -645,6 +645,20 @@ describe("openSession", () => {
       ),
     ).toBe(service.address);
     expect(posted[0]!.request.sessionDid).toBe(remote.signer.app.key);
+    // The enrolment names the host as it was reached (F3g).
+    expect(posted[0]!.request.origin).toBe("host.test");
+    // Its bearers name that host unless told otherwise.
+    const named = await verifyAuthBearerToken(await remote.bearer(), {
+      audiences: ["host.test"],
+    });
+    expect(named && named.payload.aud).toBe("host.test");
+    const other = await verifyAuthBearerToken(
+      await remote.bearer({ aud: "https://Other.test:443/graphql" }),
+      { audiences: ["other.test"] },
+    );
+    expect(other && other.payload.aud).toBe("other.test");
+    const none = await remote.bearer({ aud: false });
+    expect(await verifyAuthBearerToken(none)).not.toBe(false);
   });
 
   it("opens a home session with no store: the home folder's pseudonym, nothing written elsewhere", async () => {

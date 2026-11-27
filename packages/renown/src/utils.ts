@@ -3,6 +3,14 @@ import { createVerifiableCredentialJwt, verifyCredential } from "did-jwt-vc";
 import { Resolver } from "did-resolver";
 import { getResolver as keyDidResolver } from "key-did-resolver";
 import {
+  AUDIENCE_MISMATCH,
+  AUDIENCE_MISSING,
+  audienceIn,
+  BAD_BEARER,
+  BEARER_AUDIENCE_CLAIM,
+  type BearerRefusal,
+} from "./bearer-audience.js";
+import {
   CARRIED_CREDENTIAL_CLAIM,
   compactCarriedCredential,
 } from "./carried-credential.js";
@@ -58,13 +66,43 @@ export interface VerifyAuthBearerTokenOptions {
   /** Expected `aud` claim. Required when verifying tokens that include an
    *  audience claim — did-jwt rejects them otherwise with
    *  `invalid_config: JWT audience is required but your app address has not
-   *  been configured`. Tokens minted without `aud` are unaffected. */
+   *  been configured`. Tokens minted without `aud` are unaffected. Ignored
+   *  when `audiences` is given. */
   audience?: string;
+  /**
+   * A host's audience set (F3g): the authorities (`host[:port]`, lower case,
+   * default port dropped) a bearer sent to it may name. With it, a bearer
+   * whose `aud` names none of them is refused (`audience-mismatch`), and one
+   * that carries the marker ({@link BEARER_AUDIENCE_CLAIM}) without an `aud`
+   * too (`audience-missing`); a bearer with neither passes as before (a 6.3
+   * client's). An `aud` that is a URL counts by its authority.
+   */
+  audiences?: Iterable<string>;
+  /** Told why a bearer is refused, before the answer `false`. */
+  onRefused?: (reason: BearerRefusal) => void;
 }
 
-export async function verifyAuthBearerToken(
+/** The claims of `jwt`, read without verifying it; undefined when malformed. */
+function unverifiedClaims(jwt: string): Record<string, unknown> | undefined {
+  const parts = jwt.split(".");
+  if (parts.length !== 3) return undefined;
+  try {
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = new TextDecoder().decode(
+      Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
+    );
+    const claims = JSON.parse(json) as unknown;
+    return claims && typeof claims === "object"
+      ? (claims as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function verifiedBearer(
   jwt: string,
-  options?: VerifyAuthBearerTokenOptions,
+  audience: string | undefined,
 ): Promise<false | AuthVerifiedCredential> {
   try {
     const now = parseInt(String(Date.now() / 1000));
@@ -72,7 +110,7 @@ export async function verifyAuthBearerToken(
       jwt,
       getResolver(),
       {
-        ...(options?.audience !== undefined && { audience: options.audience }),
+        ...(audience !== undefined && { audience }),
         policies: {
           now: parseInt(String(Date.now() / 1000)),
           expirationDate: true,
@@ -90,6 +128,42 @@ export async function verifyAuthBearerToken(
     console.error(e);
     return false;
   }
+}
+
+export async function verifyAuthBearerToken(
+  jwt: string,
+  options?: VerifyAuthBearerTokenOptions,
+): Promise<false | AuthVerifiedCredential> {
+  const refuse = (reason: BearerRefusal) => {
+    options?.onRefused?.(reason);
+    return false as const;
+  };
+  if (options?.audiences === undefined) {
+    const verified = await verifiedBearer(jwt, options?.audience);
+    return verified || refuse(BAD_BEARER);
+  }
+  const audiences = new Set(options.audiences);
+  const claims = unverifiedClaims(jwt);
+  if (!claims) return refuse(BAD_BEARER);
+  const named = (Array.isArray(claims.aud) ? claims.aud : [claims.aud]).filter(
+    (aud): aud is string => typeof aud === "string",
+  );
+  // did-jwt checks the signature with the `aud` it is handed: the one that
+  // names this host, else the token's own, to refuse only a genuine bearer
+  // for naming another host.
+  const match = named.find((aud) => audienceIn(aud, audiences));
+  const verified = await verifiedBearer(jwt, match ?? named[0]);
+  if (!verified) return refuse(BAD_BEARER);
+  if (named.length > 0 && match === undefined) {
+    return refuse(AUDIENCE_MISMATCH);
+  }
+  if (
+    named.length === 0 &&
+    verified.payload[BEARER_AUDIENCE_CLAIM] !== undefined
+  ) {
+    return refuse(AUDIENCE_MISSING);
+  }
+  return verified;
 }
 
 export function assertIsAuthCredential(
@@ -136,6 +210,8 @@ export async function createAuthBearerToken(
       } satisfies IAuthCredentialSubject,
     },
     aud: options?.aud,
+    // Every bearer says it names its host when it has an `aud` (F3g).
+    [BEARER_AUDIENCE_CLAIM]: 1,
     ...(carried ? { [CARRIED_CREDENTIAL_CLAIM]: carried } : {}),
   };
 
