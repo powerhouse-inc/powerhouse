@@ -552,7 +552,10 @@ const authService = new AuthService({
 // AuthContext ({ user?, admins, auth_enabled }) or a Response (e.g. 401) when
 // the token is invalid, expired, or revoked.
 app.use(async (req, res, next) => {
-  const result = await authService.verifyBearer(req.headers.authorization);
+  // `request`: the token must name this host (its `aud`).
+  const result = await authService.verifyBearer(req.headers.authorization, {
+    request: req,
+  });
 
   if (result instanceof Response) {
     // Invalid / expired / revoked token — forward the 401.
@@ -685,6 +688,11 @@ app.post("/admin/users", requireAdmin, (req, res) => {
 2. **"Verification failed"**
    - Token may be expired or malformed
    - Check token validity and renewal
+
+   A 401 names its reason in `WWW-Authenticate` (`error_description`) and
+   the body's `reason`. `audience-mismatch`: the token names another host
+   in `aud`; mint it for this host's URL, and set `PUBLIC_URL` on a host
+   behind a proxy. `audience-missing`: a 6.4 token that names no host.
 
 3. **"Credentials no longer valid"**
    - User's Renown credentials may have been revoked

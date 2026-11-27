@@ -1,5 +1,17 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — a bearer names the host it is for
+
+A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it goes to, and the claim `phAud` marks it. A host refuses a bearer that names another host (`audience-mismatch`) or, marked, none (`audience-missing`), and says why in `WWW-Authenticate`, the body's `reason` and the GraphQL error's `extensions.reason`; an enrolment signs the host's `origin`, and a host refuses one signed for another. So a host you send a bearer or an enrolment to cannot use it at another host. A host knows its name from `PUBLIC_URL`: set it on any host reached over a network or through a proxy.
+
+⚠️ **Breaking (6.4 dev channel):** an enrolment without `origin` is refused. Clients on 6.4.0-next.6 or older cannot enrol at a host of this release: vetra-cli must bump with next.7. `ph access-token` tokens need `--audience <url>` for a 6.4 host.
+
+✅ **Compatible:** a 6.3 client's bearer (no marker, no `aud`) is accepted as before. A host older than this refuses any `aud`; a 6.4 client then sends the request once more without it.
+
+✅ **What to try:** `TOKEN=$(ph access-token --audience other.example)`, then send it to your switchboard (`curl -i -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql`): it answers 401 with `error_description="audience-mismatch"`. With `--audience http://localhost:4001` it is taken.
+
+---
+
 ## 🚀 **Unreleased** — `ph generate subgraph --name` writes a `Subgraph` class, and `--code-first` is gone
 
 ### ✨ `--name` creates a document model or a subgraph

@@ -317,6 +317,15 @@ service URL.
 PUBLIC_URL=https://switchboard.example.com
 ```
 
+**Bearers bind to `PUBLIC_URL`.** A bearer names the host it is sent to, and a
+host refuses one that names another host
+([a bearer names its host](/academy/Reference/Authorization/EveryCallerSigns)).
+The host's own name is `PUBLIC_URL`'s, plus the loopback names for a client on
+the same computer. Without `PUBLIC_URL` it also takes the name each request
+gives, which a caller chooses, so set it on any host reached over a network
+or through a proxy, to the URL its clients use. The host says at boot when it
+runs without one.
+
 **Pieces from a registry.** The runtime also reads pieces from the registry
 Switchboard installs packages from (`packageRegistryUrl` in
 `powerhouse.config.json`, or `PH_REGISTRY_URL`), ahead of the Activepieces

@@ -167,11 +167,36 @@ identity and one session.
 A service that must administer a host (install packages, say) goes into that
 host's `ADMINS`.
 
-Mind where it sends its bearers. A bearer this identity sends is valid at any
-host that knows its credential for ten minutes, so a host you send it to can
-act as it elsewhere in that time. Keep identities that are in `ADMINS` away
-from hosts you do not run. (A later release binds each bearer to the host it
-is sent to.)
+### A bearer names its host
+
+Every bearer a 6.4 client sends names the host it is for: its `aud` claim is
+the authority (`host[:port]`) of the URL the client sent it to, and the claim
+`phAud` marks it as one that names its host. `openSession(...).bearer()`
+names its target's URL; the GraphQL client, `ph mutate`, `ph token --url`,
+Connect and clint name each request's host. A host refuses a bearer that
+names another host (`audience-mismatch`) and a marked one that names none
+(`audience-missing`). The 401 says why: `WWW-Authenticate` carries
+`error_description="audience-mismatch"`, the body a `reason` and its GraphQL
+error `extensions.reason`. So a host you send a bearer to cannot replay it at
+another one. An enrolment names the host's URL too (`origin`): a host refuses
+one signed for another, so a challenge cannot be relayed to it.
+
+A host knows its names from `PUBLIC_URL`, plus the loopback names at its own
+port for a client on the same computer. Set `PUBLIC_URL` on a host that is
+reached over a network or through a proxy: without it the host also takes
+the name each request gives (its `Host`, or a proxy's `X-Forwarded-Host`),
+so a bearer meant for another host can still be replayed there by a caller
+that sends that name. The host says so at boot. A bearer for a host behind a
+proxy names the URL the client uses, which must be the host's `PUBLIC_URL`.
+
+Old clients and hosts keep working. A 6.3 client's bearer names no host and
+carries no marker: a host takes it as before, and such a bearer can still be
+replayed at another host for its lifetime (up to ten minutes). A host older
+than this refuses any `aud` and names no reason; a 6.4 client then sends the
+request once more without `aud`, keeping the marker, and that host's later
+bearers too. It never does so for `audience-mismatch`. `ph access-token`
+names a host only with `--audience <url or host[:port]>`; give it one for a
+6.4 host.
 
 ## `ph mutate` for scripts
 

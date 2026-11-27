@@ -133,4 +133,4 @@ them.
 | --- | --- |
 | `HOST_SESSIONS=false` (`auth.hostSessions.enabled`) | no host sessions, and none of these routes |
 | `auth.hostSessions.maxDays` | caps a session below 30 days |
-| `PUBLIC_URL` | the issuer behind a proxy; also lets the limits read `X-Forwarded-For` from a peer inside the deployment |
+| `PUBLIC_URL` | the issuer behind a proxy; the name bearers and enrolments must give; also lets the limits read `X-Forwarded-For` from a peer inside the deployment |

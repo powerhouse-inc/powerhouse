@@ -176,3 +176,11 @@ Renown and deletes it. Nobody logged in, you act as your pseudonym,
 - MCP clients: `ph mcp`, or sign in to `/mcp`
   ([MCP clients](/academy/Reference/Authorization/MCPClients)).
 - Deployments that administer over HTTP: `ADMINS`.
+- Hosts reached over a network or through a proxy: `PUBLIC_URL`, the URL
+  clients use. A bearer names the host it is sent to, and a host takes it
+  only when it names that host
+  ([a bearer names its host](/academy/Reference/Authorization/EveryCallerSigns)).
+  Scripts that send `ph access-token` tokens pass `--audience <url>`.
+- Clients that enrol a credential over HTTP (a browser pseudonym, vetra-cli's
+  agent): the same release as the host. An enrolment names the host's URL,
+  and a host refuses one from a client that does not.
