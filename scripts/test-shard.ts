@@ -48,6 +48,9 @@ const EXTRA_BUILD_DEPS: Record<string, string[]> = {
     "@powerhousedao/ph-run",
     "@powerhousedao/clint-common",
   ],
+  // mcp-signed hands `ph mcp` packages/vetra by path as a config package: the
+  // plain-Node child loads it from its dist, and ph-cli does not depend on it.
+  "@powerhousedao/ph-cli": ["@powerhousedao/vetra"],
 };
 
 // Read from the script so a package added there lands in a shard automatically.

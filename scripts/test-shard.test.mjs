@@ -69,6 +69,9 @@ for (const [suite, weights, total] of [
         assert.ok(selectors.has("@powerhousedao/connect..."));
         assert.ok(selectors.has("@powerhousedao/versioned-documents..."));
       }
+      if (packages.includes("@powerhousedao/ph-cli")) {
+        assert.ok(selectors.has("@powerhousedao/vetra..."));
+      }
     }
   });
 }

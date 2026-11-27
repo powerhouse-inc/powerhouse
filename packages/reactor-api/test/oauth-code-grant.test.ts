@@ -748,7 +748,9 @@ describe("the code", () => {
       [{ redirect_uri: "http://127.0.0.1:65001/other" }, "invalid_grant"],
       [{ client_id: "phc_" + "1".repeat(32) }, "invalid_grant"],
       [{ resource: "https://elsewhere.example/mcp" }, "invalid_target"],
-    ] as const) {
+      // Typed, not `as const`: TypeScript 5.9 (the consumer project's) reads
+      // a destructured const tuple union as overwriting code_verifier (TS2783).
+    ] as [wrong: Record<string, string | undefined>, error: string][]) {
       const { clientId, codeVerifier, code } = await approvedCode();
       const grant = readDeviceGrant(dataDir, grantIdOf(code))!;
       const fields = {

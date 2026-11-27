@@ -11,10 +11,22 @@ export function createTraceFiles(): TraceFiles {
 
 export const traceFiles: TraceFiles = createTraceFiles();
 
+/**
+ * System folders, relative to base "/". Package code can name a system file
+ * by its absolute path: pieces-framework's vendored `is_chromium_installed`
+ * calls `fs.existsSync("/usr/bin/chromium")`. nft keeps the assets of a
+ * package under node_modules to that package's folder, but a linked workspace
+ * package resolves outside node_modules, and from base "/" nothing is outside
+ * the base, so nft took the binary for an asset, read it as a module, and
+ * failed on one of 512 MiB or more. No file a build carries lives here.
+ */
+const SYSTEM_DIRS = /^(?:s?bin|usr\/(?:local\/)?s?bin|proc|sys|dev)\//;
+
 async function traceFile(file: string, cache: object) {
   const { fileList, reasons } = await nodeFileTrace([file], {
     base: "/",
     cache,
+    ignore: (path) => SYSTEM_DIRS.test(path),
   });
   const absolute = (p: string) => resolve("/", p);
   return {
