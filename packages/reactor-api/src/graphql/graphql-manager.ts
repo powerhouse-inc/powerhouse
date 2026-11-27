@@ -118,6 +118,7 @@ import { filterBuildableSubgraphs } from "./gateway/adapter-gateway-stitching.js
 import {
   getAuthContext,
   setAuthContext,
+  withContextAuth,
   type AuthFetchMiddleware,
 } from "./gateway/auth-middleware.js";
 import {
@@ -2013,14 +2014,21 @@ export class GraphQLManager {
       request.headers.forEach((v, k) => {
         headers[k] = v;
       });
-      return Promise.resolve<Context>({
-        headers,
-        db: this.relationalDb,
-        ...this.getAdditionalContextFields(),
-        driveId,
-        user: authCtx?.user,
-        clients: this.#unboundClients,
-      });
+      // The door's verdict rides along, for the sub-requests the supergraph
+      // sends this host's own subgraphs for this request.
+      return Promise.resolve<Context>(
+        withContextAuth(
+          {
+            headers,
+            db: this.relationalDb,
+            ...this.getAdditionalContextFields(),
+            driveId,
+            user: authCtx?.user,
+            clients: this.#unboundClients,
+          },
+          authCtx,
+        ),
+      );
     };
   }
 

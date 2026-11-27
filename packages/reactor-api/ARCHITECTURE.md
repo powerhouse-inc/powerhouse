@@ -385,7 +385,17 @@ for a single subgraph schema and exposes it as a `FetchHandler` via
 `expressMiddleware`. `createSupergraphHandler()` wires up an `ApolloGateway` using
 `LocalCompose` and returns a `FetchHandler` for the composed supergraph.
 `AuthenticatedDataSource` forwards the `authorization` header to each federated
-subgraph so token verification works end-to-end.
+subgraph. To the host's own mount (a loopback URL) it also hands the front
+request's verdict on: the context factory records the door's `AuthContext` on
+the GraphQL context (`withContextAuth`), and the data source sends a handle to
+it in `x-powerhouse-handed-auth` (`handOverContextAuth`, 32 random bytes, good
+once, for a minute, in this process). The subgraph's door takes that verdict
+instead of verifying the bearer again: the sub-request comes over loopback as
+`localhost`, so a second check would judge the bearer by that name and not by
+the one the client used (F3g). The door strips the header from every request,
+so no resolver reads a handle, and an unknown one is verified as any request
+is. Node's `fetch` sends the URL's own `Host`, so forwarding the front
+request's `Host` instead would not reach the sub-request.
 
 ---
 

@@ -31,10 +31,17 @@ const ENROLLER = privateKeyToAccount(
 
 const QUERY = JSON.stringify({ query: "{ __typename }" });
 
+// The gateway answers `__typename` itself; this one it fetches from the
+// reactor subgraph, over a sub-request of its own to this host.
+const DOCUMENTS_QUERY = JSON.stringify({
+  query:
+    '{ findDocuments(search: { type: "powerhouse/document-drive" }) { items { id } hasNextPage } }',
+});
+
 type Body = {
   reason?: string;
   data?: unknown;
-  errors?: { extensions?: { reason?: string } }[];
+  errors?: { message?: string; extensions?: { reason?: string } }[];
 };
 type Answer = {
   status: number;
@@ -43,7 +50,12 @@ type Answer = {
 };
 
 /** A GraphQL POST to `port` over loopback, with the Host a client would send. */
-function post(port: number, token: string, host?: string): Promise<Answer> {
+function post(
+  port: number,
+  token: string,
+  host?: string,
+  query = QUERY,
+): Promise<Answer> {
   return new Promise((resolve, reject) => {
     const r = httpRequest(
       {
@@ -72,8 +84,57 @@ function post(port: number, token: string, host?: string): Promise<Answer> {
       },
     );
     r.on("error", reject);
-    r.end(QUERY);
+    r.end(query);
   });
+}
+
+/** What a query that reaches a subgraph answered: its data, and no error. */
+function expectDocuments(answer: Answer): void {
+  expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  expect(answer.body.errors, JSON.stringify(answer.body)).toBeUndefined();
+  expect(answer.body.data).toMatchObject({
+    findDocuments: { items: expect.any(Array) as unknown },
+  });
+}
+
+/**
+ * A proxy on 127.0.0.1 in front of `port`, as clint's Studio proxy is: it
+ * rewrites `Host` to the upstream's and names its own in `X-Forwarded-Host`.
+ */
+async function rewritingProxy(
+  port: number,
+): Promise<{ server: Server; url: string }> {
+  const server = createServer((req, res) => {
+    const upstream = httpRequest(
+      {
+        host: "127.0.0.1",
+        port,
+        path: req.url,
+        method: req.method,
+        headers: {
+          ...req.headers,
+          host: `127.0.0.1:${port}`,
+          "x-forwarded-host": req.headers.host,
+          "x-forwarded-for": req.socket.remoteAddress,
+          "x-forwarded-proto": "http",
+        },
+      },
+      (answer) => {
+        res.writeHead(answer.statusCode ?? 502, answer.headers);
+        answer.pipe(res);
+      },
+    );
+    upstream.on("error", () => {
+      res.writeHead(502);
+      res.end();
+    });
+    req.pipe(upstream);
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const proxyPort = (server.address() as { port: number }).port;
+  return { server, url: `http://127.0.0.1:${proxyPort}` };
 }
 
 /** A listening stub on 127.0.0.1; `handle` answers its requests. */
@@ -212,6 +273,17 @@ describe("a host with PUBLIC_URL", () => {
     }
     // Its own default: the URL it was given.
     expect((await post(PORT, await caller.bearer())).status).toBe(200);
+  });
+
+  it("serves a query that reaches a subgraph to a bearer that names its PUBLIC_URL", async () => {
+    expectDocuments(
+      await post(
+        PORT,
+        await caller.bearer({ aud: "https://sb.f3g.test" }),
+        undefined,
+        DOCUMENTS_QUERY,
+      ),
+    );
   });
 
   it("refuses a bearer a host it was sent to relays here", async () => {
@@ -379,6 +451,73 @@ describe("a host without PUBLIC_URL", () => {
       `sb.lan:${PORT}`,
     );
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+  });
+
+  it("serves a query that reaches a subgraph to a bearer that names the Host a request gives", async () => {
+    // The supergraph's sub-request comes over loopback, as `localhost`: the
+    // front request's verdict decides it, not that name.
+    expectDocuments(
+      await post(
+        PORT,
+        await caller.bearer({ aud: `sb.lan:${PORT}` }),
+        `sb.lan:${PORT}`,
+        DOCUMENTS_QUERY,
+      ),
+    );
+  });
+
+  it("serves it through a proxy that rewrites Host and names its own in X-Forwarded-Host", async () => {
+    const proxy = await rewritingProxy(PORT);
+    try {
+      const answer = await fetch(`${proxy.url}/graphql`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${await caller.bearer({ aud: proxy.url })}`,
+        },
+        body: DOCUMENTS_QUERY,
+      });
+      expectDocuments({
+        status: answer.status,
+        headers: {},
+        body: (await answer.json()) as Body,
+      });
+    } finally {
+      await close(proxy.server);
+    }
+  });
+
+  it("does not take a verdict a caller hands in: the handle header is no bearer", async () => {
+    const answer = await new Promise<Answer>((resolve, reject) => {
+      const r = httpRequest(
+        {
+          host: "127.0.0.1",
+          port: PORT,
+          path: "/graphql/r",
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-powerhouse-handed-auth": "x".repeat(43),
+            authorization: "Bearer not-a-bearer",
+          },
+        },
+        (res) => {
+          let text = "";
+          res.on("data", (chunk: Buffer) => (text += chunk.toString()));
+          res.on("end", () =>
+            resolve({
+              status: res.statusCode ?? 0,
+              headers: res.headers,
+              body: JSON.parse(text) as Body,
+            }),
+          );
+        },
+      );
+      r.on("error", reject);
+      r.end(DOCUMENTS_QUERY);
+    });
+    expect(answer.status).toBe(401);
+    expect(answer.body.reason).toBe("bad-bearer");
   });
 
   it("still refuses a bearer for another host", async () => {
