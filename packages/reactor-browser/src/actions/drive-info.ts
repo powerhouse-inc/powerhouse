@@ -3,6 +3,8 @@ import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
 import {
   ambientRenownTokenProvider,
   answerCredentialRefusal,
+  bearerTargetOf,
+  fetchWithBearer,
   type BearerTokenProvider,
 } from "../graphql-client/auth.js";
 
@@ -53,13 +55,15 @@ export async function fetchDriveInfo(
     fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
-  const token = await tokenProvider();
-
-  let response = await send(token);
+  // The bearer names the switchboard (F3g); a pre-F3g one gets it again without.
+  let { response, token } = await fetchWithBearer(url, tokenProvider, send);
   if (token && response.status === 401) {
     const handled = await answerRefusal(response, url);
     if (handled === "anonymous") response = await send(undefined);
-    if (handled === "again") response = await send(await tokenProvider());
+    if (handled === "again") {
+      token = await tokenProvider(bearerTargetOf(url));
+      response = await send(token);
+    }
   }
 
   if (!response.ok) {

@@ -5,6 +5,7 @@ import {
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { useMemo } from "react";
 import { isDefined } from "remeda";
+import { bearerTargetOf } from "../graphql-client/auth.js";
 import { buildDocumentSubgraphUrl } from "../utils/index.js";
 import { useRenown, useSyncList, useUser } from "./connect.js";
 import { useDocumentModelModuleById } from "./document-model-modules.js";
@@ -69,11 +70,13 @@ export function useGetSwitchboardLink(
     }
 
     return async () => {
-      // Get bearer token if user is authenticated
+      // Get bearer token if user is authenticated: it names the switchboard
+      // the link opens (F3g), unless that one answered as pre-F3g.
+      const aud = bearerTargetOf(remoteUrl)?.aud;
       const token = user?.address
         ? await renown?.getBearerToken({
             expiresIn: 600,
-            aud: remoteUrl,
+            ...(aud ? { aud } : {}),
           })
         : undefined;
 

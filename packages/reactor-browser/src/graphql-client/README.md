@@ -296,6 +296,16 @@ Return `undefined` (or an empty string) and the request goes out with no
 authorization header at all. A rejecting provider fails the request rather than
 silently downgrading to anonymous.
 
+The provider is called with the request's target, `{ url, aud }`: a bearer
+names the host it is for (F3g), and a provider that mints one passes `aud` on
+(`renown.getBearerToken({ aud: target.aud })`, `session.bearer({ aud })`). An
+F3g host refuses a 6.4 bearer that names another host (`audience-mismatch`)
+or none (`audience-missing`), and says so in `WWW-Authenticate` and the body's
+`reason`. A pre-F3g host refuses any `aud` and names no reason: the client
+sends the request once more with `aud: false`, and that host's later bearers
+too (`bearerAudiences` in `@renown/sdk`). A provider that hands out a token it
+did not mint (`session?.accessToken`) can ignore the target.
+
 ### Drive routing
 
 A request that is known to belong to one drive carries that drive's id in a

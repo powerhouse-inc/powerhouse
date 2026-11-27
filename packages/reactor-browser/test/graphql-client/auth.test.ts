@@ -1,10 +1,13 @@
 import type { IRenown } from "@renown/sdk";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ambientRenownTokenProvider,
+  bearerRefusalOf,
   credentialRefusalOf,
   makeAuthMiddleware,
   setCredentialRefusalHandler,
+  type BearerTarget,
 } from "../../src/graphql-client/auth.js";
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
 import type { ReactorGraphQLClient } from "../../src/graphql/types.js";
@@ -243,6 +246,121 @@ describe("ambientRenownTokenProvider", () => {
     await expect(ambientRenownTokenProvider()).resolves.toBe("token-1");
     expect(getBearerToken).toHaveBeenCalledWith({ expiresIn: 600 });
     expect(getBearerToken.mock.calls[0][0]).not.toHaveProperty("aud");
+  });
+
+  it("names the host its target asks for (F3g)", async () => {
+    const getBearerToken = installRenownUser("token-1");
+
+    await ambientRenownTokenProvider({ url, aud: "switchboard.test" });
+    await ambientRenownTokenProvider({ url, aud: false });
+    expect(getBearerToken.mock.calls).toEqual([
+      [{ expiresIn: 600, aud: "switchboard.test" }],
+      [{ expiresIn: 600 }],
+    ]);
+  });
+});
+
+describe("a bearer names its host (F3g)", () => {
+  afterEach(() => bearerAudiences.clear());
+
+  /** Answers the first request `first`, then every one with a document. */
+  function answerFirst(first: () => Response) {
+    const calls: RequestInit[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((_input, init) => {
+      calls.push(init ?? {});
+      return Promise.resolve(
+        calls.length === 1
+          ? first()
+          : Response.json({ data: { document: { document: documentFields } } }),
+      );
+    });
+    return calls;
+  }
+
+  it("asks the provider for a bearer naming the request's host", async () => {
+    stubFetch(() => ({ document: { document: documentFields } }));
+    const tokenProvider = vi.fn((_target?: BearerTarget) =>
+      Promise.resolve("token-1"),
+    );
+    await new GraphQLReactorClient({ url, tokenProvider }).get("doc-1");
+    expect(tokenProvider).toHaveBeenCalledWith({
+      url,
+      aud: "switchboard.test",
+    });
+  });
+
+  it("goes once more without aud to a pre-F3g host, and so after", async () => {
+    // A pre-F3g host: did-jwt refuses the aud, and the answer names no reason.
+    const calls = answerFirst(
+      () =>
+        new Response(JSON.stringify({ error: "Verification failed" }), {
+          status: 401,
+        }),
+    );
+    const targets: (BearerTarget | undefined)[] = [];
+    const client = new GraphQLReactorClient({
+      url,
+      tokenProvider: (target) => {
+        targets.push(target);
+        return Promise.resolve(target?.aud ? "named" : "unnamed");
+      },
+    });
+
+    await expect(client.get("doc-1")).resolves.toMatchObject({
+      header: { id: "doc-1" },
+    });
+    await client.get("doc-1");
+    expect(calls.map(authorizationOf)).toEqual([
+      "Bearer named",
+      "Bearer unnamed",
+      "Bearer unnamed",
+    ]);
+    expect(targets.map((t) => t?.aud)).toEqual([
+      "switchboard.test",
+      false,
+      false,
+    ]);
+  });
+
+  it("does not go again when the host says the bearer is for another one", async () => {
+    const calls = answerFirst(
+      () =>
+        new Response(
+          JSON.stringify({ error: "...", reason: "audience-mismatch" }),
+          {
+            status: 401,
+            headers: {
+              "www-authenticate":
+                'Bearer error="invalid_token", error_description="audience-mismatch"',
+            },
+          },
+        ),
+    );
+    const client = new GraphQLReactorClient({
+      url,
+      tokenProvider: () => Promise.resolve("named"),
+    });
+
+    await expect(client.get("doc-1")).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
+  it("reads the reason from WWW-Authenticate when the body names none", () => {
+    expect(
+      bearerRefusalOf({
+        response: {
+          status: 401,
+          body: "",
+          headers: new Headers({
+            "www-authenticate":
+              'Bearer error="invalid_token", error_description="audience-missing"',
+          }),
+        },
+      }),
+    ).toEqual({ status: 401, reason: "audience-missing" });
+    expect(bearerRefusalOf({ response: { status: 401, body: "{}" } })).toEqual({
+      status: 401,
+    });
   });
 });
 

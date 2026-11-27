@@ -22,6 +22,7 @@ import { SYNC_REMOTES_CHANGED_EVENT } from "@powerhousedao/reactor-browser/rpc";
 import {
   addPHEventHandlers,
   addRemoteDrive,
+  bearerTargetOf,
   createBrowserIdentity,
   createLocalSignIn,
   createSwitchboardDirectory,
@@ -461,8 +462,14 @@ export async function createReactor(
   const placementsResolved = resolveSwitchboardDrives(
     placements?.drives ?? [],
     (url) =>
-      fetchDriveInfo(url, async () =>
-        renown.user ? renown.getBearerToken({ expiresIn: 10 }) : undefined,
+      fetchDriveInfo(url, async (target) =>
+        renown.user
+          ? renown.getBearerToken({
+              expiresIn: 10,
+              // It names the switchboard it goes to (F3g).
+              ...(target?.aud ? { aud: target.aud } : {}),
+            })
+          : undefined,
       ),
     {
       findServed: async (drive) => {
@@ -698,10 +705,12 @@ export async function createReactor(
     phGlobalConfig.defaultDrivesUrl,
   );
   if (switchboardOrigin) {
-    const attachmentJwtHandler = async (_url: string) => {
+    const attachmentJwtHandler = async (url: string) => {
       if (!renown.user) return undefined;
-      // aud omitted: server rejects aud-bearing tokens. Re-enable once both sides support it.
-      return renown.getBearerToken({ expiresIn: 10 });
+      // It names the switchboard it goes to (F3g), unless that one answered
+      // the tab's other requests as pre-F3g.
+      const aud = bearerTargetOf(url)?.aud;
+      return renown.getBearerToken({ expiresIn: 10, ...(aud ? { aud } : {}) });
     };
     const attachmentServiceAt = (remoteUrl: string) =>
       createRemoteAttachmentService({

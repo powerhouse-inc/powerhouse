@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { DriveRequestError, isDriveAuthError } from "@powerhousedao/reactor";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchDriveInfo } from "../src/actions/drive-info.js";
 import { setCredentialRefusalHandler } from "../src/graphql-client/auth.js";
@@ -70,6 +71,7 @@ describe("fetchDriveInfo", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     window.ph = {};
+    bearerAudiences.clear();
   });
 
   it("sends the Renown bearer token when the user is logged in", async () => {
@@ -188,7 +190,7 @@ describe("fetchDriveInfo", () => {
       expect(fetchMock.mock.calls[1]?.[1]).toEqual({ headers: {} });
     });
 
-    it("throws the 401 when the refusal names no reason", async () => {
+    it("throws the 401 when the refusal names no reason, after once more without aud", async () => {
       signedIn("tok-1");
       const handler = vi.fn();
       setCredentialRefusalHandler(handler);
@@ -200,6 +202,24 @@ describe("fetchDriveInfo", () => {
 
       expect(isDriveAuthError(error)).toBe(true);
       expect(handler).not.toHaveBeenCalled();
+      // A 401 naming no reason is a pre-F3g host's answer to a bearer that
+      // named it: it goes once more with one that names none (F3g).
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(getBearerToken.mock.calls).toEqual([
+        [{ expiresIn: 600, aud: "switchboard.test" }],
+        [{ expiresIn: 600 }],
+      ]);
+    });
+
+    it("does not go again when the switchboard says the bearer is for another host", async () => {
+      signedIn("tok-1");
+      fetchMock.mockReturnValue(refused("audience-mismatch"));
+
+      const error = await fetchDriveInfo(
+        "http://switchboard.test/d/my-drive",
+      ).catch((e: unknown) => e);
+
+      expect(isDriveAuthError(error)).toBe(true);
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
