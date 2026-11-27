@@ -109,6 +109,9 @@
                 "publicUrl": {
                   "type": "string"
                 },
+                "audienceUrl": {
+                  "type": "string"
+                },
                 "publicUrlAliases": {
                   "type": "array",
                   "items": {

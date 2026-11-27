@@ -28,11 +28,19 @@ const serverSchema = z.object({
   strictPort: z.boolean().default(false),
   basePath: z.string().default("/"),
   /**
-   * The URL clients reach this host at (`PUBLIC_URL`, else
-   * `PH_SWITCHBOARD_PUBLIC_URL`): bearers must name it, it is the OAuth
-   * issuer, and webhook URLs carry it. A bare domain gets a scheme at use.
+   * The URL clients reach this host at (`PUBLIC_URL`): bearers must name it,
+   * it is the OAuth issuer (host sessions on a network), webhook URLs carry
+   * it, and the public routes' limits read `X-Forwarded-For`. A bare domain
+   * gets a scheme at use.
    */
   publicUrl: z.string().optional(),
+  /**
+   * The name bearers and enrolments must give when `publicUrl` is unset
+   * (`PH_SWITCHBOARD_PUBLIC_URL`, the attachment service's URL, which is
+   * this switchboard). It turns on nothing else: OAuth, webhook URLs and the
+   * limits stay on `publicUrl`.
+   */
+  audienceUrl: z.string().optional(),
   /**
    * The other names the host answers under (`PUBLIC_URL_ALIASES`,
    * comma-separated origins): bearers and enrolments may name them too.

@@ -214,6 +214,14 @@ function forwardedHosts(req: RequestOrigin): string[] {
 export const AUDIENCE_WITHOUT_PUBLIC_URL =
   "Bearers name the host they are for: without PUBLIC_URL this host takes the name each request gives (its Host header). A host reached over a network should set PUBLIC_URL to the URL its clients use, to make bearers bind to it.";
 
+/**
+ * What a host without PUBLIC_URL but with an audience URL (Switchboard's
+ * PH_SWITCHBOARD_PUBLIC_URL, `@url`) says at boot: bearers bind to it, and
+ * what only PUBLIC_URL turns on stays off.
+ */
+export const AUDIENCE_URL_WITHOUT_PUBLIC_URL =
+  "Bearers and enrolments must name @url (PH_SWITCHBOARD_PUBLIC_URL). PUBLIC_URL is unset, so this host issues host session tokens over loopback only, is no OAuth issuer on a network, hands out webhook URLs on localhost and charges its public routes' limits by socket. Set PUBLIC_URL to the URL its clients use to turn those on.";
+
 /** Why {@link issuerOf} named no issuer for `req`: both name PUBLIC_URL. */
 export function noIssuer(req: Pick<IncomingMessage, "headers">): string {
   return forwarded(req)

@@ -219,7 +219,11 @@ afterAll(() => {
   }
 });
 
-function authService(publicOrigin?: string, publicAliases?: string[]) {
+function authService(
+  publicOrigin?: string,
+  publicAliases?: string[],
+  audienceOrigin?: string,
+) {
   const verifier = createCredentialVerifier({ dataDir });
   verifiers.push(verifier);
   return new AuthService({
@@ -229,6 +233,7 @@ function authService(publicOrigin?: string, publicAliases?: string[]) {
     credentialVerificationCacheTtlMs: 0,
     ...(publicOrigin ? { publicOrigin } : {}),
     ...(publicAliases ? { publicAliases } : {}),
+    ...(audienceOrigin ? { audienceOrigin } : {}),
     verifyCredential: (p) =>
       verifier.check(
         {
@@ -347,6 +352,32 @@ describe("a host's check without a request", () => {
       `Bearer ${await caller.bearer({ aud: "sb.example.com" })}`,
     );
     expect(await (other as Response).json()).toMatchObject({
+      reason: "audience-mismatch",
+    });
+  });
+
+  it("takes the audience URL (PH_SWITCHBOARD_PUBLIC_URL) as its name without PUBLIC_URL, which wins", async () => {
+    const service = authService(undefined, undefined, "https://sb.example.com");
+    expect(
+      await service.verifyBearer(
+        `Bearer ${await caller.bearer({ aud: "https://sb.example.com" })}`,
+      ),
+    ).toMatchObject({ user: { address: caller.address } });
+    const other = await service.verifyBearer(
+      `Bearer ${await caller.bearer({ aud: "sb.example.org" })}`,
+    );
+    expect(await (other as Response).json()).toMatchObject({
+      reason: "audience-mismatch",
+    });
+    const both = authService(
+      "https://public.example.com",
+      undefined,
+      "https://sb.example.com",
+    );
+    const audienceOnly = await both.verifyBearer(
+      `Bearer ${await caller.bearer({ aud: "sb.example.com" })}`,
+    );
+    expect(await (audienceOnly as Response).json()).toMatchObject({
       reason: "audience-mismatch",
     });
   });

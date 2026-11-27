@@ -205,6 +205,12 @@ export interface AuthConfig {
    */
   publicOrigin?: string;
   /**
+   * Without `publicOrigin`, the name bearers must give all the same
+   * (Switchboard's PH_SWITCHBOARD_PUBLIC_URL), as it would be named: it
+   * binds bearers to the host and turns on nothing else.
+   */
+  audienceOrigin?: string;
+  /**
    * The other names the host answers under (PUBLIC_URL_ALIASES), as
    * origins: a bearer may name any of them, as it may PUBLIC_URL.
    */
@@ -619,7 +625,8 @@ export class AuthService implements ICredentialInvalidator {
   /**
    * The authorities a bearer sent with `request` may name (F3g): the
    * request's audience set; without a request, the host's configured names
-   * (PUBLIC_URL, PUBLIC_URL_ALIASES), none when it has none. Either way a
+   * (PUBLIC_URL or else the audience URL, PUBLIC_URL_ALIASES), none when it
+   * has none. Either way a
    * 6.4 bearer that names no host is refused (`audience-missing`): it is
    * what a client mints for a host that answers as a pre-F3g one, and no
    * 6.4 client sends one to a host that reads `aud`. A 6.3 bearer (no
@@ -627,7 +634,7 @@ export class AuthService implements ICredentialInvalidator {
    */
   private audiencesOf(request: RequestOrigin | undefined): string[] {
     const names = {
-      publicOrigin: this.config.publicOrigin,
+      publicOrigin: this.config.publicOrigin ?? this.config.audienceOrigin,
       aliases: this.config.publicAliases,
     };
     if (request) return [...bearerAudiencesOf(request, names)];

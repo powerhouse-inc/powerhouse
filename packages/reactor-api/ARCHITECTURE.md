@@ -121,14 +121,16 @@ A self-signed bearer names the host it is for (F3g): `aud` is the authority
 (`host[:port]`) of the URL its client sent it to, and every 6.4 client marks
 its bearers with `phAud`. `verifyBearer` reads the request's audience set
 (`bearerAudiencesOf` in `src/http/oauth-metadata.ts`, by `issuerOf`'s rule):
-the authority of `PUBLIC_URL` and of each of `PUBLIC_URL_ALIASES` (the other
-names the host answers under); for a request over loopback through no proxy,
-the loopback names at the host's own port; without `PUBLIC_URL`, also the
-request's `Host` (a loopback one at any port, for Connect's dev proxy) and the
-host a proxy names (`X-Forwarded-Host`, `Forwarded`), whoever sent them (the
-boot says a host on a network should set `PUBLIC_URL`). With `PUBLIC_URL`, a
-request a proxy forwarded takes only `PUBLIC_URL`'s names, and a loopback name
-counts at the host's own port only. Names are compared without a trailing dot. The HTTP adapters bind each Fetch Request to its Node request
+the authority of `PUBLIC_URL` (without it, of `server.audienceUrl`:
+Switchboard's `PH_SWITCHBOARD_PUBLIC_URL`, which names the host for bearers
+and enrolments and turns on nothing else) and of each of `PUBLIC_URL_ALIASES`
+(the other names the host answers under); for a request over loopback through
+no proxy, the loopback names at the host's own port; without either name,
+also the request's `Host` (a loopback one at any port, for Connect's dev
+proxy) and the host a proxy names (`X-Forwarded-Host`, `Forwarded`), whoever
+sent them (the boot says a host on a network should set `PUBLIC_URL`). With
+one, a request a proxy forwarded takes only the configured names, and a
+loopback name counts at the host's own port only. Names are compared without a trailing dot. The HTTP adapters bind each Fetch Request to its Node request
 (`src/http/node-request.ts`) so the GraphQL door reads the socket; package
 routes, `/mcp`, the attachments and the WebSocket pass theirs. A bearer whose
 `aud` is outside the set is refused `audience-mismatch`, a marked one without
@@ -266,7 +268,9 @@ yet. The metadata documents are mounted at the origin's root. The issuer is
 the configured public URL plus the base path, else a loopback request's own
 origin, but not one a proxy forwarded (`Forwarded`, `X-Forwarded-*`: a proxy
 on this computer connects over loopback for callers anywhere); without either
-the routes answer 503, naming `PUBLIC_URL`.
+the routes answer 503, naming `PUBLIC_URL`. The audience URL
+(`PH_SWITCHBOARD_PUBLIC_URL`) is no issuer: only `PUBLIC_URL` issues host
+session tokens off loopback.
 
 An approval reads its grant again after the credential check, so a Deny (or
 a Renown login taking the grant over) that lands meanwhile wins. A grant

@@ -300,8 +300,8 @@ The memory leak signal is the used heap right after a major GC, not `heapUsed`, 
 | `PH_PACKAGES`               | Comma-separated packages installed via pnpm at startup               | `""`                        |
 | `PH_REGISTRY_PACKAGES`      | Comma-separated packages loaded over HTTP from the registry at start | `""`                        |
 | `PH_REGISTRY_URL`           | Package registry base URL for HTTP package loading                   | `https://registry.vetra.io` |
-| `PUBLIC_URL`                | The URL clients reach Switchboard at: bearers must name it           | _unset_                     |
-| `PH_SWITCHBOARD_PUBLIC_URL` | Public origin of the attachment service; the public URL when `PUBLIC_URL` is unset | `http://localhost:$PORT`    |
+| `PUBLIC_URL`                | The URL clients reach Switchboard at: bearers must name it, and it turns on host sessions on a network, webhook URLs and `X-Forwarded-For` for the limits | _unset_                     |
+| `PH_SWITCHBOARD_PUBLIC_URL` | Public origin of the attachment service; without `PUBLIC_URL`, the name bearers must give (nothing else) | `http://localhost:$PORT`    |
 | `LOG_LEVEL`                 | Log level                                                            | `info`                      |
 
 #### Error Tracking & Monitoring

@@ -17,10 +17,18 @@ export type ReactorApiConfig = {
     gatewayAdapter?: GatewayAdapterType;
     /**
      * The URL clients reach the host at (PUBLIC_URL): bearers must name it,
-     * it is the OAuth issuer and the origin of webhook URLs. A bare domain
-     * gets `https://`.
+     * it is the OAuth issuer (host session tokens off loopback), the origin
+     * of webhook URLs, and the credential and OAuth routes' limits read
+     * `X-Forwarded-For` with it. A bare domain gets `https://`.
      */
     publicUrl?: string;
+    /**
+     * The name bearers and enrolments must give when `publicUrl` is unset
+     * (Switchboard's PH_SWITCHBOARD_PUBLIC_URL). It binds bearers to the host
+     * and turns on nothing else: no OAuth issuer, webhook origin or
+     * `X-Forwarded-For` comes with it. A bare domain gets `https://`.
+     */
+    audienceUrl?: string;
     /**
      * The other names the host answers under (PUBLIC_URL_ALIASES,
      * comma-separated origins: `www` and apex, another domain): a bearer

@@ -519,6 +519,23 @@ describe("a host with PUBLIC_URL", () => {
     expect(answer.body.reason).toBe("audience-mismatch");
   });
 
+  it("is an OAuth issuer on a network: registration and the device grant off loopback are read", async () => {
+    // Empty requests: refused for what they lack, not for want of an issuer.
+    const [register, device] = await Promise.all(
+      OAUTH_STARTS.map(([path, type, body]) =>
+        throughProxy(PORT, path, type, body),
+      ),
+    );
+    expect(register).toMatchObject({
+      status: 400,
+      body: { error: "invalid_redirect_uri" },
+    });
+    expect(device).toMatchObject({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
+  });
+
   it("closes a WebSocket whose bearer is for another host, naming why", async () => {
     const reasonOf = (token: string) =>
       new Promise<string>((resolve) => {
@@ -665,3 +682,93 @@ describe("a host without PUBLIC_URL", () => {
     expect(answer.body.reason).toBe("audience-mismatch");
   });
 });
+
+describe("a switchboard with PH_SWITCHBOARD_PUBLIC_URL and no PUBLIC_URL", () => {
+  const PORT = 4029;
+  let sb: Booted;
+  let caller: TestCaller;
+
+  beforeAll(async () => {
+    sb = await boot(PORT, renown.url, undefined, {
+      PH_SWITCHBOARD_PUBLIC_URL: "https://sb.f3g.test",
+    });
+    caller = await testCaller({ dataDir: sb.store, url: sb.origin });
+    homes.push(caller.home);
+  }, 180_000);
+  afterAll(async () => {
+    // Unset when its boot failed.
+    await (sb as Booted | undefined)?.stop();
+  }, 30_000);
+
+  it("warns at boot naming it, and that what only PUBLIC_URL turns on stays off", () => {
+    expect(sb.warnings()).toContain(
+      "Bearers and enrolments must name https://sb.f3g.test (PH_SWITCHBOARD_PUBLIC_URL)",
+    );
+    expect(sb.warnings()).toContain(
+      "Set PUBLIC_URL to the URL its clients use",
+    );
+    expect(sb.logs()).not.toContain(
+      "without PUBLIC_URL this host takes the name each request gives",
+    );
+  });
+
+  it("takes a bearer that names it, and refuses one for another host or for the Host a request gives", async () => {
+    expectDocuments(
+      await post(
+        PORT,
+        await caller.bearer({ aud: "https://sb.f3g.test" }),
+        "sb.f3g.test",
+        DOCUMENTS_QUERY,
+      ),
+    );
+    for (const [aud, host] of [
+      ["h.example.net", "sb.f3g.test"],
+      [`sb.lan:${PORT}`, `sb.lan:${PORT}`],
+    ]) {
+      const refused = await post(PORT, await caller.bearer({ aud }), host);
+      expect(refused.status, aud).toBe(401);
+      expect(refused.body.reason, aud).toBe("audience-mismatch");
+    }
+  });
+
+  it("refuses client registration and the device grant off loopback, as before F3g", async () => {
+    for (const [path, type, body] of OAUTH_STARTS) {
+      const answer = await throughProxy(PORT, path, type, body);
+      expect(answer.status, path).toBe(503);
+      expect(answer.body.error, path).toBe("temporarily_unavailable");
+    }
+    const metadata = await fetch(
+      `http://127.0.0.1:${PORT}/.well-known/oauth-authorization-server`,
+      { headers: { "x-forwarded-for": "203.0.113.7" } },
+    );
+    expect(metadata.status).toBe(404);
+  });
+});
+
+/** The two requests an OAuth client starts with: an empty registration and device grant. */
+const OAUTH_STARTS: [string, string, string][] = [
+  ["/oauth/register", "application/json", "{}"],
+  ["/oauth/device_authorization", "application/x-www-form-urlencoded", ""],
+];
+
+/** A POST from beyond this computer, as a proxy in front forwards it. */
+async function throughProxy(
+  port: number,
+  path: string,
+  type: string,
+  body: string,
+): Promise<{ status: number; body: { error?: string } }> {
+  const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: "POST",
+    headers: {
+      "content-type": type,
+      "x-forwarded-for": "203.0.113.7",
+      "x-forwarded-proto": "https",
+    },
+    body,
+  });
+  return {
+    status: answer.status,
+    body: (await answer.json().catch(() => ({}))) as { error?: string },
+  };
+}
