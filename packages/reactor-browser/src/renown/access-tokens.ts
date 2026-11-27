@@ -121,7 +121,11 @@ export interface AccessTokenService {
   readonly hosts: readonly AccessTokenHost[];
   /** How a grant is approved now; undefined while nobody is signed in. */
   approval(): AccessTokenApproval | undefined;
-  /** Who approves, as the person knows it; undefined while nobody is signed in. */
+  /**
+   * Who approves, as the person knows it: while nobody is signed in, this
+   * browser's pseudonym where the page can sign one in at Approve, else
+   * undefined.
+   */
   signer(): string | undefined;
   /** The person's tokens at `host`. */
   list(host: AccessTokenHost): Promise<AccessTokenSession[]>;
@@ -129,8 +133,8 @@ export interface AccessTokenService {
   withdraw(host: AccessTokenHost, id: string): Promise<void>;
   /**
    * Asks `host` for a token: its device grant and what the person approves.
-   * With nobody signed in, this browser's pseudonym signs in first, where
-   * the page has one.
+   * Nobody needs to be signed in yet where the page can sign this browser's
+   * pseudonym in: that happens at {@link approve}, after the consent.
    */
   start(
     host: AccessTokenHost,
@@ -165,7 +169,10 @@ export type AccessTokenServiceOptions = {
     days: number;
     host: string;
   }) => Promise<PowerhouseVerifiableCredential | undefined>;
-  /** Signs this browser's pseudonym in when nobody is (hosted Connect). */
+  /**
+   * Signs this browser's pseudonym in when nobody is (hosted Connect):
+   * asked at Approve, once the person saw the consent, never before.
+   */
   ensureSignedIn?: () => Promise<void>;
   fetch?: typeof globalThis.fetch;
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
@@ -458,7 +465,8 @@ export function createAccessTokenService(
       const handled = refusal.reason
         ? await answerCredentialRefusal({
             reason: refusal.reason,
-            url: host.graphqlUrl,
+            // Where this page reaches the switchboard, not its issuer.
+            url: `${host.base}/graphql`,
           })
         : undefined;
       if (handled === "again") response = await attempt();
@@ -517,6 +525,9 @@ export function createAccessTokenService(
     signer() {
       const user = renown.user;
       const kind = approval();
+      if (!user && o.ensureSignedIn) {
+        return "This browser's pseudonym, made (if this browser has none) and signed in when you approve";
+      }
       if (!user || !kind) return undefined;
       const who = shortAddress(user.address);
       return kind === "browser"
@@ -567,8 +578,9 @@ export function createAccessTokenService(
     },
 
     async start(host, request) {
-      if (!renown.user) await o.ensureSignedIn?.();
-      if (!renown.user) {
+      // Signed out on a hosted Connect, the person sees the consent first:
+      // this browser's pseudonym is made, enrolled and signed in at Approve.
+      if (!renown.user && !o.ensureSignedIn) {
         throw new AccessTokenError(
           "Sign in first: a token signs as you.",
           "signed-out",
@@ -665,6 +677,9 @@ export function createAccessTokenService(
     },
 
     async approve(grant, options = {}) {
+      // Signed out on a hosted Connect: the person saw the consent; now
+      // this browser's pseudonym is made (if it has none) and signed in.
+      if (!renown.user) await o.ensureSignedIn?.();
       const kind = approval();
       if (kind === "machine") {
         const route = localRoute();

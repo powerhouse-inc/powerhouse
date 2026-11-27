@@ -27,6 +27,8 @@ import type { ConnectPreviewArgs } from "../src/services/service-args.js";
 const SESSION = "did:key:zDnaePageSessionKeyForTheTestOnly0000000";
 const secret = newSignInSecret();
 const asked: { method: string; args: Record<string, unknown> }[] = [];
+/** What the server printed: one line per approval. */
+const logged: string[] = [];
 let lockedUntilPassword = false;
 
 const issued = (sessionDid: string) => ({
@@ -198,7 +200,13 @@ beforeAll(async () => {
     } as ConnectPreviewArgs,
     undefined,
     dist,
-    { localSignIn: { secret, issuer: () => Promise.resolve(issuer) } },
+    {
+      localSignIn: {
+        secret,
+        issuer: () => Promise.resolve(issuer),
+        log: (line) => logged.push(line),
+      },
+    },
   );
   port = Number(new URL(server.resolvedUrls.local[0]!).port);
   close = () => server.close();
@@ -212,6 +220,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   asked.length = 0;
+  logged.length = 0;
   switchboardAsked.length = 0;
   lockedUntilPassword = false;
   refuseApproval = false;
@@ -521,6 +530,10 @@ describe("approving a host session (__ph/approve)", () => {
         },
       },
     ]);
+    // The sign outside the page: one line in the terminal per approval.
+    expect(logged).toEqual([
+      `Approved access token "${labelled("billing")}" for ${switchboardUrl} (7 days)`,
+    ]);
   });
 
   it("approves nothing for a switchboard this Connect is not configured for, and never asks it", async () => {
@@ -650,6 +663,8 @@ describe("approving a host session (__ph/approve)", () => {
       status: 409,
       body: { reason: "host-refused", error: "The credential has expired." },
     });
+    // Nothing approved: nothing printed.
+    expect(logged).toEqual([]);
   });
 
   it("answers only this computer's own pages", async () => {

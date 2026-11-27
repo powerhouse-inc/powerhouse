@@ -587,7 +587,16 @@ describe("a new token, approved in place", () => {
     );
     await expect(service.collect(grant)).rejects.toThrow(/code expired/);
 
+    // Signed out, a page that can sign nobody in starts nothing.
     const nobody = await signedIn();
+    await expect(
+      createAccessTokenService({ renown: nobody, hosts: [HOST], fetch }).start(
+        HOST,
+        { label: "ci", days: 7 },
+      ),
+    ).rejects.toMatchObject({ reason: "signed-out" });
+    // One whose sign-in leaves it to a link (a local server) is refused at
+    // Approve, after the consent.
     const ensure = vi.fn(() => Promise.resolve());
     const signedOut = createAccessTokenService({
       renown: nobody,
@@ -596,15 +605,56 @@ describe("a new token, approved in place", () => {
       ensureSignedIn: ensure,
     });
     expect(signedOut.approval()).toBeUndefined();
-    await expect(
-      signedOut.start(HOST, { label: "ci", days: 7 }),
-    ).rejects.toMatchObject({
+    const shown = await signedOut.start(HOST, { label: "ci", days: 7 });
+    expect(ensure).not.toHaveBeenCalled();
+    await expect(signedOut.approve(shown)).rejects.toMatchObject({
       reason: "signed-out",
     });
     expect(ensure).toHaveBeenCalledOnce();
     await expect(signedOut.list(HOST)).rejects.toMatchObject({
       reason: "signed-out",
     });
+  });
+
+  it("signed out on a hosted Connect: shows the consent first, and makes and signs this browser's pseudonym in at Approve", async () => {
+    const renown = await signedIn();
+    const made: string[] = [];
+    const { fetch, calls } = switchboard();
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      ensureSignedIn: async () => {
+        made.push("signed in");
+        await renown.adoptCredential(
+          await issueBrowserCredential(pseudonym, { sessionDid: renown.did }),
+          { local: true, localIdentity: "browser" },
+        );
+      },
+      browserCredential: ({ sessionDid, label, days }) =>
+        issueBrowserCredential(pseudonym, {
+          sessionDid,
+          label,
+          expiresInDays: days,
+        }),
+    });
+    // The consent says who will approve, before anything is made.
+    expect(service.signer()).toMatch(
+      /^This browser's pseudonym, made .* when you approve$/,
+    );
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    expect(made).toEqual([]);
+    expect(renown.user).toBeUndefined();
+    await service.approve(grant);
+    expect(made).toEqual(["signed in"]);
+    expect(renown.user?.localIdentity).toBe("browser");
+    const approval = calls.find((call) =>
+      call.url.endsWith("/oauth/device/approve"),
+    )!;
+    expect(
+      (approval.json!.credential as PowerhouseVerifiableCredential).issuer
+        .ethereumAddress,
+    ).toBe(pseudonym.address);
   });
 });
 
@@ -669,17 +719,29 @@ describe("the person's tokens at a switchboard", () => {
       enrolled = true;
       return Promise.resolve("again");
     });
-    const service = createAccessTokenService({ renown, hosts: [HOST], fetch });
-    expect(await service.list(HOST)).toEqual([]);
+    // Reached under a prefix of its origin: the enrolment goes where the
+    // page reaches it, not to its issuer.
+    const prefixed: AccessTokenHost = {
+      base: "http://sb.test:4001/prefix",
+      issuer: "http://sb.test:4001",
+      graphqlUrl: "http://sb.test:4001/graphql",
+    };
+    const service = createAccessTokenService({
+      renown,
+      hosts: [prefixed],
+      fetch,
+    });
+    expect(await service.list(prefixed)).toEqual([]);
     // Named, then without aud (pre-F3g), then again after the enrolment.
     expect(calls.map((call) => audOf(call.bearer!))).toEqual([
       "sb.test:4001",
       undefined,
       undefined,
     ]);
-    // The app's answer is for the switchboard, by its GraphQL endpoint.
+    // The app's answer is for the switchboard, by the GraphQL endpoint this
+    // page reaches.
     expect(answered).toEqual([
-      { reason: "not-registered", url: HOST.graphqlUrl },
+      { reason: "not-registered", url: "http://sb.test:4001/prefix/graphql" },
     ]);
   });
 

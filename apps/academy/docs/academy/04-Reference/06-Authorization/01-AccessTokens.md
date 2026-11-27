@@ -82,8 +82,23 @@ that tab:
   binds the token to the switchboard is its label (see
   [A token names its host](#a-token-names-its-host)). A locked pseudonym asks
   its password.
+
+  While that server runs, any code on Connect's origin can ask it for a
+  token: the tab, but also an editor package or a dependency loaded into the
+  page, with no step outside the page. So the server prints one line in its
+  terminal for each token it approves:
+
+  ```
+  Approved access token "billing · localhost:4001" for http://localhost:4001 (30 days)
+  ```
+
+  That line is the sign. A line you did not cause means code in the page
+  asked for a token as you: withdraw it in the tab (or with `ph token
+  withdraw`), and remove the package that asked.
 - **This browser's pseudonym** (a hosted Connect without a login): the page
-  signs the credential itself.
+  signs the credential itself. Signed out, the tab shows the consent first;
+  the pseudonym is made (if this browser has none), enrolled and signed in
+  when you approve.
 - **A Renown login**: the switchboard's consent page opens in a new tab;
   approve there with Renown, and the tab shows the token once you have.
 

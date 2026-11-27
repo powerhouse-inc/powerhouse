@@ -60,6 +60,11 @@ export interface LocalSignInOptions {
   switchboards?: (pageOrigin: string) => Promise<readonly string[]>;
   /** How `__ph/approve` reaches a switchboard; the global fetch by default. */
   fetch?: typeof globalThis.fetch;
+  /**
+   * Where the line each approval prints goes (stdout by default): the sign,
+   * outside the page, that a token was approved as the person.
+   */
+  log?: (line: string) => void;
 }
 
 export type LocalSignInStep = ConnectMiddleware & {
@@ -304,6 +309,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
   const now = o.now ?? Date.now;
   const base = o.base ?? "/";
   const fetch = o.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const log = o.log ?? ((line: string) => console.log(line));
   const switchboardsOf =
     o.switchboards ??
     ((pageOrigin: string) => servedSwitchboards(pageOrigin, base, fetch));
@@ -630,6 +636,11 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       );
       return;
     }
+    // The sign outside the page: any code on its origin can ask for a token
+    // while this server runs, and each one approved shows here.
+    log(
+      `Approved access token ${JSON.stringify(shown.label)} for ${host} (${shown.days} ${shown.days === 1 ? "day" : "days"})`,
+    );
     answer(res, 200, {
       ok: true,
       session: approved.body.session,
