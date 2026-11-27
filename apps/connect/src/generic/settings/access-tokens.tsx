@@ -67,6 +67,8 @@ function AccessTokensTab({
   const [flow, setFlow] = useState<AccessTokensFlow>();
   const [withdrawal, setWithdrawal] = useState<AccessTokensWithdrawal>();
   const grant = useRef<AccessTokenGrant>(undefined);
+  /** The consent the grant was shown with: kept while it is collected. */
+  const shown = useRef<Consent>(undefined);
   const waiting = useRef<AbortController>(undefined);
 
   // Bumped to read the list again: after a token is issued or withdrawn.
@@ -101,7 +103,8 @@ function AccessTokensTab({
     waiting.current = undefined;
     const asked = grant.current;
     grant.current = undefined;
-    // A grant nobody approved is dropped where the switchboard lets it.
+    // A grant whose token was not shown is dropped: denied while pending,
+    // its session withdrawn once approved.
     if (asked && flow && flow.step !== "issued") void service.cancel(asked);
     setFlow(undefined);
   };
@@ -134,10 +137,46 @@ function AccessTokensTab({
     }
   };
 
+  /**
+   * Approved: the token is collected until it comes or the code ends (the
+   * service polls with backoff). The grant, and its device code, stay for
+   * Collect when it fails.
+   */
+  const collectApproved = (asked: AccessTokenGrant, consent: Consent) => {
+    waiting.current?.abort();
+    const abort = new AbortController();
+    waiting.current = abort;
+    setFlow({ step: "collecting", consent: consent.consent, busy: true });
+    void service
+      .collect(asked, { wait: true, signal: abort.signal })
+      .then((token) => {
+        if (abort.signal.aborted) return;
+        grant.current = undefined;
+        setFlow(issued(token));
+        load();
+      })
+      .catch((error: unknown) => {
+        if (abort.signal.aborted) return;
+        setFlow({
+          step: "collecting",
+          consent: consent.consent,
+          error: messageOf(error),
+        });
+      });
+  };
+
+  const onCollect = () => {
+    const asked = grant.current;
+    const consent = shown.current;
+    if (!asked || !consent || flow?.step !== "collecting") return;
+    collectApproved(asked, consent);
+  };
+
   const onApprove = (options: { password?: string }) => {
     const asked = grant.current;
     if (!asked || flow?.step !== "consent") return;
     const consent: Consent = flow;
+    shown.current = consent;
     if (consent.approval === "renown") {
       // From the click itself: a page opened later would be blocked.
       window.open(asked.verificationUrl, "_blank", "noopener,noreferrer");
@@ -166,12 +205,13 @@ function AccessTokensTab({
     void (async () => {
       try {
         await service.approve(asked, options);
-        const token = await service.collect(asked);
-        grant.current = undefined;
-        setFlow(issued(token));
-        load();
       } catch (error) {
         const reason = reasonOf(error);
+        // Approved already (an answer that got lost): collect, not approve.
+        if (reason === "already-approved") {
+          collectApproved(asked, consent);
+          return;
+        }
         setFlow({
           ...consent,
           busy: false,
@@ -181,7 +221,9 @@ function AccessTokensTab({
             reason === "password-required" ||
             reason === "wrong-password",
         });
+        return;
       }
+      collectApproved(asked, consent);
     })();
   };
 
@@ -212,6 +254,7 @@ function AccessTokensTab({
       onNew={() => setFlow({ step: "form" })}
       onCreate={(request) => void onCreate(request)}
       onApprove={onApprove}
+      onCollect={onCollect}
       onCancel={endFlow}
       onRetry={() => {
         setList({ status: "loading" });

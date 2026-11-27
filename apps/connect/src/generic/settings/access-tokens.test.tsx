@@ -134,8 +134,11 @@ describe("Connect's Access Tokens tab", () => {
       "phs_0123456789abcdef0123456789abcdef_secret",
     );
     expect(fake.approve).toHaveBeenCalledWith(GRANT, {});
-    // Polled once, after the approval in place.
-    expect(fake.collect).toHaveBeenCalledWith(GRANT);
+    // Collected after the approval in place, until it comes or the code ends.
+    expect(fake.collect).toHaveBeenCalledWith(
+      GRANT,
+      expect.objectContaining({ wait: true }),
+    );
     expect(screen.getByText(/curl -X POST/).textContent).toContain(
       HOST.graphqlUrl,
     );
@@ -236,6 +239,83 @@ describe("Connect's Access Tokens tab", () => {
       "phs_from_renown",
     );
     opened.mockRestore();
+  });
+
+  it("loses no token: a failed collect after the approval offers Collect, and an approval answered already collects", async () => {
+    let failing = true;
+    const token = {
+      token: "phs_0123456789abcdef0123456789abcdef_secret",
+      label: "ci",
+      address: "0x1a2b",
+      sessionId: "s",
+      expiresAt: "2026-12-04T18:00:00.000Z",
+    };
+    const fake = service({
+      collect: vi.fn(() =>
+        failing
+          ? Promise.reject(
+              new AccessTokenError(
+                "http://localhost:4001 cannot be reached: Failed to fetch",
+                "unreachable",
+              ),
+            )
+          : Promise.resolve(token),
+      ),
+    });
+    mount(fake);
+    await screen.findByText("billing script");
+    fireEvent.click(screen.getByRole("button", { name: /New token/ }));
+    fireEvent.change(screen.getByLabelText("Label"), {
+      target: { value: "ci" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    const collecting = await screen.findByRole("region", {
+      name: "Collecting the token",
+    });
+    expect(
+      await within(collecting).findByText(/cannot be reached/),
+    ).toBeTruthy();
+    // Not approved again: collected again, with the same grant.
+    failing = false;
+    fireEvent.click(
+      within(collecting).getByRole("button", { name: "Collect" }),
+    );
+    expect((await screen.findByTestId("access-token-value")).textContent).toBe(
+      token.token,
+    );
+    expect(fake.approve).toHaveBeenCalledTimes(1);
+    expect(fake.collect).toHaveBeenCalledTimes(2);
+    expect(fake.collect).toHaveBeenLastCalledWith(
+      GRANT,
+      expect.objectContaining({ wait: true }),
+    );
+    cleanup();
+
+    // An approval whose answer got lost: Approve again collects instead.
+    const answered = service({
+      approve: vi.fn(() =>
+        Promise.reject(
+          new AccessTokenError(
+            "The token was approved already: collect it.",
+            "already-approved",
+          ),
+        ),
+      ),
+    });
+    mount(answered);
+    await screen.findByText("billing script");
+    fireEvent.click(screen.getByRole("button", { name: /New token/ }));
+    fireEvent.change(screen.getByLabelText("Label"), {
+      target: { value: "ci" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(await screen.findByTestId("access-token-value")).toBeTruthy();
+    expect(answered.collect).toHaveBeenCalledWith(
+      GRANT,
+      expect.objectContaining({ wait: true }),
+    );
   });
 
   it("withdraws a token after asking, and lists again", async () => {

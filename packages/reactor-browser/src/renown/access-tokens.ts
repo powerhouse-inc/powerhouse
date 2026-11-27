@@ -37,6 +37,9 @@ const DISCOVERY_TIMEOUT_MS = 5_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 /** A bearer for one request lives a minute. */
 const BEARER_SECONDS = 60;
+/** Collecting, a switchboard that is away is asked again this often, backing off. */
+const COLLECT_RETRIES = 5;
+const COLLECT_BACKOFF_MAX_MS = 30_000;
 
 /** A switchboard that issues access tokens. */
 export type AccessTokenHost = {
@@ -140,11 +143,18 @@ export interface AccessTokenService {
     host: AccessTokenHost,
     request: { label: string; days: number },
   ): Promise<AccessTokenGrant>;
-  /** Approves in place (a pseudonym); a Renown login approves on the switchboard's page. */
+  /**
+   * Approves in place (a pseudonym); a Renown login approves on the
+   * switchboard's page. A grant approved already (an answer that got lost)
+   * is refused with reason `already-approved`: collect its token instead.
+   */
   approve(grant: AccessTokenGrant, o?: { password?: string }): Promise<void>;
   /**
-   * The token: polled once after an approval in place, or, with `wait`,
-   * until the person approved on the switchboard's page.
+   * The token: polled once, or, with `wait`, until it is issued or the
+   * code ends (after an approval in place, or on the switchboard's page).
+   * Waiting, a switchboard that cannot be reached, or answers 5xx, is asked
+   * again with backoff, five times at most; then the error is thrown and
+   * the grant, with its device code, may be collected again.
    */
   collect(
     grant: AccessTokenGrant,
@@ -360,6 +370,7 @@ const REFUSALS: Partial<Record<string, string>> = {
   "password-required":
     "This computer's identity is locked: enter its password to approve.",
   "wrong-password": "That password does not unlock this computer's identity.",
+  "already-approved": "The token was approved already: collect it.",
   "renown-login":
     "You are logged in with Renown on this computer: sign in with Renown in this page to approve tokens.",
   "not-issued-here":
@@ -767,6 +778,17 @@ export function createAccessTokenService(
           nonce: grant.nonce,
         });
         if (approved.status !== 200) {
+          // An approval whose answer got lost: the grant is approved, and
+          // its token is to be collected, not approved again.
+          const current = await call(
+            `${grant.host.base}/oauth/device/pending?user_code=${encodeURIComponent(grant.userCode)}`,
+          ).catch(() => undefined);
+          if (current?.status === 200 && current.body.status === "approved") {
+            throw new AccessTokenError(
+              "The token was approved already: collect it.",
+              "already-approved",
+            );
+          }
           throw new AccessTokenError(
             `${grant.host.issuer} refused the approval: ${why(approved.body, approved.status)}`,
             text(approved.body.error),
@@ -784,12 +806,41 @@ export function createAccessTokenService(
 
     async collect(grant, options = {}) {
       let interval = grant.interval;
+      let failures = 0;
       for (;;) {
-        const polled = await form(`${grant.host.base}/oauth/token`, {
-          grant_type: DEVICE_CODE_GRANT,
-          device_code: grant.deviceCode,
-          client_id: ACCESS_TOKEN_CLIENT_ID,
-        });
+        let polled: { status: number; body: Body };
+        try {
+          polled = await form(`${grant.host.base}/oauth/token`, {
+            grant_type: DEVICE_CODE_GRANT,
+            device_code: grant.deviceCode,
+            client_id: ACCESS_TOKEN_CLIENT_ID,
+          });
+          // A proxy's 502, a restart: no OAuth answer, asked again below.
+          if (polled.status >= 500) {
+            throw new AccessTokenError(
+              `${grant.host.issuer} answered ${why(polled.body, polled.status)}: the token was not collected yet.`,
+              "unavailable",
+            );
+          }
+        } catch (error) {
+          // Waiting, a switchboard that is away is asked again with backoff,
+          // a few times while the code holds; the grant (its device code)
+          // stays with the caller for a later Collect.
+          if (
+            !options.wait ||
+            failures >= COLLECT_RETRIES ||
+            now() >= grant.expiresAt
+          ) {
+            throw error;
+          }
+          failures += 1;
+          await sleep(
+            Math.min(COLLECT_BACKOFF_MAX_MS, 1000 * 2 ** (failures - 1)),
+            options.signal,
+          );
+          continue;
+        }
+        failures = 0;
         if (polled.status === 200) return issuedOf(polled.body);
         const error = text(polled.body.error);
         if (error === "slow_down") {

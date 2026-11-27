@@ -76,6 +76,17 @@ export type AccessTokensFlow =
       consent: AccessTokenConsent;
       verificationUrl: string;
     }
+  | {
+      /**
+       * Approved: the token is being collected from the host (`busy`), or
+       * could not be yet (`error`), and Collect tries again while the code
+       * holds.
+       */
+      step: "collecting";
+      consent: AccessTokenConsent;
+      busy?: boolean;
+      error?: string;
+    }
   | { step: "issued"; issued: AccessTokenIssued };
 
 /** The person's tokens at the switchboard. */
@@ -107,6 +118,8 @@ export type AccessTokensProps = {
   onCreate: (request: { label: string; days: number }) => void;
   /** Approves the grant shown; `password` when the key's was asked. */
   onApprove: (options: { password?: string }) => void;
+  /** Collects the token of an approved grant again (`collecting`). */
+  onCollect?: () => void;
   /** Ends making a token, at any step. */
   onCancel: () => void;
   /** Loads the list again. */
@@ -495,6 +508,48 @@ function Waiting({
   );
 }
 
+function Collecting({
+  flow,
+  onCollect,
+  onCancel,
+}: {
+  flow: Extract<AccessTokensFlow, { step: "collecting" }>;
+  onCollect?: () => void;
+  onCancel: () => void;
+}) {
+  const busy = flow.busy === true;
+  return (
+    <section
+      className={twMerge(card, "flex flex-col gap-3")}
+      aria-label="Collecting the token"
+    >
+      <h3 className="font-semibold">
+        Token &quot;{flow.consent.label}&quot; is approved
+      </h3>
+      <p className="text-sm">
+        {busy
+          ? "Collecting the token from the switchboard…"
+          : "The switchboard has not handed the token over yet. Collect asks again while the code holds; Cancel drops the approved token."}
+      </p>
+      {flow.error && (
+        <p role="alert" className="text-xs wrap-break-word text-destructive">
+          {flow.error}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {!busy && onCollect && (
+          <button type="button" className={primaryButton} onClick={onCollect}>
+            Collect
+          </button>
+        )}
+        <button type="button" className={secondaryButton} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function Issued({
   issued,
   onDone,
@@ -652,6 +707,7 @@ export function AccessTokens(props: AccessTokensProps) {
     onNew,
     onCreate,
     onApprove,
+    onCollect,
     onCancel,
     onRetry,
     onWithdraw,
@@ -724,6 +780,9 @@ export function AccessTokens(props: AccessTokensProps) {
         <Consent flow={flow} onApprove={onApprove} onCancel={onCancel} />
       )}
       {flow?.step === "waiting" && <Waiting flow={flow} onCancel={onCancel} />}
+      {flow?.step === "collecting" && (
+        <Collecting flow={flow} onCollect={onCollect} onCancel={onCancel} />
+      )}
       {flow?.step === "issued" && (
         <Issued issued={flow.issued} onDone={onCancel} />
       )}

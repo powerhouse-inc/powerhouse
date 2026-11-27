@@ -134,6 +134,7 @@ const switchboard = createServer((req, res) => {
         "WXYZ-BCDF": grant,
         "OTHR-CLNT": { ...grant, client_id: "ph-cli" },
         "DONE-DONE": { ...grant, status: "approved" },
+        "SAID-NONO": { ...grant, status: "denied" },
         "ELSE-WHER": { ...grant, host: "http://elsewhere.example" },
         // A switchboard that showed the page one thing and answers another.
         "LONG-LIFE": { ...grant, days: 36500 },
@@ -555,7 +556,8 @@ describe("approving a host session (__ph/approve)", () => {
     const cases: [string, number, string][] = [
       ["OTHR-CLNT", 403, "other-client"],
       ["ELSE-WHER", 409, "other-host"],
-      ["DONE-DONE", 409, "not-pending"],
+      ["DONE-DONE", 409, "already-approved"],
+      ["SAID-NONO", 409, "not-pending"],
       ["NONE-SUCH", 404, "unknown-code"],
     ];
     for (const [userCode, status, reason] of cases) {

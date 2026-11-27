@@ -174,7 +174,8 @@ export const mockAccessTokenHost = "https://switchboard.example.com";
 export const mockAccessTokenRows: AccessTokenRow[] = [
   {
     id: "3f9c1a2b7d4e4f60a1b2c3d4e5f60718",
-    label: "billing script",
+    // The label asked, then the switchboard's own name, as a host makes it.
+    label: "billing script · switchboard.example.com",
     grant: "device",
     clientId: "connect",
     createdAt: "2026-11-02T09:14:00.000Z",
@@ -183,7 +184,7 @@ export const mockAccessTokenRows: AccessTokenRow[] = [
   },
   {
     id: "7a01bb34c9d84e1f9e2d3c4b5a697887",
-    label: "Claude",
+    label: "Claude · switchboard.example.com",
     grant: "code",
     clientId: "Claude",
     createdAt: "2026-11-20T12:00:00.000Z",
@@ -196,7 +197,7 @@ export const mockAccessTokenConsent: AccessTokenConsent = {
   host: mockAccessTokenHost,
   hostDid: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
   sessionDid: "did:key:zDnaeWz9yPcoAx2VsUu1QX3gCm4y6Ux3P9fQ8HHdeiL1oPtpV",
-  label: "billing script",
+  label: "billing script · switchboard.example.com",
   may: "sign document changes as you; no administration",
   endsAt: "2026-12-27T18:00:00.000Z",
   days: 30,

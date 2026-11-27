@@ -539,6 +539,14 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
             `The code is ${String(pending.host)}'s, not ${host}'s.`,
           );
         }
+        if (pending.status === "approved") {
+          // An approval whose answer got lost: the page collects the token.
+          return approveRefusal(
+            409,
+            "already-approved",
+            "The code was approved already: collect its token.",
+          );
+        }
         if (pending.status !== "pending") {
           return approveRefusal(
             409,

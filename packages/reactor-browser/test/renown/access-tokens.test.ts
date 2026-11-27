@@ -658,6 +658,101 @@ describe("a new token, approved in place", () => {
   });
 });
 
+describe("no token is lost", () => {
+  it("waiting after an approval, a switchboard away is asked again with backoff, and a later Collect still takes the token", async () => {
+    const renown = await signedIn("browser");
+    const sb = switchboard();
+    let away = 0;
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      if (String(input).endsWith("/oauth/token") && away > 0) {
+        away -= 1;
+        return Promise.reject(new TypeError("Failed to fetch"));
+      }
+      return sb.fetch(input, init);
+    };
+    const slept: number[] = [];
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    away = 2;
+    const issued = await service.collect(grant, { wait: true });
+    expect(issued.token).toMatch(/^phs_/);
+    expect(slept).toEqual([1000, 2000]);
+
+    // Away for longer: five more tries, then it says why; the grant (its
+    // device code) still collects the token once the switchboard is back.
+    const again = await service.start(HOST, { label: "ci", days: 7 });
+    slept.length = 0;
+    away = 6;
+    await expect(service.collect(again, { wait: true })).rejects.toMatchObject({
+      reason: "unreachable",
+    });
+    expect(slept).toEqual([1000, 2000, 4000, 8000, 16000]);
+    expect((await service.collect(again, { wait: true })).token).toMatch(
+      /^phs_/,
+    );
+  });
+
+  it("approving a grant approved already offers to collect its token, in the browser and through the server", async () => {
+    const renown = await signedIn("browser");
+    const sb = switchboard({ pending: { status: "approved" } });
+    const fetch: typeof globalThis.fetch = (input, init) =>
+      String(input).endsWith("/oauth/device/approve")
+        ? Promise.resolve(
+            Response.json(
+              {
+                error: "invalid_grant",
+                error_description: "The code was already approved.",
+              },
+              { status: 400 },
+            ),
+          )
+        : sb.fetch(input, init);
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      browserCredential: ({ sessionDid, label, days }) =>
+        issueBrowserCredential(pseudonym, {
+          sessionDid,
+          label,
+          expiresInDays: days,
+        }),
+    });
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    await expect(service.approve(grant)).rejects.toMatchObject({
+      reason: "already-approved",
+    });
+    expect((await service.collect(grant)).token).toMatch(/^phs_/);
+
+    // Signed in by link: the server says so itself.
+    const machine = createAccessTokenService({
+      renown: await signedIn("machine"),
+      hosts: [HOST],
+      localEndpoint: { base: "/", origin: PAGE },
+      fetch: (input, init) =>
+        String(input).startsWith(PAGE)
+          ? Promise.resolve(
+              Response.json(
+                { reason: "already-approved", error: "approved already" },
+                { status: 409 },
+              ),
+            )
+          : sb.fetch(input, init),
+    });
+    await expect(
+      machine.approve(await machine.start(HOST, { label: "ci", days: 7 })),
+    ).rejects.toMatchObject({ reason: "already-approved" });
+  });
+});
+
 describe("the person's tokens at a switchboard", () => {
   const sessions = [
     {

@@ -109,6 +109,25 @@ export const WaitingForRenown: Story = {
   },
 };
 
+export const Collecting: Story = {
+  args: {
+    list: { status: "ready", rows },
+    flow: { step: "collecting", consent, busy: true },
+  },
+};
+
+export const CollectFailed: Story = {
+  args: {
+    list: { status: "ready", rows },
+    onCollect: noop,
+    flow: {
+      step: "collecting",
+      consent,
+      error: `${HOST} cannot be reached: Failed to fetch`,
+    },
+  },
+};
+
 export const ShownOnce: Story = {
   args: {
     list: { status: "ready", rows },

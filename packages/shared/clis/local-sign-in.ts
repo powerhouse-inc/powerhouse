@@ -112,7 +112,9 @@ export type LocalSignInHostGrant = {
  * Why `__ph/approve` approved nothing, past the issuer's own refusals.
  * `grant-changed`: the switchboard describes the grant otherwise than the
  * page showed it to the person; `bad-grant`: its days or label break the
- * rules every signer keeps (`hostSessionGrantProblem`).
+ * rules every signer keeps (`hostSessionGrantProblem`); `already-approved`:
+ * the grant was approved (an answer that got lost), its token is to be
+ * collected.
  */
 export type LocalSignInApproveRefusal = {
   ok: false;
@@ -123,6 +125,7 @@ export type LocalSignInApproveRefusal = {
     | "unknown-code"
     | "other-host"
     | "not-pending"
+    | "already-approved"
     | "other-client"
     | "grant-changed"
     | "bad-grant"

@@ -34,11 +34,16 @@ describe("AccessTokens", () => {
     const items = screen.getAllByRole("listitem");
     expect(items).toHaveLength(2);
     const first = within(items[0]);
-    expect(first.getByText("billing script")).toBeInTheDocument();
+    // The label as the switchboard made it: the asked one, then its name.
+    expect(
+      first.getByText("billing script · switchboard.example.com"),
+    ).toBeInTheDocument();
     expect(first.getByText("Device code, by connect")).toBeInTheDocument();
     expect(within(items[1]).getByText("Never")).toBeInTheDocument();
     fireEvent.click(
-      first.getByRole("button", { name: "Withdraw billing script" }),
+      first.getByRole("button", {
+        name: "Withdraw billing script · switchboard.example.com",
+      }),
     );
     expect(given.onWithdraw).toHaveBeenCalledWith(rows[0]);
   });
@@ -104,7 +109,7 @@ describe("AccessTokens", () => {
     const text = section.textContent ?? "";
     expect(text).toContain(HOST);
     expect(text).toContain("did:key:z6Mkha…ta2doK");
-    expect(text).toContain('"billing script"');
+    expect(text).toContain('"billing script · switchboard.example.com"');
     expect(text).toContain("sign document changes as you; no administration");
     expect(text).toContain("(30 days)");
     expect(text).toContain("Asked by:connect");
@@ -230,12 +235,47 @@ describe("AccessTokens", () => {
     expect(screen.getByText(/No example is shown/)).toBeInTheDocument();
   });
 
+  it("collects an approved token, and offers Collect again when the switchboard has not handed it over", () => {
+    const busy = props({
+      flow: { step: "collecting", consent, busy: true },
+      onCollect: vi.fn(),
+    });
+    const { rerender } = render(<AccessTokens {...busy} />);
+    const section = screen.getByRole("region", {
+      name: "Collecting the token",
+    });
+    expect(section).toHaveTextContent("is approved");
+    expect(section).toHaveTextContent(
+      "Collecting the token from the switchboard…",
+    );
+    expect(
+      within(section).queryByRole("button", { name: "Collect" }),
+    ).toBeNull();
+
+    const failed = props({
+      flow: {
+        step: "collecting",
+        consent,
+        error: "http://localhost:4001 cannot be reached: Failed to fetch",
+      },
+      onCollect: vi.fn(),
+    });
+    rerender(<AccessTokens {...failed} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("cannot be reached");
+    fireEvent.click(screen.getByRole("button", { name: "Collect" }));
+    expect(failed.onCollect).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(failed.onCancel).toHaveBeenCalled();
+  });
+
   it("asks before it withdraws, and says while it does", () => {
     const given = props({ withdrawal: { row: rows[0] } });
     const { rerender } = render(<AccessTokens {...given} />);
     expect(screen.getByText("Withdraw this token?")).toBeInTheDocument();
     expect(
-      screen.getByText(/"billing script" stops working at once/),
+      screen.getByText(
+        /"billing script · switchboard\.example\.com" stops working at once/,
+      ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     expect(given.onConfirmWithdraw).toHaveBeenCalled();
