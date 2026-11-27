@@ -202,6 +202,46 @@ describe("createCredentialVerifier: records", () => {
     expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
   });
 
+  it("keeps no record evicted while a request checked it, so the session enrols again", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "enrolled",
+    });
+    // A host just restarted: nothing seen yet. The eviction lands while the
+    // request awaits the record's proof check (`now` is read just before it).
+    let evict: (() => void) | undefined;
+    const v = verifier({
+      now: () => {
+        const run = evict;
+        evict = undefined;
+        run?.();
+        return Date.now();
+      },
+    });
+    evict = () => {
+      v.forgetRecord(claim());
+      fs.rmSync(credentialRecordFile(dataDir, id));
+    };
+    const during = await v.check(claim());
+    expect(evict).toBeUndefined();
+    expect(during).not.toMatchObject({ reason: "withdrawn-here" });
+    // Its next request is one with no record (Renown is out of reach here),
+    // never a withdrawal by hand.
+    expect(await v.check(claim(), credential)).toMatchObject({
+      ok: true,
+      via: "signature",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+
+    // The evicted session enrols again, and its record is accepted.
+    writeCredentialRecord({ dataDir, credential, source: "enrolled" });
+    expect(await v.check(claim())).toMatchObject({ ok: true, via: "record" });
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+  });
+
   it("reads a rewritten record again", async () => {
     writeCredentialRecord({
       dataDir,

@@ -153,8 +153,13 @@ A host keeps at most 50 enrolled credentials per address. A CI job whose
 container starts with a fresh identity home makes a new session key on every
 run, so each run enrols another one; at 50 the host makes room by that
 address's least recently used one (only a request the address's own key
-signs can do that). Give CI a persistent `PH_IDENTITY_HOME` (a cached
-folder) instead: every run then reuses one session.
+signs can do that). That order is only accurate to the hour: an address that
+enrols more than 50 sessions within an hour can push out one still in use,
+whose holder then enrols again. Without `PH_IDENTITY_KEY` a fresh home is
+worse still: each run signs as a new pseudonym, a new address, and fills the
+host's limit of 10,000 credentials in all. Give CI a persistent
+`PH_IDENTITY_HOME` (a cached folder) in both cases: every run then reuses one
+identity and one session.
 
 A service that must administer a host (install packages, say) goes into that
 host's `ADMINS`.

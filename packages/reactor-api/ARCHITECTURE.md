@@ -131,7 +131,12 @@ only its owner evicts them: the expired first, then the least recently used,
 by the `<id>.used` note the verifier writes beside a record at most hourly when
 it accepts it. An eviction is no withdrawal and leaves no tombstone; the
 verifier forgets the record first (`forgetRecord`), so its removal is not read
-as one, and the auth service drops what held it.
+as one, and the auth service drops what held it. A request that was checking
+the record's proof when it went keeps nothing of it either: the verifier
+keeps a record it read only when the file's stamp is unchanged after the
+check, and reads it again otherwise. The order is as fine as the note, an
+hour: an address that enrols more than 50 sessions within an hour can evict
+one in use, whose holder then enrols again.
 
 A host session token is taken only where `options.hostSessions` is set: the
 GraphQL middleware, the WebSocket (`authenticateWebSocketConnection`), HTTP
