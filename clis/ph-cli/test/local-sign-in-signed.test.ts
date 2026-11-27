@@ -252,7 +252,7 @@ describe("sign-in by link", () => {
       tab.address.toLowerCase(),
     );
 
-    // Polled once: the token, for the person, under the label asked.
+    // Polled once: the token, for the person, under the grant's label.
     const token = (await (
       await form(`${sb}/oauth/token`, {
         grant_type: "urn:ietf:params:oauth:grant-type:device_code",
@@ -266,7 +266,9 @@ describe("sign-in by link", () => {
       ph_address: string;
     };
     expect(token.access_token).toMatch(/^phs_/);
-    expect(token.ph_label).toBe("billing script");
+    // The label asked, then the switchboard's own name.
+    const label = `billing script · ${new URL(sb).host}`;
+    expect(token.ph_label).toBe(label);
     expect(token.ph_address.toLowerCase()).toBe(tab.address.toLowerCase());
 
     const write = () =>
@@ -299,7 +301,7 @@ describe("sign-in by link", () => {
       expect(signer?.user.address.toLowerCase()).toBe(
         tab.address.toLowerCase(),
       );
-      expect(signer?.app.name).toBe("billing script");
+      expect(signer?.app.name).toBe(label);
     }
 
     // The page withdraws it with its own bearer: the next request is refused.

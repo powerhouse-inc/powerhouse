@@ -35,7 +35,7 @@ the session's key now.
 | --- | --- |
 | `client_id` | required; any string, shown on the consent page |
 | `scope` | `documents:write`, the default and the only scope |
-| `ph_label` | the session's label (default: the client id), at most 64 printable characters, not starting with `did:` |
+| `ph_label` | the session's label (default: the client id), at most 64 printable characters, no spaces around them, no `·`, not starting with `did:`. The host appends its own name: the grant's label is `<label> · <host>` (the host and port of its issuer) |
 | `ph_days` | 1 to 30 (default: the host's most) |
 
 The answer: `device_code`, `user_code` (`WXYZ-BCDF`), `verification_uri`,
@@ -57,7 +57,7 @@ The answer:
 
 ```json
 { "access_token": "phs_...", "token_type": "Bearer", "expires_in": 2592000,
-  "scope": "documents:write", "ph_session": "<id>", "ph_label": "billing", "ph_address": "0x..." }
+  "scope": "documents:write", "ph_session": "<id>", "ph_label": "billing · sb.example.com", "ph_address": "0x..." }
 ```
 
 The first successful poll issues the token; later ones get `invalid_grant`.
@@ -112,7 +112,9 @@ page on this host; only a loopback redirect URI gets them as a redirect.
 
 Approval checks that the grant is pending and unexpired, that the credential
 names the grant's session key, is signed by the person and ends no later than
-asked, and that it carries the asked label. The page's own buttons are taken
+asked, and that it carries the grant's label, which ends in this host's own
+name: a credential signed for a label naming another host is refused. The
+page's own buttons are taken
 only from the host's pages (Origin and `Sec-Fetch-Site`, a per-page nonce).
 10 unknown codes a minute per client.
 

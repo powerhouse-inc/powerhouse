@@ -1,4 +1,4 @@
-import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
+import { signedCredentialProblem } from "@powerhousedao/shared/host-tokens";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { DEFAULT_RENOWN_CHAIN_ID } from "./constants.js";
 import {
@@ -144,7 +144,8 @@ export function issueBrowserCredential(
 ): Promise<PowerhouseVerifiableCredential> {
   const label = o.label ?? BROWSER_PSEUDONYM_LABEL;
   const days = o.expiresInDays ?? BROWSER_CREDENTIAL_DAYS;
-  const problem = hostSessionGrantProblem({ label, days });
+  // Which host a session's label names is the caller's to check.
+  const problem = signedCredentialProblem({ label, days });
   if (problem) {
     return Promise.reject(
       new Error(

@@ -20,7 +20,11 @@ import {
   openInBrowser,
   opensBrowser,
 } from "@powerhousedao/shared/clis/local-sign-in";
-import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
+import {
+  hostSessionAuthority,
+  hostSessionGrantProblem,
+  hostSessionLabelParts,
+} from "@powerhousedao/shared/host-tokens";
 import type { ActiveIdentity } from "@renown/sdk/identity";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -250,8 +254,13 @@ async function approveCode(
   if (pending.status !== "pending") {
     throw new TokenError(`The code ${code} was already ${pending.status}.`);
   }
-  // This computer decides what it signs, whatever the host says of the grant.
-  const problem = hostSessionGrantProblem(pending);
+  // This computer decides what it signs, whatever the host says of the
+  // grant; its label must name `url`, where it is approved: a host that
+  // relays another host's grant gets nothing.
+  const problem = hostSessionGrantProblem({
+    ...pending,
+    authority: hostSessionAuthority(url),
+  });
   if (problem) {
     throw new TokenError(
       `${url} describes the code ${code} as a grant this computer signs nothing for: ${problem}. Nothing was approved.`,
@@ -451,6 +460,16 @@ export async function runTokenCreate(
         return 1;
       }
     } else {
+      // The host's own page, or none: another origin's page is not opened.
+      if (
+        !URL.canParse(started.verification_uri_complete) ||
+        new URL(started.verification_uri_complete).origin !==
+          new URL(url).origin
+      ) {
+        throw new TokenError(
+          `${url} named a page on another origin to approve the code on (${String(started.verification_uri_complete)}): it is not opened. Approve the code ${started.user_code} on ${url}/oauth/device instead.`,
+        );
+      }
       io.err(
         `Approve the code ${started.user_code} with Renown on the host's page (it expires in ${Math.round(started.expires_in / 60)} minutes):`,
       );
@@ -659,7 +678,10 @@ export async function runTokenList(
   }
 }
 
-/** The one session `target` names: an id prefix or a label. */
+/**
+ * The one session `target` names: an id prefix, or a label, whole or as
+ * asked (the host appends its own name: `billing` names `billing · host`).
+ */
 function matchOne<T extends { id: string; label: string }>(
   rows: T[],
   target: string,
@@ -668,7 +690,8 @@ function matchOne<T extends { id: string; label: string }>(
   const found = rows.filter(
     (row) =>
       (/^[0-9a-f]{4,32}$/.test(lower) && row.id.startsWith(lower)) ||
-      row.label === target,
+      row.label === target ||
+      hostSessionLabelParts(row.label)?.label === target,
   );
   if (found.length === 0) throw new TokenError(`No host session ${target}.`);
   if (found.length > 1) {

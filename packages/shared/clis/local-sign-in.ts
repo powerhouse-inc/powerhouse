@@ -96,13 +96,16 @@ export type LocalSignInRefusal = {
 /**
  * A switchboard's pending device grant that a page asked for (F3e part 2),
  * as `__ph/approve` read it from the switchboard itself: the session key to
- * sign a credential for, its label and its days.
+ * sign a credential for, its label and its days, and the authority of the
+ * switchboard it was read from, which the label must name
+ * (`hostSessionGrantProblem`).
  */
 export type LocalSignInHostGrant = {
   ok: true;
   sessionDid: string;
   label: string;
   days: number;
+  authority: string;
 };
 
 /**
@@ -165,8 +168,9 @@ export interface LocalSignInIssuer {
    * by the person's pseudonym, for the page whose bearer carries a
    * credential issued here (named for `audiences`, F3g). `grant` reads the
    * grant from the switchboard once the bearer holds; its refusal is handed
-   * back as it is. A grant whose days or label break the signer's rules is
-   * refused (`bad-grant`), whatever the switchboard says of it.
+   * back as it is. A grant whose days or label break the signer's rules, or
+   * whose label names another host than the grant's `authority`, is refused
+   * (`bad-grant`), whatever the switchboard says of it.
    */
   hostSessionCredential(o: {
     bearer: string;

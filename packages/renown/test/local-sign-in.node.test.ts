@@ -342,6 +342,9 @@ describe("createLocalSignInIssuer", () => {
 describe("a host session's credential for a signed-in page (F3e part 2)", () => {
   // Base58 only: a did:key the endpoint takes.
   const HOST_KEY = "did:key:zDnaeHostSessionKeyFromTheSwitchboardForTheTest1";
+  // The switchboard the grant was read from, and the label it made.
+  const AUTHORITY = "sb.test:4001";
+  const LABEL = `billing script · ${AUTHORITY}`;
 
   it("signs the switchboard's session key under the grant's label and days, recording nothing here", async () => {
     const issuer = createLocalSignInIssuer({ dataDir, env });
@@ -355,8 +358,9 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
         return Promise.resolve({
           ok: true,
           sessionDid: HOST_KEY,
-          label: "billing script",
+          label: LABEL,
           days: 7,
+          authority: AUTHORITY,
         });
       },
     });
@@ -367,7 +371,7 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
     const person = readActiveIdentity({ dataDir, env })!;
     expect(credential.credentialSubject).toEqual({
       id: HOST_KEY,
-      app: "billing script",
+      app: LABEL,
     });
     expect(credential.issuer.ethereumAddress).toBe(person.address);
     expect(await verifyCredentialSignature(credential)).toBe(true);
@@ -427,19 +431,32 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
     expect(asked).toEqual(["grant"]);
   });
 
-  it("decides what it signs: a grant of 36500 days, or under a label outside the rules, gets nothing", async () => {
+  it("decides what it signs: a grant of 36500 days, under a label outside the rules, or naming another host, gets nothing", async () => {
     const issuer = createLocalSignInIssuer({ dataDir, env });
     const tab = await page();
     const first = issued(await issuer.signIn({ sessionDid: tab.did }));
     const bearer = await tab.bearer(first);
     const grantOf = (label: string, days: number) => () =>
-      Promise.resolve({ ok: true as const, sessionDid: HOST_KEY, label, days });
+      Promise.resolve({
+        ok: true as const,
+        sessionDid: HOST_KEY,
+        label,
+        days,
+        authority: AUTHORITY,
+      });
     for (const [label, days, said] of [
-      ["billing script", 36500, /36500 days/],
-      ["billing script", 31, /31 days/],
-      ["billing script", 0.5, /0\.5 days/],
-      ["did:key:zDnaeLabel", 7, /label rules/],
-      ["x".repeat(65), 7, /label rules/],
+      [LABEL, 36500, /36500 days/],
+      [LABEL, 31, /31 days/],
+      [LABEL, 0.5, /0\.5 days/],
+      [`did:key:zDnaeLabel · ${AUTHORITY}`, 7, /label rules/],
+      [`${"x".repeat(65)} · ${AUTHORITY}`, 7, /label rules/],
+      ["billing script", 7, /names no host/],
+      // The switchboard relays another host's grant: its label names V.
+      [
+        "billing script · victim.example",
+        7,
+        /names victim\.example, not sb\.test:4001/,
+      ],
     ] as const) {
       const result = await issuer.hostSessionCredential({
         bearer,
@@ -464,8 +481,9 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
       Promise.resolve({
         ok: true as const,
         sessionDid: HOST_KEY,
-        label: "billing script",
+        label: LABEL,
         days: 1,
+        authority: AUTHORITY,
       });
     // The server restarted: the key is locked again.
     const issuer = createLocalSignInIssuer({ dataDir, env });

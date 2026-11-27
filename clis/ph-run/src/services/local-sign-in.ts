@@ -9,6 +9,7 @@ import {
 } from "@powerhousedao/shared/clis/local-sign-in";
 import {
   connectConfigSwitchboards,
+  hostSessionAuthority,
   hostSessionGrantProblem,
 } from "@powerhousedao/shared/host-tokens";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -573,15 +574,19 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
             `${host} now describes the grant otherwise than the page showed it: ${changed.join(", ")}. Nothing was signed; start again with New token.`,
           );
         }
+        // Its label must name the switchboard it was read from: one that
+        // relays another host's grant gets nothing signed for it.
+        const authority = hostSessionAuthority(host);
         const problem = hostSessionGrantProblem({
           label: pending.label,
           days: pending.days,
+          authority,
         });
-        if (problem) {
+        if (problem || !authority) {
           return approveRefusal(
             409,
             "bad-grant",
-            `This computer signs no such grant: ${problem}.`,
+            `This computer signs no such grant: ${problem ?? `${host} names no host`}.`,
           );
         }
         nonce = pending.nonce;
@@ -593,6 +598,7 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
           sessionDid: pending.session_did,
           label: pending.label,
           days: pending.days,
+          authority,
         };
       },
     });

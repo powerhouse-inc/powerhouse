@@ -187,9 +187,10 @@ describe("the device grant's consent page in a browser", () => {
         NAVIGATION,
       );
       const params = Object.fromEntries(new URL(page.url()).searchParams);
+      // The asked label, then the switchboard's own name.
       expect(params).toMatchObject({
         connect: session_did,
-        app: "renown in a browser",
+        app: `renown in a browser · localhost:${PORT}`,
         host: ORIGIN,
         expiresInDays: "7",
       });

@@ -454,9 +454,10 @@ describe("authorize", () => {
       expect(page, shown).toContain(shown);
     }
     const [grant] = listDeviceGrants(dataDir);
+    // The client's name, then this host's own: the label names its host.
     expect(grant).toMatchObject({
       status: "pending",
-      label: "Claude Code",
+      label: `Claude Code · ${new URL(url).host}`,
       code: { clientId, redirectUri: REDIRECT, state: "s1" },
     });
   });
@@ -717,7 +718,7 @@ describe("the code", () => {
       ok: true,
       user: {
         address: PERSON.address,
-        label: "Claude Code",
+        label: `Claude Code · ${new URL(url).host}`,
         hostSession: { grant: "code" },
       },
     });

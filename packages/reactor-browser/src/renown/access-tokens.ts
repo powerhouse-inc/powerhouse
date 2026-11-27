@@ -1,4 +1,7 @@
-import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
+import {
+  hostSessionAuthority,
+  hostSessionGrantProblem,
+} from "@powerhousedao/shared/host-tokens";
 import {
   bearerAudienceOf,
   type IRenown,
@@ -152,11 +155,15 @@ export type AccessTokenServiceOptions = {
   hosts: readonly AccessTokenHost[];
   /** The server that serves this page (`__ph/approve`): its base path. */
   localEndpoint?: { base: string; origin?: string };
-  /** This browser's pseudonym's credential for a host session key. */
+  /**
+   * This browser's pseudonym's credential for a host session key, for the
+   * switchboard at `host` (its base), which the label must name.
+   */
   browserCredential?: (o: {
     sessionDid: string;
     label: string;
     days: number;
+    host: string;
   }) => Promise<PowerhouseVerifiableCredential | undefined>;
   /** Signs this browser's pseudonym in when nobody is (hosted Connect). */
   ensureSignedIn?: () => Promise<void>;
@@ -178,6 +185,28 @@ function shortAddress(address: string): string {
 
 function withoutTrailingSlash(url: string): string {
   return url.replace(/\/+$/, "");
+}
+
+/** `url`'s origin, or the string itself when it is no URL. */
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return url;
+  }
+}
+
+/** Whether `url` is an http(s) URL on `issuer`'s origin. */
+function sameOrigin(url: string, issuer: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      parsed.origin === new URL(issuer).origin
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** What a refusal's body says: its description, else its error. */
@@ -581,15 +610,28 @@ export function createAccessTokenService(
         );
       }
       // What is shown is what is signed: a grant no signer here would sign
-      // is not shown for approval.
+      // is not shown for approval. Its label must name the switchboard the
+      // page asked: one that relays another host's grant gets nothing.
       const problem = hostSessionGrantProblem({
         label: pending.label,
         days: pending.days,
+        authority: hostSessionAuthority(host.base),
       });
       if (problem) {
         throw new AccessTokenError(
           `${host.issuer} described a grant this page signs nothing for: ${problem}.`,
           "bad-grant",
+        );
+      }
+      // The switchboard's own page, on its own origin, or none: the tab
+      // opens no page another host serves for a Renown approval.
+      const verificationUrl =
+        text(started.body.verification_uri_complete) ??
+        `${host.issuer}/oauth/device?user_code=${encodeURIComponent(userCode)}`;
+      if (!sameOrigin(verificationUrl, host.issuer)) {
+        throw new AccessTokenError(
+          `${host.issuer} named a page on another origin to approve the token on (${originOf(verificationUrl)}): it is not opened.`,
+          "other-origin",
         );
       }
       const expiresIn =
@@ -600,9 +642,7 @@ export function createAccessTokenService(
         host,
         deviceCode,
         userCode,
-        verificationUrl:
-          text(started.body.verification_uri_complete) ??
-          `${host.issuer}/oauth/device?user_code=${encodeURIComponent(userCode)}`,
+        verificationUrl,
         interval:
           typeof started.body.interval === "number" ? started.body.interval : 5,
         expiresAt: now() + expiresIn * 1000,
@@ -685,7 +725,10 @@ export function createAccessTokenService(
         );
       }
       if (kind === "browser") {
-        const problem = hostSessionGrantProblem(grant.consent);
+        const problem = hostSessionGrantProblem({
+          ...grant.consent,
+          authority: hostSessionAuthority(grant.host.base),
+        });
         if (problem) {
           throw new AccessTokenError(
             `This browser's pseudonym signs no such grant: ${problem}.`,
@@ -696,6 +739,7 @@ export function createAccessTokenService(
           sessionDid: grant.consent.sessionDid,
           label: grant.consent.label,
           days: grant.consent.days,
+          host: grant.host.base,
         });
         if (!credential) {
           throw new AccessTokenError(

@@ -30,6 +30,9 @@ import {
 import {
   HOST_SESSION_LABEL_MAX,
   HOST_SESSION_LABEL_RULES,
+  hostSessionAuthority,
+  hostSessionLabel,
+  hostSessionLabelParts,
   hostSessionLabelProblem,
 } from "@powerhousedao/shared/host-tokens";
 import type { IHttpScope, RouteUser } from "@powerhousedao/shared/processors";
@@ -120,10 +123,12 @@ import {
 /**
  * The label a Renown console signs today, whatever label it was asked to:
  * renown.id v2.0.0, on staging now, signs `app: "renown-app"` (and signs
- * without a click). Accepted as the asked label until renown.id with the
- * console change (PR #1: it signs the asked label, shows the host, and never
- * signs a host session without a click) runs on staging and production;
- * then this constant goes.
+ * without a click). Accepted as the asked label, only from the console
+ * session this host itself sent the person to for that grant (its consent
+ * page's Renown button), never at `device/approve`: it names no host. Until
+ * renown.id with the console change (PR #1: it signs the asked label, shows
+ * the host, and never signs a host session without a click) runs on staging
+ * and production; then this constant goes.
  */
 export const RENOWN_APP_LABEL = "renown-app";
 
@@ -465,8 +470,14 @@ export function mountOAuthRoutes(
   const approve = async (
     grantId: string,
     credential: PowerhouseVerifiableCredential,
-    through?: "renown",
+    o: {
+      /** This host's authority, as the approving request names it. */
+      authority: string | undefined;
+      /** The credential came from Renown's console, for this host's own poll. */
+      through?: "renown";
+    },
   ): Promise<Approval> => {
+    const { through } = o;
     const read = readDeviceGrant(dataDir, grantId);
     const at = now();
     if (!read) return refused("invalid_grant", "No such grant.");
@@ -518,10 +529,25 @@ export function mountOAuthRoutes(
       );
     }
     const label = credential.credentialSubject.app;
-    if (label !== grant.label && label !== RENOWN_APP_LABEL) {
+    // Renown's console signs its own label today: taken only from the
+    // console this host itself sent the person to, for this grant.
+    const consoleLabel = through === "renown" && label === RENOWN_APP_LABEL;
+    if (label !== grant.label && !consoleLabel) {
       return refused(
         "invalid_request",
         `The credential signs the label "${label}", not "${grant.label}".`,
+      );
+    }
+    // A credential names its host: one signed for a label that does not end
+    // in this host's own authority was signed for another host.
+    if (
+      !consoleLabel &&
+      (o.authority === undefined ||
+        hostSessionLabelParts(label)?.authority !== o.authority)
+    ) {
+      return refused(
+        "invalid_request",
+        `The credential's label "${label}" does not end in this host's own name (${o.authority ?? "unknown"}): a host session's credential names the host it is for.`,
       );
     }
     const withdrawal = readCredentialWithdrawal({
@@ -777,6 +803,7 @@ export function mountOAuthRoutes(
       days,
       clientId,
       grant: "device",
+      issuer,
     });
     if (!started.ok) {
       oauthError(res, "slow_down", started.description, 429);
@@ -812,17 +839,27 @@ export function mountOAuthRoutes(
    */
   const startGrant = (o: {
     client: string;
+    /** The label asked for; the host appends its own authority to it. */
     label: string;
     days: number;
     /** What the consent page names as who asked. */
     clientId: string;
     grant: "device" | "code";
     code?: CodeGrantRequest;
+    /** This host's issuer, as the request names it. */
+    issuer: string;
   }):
     | { ok: true; grant: DeviceGrant; deviceCode: string }
     | { ok: false; description: string } => {
     sweep();
     const at = now();
+    // Every grant's label names this host: `<label> · <authority>`. Never
+    // the client's: an asked label holds no separator.
+    const authority = hostSessionAuthority(o.issuer);
+    if (!authority) {
+      return { ok: false, description: `${o.issuer} names no host.` };
+    }
+    const label = hostSessionLabel(o.label, authority);
     const waiting = listDeviceGrants(dataDir).filter(
       (grant) => grant.status === "pending" && Date.parse(grant.expiresAt) > at,
     );
@@ -857,7 +894,7 @@ export function mountOAuthRoutes(
     let userCode = newUserCode();
     while (taken.has(userCode)) userCode = newUserCode();
     const session = newHostSession({
-      label: o.label,
+      label,
       clientId: o.code?.clientId ?? o.clientId,
       grant: o.grant,
       scope: HOST_SESSION_SCOPE,
@@ -870,7 +907,7 @@ export function mountOAuthRoutes(
       userCode,
       sessionId: session.id,
       sessionDid: session.did,
-      label: o.label,
+      label,
       scope: HOST_SESSION_SCOPE,
       days: o.days,
       clientId: o.clientId,
@@ -882,7 +919,7 @@ export function mountOAuthRoutes(
     logger.info(
       'Host session @id "@label": @kind grant asked by @client from @from',
       shortHostSessionId(session.id),
-      o.label,
+      label,
       o.grant === "code" ? "authorization code" : "device",
       o.clientId,
       o.client,
@@ -1195,7 +1232,9 @@ export function mountOAuthRoutes(
       oauthError(res, "invalid_request", "No credential to approve with.");
       return;
     }
-    const result = await approve(action.grant.id, credential);
+    const result = await approve(action.grant.id, credential, {
+      authority: hostSessionAuthority(action.issuer),
+    });
     if (!result.ok) {
       oauthError(res, result.error, result.description, result.status);
       return;
@@ -1284,7 +1323,10 @@ export function mountOAuthRoutes(
           signal: abort.signal,
         });
         if (result.status !== "ready") return;
-        const approval = await approve(grant.id, result.credential, "renown");
+        const approval = await approve(grant.id, result.credential, {
+          authority: hostSessionAuthority(issuer),
+          through: "renown",
+        });
         if (!approval.ok) {
           const held = readDeviceGrant(dataDir, grant.id);
           if (held?.status === "pending") {
@@ -1512,6 +1554,7 @@ export function mountOAuthRoutes(
         ? `${client.clientName} (${client.clientId})`
         : client.clientId,
       grant: "code",
+      issuer,
       code: {
         clientId: client.clientId,
         redirectUri,

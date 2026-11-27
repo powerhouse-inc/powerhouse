@@ -610,8 +610,13 @@ export {
 export {
   HOST_SESSION_LABEL_MAX,
   HOST_SESSION_LABEL_RULES,
+  HOST_SESSION_LABEL_SEPARATOR,
   HOST_SESSION_MAX_DAYS,
+  hostSessionAuthority,
   hostSessionDaysProblem,
   hostSessionGrantProblem,
+  hostSessionLabel,
+  hostSessionLabelParts,
   hostSessionLabelProblem,
+  signedCredentialProblem,
 } from "./host-session-grant.js";

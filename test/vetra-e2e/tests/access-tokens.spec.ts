@@ -14,6 +14,9 @@ test.describe.configure({ timeout: DESCRIBE_TIMEOUT });
  * next request is refused.
  */
 
+/** The token's label: the one asked for, then the switchboard's authority. */
+const LABEL = `e2e script · ${new URL(REACTOR_URL).host}`;
+
 const CREATE = JSON.stringify({
   query: "mutation { DocumentModel { createEmptyDocument { id } } }",
 });
@@ -52,7 +55,8 @@ test("a token made in Settings writes as the person until it is withdrawn there"
   await expect(consent).toContainText(
     "sign document changes as you; no administration",
   );
-  await expect(consent).toContainText('"e2e script"');
+  // The label asked, then the switchboard's own name: it names its host.
+  await expect(consent).toContainText(`"${LABEL}"`);
   await expect(consent).toContainText("this computer's pseudonym");
   await expect(consent).toContainText(
     "Approve only a code you started yourself in the last 10 minutes.",
@@ -77,7 +81,7 @@ test("a token made in Settings writes as the person until it is withdrawn there"
 
   await page.getByRole("button", { name: "Done" }).click();
   await expect(shown).toHaveCount(0);
-  const row = page.getByRole("button", { name: "Withdraw e2e script" });
+  const row = page.getByRole("button", { name: `Withdraw ${LABEL}` });
   await expect(row).toBeVisible();
   await row.click();
   await page.getByRole("button", { name: "Withdraw", exact: true }).click();

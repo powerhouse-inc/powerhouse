@@ -99,6 +99,9 @@ const issuer: LocalSignInIssuer = {
 const switchboardAsked: { path: string; body?: unknown }[] = [];
 let switchboardUrl: string;
 let refuseApproval = false;
+/** The grant's label as the switchboard makes it: the asked one, then its name. */
+const labelled = (label: string) =>
+  `${label} · ${new URL(switchboardUrl).host}`;
 const switchboard = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://x");
   const chunks: Buffer[] = [];
@@ -120,7 +123,7 @@ const switchboard = createServer((req, res) => {
         status: "pending",
         host: switchboardUrl,
         session_did: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
-        label: "billing",
+        label: labelled("billing"),
         days: 7,
         client_id: "connect",
         nonce: "nonce-1",
@@ -132,9 +135,11 @@ const switchboard = createServer((req, res) => {
         "ELSE-WHER": { ...grant, host: "http://elsewhere.example" },
         // A switchboard that showed the page one thing and answers another.
         "LONG-LIFE": { ...grant, days: 36500 },
-        "SWAP-LABL": { ...grant, label: "billing (all drives)" },
+        "SWAP-LABL": { ...grant, label: labelled("billing (all drives)") },
         "SWAP-KEYS": { ...grant, session_did: "did:key:zDnaeAnotherKey00000" },
-        "BAD-LABEL": { ...grant, label: "did:key:zDnaeLabel" },
+        "BAD-LABEL": { ...grant, label: labelled("did:key:zDnaeLabel") },
+        // This switchboard (H) relays V's grant, its host rewritten to H's.
+        "RELA-YEDV": { ...grant, label: "billing · victim.example" },
       };
       if (code && cases[code]) reply(200, cases[code]);
       else reply(404, { error: "invalid_grant" });
@@ -466,15 +471,16 @@ describe("the sign-in endpoint", () => {
 
 describe("approving a host session (__ph/approve)", () => {
   /** What the page showed the person: the switchboard's first answer. */
-  const SHOWN = {
+  const shown = () => ({
     sessionDid: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
-    label: "billing",
+    label: labelled("billing"),
     days: 7,
-  };
+  });
   const approve = (
     body: Record<string, unknown>,
     headers: Record<string, string> = { authorization: "Bearer page.jwt" },
-  ) => send("POST", "/__ph/approve", { headers, body: { ...SHOWN, ...body } });
+  ) =>
+    send("POST", "/__ph/approve", { headers, body: { ...shown(), ...body } });
 
   it("approves a grant the page asked its configured switchboard for, as the person", async () => {
     const answer = await approve({
@@ -509,7 +515,7 @@ describe("approving a host session (__ph/approve)", () => {
           nonce: "nonce-1",
           credential: {
             signedFor: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
-            label: "billing",
+            label: labelled("billing"),
             days: 7,
           },
         },
@@ -554,7 +560,7 @@ describe("approving a host session (__ph/approve)", () => {
     const changed: [Record<string, unknown>, RegExp][] = [
       // The page showed 30 days; the switchboard now says 36500.
       [{ userCode: "LONG-LIFE", days: 30 }, /its days \(36500, shown 30\)/],
-      [{ userCode: "SWAP-LABL" }, /its label \("billing \(all drives\)"/],
+      [{ userCode: "SWAP-LABL" }, /its label \("billing \(all drives\) · /],
       [{ userCode: "SWAP-KEYS" }, /its key/],
     ];
     for (const [body, error] of changed) {
@@ -568,7 +574,7 @@ describe("approving a host session (__ph/approve)", () => {
     // Shown as it is, a grant outside the rules is still not signed.
     const outside: Record<string, unknown>[] = [
       { userCode: "LONG-LIFE", days: 36500 },
-      { userCode: "BAD-LABEL", label: "did:key:zDnaeLabel" },
+      { userCode: "BAD-LABEL", label: labelled("did:key:zDnaeLabel") },
     ];
     for (const body of outside) {
       const answer = await approve({ hostUrl: switchboardUrl, ...body });
@@ -589,6 +595,32 @@ describe("approving a host session (__ph/approve)", () => {
       status: 400,
       body: { reason: "bad-request" },
     });
+  });
+
+  it("signs nothing for a grant whose label names another host: the relay of V's grant by H", async () => {
+    // H (this switchboard) shows V's grant as its own: `host` is H's, the
+    // label V's. The page showed it as it is; nothing is signed.
+    const host = new URL(switchboardUrl).host;
+    const answer = await approve({
+      hostUrl: switchboardUrl,
+      userCode: "RELA-YEDV",
+      label: "billing · victim.example",
+    });
+    expect(answer).toMatchObject({
+      status: 409,
+      body: { reason: "bad-grant" },
+    });
+    expect(String(answer.body.error)).toContain(
+      `names victim.example, not ${host}, where it is approved: approving it would let ${host} sign as you at victim.example`,
+    );
+    expect(
+      switchboardAsked.filter((call) => call.path === "/oauth/device/approve"),
+    ).toEqual([]);
+    // The grant H made itself, under its own name, is approved.
+    expect(
+      (await approve({ hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" }))
+        .status,
+    ).toBe(200);
   });
 
   it("asks nothing of the switchboard for a page not signed in here", async () => {

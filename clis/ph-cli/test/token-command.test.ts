@@ -118,6 +118,9 @@ async function host(o: { publicOrigin?: string } = {}): Promise<Host> {
   return held;
 }
 
+/** A grant's label as `url`'s host makes it: the asked one, then its name. */
+const named = (label: string, url: string) => `${label} · ${new URL(url).host}`;
+
 function io(identity: ActiveIdentity = person): TokenIo {
   return {
     out: (line) => out.push(line),
@@ -166,7 +169,7 @@ describe("ph token create", () => {
     const shown = err.join("\n");
     for (const detail of [
       `Host      ${sb.url} (did:key:zHost)`,
-      'Session   "billing"',
+      `Session   "${named("billing", sb.url)}"`,
       "May       sign document changes as you; no administration",
       "(7 days)",
       "Asked by  ph-cli",
@@ -177,7 +180,7 @@ describe("ph token create", () => {
     }
     expect(await sb.sessions.verify(token)).toMatchObject({
       ok: true,
-      user: { address: person.address, label: "billing" },
+      user: { address: person.address, label: named("billing", sb.url) },
     });
   });
 
@@ -196,7 +199,7 @@ describe("ph token create", () => {
     ).toBe(0);
     expect(JSON.parse(out.join("\n"))).toMatchObject({
       token_type: "Bearer",
-      ph_label: "ph token",
+      ph_label: named("ph token", sb.url),
       ph_address: person.address,
     });
   });
@@ -217,12 +220,12 @@ describe("ph token create", () => {
       const code = new URL(opened[0]).searchParams.get("user_code")!;
       const pending = (await (
         await fetch(`${sb.url}/oauth/device/pending?user_code=${code}`)
-      ).json()) as { session_did: string; nonce: string };
+      ).json()) as { session_did: string; nonce: string; label: string };
       const credential = await buildAndSignCredential({
         signTypedData: (args) => WALLET.signTypedData(args),
         address: WALLET.address,
         chainId: 1,
-        app: "ph token",
+        app: pending.label,
         appId: pending.session_did,
         expiresInDays: 30,
       });
@@ -243,6 +246,41 @@ describe("ph token create", () => {
     );
     expect(err.join("\n")).toContain(opened[0]);
     expect(out[0]).toMatch(/^phs_/);
+  });
+
+  it("with a Renown login, opens no page another origin serves", async () => {
+    // A host whose grant sends the person to someone else's consent page.
+    const server = createServer((req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          device_code: "device-1",
+          user_code: "WXYZ-BCDF",
+          verification_uri_complete:
+            "https://victim.example/oauth/device?user_code=WXYZ-BCDF",
+          expires_in: 600,
+          interval: 5,
+        }),
+      );
+    });
+    await new Promise<void>((done) =>
+      server.listen(0, "127.0.0.1", () => done()),
+    );
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const login = {
+      kind: "renown",
+      address: WALLET.address,
+      label: "0x3C44...93BC",
+    } as unknown as ActiveIdentity;
+    try {
+      expect(await runTokenCreate({ url }, io(login))).toBe(1);
+      expect(opened).toEqual([]);
+      expect(err.join("\n")).toContain(
+        "named a page on another origin to approve the code on (https://victim.example/oauth/device?user_code=WXYZ-BCDF): it is not opened",
+      );
+    } finally {
+      await new Promise<void>((done) => server.close(() => done()));
+    }
   });
 
   it("--replace withdraws the old session once the new token is issued", async () => {
@@ -309,7 +347,7 @@ describe("ph token create", () => {
     const oldId = /^phs_([0-9a-f]{32})_/.exec(old)![1]!;
     const said = err.join("\n");
     expect(said).toContain(
-      `The new token is issued, but ${oldId.slice(0, 8)} ("billing") was not withdrawn: the store is read-only`,
+      `The new token is issued, but ${oldId.slice(0, 8)} ("${named("billing", sb.url)}") was not withdrawn: the store is read-only`,
     );
     expect(said).toContain(`ph token withdraw ${oldId.slice(0, 8)} --data-dir`);
   });
@@ -368,12 +406,12 @@ describe("ph token approve", () => {
       0,
     );
     const shown = err.join("\n");
-    expect(shown).toContain('Session   "Claude Code"');
+    expect(shown).toContain(`Session   "${named("Claude Code", sb.url)}"`);
     expect(shown).toContain("Returns to 127.0.0.1:65003");
     expect(shown).toContain("Approved");
   });
 
-  it("decides what it signs: a host that says 36500 days, or a label outside the rules, gets nothing", async () => {
+  it("decides what it signs: a host that says 36500 days, a label outside the rules, or one naming another host (a relay), gets nothing", async () => {
     // A host that describes its grant as it likes.
     let pending: Record<string, unknown> = {};
     const posted: string[] = [];
@@ -396,7 +434,7 @@ describe("ph token approve", () => {
         host: url,
         host_did: null,
         session_did: "did:key:zDnaeHostSessionKey",
-        label: "billing",
+        label: named("billing", url),
         may: "sign document changes as you; no administration",
         days: 30,
         ends_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
@@ -406,9 +444,16 @@ describe("ph token approve", () => {
         warning: "Approve only a code you started yourself.",
         nonce: "nonce-1",
       };
+      const here = new URL(url).host;
       for (const [shape, said] of [
         [{ days: 36500 }, /36500 days/],
-        [{ label: "did:key:zDnaeLabel" }, /label rules/],
+        [{ label: named("did:key:zDnaeLabel", url) }, /label rules/],
+        [{ label: "billing" }, /names no host/],
+        // This host relays V's grant, its `host` rewritten to its own.
+        [
+          { label: "billing · victim.example" },
+          `names victim.example, not ${here}, where it is approved: approving it would let ${here} sign as you at victim.example`,
+        ],
       ] as const) {
         pending = { ...grant, ...shape };
         err = [];
@@ -457,7 +502,7 @@ describe("ph token list and withdraw", () => {
       /^ID\s+LABEL\s+WHO\s+GRANT\s+CLIENT\s+CREATED\s+ENDS\s+LAST USED\s+STATE$/,
     );
     expect(out.find((line) => line.includes("billing"))).toMatch(
-      /billing\s+0x[0-9a-fA-F]{4}\.\.\.[0-9a-fA-F]{4}\s+device\s+ph-cli\s+.*live$/,
+      /billing · 127\.0\.0\.1:\d+\s+0x[0-9a-fA-F]{4}\.\.\.[0-9a-fA-F]{4}\s+device\s+ph-cli\s+.*live$/,
     );
     expect(out.filter((line) => line.includes("live"))).toHaveLength(2);
 

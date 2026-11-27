@@ -265,9 +265,15 @@ The OAuth device grant (RFC 8628) issues them. `device_authorization` makes
 the session's key (its file, approved by nobody) and a pending grant;
 `device/approve` takes the person's credential for that key (a pseudonym
 signs it, `ph token approve`), or `device/renown` sends a Renown login to
-Renown's console and polls it (`pollConsoleCredential`). Either way the same
-checks run (the grant pending, the credential for the grant's key and no
-longer than asked, the asked label, no tombstone, 50 sessions per address),
+Renown's console and polls it (`pollConsoleCredential`). A grant's label
+names its host: the host appends its own authority (`host[:port]` of the
+issuer) to the label the client asked for, `<label> · <authority>`
+(`hostSessionLabel`, `@powerhousedao/shared/host-tokens`); an asked label may
+not hold "·", so the authority part is always the host's. Either way the
+same checks run (the grant pending, the credential for the grant's key and
+no longer than asked, the grant's label ending in this host's own
+authority, no tombstone, 50 sessions per address; Renown's console's own
+label, `renown-app`, only from the poll this host started for that grant),
 then the session file gets the credential, its record is written
 (`source: "host-session"`), and the client's next `token` poll is issued the
 token once. `revoke` (RFC 7009) and `sessions/<id>/withdraw` (a self-signed

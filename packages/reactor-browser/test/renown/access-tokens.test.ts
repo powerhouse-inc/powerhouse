@@ -112,10 +112,16 @@ const HOST: AccessTokenHost = {
 };
 
 const SESSION_DID = "did:key:zDnaeHostSessionKeyFromTheSwitchboardForTheTest1";
+/** The grant's label as the switchboard makes it: the asked one, then its name. */
+const LABEL = "ci · sb.test:4001";
 
 /** A switchboard's OAuth routes, as far as Connect's tab uses them. */
 function switchboard(
-  o: { pollAnswers?: Reply[]; pending?: Record<string, unknown> } = {},
+  o: {
+    pollAnswers?: Reply[];
+    pending?: Record<string, unknown>;
+    started?: Record<string, unknown>;
+  } = {},
 ) {
   const polls = [...(o.pollAnswers ?? [])];
   return fake((call) => {
@@ -131,6 +137,7 @@ function switchboard(
             verification_uri_complete: `${HOST.issuer}/oauth/device?user_code=WXYZ-BCDF`,
             expires_in: 600,
             interval: 5,
+            ...o.started,
           },
         };
       case "GET /oauth/device/pending":
@@ -142,7 +149,7 @@ function switchboard(
             host: HOST.issuer,
             host_did: "did:key:z6MkHost",
             session_did: SESSION_DID,
-            label: "ci",
+            label: LABEL,
             scope: "documents:write",
             may: "sign document changes as you; no administration",
             days: 7,
@@ -326,7 +333,7 @@ describe("a new token, approved in place", () => {
     expect(grant.consent).toMatchObject({
       host: HOST.issuer,
       sessionDid: SESSION_DID,
-      label: "ci",
+      label: LABEL,
       days: 7,
       may: "sign document changes as you; no administration",
       clientId: "connect",
@@ -345,7 +352,7 @@ describe("a new token, approved in place", () => {
       .credential as PowerhouseVerifiableCredential;
     expect(credential.credentialSubject).toEqual({
       id: SESSION_DID,
-      app: "ci",
+      app: LABEL,
     });
     expect(credential.issuer.ethereumAddress).toBe(pseudonym.address);
     expect(await verifyCredentialSignature(credential)).toBe(true);
@@ -395,7 +402,7 @@ describe("a new token, approved in place", () => {
         hostUrl: HOST.base,
         userCode: "WXYZ-BCDF",
         sessionDid: SESSION_DID,
-        label: "ci",
+        label: LABEL,
         days: 7,
       },
     });
@@ -520,6 +527,49 @@ describe("a new token, approved in place", () => {
     expect(calls.some((call) => call.url.endsWith("/device/approve"))).toBe(
       false,
     );
+  });
+
+  it("signs nothing for a switchboard that relays another host's grant, nor opens another origin's page", async () => {
+    const renown = await signedIn("browser");
+    // H shows V's grant as its own: `host` is H's, the label names V.
+    const relayed = switchboard({ pending: { label: "ci · victim.example" } });
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch: relayed.fetch,
+      browserCredential: () => {
+        throw new Error("nothing is signed");
+      },
+    });
+    const refused = await service
+      .start(HOST, { label: "ci", days: 7 })
+      .catch((error: unknown) => error);
+    expect(refused).toMatchObject({ reason: "bad-grant" });
+    expect(String((refused as Error).message)).toContain(
+      "names victim.example, not sb.test:4001, where it is approved",
+    );
+    expect(
+      relayed.calls.some((call) => call.url.endsWith("/device/approve")),
+    ).toBe(false);
+
+    // A consent page on another origin (V's real one) is not opened.
+    const elsewhere = switchboard({
+      started: {
+        verification_uri_complete:
+          "https://victim.example/oauth/device?user_code=WXYZ-BCDF",
+      },
+    });
+    const renownLogin = {
+      user: { address: "0x1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d" },
+    } as unknown as Renown;
+    const tab = createAccessTokenService({
+      renown: renownLogin,
+      hosts: [HOST],
+      fetch: elsewhere.fetch,
+    });
+    await expect(
+      tab.start(HOST, { label: "ci", days: 7 }),
+    ).rejects.toMatchObject({ reason: "other-origin" });
   });
 
   it("says why when it is denied, expired, or nobody is signed in", async () => {

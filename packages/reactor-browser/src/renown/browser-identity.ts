@@ -1,4 +1,8 @@
 import {
+  hostSessionAuthority,
+  hostSessionGrantProblem,
+} from "@powerhousedao/shared/host-tokens";
+import {
   enrolBrowserCredential,
   ensureBrowserPseudonym,
   issueBrowserCredential,
@@ -54,12 +58,15 @@ export interface BrowserIdentity {
   /**
    * A credential of the signed-in pseudonym for another key: a switchboard's
    * host session key (an access token, F3e part 2), under its label and
-   * days. Undefined when the pseudonym signed in is not kept here.
+   * days, for the switchboard at `host` (its base). Refused (it throws) for
+   * days outside 1 to 30, a label outside the rules, or a label that names
+   * another host. Undefined when the pseudonym signed in is not kept here.
    */
   credentialFor(o: {
     sessionDid: string;
     label: string;
     days: number;
+    host: string;
   }): Promise<PowerhouseVerifiableCredential | undefined>;
   /** Renews now and every six hours. */
   start(): void;
@@ -183,7 +190,17 @@ export function createBrowserIdentity(
       }
       return running;
     },
-    async credentialFor({ sessionDid, label, days }) {
+    async credentialFor({ sessionDid, label, days, host }) {
+      const problem = hostSessionGrantProblem({
+        label,
+        days,
+        authority: hostSessionAuthority(host),
+      });
+      if (problem) {
+        throw new Error(
+          `This browser's pseudonym signs no such grant: ${problem}.`,
+        );
+      }
       const pseudonym = await currentPseudonym();
       return pseudonym
         ? issueBrowserCredential(pseudonym, {

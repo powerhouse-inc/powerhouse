@@ -50,7 +50,7 @@ who you are on this computer:
 | Option | Default | |
 | --- | --- | --- |
 | `--url <host>` | this project's switchboard on localhost | the host, as its consent page names it |
-| `--label <name>` | `ph token` | the session's name, which every operation it signs carries |
+| `--label <name>` | `ph token` | the session's name; the host appends its own (`ph token · localhost:4001`), and every operation the session signs carries both |
 | `--days <n>` | 30 | 1 to 30 |
 | `--replace <session>` | | a session to withdraw once the new token is issued: its id (or a prefix) or label |
 | `--yes` | | approve without asking |
@@ -75,10 +75,13 @@ that tab:
 - **Signed in by link** (`ph dev`, `ph vetra`): the server on your computer
   that serves the page signs the session's credential with your pseudonym
   (`POST __ph/approve`). It approves only for a switchboard this Connect is
-  configured for, only a code Connect asked for, and reads the grant from that
-  switchboard itself: if the switchboard now describes it otherwise than the
-  page showed you (its key, label or days), nothing is signed. A locked
-  pseudonym asks its password.
+  configured for, and reads the grant from that switchboard itself: if the
+  switchboard now describes it otherwise than the page showed you (its key,
+  label or days), nothing is signed. It also takes only grants whose client
+  says it is Connect (`client_id=connect`), but any client may say that: what
+  binds the token to the switchboard is its label (see
+  [A token names its host](#a-token-names-its-host)). A locked pseudonym asks
+  its password.
 - **This browser's pseudonym** (a hosted Connect without a login): the page
   signs the credential itself.
 - **A Renown login**: the switchboard's consent page opens in a new tab;
@@ -86,6 +89,27 @@ that tab:
 
 The token is shown once, with a `curl` example against the switchboard's
 `/graphql`.
+
+### A token names its host
+
+A switchboard writes its own name into the label of every grant it makes:
+`<label> · <host>`, for example `billing · sb.example.com` (the host and port
+of its issuer). The part after the last `·` is always the switchboard's; a
+label you ask for may not hold `·`. That label is what you sign, and every
+operation the session writes carries it.
+
+Whoever signs (the server on your computer, this browser's pseudonym,
+`ph token approve`) refuses a label that names another host than the one it
+reads the grant from, and says which two. A switchboard refuses a
+credential whose label does not end in its own name. So a switchboard in
+your config that shows you another switchboard's grant as its own gets
+nothing: the credential you would sign names the other switchboard, and the
+signer refuses it; renamed, the other switchboard refuses it. Connect also
+opens the switchboard's consent page for a Renown login only on the
+switchboard's own origin.
+
+Every signer also decides the lifetime and the label rules itself: 1 to 30
+days, at most 64 printable characters, whatever the switchboard asks.
 
 ## Use it
 
@@ -125,8 +149,8 @@ ph token approve WXYZ-BCDF --url http://localhost:4001
 ```
 
 `ph token approve` reads the grant from the host, refuses a code another host
-issued, shows the details, asks, and signs the session's credential as your
-pseudonym. A Renown login approves on the host's page instead. Use it for a
+issued or a label that names another host, shows the details, asks, and
+signs the session's credential as your pseudonym. A Renown login approves on the host's page instead. Use it for a
 device or tool that started a grant itself, such as an MCP client (see
 [MCP clients](/academy/Reference/Authorization/MCPClients)).
 
@@ -140,8 +164,9 @@ ph token withdraw billing
 `ph token list` reads the host sessions of this store from its files: ID,
 label, who, how it was granted, the client, created, ends, last use, and
 state (`live`, `ended`, `withdrawn`). `ph token withdraw <id|label>` takes an
-id prefix or a label; a running host refuses the session's tokens from their
-next request. Both take `--data-dir`. With `--url <host>` they ask the host
+id prefix or a label, whole (`billing · localhost:4001`) or as you asked it
+(`billing`); a running host refuses the session's tokens from their next
+request. Both take `--data-dir`. With `--url <host>` they ask the host
 instead, with a bearer of your own `ph-cli` session, and list or withdraw only
 your sessions there.
 

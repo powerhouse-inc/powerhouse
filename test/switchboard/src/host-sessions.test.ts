@@ -46,6 +46,8 @@ const PH_CLI = resolve(
   "../../../clis/ph-cli/dist/cli.mjs",
 );
 const ENDPOINT = `${ORIGIN}/graphql`;
+/** A grant's label as the switchboard makes it: the asked one, then its name. */
+const labelOf = (label: string) => `${label} · localhost:${PORT}`;
 const DEVICE_CODE = "urn:ietf:params:oauth:grant-type:device_code";
 // Well-known Anvil dev key #2: the Renown wallet of the console test.
 const WALLET = privateKeyToAccount(
@@ -144,6 +146,7 @@ async function pendingOf(started: Started) {
     session_did: string;
     nonce: string;
     status: string;
+    label: string;
   };
 }
 
@@ -168,9 +171,11 @@ async function tokenOf(started: Started) {
 async function pseudonymToken(label: string) {
   const started = await startGrant(label);
   const pending = await pendingOf(started);
+  // The grant's label, as the switchboard made it: it names the switchboard.
+  expect(pending.label).toBe(labelOf(label));
   const credential = await person!.issueSessionCredential!(
     pending.session_did,
-    { label, expiresInDays: 7 },
+    { label: pending.label, expiresInDays: 7 },
   );
   const approved = await fetch(`${ORIGIN}/oauth/device/approve`, {
     method: "POST",
@@ -360,7 +365,7 @@ describe("a device grant a pseudonym approves", () => {
         person!.address.toLowerCase(),
       );
       expect(signer?.app.key).toBe(sessionDid);
-      expect(signer?.app.name).toBe("billing");
+      expect(signer?.app.name).toBe(labelOf("billing"));
     }
   });
 
@@ -483,7 +488,7 @@ describe("ph token", () => {
     const operation = (await operationsOf(id)).findLast(
       (op) => op.action.type === "SET_MODEL_NAME",
     );
-    expect(operation?.action.context?.signer?.app.name).toBe("cli");
+    expect(operation?.action.context?.signer?.app.name).toBe(labelOf("cli"));
     expect(operation?.action.context?.signer?.user.address.toLowerCase()).toBe(
       person!.address.toLowerCase(),
     );
@@ -491,7 +496,7 @@ describe("ph token", () => {
     const listed = await phCli(["token", "list", "--data-dir", store]);
     expect(listed.code, listed.stderr).toBe(0);
     expect(listed.stdout).toMatch(
-      /cli\s+0x[0-9a-fA-F]{4}\.\.\.[0-9a-fA-F]{4}\s+device\s+ph-cli/,
+      /cli · localhost:\d+\s+0x[0-9a-fA-F]{4}\.\.\.[0-9a-fA-F]{4}\s+device\s+ph-cli/,
     );
 
     const withdrawn = await phCli([
@@ -574,7 +579,7 @@ describe("/mcp", () => {
     for (const operation of operations) {
       const signer = operation.action.context?.signer;
       expect(signer?.app.key, operation.action.type).toBe(sessionDid);
-      expect(signer?.app.name).toBe("agent");
+      expect(signer?.app.name).toBe(labelOf("agent"));
       expect(signer?.user.address.toLowerCase()).toBe(
         person!.address.toLowerCase(),
       );
@@ -681,7 +686,7 @@ describe("an MCP client signing in with the SDK's own auth()", () => {
       returns_to: string;
     };
     expect(pending).toMatchObject({
-      label: "e2e mcp",
+      label: labelOf("e2e mcp"),
       returns_to: "127.0.0.1:65002",
     });
     const credential = await person!.issueSessionCredential!(
@@ -736,7 +741,7 @@ describe("an MCP client signing in with the SDK's own auth()", () => {
         expect(signer?.app.key, operation.action.type).toBe(
           pending.session_did,
         );
-        expect(signer?.app.name).toBe("e2e mcp");
+        expect(signer?.app.name).toBe(labelOf("e2e mcp"));
         expect(signer?.user.address.toLowerCase()).toBe(
           person!.address.toLowerCase(),
         );
@@ -772,13 +777,14 @@ describe("the consent page's Renown button", () => {
     expect(link.origin + link.pathname).toBe(`${renownUrl}/console`);
     const params = Object.fromEntries(link.searchParams);
     expect(params).toMatchObject({
-      app: "billing",
+      app: labelOf("billing"),
       host: ORIGIN,
       expiresInDays: "14",
     });
 
     // The person approves at the console: staging's Renown signs its own
-    // label, which the host takes until Renown signs the asked one.
+    // label, which the host takes, from the console it sent the person to
+    // only, until Renown signs the asked one.
     credentials.set(
       params.connect!,
       await buildAndSignCredential({

@@ -194,6 +194,9 @@ async function pendingOf(userCode: string): Promise<Pending> {
   return (await response.json()) as Pending;
 }
 
+/** A grant's label as this host makes it: the asked one, then its own name. */
+const labelled = (asked: string) => `${asked} · ${new URL(url).host}`;
+
 const credentialFor = (
   account: Account,
   sessionDid: string,
@@ -203,7 +206,7 @@ const credentialFor = (
     signTypedData: (args) => account.signTypedData(args),
     address: account.address,
     chainId: 1,
-    app: o.label ?? "billing",
+    app: o.label ?? labelled("billing"),
     appId: sessionDid,
     expiresInDays: o.days ?? 30,
   });
@@ -328,7 +331,8 @@ describe("the device grant", () => {
     });
     const pending = await pendingOf(started.user_code.toLowerCase());
     expect(pending).toMatchObject({
-      label: "billing",
+      // The asked label, then this host's own name: the label names its host.
+      label: `billing · ${new URL(issuer).host}`,
       days: 7,
       client_id: "curl",
       may: "sign document changes as you; no administration",
@@ -363,6 +367,13 @@ describe("the device grant", () => {
       400,
       "invalid_request",
     ]);
+    // The host's name is the host's to write: a client cannot name another.
+    expect(
+      await refusal({
+        client_id: "c",
+        ph_label: "billing · elsewhere.example",
+      }),
+    ).toEqual([400, "invalid_request"]);
   });
 
   it("answers a poll before approval as pending, and one too soon with slow_down", async () => {
@@ -383,7 +394,7 @@ describe("the device grant", () => {
     expect(issued.body).toMatchObject({
       token_type: "Bearer",
       scope: "documents:write",
-      ph_label: "billing",
+      ph_label: labelled("billing"),
       ph_address: PERSON.address,
     });
     const token = issued.body.access_token as string;
@@ -392,7 +403,11 @@ describe("the device grant", () => {
     const verdict = await sessions.verify(token);
     expect(verdict).toMatchObject({
       ok: true,
-      user: { address: PERSON.address, via: "host-session", label: "billing" },
+      user: {
+        address: PERSON.address,
+        via: "host-session",
+        label: labelled("billing"),
+      },
     });
     // The record is the host's, beside the others.
     const session = readHostSession({
@@ -453,16 +468,57 @@ describe("an approval", () => {
     expect((await approve(month, { days: 30 })).status).toBe(200);
   });
 
-  it("is refused for another label, and takes Renown's until it signs labels", async () => {
+  it("is refused for another label, and for one that names another host", async () => {
     const started = await start();
     const wrong = await approve(started, { label: "something else" });
     expect(await wrong.json()).toMatchObject({
       error: "invalid_request",
       error_description: expect.stringContaining('"something else"') as unknown,
     });
-    expect((await approve(started, { label: RENOWN_APP_LABEL })).status).toBe(
-      200,
-    );
+    // Signed for a label naming another host H: H relayed this grant.
+    const relayed = await approve(started, {
+      label: "billing · relay.example",
+    });
+    expect(relayed.status).toBe(400);
+    expect(await relayed.json()).toMatchObject({
+      error: "invalid_request",
+      error_description: expect.stringContaining(
+        '"billing · relay.example"',
+      ) as unknown,
+    });
+    // Renown's own label names no host: taken from this host's console poll
+    // only (test/switchboard), never here.
+    const renownApp = await approve(started, { label: RENOWN_APP_LABEL });
+    expect(renownApp.status).toBe(400);
+    expect(await renownApp.json()).toMatchObject({
+      error_description: expect.stringContaining(
+        `"${RENOWN_APP_LABEL}"`,
+      ) as unknown,
+    });
+    // The grant's own label passes.
+    expect((await approve(started)).status).toBe(200);
+  });
+
+  it("is refused at a host whose name the grant's label does not end in", async () => {
+    // V made the grant under its own name; the same credential posted where
+    // the host names itself otherwise (here: by PUBLIC_URL) is refused.
+    const started = await start();
+    const pending = await pendingOf(started.user_code);
+    const credential = await credentialFor(PERSON, pending.session_did, {
+      label: pending.label,
+    });
+    remount({ publicOrigin: "https://other.example" });
+    const response = await post("/oauth/device/approve", {
+      user_code: started.user_code,
+      credential,
+      nonce: pending.nonce,
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error_description: expect.stringContaining(
+        "does not end in this host's own name (other.example)",
+      ) as unknown,
+    });
   });
 
   it("is refused for a credential withdrawn here", async () => {
@@ -615,7 +671,7 @@ describe("the consent page", () => {
     );
     expect(Object.fromEntries(location.searchParams)).toMatchObject({
       connect: pending.session_did,
-      app: "billing",
+      app: labelled("billing"),
       host: issuer,
       expiresInDays: "14",
     });
@@ -685,7 +741,9 @@ describe("a person's sessions", () => {
     });
     expect(listed.status).toBe(200);
     expect(await listed.json()).toMatchObject({
-      sessions: [{ id, label: "billing", grant: "device", client_id: "curl" }],
+      sessions: [
+        { id, label: labelled("billing"), grant: "device", client_id: "curl" },
+      ],
     });
 
     const theirs = await selfSignedBearer(STRANGER);

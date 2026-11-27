@@ -151,10 +151,11 @@ describe("with document permissions", () => {
       await fetch(
         `${sb.origin}/oauth/device/pending?user_code=${started.user_code}`,
       )
-    ).json()) as { session_did: string; nonce: string };
+    ).json()) as { session_did: string; nonce: string; label: string };
+    // The grant's label, which names the switchboard.
     const credential = await sb.person!.issueSessionCredential!(
       pending.session_did,
-      { label: "billing", expiresInDays: 7 },
+      { label: pending.label, expiresInDays: 7 },
     );
     const approved = await fetch(`${sb.origin}/oauth/device/approve`, {
       method: "POST",

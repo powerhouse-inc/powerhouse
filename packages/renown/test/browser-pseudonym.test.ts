@@ -116,6 +116,20 @@ describe("the browser pseudonym", () => {
       expiresInDays: 30,
     });
     expect(signed.credentialSubject.app).toBe("ci");
+    // A host session's label, naming its host: which host is the caller's.
+    const session = await issueBrowserCredential(pseudonym, {
+      sessionDid: SESSION,
+      label: "ci · sb.test:4001",
+      expiresInDays: 7,
+    });
+    expect(session.credentialSubject.app).toBe("ci · sb.test:4001");
+    await expect(
+      issueBrowserCredential(pseudonym, {
+        sessionDid: SESSION,
+        label: "did:key:zX · sb.test:4001",
+        expiresInDays: 7,
+      }),
+    ).rejects.toThrow(/label rules/);
   });
 
   it("enrols at each host by a request it signs, and reports one it cannot reach", async () => {
