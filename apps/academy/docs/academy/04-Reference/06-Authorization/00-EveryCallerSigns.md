@@ -144,7 +144,10 @@ which writes them to a file readable by you only and never overwrites one;
 `--json` prints the identity as JSON. Give the key to the service as a secret
 (`PH_IDENTITY_KEY`). A process with it set signs as that identity,
 `Anonymous 0x7E5F...5Bdf`, whether or not a Renown login is in its identity
-home. The key itself is never written; the process does write its session's
+home. One exception: a data-folder session that a Renown wallet approved for
+a store (`openSession` with `place: "data-folder"`) signs as that wallet
+there, the variable set or not, since the wallet approved that session's key
+for that store. The key itself is never written; the process does write its session's
 key file in the identity home (`<home>/<address>/sessions/<label>.json`).
 `openSession` above signs with it and enrols its session's credential at the
 host by a request the key signs.
