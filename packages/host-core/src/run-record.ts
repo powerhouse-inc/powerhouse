@@ -7,7 +7,7 @@ import {
   PACKAGE_NAME_PATTERN,
 } from "./host-schemas.js";
 import { instanceKey, instanceRunDir } from "./instance-key.js";
-import { writeOwnerOnlyFile } from "./owner-only.js";
+import { NotOwnerOnlyError, writeOwnerOnlyFile } from "./owner-only.js";
 import { runRecordSchema, type RunRecord } from "./run-record-schema.js";
 
 export {
@@ -165,8 +165,31 @@ export function writeRunRecord(projectDir: string, record: RunRecord): void {
     return;
   }
   // It holds the control channel's token or the sign-in secret: the user's
-  // alone.
-  writeOwnerOnlyFile(target, text);
+  // alone, or not written at all.
+  writeSecretRecord(target, text, {
+    holds: "this host's control token or sign-in secret",
+    who: "the host",
+  });
+}
+
+/**
+ * Writes a record that holds a secret only once its file is the user's
+ * alone; where that cannot be done, writes nothing and throws, saying why.
+ */
+export function writeSecretRecord(
+  file: string,
+  text: string,
+  o: { holds: string; who: string },
+): void {
+  try {
+    writeOwnerOnlyFile(file, text, { onlyIfRestricted: true });
+  } catch (error) {
+    if (!(error instanceof NotOwnerOnlyError)) throw error;
+    throw new Error(
+      `${file} holds ${o.holds}, and could not be limited to your user here (a file system without modes or access lists, such as exFAT or a share), so nothing was written and ${o.who} does not start. Run it from a folder on a disk that can limit a file to you, such as one in your home folder.`,
+      { cause: error },
+    );
+  }
 }
 
 export function clearRunRecord(

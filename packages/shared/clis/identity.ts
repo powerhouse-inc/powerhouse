@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   createOwnerOnlyFile,
+  NotOwnerOnlyError,
   warnNotOwnerOnly,
   writeOwnerOnlyFile,
 } from "./owner-only.js";
@@ -563,23 +564,28 @@ function keepKeyFile(
   const relative = path.relative(identityHome(env), dir);
   const own = !relative.startsWith("..") && !path.isAbsolute(relative);
   fs.mkdirSync(dir, { recursive: true, ...(own ? { mode: 0o700 } : {}) });
+  // A plain key outside the profile is refused where it cannot be restricted:
+  // so it is never written there, not even for a moment.
+  const strict = plain && !inProfile(file);
   let created = true;
   let restricted: boolean;
-  if (create) {
-    ({ created, restricted } = createOwnerOnlyFile(file, text));
-  } else {
-    restricted = writeOwnerOnlyFile(file, text);
-  }
-  if (created && !restricted) {
-    if (plain && !inProfile(file)) {
-      fs.rmSync(file, { force: true });
-      throw new Error(
-        `Could not limit ${file} to your user, and it would hold an unencrypted key outside your profile. ` +
-          `Set a password (${IDENTITY_PASSWORD_ENV}) or move the data folder into your profile.`,
-      );
+  try {
+    if (create) {
+      ({ created, restricted } = createOwnerOnlyFile(file, text, {
+        onlyIfRestricted: strict,
+      }));
+    } else {
+      restricted = writeOwnerOnlyFile(file, text, { onlyIfRestricted: strict });
     }
-    warnNotOwnerOnly(file);
+  } catch (error) {
+    if (!(error instanceof NotOwnerOnlyError)) throw error;
+    throw new Error(
+      `Could not limit ${file} to your user, and it would hold an unencrypted key outside your profile, so nothing was written. ` +
+        `Set a password (${IDENTITY_PASSWORD_ENV}) or move the data folder into your profile.`,
+      { cause: error },
+    );
   }
+  if (created && !restricted) warnNotOwnerOnly(file);
   return created;
 }
 

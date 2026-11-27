@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createOwnerOnlyFile,
   fileAccessList,
@@ -14,7 +14,10 @@ let dir: string;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), "ph-owner-only-"));
 });
-afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 function expectOwnerOnly(file: string) {
   if (process.platform === "win32") {
@@ -63,4 +66,70 @@ describe("owner-only files", () => {
     expectOwnerOnly(file);
     expect(fs.readdirSync(dir)).toEqual(["key.json"]);
   });
+
+  it("leaves no draft when the text cannot be written", () => {
+    const write = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, "writeFileSync").mockImplementation(((
+      target: fs.PathOrFileDescriptor,
+      ...rest: unknown[]
+    ) => {
+      // The draft is written through its handle; a disk that is full.
+      if (typeof target === "number") {
+        throw new Error("ENOSPC: no space left on device");
+      }
+      return (write as (...args: unknown[]) => void)(target, ...rest);
+    }) as typeof fs.writeFileSync);
+    const file = path.join(dir, "key.json");
+    expect(() => writeOwnerOnlyFile(file, "secret")).toThrow(/ENOSPC/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+    expect(() => createOwnerOnlyFile(file, "secret")).toThrow(/ENOSPC/);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "creates the draft in a folder only the user may open, then removes the folder",
+    () => {
+      const opened: { draft: string; access: string[] }[] = [];
+      const open = fs.openSync.bind(fs) as (
+        target: fs.PathLike,
+        flags?: fs.OpenMode,
+        mode?: fs.Mode,
+      ) => number;
+      vi.spyOn(fs, "openSync").mockImplementation(((
+        target: fs.PathLike,
+        flags?: fs.OpenMode,
+        mode?: fs.Mode,
+      ) => {
+        const fd = open(target, flags, mode);
+        // Who may open the draft the moment it exists, before icacls runs on it.
+        if (flags === "wx") {
+          opened.push({
+            draft: String(target),
+            access: fileAccessList(String(target)),
+          });
+        }
+        return fd;
+      }) as typeof fs.openSync);
+      const file = path.join(dir, "secret.json");
+      const other = path.join(dir, "other.json");
+      expect(writeOwnerOnlyFile(file, "one")).toBe(true);
+      expect(createOwnerOnlyFile(other, "two")).toEqual({
+        created: true,
+        restricted: true,
+      });
+      expect(opened.map((o) => path.dirname(o.draft))).toEqual([
+        `${file}.${process.pid}.d`,
+        `${other}.${process.pid}.d`,
+      ]);
+      for (const { access } of opened) {
+        expect(access).toHaveLength(1);
+        expect(access[0]).toMatch(/:\(I\)\(F\)$/);
+      }
+      expect(fs.readdirSync(dir).sort()).toEqual(["other.json", "secret.json"]);
+      expect(fs.readFileSync(file, "utf8")).toBe("one");
+      expect(fs.readFileSync(other, "utf8")).toBe("two");
+      expectOwnerOnly(file);
+      expectOwnerOnly(other);
+    },
+  );
 });
