@@ -102,7 +102,8 @@ const session = await openSession({
 const client = new GraphQLReactorClient({
   url: `${host}/graphql`,
   signer: session.actionSigner,
-  tokenProvider: () => session.bearer(),
+  // The request's target names the host, or none for a pre-6.4 host's retry.
+  tokenProvider: (target) => session.bearer({ aud: target?.aud }),
   documentModels: [/* the models it creates documents of */],
 });
 

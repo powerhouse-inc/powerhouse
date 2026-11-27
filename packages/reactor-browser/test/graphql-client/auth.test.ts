@@ -5,8 +5,10 @@ import {
   ambientRenownTokenProvider,
   bearerRefusalOf,
   credentialRefusalOf,
+  fetchWithBearer,
   makeAuthMiddleware,
   setCredentialRefusalHandler,
+  warnIfBearerIgnoresTarget,
   type BearerTarget,
 } from "../../src/graphql-client/auth.js";
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
@@ -362,6 +364,54 @@ describe("a bearer names its host (F3g)", () => {
     expect(bearerRefusalOf({ response: { status: 401, body: "{}" } })).toEqual({
       status: 401,
     });
+  });
+});
+
+/** A JWT with `claims`, unsigned: the warning decodes, it does not verify. */
+function jwtWith(claims: Record<string, unknown>): string {
+  const part = (value: unknown) =>
+    btoa(JSON.stringify(value))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+  return `${part({ alg: "ES256" })}.${part(claims)}.sig`;
+}
+
+describe("a provider that ignores its target", () => {
+  // First: the warning is once per process.
+  it("is not what a bearer for a pre-F3g host is: its target names none", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    warnIfBearerIgnoresTarget({ url, aud: false }, jwtWith({ phAud: 1 }));
+    warnIfBearerIgnoresTarget(undefined, jwtWith({ phAud: 1 }));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("is warned about once, naming the fix; a bearer that names its host, or none on purpose, is not", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const action = vi.fn().mockResolvedValue("result");
+    const named = jwtWith({ phAud: 1, aud: "switchboard.test" });
+    const legacy = jwtWith({ sub: "did:key:z6.3" });
+    const unnamed = jwtWith({ phAud: 1 });
+
+    const send = (token: string) =>
+      makeAuthMiddleware(() => Promise.resolve(token), { url })(
+        action,
+        "GetDocument",
+      );
+    await send(named);
+    await send(legacy);
+    expect(warn).not.toHaveBeenCalled();
+
+    await send(unnamed);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(String(warn.mock.calls[0]![0])).toMatch(/target\.aud/);
+    // Once per process: the next one, by fetch, says nothing more.
+    await fetchWithBearer(
+      url,
+      () => Promise.resolve(unnamed),
+      () => Promise.resolve(new Response("{}")),
+    );
+    expect(warn).toHaveBeenCalledOnce();
   });
 });
 

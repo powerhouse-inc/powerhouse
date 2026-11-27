@@ -56,8 +56,12 @@ const unsub2 = renown.on("status", (status) => { ... });
 // Logout
 await renown.logout();
 
-// Bearer tokens for API auth
-const token = await renown.getBearerToken({ expiresIn: 3600 });
+// Bearer tokens for API auth: a bearer names the host it is sent to (`aud`),
+// and a 6.4 host refuses one that names none.
+const token = await renown.getBearerToken({
+  expiresIn: 3600,
+  aud: "https://switchboard.example.com",
+});
 const verified = await renown.verifyBearerToken(token);
 ```
 

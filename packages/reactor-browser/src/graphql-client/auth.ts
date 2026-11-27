@@ -1,5 +1,8 @@
 // The subpath, not the root: the light client's entry keeps Renown's SDK out.
-import { bearerAudiences } from "@renown/sdk/bearer-audience";
+import {
+  BEARER_AUDIENCE_CLAIM,
+  bearerAudiences,
+} from "@renown/sdk/bearer-audience";
 import { getPHStore } from "../hooks/ph-store.js";
 import type { SdkFunctionWrapper } from "../graphql/gen/schema.js";
 
@@ -70,6 +73,48 @@ export function syncRefusalRetries(
   refusal: { status: number; reason?: string },
 ): boolean {
   return retriesWithoutAudience(bearerTargetOf(url), refusal);
+}
+
+let warnedUnnamedBearer = false;
+
+/** A JWT's claims, read without verifying it; undefined for anything else. */
+function unverifiedClaims(token: string): Record<string, unknown> | undefined {
+  const payload = token.split(".")[1];
+  if (!payload) return undefined;
+  try {
+    const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(base64)) as unknown;
+    return claims && typeof claims === "object"
+      ? (claims as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Warns once per process when a provider handed out, for a target that named
+ * its host, a 6.4 bearer (marked) that names none: a provider that ignores
+ * its target. Every F3g host refuses such a bearer (`audience-missing`).
+ * The token is decoded, not verified: this only names the fix.
+ */
+export function warnIfBearerIgnoresTarget(
+  target: BearerTarget | undefined,
+  token: string | undefined,
+): void {
+  if (warnedUnnamedBearer || !token || !target || target.aud === false) return;
+  const claims = unverifiedClaims(token);
+  if (
+    !claims ||
+    claims[BEARER_AUDIENCE_CLAIM] === undefined ||
+    claims.aud !== undefined
+  ) {
+    return;
+  }
+  warnedUnnamedBearer = true;
+  console.warn(
+    `A bearer token provider returned a bearer that names no host (no aud) for ${target.url}: a 6.4 host refuses it (audience-missing). A custom BearerTokenProvider must pass target.aud on, e.g. renown.getBearerToken({ expiresIn, aud: target.aud }) or session.bearer({ aud: target.aud }).`,
+  );
 }
 
 /** Lifetime requested for an ambient Renown token, in seconds. */
@@ -200,6 +245,7 @@ export function makeAuthMiddleware(
     if (!token) {
       return action();
     }
+    warnIfBearerIgnoresTarget(target, token);
 
     for (let first = true; ; first = false) {
       try {
@@ -242,6 +288,7 @@ export async function fetchWithBearer(
 ): Promise<{ response: Response; token: string | undefined }> {
   let target = bearerTargetOf(url);
   let token = await tokenProvider(target);
+  warnIfBearerIgnoresTarget(target, token);
   let response = await send(token);
   if (token && response.status === 401) {
     const refusal = await responseRefusalOf(response);

@@ -303,8 +303,11 @@ F3g host refuses a 6.4 bearer that names another host (`audience-mismatch`)
 or none (`audience-missing`), and says so in `WWW-Authenticate` and the body's
 `reason`. A pre-F3g host refuses any `aud` and names no reason: the client
 sends the request once more with `aud: false`, and that host's later bearers
-too (`bearerAudiences` in `@renown/sdk`). A provider that hands out a token it
-did not mint (`session?.accessToken`) can ignore the target.
+too (`bearerAudiences` in `@renown/sdk`), with a bearer that lives a minute at
+most. A provider that hands out a token it did not mint (`session?.accessToken`)
+can ignore the target. One that mints and ignores it gets every request
+refused by a 6.4 host (`audience-missing`): the client warns once in the
+console when a target named a host and the provider's bearer names none.
 
 ### Drive routing
 
