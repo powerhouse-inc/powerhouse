@@ -427,6 +427,33 @@ describe("a host session's credential for a signed-in page (F3e part 2)", () => 
     expect(asked).toEqual(["grant"]);
   });
 
+  it("decides what it signs: a grant of 36500 days, or under a label outside the rules, gets nothing", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const tab = await page();
+    const first = issued(await issuer.signIn({ sessionDid: tab.did }));
+    const bearer = await tab.bearer(first);
+    const grantOf = (label: string, days: number) => () =>
+      Promise.resolve({ ok: true as const, sessionDid: HOST_KEY, label, days });
+    for (const [label, days, said] of [
+      ["billing script", 36500, /36500 days/],
+      ["billing script", 31, /31 days/],
+      ["billing script", 0.5, /0\.5 days/],
+      ["did:key:zDnaeLabel", 7, /label rules/],
+      ["x".repeat(65), 7, /label rules/],
+    ] as const) {
+      const result = await issuer.hostSessionCredential({
+        bearer,
+        grant: grantOf(label, days),
+      });
+      expect(result, `${label} ${days}`).toMatchObject({
+        ok: false,
+        status: 409,
+        reason: "bad-grant",
+      });
+      expect((result as { error: string }).error).toMatch(said);
+    }
+  });
+
   it("asks a locked key's password again in a new process", async () => {
     const before = await locked();
     const tab = await page();

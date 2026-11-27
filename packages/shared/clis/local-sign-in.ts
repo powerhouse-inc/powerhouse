@@ -105,7 +105,12 @@ export type LocalSignInHostGrant = {
   days: number;
 };
 
-/** Why `__ph/approve` approved nothing, past the issuer's own refusals. */
+/**
+ * Why `__ph/approve` approved nothing, past the issuer's own refusals.
+ * `grant-changed`: the switchboard describes the grant otherwise than the
+ * page showed it to the person; `bad-grant`: its days or label break the
+ * rules every signer keeps (`hostSessionGrantProblem`).
+ */
 export type LocalSignInApproveRefusal = {
   ok: false;
   status: 400 | 403 | 404 | 409 | 502;
@@ -116,6 +121,8 @@ export type LocalSignInApproveRefusal = {
     | "other-host"
     | "not-pending"
     | "other-client"
+    | "grant-changed"
+    | "bad-grant"
     | "host-unreachable"
     | "host-refused";
   /** What the switchboard said, or why. */
@@ -158,7 +165,8 @@ export interface LocalSignInIssuer {
    * by the person's pseudonym, for the page whose bearer carries a
    * credential issued here (named for `audiences`, F3g). `grant` reads the
    * grant from the switchboard once the bearer holds; its refusal is handed
-   * back as it is.
+   * back as it is. A grant whose days or label break the signer's rules is
+   * refused (`bad-grant`), whatever the switchboard says of it.
    */
   hostSessionCredential(o: {
     bearer: string;

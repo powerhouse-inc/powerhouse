@@ -25,8 +25,9 @@ import {
   createCredentialVerifier,
 } from "@renown/sdk/node";
 import fs from "node:fs";
-import type { Server } from "node:http";
+import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -370,6 +371,57 @@ describe("ph token approve", () => {
     expect(shown).toContain('Session   "Claude Code"');
     expect(shown).toContain("Returns to 127.0.0.1:65003");
     expect(shown).toContain("Approved");
+  });
+
+  it("decides what it signs: a host that says 36500 days, or a label outside the rules, gets nothing", async () => {
+    // A host that describes its grant as it likes.
+    let pending: Record<string, unknown> = {};
+    const posted: string[] = [];
+    const server = createServer((req, res) => {
+      const path = new URL(req.url ?? "/", "http://x").pathname;
+      if (req.method === "POST") posted.push(path);
+      res.writeHead(path === "/oauth/device/pending" ? 200 : 404, {
+        "content-type": "application/json",
+      });
+      res.end(JSON.stringify(path === "/oauth/device/pending" ? pending : {}));
+    });
+    await new Promise<void>((done) =>
+      server.listen(0, "127.0.0.1", () => done()),
+    );
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const grant = {
+        user_code: "WXYZ-BCDF",
+        status: "pending",
+        host: url,
+        host_did: null,
+        session_did: "did:key:zDnaeHostSessionKey",
+        label: "billing",
+        may: "sign document changes as you; no administration",
+        days: 30,
+        ends_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        client_id: "curl",
+        requested_from: "127.0.0.1",
+        requested_at: new Date().toISOString(),
+        warning: "Approve only a code you started yourself.",
+        nonce: "nonce-1",
+      };
+      for (const [shape, said] of [
+        [{ days: 36500 }, /36500 days/],
+        [{ label: "did:key:zDnaeLabel" }, /label rules/],
+      ] as const) {
+        pending = { ...grant, ...shape };
+        err = [];
+        expect(
+          await runTokenApprove({ code: "WXYZ-BCDF", url, yes: true }, io()),
+        ).toBe(1);
+        expect(err.join("\n")).toMatch(said);
+        expect(err.join("\n")).toContain("Nothing was approved.");
+      }
+      expect(posted).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => server.close(() => done()));
+    }
   });
 
   it("says when a code is unknown, and when nobody can be asked", async () => {

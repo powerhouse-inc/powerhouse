@@ -17,7 +17,7 @@ signs its own writes (see [Every caller signs its writes](/academy/Reference/Aut
 | Scope | `documents:write`: create, change and delete documents as you, through GraphQL (`/graphql`, its WebSocket) and HTTP `/mcp`, and read attachments |
 | Administration | none. A token administers nothing, not even an operator's: no package installs, no AI gateway, no inspection levers |
 | Other routes | refused with 401 `host-session-not-accepted`: package HTTP routes, the AI gateway, the credential and OAuth routes |
-| Lifetime | 30 days at most (`--days`, and a host's `auth.hostSessions.maxDays`). There is no refresh: a new session after it ends |
+| Lifetime | 30 days at most (`--days`, and a host's `auth.hostSessions.maxDays`); whoever signs the session's credential refuses a longer one, whatever the host asks. There is no refresh: a new session after it ends |
 | Withdrawal | at once: the next request with the token gets 401 |
 
 The token has the form `phs_<session id>_<secret>`. It is shown once; the host
@@ -76,7 +76,9 @@ that tab:
   that serves the page signs the session's credential with your pseudonym
   (`POST __ph/approve`). It approves only for a switchboard this Connect is
   configured for, only a code Connect asked for, and reads the grant from that
-  switchboard itself. A locked pseudonym asks its password.
+  switchboard itself: if the switchboard now describes it otherwise than the
+  page showed you (its key, label or days), nothing is signed. A locked
+  pseudonym asks its password.
 - **This browser's pseudonym** (a hosted Connect without a login): the page
   signs the credential itself.
 - **A Renown login**: the switchboard's consent page opens in a new tab;

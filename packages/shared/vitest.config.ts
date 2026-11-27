@@ -66,6 +66,7 @@ export default defineConfig({
       "connect/origin-placeholder.test.ts",
       "host-tokens/host-tokens.test.ts",
       "host-tokens/drive-address.test.ts",
+      "host-tokens/host-session-grant.test.ts",
       "document-drive/**/*.test.ts",
       "document-model/action-id.test.ts",
       "document-model/action-order.test.ts",

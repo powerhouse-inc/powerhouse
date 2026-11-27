@@ -32,6 +32,7 @@ import {
   sessionWithdrawn,
   writeSessionFile,
 } from "@powerhousedao/shared/clis/sessions";
+import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
 import { carriedCredentialOf } from "./carried-credential.js";
 import { verifyCredentialSignature } from "./credential.js";
 import { resolveActiveIdentity, type ActiveIdentity } from "./identity.js";
@@ -336,6 +337,16 @@ export function createLocalSignInIssuer(o: {
         if (!read.ok) return read;
         if (!SESSION_DID.test(read.sessionDid)) {
           return refuse(400, "bad-session");
+        }
+        // The signer decides what it signs, whatever the switchboard said.
+        const problem = hostSessionGrantProblem(read);
+        if (problem) {
+          return {
+            ok: false as const,
+            status: 409 as const,
+            reason: "bad-grant" as const,
+            error: `This computer signs no such grant: ${problem}.`,
+          };
         }
         return asPseudonym(password, async (identity) => ({
           ok: true as const,

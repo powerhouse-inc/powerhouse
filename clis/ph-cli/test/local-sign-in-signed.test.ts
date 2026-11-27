@@ -224,6 +224,12 @@ describe("sign-in by link", () => {
         ph_days: "1",
       })
     ).json()) as { device_code: string; user_code: string };
+    // What the page shows the person, and sends with the approval.
+    const shown = (await (
+      await fetch(
+        `${sb}/oauth/device/pending?user_code=${encodeURIComponent(started.user_code)}`,
+      )
+    ).json()) as { session_did: string; label: string; days: number };
     const approved = await fetch(`${origin}/__ph/approve`, {
       method: "POST",
       headers: {
@@ -232,7 +238,13 @@ describe("sign-in by link", () => {
         // It names the endpoint as the page reached it (F3g).
         authorization: `Bearer ${await tab.bearer({ aud: new URL(origin).host })}`,
       },
-      body: JSON.stringify({ hostUrl: sb, userCode: started.user_code }),
+      body: JSON.stringify({
+        hostUrl: sb,
+        userCode: started.user_code,
+        sessionDid: shown.session_did,
+        label: shown.label,
+        days: shown.days,
+      }),
     });
     const approval = (await approved.json()) as Record<string, unknown>;
     expect(approved.status, JSON.stringify(approval)).toBe(200);

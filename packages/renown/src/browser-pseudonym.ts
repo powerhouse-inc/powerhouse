@@ -1,3 +1,4 @@
+import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { DEFAULT_RENOWN_CHAIN_ID } from "./constants.js";
 import {
@@ -126,7 +127,12 @@ export async function ensureBrowserPseudonym(
   return pseudonymOf(file, await accountOf(file));
 }
 
-/** A credential, signed by the pseudonym, naming the tab's session key. */
+/**
+ * A credential, signed by the pseudonym, naming the tab's session key or,
+ * with a label and days, a switchboard's host session key (an access token).
+ * The signer decides what it signs: days outside 1 to 30 and a label that
+ * breaks the label rules are refused, whoever asked for them.
+ */
 export function issueBrowserCredential(
   pseudonym: BrowserPseudonym,
   o: {
@@ -136,13 +142,23 @@ export function issueBrowserCredential(
     expiresInDays?: number;
   },
 ): Promise<PowerhouseVerifiableCredential> {
+  const label = o.label ?? BROWSER_PSEUDONYM_LABEL;
+  const days = o.expiresInDays ?? BROWSER_CREDENTIAL_DAYS;
+  const problem = hostSessionGrantProblem({ label, days });
+  if (problem) {
+    return Promise.reject(
+      new Error(
+        `This browser's pseudonym signs no such credential: ${problem}.`,
+      ),
+    );
+  }
   return buildAndSignCredential({
     signTypedData: pseudonym.signTypedData,
     address: pseudonym.address,
     chainId: o.chainId ?? Number(DEFAULT_RENOWN_CHAIN_ID),
-    app: o.label ?? BROWSER_PSEUDONYM_LABEL,
+    app: label,
     appId: o.sessionDid,
-    expiresInDays: o.expiresInDays ?? BROWSER_CREDENTIAL_DAYS,
+    expiresInDays: days,
   });
 }
 

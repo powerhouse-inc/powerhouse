@@ -7,7 +7,10 @@ import {
   type LocalSignInIssuer,
   type LocalSignInRefusal,
 } from "@powerhousedao/shared/clis/local-sign-in";
-import { connectConfigSwitchboards } from "@powerhousedao/shared/host-tokens";
+import {
+  connectConfigSwitchboards,
+  hostSessionGrantProblem,
+} from "@powerhousedao/shared/host-tokens";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import net from "node:net";
 import type { ConnectMiddleware } from "./connect-serve.js";
@@ -22,9 +25,10 @@ import type { ConnectMiddleware } from "./connect-serve.js";
  *   POST __ph/renew     a bearer of that key: a new credential
  *   POST __ph/unlock    the bearer and `{ password, sessions }`: the declared
  *                       sessions' credentials
- *   POST __ph/approve   the bearer and `{ hostUrl, userCode, password? }`:
- *                       approves a host session the page asked a switchboard
- *                       for (F3e part 2), signed by the person's pseudonym
+ *   POST __ph/approve   the bearer and `{ hostUrl, userCode, sessionDid,
+ *                       label, days, password? }`: approves a host session
+ *                       the page asked a switchboard for (F3e part 2), as
+ *                       the page showed it, signed by the person's pseudonym
  *
  * Only for this computer: a loopback socket and no proxy, the Host one of its
  * own names with the port this server listens on, and on a POST an Origin
@@ -441,9 +445,11 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
    * as the person's pseudonym: the page's bearer must carry a credential
    * issued here, the switchboard must be one this Connect is configured
    * for, and the grant is read from that switchboard itself: pending, its
-   * own, and asked by Connect (`client_id=connect`). The credential goes
-   * to the switchboard's `oauth/device/approve`; the page then collects the
-   * token there.
+   * own, asked by Connect (`client_id=connect`), still the key, label and
+   * days the page showed the person, and within the rules every signer
+   * keeps (1 to 30 days, the label rules). The credential goes to the
+   * switchboard's `oauth/device/approve`; the page then collects the token
+   * there.
    */
   async function approve(req: IncomingMessage, res: ServerResponse) {
     const body = await readJson(req);
@@ -455,11 +461,24 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     const hostUrl = stringOf(body.hostUrl);
     const userCode = stringOf(body.userCode);
     const password = stringOf(body.password);
+    // What the page showed the person: the grant must still be that.
+    const shown = {
+      sessionDid: stringOf(body.sessionDid),
+      label: stringOf(body.label),
+      days: typeof body.days === "number" ? body.days : undefined,
+    };
     const host = hostUrl === undefined ? undefined : switchboardBaseOf(hostUrl);
-    if (!host || !userCode) {
+    if (
+      !host ||
+      !userCode ||
+      shown.sessionDid === undefined ||
+      shown.label === undefined ||
+      shown.days === undefined
+    ) {
       answer(res, 400, {
         reason: "bad-request",
-        error: "Send hostUrl (a switchboard's URL) and userCode.",
+        error:
+          "Send hostUrl (a switchboard's URL), userCode, and the sessionDid, label and days the page showed.",
       });
       return;
     }
@@ -537,6 +556,32 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
             409,
             "host-refused",
             `${host} described the grant in a form this Connect does not read.`,
+          );
+        }
+        // The person approved what the page showed them, nothing else.
+        const changed = [
+          pending.session_did !== shown.sessionDid && "its key",
+          pending.label !== shown.label &&
+            `its label (${JSON.stringify(pending.label)}, shown ${JSON.stringify(shown.label)})`,
+          pending.days !== shown.days &&
+            `its days (${pending.days}, shown ${shown.days})`,
+        ].filter((what): what is string => typeof what === "string");
+        if (changed.length > 0) {
+          return approveRefusal(
+            409,
+            "grant-changed",
+            `${host} now describes the grant otherwise than the page showed it: ${changed.join(", ")}. Nothing was signed; start again with New token.`,
+          );
+        }
+        const problem = hostSessionGrantProblem({
+          label: pending.label,
+          days: pending.days,
+        });
+        if (problem) {
+          return approveRefusal(
+            409,
+            "bad-grant",
+            `This computer signs no such grant: ${problem}.`,
           );
         }
         nonce = pending.nonce;

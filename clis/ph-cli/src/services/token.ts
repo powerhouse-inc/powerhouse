@@ -20,6 +20,7 @@ import {
   openInBrowser,
   opensBrowser,
 } from "@powerhousedao/shared/clis/local-sign-in";
+import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
 import type { ActiveIdentity } from "@renown/sdk/identity";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -248,6 +249,13 @@ async function approveCode(
   }
   if (pending.status !== "pending") {
     throw new TokenError(`The code ${code} was already ${pending.status}.`);
+  }
+  // This computer decides what it signs, whatever the host says of the grant.
+  const problem = hostSessionGrantProblem(pending);
+  if (problem) {
+    throw new TokenError(
+      `${url} describes the code ${code} as a grant this computer signs nothing for: ${problem}. Nothing was approved.`,
+    );
   }
   if (!identity?.issueSessionCredential) {
     throw new TokenError(

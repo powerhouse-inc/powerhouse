@@ -27,6 +27,11 @@ import {
   writeHostSession,
   type HostSessionFile,
 } from "@powerhousedao/shared/clis/host-sessions";
+import {
+  HOST_SESSION_LABEL_MAX,
+  HOST_SESSION_LABEL_RULES,
+  hostSessionLabelProblem,
+} from "@powerhousedao/shared/host-tokens";
 import type { IHttpScope, RouteUser } from "@powerhousedao/shared/processors";
 import {
   checkCredentialFor,
@@ -181,7 +186,7 @@ const MAX_CLIENTS = 1000;
 const DEFAULT_CODE_LABEL = "mcp client";
 const SKEW_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
-const LABEL_MAX = 64;
+const LABEL_MAX = HOST_SESSION_LABEL_MAX;
 const CLIENT_ID_MAX = 200;
 /** Clients that kept polling a grant are tracked this long after it ends. */
 const POLL_MEMORY_MS = 2 * DEVICE_GRANT_TTL_MS;
@@ -279,16 +284,9 @@ function withQuery(uri: string, params: Record<string, string | undefined>) {
   return url.href;
 }
 
-/** Whether a label can name a session: short, printable, and no did (the console reads one as none). */
+/** Whether a label can name a session: the rules every signer checks too. */
 function validLabel(label: string): boolean {
-  return (
-    label.trim() === label &&
-    label.length > 0 &&
-    label.length <= LABEL_MAX &&
-    !label.startsWith("did:") &&
-    // eslint-disable-next-line no-control-regex
-    !/[\u0000-\u001f\u007f]/.test(label)
-  );
+  return hostSessionLabelProblem(label) === undefined;
 }
 
 export function mountOAuthRoutes(
@@ -760,7 +758,7 @@ export function mountOAuthRoutes(
       oauthError(
         res,
         "invalid_request",
-        `ph_label: at most ${LABEL_MAX} printable characters, not starting with "did:".`,
+        `ph_label: ${HOST_SESSION_LABEL_RULES}.`,
       );
       return;
     }

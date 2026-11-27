@@ -47,7 +47,7 @@ export const HOST_SESSION_TOKEN_PREFIX = "phs_";
 export const HOST_SESSION_SCOPE = "documents:write";
 
 /** The longest a host session lives, whatever was asked. */
-export const HOST_SESSION_MAX_DAYS = 30;
+export { HOST_SESSION_MAX_DAYS } from "../host-tokens/host-session-grant.js";
 
 /**
  * How a host session was granted: the OAuth device grant (RFC 8628), or the

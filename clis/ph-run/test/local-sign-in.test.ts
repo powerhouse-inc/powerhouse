@@ -130,6 +130,11 @@ const switchboard = createServer((req, res) => {
         "OTHR-CLNT": { ...grant, client_id: "ph-cli" },
         "DONE-DONE": { ...grant, status: "approved" },
         "ELSE-WHER": { ...grant, host: "http://elsewhere.example" },
+        // A switchboard that showed the page one thing and answers another.
+        "LONG-LIFE": { ...grant, days: 36500 },
+        "SWAP-LABL": { ...grant, label: "billing (all drives)" },
+        "SWAP-KEYS": { ...grant, session_did: "did:key:zDnaeAnotherKey00000" },
+        "BAD-LABEL": { ...grant, label: "did:key:zDnaeLabel" },
       };
       if (code && cases[code]) reply(200, cases[code]);
       else reply(404, { error: "invalid_grant" });
@@ -460,10 +465,16 @@ describe("the sign-in endpoint", () => {
 });
 
 describe("approving a host session (__ph/approve)", () => {
+  /** What the page showed the person: the switchboard's first answer. */
+  const SHOWN = {
+    sessionDid: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
+    label: "billing",
+    days: 7,
+  };
   const approve = (
     body: Record<string, unknown>,
     headers: Record<string, string> = { authorization: "Bearer page.jwt" },
-  ) => send("POST", "/__ph/approve", { headers, body });
+  ) => send("POST", "/__ph/approve", { headers, body: { ...SHOWN, ...body } });
 
   it("approves a grant the page asked its configured switchboard for, as the person", async () => {
     const answer = await approve({
@@ -537,6 +548,47 @@ describe("approving a host session (__ph/approve)", () => {
     expect(
       switchboardAsked.filter((call) => call.path === "/oauth/device/approve"),
     ).toEqual([]);
+  });
+
+  it("signs only what the page showed: a switchboard that showed 30 days and answers 36500 gets nothing", async () => {
+    const changed: [Record<string, unknown>, RegExp][] = [
+      // The page showed 30 days; the switchboard now says 36500.
+      [{ userCode: "LONG-LIFE", days: 30 }, /its days \(36500, shown 30\)/],
+      [{ userCode: "SWAP-LABL" }, /its label \("billing \(all drives\)"/],
+      [{ userCode: "SWAP-KEYS" }, /its key/],
+    ];
+    for (const [body, error] of changed) {
+      const answer = await approve({ hostUrl: switchboardUrl, ...body });
+      expect(answer, String(body.userCode)).toMatchObject({
+        status: 409,
+        body: { reason: "grant-changed" },
+      });
+      expect(String(answer.body.error)).toMatch(error);
+    }
+    // Shown as it is, a grant outside the rules is still not signed.
+    const outside: Record<string, unknown>[] = [
+      { userCode: "LONG-LIFE", days: 36500 },
+      { userCode: "BAD-LABEL", label: "did:key:zDnaeLabel" },
+    ];
+    for (const body of outside) {
+      const answer = await approve({ hostUrl: switchboardUrl, ...body });
+      expect(answer, String(body.userCode)).toMatchObject({
+        status: 409,
+        body: { reason: "bad-grant" },
+      });
+    }
+    expect(
+      switchboardAsked.filter((call) => call.path === "/oauth/device/approve"),
+    ).toEqual([]);
+    // Without what the page showed, nothing is asked at all.
+    const bare = await send("POST", "/__ph/approve", {
+      headers: { authorization: "Bearer page.jwt" },
+      body: { hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" },
+    });
+    expect(bare).toMatchObject({
+      status: 400,
+      body: { reason: "bad-request" },
+    });
   });
 
   it("asks nothing of the switchboard for a page not signed in here", async () => {

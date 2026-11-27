@@ -92,6 +92,32 @@ describe("the browser pseudonym", () => {
     expect(Math.round(days)).toBe(30);
   });
 
+  it("signs no host session's credential of 36500 days, nor under a label outside the rules", async () => {
+    const pseudonym = await ensureBrowserPseudonym(memoryStore());
+    for (const [label, expiresInDays] of [
+      ["ci", 36500],
+      ["ci", 31],
+      ["ci", 0],
+      ["did:key:zDnaeLabel", 7],
+      [" ci", 7],
+    ] as const) {
+      await expect(
+        issueBrowserCredential(pseudonym, {
+          sessionDid: SESSION,
+          label,
+          expiresInDays,
+        }),
+        `${label} ${expiresInDays}`,
+      ).rejects.toThrow(/signs no such credential/);
+    }
+    const signed = await issueBrowserCredential(pseudonym, {
+      sessionDid: SESSION,
+      label: "ci",
+      expiresInDays: 30,
+    });
+    expect(signed.credentialSubject.app).toBe("ci");
+  });
+
   it("enrols at each host by a request it signs, and reports one it cannot reach", async () => {
     const pseudonym = await ensureBrowserPseudonym(memoryStore());
     const credential = await issueBrowserCredential(pseudonym, {

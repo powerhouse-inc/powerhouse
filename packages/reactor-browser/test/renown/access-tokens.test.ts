@@ -114,7 +114,9 @@ const HOST: AccessTokenHost = {
 const SESSION_DID = "did:key:zDnaeHostSessionKeyFromTheSwitchboardForTheTest1";
 
 /** A switchboard's OAuth routes, as far as Connect's tab uses them. */
-function switchboard(o: { pollAnswers?: Reply[] } = {}) {
+function switchboard(
+  o: { pollAnswers?: Reply[]; pending?: Record<string, unknown> } = {},
+) {
   const polls = [...(o.pollAnswers ?? [])];
   return fake((call) => {
     const url = new URL(call.url);
@@ -152,6 +154,7 @@ function switchboard(o: { pollAnswers?: Reply[] } = {}) {
             warning:
               "Approve only a code you started yourself in the last 10 minutes.",
             nonce: "nonce-1",
+            ...o.pending,
           },
         };
       case "POST /oauth/device/approve":
@@ -313,10 +316,17 @@ describe("a new token, approved in place", () => {
     const grant = await service.start(HOST, { label: "ci", days: 7 });
     await service.approve(grant);
     expect(local.calls).toHaveLength(1);
+    // With what the person was shown: the server signs that or nothing.
     expect(local.calls[0]).toMatchObject({
       method: "POST",
       url: `${PAGE}/__ph/approve`,
-      json: { hostUrl: HOST.base, userCode: "WXYZ-BCDF" },
+      json: {
+        hostUrl: HOST.base,
+        userCode: "WXYZ-BCDF",
+        sessionDid: SESSION_DID,
+        label: "ci",
+        days: 7,
+      },
     });
     expect(audOf(local.calls[0]!.bearer!)).toBe("localhost:3000");
     // Nothing went to the switchboard's approve: the server posts it.
@@ -389,6 +399,56 @@ describe("a new token, approved in place", () => {
     const issued = await service.collect(grant, { wait: true });
     expect(issued.token).toMatch(/^phs_/);
     expect(slept).toEqual([10_000, 10_000]);
+  });
+
+  it("shows no grant it would not sign, and signs none outside the rules: a switchboard that says 36500 days gets nothing", async () => {
+    const renown = await signedIn("browser");
+    const signed: unknown[] = [];
+    const browserCredential = (grant: {
+      sessionDid: string;
+      label: string;
+      days: number;
+    }) => {
+      signed.push(grant);
+      return issueBrowserCredential(pseudonym, {
+        sessionDid: grant.sessionDid,
+        label: grant.label,
+        expiresInDays: grant.days,
+      });
+    };
+    for (const pending of [{ days: 36500 }, { label: "did:key:zDnaeLabel" }]) {
+      const { fetch, calls } = switchboard({ pending });
+      const service = createAccessTokenService({
+        renown,
+        hosts: [HOST],
+        fetch,
+        browserCredential,
+      });
+      await expect(
+        service.start(HOST, { label: "ci", days: 30 }),
+        JSON.stringify(pending),
+      ).rejects.toMatchObject({ reason: "bad-grant" });
+      expect(calls.some((call) => call.url.endsWith("/device/approve"))).toBe(
+        false,
+      );
+    }
+    // A grant changed after it was shown is not signed either.
+    const { fetch, calls } = switchboard();
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      browserCredential,
+    });
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    grant.consent.days = 36500;
+    await expect(service.approve(grant)).rejects.toMatchObject({
+      reason: "bad-grant",
+    });
+    expect(signed).toEqual([]);
+    expect(calls.some((call) => call.url.endsWith("/device/approve"))).toBe(
+      false,
+    );
   });
 
   it("says why when it is denied, expired, or nobody is signed in", async () => {

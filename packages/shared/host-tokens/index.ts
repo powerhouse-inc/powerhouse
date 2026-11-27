@@ -606,3 +606,12 @@ export {
   type ConnectSwitchboardConfig,
   type SwitchboardDrive,
 } from "./drive-address.js";
+
+export {
+  HOST_SESSION_LABEL_MAX,
+  HOST_SESSION_LABEL_RULES,
+  HOST_SESSION_MAX_DAYS,
+  hostSessionDaysProblem,
+  hostSessionGrantProblem,
+  hostSessionLabelProblem,
+} from "./host-session-grant.js";

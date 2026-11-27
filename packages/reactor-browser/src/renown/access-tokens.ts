@@ -1,3 +1,4 @@
+import { hostSessionGrantProblem } from "@powerhousedao/shared/host-tokens";
 import {
   bearerAudienceOf,
   type IRenown,
@@ -502,6 +503,27 @@ export function createAccessTokenService(
         );
       }
       const pending = read.body;
+      if (
+        typeof pending.session_did !== "string" ||
+        typeof pending.label !== "string" ||
+        typeof pending.days !== "number"
+      ) {
+        throw new AccessTokenError(
+          `${host.issuer} described the token's grant in a form this page does not read.`,
+        );
+      }
+      // What is shown is what is signed: a grant no signer here would sign
+      // is not shown for approval.
+      const problem = hostSessionGrantProblem({
+        label: pending.label,
+        days: pending.days,
+      });
+      if (problem) {
+        throw new AccessTokenError(
+          `${host.issuer} described a grant this page signs nothing for: ${problem}.`,
+          "bad-grant",
+        );
+      }
       const expiresIn =
         typeof started.body.expires_in === "number"
           ? started.body.expires_in
@@ -520,10 +542,10 @@ export function createAccessTokenService(
         consent: {
           host: text(pending.host) ?? host.issuer,
           hostDid: text(pending.host_did) ?? null,
-          sessionDid: String(pending.session_did),
-          label: text(pending.label) ?? request.label,
+          sessionDid: pending.session_did,
+          label: pending.label,
           may: text(pending.may) ?? "",
-          days: typeof pending.days === "number" ? pending.days : request.days,
+          days: pending.days,
           endsAt: String(pending.ends_at),
           clientId: text(pending.client_id) ?? ACCESS_TOKEN_CLIENT_ID,
           requestedFrom: String(pending.requested_from),
@@ -563,6 +585,10 @@ export function createAccessTokenService(
               body: JSON.stringify({
                 hostUrl: grant.host.base,
                 userCode: grant.userCode,
+                // What the person was shown: the server signs that or nothing.
+                sessionDid: grant.consent.sessionDid,
+                label: grant.consent.label,
+                days: grant.consent.days,
                 ...(options.password === undefined
                   ? {}
                   : { password: options.password }),
@@ -591,6 +617,13 @@ export function createAccessTokenService(
         );
       }
       if (kind === "browser") {
+        const problem = hostSessionGrantProblem(grant.consent);
+        if (problem) {
+          throw new AccessTokenError(
+            `This browser's pseudonym signs no such grant: ${problem}.`,
+            "bad-grant",
+          );
+        }
         const credential = await o.browserCredential?.({
           sessionDid: grant.consent.sessionDid,
           label: grant.consent.label,
