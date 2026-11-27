@@ -55,7 +55,10 @@ export type DocumentChangesSubscriptionOptions = {
  */
 const authCloseReasons: readonly string[] = [
   "authentication-required",
+  // A pre-F3g host's answer to any bearer it refuses.
   "bearer-rejected",
+  // An F3g host's, to a bearer refused for anything but the host it names.
+  "bearer-refused",
   "audience-mismatch",
   "audience-missing",
 ];

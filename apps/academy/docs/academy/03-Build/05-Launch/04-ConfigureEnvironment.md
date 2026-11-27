@@ -329,6 +329,16 @@ runs without one. A host that answers under more than one name (`www` and the
 apex, a second domain) lists the others in `PUBLIC_URL_ALIASES`; a bearer may
 name any of them.
 
+**A proxy on the same computer must say it forwarded.** The host counts a
+request over loopback that names no proxy (no `X-Forwarded-For`, `X-Forwarded-*`
+or `Forwarded` header) as a client on this computer, and takes a bearer for
+`localhost` at its own port from it. A reverse proxy or tunnel on the host's
+own computer (nginx, whose default `proxy_pass` adds no `X-Forwarded-For`, or
+a raw TCP tunnel: frp `tcp`, `ssh -R`, `ngrok tcp`) makes every remote caller
+look local that way. Have it add `X-Forwarded-For` (nginx:
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), or use a
+tunnel that does (an HTTP one).
+
 ```bash
 PUBLIC_URL=https://switchboard.example.com
 PUBLIC_URL_ALIASES=https://www.example.com,https://example.com

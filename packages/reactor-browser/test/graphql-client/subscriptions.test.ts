@@ -235,6 +235,21 @@ describe("makeAuthConnection (F3g)", () => {
       auth.retriesWithoutAudience({ code: 4403, reason: "bearer-rejected" }),
     ).toBe(false);
   });
+
+  it("takes an F3g host's refusal of a bad bearer or credential for what it is: no retry without aud", async () => {
+    const auth = makeAuthConnection(
+      (target) => Promise.resolve(target?.aud ? "named" : "unnamed"),
+      socketUrl,
+    );
+    await auth.connectionParams();
+    const refused = { code: 4403, reason: "bearer-refused" };
+    expect(isAuthRefusalClose(refused)).toBe(true);
+    expect(auth.retriesWithoutAudience(refused)).toBe(false);
+    // The host is not taken for a pre-F3g one: its next bearer names it.
+    await expect(auth.connectionParams()).resolves.toEqual({
+      authorization: "Bearer named",
+    });
+  });
 });
 
 describe("startDocumentChangesSubscription", () => {

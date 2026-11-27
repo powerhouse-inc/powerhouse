@@ -123,11 +123,12 @@ its bearers with `phAud`. `verifyBearer` reads the request's audience set
 (`bearerAudiencesOf` in `src/http/oauth-metadata.ts`, by `issuerOf`'s rule):
 the authority of `PUBLIC_URL` and of each of `PUBLIC_URL_ALIASES` (the other
 names the host answers under); for a request over loopback through no proxy,
-the loopback names at the host's own port and a loopback `Host`; without
-`PUBLIC_URL`, also the request's `Host` and the host a proxy names
-(`X-Forwarded-Host`, `Forwarded`), whoever sent them (the boot says a host on
-a network should set `PUBLIC_URL`). With `PUBLIC_URL`, a request a proxy
-forwarded takes only `PUBLIC_URL`'s name. The HTTP adapters bind each Fetch Request to its Node request
+the loopback names at the host's own port; without `PUBLIC_URL`, also the
+request's `Host` (a loopback one at any port, for Connect's dev proxy) and the
+host a proxy names (`X-Forwarded-Host`, `Forwarded`), whoever sent them (the
+boot says a host on a network should set `PUBLIC_URL`). With `PUBLIC_URL`, a
+request a proxy forwarded takes only `PUBLIC_URL`'s names, and a loopback name
+counts at the host's own port only. Names are compared without a trailing dot. The HTTP adapters bind each Fetch Request to its Node request
 (`src/http/node-request.ts`) so the GraphQL door reads the socket; package
 routes, `/mcp`, the attachments and the WebSocket pass theirs. A bearer whose
 `aud` is outside the set is refused `audience-mismatch`, a marked one without
@@ -137,7 +138,8 @@ Every refused bearer's 401 names its reason in `WWW-Authenticate`
 `extensions.reason`, so a client tells this host from a pre-F3g one, which
 names none and gets one retry without `aud`. The WebSocket closes 4403 with
 `audience-mismatch` or `audience-missing` for those two, else
-`bearer-rejected`. The enrolment routes refuse a request whose signed `origin`
+`bearer-refused`; `bearer-rejected` is what a pre-F3g host closes every
+bearer refusal with, so a client retries once without `aud` on it alone. The enrolment routes refuse a request whose signed `origin`
 is outside the set, so a challenge relayed from another host cannot be signed
 for this one.
 

@@ -103,10 +103,17 @@ export function issuerOf(
 
 const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
 
-/** `host[:port]` as a bearer names it: lower case, the scheme's default port dropped. */
+/** A host name without its trailing dot (`sb.example.` is `sb.example`), as a bearer names it. */
+function withoutTrailingDot(authority: string): string {
+  return authority.replace(/\.(?=(:\d+)?$)/, "");
+}
+
+/** `host[:port]` as a bearer names it: lower case, the scheme's default port and a trailing dot dropped. */
 function authorityOf(scheme: string, host: string): string | undefined {
   try {
-    const authority = new URL(`${scheme}://${host}`).host.toLowerCase();
+    const authority = withoutTrailingDot(
+      new URL(`${scheme}://${host}`).host.toLowerCase(),
+    );
     return authority === "" ? undefined : authority;
   } catch {
     return undefined;
@@ -124,9 +131,11 @@ export function originAuthority(
   const value = origin?.trim();
   if (!value) return undefined;
   try {
-    const host = new URL(
-      value.includes("://") ? value : `https://${value}`,
-    ).host.toLowerCase();
+    const host = withoutTrailingDot(
+      new URL(
+        value.includes("://") ? value : `https://${value}`,
+      ).host.toLowerCase(),
+    );
     return host === "" ? undefined : host;
   } catch {
     return undefined;
@@ -150,11 +159,13 @@ export function configuredAudiences(o: {
  * rule {@link issuerOf} names the host by: its PUBLIC_URL's, and those of
  * the other names it answers under (`aliases`, PUBLIC_URL_ALIASES); for a
  * request from this computer (loopback, through no proxy) the loopback names
- * at its own port, and the request's `Host` when it names a loopback host;
- * without PUBLIC_URL, also the request's `Host`, whoever sent it, and the
- * host a proxy says its client used (`X-Forwarded-Host`, `Forwarded`): a
- * host reached over a network binds bearers to itself only once PUBLIC_URL
- * is set.
+ * at its own port; without PUBLIC_URL, also the request's `Host`, whoever
+ * sent it (a loopback one at any port: Connect's dev proxy), and the host a
+ * proxy says its client used (`X-Forwarded-Host`, `Forwarded`): a host
+ * reached over a network binds bearers to itself only once PUBLIC_URL is
+ * set. With it, a loopback name counts at the host's own port only: a
+ * service on this computer that relays callers names its own port, and a
+ * proxy here that adds no `X-Forwarded-For` makes its callers look local.
  */
 export function bearerAudiencesOf(
   req: RequestOrigin,
@@ -175,7 +186,6 @@ export function bearerAudiencesOf(
     for (const name of LOOPBACK_NAMES) {
       add(authorityOf(scheme, port ? `${name}:${port}` : name));
     }
-    if (host && LOOPBACK_HOSTS.has(host.hostname)) anyScheme(host.host);
   }
   if (!o.publicOrigin) {
     if (host) anyScheme(host.host);

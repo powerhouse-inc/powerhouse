@@ -2,6 +2,30 @@ import { accessTokenArgs } from "@powerhousedao/shared/clis/args";
 import { DEFAULT_EXPIRY_SECONDS } from "@powerhousedao/shared/clis/constants";
 import { command } from "cmd-ts";
 
+/** What `ph access-token --no-audience` says before it mints. */
+export const NO_AUDIENCE_WARNING =
+  "Warning: this token names no host (--no-audience). Every 6.4 host and the package registry refuse it; a host older than 6.4 takes it, and anyone it reaches can replay it at such a host until it expires.";
+
+/**
+ * The host a token is for: `--audience`, or none with an explicit
+ * `--no-audience`; an error when neither or both is given.
+ */
+export function accessTokenAudience(args: {
+  audience?: string;
+  noAudience?: boolean;
+}): { aud: string | undefined } | { error: string } {
+  const audience = args.audience?.trim();
+  if (audience && args.noAudience) {
+    return { error: "Give --audience or --no-audience, not both." };
+  }
+  if (audience) return { aud: audience };
+  if (args.noAudience) return { aud: undefined };
+  return {
+    error:
+      "ph access-token needs --audience <url>: the URL (or host[:port]) of the host the token is for, which a 6.4 host requires. For a host older than 6.4, pass --no-audience.",
+  };
+}
+
 export const accessToken = command({
   name: "access-token",
   description: `
@@ -24,8 +48,9 @@ Token Details:
   - Subject (sub): Your CLI's DID
   - Credential Subject: Chain ID, network ID, and address (if authenticated)
   - Expiration (exp): Based on --expiry option
-  - Audience (aud): If --audience is specified. A 6.4 host takes a token
-    only when it names that host (F3g): pass its URL or host[:port]
+  - Audience (aud): the host --audience names, its URL or host[:port]. It is
+    required: a 6.4 host takes a token only when it names that host (F3g).
+    --no-audience mints one that names none, for a host older than 6.4
   - The claim phAud, which says the token names its host when it has an aud
 
 Output:
@@ -45,7 +70,7 @@ Usage with APIs:
     -d '{"query": "{ drives { id name } }"}'
 
   Export as environment variable
-  export PH_ACCESS_TOKEN=$(ph access-token)
+  export PH_ACCESS_TOKEN=$(ph access-token --audience http://localhost:4001)
 
 Notes:
   - Tokens are self-signed using your CLI's private key
@@ -59,6 +84,15 @@ Notes:
       console.log(args);
     }
 
+    // A token names the host it is for (F3g): one that names none is
+    // refused by every 6.4 host and the registry, so it is asked for by name.
+    const audience = accessTokenAudience(args);
+    if ("error" in audience) {
+      console.error(audience.error);
+      process.exit(1);
+    }
+    if (audience.aud === undefined) console.error(NO_AUDIENCE_WARNING);
+
     const { generateAccessToken, parseExpiry, formatExpiry } =
       await import("@renown/sdk/node");
     const { getRenown } = await import("../services/auth.js");
@@ -69,7 +103,7 @@ Notes:
 
     const result = await generateAccessToken(renown, {
       expiresIn,
-      aud: args.audience,
+      ...(audience.aud === undefined ? {} : { aud: audience.aud }),
     });
 
     // Output token info to stderr, token itself to stdout for piping

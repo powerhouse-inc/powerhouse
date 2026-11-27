@@ -141,7 +141,7 @@ import {
   WS_CLOSE_REASON_AUDIENCE_MISMATCH,
   WS_CLOSE_REASON_AUDIENCE_MISSING,
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
-  WS_CLOSE_REASON_BEARER_REJECTED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   type FetchHandler,
   type GatewayContextFactory,
   type IGatewayAdapter,
@@ -319,13 +319,15 @@ export function createWsAuthHandlers(opts: {
             error instanceof Error ? error.message : error,
           );
           // A bearer for another host, or for none: the client must mint
-          // another, not retry this one (F3g).
+          // another, not retry this one (F3g). Any other refusal closes with
+          // a reason of its own, not the `bearer-rejected` a pre-F3g host
+          // closes with, so the client does not take this host for one.
           const reason =
             error instanceof BearerRefusedError &&
             (error.reason === WS_CLOSE_REASON_AUDIENCE_MISMATCH ||
               error.reason === WS_CLOSE_REASON_AUDIENCE_MISSING)
               ? error.reason
-              : WS_CLOSE_REASON_BEARER_REJECTED;
+              : WS_CLOSE_REASON_BEARER_REFUSED;
           return refuseConnection(connection, reason);
         }
       }

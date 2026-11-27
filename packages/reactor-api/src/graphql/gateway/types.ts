@@ -52,8 +52,19 @@ export type WsHandlers<TContext = unknown> = {
 export const WS_CLOSE_REASON_AUTHENTICATION_REQUIRED =
   "authentication-required";
 
-/** A bearer was sent and could not be verified. */
+/**
+ * A bearer was sent and could not be verified: what a host before F3g closes
+ * every bearer refusal with. A client that sent a bearer naming the host
+ * reads it as such a host's answer, and connects once more without `aud`.
+ */
 export const WS_CLOSE_REASON_BEARER_REJECTED = "bearer-rejected";
+
+/**
+ * A bearer was sent and refused for a reason that is not about the host it
+ * names (a bad signature, a refused credential, no licence): an F3g host's
+ * answer, which no retry without `aud` would change.
+ */
+export const WS_CLOSE_REASON_BEARER_REFUSED = "bearer-refused";
 
 /** An admitted connection's credential was revoked or no longer verifies. */
 export const WS_CLOSE_REASON_CREDENTIAL_REVOKED = "credential-revoked";
@@ -68,6 +79,7 @@ export const WS_CLOSE_REASON_AUDIENCE_MISSING = "audience-missing";
 export const WS_AUTH_CLOSE_REASONS = [
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
   WS_CLOSE_REASON_BEARER_REJECTED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   WS_CLOSE_REASON_CREDENTIAL_REVOKED,
   WS_CLOSE_REASON_AUDIENCE_MISMATCH,
   WS_CLOSE_REASON_AUDIENCE_MISSING,

@@ -102,13 +102,29 @@ function routeUrl(hostUrl: string, route: string): string {
 
 type Fetch = typeof globalThis.fetch;
 
-async function answer<T>(response: Response): Promise<T> {
+/**
+ * What a host older than this client answers a signed request: it hashes the
+ * typed data without `origin`, so it recovers another signer (F3g, G4).
+ */
+const OLDER_HOST_REFUSALS = new Set([
+  "Only the credential's issuer may enrol it, for its own session",
+  "The request's signature does not verify",
+]);
+
+async function answer<T>(
+  response: Response,
+  o: { signed?: boolean } = {},
+): Promise<T> {
   const body = (await response.json().catch(() => undefined)) as
     | (T & { error?: string })
     | undefined;
   if (!response.ok) {
+    const error =
+      body?.error ?? `The host answered ${response.status} to the request`;
     throw new Error(
-      body?.error ?? `The host answered ${response.status} to the request`,
+      o.signed && OLDER_HOST_REFUSALS.has(error)
+        ? `${error}. The host may be older than this client: a host on 6.4.0-next.6 or older reads the signed request without its origin and recovers another signer. Update the host.`
+        : error,
     );
   }
   return body as T;
@@ -161,6 +177,7 @@ export async function enrolCredential(o: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ credential: o.credential, request, signature }),
     }),
+    { signed: true },
   );
 }
 
@@ -196,5 +213,6 @@ export async function withdrawEnrolment(o: {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ request, signature, chainId: o.chainId }),
     }),
+    { signed: true },
   );
 }

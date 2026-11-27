@@ -181,6 +181,12 @@ Renown and deletes it. Nobody logged in, you act as your pseudonym,
   only when it names that host
   ([a bearer names its host](/academy/Reference/Authorization/EveryCallerSigns)).
   Scripts that send `ph access-token` tokens pass `--audience <url>`.
+  Custom token providers pass their target's `aud` on
+  ([Auth](/academy/Reference/ReactorBrowserClient/ApiReference#auth)).
 - Clients that enrol a credential over HTTP (a browser pseudonym, vetra-cli's
-  agent): the same release as the host. An enrolment names the host's URL,
-  and a host refuses one from a client that does not.
+  agent): the same release as the host, both ways. An enrolment names the
+  host's URL: a host of this release refuses one from a client on
+  6.4.0-next.6 or older (it says the client must update), and a host on
+  6.4.0-next.6 or older refuses one from a client of this release, as a
+  signature that does not match (the client says the host may be older and
+  must be updated).

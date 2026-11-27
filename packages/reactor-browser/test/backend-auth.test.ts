@@ -124,6 +124,30 @@ describe("handleSyncRefusal", () => {
     });
   });
 
+  it("records the reason a refusal names, for the gate to tell a wrong name from a sign-in", () => {
+    handleSyncRefusal(
+      "http://sb.test/graphql/r",
+      { status: 401, reason: "audience-mismatch" },
+      "http://sb.test/graphql",
+    );
+    expect(getPHStore()?.backendAuth).toMatchObject({
+      status: 401,
+      reason: "audience-mismatch",
+    });
+    recordBackendAuthError(
+      {
+        response: {
+          status: 401,
+          body: JSON.stringify({ reason: "audience-mismatch" }),
+        },
+      },
+      "http://sb.test/graphql",
+    );
+    expect(getPHStore()?.backendAuth).toMatchObject({
+      reason: "audience-mismatch",
+    });
+  });
+
   it("records a refusal that names no reason without asking the handler", () => {
     const answered: unknown[] = [];
     setCredentialRefusalHandler((refusal) => {

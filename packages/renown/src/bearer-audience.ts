@@ -24,23 +24,37 @@ export type BearerRefusal =
   | typeof AUDIENCE_MISSING
   | typeof BAD_BEARER;
 
+/** A host name without its trailing dot (`sb.example.` is `sb.example`). */
+function withoutTrailingDot(authority: string): string {
+  return authority.replace(/\.(?=(:\d+)?$)/, "");
+}
+
 /**
  * The `aud` a bearer sent to `url` names: the URL's authority, lower case,
  * with the scheme's default port dropped (`https://Host:443/graphql` names
- * `host`). A value without a scheme is taken as an authority already.
- * Undefined for a value that names no host.
+ * `host`) and a trailing dot on the host name. A value without a scheme is
+ * taken as an authority, of either scheme: `:80` and `:443` are dropped from
+ * it too. Undefined for a value that names no host.
  */
 export function bearerAudienceOf(url: string): string | undefined {
   if (url.includes("://")) {
     try {
-      const host = new URL(url).host.toLowerCase();
+      const host = withoutTrailingDot(new URL(url).host.toLowerCase());
       return host === "" ? undefined : host;
     } catch {
       return undefined;
     }
   }
   const authority = url.trim().replace(/\/+$/, "").toLowerCase();
-  return authority === "" || /[/?#@\s]/.test(authority) ? undefined : authority;
+  if (authority === "" || /[/?#@\s]/.test(authority)) return undefined;
+  const bare = authority.replace(/:(80|443)$/, "");
+  try {
+    // As a URL parses it: brackets kept, punycode for an IDN.
+    const host = withoutTrailingDot(new URL(`http://${bare}`).host);
+    return host === "" ? undefined : host;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Whether `aud` (an authority, or a URL whose authority counts) is in `audiences`. */

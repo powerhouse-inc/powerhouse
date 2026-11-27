@@ -61,6 +61,15 @@ describe("bearerAudienceOf", () => {
     );
     expect(bearerAudienceOf("http://[::1]:4001")).toBe("[::1]:4001");
     expect(bearerAudienceOf("Host.Test:8080")).toBe("host.test:8080");
+    // A bare authority drops either scheme's default port, as a URL would.
+    expect(bearerAudienceOf("sb.example:443")).toBe("sb.example");
+    expect(bearerAudienceOf("sb.example:80")).toBe("sb.example");
+    expect(bearerAudienceOf("[::1]:4001")).toBe("[::1]:4001");
+    // And a trailing dot: `sb.example.` is the host `sb.example` names.
+    expect(bearerAudienceOf("sb.example.:443")).toBe("sb.example");
+    expect(bearerAudienceOf("https://SB.example.:8443/graphql")).toBe(
+      "sb.example:8443",
+    );
     expect(bearerAudienceOf("not a url")).toBeUndefined();
     expect(bearerAudienceOf("")).toBeUndefined();
   });

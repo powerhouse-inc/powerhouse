@@ -47,6 +47,18 @@ export function BackendAuthGate({
         localSignIn &&
         localSignIn.status !== "ended" ? (
           <LocalSignInPrompt state={localSignIn} />
+        ) : mode === "public-url" ? (
+          <>
+            <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
+              Open this server at its public URL
+            </h1>
+            <p className="text-sm text-core-muted">
+              This server{where} takes sign-ins only for the URL it is set up
+              with (its <code>PUBLIC_URL</code>), and this page reached it under
+              another name. Open the app at that URL: signing in again here does
+              not help.
+            </p>
+          </>
         ) : mode === "login" && localSignIn?.status === "ended" ? (
           <>
             <h1 id="backend-auth-gate-title" className="text-lg font-semibold">

@@ -126,6 +126,12 @@ export type BackendAuthState = {
   status: 401 | 403 | null;
   /** The backend's name or URL, for the message. */
   backend?: string;
+  /**
+   * The reason the refusal named, when it named one: `audience-mismatch`
+   * says the page reached the backend under a name that is not its public
+   * URL (F3g), which signing in again does not fix.
+   */
+  reason?: string;
   /** When it was refused, ISO. */
   at: string;
 };

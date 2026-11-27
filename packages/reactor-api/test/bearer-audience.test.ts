@@ -73,12 +73,30 @@ describe("the audience set of a request", () => {
       "localhost:4001",
       "sb.example.com",
     ]);
-    // A local proxy's own port, named by the Host it sends (Vite's).
+    // A loopback name at another port (a local proxy's, Vite's) counts only
+    // without PUBLIC_URL: with it, a service here that relays callers under
+    // its own port is not this host.
     expect(
       bearerAudiencesOf(req("localhost:3000", "::1", 4001), {
         publicOrigin: "https://sb.example.com",
       }).has("localhost:3000"),
+    ).toBe(false);
+    expect(
+      bearerAudiencesOf(req("localhost:3000", "::1", 4001), {
+        publicOrigin: undefined,
+      }).has("localhost:3000"),
     ).toBe(true);
+  });
+
+  it("drops a trailing dot from the names it reads", () => {
+    expect(
+      [
+        ...bearerAudiencesOf(req("SB.lan.:4001", "10.0.0.5", 4001), {
+          publicOrigin: undefined,
+        }),
+      ].sort(),
+    ).toEqual(["sb.lan:4001"]);
+    expect(originAuthority("https://sb.example.com.")).toBe("sb.example.com");
   });
 
   it("names no loopback for a request a proxy forwarded", () => {
@@ -523,7 +541,8 @@ describe("a WebSocket's bearer", () => {
       "audience-missing",
     );
     expect(await connect(await caller.legacyBearer())).toBe("next");
-    // Not a bearer at all: refused as before.
+    // Not a bearer at all: refused, with a reason of its own, not the
+    // `bearer-rejected` a pre-F3g host gives, which a client retries.
     const stranger = await new RenownCryptoBuilder()
       .withKeyPairStorage(new MemoryKeyStorage())
       .build();
@@ -531,6 +550,6 @@ describe("a WebSocket's bearer", () => {
       await connect(
         `${await stranger.getBearerToken(caller.address, { aud: url })}x`,
       ),
-    ).toBe("bearer-rejected");
+    ).toBe("bearer-refused");
   });
 });

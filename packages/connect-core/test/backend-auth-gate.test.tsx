@@ -121,6 +121,17 @@ describe("useBackendAuthGate", () => {
     render(<Probe />);
     expect(screen.getByRole("status").textContent).toBe("null");
   });
+
+  it("asks to open the server at its public URL, not to sign in, when the bearer named another name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      reason: "audience-mismatch",
+      at: "t",
+    });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("public-url");
+  });
 });
 
 describe("relistAppDrives", () => {
@@ -155,6 +166,21 @@ describe("BackendAuthGate", () => {
     expect(
       screen.getByRole("button", { name: /sign in with renown/i }),
     ).toBeTruthy();
+  });
+
+  it("says to open the server at its public URL, and offers no sign-in, for a wrong name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      at: "t",
+    });
+    render(<BackendAuthGate mode="public-url" />);
+    const dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at its public URL");
+    expect(dialog).toContain("(switchboard)");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("tells a signed-in caller the account is not allowed and offers to switch", () => {

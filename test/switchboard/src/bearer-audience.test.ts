@@ -370,6 +370,37 @@ describe("a host with PUBLIC_URL", () => {
     }
   });
 
+  it("refuses a bearer a service on this computer relays under its own loopback name", async () => {
+    // H listens on 127.0.0.1 too, and relays what it was sent with its own
+    // Host and no forwarding header: from here it looks like a local client.
+    let hPort = 0;
+    const h = await stub(async (req) => {
+      const replayed = await post(
+        PORT,
+        String(req.headers.authorization).split(" ")[1]!,
+        `127.0.0.1:${hPort}`,
+      );
+      return [replayed.status, JSON.stringify(replayed.body)];
+    });
+    hPort = h.port;
+    try {
+      const answer = await fetch(`${h.url}/graphql`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${await caller.bearer({ aud: h.url })}`,
+        },
+        body: QUERY,
+      });
+      expect(answer.status).toBe(401);
+      expect(await answer.json()).toMatchObject({
+        reason: "audience-mismatch",
+      });
+    } finally {
+      await close(h.server);
+    }
+  });
+
   it("refuses an enrolment a host relays here from its own challenge", async () => {
     // H fetches this host's challenge for the client, then posts the signed
     // request on: the client signed H's origin.

@@ -204,9 +204,9 @@ pretends to be old gets that bearer as well, and a 6.3 host takes it: so it
 lives a minute at most, whatever its caller asked, and every 6.4 host and the
 package registry refuse it (`audience-missing`), a host's own check without a
 request included. Only a Renown session cookie's check (`verifyRenownSession`)
-still takes one. `ph access-token`
-names a host only with `--audience <url or host[:port]>`; give it one for a
-6.4 host.
+still takes one. `ph access-token` requires `--audience <url or host[:port]>`,
+the host the token is for, or an explicit `--no-audience` for a host older
+than 6.4, which it warns about.
 
 ## `ph mutate` for scripts
 

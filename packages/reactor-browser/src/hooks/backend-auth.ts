@@ -1,6 +1,9 @@
 import { ORIGIN_PLACEHOLDER } from "@powerhousedao/shared/connect/origin-placeholder";
 import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
-import { answerCredentialRefusal } from "../graphql-client/auth.js";
+import {
+  answerCredentialRefusal,
+  bearerRefusalOf,
+} from "../graphql-client/auth.js";
 import { GQL_CHANNEL_SUFFIX } from "../utils/gql-channel.js";
 import type {
   BackendAuthState,
@@ -129,6 +132,7 @@ export function handleSyncRefusal(
     requiresAuth: true,
     status: refusal.status,
     backend: url,
+    ...(refusal.reason ? { reason: refusal.reason } : {}),
     at: new Date().toISOString(),
   });
 }
@@ -140,10 +144,12 @@ export function recordBackendAuthError(
 ): boolean {
   const status = backendAuthStatusOf(error);
   if (status === null) return false;
+  const reason = bearerRefusalOf(error)?.reason;
   setBackendAuth({
     requiresAuth: true,
     status,
     backend,
+    ...(reason ? { reason } : {}),
     at: new Date().toISOString(),
   });
   return true;
