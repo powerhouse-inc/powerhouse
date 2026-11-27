@@ -43,7 +43,7 @@ import {
 } from "@powerhousedao/shared/clis/sessions";
 import { randomUUID } from "node:crypto";
 import type { ISigner } from "@powerhousedao/shared/document-model";
-import { bearerAudienceOf } from "./bearer-audience.js";
+import { bearerAudienceOf, withBearerFor } from "./bearer-audience.js";
 import { enrolCredential } from "./credential-enrolment.js";
 import { MemoryKeyStorage } from "./crypto/memory-key-storage.js";
 import {
@@ -59,7 +59,11 @@ import {
   resolveSwitchboardEndpoint,
 } from "./discovery.js";
 import { RenownBuilder } from "./init.node.js";
-import { SwitchboardClient, SwitchboardRequestError } from "./switchboard.js";
+import {
+  SwitchboardClient,
+  SwitchboardRequestError,
+  switchboardRefusalOf,
+} from "./switchboard.js";
 import type { IRenown, PowerhouseVerifiableCredential, User } from "./types.js";
 
 /**
@@ -381,14 +385,24 @@ export async function withdrawLoginAt(o: {
       revalidate: "never",
       ...(o.keyPair ? { keyPair: o.keyPair } : {}),
     });
-    const token = await renown.getBearerToken({ expiresIn: 600 });
-    await new SwitchboardClient(endpoint).revokeCredential(login.credentialId, {
-      token,
-    });
+    // The bearer names Renown's switchboard (F3g), once more without `aud`
+    // when it answers as a pre-F3g host.
+    const client = new SwitchboardClient(endpoint);
+    const { credentialId } = login;
+    await withBearerFor(
+      endpoint,
+      (aud) =>
+        renown.getBearerToken({ expiresIn: 600, ...(aud ? { aud } : {}) }),
+      (token) => client.revokeCredential(credentialId, { token }),
+      switchboardRefusalOf,
+    );
     return { status: "withdrawn" };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    if (REFUSED.test(reason)) return { status: "refused", reason, revokeUrl };
+    const status = switchboardRefusalOf(error)?.status;
+    if (REFUSED.test(reason) || status === 401 || status === 403) {
+      return { status: "refused", reason, revokeUrl };
+    }
     if (credentialNotFound(error, login.credentialId)) {
       return { status: "not-found" };
     }
@@ -557,7 +571,7 @@ export interface OpenSession {
    * A bearer of the session that carries its credential (`phCredential`).
    * It names the host it is for (`aud`): the target's URL by default, or
    * the authority of `aud` (a URL or `host[:port]`); `aud: false` names none
-   * (Renown itself, or a pre-F3g host's retry).
+   * (a pre-F3g host's retry).
    */
   bearer(o?: SessionBearerOptions): Promise<string>;
   /** Makes the credential known where `target` checks it. */

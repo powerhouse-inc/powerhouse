@@ -968,6 +968,18 @@ describe("switchboardConfigFromEnv's public URL", () => {
     expect(config.attachments.serviceUrl).toBe("https://sb.example");
   });
 
+  it("comes with the other names it answers under (PUBLIC_URL_ALIASES)", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://renown.example",
+      PUBLIC_URL_ALIASES: "https://www.renown.example, sb.renown.example",
+    });
+    expect(config.server.publicUrlAliases).toEqual([
+      "https://www.renown.example",
+      "sb.renown.example",
+    ]);
+    expect(mapped({}).server.publicUrlAliases).toBeUndefined();
+  });
+
   it("is unset when neither names one", () => {
     expect(
       mapped({ PUBLIC_URL: "", PH_SWITCHBOARD_PUBLIC_URL: " " }).server

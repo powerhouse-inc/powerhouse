@@ -18,6 +18,7 @@ import {
 import { carriedCredentialOf } from "../src/carried-credential.js";
 import { createSignatureVerifier } from "../src/crypto/signer.js";
 import { verifyAuthBearerToken } from "../src/utils.js";
+import { bearerAudiences } from "../src/bearer-audience.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -114,6 +115,14 @@ function walletCredential(sessionDid: string) {
 }
 
 /** Renown's discovery, then the switchboard's answer to the withdraw. */
+/** A bearer's claims (`Bearer ` or not), read without verifying it. */
+function claimsOf(bearer: string): { aud?: unknown } {
+  const jwt = bearer.replace(/^Bearer /, "");
+  return JSON.parse(
+    Buffer.from(jwt.split(".")[1]!, "base64url").toString("utf8"),
+  ) as { aud?: unknown };
+}
+
 function stubRenown(answer: () => Response) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
@@ -257,9 +266,64 @@ describe("withdrawLogin and logoutHome", () => {
     expect(body.variables.credentialId).toBe("urn:uuid:login-1");
     const headers = revoke.headers as Record<string, string>;
     expect(headers.Authorization).toMatch(/^Bearer ey/);
+    // It names Renown's switchboard, as a bearer to any host does (F3g).
+    expect(claimsOf(headers.Authorization!).aud).toBe("switchboard.test");
     expect(result.removed).toHaveLength(2);
     expect(fs.existsSync(loginPaths(env).keypair)).toBe(false);
     expect(fs.existsSync(loginPaths(env).file)).toBe(false);
+  });
+
+  it("withdraw once more without aud at a pre-F3g Renown, and never after a named refusal", async () => {
+    await writeLogin();
+    const auds: unknown[] = [];
+    // A pre-F3g switchboard refuses any `aud` with a 401 that names no reason.
+    const calls = stubRenown(() => {
+      const revoke = calls.at(-1)!.init!;
+      const { aud } = claimsOf(
+        (revoke.headers as Record<string, string>).Authorization!,
+      );
+      auds.push(aud);
+      return aud === undefined
+        ? Response.json({ data: { renown_revokeCredential: true } })
+        : Response.json({ error: "Verification failed" }, { status: 401 });
+    });
+    try {
+      expect(await withdrawLogin({ renownUrl: RENOWN, env })).toEqual({
+        status: "withdrawn",
+      });
+      expect(auds).toEqual(["switchboard.test", undefined]);
+    } finally {
+      bearerAudiences.clear();
+    }
+    // An F3g Renown that names why gets no second bearer.
+    await writeLogin();
+    auds.length = 0;
+    const named = stubRenown(() => {
+      auds.push(
+        claimsOf(
+          (named.at(-1)!.init!.headers as Record<string, string>)
+            .Authorization!,
+        ).aud,
+      );
+      return Response.json(
+        {
+          errors: [
+            {
+              message: "This bearer is for another host",
+              extensions: {
+                code: "UNAUTHENTICATED",
+                reason: "audience-mismatch",
+              },
+            },
+          ],
+        },
+        { status: 401 },
+      );
+    });
+    expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
+      status: "refused",
+    });
+    expect(auds).toEqual(["switchboard.test"]);
   });
 
   it("send the wallet to Renown's page when the bearer is refused", async () => {
@@ -397,6 +461,7 @@ describe("withdrawLogin and logoutHome", () => {
     const bearer = (revoke.headers as Record<string, string>).Authorization;
     const verified = await verifyAuthBearerToken(
       bearer.replace(/^Bearer /, ""),
+      { audiences: ["switchboard.test"] },
     );
     expect(verified && verified.issuer).toBe(did);
     // No key file is made for it.

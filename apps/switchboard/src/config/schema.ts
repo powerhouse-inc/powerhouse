@@ -33,6 +33,11 @@ const serverSchema = z.object({
    * issuer, and webhook URLs carry it. A bare domain gets a scheme at use.
    */
   publicUrl: z.string().optional(),
+  /**
+   * The other names the host answers under (`PUBLIC_URL_ALIASES`,
+   * comma-separated origins): bearers and enrolments may name them too.
+   */
+  publicUrlAliases: z.array(z.string().min(1)).optional(),
   /** Address to bind; unset binds every interface. */
   host: z.string().min(1).optional(),
   gatewayAdapter: z

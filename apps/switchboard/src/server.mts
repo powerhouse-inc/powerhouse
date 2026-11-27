@@ -1289,6 +1289,7 @@ async function initServer(
         basePath: config.server.basePath,
         gatewayAdapter: config.server.gatewayAdapter,
         publicUrl: config.server.publicUrl,
+        publicUrlAliases: config.server.publicUrlAliases,
         host: config.server.host,
       },
       auth: {

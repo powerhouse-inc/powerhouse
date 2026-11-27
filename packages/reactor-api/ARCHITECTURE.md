@@ -121,7 +121,8 @@ A self-signed bearer names the host it is for (F3g): `aud` is the authority
 (`host[:port]`) of the URL its client sent it to, and every 6.4 client marks
 its bearers with `phAud`. `verifyBearer` reads the request's audience set
 (`bearerAudiencesOf` in `src/http/oauth-metadata.ts`, by `issuerOf`'s rule):
-the authority of `PUBLIC_URL`; for a request over loopback through no proxy,
+the authority of `PUBLIC_URL` and of each of `PUBLIC_URL_ALIASES` (the other
+names the host answers under); for a request over loopback through no proxy,
 the loopback names at the host's own port and a loopback `Host`; without
 `PUBLIC_URL`, also the request's `Host` and the host a proxy names
 (`X-Forwarded-Host`, `Forwarded`), whoever sent them (the boot says a host on

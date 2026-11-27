@@ -28,6 +28,8 @@ import type { Context } from "../src/graphql/types.js";
 import {
   bearerAudiencesOf,
   bindsBeyondLoopback,
+  configuredAudiences,
+  originAuthority,
 } from "../src/http/oauth-metadata.js";
 import { AuthService } from "../src/services/auth.service.js";
 import { UNUSED_CLIENTS } from "./utils/client-halves.js";
@@ -133,6 +135,33 @@ describe("the audience set of a request", () => {
   });
 });
 
+describe("the other names a host answers under (PUBLIC_URL_ALIASES)", () => {
+  const sorted = (set: Iterable<string>) => [...set].sort();
+  const aliases = ["https://WWW.sb.example.com:443/", "sb.example.net:8443"];
+
+  it("join PUBLIC_URL's authority in every request's set", () => {
+    expect(
+      sorted(
+        bearerAudiencesOf(req("evil.test", "10.0.0.5", 4001), {
+          publicOrigin: "https://sb.example.com",
+          aliases,
+        }),
+      ),
+    ).toEqual(["sb.example.com", "sb.example.net:8443", "www.sb.example.com"]);
+  });
+
+  it("are the configured names, without a request", () => {
+    expect(
+      configuredAudiences({ publicOrigin: "https://sb.example.com", aliases }),
+    ).toEqual(["sb.example.com", "www.sb.example.com", "sb.example.net:8443"]);
+    expect(configuredAudiences({ publicOrigin: undefined })).toEqual([]);
+    expect(originAuthority("  ")).toBeUndefined();
+    expect(originAuthority("https://sb.example.com:443")).toBe(
+      "sb.example.com",
+    );
+  });
+});
+
 describe("where a host without PUBLIC_URL warns that it takes any name", () => {
   it("is a host others can reach: one bound to every interface or a network address", () => {
     for (const host of [undefined, "", "0.0.0.0", "::", "10.0.0.5", "sb.lan"]) {
@@ -172,7 +201,7 @@ afterAll(() => {
   }
 });
 
-function authService(publicOrigin?: string) {
+function authService(publicOrigin?: string, publicAliases?: string[]) {
   const verifier = createCredentialVerifier({ dataDir });
   verifiers.push(verifier);
   return new AuthService({
@@ -181,6 +210,7 @@ function authService(publicOrigin?: string) {
     admins: [],
     credentialVerificationCacheTtlMs: 0,
     ...(publicOrigin ? { publicOrigin } : {}),
+    ...(publicAliases ? { publicAliases } : {}),
     verifyCredential: (p) =>
       verifier.check(
         {
@@ -200,9 +230,12 @@ type Host = { origin: string; port: number; close(): Promise<void> };
 async function host(
   adapter: IHttpAdapter,
   publicOrigin?: string,
+  publicAliases?: string[],
 ): Promise<Host> {
   adapter.setupMiddleware({});
-  const door = createAuthFetchMiddleware(authService(publicOrigin));
+  const door = createAuthFetchMiddleware(
+    authService(publicOrigin, publicAliases),
+  );
   adapter.mount(
     "/graphql",
     door((request) =>
@@ -331,6 +364,27 @@ describe.each(adapters)("a host's bearers (%s)", (_name, makeAdapter) => {
       expect(
         await post(strict.port, await caller.bearer({ aud }), "sb.lan:4001"),
       ).toMatchObject({ status: 200, body: { user: caller.address } });
+    }
+  });
+
+  it("takes a bearer that names one of the other names it answers under", async () => {
+    const aliased = await host(makeAdapter(), "https://sb.example.com", [
+      "https://www.sb.example.com",
+      "renown.example",
+    ]);
+    try {
+      for (const aud of ["https://www.sb.example.com", "renown.example"]) {
+        expect(
+          await post(aliased.port, await caller.bearer({ aud }), "sb.lan"),
+        ).toMatchObject({ status: 200, body: { user: caller.address } });
+      }
+      const refused = await post(
+        aliased.port,
+        await caller.bearer({ aud: "sb.example.org" }),
+      );
+      expect(refused.body.reason).toBe("audience-mismatch");
+    } finally {
+      await aliased.close();
     }
   });
 });

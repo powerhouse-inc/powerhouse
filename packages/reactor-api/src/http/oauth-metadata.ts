@@ -114,29 +114,56 @@ function authorityOf(scheme: string, host: string): string | undefined {
 }
 
 /**
+ * The authority (`host[:port]`, lower case, default port dropped) of an
+ * origin a host is configured with: a URL, or a bare `host[:port]`, taken as
+ * https. Undefined for one that names no host.
+ */
+export function originAuthority(
+  origin: string | undefined,
+): string | undefined {
+  const value = origin?.trim();
+  if (!value) return undefined;
+  try {
+    const host = new URL(
+      value.includes("://") ? value : `https://${value}`,
+    ).host.toLowerCase();
+    return host === "" ? undefined : host;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The authorities of the host's configured names: PUBLIC_URL's and those of
+ * the other names it answers under (PUBLIC_URL_ALIASES).
+ */
+export function configuredAudiences(o: {
+  publicOrigin: string | undefined;
+  aliases?: readonly string[];
+}): string[] {
+  const names = [o.publicOrigin, ...(o.aliases ?? [])].map(originAuthority);
+  return [...new Set(names.filter((name) => name !== undefined))];
+}
+
+/**
  * The authorities a bearer sent to this host may name (`aud`, F3g), by the
- * rule {@link issuerOf} names the host by: its PUBLIC_URL's; for a request
- * from this computer (loopback, through no proxy) the loopback names at its
- * own port, and the request's `Host` when it names a loopback host; without
- * PUBLIC_URL, also the request's `Host`, whoever sent it, and the host a
- * proxy says its client used (`X-Forwarded-Host`, `Forwarded`): a host
- * reached over a network binds bearers to itself only once PUBLIC_URL is set.
+ * rule {@link issuerOf} names the host by: its PUBLIC_URL's, and those of
+ * the other names it answers under (`aliases`, PUBLIC_URL_ALIASES); for a
+ * request from this computer (loopback, through no proxy) the loopback names
+ * at its own port, and the request's `Host` when it names a loopback host;
+ * without PUBLIC_URL, also the request's `Host`, whoever sent it, and the
+ * host a proxy says its client used (`X-Forwarded-Host`, `Forwarded`): a
+ * host reached over a network binds bearers to itself only once PUBLIC_URL
+ * is set.
  */
 export function bearerAudiencesOf(
   req: RequestOrigin,
-  o: { publicOrigin: string | undefined },
+  o: { publicOrigin: string | undefined; aliases?: readonly string[] },
 ): Set<string> {
-  const audiences = new Set<string>();
+  const audiences = new Set<string>(configuredAudiences(o));
   const add = (authority: string | undefined) => {
     if (authority) audiences.add(authority);
   };
-  if (o.publicOrigin) {
-    try {
-      add(new URL(o.publicOrigin).host.toLowerCase());
-    } catch {
-      // A PUBLIC_URL that is no URL names nothing.
-    }
-  }
   const host = hostUrlOf(req);
   const anyScheme = (name: string) => {
     add(authorityOf("http", name));

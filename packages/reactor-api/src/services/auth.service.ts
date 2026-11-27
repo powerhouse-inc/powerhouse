@@ -7,6 +7,7 @@ import {
 } from "@renown/sdk";
 import {
   bearerAudiencesOf,
+  configuredAudiences,
   type RequestOrigin,
 } from "../http/oauth-metadata.js";
 import { nodeRequestOf } from "../http/node-request.js";
@@ -202,6 +203,11 @@ export interface AuthConfig {
    * counts too.
    */
   publicOrigin?: string;
+  /**
+   * The other names the host answers under (PUBLIC_URL_ALIASES), as
+   * origins: a bearer may name any of them, as it may PUBLIC_URL.
+   */
+  publicAliases?: string[];
 }
 
 /** What a caller the access gate refused is told. */
@@ -611,20 +617,20 @@ export class AuthService implements ICredentialInvalidator {
 
   /**
    * The authorities a bearer sent with `request` may name (F3g): the
-   * request's audience set; without a request, PUBLIC_URL's when there is
-   * one, else none to check (as before F3g).
+   * request's audience set; without a request, the host's configured names
+   * (PUBLIC_URL, PUBLIC_URL_ALIASES) when it has any, else none to check
+   * (as before F3g).
    */
   private audiencesOf(
     request: RequestOrigin | undefined,
   ): string[] | undefined {
-    const publicOrigin = this.config.publicOrigin;
-    if (request) return [...bearerAudiencesOf(request, { publicOrigin })];
-    if (!publicOrigin) return undefined;
-    try {
-      return [new URL(publicOrigin).host.toLowerCase()];
-    } catch {
-      return [];
-    }
+    const names = {
+      publicOrigin: this.config.publicOrigin,
+      aliases: this.config.publicAliases,
+    };
+    if (request) return [...bearerAudiencesOf(request, names)];
+    const configured = configuredAudiences(names);
+    return configured.length > 0 ? configured : undefined;
   }
 
   /** Verify the auth bearer token, and the host it names. */

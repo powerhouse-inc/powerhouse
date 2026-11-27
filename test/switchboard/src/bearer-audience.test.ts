@@ -176,6 +176,7 @@ async function boot(
   port: number,
   renownUrl: string,
   publicUrl?: string,
+  env: Record<string, string> = {},
 ): Promise<Booted> {
   const root = mkdtempSync(join(tmpdir(), "switchboard-bearer-audience-"));
   const store = join(root, "store");
@@ -198,6 +199,7 @@ async function boot(
       AUTH_ENABLED: "false",
       BROWSER: "none",
       ...(publicUrl ? { PUBLIC_URL: publicUrl } : { PUBLIC_URL: "" }),
+      ...env,
     },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -261,7 +263,9 @@ describe("a host with PUBLIC_URL", () => {
   let caller: TestCaller;
 
   beforeAll(async () => {
-    sb = await boot(PORT, renown.url, "https://sb.f3g.test");
+    sb = await boot(PORT, renown.url, "https://sb.f3g.test", {
+      PUBLIC_URL_ALIASES: "https://www.sb.f3g.test,sb.f3g.example:8443",
+    });
     caller = await testCaller({ dataDir: sb.store, url: sb.origin });
     homes.push(caller.home);
   }, 180_000);
@@ -281,6 +285,25 @@ describe("a host with PUBLIC_URL", () => {
     }
     // Its own default: the URL it was given.
     expect((await post(PORT, await caller.bearer())).status).toBe(200);
+  });
+
+  it("takes a bearer that names one of the other names it answers under (PUBLIC_URL_ALIASES)", async () => {
+    for (const aud of ["https://www.sb.f3g.test", "sb.f3g.example:8443"]) {
+      expectDocuments(
+        await post(
+          PORT,
+          await caller.bearer({ aud }),
+          "www.sb.f3g.test",
+          DOCUMENTS_QUERY,
+        ),
+      );
+    }
+    const other = await post(
+      PORT,
+      await caller.bearer({ aud: "sb.f3g.example" }),
+      "sb.f3g.example",
+    );
+    expect(other.body.reason).toBe("audience-mismatch");
   });
 
   it("serves a query that reaches a subgraph to a bearer that names its PUBLIC_URL", async () => {

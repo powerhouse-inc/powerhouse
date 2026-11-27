@@ -62,6 +62,8 @@ export interface CredentialRoutesOptions {
    * request's `Host` counts too ({@link bearerAudiencesOf}, F3g).
    */
   publicOrigin?: string;
+  /** The other names the host answers under (PUBLIC_URL_ALIASES): an `origin` may name one. */
+  publicAliases?: string[];
   now?: () => number;
 }
 
@@ -155,6 +157,7 @@ export function mountCredentialRoutes(
     // host cannot be (F3g).
     const audiences = bearerAudiencesOf(req, {
       publicOrigin: options.publicOrigin,
+      aliases: options.publicAliases,
     });
     if (!audienceIn(request.origin, audiences)) {
       json(res, 400, {

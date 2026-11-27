@@ -181,8 +181,12 @@ error `extensions.reason`. So a host you send a bearer to cannot replay it at
 another one. An enrolment names the host's URL too (`origin`): a host refuses
 one signed for another, so a challenge cannot be relayed to it.
 
-A host knows its names from `PUBLIC_URL`, plus the loopback names at its own
-port for a client on the same computer. Set `PUBLIC_URL` on a host that is
+Renown's switchboard is a host like any other: the SDK's profile writes and
+its login withdrawals (`ph migrate --identity`) name it.
+
+A host knows its names from `PUBLIC_URL` and `PUBLIC_URL_ALIASES` (the other
+names it answers under, comma-separated origins), plus the loopback names at
+its own port for a client on the same computer. Set `PUBLIC_URL` on a host that is
 reached over a network or through a proxy: without it the host also takes
 the name each request gives (its `Host`, or a proxy's `X-Forwarded-Host`),
 so a bearer meant for another host can still be replayed there by a caller

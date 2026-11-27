@@ -15,8 +15,18 @@ export type ReactorApiConfig = {
     /** Route prefix for GraphQL, the explorer, package routes and webhooks. */
     basePath?: string;
     gatewayAdapter?: GatewayAdapterType;
-    /** Origin advertised in webhook URLs; a bare domain gets `https://`. */
+    /**
+     * The URL clients reach the host at (PUBLIC_URL): bearers must name it,
+     * it is the OAuth issuer and the origin of webhook URLs. A bare domain
+     * gets `https://`.
+     */
     publicUrl?: string;
+    /**
+     * The other names the host answers under (PUBLIC_URL_ALIASES,
+     * comma-separated origins: `www` and apex, another domain): a bearer
+     * and an enrolment may name any of them, as they may `publicUrl`.
+     */
+    publicUrlAliases?: string[];
     /** Address to bind; unset binds every interface. */
     host?: string;
   };
@@ -98,6 +108,7 @@ export function reactorApiConfigFromEnv(
         (env.PUBLIC_URL ?? env.RENDER_EXTERNAL_URL) ||
         env.HEROKU_APP_DEFAULT_DOMAIN_NAME ||
         undefined,
+      publicUrlAliases: listOf(env.PUBLIC_URL_ALIASES),
     }),
     auth: pruned({
       enabled: exactlyTrue(env.AUTH_ENABLED),
@@ -158,6 +169,15 @@ export function reactorApiConfigFromEnv(
     }),
   };
   return pruned(config) ?? {};
+}
+
+/** A comma-separated list: trimmed, blanks dropped; unset when nothing is left. */
+function listOf(raw: string | undefined): string[] | undefined {
+  const items = raw
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+  return items && items.length > 0 ? items : undefined;
 }
 
 function pruned<T extends object>(value: T): T | undefined {

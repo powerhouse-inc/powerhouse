@@ -1127,6 +1127,15 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const bearerOrigin = options.server?.publicUrl
     ? withScheme(options.server.publicUrl)
     : undefined;
+  // The other names it answers under (PUBLIC_URL_ALIASES): bearers and
+  // enrolments may name them too.
+  const publicAliases = options.server?.publicUrlAliases ?? [];
+  if (publicAliases.length > 0) {
+    logger.info(
+      "Bearers may also name this host as @aliases (PUBLIC_URL_ALIASES)",
+      publicAliases.join(", "),
+    );
+  }
   // A host others can reach takes whatever name they give: worth a warning.
   if (!bearerOrigin) {
     if (bindsBeyondLoopback(options.server?.host)) {
@@ -1138,6 +1147,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const authService = new AuthService({
     enabled: authEnabled,
     ...(bearerOrigin ? { publicOrigin: bearerOrigin } : {}),
+    ...(publicAliases.length > 0 ? { publicAliases } : {}),
     ...(accessGate ? { accessGate } : {}),
     resolveIdentity: resolveCallerIdentity,
     admins,
@@ -1369,6 +1379,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
         },
         trustProxy: limitsTrustProxy,
         ...(configured ? { publicOrigin: configured } : {}),
+        ...(publicAliases.length > 0 ? { publicAliases } : {}),
       },
     );
   }

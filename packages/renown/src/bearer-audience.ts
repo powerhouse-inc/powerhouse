@@ -5,7 +5,7 @@
  * dropped) of the URL it is sent to. A host that reads `aud` refuses a bearer
  * that names another host (`audience-mismatch`), and a marked one that names
  * none (`audience-missing`); a bearer with neither (a 6.3 client's) passes as
- * before. Bearers sent to Renown itself name no host.
+ * before. Bearers sent to Renown's switchboard name it as any host's do.
  */
 
 /** The claim that says "this bearer names its host when it has an `aud`". */
@@ -119,3 +119,29 @@ export function createBearerAudiences(): BearerAudiences {
 
 /** What this process learnt, shared by its clients. */
 export const bearerAudiences: BearerAudiences = createBearerAudiences();
+
+/**
+ * Runs `call` with a bearer `mint` makes for `url`: one that names `url`'s
+ * host (`aud`), or none when it answered as a pre-F3g host before. When a
+ * pre-F3g host refuses the one that names it (`refusalOf` reads the status
+ * and reason of the error), `call` runs once more with a bearer that names
+ * none. Renown's own switchboard is such a host until it updates.
+ */
+export async function withBearerFor<T>(
+  url: string,
+  mint: (aud: string | false) => Promise<string>,
+  call: (token: string) => Promise<T>,
+  refusalOf: (
+    error: unknown,
+  ) => { status: number; reason?: string } | undefined,
+  audiences: BearerAudiences = bearerAudiences,
+): Promise<T> {
+  const aud = audiences.audFor(url);
+  try {
+    return await call(await mint(aud));
+  } catch (error) {
+    const refusal = refusalOf(error);
+    if (!refusal || !audiences.refused(url, refusal, aud)) throw error;
+    return call(await mint(audiences.audFor(url)));
+  }
+}
