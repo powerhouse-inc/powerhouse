@@ -45,12 +45,17 @@ who you are on this computer:
   given.
 - **A Renown login**: it prints the host's consent page and opens it (never
   with `BROWSER=none`). Click **Approve with Renown** there and sign with your
-  wallet. The command waits for the approval and then prints the token.
+  wallet. The command waits for the approval and then prints the token. This
+  works only with a Renown that signs the token's label (see
+  [Approving with Renown](#approving-with-renown)); the command prints the
+  label you should see at Renown. A host refuses a credential Renown signs
+  under its own label, and the command says so. What works today is a
+  pseudonym: log out of Renown (`ph logout`) and run the command again.
 
 | Option | Default | |
 | --- | --- | --- |
 | `--url <host>` | this project's switchboard on localhost | the host, as its consent page names it |
-| `--label <name>` | `ph token` | the session's name; the host appends its own (`ph token · localhost:4001`), and every operation the session signs carries both |
+| `--label <name>` | `ph token` | the session's name; the host appends its own (`ph token · localhost:4001`), and every operation the session signs carries both. The whole label is at most 64 characters: a longer name is refused, saying how many fit |
 | `--days <n>` | 30 | 1 to 30 |
 | `--replace <session>` | | a session to withdraw once the new token is issued: its id (or a prefix) or label |
 | `--yes` | | approve without asking |
@@ -101,7 +106,13 @@ that tab:
   the pseudonym is made (if this browser has none), enrolled and signed in
   when you approve.
 - **A Renown login**: the switchboard's consent page opens in a new tab;
-  approve there with Renown, and the tab shows the token once you have.
+  approve there with Renown, and the tab shows the token once you have. This
+  works only with a Renown that signs the token's label (see
+  [Approving with Renown](#approving-with-renown)): the switchboard refuses a
+  credential Renown signs under its own label, and the tab says why. What
+  works today: sign out and make the token again with this browser's
+  pseudonym, or open Connect by the sign-in link `ph dev` or `ph vetra`
+  prints.
 
 The token is shown once, with a `curl` example against the switchboard's
 `/graphql`.
@@ -114,18 +125,46 @@ of its issuer). The part after the last `·` is always the switchboard's; a
 label you ask for may not hold `·`. That label is what you sign, and every
 operation the session writes carries it.
 
-Whoever signs (the server on your computer, this browser's pseudonym,
-`ph token approve`) refuses a label that names another host than the one it
-reads the grant from, and says which two. A switchboard refuses a
-credential whose label does not end in its own name. So a switchboard in
-your config that shows you another switchboard's grant as its own gets
-nothing: the credential you would sign names the other switchboard, and the
-signer refuses it; renamed, the other switchboard refuses it. Connect also
-opens the switchboard's consent page for a Renown login only on the
-switchboard's own origin.
+A pseudonym signer (the server on your computer, `POST __ph/approve`; this
+browser's pseudonym; `ph token approve`) refuses a label that names another
+host than the one it reads the grant from, and says which two. A switchboard
+refuses a credential whose label does not end in its own name. So a
+switchboard in your config that shows you another switchboard's grant as its
+own gets nothing from a pseudonym: the credential you would sign names the
+other switchboard, and the signer refuses it; renamed, the other switchboard
+refuses it. This binding covers the pseudonym signers only.
+
+What a name covers: a host's name in a label is `host[:port]`, without the
+scheme or a path. One origin is one trust domain: `http://h` and `https://h`
+share a name, and so do two switchboards under path prefixes of one origin.
+Give each switchboard its own host name (Vetra Cloud gives each tenant one),
+and keep plain-http entries for a public name out of a Connect config. A
+host without `PUBLIC_URL` names itself by the request's `Host` header, from
+loopback only: a process on the same computer can choose the port the label
+names. Set `PUBLIC_URL` on a host that others reach.
 
 Every signer also decides the lifetime and the label rules itself: 1 to 30
-days, at most 64 printable characters, whatever the switchboard asks.
+days; a label of at most 64 characters with the host's name included (what
+Renown's console shows), with no control, format or line-break characters,
+no spaces around it, no `·` and no character that looks like one, whatever
+the switchboard asks.
+
+### Approving with Renown
+
+With a Renown login, Renown signs the credential, at its console, and the
+switchboard builds the console link. The label binding above does not hold
+for it: a switchboard can send you to Renown's console for another host's
+grant. Renown's console page (renown.id with its console change) names the
+host the session is for and the session's label. Check both before you
+sign, against the switchboard you meant and the label you asked for.
+
+A switchboard takes a Renown approval only when Renown signs the token's own
+label, as it takes any other approval. A Renown that signs its own label
+instead (`renown-app`: renown.id before its console change, which also signs
+without a click) is refused, the grant with it, and the tab, `ph token
+create` and the consent page say why. Until the Renown your switchboard uses
+signs the label, approve with a pseudonym: `ph token approve`, this browser's
+pseudonym in Connect, or Connect opened by a sign-in link.
 
 ## Use it
 
@@ -154,7 +193,9 @@ The page has three ways out:
 
 - **Deny**: the device or tool gets no token.
 - **Approve with Renown**: for a Renown login. The page sends you to Renown's
-  console, which signs a credential for the session's key.
+  console, which signs a credential for the session's key. It works only
+  with a Renown that signs the session's label; check the host and label
+  Renown's page names (see [Approving with Renown](#approving-with-renown)).
 - `ph token approve WXYZ-BCDF --url <host>`, printed on the page: for a
   pseudonym on this computer.
 
@@ -166,8 +207,9 @@ ph token approve WXYZ-BCDF --url http://localhost:4001
 
 `ph token approve` reads the grant from the host, refuses a code another host
 issued or a label that names another host, shows the details, asks, and
-signs the session's credential as your pseudonym. A Renown login approves on the host's page instead. Use it for a
-device or tool that started a grant itself, such as an MCP client (see
+signs the session's credential as your pseudonym. A Renown login approves on
+the host's page instead, with a Renown that signs the session's label. Use it
+for a device or tool that started a grant itself, such as an MCP client (see
 [MCP clients](/academy/Reference/Authorization/MCPClients)).
 
 ## List and withdraw

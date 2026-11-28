@@ -76,7 +76,11 @@ itself:
    the client's name), "may sign document changes as you; no administration",
    its end date, where the browser returns afterwards and the client's
    redirect host. Approve it:
-   - with a Renown login: **Approve with Renown**, and sign with your wallet;
+   - with a Renown login: **Approve with Renown**, and sign with your wallet.
+     This works only with a Renown that signs the session's label: the host
+     refuses a credential Renown signs under its own label. Check the host
+     and label Renown's page names (see
+     [Approving with Renown](/academy/Reference/Authorization/AccessTokens#approving-with-renown));
    - with a pseudonym on this computer: run the line the page shows,
      `ph token approve <code> --url <host>`.
 

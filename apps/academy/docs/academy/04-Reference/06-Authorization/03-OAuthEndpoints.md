@@ -15,6 +15,12 @@ a proxy forwarded (`Forwarded`, `X-Forwarded-*`): a proxy on the same computer
 connects over loopback for callers anywhere. With neither, the routes answer
 503 and name `PUBLIC_URL`.
 
+The host names itself in every grant's label by its issuer's authority,
+`host[:port]`, without the scheme or the path: one origin is one trust
+domain. Without `PUBLIC_URL` the port comes from the loopback request's
+`Host` header, so a process on the same computer can choose the port a
+grant's label names; set `PUBLIC_URL` on a host others reach.
+
 The routes below are under `<issuer>/oauth/`. The two metadata documents are
 at the origin's root.
 
@@ -33,9 +39,9 @@ the session's key now.
 
 | Parameter | |
 | --- | --- |
-| `client_id` | required; any string, shown on the consent page |
+| `client_id` | required; at most 200 characters, none of them a control or format character; shown on the consent page |
 | `scope` | `documents:write`, the default and the only scope |
-| `ph_label` | the session's label (default: the client id), at most 64 printable characters, no spaces around them, no `·`, not starting with `did:`. The host appends its own name: the grant's label is `<label> · <host>` (the host and port of its issuer) |
+| `ph_label` | the session's label (default: the client id, cut to fit). The host appends its own name: the grant's label is `<label> · <host>` (the host and port of its issuer), at most 64 characters in all, the most Renown's console shows; a longer label is refused, naming how many characters fit on this host. No control, format or line-break characters, no spaces around it, no `·` (U+00B7) nor a character like it (U+0387, U+2022, U+2219, U+22C5, U+30FB, U+FF65), not starting with `did:` |
 | `ph_days` | 1 to 30 (default: the host's most) |
 
 The answer: `device_code`, `user_code` (`WXYZ-BCDF`), `verification_uri`,
@@ -50,7 +56,7 @@ with `invalid_scope`, saying why.
 
 | `grant_type` | Parameters | |
 | --- | --- | --- |
-| `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628 3.4) | `device_code`, `client_id` | `authorization_pending` until approved, `slow_down` (the interval plus 5 s) when polled too often, `access_denied`, `expired_token` |
+| `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628 3.4) | `device_code`, `client_id` | `authorization_pending` until approved, `slow_down` (the interval plus 5 s) when polled too often, `access_denied` (with `ph_refused: true` when the host refused the approval it was given, its description saying why), `expired_token` |
 | `authorization_code` (RFC 6749 4.1.3, RFC 7636) | `code`, `client_id`, `redirect_uri`, `code_verifier` | the code once; a code that fails a check is spent and its session withdrawn |
 
 The answer:
@@ -108,15 +114,24 @@ page on this host; only a loopback redirect URI gets them as a redirect.
 | `GET oauth/device/pending?user_code=` | the grant's details as JSON, for `ph token approve` |
 | `POST oauth/device/approve` | JSON `{ user_code, credential, nonce }`: the person's credential for the session's key |
 | `POST oauth/device/deny` | the page's Deny; or, from any origin, the client that started the grant, with `{ user_code, device_code }`: a pending grant is denied, an approved one whose token it never took is dropped and its session withdrawn |
-| `POST oauth/device/renown` | the page's **Approve with Renown**: sends a Renown login to Renown's console |
+| `POST oauth/device/renown` | the page's **Approve with Renown**: sends a Renown login to Renown's console, and polls it for the credential |
 
 Approval checks that the grant is pending and unexpired, that the credential
 names the grant's session key, is signed by the person and ends no later than
 asked, and that it carries the grant's label, which ends in this host's own
-name: a credential signed for a label naming another host is refused. The
+name: a credential signed for a label naming another host is refused. A
+credential from Renown's console is checked the same way: one Renown signs
+under its own label (`renown-app`) is refused, and the grant denied with the
+reason, which the token endpoint and the page then give. The
 page's own buttons are taken
 only from the host's pages (Origin and `Sec-Fetch-Site`, a per-page nonce).
-10 unknown codes a minute per client.
+That keeps other pages out of a browser, not servers: anyone with the user
+code can post `device/renown`. 10 unknown codes a minute per client.
+
+The label binding covers the pseudonym signers, which check the label
+against the host they read the grant from. With a Renown login, Renown signs
+and the host builds the console link: the person checks that Renown's page
+names the host they meant and the token's label.
 
 ## A person's own sessions
 
