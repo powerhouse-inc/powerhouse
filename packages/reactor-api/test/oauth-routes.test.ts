@@ -366,13 +366,60 @@ describe("the device grant", () => {
       400,
       "invalid_request",
     ]);
-    // The host's name is the host's to write: a client cannot name another.
+  });
+
+  it("refuses a label naming another host, and what would hide what the person reads", async () => {
+    const refusal = async (fields: Record<string, string>) => {
+      const response = await form("/oauth/device_authorization", fields);
+      return [
+        response.status,
+        ((await response.json()) as { error: string }).error,
+      ];
+    };
+    // The host's name is the host's to write: a client cannot name another,
+    // not with a dot that reads as the separator either.
+    for (const ph_label of [
+      "billing · elsewhere.example",
+      "billing \u{2022} elsewhere.example",
+      "billing \u{387} elsewhere.example",
+    ]) {
+      expect(await refusal({ client_id: "c", ph_label }), ph_label).toEqual([
+        400,
+        "invalid_request",
+      ]);
+    }
+    // What the person reads holds nothing that hides what is around it.
+    for (const client_id of ["curl\u{1b}[2K", "curl\u{202e}", "curl\u{2028}"]) {
+      expect(await refusal({ client_id }), JSON.stringify(client_id)).toEqual([
+        400,
+        "invalid_request",
+      ]);
+    }
     expect(
-      await refusal({
-        client_id: "c",
-        ph_label: "billing · elsewhere.example",
-      }),
+      await refusal({ client_id: "c", ph_label: "bill\u009bing" }),
     ).toEqual([400, "invalid_request"]);
+  });
+
+  it("fits the label with its own name in 64 characters, Renown's console's most", async () => {
+    const authority = new URL(url).host;
+    const room = 64 - 3 - authority.length;
+    const tooLong = await form("/oauth/device_authorization", {
+      client_id: "c",
+      ph_label: "x".repeat(room + 1),
+    });
+    expect(tooLong.status).toBe(400);
+    expect(
+      ((await tooLong.json()) as { error_description: string })
+        .error_description,
+    ).toContain(`${authority} leaves room for ${room}`);
+    // As long as fits: the whole label is 64.
+    const fits = await start({ ph_label: "x".repeat(room) });
+    expect((await pendingOf(fits.user_code)).label).toHaveLength(64);
+    // A client id as the default label is cut to fit.
+    const named = await start({ client_id: "c".repeat(100), ph_label: "" });
+    expect((await pendingOf(named.user_code)).label).toBe(
+      labelled("c".repeat(room)),
+    );
   });
 
   it("answers a poll before approval as pending, and one too soon with slow_down", async () => {

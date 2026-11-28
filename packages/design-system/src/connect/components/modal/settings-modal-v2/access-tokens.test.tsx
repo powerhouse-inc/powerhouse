@@ -95,6 +95,18 @@ describe("AccessTokens", () => {
     });
   });
 
+  it("takes a label no longer than the switchboard's name leaves room for", () => {
+    render(
+      <AccessTokens {...props({ flow: { step: "form" }, labelMax: 33 })} />,
+    );
+    expect(screen.getByLabelText("Label")).toHaveAttribute("maxLength", "33");
+    expect(
+      screen.getByText(
+        "At most 33 characters: the switchboard adds its own name.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("shows what the person allows before approving, as the switchboard says it", () => {
     const given = props({
       flow: {

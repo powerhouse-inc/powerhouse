@@ -2,6 +2,7 @@ import {
   warnNotOwnerOnly,
   writeOwnerOnlyFile,
 } from "@powerhousedao/shared/clis/owner-only";
+import { showableText } from "@powerhousedao/shared/host-tokens";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -175,8 +176,9 @@ export function isLoopbackRedirectUri(uri: string): boolean {
 /** A client name as the consent page may show it; undefined for none. */
 export function clientNameOf(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
-  // eslint-disable-next-line no-control-regex
-  const name = value.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  // Shown on the consent page and in `ph token approve`: no control,
+  // format (zero-width, bidi) or line-break characters.
+  const name = showableText(value).trim();
   return name === "" ? undefined : name.slice(0, MAX_NAME_LENGTH);
 }
 

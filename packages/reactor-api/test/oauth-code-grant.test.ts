@@ -282,6 +282,32 @@ describe("registration", () => {
     });
   });
 
+  it("drops control, format and line-break characters from the client's name", async () => {
+    const response = await register({
+      client_name: "Claude\u{1b}[2K \u{202e}Code\u{200b}\u{2028}",
+      redirect_uris: [REDIRECT],
+    });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      client_name: "Claude[2K Code",
+    });
+  });
+
+  it("names a session by the client's name cut to fit with this host's in 64 characters", async () => {
+    const long = `${"Agent ".repeat(16)}`.trim();
+    const { page, code } = await consent(authorizeOf(await client(long)));
+    const pending = (await (
+      await fetch(`${url}/oauth/device/pending?user_code=${code}`)
+    ).json()) as { label: string };
+    const authority = new URL(url).host;
+    expect(pending.label.length).toBeLessThanOrEqual(64);
+    expect(pending.label.endsWith(` · ${authority}`)).toBe(true);
+    expect(pending.label).toBe(
+      `${long.slice(0, 64 - 3 - authority.length).trim()} · ${authority}`,
+    );
+    expect(page).toContain(pending.label);
+  });
+
   it("takes https, http on loopback, or an app's own scheme, and nothing else", async () => {
     clock = Date.now();
     for (const uri of [

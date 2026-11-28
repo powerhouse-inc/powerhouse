@@ -118,6 +118,11 @@ describe("Connect's Access Tokens tab", () => {
     mount(fake);
     await screen.findByText("billing script");
     fireEvent.click(screen.getByRole("button", { name: /New token/ }));
+    // The label leaves room for the switchboard's name, " · localhost:4001":
+    // the whole is at most 64 characters.
+    expect((screen.getByLabelText("Label") as HTMLInputElement).maxLength).toBe(
+      47,
+    );
     fireEvent.change(screen.getByLabelText("Label"), {
       target: { value: "ci" },
     });

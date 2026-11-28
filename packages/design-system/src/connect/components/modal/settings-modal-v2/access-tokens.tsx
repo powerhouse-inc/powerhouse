@@ -114,6 +114,11 @@ export type AccessTokensProps = {
   withdrawal?: AccessTokensWithdrawal;
   /** The most days a token may run (the host's; at most 30). */
   maxDays?: number;
+  /**
+   * The most characters the label may have at this switchboard: it adds
+   * its own name (` · <host>`), and the whole label is at most 64.
+   */
+  labelMax?: number;
   onNew: () => void;
   onCreate: (request: { label: string; days: number }) => void;
   /** Approves the grant shown; `password` when the key's was asked. */
@@ -278,12 +283,14 @@ function Alert({
 
 function NewTokenForm({
   maxDays,
+  labelMax,
   error,
   busy,
   onCreate,
   onCancel,
 }: {
   maxDays: number;
+  labelMax: number;
   error?: string;
   busy: boolean;
   onCreate: AccessTokensProps["onCreate"];
@@ -316,12 +323,15 @@ function NewTokenForm({
         <Input
           id={`${id}-label`}
           value={label}
-          maxLength={LABEL_MAX}
+          maxLength={labelMax}
           placeholder="What uses it, e.g. billing script"
           autoComplete="off"
           disabled={busy}
           onChange={(event) => setLabel(event.target.value)}
         />
+        <p className="text-xs text-muted-foreground">
+          At most {labelMax} characters: the switchboard adds its own name.
+        </p>
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={`${id}-days`} className="text-sm font-medium">
@@ -722,6 +732,7 @@ export function AccessTokens(props: AccessTokensProps) {
     flow,
     withdrawal,
     maxDays = DEFAULT_MAX_DAYS,
+    labelMax = LABEL_MAX,
     onNew,
     onCreate,
     onApprove,
@@ -788,6 +799,7 @@ export function AccessTokens(props: AccessTokensProps) {
       {(flow?.step === "form" || flow?.step === "starting") && (
         <NewTokenForm
           maxDays={maxDays}
+          labelMax={labelMax}
           error={flow.step === "form" ? flow.error : undefined}
           busy={flow.step === "starting"}
           onCreate={onCreate}

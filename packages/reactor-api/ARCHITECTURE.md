@@ -269,7 +269,12 @@ Renown's console and polls it (`pollConsoleCredential`). A grant's label
 names its host: the host appends its own authority (`host[:port]` of the
 issuer) to the label the client asked for, `<label> · <authority>`
 (`hostSessionLabel`, `@powerhousedao/shared/host-tokens`); an asked label may
-not hold "·", so the authority part is always the host's. Either way the
+not hold "·" nor a dot like it, so the authority part is always the host's.
+The whole label is at most 64 characters, what Renown's console shows: a
+longer `ph_label` is refused naming the room the host's name leaves
+(`hostSessionLabelRoom`), and a default one (the client id, a registered
+client's name) is cut to fit. No label, `client_id` or registered client
+name holds a control, format or line-break character. Either way the
 same checks run (the grant pending, the credential for the grant's key and
 no longer than asked, the grant's own label, ending in this host's own
 authority, no tombstone, 50 sessions per address). Anyone with the user code

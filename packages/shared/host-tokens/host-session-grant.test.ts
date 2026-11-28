@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  holdsUnshowable,
+  hostSessionAskedLabelProblem,
   hostSessionAuthority,
   hostSessionDaysProblem,
   hostSessionGrantProblem,
   hostSessionLabel,
   hostSessionLabelParts,
   hostSessionLabelProblem,
+  hostSessionLabelRoom,
+  showableText,
   signedCredentialProblem,
 } from "./host-session-grant.js";
+
+const escape = (char: string) =>
+  `U+${char.codePointAt(0)!.toString(16).padStart(4, "0")}`;
 
 /* What every signer of a host session's credential checks before it signs
    (F3e part 2): the lifetime and the label, whatever the switchboard said. */
@@ -46,6 +53,75 @@ describe("a host session's label", () => {
       );
     }
   });
+
+  it("holds nothing a person cannot see or that changes how it reads: controls, format and line-break characters", () => {
+    for (const code of [
+      0x9b, // C1: a terminal's CSI
+      0x85,
+      0x200b, // zero-width space
+      0x200d,
+      0x200e,
+      0x202e, // right-to-left override
+      0x2066,
+      0x2069,
+      0xfeff,
+      0xad,
+      0x2028,
+      0x2029,
+    ]) {
+      const char = String.fromCodePoint(code);
+      const label = `bill${char}ing`;
+      expect(hostSessionLabelProblem(label), escape(char)).toMatch(
+        /breaks the label rules/,
+      );
+      // The refusal quotes it so it shows.
+      expect(hostSessionLabelProblem(label)).toContain(
+        `\\u{${char.codePointAt(0)!.toString(16)}}`,
+      );
+    }
+    // Other scripts and spaces inside are labels.
+    for (const label of ["facturación", "請求書", "q4 report"]) {
+      expect(hostSessionLabelProblem(label), label).toBeUndefined();
+    }
+  });
+
+  it("holds no dot that reads as the separator's", () => {
+    for (const code of [0xb7, 0x387, 0x2022, 0x2219, 0x22c5, 0x30fb, 0xff65]) {
+      const dot = String.fromCodePoint(code);
+      expect(
+        hostSessionLabelProblem(`billing ${dot} relay.example`),
+        escape(dot),
+      ).toMatch(/breaks the label rules/);
+    }
+  });
+
+  it("fits with the host's name in 64 characters, Renown's console's most", () => {
+    // 28 characters of host name leave 64 - 3 - 28 = 33 for the label.
+    const authority = "switchboard.staging.vetra.io";
+    expect(hostSessionLabelRoom(authority)).toBe(33);
+    expect(
+      hostSessionAskedLabelProblem("x".repeat(33), authority),
+    ).toBeUndefined();
+    expect(hostSessionAskedLabelProblem("x".repeat(45), authority)).toBe(
+      `the label "${"x".repeat(45)}" is 45 characters, and ${authority} leaves room for 33: "<label> · ${authority}" is at most 64 characters, what Renown's console shows`,
+    );
+    // A name that leaves none.
+    expect(hostSessionAskedLabelProblem("x", "h".repeat(61))).toMatch(
+      /leaves no room for a label/,
+    );
+    // The rules come first.
+    expect(hostSessionAskedLabelProblem("did:x", authority)).toMatch(
+      /label rules/,
+    );
+  });
+
+  it("drops what cannot be shown from text another party wrote", () => {
+    expect(showableText("\u{1b}[2Kok\u{202e}\u{200b}\u{85} done")).toBe(
+      "[2Kok done",
+    );
+    expect(holdsUnshowable("curl\u001b")).toBe(true);
+    expect(holdsUnshowable("Claude Code")).toBe(false);
+  });
 });
 
 describe("a grant a signer signs", () => {
@@ -75,6 +151,15 @@ describe("a grant a signer signs", () => {
     expect(
       hostSessionGrantProblem({ label: "ci", days: 7, authority }),
     ).toMatch(/names no host/);
+    // Longer than Renown's console shows: no signer signs it.
+    const long = `${"x".repeat(48)} · ${authority}`;
+    expect(long.length).toBe(65);
+    expect(
+      hostSessionGrantProblem({ label: long, days: 7, authority }),
+    ).toMatch(/leaves room for 47/);
+    expect(signedCredentialProblem({ label: long, days: 7 })).toMatch(
+      /leaves room for 47/,
+    );
   });
 
   it("is refused when its label names another host: the relay's, or one a client wrote", () => {

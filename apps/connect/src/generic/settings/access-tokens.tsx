@@ -13,7 +13,20 @@ import {
   type AccessTokenHost,
   type AccessTokenService,
 } from "@powerhousedao/reactor-browser";
+import {
+  HOST_SESSION_LABEL_MAX,
+  hostSessionAuthority,
+  hostSessionLabelRoom,
+} from "@powerhousedao/shared/host-tokens";
 import { useEffect, useRef, useState } from "react";
+
+/** How long a label may be at `host`: the switchboard adds its own name. */
+function labelMaxAt(host: AccessTokenHost): number {
+  const authority = hostSessionAuthority(host.issuer);
+  return authority
+    ? Math.max(1, hostSessionLabelRoom(authority))
+    : HOST_SESSION_LABEL_MAX;
+}
 
 /**
  * Connect's "Access Tokens" settings tab (F3e part 2): the person's host
@@ -251,6 +264,7 @@ function AccessTokensTab({
       list={list}
       flow={flow}
       withdrawal={withdrawal}
+      labelMax={labelMaxAt(host)}
       onNew={() => setFlow({ step: "form" })}
       onCreate={(request) => void onCreate(request)}
       onApprove={onApprove}

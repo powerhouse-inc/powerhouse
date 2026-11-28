@@ -28,12 +28,12 @@ import {
   type HostSessionFile,
 } from "@powerhousedao/shared/clis/host-sessions";
 import {
-  HOST_SESSION_LABEL_MAX,
-  HOST_SESSION_LABEL_RULES,
+  holdsUnshowable,
+  hostSessionAskedLabelProblem,
   hostSessionAuthority,
   hostSessionLabel,
   hostSessionLabelParts,
-  hostSessionLabelProblem,
+  hostSessionLabelRoom,
 } from "@powerhousedao/shared/host-tokens";
 import type { IHttpScope, RouteUser } from "@powerhousedao/shared/processors";
 import {
@@ -191,7 +191,6 @@ const MAX_CLIENTS = 1000;
 const DEFAULT_CODE_LABEL = "mcp client";
 const SKEW_MS = 5 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
-const LABEL_MAX = HOST_SESSION_LABEL_MAX;
 const CLIENT_ID_MAX = 200;
 /** Clients that kept polling a grant are tracked this long after it ends. */
 const POLL_MEMORY_MS = 2 * DEVICE_GRANT_TTL_MS;
@@ -307,9 +306,17 @@ function withQuery(uri: string, params: Record<string, string | undefined>) {
   return url.href;
 }
 
-/** Whether a label can name a session: the rules every signer checks too. */
-function validLabel(label: string): boolean {
-  return hostSessionLabelProblem(label) === undefined;
+/**
+ * `value` cut to at most `room` UTF-16 code units, as labels are counted,
+ * never inside a character.
+ */
+function fitted(value: string, room: number): string {
+  let cut = "";
+  for (const char of value) {
+    if (cut.length + char.length > room) break;
+    cut += char;
+  }
+  return cut;
 }
 
 /**
@@ -826,6 +833,16 @@ export function mountOAuthRoutes(
       oauthError(res, "invalid_request", "client_id is required.");
       return;
     }
+    // Shown to the person (the consent page, `ph token approve`): nothing in
+    // it may hide or reorder what is around it.
+    if (holdsUnshowable(clientId)) {
+      oauthError(
+        res,
+        "invalid_request",
+        "client_id: no control, format or line-break characters.",
+      );
+      return;
+    }
     const scope = text(params.scope) ?? HOST_SESSION_SCOPE;
     if (scope.split(" ").some((s) => s !== "" && s !== HOST_SESSION_SCOPE)) {
       oauthError(
@@ -835,13 +852,25 @@ export function mountOAuthRoutes(
       );
       return;
     }
-    const label = text(params.ph_label) ?? clientId.slice(0, LABEL_MAX).trim();
-    if (!validLabel(label)) {
+    const authority = hostSessionAuthority(issuer);
+    if (!authority) {
       oauthError(
         res,
-        "invalid_request",
-        `ph_label: ${HOST_SESSION_LABEL_RULES}.`,
+        "temporarily_unavailable",
+        `${issuer} names no host.`,
+        503,
       );
+      return;
+    }
+    // The whole label, this host's name included, is at most 64 characters:
+    // an asked one longer than the room left is refused, saying so; the
+    // client id as the default is cut to fit.
+    const label =
+      text(params.ph_label) ??
+      fitted(clientId, hostSessionLabelRoom(authority)).trim();
+    const problem = hostSessionAskedLabelProblem(label, authority);
+    if (problem) {
+      oauthError(res, "invalid_request", `ph_label: ${problem}.`);
       return;
     }
     const days = daysOf(params.ph_days);
@@ -1617,14 +1646,30 @@ export function mountOAuthRoutes(
       fail("invalid_request", `ph_days: a whole number from 1 to ${maxDays}.`);
       return;
     }
+    const authority = hostSessionAuthority(issuer);
+    if (!authority) {
+      fail("temporarily_unavailable", `${issuer} names no host.`);
+      return;
+    }
+    // Cut to the room this host's name leaves in 64 characters: an app's
+    // sign-in has nobody to ask for a shorter one.
+    const room = hostSessionLabelRoom(authority);
     const asLabel = (value: string | undefined) => {
-      const label = value?.slice(0, LABEL_MAX).trim();
-      return label && validLabel(label) ? label : undefined;
+      const label = value === undefined ? "" : fitted(value, room).trim();
+      return label !== "" &&
+        hostSessionAskedLabelProblem(label, authority) === undefined
+        ? label
+        : undefined;
     };
     const label =
       asLabel(query.get("ph_label") ?? undefined) ??
       asLabel(client.clientName) ??
       DEFAULT_CODE_LABEL;
+    const problem = hostSessionAskedLabelProblem(label, authority);
+    if (problem) {
+      fail("invalid_request", `ph_label: ${problem}.`);
+      return;
+    }
     const continueKey = newContinueKey();
     const started = startGrant({
       client: from,
