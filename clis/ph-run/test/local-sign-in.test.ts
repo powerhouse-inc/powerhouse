@@ -32,6 +32,8 @@ const logged: string[] = [];
 /** The server's clock, where a test sets it; else the real one. */
 let clock: number | undefined;
 let lockedUntilPassword = false;
+/** How long the issuer's renew takes (a key's scrypt), where a test sets it. */
+let renewDelayMs = 0;
 
 const issued = (sessionDid: string) => ({
   ok: true as const,
@@ -47,35 +49,30 @@ const issued = (sessionDid: string) => ({
 });
 
 const issuer: LocalSignInIssuer = {
-  signIn: (args) => {
+  signIn: async (args) => {
     asked.push({ method: "signIn", args });
+    if (renewDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, renewDelayMs));
+    }
     if (lockedUntilPassword && args.password === undefined) {
-      return Promise.resolve({
-        ok: false,
-        status: 423,
-        reason: "password-required",
-      } as const);
+      return { ok: false, status: 423, reason: "password-required" } as const;
     }
     if (lockedUntilPassword && args.password !== "pw") {
-      return Promise.resolve({
-        ok: false,
-        status: 401,
-        reason: "wrong-password",
-      } as const);
+      return { ok: false, status: 401, reason: "wrong-password" } as const;
     }
-    return Promise.resolve(issued(args.sessionDid));
+    return issued(args.sessionDid);
   },
-  renew: (args) => {
+  renew: async (args) => {
     asked.push({ method: "renew", args });
+    // A key's scrypt takes a while, where a test says so.
+    if (renewDelayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, renewDelayMs));
+    }
     // A key locked with "pw": any other password is a wrong one.
     if (args.password !== undefined && args.password !== "pw") {
-      return Promise.resolve({
-        ok: false,
-        status: 401,
-        reason: "wrong-password",
-      } as const);
+      return { ok: false, status: 401, reason: "wrong-password" } as const;
     }
-    return Promise.resolve(issued(SESSION));
+    return issued(SESSION);
   },
   unlock: (args) => {
     asked.push({ method: "unlock", args });
@@ -246,6 +243,7 @@ beforeEach(() => {
   switchboardAsked.length = 0;
   lockedUntilPassword = false;
   refuseApproval = false;
+  renewDelayMs = 0;
 });
 
 type Answer = {
@@ -537,6 +535,70 @@ describe("the sign-in endpoint", () => {
     expect((await renew("pw")).status).toBe(200);
   });
 
+  it("counts password tries while they run: of many sent at once, at most five reach the key", async () => {
+    // A page session of its own, whose code fires wrong passwords at once.
+    const payload = Buffer.from(
+      JSON.stringify({ iss: "did:key:zDnaeParallelPageKeyForTheTestOnly0000" }),
+    ).toString("base64url");
+    const bearer = { authorization: `Bearer e30.${payload}.sig` };
+    renewDelayMs = 300;
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        send("POST", "/__ph/renew", {
+          headers: bearer,
+          body: { password: `guess-${i}` },
+        }),
+      ),
+    );
+    const tried = asked.filter(
+      (each) => each.method === "renew" && each.args.password !== undefined,
+    );
+    expect(tried.length).toBeGreaterThan(0);
+    expect(tried.length).toBeLessThanOrEqual(5);
+    expect(answers.filter((each) => each.status === 401)).toHaveLength(
+      tried.length,
+    );
+    expect(answers.filter((each) => each.status === 429)).toHaveLength(
+      40 - tried.length,
+    );
+    // Five wrong ones counted: no more tries on any route, the right one
+    // included, until a sign-in by link.
+    if (tried.length === 5) {
+      expect(
+        await send("POST", "/__ph/renew", {
+          headers: bearer,
+          body: { password: "pw" },
+        }),
+      ).toMatchObject({ status: 429, body: { reason: "too-many-tries" } });
+    }
+  });
+
+  it("counts a code's password tries while they run", async () => {
+    lockedUntilPassword = true;
+    renewDelayMs = 300;
+    const code = codeFor();
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        signIn(code, { password: `guess-${i}` }),
+      ),
+    );
+    const tried = asked.filter(
+      (each) => each.method === "signIn" && each.args.password !== undefined,
+    );
+    expect(tried.length).toBeGreaterThan(0);
+    expect(tried.length).toBeLessThanOrEqual(5);
+    expect(
+      answers.filter((each) => each.body.reason === "wrong-password"),
+    ).toHaveLength(tried.length);
+    expect(
+      answers.every((each) =>
+        ["wrong-password", "slow-down", "used-code"].includes(
+          String(each.body.reason),
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it("takes JSON only", async () => {
     const answer = await send("POST", "/__ph/sign-in", {
       headers: { "content-type": "text/plain" },
@@ -601,9 +663,11 @@ describe("approving a host session (__ph/approve)", () => {
         },
       },
     ]);
-    // The sign outside the page: one line in the terminal per approval.
+    // The sign outside the page: a line in the terminal as it signs, then
+    // the outcome.
     expect(logged).toEqual([
-      `Approved access token "${labelled("billing")}" for ${switchboardUrl} (7 days)`,
+      `Signing access token "${labelled("billing")}" for ${switchboardUrl} (7 days)`,
+      `Approved access token "${labelled("billing")}" for ${switchboardUrl}`,
     ]);
   });
 
@@ -759,8 +823,13 @@ describe("approving a host session (__ph/approve)", () => {
       status: 409,
       body: { reason: "host-refused", error: "The credential has expired." },
     });
-    // Nothing approved: nothing printed.
-    expect(logged).toEqual([]);
+    // Signed before the switchboard answered: the line shows at signing,
+    // then the outcome. A switchboard that keeps the credential and answers
+    // an error is seen too.
+    expect(logged).toEqual([
+      `Signing access token "${labelled("billing")}" for ${switchboardUrl} (7 days)`,
+      `Not approved: access token "${labelled("billing")}" for ${switchboardUrl}: The credential has expired.`,
+    ]);
   });
 
   it("answers only this computer's own pages", async () => {

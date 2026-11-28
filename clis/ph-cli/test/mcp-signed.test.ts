@@ -25,6 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mcpSessionLabel } from "../src/services/mcp.js";
 import { writeVetraRuntime } from "../src/utils/vetra-runtime.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -308,4 +309,15 @@ describe("ph mcp", () => {
       "holds no document model test/nobody-provides-this",
     );
   }, 120_000);
+});
+
+describe("an MCP client's session label", () => {
+  it("keeps to the label rules the pseudonym signs by", () => {
+    expect(mcpSessionLabel("claude-code")).toBe("mcp claude-code");
+    expect(mcpSessionLabel(undefined)).toBe("mcp client");
+    expect(mcpSessionLabel(`x${String.fromCodePoint(0x202e)}y`)).toBe("mcp xy");
+    expect(mcpSessionLabel("a".repeat(100))).toHaveLength(64);
+    // A name the rules refuse names no session: the default does.
+    expect(mcpSessionLabel("a · b")).toBe("mcp client");
+  });
 });

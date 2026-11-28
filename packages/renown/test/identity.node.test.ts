@@ -168,6 +168,35 @@ describe("resolveActiveIdentity", () => {
     );
   });
 
+  it("decides what the pseudonym signs, whoever asks: 1 to 30 days, a label within the rules", async () => {
+    const identity = await resolveActiveIdentity({
+      dataDir: path.join(root, "store"),
+      interactive: false,
+      create: true,
+      env,
+    });
+    const issue = (label: string, expiresInDays?: number) =>
+      identity!.issueSessionCredential!("did:key:zSession", {
+        label,
+        ...(expiresInDays === undefined ? {} : { expiresInDays }),
+      });
+    await expect(issue("agent X", 36500)).rejects.toThrow(/36500 days/);
+    await expect(issue("agent X", 0)).rejects.toThrow(/0 days/);
+    await expect(issue("did:key:zLabel")).rejects.toThrow(/label rules/);
+    await expect(
+      issue(`agent${String.fromCodePoint(0x202e)}X`),
+    ).rejects.toThrow(/label rules/);
+    // A host session's label longer than Renown's console shows.
+    await expect(
+      issue(`${"x".repeat(50)} · sb.example.com`, 7),
+    ).rejects.toThrow(/leaves room for 47/);
+    // What a host session and a page ask passes.
+    await expect(issue("billing · sb.example.com", 30)).resolves.toMatchObject({
+      credentialSubject: { app: "billing · sb.example.com" },
+    });
+    await expect(issue("connect", 30)).resolves.toBeDefined();
+  });
+
   it("asks the password of a locked pseudonym, and none without one to ask", async () => {
     const dataDir = path.join(root, "locked");
     await ensurePseudonym({

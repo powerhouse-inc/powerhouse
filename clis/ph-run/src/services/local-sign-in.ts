@@ -11,6 +11,7 @@ import {
   connectConfigSwitchboards,
   hostSessionAuthority,
   hostSessionGrantProblem,
+  showableText,
 } from "@powerhousedao/shared/host-tokens";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import net from "node:net";
@@ -378,6 +379,8 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
   // Codes taken, and wrong passwords per code, until the code expires.
   const used = new Map<string, number>();
   const tries = new Map<string, number>();
+  /** A code's password tries running now (its nonce): counted with `tries`. */
+  const codeTriesRunning = new Map<string, number>();
   const sweep = () => {
     const at = now();
     for (const [nonce, expiresAt] of used) {
@@ -396,6 +399,12 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
    * bearer; it gets five guesses, not a stream of scrypt runs.
    */
   const wrongPasswords = new Map<string, { count: number; until: number }>();
+  /**
+   * Password tries running now, per page session: each holds its place from
+   * before its first wait until it is counted, so tries sent at once count
+   * as they would one after another, and at most five run the key's scrypt.
+   */
+  const triesRunning = new Map<string, number>();
   const pageKeyOf = (bearer: string): string => {
     try {
       const payload = JSON.parse(
@@ -412,9 +421,10 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     password: string | undefined,
   ): { status: number; body: Record<string, unknown> } | undefined => {
     if (password === undefined) return undefined;
-    const held = wrongPasswords.get(pageKeyOf(bearer));
-    if (!held) return undefined;
-    if (held.count >= PASSWORD_TRIES) {
+    const key = pageKeyOf(bearer);
+    const held = wrongPasswords.get(key);
+    const counted = held?.count ?? 0;
+    if (counted >= PASSWORD_TRIES) {
       return {
         status: 429,
         body: {
@@ -423,7 +433,18 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
         },
       };
     }
-    const wait = held.until - now();
+    // Tries still running count too: no more run at once than are left.
+    if (counted + (triesRunning.get(key) ?? 0) >= PASSWORD_TRIES) {
+      return {
+        status: 429,
+        body: {
+          reason: "slow-down",
+          retryAfterMs: 1000,
+          error: "Another password try is running: wait for its answer.",
+        },
+      };
+    }
+    const wait = (held?.until ?? 0) - now();
     return wait > 0
       ? {
           status: 429,
@@ -435,7 +456,40 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
         }
       : undefined;
   };
-  /** Counts a wrong password (and answers it), or forgets them after a right one. */
+  /**
+   * Runs a password try that {@link passwordHeld} let through. Its place is
+   * taken now, before `run` waits on anything, and a wrong password is
+   * counted (a right one forgets them) before the place is given back.
+   */
+  const passwordTry = async <
+    R extends { ok: true } | LocalSignInRefusal | LocalSignInApproveRefusal,
+  >(
+    bearer: string,
+    password: string | undefined,
+    run: () => Promise<R>,
+  ): Promise<R> => {
+    if (password === undefined) return run();
+    const key = pageKeyOf(bearer);
+    triesRunning.set(key, (triesRunning.get(key) ?? 0) + 1);
+    try {
+      const result = await run();
+      if (result.ok) {
+        wrongPasswords.delete(key);
+      } else if (result.reason === "wrong-password") {
+        const count = (wrongPasswords.get(key)?.count ?? 0) + 1;
+        wrongPasswords.set(key, {
+          count,
+          until: now() + 1000 * 2 ** (count - 1),
+        });
+      }
+      return result;
+    } finally {
+      const left = (triesRunning.get(key) ?? 1) - 1;
+      if (left > 0) triesRunning.set(key, left);
+      else triesRunning.delete(key);
+    }
+  };
+  /** Answers a wrong password with the tries left; false for any other result. */
   const passwordAnswered = (
     res: ServerResponse,
     bearer: string,
@@ -443,13 +497,8 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     result: { ok: true } | LocalSignInRefusal | LocalSignInApproveRefusal,
   ): boolean => {
     if (password === undefined) return false;
-    const key = pageKeyOf(bearer);
-    if (result.ok || result.reason !== "wrong-password") {
-      if (result.ok) wrongPasswords.delete(key);
-      return false;
-    }
-    const count = (wrongPasswords.get(key)?.count ?? 0) + 1;
-    wrongPasswords.set(key, { count, until: now() + 1000 * 2 ** (count - 1) });
+    if (result.ok || result.reason !== "wrong-password") return false;
+    const count = wrongPasswords.get(pageKeyOf(bearer))?.count ?? 0;
     answer(res, 401, {
       reason: "wrong-password",
       triesLeft: Math.max(0, PASSWORD_TRIES - count),
@@ -500,12 +549,42 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       answer(res, 401, { reason: "used-code" });
       return;
     }
-    const result = await (
-      await issuerOf()
-    ).signIn({
-      sessionDid,
-      ...(password === undefined ? {} : { password }),
-    });
+    // A code's password tries count while they run, as a page's do.
+    const running = codeTriesRunning.get(check.nonce) ?? 0;
+    if (
+      password !== undefined &&
+      (tries.get(check.nonce) ?? 0) + running >= PASSWORD_TRIES
+    ) {
+      answer(res, 429, {
+        reason: "slow-down",
+        retryAfterMs: 1000,
+        error: "Another password try is running: wait for its answer.",
+      });
+      return;
+    }
+    if (password !== undefined) codeTriesRunning.set(check.nonce, running + 1);
+    let result: Awaited<ReturnType<LocalSignInIssuer["signIn"]>>;
+    let wrong = 0;
+    try {
+      result = await (
+        await issuerOf()
+      ).signIn({
+        sessionDid,
+        ...(password === undefined ? {} : { password }),
+      });
+      // Counted before the try's place is given back.
+      if (!result.ok && result.reason === "wrong-password") {
+        wrong = (tries.get(check.nonce) ?? 0) + 1;
+        tries.set(check.nonce, wrong);
+        if (wrong >= PASSWORD_TRIES) used.set(check.nonce, check.expiresAt);
+      }
+    } finally {
+      if (password !== undefined) {
+        const left = (codeTriesRunning.get(check.nonce) ?? 1) - 1;
+        if (left > 0) codeTriesRunning.set(check.nonce, left);
+        else codeTriesRunning.delete(check.nonce);
+      }
+    }
     if (result.ok) {
       used.set(check.nonce, check.expiresAt);
       // A sign-in by link is the person's own: the page tries afresh.
@@ -514,9 +593,6 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       return;
     }
     if (result.reason === "wrong-password") {
-      const wrong = (tries.get(check.nonce) ?? 0) + 1;
-      tries.set(check.nonce, wrong);
-      if (wrong >= PASSWORD_TRIES) used.set(check.nonce, check.expiresAt);
       answer(res, 401, {
         reason: result.reason,
         triesLeft: Math.max(0, PASSWORD_TRIES - wrong),
@@ -543,13 +619,13 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       answer(res, held.status, held.body);
       return;
     }
-    const result = await (
-      await issuerOf()
-    ).renew({
-      bearer,
-      ...(password === undefined ? {} : { password }),
-      audiences: audiencesOf(req),
-    });
+    const result = await passwordTry(bearer, password, async () =>
+      (await issuerOf()).renew({
+        bearer,
+        ...(password === undefined ? {} : { password }),
+        audiences: audiencesOf(req),
+      }),
+    );
     if (passwordAnswered(res, bearer, password, result)) return;
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
@@ -578,9 +654,14 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       answer(res, held.status, held.body);
       return;
     }
-    const result = await (
-      await issuerOf()
-    ).unlock({ bearer, password, sessions, audiences: audiencesOf(req) });
+    const result = await passwordTry(bearer, password, async () =>
+      (await issuerOf()).unlock({
+        bearer,
+        password,
+        sessions,
+        audiences: audiencesOf(req),
+      }),
+    );
     if (passwordAnswered(res, bearer, password, result)) return;
     if (result.ok) answer(res, 200, result);
     else refused(res, result);
@@ -636,135 +717,143 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
     const pageOrigin = `http://${header(req, "host")!.toLowerCase()}`;
     let nonce: string | undefined;
     let shownCode = userCode;
-    const result = await (
-      await issuerOf()
-    ).hostSessionCredential({
-      bearer,
-      audiences: audiencesOf(req),
-      ...(password === undefined ? {} : { password }),
-      grant: async (): Promise<
-        LocalSignInHostGrant | LocalSignInApproveRefusal
-      > => {
-        if (!(await switchboardsOf(pageOrigin)).includes(host)) {
-          return approveRefusal(
-            403,
-            "unconfigured-host",
-            `${host} is not a switchboard this Connect is configured for.`,
+    const result = await passwordTry(bearer, password, async () =>
+      (await issuerOf()).hostSessionCredential({
+        bearer,
+        audiences: audiencesOf(req),
+        ...(password === undefined ? {} : { password }),
+        grant: async (): Promise<
+          LocalSignInHostGrant | LocalSignInApproveRefusal
+        > => {
+          if (!(await switchboardsOf(pageOrigin)).includes(host)) {
+            return approveRefusal(
+              403,
+              "unconfigured-host",
+              `${host} is not a switchboard this Connect is configured for.`,
+            );
+          }
+          const read = await hostCall(
+            fetch,
+            `${host}/oauth/device/pending?user_code=${encodeURIComponent(userCode)}`,
           );
-        }
-        const read = await hostCall(
-          fetch,
-          `${host}/oauth/device/pending?user_code=${encodeURIComponent(userCode)}`,
-        );
-        if ("ok" in read) return read;
-        if (read.status === 404) {
-          return approveRefusal(
-            404,
-            "unknown-code",
-            `${host} knows no code ${userCode}, or it has expired.`,
-          );
-        }
-        if (read.status !== 200) {
-          return approveRefusal(
-            409,
-            "host-refused",
-            describeOAuthError(read.body, read.status),
-          );
-        }
-        const pending = read.body as PendingGrant;
-        const issuer =
-          typeof pending.host === "string"
-            ? switchboardBaseOf(pending.host)
-            : undefined;
-        if (issuer !== host) {
-          return approveRefusal(
-            409,
-            "other-host",
-            `The code is ${String(pending.host)}'s, not ${host}'s.`,
-          );
-        }
-        if (pending.status === "approved") {
-          // An approval whose answer got lost: the page collects the token.
-          return approveRefusal(
-            409,
-            "already-approved",
-            "The code was approved already: collect its token.",
-          );
-        }
-        if (pending.status !== "pending") {
-          return approveRefusal(
-            409,
-            "not-pending",
-            `The code was already ${String(pending.status)}.`,
-          );
-        }
-        if (pending.client_id !== LOCAL_SIGN_IN_TOKEN_CLIENT) {
-          return approveRefusal(
-            403,
-            "other-client",
-            `The code was asked by ${String(pending.client_id)}, not by this Connect: approve it with \`ph token approve\` or on the switchboard's page.`,
-          );
-        }
-        if (
-          typeof pending.session_did !== "string" ||
-          typeof pending.label !== "string" ||
-          typeof pending.days !== "number" ||
-          typeof pending.nonce !== "string"
-        ) {
-          return approveRefusal(
-            409,
-            "host-refused",
-            `${host} described the grant in a form this Connect does not read.`,
-          );
-        }
-        // The person approved what the page showed them, nothing else.
-        const changed = [
-          pending.session_did !== shown.sessionDid && "its key",
-          pending.label !== shown.label &&
-            `its label (${JSON.stringify(pending.label)}, shown ${JSON.stringify(shown.label)})`,
-          pending.days !== shown.days &&
-            `its days (${pending.days}, shown ${shown.days})`,
-        ].filter((what): what is string => typeof what === "string");
-        if (changed.length > 0) {
-          return approveRefusal(
-            409,
-            "grant-changed",
-            `${host} now describes the grant otherwise than the page showed it: ${changed.join(", ")}. Nothing was signed; start again with New token.`,
-          );
-        }
-        // Its label must name the switchboard it was read from: one that
-        // relays another host's grant gets nothing signed for it.
-        const authority = hostSessionAuthority(host);
-        const problem = hostSessionGrantProblem({
-          label: pending.label,
-          days: pending.days,
-          authority,
-        });
-        if (problem || !authority) {
-          return approveRefusal(
-            409,
-            "bad-grant",
-            `This computer signs no such grant: ${problem ?? `${host} names no host`}.`,
-          );
-        }
-        nonce = pending.nonce;
-        if (typeof pending.user_code === "string") {
-          shownCode = pending.user_code;
-        }
-        return {
-          ok: true,
-          sessionDid: pending.session_did,
-          label: pending.label,
-          days: pending.days,
-          authority,
-        };
-      },
-    });
+          if ("ok" in read) return read;
+          if (read.status === 404) {
+            return approveRefusal(
+              404,
+              "unknown-code",
+              `${host} knows no code ${userCode}, or it has expired.`,
+            );
+          }
+          if (read.status !== 200) {
+            return approveRefusal(
+              409,
+              "host-refused",
+              describeOAuthError(read.body, read.status),
+            );
+          }
+          const pending = read.body as PendingGrant;
+          const issuer =
+            typeof pending.host === "string"
+              ? switchboardBaseOf(pending.host)
+              : undefined;
+          if (issuer !== host) {
+            return approveRefusal(
+              409,
+              "other-host",
+              `The code is ${String(pending.host)}'s, not ${host}'s.`,
+            );
+          }
+          if (pending.status === "approved") {
+            // An approval whose answer got lost: the page collects the token.
+            return approveRefusal(
+              409,
+              "already-approved",
+              "The code was approved already: collect its token.",
+            );
+          }
+          if (pending.status !== "pending") {
+            return approveRefusal(
+              409,
+              "not-pending",
+              `The code was already ${String(pending.status)}.`,
+            );
+          }
+          if (pending.client_id !== LOCAL_SIGN_IN_TOKEN_CLIENT) {
+            return approveRefusal(
+              403,
+              "other-client",
+              `The code was asked by ${String(pending.client_id)}, not by this Connect: approve it with \`ph token approve\` or on the switchboard's page.`,
+            );
+          }
+          if (
+            typeof pending.session_did !== "string" ||
+            typeof pending.label !== "string" ||
+            typeof pending.days !== "number" ||
+            typeof pending.nonce !== "string"
+          ) {
+            return approveRefusal(
+              409,
+              "host-refused",
+              `${host} described the grant in a form this Connect does not read.`,
+            );
+          }
+          // The person approved what the page showed them, nothing else.
+          const changed = [
+            pending.session_did !== shown.sessionDid && "its key",
+            pending.label !== shown.label &&
+              `its label (${JSON.stringify(pending.label)}, shown ${JSON.stringify(shown.label)})`,
+            pending.days !== shown.days &&
+              `its days (${pending.days}, shown ${shown.days})`,
+          ].filter((what): what is string => typeof what === "string");
+          if (changed.length > 0) {
+            return approveRefusal(
+              409,
+              "grant-changed",
+              `${host} now describes the grant otherwise than the page showed it: ${changed.join(", ")}. Nothing was signed; start again with New token.`,
+            );
+          }
+          // Its label must name the switchboard it was read from: one that
+          // relays another host's grant gets nothing signed for it.
+          const authority = hostSessionAuthority(host);
+          const problem = hostSessionGrantProblem({
+            label: pending.label,
+            days: pending.days,
+            authority,
+          });
+          if (problem || !authority) {
+            return approveRefusal(
+              409,
+              "bad-grant",
+              `This computer signs no such grant: ${problem ?? `${host} names no host`}.`,
+            );
+          }
+          nonce = pending.nonce;
+          if (typeof pending.user_code === "string") {
+            shownCode = pending.user_code;
+          }
+          return {
+            ok: true,
+            sessionDid: pending.session_did,
+            label: pending.label,
+            days: pending.days,
+            authority,
+          };
+        },
+      }),
+    );
     if (passwordAnswered(res, bearer, password, result)) return;
     if (!result.ok) {
       refused(res, result);
       return;
     }
+    // The sign outside the page: any code on its origin can ask for a token
+    // while this server runs. Printed once the credential is signed, before
+    // the switchboard has it: one that keeps it and answers an error is
+    // shown too. Then the outcome.
+    const token = `access token "${showableText(shown.label)}" for ${host}`;
+    log(
+      `Signing ${token} (${shown.days} ${shown.days === 1 ? "day" : "days"})`,
+    );
     const approved = await hostCall(fetch, `${host}/oauth/device/approve`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -775,25 +864,19 @@ export function localSignInStep(o: LocalSignInOptions): LocalSignInStep {
       }),
     });
     if ("ok" in approved) {
+      log(
+        `Not approved: ${token}: ${showableText(approved.error ?? approved.reason)}`,
+      );
       refused(res, approved);
       return;
     }
     if (approved.status !== 200) {
-      refused(
-        res,
-        approveRefusal(
-          409,
-          "host-refused",
-          describeOAuthError(approved.body, approved.status),
-        ),
-      );
+      const why = describeOAuthError(approved.body, approved.status);
+      log(`Not approved: ${token}: ${showableText(why)}`);
+      refused(res, approveRefusal(409, "host-refused", why));
       return;
     }
-    // The sign outside the page: any code on its origin can ask for a token
-    // while this server runs, and each one approved shows here.
-    log(
-      `Approved access token ${JSON.stringify(shown.label)} for ${host} (${shown.days} ${shown.days === 1 ? "day" : "days"})`,
-    );
+    log(`Approved ${token}`);
     answer(res, 200, {
       ok: true,
       session: approved.body.session,

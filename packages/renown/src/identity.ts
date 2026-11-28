@@ -43,6 +43,7 @@ import {
 } from "@powerhousedao/shared/clis/sessions";
 import { randomUUID } from "node:crypto";
 import type { ISigner } from "@powerhousedao/shared/document-model";
+import { signedCredentialProblem } from "@powerhousedao/shared/host-tokens";
 import { bearerAudienceOf, withBearerFor } from "./bearer-audience.js";
 import { enrolCredential } from "./credential-enrolment.js";
 import { MemoryKeyStorage } from "./crypto/memory-key-storage.js";
@@ -247,19 +248,30 @@ export async function resolveActiveIdentity(opts: {
     signTypedData,
     signMessage: async (message) =>
       (await accountOf()).signMessage({ message }),
-    issueSessionCredential: (sessionDid, o) =>
-      buildAndSignCredential({
+    // The key decides what it signs, whoever asks: 1 to 30 days, and a
+    // label within the rules (a plain one, or a host session's
+    // `<label> · <host>`). Which host such a label names is the caller's
+    // to check, against the host it read the grant from.
+    issueSessionCredential: async (sessionDid, o) => {
+      const days = o.expiresInDays ?? DEFAULT_SESSION_CREDENTIAL_DAYS;
+      const problem = signedCredentialProblem({ label: o.label, days });
+      if (problem) {
+        throw new Error(`This pseudonym signs no such credential: ${problem}.`);
+      }
+      return buildAndSignCredential({
         signTypedData,
         address: info.address,
         chainId: o.chainId ?? Number(DEFAULT_RENOWN_CHAIN_ID),
         app: o.label,
         appId: sessionDid,
-        ...(o.expiresInDays === undefined
-          ? {}
-          : { expiresInDays: o.expiresInDays }),
-      }),
+        expiresInDays: days,
+      });
+    },
   };
 }
+
+/** A session credential's days when the caller names none: `buildAndSignCredential`'s. */
+const DEFAULT_SESSION_CREDENTIAL_DAYS = 7;
 
 export type WithdrawResult =
   | { status: "withdrawn" }

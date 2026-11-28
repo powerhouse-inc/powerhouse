@@ -2229,7 +2229,9 @@ function resolvePublicOrigin(
 
 function withScheme(origin: string): string {
   const trimmed = origin.replace(/\/+$/, "");
-  return /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+  // A scheme is a scheme in any case (`HTTPS://`): the issuer writes it
+  // in lower case (`publicIssuerBase`).
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
 /** Why `device_authorization` refuses on an ADMIN_ONLY host. */

@@ -25,6 +25,7 @@ import {
   hostSessionGrantProblem,
   hostSessionLabel,
   hostSessionLabelParts,
+  showableText,
 } from "@powerhousedao/shared/host-tokens";
 import type { ActiveIdentity } from "@renown/sdk/identity";
 import path from "node:path";
@@ -207,6 +208,13 @@ function shortDid(did: string): string {
 const utc = (date: string) =>
   `${new Date(date).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
+/**
+ * What a host wrote, as the terminal prints it: without control, format or
+ * line-break characters, so no escape sequence or bidi override can hide or
+ * reorder what is around it ("Asked by", the warning).
+ */
+const printable = (value: unknown): string => showableText(String(value));
+
 /** What the person allows, as the host's consent page shows it (design 3.2). */
 function describePending(pending: Pending): string[] {
   const rows: [string, string][] = [
@@ -226,9 +234,9 @@ function describePending(pending: Pending): string[] {
     ["From", `${pending.requested_from}, ${utc(pending.requested_at)}`],
   ];
   return [
-    `Approve ${pending.user_code}?`,
-    ...rows.map(([term, value]) => `  ${term.padEnd(9)} ${value}`),
-    pending.warning,
+    `Approve ${printable(pending.user_code)}?`,
+    ...rows.map(([term, value]) => `  ${term.padEnd(9)} ${printable(value)}`),
+    printable(pending.warning),
   ];
 }
 
@@ -691,12 +699,13 @@ export async function runTokenList(
         "LAST USED",
         ...(remote ? [] : ["STATE"]),
       ],
+      // A host's rows (`--url`), as a terminal prints them.
       ...rows.map((row) => [
-        row.id.slice(0, 8),
-        row.label,
+        printable(row.id).slice(0, 8),
+        printable(row.label),
         ...(remote ? [] : [row.address ? shortAddress(row.address) : "-"]),
-        row.grant,
-        row.client_id,
+        printable(row.grant),
+        printable(row.client_id),
         day(row.created_at),
         day(row.expires_at),
         day(row.last_used_at),
@@ -816,9 +825,13 @@ export async function runTokenWithdraw(
   }
 }
 
-/** A refusal, or what stopped the command (a locked pseudonym, say): said, exit 1. */
+/**
+ * A refusal, or what stopped the command (a locked pseudonym, say): said,
+ * exit 1. Refusals quote what a host answered: each line is printed without
+ * control or format characters.
+ */
 function failed(error: unknown, io: TokenIo): number {
   if (!(error instanceof Error)) throw error;
-  io.err(error.message);
+  io.err(error.message.split("\n").map(printable).join("\n"));
   return 1;
 }

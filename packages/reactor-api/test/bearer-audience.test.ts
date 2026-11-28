@@ -30,6 +30,7 @@ import {
   bearerAudiencesOf,
   bindsBeyondLoopback,
   configuredAudiences,
+  issuerOf,
   originAuthority,
 } from "../src/http/oauth-metadata.js";
 import { AuthService } from "../src/services/auth.service.js";
@@ -46,6 +47,31 @@ const req = (
 ): Req => ({
   headers: { ...(host ? { host } : {}), ...headers },
   socket: { remoteAddress, localPort },
+});
+
+describe("the issuer a host names", () => {
+  it("is PUBLIC_URL as a URL writes it: lower case, no default port, no trailing slash", () => {
+    // Connect takes a switchboard only when its issuer is the URL it reaches
+    // it at (RFC 8414 3.3): one written otherwise must not be left out.
+    const anyone = req("evil.test", "10.0.0.5", 4001);
+    for (const publicOrigin of [
+      "https://sb.example.com",
+      "HTTPS://SB.Example.com:443/",
+      "https://sb.example.com/",
+      " https://user:pw@sb.example.com ",
+    ]) {
+      expect(
+        issuerOf(anyone, { publicOrigin, basePath: "/" }),
+        publicOrigin,
+      ).toBe("https://sb.example.com");
+    }
+    expect(
+      issuerOf(anyone, {
+        publicOrigin: "http://SB.example.com:8080/base/",
+        basePath: "/api",
+      }),
+    ).toBe("http://sb.example.com:8080/base/api");
+  });
 });
 
 describe("the audience set of a request", () => {

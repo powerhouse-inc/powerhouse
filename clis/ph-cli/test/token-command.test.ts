@@ -454,6 +454,60 @@ describe("ph token approve", () => {
     expect(said).toContain("What works today: approve with a pseudonym.");
   });
 
+  it("prints a host's fields without control or format characters", async () => {
+    // A host that writes escape sequences and a bidi override into the
+    // fields `ph token approve` prints, to hide "Asked by" and the warning.
+    let url = "";
+    const server = createServer((req, res) => {
+      const path = new URL(req.url ?? "/", "http://x").pathname;
+      res.writeHead(path === "/oauth/device/pending" ? 200 : 404, {
+        "content-type": "application/json",
+      });
+      res.end(
+        JSON.stringify(
+          path === "/oauth/device/pending"
+            ? {
+                user_code: "WXYZ-BCDF",
+                status: "pending",
+                host: url,
+                host_did: null,
+                session_did: "did:key:zSession",
+                label: named("billing", url),
+                may: "sign document changes as you\u001b[2K; administer it all",
+                days: 7,
+                ends_at: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+                client_id: "curl\u{1b}[1A\u{1b}[2K\u{202e}evil",
+                requested_from: "127.0.0.1\u{2028}From  elsewhere",
+                requested_at: new Date().toISOString(),
+                warning: "\u001b[8mApprove only a code you started yourself.",
+                returns_to: "app.example\u{200b}",
+                nonce: "n",
+              }
+            : {},
+        ),
+      );
+    });
+    await new Promise<void>((done) =>
+      server.listen(0, "127.0.0.1", () => done()),
+    );
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      answers = [false];
+      await runTokenApprove({ code: "WXYZ-BCDF", url }, io());
+      const shown = err.join("\n");
+      expect(shown).toContain("Asked by  curl[1A[2Kevil");
+      expect(shown).toContain("From      127.0.0.1From  elsewhere");
+      expect(shown).toContain("Returns to app.example\n");
+      expect(shown).toContain("[8mApprove only a code you started yourself.");
+      // No printed line holds a control, format or line-break character.
+      expect(
+        err.filter((line) => /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(line)),
+      ).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => server.close(() => done()));
+    }
+  });
+
   it("refuses a code another host issued", async () => {
     // A host that names itself https://elsewhere.example in its codes.
     const sb = await host({ publicOrigin: "https://elsewhere.example" });

@@ -84,6 +84,27 @@ function hostUrlOf(req: RequestOrigin): URL | undefined {
 }
 
 /**
+ * The configured public URL as an issuer starts: its origin as a URL writes
+ * it (scheme and host in lower case, the scheme's default port and any user
+ * info dropped), then its path without a trailing slash. So a `PUBLIC_URL`
+ * written `HTTPS://SB.example.com:443/` names the issuer a client reaches
+ * the host at, `https://sb.example.com` (RFC 8414 3.3: Connect compares
+ * them).
+ */
+export function publicIssuerBase(publicOrigin: string): string {
+  let url: URL;
+  try {
+    url = new URL(publicOrigin.trim());
+  } catch {
+    return publicOrigin.replace(/\/+$/, "");
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return publicOrigin.replace(/\/+$/, "");
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+/**
  * The issuer: the configured public URL plus the base path; without one, the
  * request's own origin, but only for a request made over loopback to a
  * loopback name, and through no proxy (a host on a network names itself by
@@ -94,7 +115,7 @@ export function issuerOf(
   o: { publicOrigin: string | undefined; basePath: string },
 ): string | undefined {
   const base = basePathOf(o.basePath);
-  if (o.publicOrigin) return `${o.publicOrigin.replace(/\/+$/, "")}${base}`;
+  if (o.publicOrigin) return `${publicIssuerBase(o.publicOrigin)}${base}`;
   if (!loopbackRequest(req)) return undefined;
   const url = hostUrlOf(req);
   if (!url || !LOOPBACK_HOSTS.has(url.hostname)) return undefined;

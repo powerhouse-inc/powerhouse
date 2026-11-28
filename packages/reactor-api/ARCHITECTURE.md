@@ -288,7 +288,9 @@ shows. Then the session file gets the credential, its record is written
 token once. `revoke` (RFC 7009) and `sessions/<id>/withdraw` (a self-signed
 bearer) write the tombstone. Every route is public: the caller has no token
 yet. The metadata documents are mounted at the origin's root. The issuer is
-the configured public URL plus the base path, else a loopback request's own
+the configured public URL as a URL writes it (`publicIssuerBase`: lower case,
+no default port, user info or trailing slash) plus the base path, else a
+loopback request's own
 origin, but not one a proxy forwarded (`Forwarded`, `X-Forwarded-*`: a proxy
 on this computer connects over loopback for callers anywhere); without either
 the routes answer 503, naming `PUBLIC_URL`. The audience URL

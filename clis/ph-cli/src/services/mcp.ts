@@ -24,6 +24,11 @@ import type { LocalDocumentModels } from "@powerhousedao/reactor-mcp/remote";
 import { resolveSwitchboardPortDefault } from "@powerhousedao/shared/clis/args";
 import { identityDataDir } from "@powerhousedao/shared/clis/identity";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
+import {
+  HOST_SESSION_LABEL_MAX,
+  hostSessionLabelProblem,
+  showableText,
+} from "@powerhousedao/shared/host-tokens";
 import type * as RenownIdentity from "@renown/sdk/identity";
 import fs from "node:fs";
 import path from "node:path";
@@ -269,9 +274,18 @@ async function forwardToolCall(
  */
 export const SIGNED_TOOLS: ReadonlySet<string> = DOCUMENT_WRITE_TOOLS;
 
-/** What an MCP client's session is called, and its credential signs. */
+/**
+ * What an MCP client's session is called, and its credential signs: within
+ * the label rules the pseudonym signs by (at most 64 characters, nothing
+ * that cannot be shown); a client name they refuse otherwise (a "·", say)
+ * gives the default.
+ */
 export function mcpSessionLabel(clientName: string | undefined): string {
-  return `mcp ${clientName?.trim() || "client"}`;
+  const name = showableText(clientName ?? "").trim();
+  const label = `mcp ${name || "client"}`
+    .slice(0, HOST_SESSION_LABEL_MAX)
+    .trim();
+  return hostSessionLabelProblem(label) === undefined ? label : "mcp client";
 }
 
 /** How long a Renown approval of a session is waited for. */

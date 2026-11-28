@@ -22,7 +22,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { verifyCredentialSignature } from "../src/credential.js";
+import {
+  buildAndSignCredential,
+  verifyCredentialSignature,
+} from "../src/credential.js";
 import { MemoryKeyStorage } from "../src/crypto/memory-key-storage.js";
 import { RenownCryptoBuilder } from "../src/crypto/renown-crypto-builder.js";
 import { resolveActiveIdentity } from "../src/identity.js";
@@ -237,8 +240,14 @@ describe("createLocalSignInIssuer", () => {
       create: true,
       env,
     });
-    const credential = await person!.issueSessionCredential!(tab.did, {
-      label: "connect",
+    // Ended a day ago: the pseudonym's own key signs it, past the rules its
+    // `issueSessionCredential` keeps.
+    const credential = await buildAndSignCredential({
+      signTypedData: person!.signTypedData!,
+      address: person!.address as `0x${string}`,
+      chainId: 1,
+      app: "connect",
+      appId: tab.did,
       expiresInDays: -1,
     });
     writeCredentialRecord({

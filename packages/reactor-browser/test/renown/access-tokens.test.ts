@@ -575,6 +575,40 @@ describe("a new token, approved in place", () => {
     ).rejects.toMatchObject({ reason: "other-origin" });
   });
 
+  it("shows the grant only as the issuer's this page found, never a host the switchboard claims", async () => {
+    const renown = await signedIn("browser");
+    // A switchboard that says its grant is another host's: not shown.
+    const claims = switchboard({ pending: { host: "https://victim.example" } });
+    await expect(
+      createAccessTokenService({
+        renown,
+        hosts: [HOST],
+        fetch: claims.fetch,
+      }).start(HOST, { label: "ci", days: 7 }),
+    ).rejects.toMatchObject({
+      reason: "other-host",
+      message: `${HOST.issuer} described a grant of another host (https://victim.example): it is not shown.`,
+    });
+    // One that names none is not shown either.
+    const silent = switchboard({ pending: { host: undefined } });
+    await expect(
+      createAccessTokenService({
+        renown,
+        hosts: [HOST],
+        fetch: silent.fetch,
+      }).start(HOST, { label: "ci", days: 7 }),
+    ).rejects.toMatchObject({ reason: "other-host" });
+    // The issuer written otherwise (case, a trailing slash) is the issuer,
+    // and the consent names the issuer as this page found it.
+    const written = switchboard({ pending: { host: "HTTP://SB.TEST:4001/" } });
+    const grant = await createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch: written.fetch,
+    }).start(HOST, { label: "ci", days: 7 });
+    expect(grant.consent.host).toBe(HOST.issuer);
+  });
+
   it("drops a grant left unapproved by its device code, which the switchboard takes from any origin", async () => {
     const renown = await signedIn("browser");
     const { fetch, calls } = switchboard();

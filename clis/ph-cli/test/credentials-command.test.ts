@@ -4,6 +4,7 @@ import {
   writeCredentialRecord,
 } from "@powerhousedao/shared/clis/credential-records";
 import { resolveActiveIdentity } from "@renown/sdk/identity";
+import { buildAndSignCredential } from "@renown/sdk/node";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,10 +36,22 @@ async function record(session: string, label: string, days = 30) {
     interactive: false,
     env: { PH_IDENTITY_KEY: KEY, PH_IDENTITY_HOME: path.join(root, "home") },
   });
-  const credential = await identity!.issueSessionCredential!(session, {
-    label,
-    expiresInDays: days,
-  });
+  // An ended one (`days` below 1) is signed by the key itself: the
+  // identity's `issueSessionCredential` signs 1 to 30 days only.
+  const credential =
+    days >= 1
+      ? await identity!.issueSessionCredential!(session, {
+          label,
+          expiresInDays: days,
+        })
+      : await buildAndSignCredential({
+          signTypedData: identity!.signTypedData!,
+          address: identity!.address as `0x${string}`,
+          chainId: 1,
+          app: label,
+          appId: session,
+          expiresInDays: days,
+        });
   return writeCredentialRecord({ dataDir, credential, source: "cli" });
 }
 

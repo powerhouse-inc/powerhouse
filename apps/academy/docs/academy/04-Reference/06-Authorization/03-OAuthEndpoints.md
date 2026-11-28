@@ -10,7 +10,9 @@ a limit.
 ## The issuer
 
 The issuer is the host's configured public URL (`PUBLIC_URL`) plus its base
-path. Without one, it is a loopback request's own origin, but never a request
+path, as a URL writes it: scheme and host in lower case, without the
+scheme's default port, user info or a trailing slash (`HTTPS://SB.example.com:443/`
+is the issuer `https://sb.example.com`). Without one, it is a loopback request's own origin, but never a request
 a proxy forwarded (`Forwarded`, `X-Forwarded-*`): a proxy on the same computer
 connects over loopback for callers anywhere. With neither, the routes answer
 503 and name `PUBLIC_URL`.

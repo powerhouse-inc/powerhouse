@@ -87,20 +87,24 @@ that tab:
   binds the token to the switchboard is its label (see
   [A token names its host](#a-token-names-its-host)). A locked pseudonym asks
   its password; each wrong one slows the next try, and after five the tab
-  asks no more until you open Connect by a fresh sign-in link.
+  asks no more until you open Connect by a fresh sign-in link. Tries sent at
+  once count while they run: no more than five ever reach the key.
 
   While that server runs, any code on Connect's origin can ask it for a
   token: the tab, but also an editor package or a dependency loaded into the
-  page, with no step outside the page. So the server prints one line in its
-  terminal for each token it approves:
+  page, with no step outside the page. So the server prints a line in its
+  terminal as it signs a token's credential, before the switchboard has it,
+  and then the outcome:
 
   ```
-  Approved access token "billing · localhost:4001" for http://localhost:4001 (30 days)
+  Signing access token "billing · localhost:4001" for http://localhost:4001 (30 days)
+  Approved access token "billing · localhost:4001" for http://localhost:4001
   ```
 
-  That line is the sign. A line you did not cause means code in the page
-  asked for a token as you: withdraw it in the tab (or with `ph token
-  withdraw`), and remove the package that asked.
+  That first line is the sign, even when the switchboard answers an error
+  (`Not approved: ...`): it may have kept the credential. A line you did not
+  cause means code in the page asked for a token as you: withdraw it in the
+  tab (or with `ph token withdraw`), and remove the package that asked.
 - **This browser's pseudonym** (a hosted Connect without a login): the page
   signs the credential itself. Signed out, the tab shows the consent first;
   the pseudonym is made (if this browser has none), enrolled and signed in

@@ -231,6 +231,18 @@ function sameOrigin(url: string, issuer: string): boolean {
   }
 }
 
+/** Whether two issuers name one: the same URL, but for case, a default port or a trailing slash. */
+function sameIssuer(a: string, b: string): boolean {
+  try {
+    return (
+      withoutTrailingSlash(new URL(a).href) ===
+      withoutTrailingSlash(new URL(b).href)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** What a refusal's body says: its description, else its error. */
 function why(body: Body, status: number): string {
   return (
@@ -637,6 +649,16 @@ export function createAccessTokenService(
           `${host.issuer} described the token's grant in a form this page does not read.`,
         );
       }
+      // The grant is the issuer's this page found the switchboard by, as
+      // `__ph/approve` checks: one that names another host is not shown,
+      // and the consent names the issuer, never the switchboard's claim.
+      const claimed = text(pending.host);
+      if (!claimed || !sameIssuer(claimed, host.issuer)) {
+        throw new AccessTokenError(
+          `${host.issuer} described a grant of another host (${claimed ?? "none named"}): it is not shown.`,
+          "other-host",
+        );
+      }
       // What is shown is what is signed: a grant no signer here would sign
       // is not shown for approval. Its label must name the switchboard the
       // page asked: one that relays another host's grant gets nothing.
@@ -676,7 +698,7 @@ export function createAccessTokenService(
         expiresAt: now() + expiresIn * 1000,
         nonce: text(pending.nonce) ?? "",
         consent: {
-          host: text(pending.host) ?? host.issuer,
+          host: host.issuer,
           hostDid: text(pending.host_did) ?? null,
           sessionDid: pending.session_did,
           label: pending.label,
