@@ -6,6 +6,7 @@ import {
   HostSessions,
   HttpRouteService,
   mountOAuthRoutes,
+  type OAuthRoutesOptions,
 } from "@powerhousedao/reactor-api";
 import {
   credentialRecordId,
@@ -86,7 +87,12 @@ let err: string[];
 let opened: string[];
 let answers: boolean[];
 
-async function host(o: { publicOrigin?: string } = {}): Promise<Host> {
+async function host(
+  o: {
+    publicOrigin?: string;
+    pollConsole?: OAuthRoutesOptions["pollConsole"];
+  } = {},
+): Promise<Host> {
   const dataDir = fs.mkdtempSync(path.join(root, "store-"));
   const verifier = createCredentialVerifier({ dataDir, watch: false });
   const sessions = new HostSessions({ dataDir, verifier, watch: false });
@@ -102,6 +108,7 @@ async function host(o: { publicOrigin?: string } = {}): Promise<Host> {
     renownUrl: "https://renown.test",
     hostDid: () => "did:key:zHost",
     onWithdrawn: () => undefined,
+    ...(o.pollConsole ? { pollConsole: o.pollConsole } : {}),
   });
   const held: Host = {
     url,
@@ -244,8 +251,71 @@ describe("ph token create", () => {
     expect(opened[0]).toMatch(
       new RegExp(`^${sb.url}/oauth/device\\?user_code=`),
     );
-    expect(err.join("\n")).toContain(opened[0]);
+    const said = err.join("\n");
+    expect(said).toContain(opened[0]);
+    // What Renown must sign, as this computer expects it, and what works
+    // today.
+    expect(said).toContain(
+      `That works only with a Renown that signs the token's label, "${named("ph token", sb.url)}"`,
+    );
+    expect(said).toContain(`Renown's page must name ${sb.url} and that label`);
+    expect(said).toContain("Log out of Renown here (`ph logout`)");
     expect(out[0]).toMatch(/^phs_/);
+  });
+
+  it("with a Renown login, says why when the host refuses what Renown signed", async () => {
+    // Renown's console signs its own label, as renown.id before its console
+    // change does: the host refuses it, and the command says why.
+    const sb = await host({
+      pollConsole: async (o) => ({
+        status: "ready",
+        address: WALLET.address,
+        chainId: 1,
+        credential: await buildAndSignCredential({
+          signTypedData: (args) => WALLET.signTypedData(args),
+          address: WALLET.address,
+          chainId: 1,
+          app: "renown-app",
+          appId: o.sessionDid,
+          expiresInDays: 30,
+        }),
+      }),
+    });
+    const login = {
+      kind: "renown",
+      address: WALLET.address,
+      label: "0x3C44...93BC",
+    } as unknown as ActiveIdentity;
+    const run = io(login);
+    let pressed = false;
+    run.sleep = async () => {
+      if (pressed) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return;
+      }
+      pressed = true;
+      // The person presses Approve with Renown on the host's page.
+      const code = new URL(opened[0]).searchParams.get("user_code")!;
+      const { nonce } = (await (
+        await fetch(`${sb.url}/oauth/device/pending?user_code=${code}`)
+      ).json()) as { nonce: string };
+      await fetch(`${sb.url}/oauth/device/renown`, {
+        method: "POST",
+        redirect: "manual",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          origin: sb.url,
+        },
+        body: new URLSearchParams({ user_code: code, nonce }).toString(),
+      });
+    };
+    expect(await runTokenCreate({ url: sb.url, label: "billing" }, run)).toBe(
+      1,
+    );
+    expect(out).toEqual([]);
+    expect(err.at(-1)).toContain(
+      `${sb.url} refused the approval: Renown signed the label "renown-app", not this token's "${named("billing", sb.url)}"`,
+    );
   });
 
   it("with a Renown login, opens no page another origin serves", async () => {
@@ -354,6 +424,36 @@ describe("ph token create", () => {
 });
 
 describe("ph token approve", () => {
+  it("with a Renown login, sends the person to the host's page, saying what Renown must sign", async () => {
+    const sb = await host();
+    const started = (await (
+      await fetch(`${sb.url}/oauth/device_authorization`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: "client_id=curl&ph_label=billing",
+      })
+    ).json()) as { user_code: string };
+    const login = {
+      kind: "renown",
+      address: WALLET.address,
+      label: "0x3C44...93BC",
+    } as unknown as ActiveIdentity;
+    expect(
+      await runTokenApprove(
+        { code: started.user_code, url: sb.url, yes: true },
+        io(login),
+      ),
+    ).toBe(1);
+    const said = err.join("\n");
+    expect(said).toContain(
+      `approve the code on the host's page instead, ${sb.url}/oauth/device?user_code=${started.user_code}`,
+    );
+    expect(said).toContain(
+      `That works only with a Renown that signs the token's label, "${named("billing", sb.url)}"`,
+    );
+    expect(said).toContain("What works today: approve with a pseudonym.");
+  });
+
   it("refuses a code another host issued", async () => {
     // A host that names itself https://elsewhere.example in its codes.
     const sb = await host({ publicOrigin: "https://elsewhere.example" });

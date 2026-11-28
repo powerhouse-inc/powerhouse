@@ -1345,8 +1345,9 @@ The store's data folder (default: PH_USER_DATA_DIR, else the project)<br><br>
 Create a host session token: a token for a tool that signs nothing itself (curl, a script, an MCP
 client), with which the host signs that tool's document changes as you, labelled. It runs the host's
 OAuth device grant: with a pseudonym it approves the grant itself after asking you; with a Renown
-login it opens the host's page, where you approve it with Renown. The token lives at most 30 days
-and administers nothing.
+login it opens the host's page, where you approve it with Renown. That works only with a Renown
+that signs the token's label: the host refuses one Renown signs under its own label. The token
+lives at most 30 days and administers nothing.
 
 Only the token goes to stdout, so a script can keep it:
   TOKEN=$(ph token create --label billing --days 7)

@@ -155,6 +155,15 @@ describe("AccessTokens", () => {
     expect(
       screen.getByRole("button", { name: "Approve with Renown" }),
     ).toBeEnabled();
+    // A Renown login is told what Renown must sign, and what works today.
+    expect(
+      screen.getByText(
+        /works only with a Renown that signs this token's label/,
+      ),
+    ).toHaveTextContent(`"${consent.label}"`);
+    expect(
+      screen.getByText(/What works today: sign out and make the token again/),
+    ).toBeInTheDocument();
     rerender(
       <AccessTokens
         {...props({

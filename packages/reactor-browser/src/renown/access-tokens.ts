@@ -22,7 +22,9 @@ import {
  * (`client_id=connect`) and approves it in place by who signs: a browser
  * pseudonym signs the session key's credential here, a page signed in by
  * link has the server on this computer sign it (`__ph/approve`), and a
- * Renown login approves on the switchboard's own page, with Renown. The
+ * Renown login approves on the switchboard's own page, with Renown, which
+ * works only with a Renown that signs the token's label (the switchboard
+ * refuses one Renown signs under its own, and says why at `collect`). The
  * person's tokens are listed and withdrawn with the page's own bearer, which
  * names the switchboard (F3g), once more without for an older one.
  */
@@ -854,7 +856,11 @@ export function createAccessTokenService(
         } else if (error !== "authorization_pending") {
           throw new AccessTokenError(
             error === "access_denied"
-              ? "The token was denied."
+              ? // The switchboard refused the approval it was given (a
+                // Renown that signs another label than the token's): why.
+                polled.body.ph_refused === true
+                ? `${grant.host.issuer} refused the approval: ${why(polled.body, polled.status)}`
+                : "The token was denied."
               : error === "expired_token"
                 ? "The code expired before it was approved: start again with New token."
                 : `${grant.host.issuer} issued no token: ${why(polled.body, polled.status)}`,

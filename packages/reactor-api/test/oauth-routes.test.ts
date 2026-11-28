@@ -34,7 +34,6 @@ import { listDeviceGrants } from "../src/http/oauth-grants.js";
 import { mountOAuthMetadata } from "../src/http/oauth-metadata.js";
 import {
   mountOAuthRoutes,
-  RENOWN_APP_LABEL,
   type OAuthRoutesOptions,
 } from "../src/http/oauth-routes.js";
 import { AuthService } from "../src/services/auth.service.js";
@@ -486,14 +485,12 @@ describe("an approval", () => {
         '"billing · relay.example"',
       ) as unknown,
     });
-    // Renown's own label names no host: taken from this host's console poll
-    // only (test/switchboard), never here.
-    const renownApp = await approve(started, { label: RENOWN_APP_LABEL });
+    // Renown's own label names no host: refused here, and from the console
+    // poll too (the Renown button, below).
+    const renownApp = await approve(started, { label: "renown-app" });
     expect(renownApp.status).toBe(400);
     expect(await renownApp.json()).toMatchObject({
-      error_description: expect.stringContaining(
-        `"${RENOWN_APP_LABEL}"`,
-      ) as unknown,
+      error_description: expect.stringContaining('"renown-app"') as unknown,
     });
     // The grant's own label passes.
     expect((await approve(started)).status).toBe(200);
@@ -587,6 +584,9 @@ describe("the consent page", () => {
       "Approve only a code you started yourself in the last 10 minutes.",
       `ph token approve ${started.user_code} --url ${issuer}`,
       "127.0.0.1",
+      // A Renown login is told what Renown must do, and what to check.
+      `Approve with Renown needs a Renown that signs this session's label, "${labelled("billing")}"`,
+      "Renown's page must name this host and this label",
     ]) {
       expect(page, shown).toContain(shown);
     }
@@ -1101,6 +1101,77 @@ describe("the Renown button", () => {
       statuses.push((await press(started, nonce, { origin: issuer })).status);
     }
     expect(statuses).toEqual([303, 303, 303, 429]);
+  });
+
+  /** Renown's console, faked: the person approved at once, signing `label`. */
+  const renownSigns = (label: string | undefined) =>
+    remount({
+      pollConsole: async (o) => ({
+        status: "ready",
+        address: PERSON.address,
+        chainId: 1,
+        credential: await credentialFor(PERSON, o.sessionDid, {
+          ...(label ? { label } : {}),
+        }),
+      }),
+    });
+
+  const statusOf = async (started: Started) =>
+    ((await pendingOf(started.user_code)) as Pending & { status: string })
+      .status;
+
+  it("refuses a credential Renown signs under its own label, even from a console poll the host started", async () => {
+    // The relay: a hostile host H started this grant here, read its nonce
+    // from `device/pending`, and posts this host's button from its server
+    // with this host's Origin. Renown signs its own label without a click.
+    renownSigns("renown-app");
+    const started = await start({ client_id: "h.example" });
+    const { nonce } = await pendingOf(started.user_code);
+    expect((await press(started, nonce, { origin: issuer })).status).toBe(303);
+    await vi.waitFor(async () =>
+      expect(await statusOf(started)).toBe("denied"),
+    );
+    // Nothing was approved, and the person's page says why.
+    const [grant] = listDeviceGrants(dataDir);
+    expect(readHostSession({ dataDir, id: grant!.sessionId })?.credential).toBe(
+      undefined,
+    );
+    const page = await (
+      await fetch(`${url}/oauth/device?user_code=${started.user_code}`)
+    ).text();
+    expect(page).toContain("Refused");
+    expect(page).toContain("Renown signed the label &quot;renown-app&quot;");
+    // H's poll gets no token, and hears that the host refused it.
+    const polled = await poll(started, "h.example");
+    expect(polled.status).toBe(400);
+    expect(polled.body).toMatchObject({
+      error: "access_denied",
+      ph_refused: true,
+      error_description: expect.stringContaining(
+        `Renown signed the label "renown-app", not this token's "${labelled("billing")}"`,
+      ) as unknown,
+    });
+  });
+
+  it("takes Renown's approval once Renown signs the grant's own label", async () => {
+    renownSigns(undefined);
+    const started = await start();
+    const { nonce } = await pendingOf(started.user_code);
+    expect((await press(started, nonce, { origin: issuer })).status).toBe(303);
+    await vi.waitFor(async () =>
+      expect(await statusOf(started)).toBe("approved"),
+    );
+    const polled = await poll(started);
+    expect(polled.status).toBe(200);
+    expect(polled.body.ph_label).toBe(labelled("billing"));
+    expect(String(polled.body.ph_address).toLowerCase()).toBe(
+      PERSON.address.toLowerCase(),
+    );
+    const session = readHostSession({
+      dataDir,
+      id: polled.body.ph_session as string,
+    });
+    expect(session?.approvedThrough).toBe("renown");
   });
 });
 

@@ -121,16 +121,14 @@ import {
  */
 
 /**
- * The label a Renown console signs today, whatever label it was asked to:
- * renown.id v2.0.0, on staging now, signs `app: "renown-app"` (and signs
- * without a click). Accepted as the asked label, only from the console
- * session this host itself sent the person to for that grant (its consent
- * page's Renown button), never at `device/approve`: it names no host. Until
- * renown.id with the console change (PR #1: it signs the asked label, shows
- * the host, and never signs a host session without a click) runs on staging
- * and production; then this constant goes.
+ * A Renown login approves through the console poll this host starts for a
+ * grant (`device/renown`), and only with a credential that signs the grant's
+ * own label, as every other approval: a Renown that signs its own label
+ * instead (renown.id v2.0.0 signs `renown-app`, without a click) is refused,
+ * saying so, and the grant with it. That console poll is no proof the person
+ * took part: anyone with the user code can drive it, so it is taken on the
+ * same terms as `device/approve`.
  */
-export const RENOWN_APP_LABEL = "renown-app";
 
 export interface OAuthRoutesOptions {
   /** The store's data folder: grants, sessions and credential records. */
@@ -164,6 +162,8 @@ export interface OAuthRoutesOptions {
   now?: () => number;
   /** @internal The credential check of an approval; tests slow it down. */
   checkCredential?: typeof checkCredentialFor;
+  /** @internal Renown's console, as the Renown button polls it; tests fake it. */
+  pollConsole?: typeof pollConsoleCredential;
   /** @internal How often the sweep runs by itself; tests shorten it. */
   sweepTimerMs?: number;
 }
@@ -236,6 +236,24 @@ function oauthError(
   json(res, status, { error, error_description: description });
 }
 
+const DENIED = "The person denied the request.";
+
+/**
+ * What a client polling a denied grant hears: the person's Deny, or why
+ * this host refused the approval it was given (`ph_refused`, the
+ * description says why: Renown signed another label than the grant's).
+ */
+function deniedError(
+  res: ServerResponse,
+  grant: Pick<DeviceGrant, "refused">,
+): void {
+  json(res, 400, {
+    error: "access_denied",
+    error_description: grant.refused ?? DENIED,
+    ...(grant.refused ? { ph_refused: true } : {}),
+  });
+}
+
 /** A form (RFC 6749 takes forms) or JSON body as parameters. */
 async function paramsOf(req: IncomingMessage): Promise<Params> {
   const raw = (await readBody(req, MAX_BODY_BYTES)).toString("utf8");
@@ -294,6 +312,15 @@ function validLabel(label: string): boolean {
   return hostSessionLabelProblem(label) === undefined;
 }
 
+/**
+ * Why a credential Renown's console signed for another label than the
+ * grant's is refused, and what works instead: the person reads it in the
+ * tab or tool that polls for the token.
+ */
+function renownLabelRefusal(signed: string, asked: string): string {
+  return `Renown signed the label "${signed}", not this token's "${asked}": this host takes an approval with Renown only from a Renown that signs the token's label. Nothing was approved. Start again and approve with a pseudonym (\`ph token approve\`, or Connect with a pseudonym or opened by a sign-in link).`;
+}
+
 export function mountOAuthRoutes(
   scope: IHttpScope,
   options: OAuthRoutesOptions,
@@ -306,6 +333,7 @@ export function mountOAuthRoutes(
     Math.max(1, Math.floor(options.maxDays ?? HOST_SESSION_MAX_DAYS)),
   );
   const checkCredential = options.checkCredential ?? checkCredentialFor;
+  const pollConsole = options.pollConsole ?? pollConsoleCredential;
   const startsLimited = perMinuteLimit(STARTS_PER_MINUTE, now);
   const missesLimited = perMinuteLimit(MISSES_PER_MINUTE, now);
   const registrationsLimited = perMinuteLimit(REGISTRATIONS_PER_MINUTE, now);
@@ -529,21 +557,21 @@ export function mountOAuthRoutes(
       );
     }
     const label = credential.credentialSubject.app;
-    // Renown's console signs its own label today: taken only from the
-    // console this host itself sent the person to, for this grant.
-    const consoleLabel = through === "renown" && label === RENOWN_APP_LABEL;
-    if (label !== grant.label && !consoleLabel) {
+    // The grant's own label, whoever signed: a Renown that signs its own
+    // label (`renown-app`) names no host, and is refused as any other.
+    if (label !== grant.label) {
       return refused(
         "invalid_request",
-        `The credential signs the label "${label}", not "${grant.label}".`,
+        through === "renown"
+          ? renownLabelRefusal(label, grant.label)
+          : `The credential signs the label "${label}", not "${grant.label}".`,
       );
     }
     // A credential names its host: one signed for a label that does not end
     // in this host's own authority was signed for another host.
     if (
-      !consoleLabel &&
-      (o.authority === undefined ||
-        hostSessionLabelParts(label)?.authority !== o.authority)
+      o.authority === undefined ||
+      hostSessionLabelParts(label)?.authority !== o.authority
     ) {
       return refused(
         "invalid_request",
@@ -1042,7 +1070,7 @@ export function mountOAuthRoutes(
     }
     if (grant.status === "denied") {
       dropGrant(grant);
-      oauthError(res, "access_denied", "The person denied the request.");
+      deniedError(res, grant);
       return;
     }
     if (grant.status === "pending") {
@@ -1188,10 +1216,15 @@ export function mountOAuthRoutes(
         res,
         200,
         messagePage(
-          grant.status === "approved" ? "Already approved" : "Denied",
+          grant.status === "approved"
+            ? "Already approved"
+            : grant.refused
+              ? "Refused"
+              : "Denied",
           grant.status === "approved"
             ? "This code was approved. There is nothing left to do here."
-            : "This code was denied. The device or tool asking gets no token.",
+            : (grant.refused ??
+                "This code was denied. The device or tool asking gets no token."),
           grant.status === "approved" ? "done" : "closed",
         ),
         pageHeaders([]),
@@ -1307,7 +1340,7 @@ export function mountOAuthRoutes(
       dropGrant(grant);
       redirectCode(res, grant.code, issuer, {
         error: "access_denied",
-        error_description: "The person denied the request.",
+        error_description: DENIED,
       });
       return;
     }
@@ -1357,7 +1390,7 @@ export function mountOAuthRoutes(
     renownPolls.set(grant.id, { abort, client });
     void (async () => {
       try {
-        const result = await pollConsoleCredential({
+        const result = await pollConsole({
           sessionId: consoleSession,
           sessionDid: grant.sessionDid,
           renownUrl: options.renownUrl,
@@ -1370,9 +1403,14 @@ export function mountOAuthRoutes(
           through: "renown",
         });
         if (!approval.ok) {
+          // Refused, and said so to whoever polls for the token.
           const held = readDeviceGrant(dataDir, grant.id);
           if (held?.status === "pending") {
-            writeDeviceGrant(dataDir, { ...held, status: "denied" });
+            writeDeviceGrant(dataDir, {
+              ...held,
+              status: "denied",
+              refused: approval.description,
+            });
           }
           logger.warn(
             'Host session @id "@label": Renown\'s credential is refused: @reason',
@@ -1651,7 +1689,7 @@ export function mountOAuthRoutes(
       dropGrant(grant);
       redirectCode(res, grant.code, issuer, {
         error: "access_denied",
-        error_description: "The person denied the request.",
+        error_description: grant.refused ?? DENIED,
       });
       return;
     }
@@ -1661,7 +1699,7 @@ export function mountOAuthRoutes(
         issuer,
         grant,
         key,
-        "Not approved yet: approve it with Renown or `ph token approve`; this page checks again by itself.",
+        "Not approved yet: approve it with `ph token approve`, or with Renown where Renown signs the session's label; this page checks again by itself.",
       );
       return;
     }

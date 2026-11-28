@@ -23,6 +23,7 @@ import {
 import {
   hostSessionAuthority,
   hostSessionGrantProblem,
+  hostSessionLabel,
   hostSessionLabelParts,
 } from "@powerhousedao/shared/host-tokens";
 import type { ActiveIdentity } from "@renown/sdk/identity";
@@ -32,8 +33,8 @@ import { createInterface } from "node:readline/promises";
 /**
  * `ph token`: host session tokens (F3e part 2), for a tool that signs nothing
  * itself. `create` runs a host's OAuth device grant: a pseudonym approves it
- * after the prompt, a Renown login on the host's page; only the token goes to
- * stdout. `approve` approves a code a device or tool shows, as `create` does
+ * after the prompt, a Renown login on the host's page (which works only with
+ * a Renown that signs the token's label); only the token goes to stdout. `approve` approves a code a device or tool shows, as `create` does
  * its own. `list` and `withdraw` read the store's files as the OS user, as
  * `ph credentials` does; with `--url` they ask the host's `oauth/sessions`
  * with a bearer of the person's own session.
@@ -166,6 +167,18 @@ const json = (
 const why = (body: OAuthBody, status: number) =>
   body.error_description ?? body.error ?? `HTTP ${status}`;
 
+/**
+ * What a Renown login reads before it approves on the host's page: Renown
+ * approves only where it signs the token's label (`label`, as this
+ * computer expects it), and what works today.
+ */
+function renownNote(url: string, label: string): string {
+  return [
+    `That works only with a Renown that signs the token's label, "${label}": the host refuses a credential Renown signs under its own label. Renown's page must name ${url} and that label; check both before you sign.`,
+    "What works today: approve with a pseudonym. Log out of Renown here (`ph logout`) and run the command again, or make the token in Connect (Settings, Access Tokens) with a pseudonym there.",
+  ].join("\n");
+}
+
 // ------------------------------------------------------------ approving
 
 type Pending = {
@@ -269,7 +282,10 @@ async function approveCode(
   if (!identity?.issueSessionCredential) {
     throw new TokenError(
       identity
-        ? `You act as the Renown login ${identity.label}, whose wallet signs at Renown: approve the code on the host's page instead, ${url}/oauth/device?user_code=${pending.user_code}`
+        ? [
+            `You act as the Renown login ${identity.label}, whose wallet signs at Renown: approve the code on the host's page instead, ${url}/oauth/device?user_code=${pending.user_code}`,
+            renownNote(url, pending.label),
+          ].join("\n")
         : "No identity acts here to approve with.",
     );
   }
@@ -384,7 +400,13 @@ async function pollToken(
             : interval + 5;
         break;
       case "access_denied":
-        throw new TokenError("The request was denied: no token.");
+        // The host refused the approval it was given (a Renown that signs
+        // another label than the token's): it says why.
+        throw new TokenError(
+          polled.body.ph_refused === true
+            ? `${url} refused the approval: ${why(polled.body, polled.status)}`
+            : "The request was denied: no token.",
+        );
       case "expired_token":
         throw new TokenError(
           "The code expired before it was approved: run `ph token create` again.",
@@ -474,6 +496,17 @@ export async function runTokenCreate(
         `Approve the code ${started.user_code} with Renown on the host's page (it expires in ${Math.round(started.expires_in / 60)} minutes):`,
       );
       io.err(`  ${started.verification_uri_complete}`);
+      // The label the host makes, as this computer expects it: the person
+      // checks Renown's page against it, not against what the host says.
+      const authority = hostSessionAuthority(url);
+      io.err(
+        renownNote(
+          url,
+          authority
+            ? hostSessionLabel(args.label ?? DEFAULT_LABEL, authority)
+            : (args.label ?? DEFAULT_LABEL),
+        ),
+      );
       io.open(started.verification_uri_complete);
     }
     const issued = await pollToken(url, started, io);

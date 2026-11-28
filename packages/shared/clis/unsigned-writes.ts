@@ -114,7 +114,7 @@ export function unsignedWriteFix(write: UnsignedWrite): string {
     case "no-identity":
       return "Sign as a user: open the page by the sign-in link `ph dev` prints, or use a Powerhouse client with an identity (`ph login`, or the pseudonym it makes for you).";
     case "mcp-http-write":
-      return `Reads stay open over HTTP /mcp. For writes run \`ph mcp\`, which signs as your session, use a Powerhouse client, ${HOST_SESSION_TOKEN}.`;
+      return `Reads stay open over HTTP /mcp. For writes run \`ph mcp\`, which signs as your session, use a Powerhouse client, ${HOST_SESSION_TOKEN}. An MCP client signs in on this answer: approve its sign-in with a pseudonym (\`ph token approve\`); approving with Renown needs a Renown that signs the session's label.`;
   }
 }
 

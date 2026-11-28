@@ -98,6 +98,11 @@ export type DeviceGrant = {
   nonceKey: string;
   /** A Renown console session the person was sent to, if any. */
   renownSession?: string;
+  /**
+   * Why this host refused the approval it was given (a denied grant): a
+   * Renown that signed another label than the grant's. Unset for a Deny.
+   */
+  refused?: string;
   /** Set for an authorization code grant (an MCP client's sign-in). */
   code?: CodeGrantRequest;
 };

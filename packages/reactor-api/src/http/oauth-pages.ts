@@ -207,6 +207,7 @@ export function consentPage(o: {
 <form class="inline" method="post" action="${escapeHtml(o.denyAction)}">${hidden}<button type="submit" class="deny">Deny</button></form>
 <form class="inline" method="post" action="${escapeHtml(o.renownAction)}"${renownTarget}>${hidden}<button type="submit" class="approve">Approve with Renown</button></form>
 </div>
+<p>Approve with Renown needs a Renown that signs this session's label, "${escapeHtml(grant.label)}": this host refuses a credential Renown signs under its own label, and the code with it. Renown's page must name this host and this label; check both before you sign.</p>
 <p>With a pseudonym on this computer, approve it there instead:<br><code>ph token approve ${escapeHtml(code)} --url ${escapeHtml(o.issuer)}</code></p>${next}`,
     refresh,
   );

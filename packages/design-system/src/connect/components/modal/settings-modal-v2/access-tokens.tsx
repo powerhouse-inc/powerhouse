@@ -426,11 +426,25 @@ function Consent({
       <ConsentDetails consent={flow.consent} signer={flow.signer} />
       <p className="text-xs text-muted-foreground">{flow.consent.warning}</p>
       {flow.approval === "renown" && (
-        <p className="text-sm">
-          You sign in with Renown: the switchboard&apos;s own page opens in a
-          new tab, where you approve the code with Renown. This page waits for
-          it.
-        </p>
+        <div className="flex flex-col gap-2 text-sm">
+          <p>
+            You sign in with Renown: the switchboard&apos;s own page opens in a
+            new tab, where you approve the code with Renown. This page waits for
+            it.
+          </p>
+          <p>
+            That works only with a Renown that signs this token&apos;s label,
+            &quot;{flow.consent.label}&quot;: the switchboard refuses a
+            credential Renown signs under its own label, and the token with it.
+            Renown&apos;s page must name this switchboard and this label; check
+            both before you sign.
+          </p>
+          <p>
+            What works today: sign out and make the token again, approved by
+            this browser&apos;s pseudonym, or open Connect by the sign-in link
+            that <code>ph dev</code> or <code>ph vetra</code> prints.
+          </p>
+        </div>
       )}
       {needsPassword && (
         <div className="flex flex-col gap-1">
@@ -490,6 +504,10 @@ function Waiting({
         Approve the code <strong>{flow.consent.userCode}</strong> with Renown on
         the page that opened in a new tab. The token shows here once it is
         approved.
+      </p>
+      <p className="text-sm text-muted-foreground">
+        If Renown signs its own label instead of the token&apos;s, the
+        switchboard refuses the approval, and this page says why.
       </p>
       <div className="flex flex-wrap gap-2">
         <a

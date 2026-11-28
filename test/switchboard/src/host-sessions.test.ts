@@ -753,13 +753,8 @@ describe("an MCP client signing in with the SDK's own auth()", () => {
 });
 
 describe("the consent page's Renown button", () => {
-  it("sends the person to Renown's console, and a token follows their approval", async () => {
-    const started = await startGrant("billing", "14");
-    const page = await (
-      await fetch(`${ORIGIN}/oauth/device?user_code=${started.user_code}`)
-    ).text();
-    const nonce = /name="nonce" value="([^"]+)"/.exec(page)?.[1];
-    expect(nonce).toBeDefined();
+  /** Presses the button as a post naming this host's Origin: its 303's link. */
+  async function press(started: Started, nonce: string) {
     const sent = await fetch(`${ORIGIN}/oauth/device/renown`, {
       method: "POST",
       redirect: "manual",
@@ -769,22 +764,21 @@ describe("the consent page's Renown button", () => {
       },
       body: new URLSearchParams({
         user_code: started.user_code,
-        nonce: nonce!,
+        nonce,
       }).toString(),
     });
     expect(sent.status).toBe(303);
     const link = new URL(sent.headers.get("location")!);
     expect(link.origin + link.pathname).toBe(`${renownUrl}/console`);
-    const params = Object.fromEntries(link.searchParams);
-    expect(params).toMatchObject({
-      app: labelOf("billing"),
-      host: ORIGIN,
-      expiresInDays: "14",
-    });
+    return Object.fromEntries(link.searchParams);
+  }
 
-    // The person approves at the console: staging's Renown signs its own
-    // label, which the host takes, from the console it sent the person to
-    // only, until Renown signs the asked one.
+  /** The stub console: the wallet approved `session`, signing `app`. */
+  async function renownSigns(
+    params: Record<string, string>,
+    app: string,
+    days: number,
+  ) {
     credentials.set(
       params.connect!,
       await buildAndSignCredential({
@@ -794,12 +788,62 @@ describe("the consent page's Renown button", () => {
           ),
         address: WALLET.address,
         chainId: 1,
-        app: "renown-app",
+        app,
         appId: params.connect!,
-        expiresInDays: 14,
+        expiresInDays: days,
       }),
     );
     approvedConsoles.add(params.session!);
+  }
+
+  it("refuses the zero-click relay: another host drives the button, and Renown signs its own label", async () => {
+    // H, another host, started this grant here for itself. From its server
+    // it reads the nonce at `device/pending` and posts the button naming
+    // this host's Origin, which only a browser would not send; then it
+    // sends the person to the console link. Renown before its console
+    // change signs its own label there, without a click.
+    const started = await startGrant("relayed", "30");
+    const pending = await pendingOf(started);
+    const params = await press(started, pending.nonce);
+    await renownSigns(params, "renown-app", 30);
+    await waitFor(
+      async () => (await pendingOf(started)).status === "denied",
+      30_000,
+      "The host did not refuse Renown's own label",
+    );
+    // H polls with its device code: no token, and the host says why.
+    const response = await form("/oauth/token", {
+      grant_type: DEVICE_CODE,
+      device_code: started.device_code,
+      client_id: "e2e",
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: "access_denied",
+      ph_refused: true,
+      error_description: expect.stringContaining(
+        `Renown signed the label "renown-app", not this token's "${labelOf("relayed")}"`,
+      ) as unknown,
+    });
+  }, 60_000);
+
+  it("sends the person to Renown's console, and a token follows once Renown signs the asked label", async () => {
+    const started = await startGrant("billing", "14");
+    const page = await (
+      await fetch(`${ORIGIN}/oauth/device?user_code=${started.user_code}`)
+    ).text();
+    const nonce = /name="nonce" value="([^"]+)"/.exec(page)?.[1];
+    expect(nonce).toBeDefined();
+    const params = await press(started, nonce!);
+    expect(params).toMatchObject({
+      app: labelOf("billing"),
+      host: ORIGIN,
+      expiresInDays: "14",
+    });
+
+    // The person approves at the console, and Renown signs the label it
+    // was asked to (renown.id with its console change).
+    await renownSigns(params, params.app!, 14);
     await waitFor(
       async () => (await pendingOf(started)).status === "approved",
       30_000,

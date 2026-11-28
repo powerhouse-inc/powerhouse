@@ -271,10 +271,14 @@ issuer) to the label the client asked for, `<label> · <authority>`
 (`hostSessionLabel`, `@powerhousedao/shared/host-tokens`); an asked label may
 not hold "·", so the authority part is always the host's. Either way the
 same checks run (the grant pending, the credential for the grant's key and
-no longer than asked, the grant's label ending in this host's own
-authority, no tombstone, 50 sessions per address; Renown's console's own
-label, `renown-app`, only from the poll this host started for that grant),
-then the session file gets the credential, its record is written
+no longer than asked, the grant's own label, ending in this host's own
+authority, no tombstone, 50 sessions per address). Anyone with the user code
+can drive the console poll (`device/pending` hands out the nonce, and a
+server sends any `Origin`), so a Renown that signs its own label
+(`renown-app`, renown.id before its console change) is refused there too:
+the grant is denied with the reason (`refused` on the grant), which its
+poller hears (`access_denied`, `ph_refused: true`) and the consent page
+shows. Then the session file gets the credential, its record is written
 (`source: "host-session"`), and the client's next `token` poll is issued the
 token once. `revoke` (RFC 7009) and `sessions/<id>/withdraw` (a self-signed
 bearer) write the tombstone. Every route is public: the caller has no token

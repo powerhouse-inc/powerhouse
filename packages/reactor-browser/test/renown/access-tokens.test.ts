@@ -593,6 +593,15 @@ describe("a new token, approved in place", () => {
     const { fetch } = switchboard({
       pollAnswers: [
         { status: 400, body: { error: "access_denied" } },
+        {
+          status: 400,
+          body: {
+            error: "access_denied",
+            error_description:
+              'Renown signed the label "renown-app", not this token\'s "ci · sb.example.com"',
+            ph_refused: true,
+          },
+        },
         { status: 400, body: { error: "expired_token" } },
       ],
     });
@@ -600,6 +609,10 @@ describe("a new token, approved in place", () => {
     const grant = await service.start(HOST, { label: "ci", days: 7 });
     await expect(service.collect(grant)).rejects.toThrow(
       "The token was denied.",
+    );
+    // The switchboard refused the approval it was given: it says why.
+    await expect(service.collect(grant)).rejects.toThrow(
+      `${HOST.issuer} refused the approval: Renown signed the label "renown-app", not this token's "ci · sb.example.com"`,
     );
     await expect(service.collect(grant)).rejects.toThrow(/code expired/);
 

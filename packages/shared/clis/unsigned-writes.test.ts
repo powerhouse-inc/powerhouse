@@ -54,14 +54,18 @@ describe("unsigned writes", () => {
   });
 
   it("names a host session token as a fix for HTTP /mcp's writes", () => {
-    expect(
-      unsignedWriteMessage({
-        reason: "mcp-http-write",
-        field: "addDrive",
-        caller: null,
-        actions: ["CREATE_DOCUMENT"],
-      }),
-    ).toContain("or send a host session token");
+    const message = unsignedWriteMessage({
+      reason: "mcp-http-write",
+      field: "addDrive",
+      caller: null,
+      actions: ["CREATE_DOCUMENT"],
+    });
+    expect(message).toContain("or send a host session token");
+    // The sign-in it challenges to: what approves it today, and what Renown
+    // must do first.
+    expect(message).toContain(
+      "approve its sign-in with a pseudonym (`ph token approve`); approving with Renown needs a Renown that signs the session's label.",
+    );
   });
 
   it("names the session of a known caller", () => {
