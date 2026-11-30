@@ -1,5 +1,19 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — the Powerhouse docs ship with ph-cli, and AGENTS.md points at them
+
+### ✨ Docs that match the installed version
+
+`@powerhousedao/ph-cli` carries the Powerhouse docs in `dist/docs/`: getting started, document models, documents and drives, editors, drive apps, subgraphs, processors, Connect, attachments, workflows, hosts, Switchboard's API, legacy code and migration, and every `ph` command. A project reads them at `node_modules/@powerhousedao/ph-cli/dist/docs/README.md`, so they change when the project upgrades. Their source is `apps/academy/docs-next/`, which the Academy site doesn't serve yet.
+
+### ⚡ A short AGENTS.md block that stays current
+
+The Powerhouse block of a project's `AGENTS.md` now only points coding agents at those docs. `ph vetra` and `ph run vetra` rewrite the block when the installed version changes its text, print one line when they do, and keep everything outside the markers. To turn that off, set `"agentsMd": { "autoUpdate": false }` in `powerhouse.config.json`. `ph migrate` still rewrites the block.
+
+✅ **What to do:** run `ph migrate` or `ph vetra` to get the new block, then commit `AGENTS.md`.
+
+---
+
 ## 🚀 **Unreleased** — a project run in development warns about its legacy document models and legacy subgraphs
 
 ### ⚠️ One warning in development, in the terminal and in the browser console

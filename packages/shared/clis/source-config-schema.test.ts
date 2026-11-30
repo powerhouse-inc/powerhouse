@@ -34,6 +34,7 @@ const EXPECTED_PROPERTIES = [
   "vetra",
   "assistant",
   "workflows",
+  "agentsMd",
   "packageRegistryUrl",
   "connect",
 ] as const;
@@ -201,5 +202,22 @@ describe("source-config schema", () => {
     expect(props.assistant.additionalProperties).toBe(false);
     expect(Object.keys(props.assistant.properties ?? {})).toEqual(["port"]);
     expect(props.assistant.properties?.port.type).toBe("integer");
+  });
+
+  it("agentsMd recognises autoUpdate and requires no field", () => {
+    const props = sourceConfigSchema.properties as unknown as Record<
+      string,
+      {
+        required?: readonly string[];
+        additionalProperties?: boolean;
+        properties?: Record<string, { type?: string }>;
+      }
+    >;
+    expect(props.agentsMd.required).toBeUndefined();
+    expect(props.agentsMd.additionalProperties).toBe(false);
+    expect(Object.keys(props.agentsMd.properties ?? {})).toEqual([
+      "autoUpdate",
+    ]);
+    expect(props.agentsMd.properties?.autoUpdate.type).toBe("boolean");
   });
 });

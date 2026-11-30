@@ -307,6 +307,17 @@
         }
       }
     },
+    "agentsMd": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The Powerhouse block of the project's AGENTS.md.",
+      "properties": {
+        "autoUpdate": {
+          "type": "boolean",
+          "description": "`ph vetra` and `ph run vetra` rewrite the block when it differs from the one the installed ph-cli writes. Set false to leave it to `ph migrate`. Defaults to true."
+        }
+      }
+    },
     "packageRegistryUrl": {
       "type": "string",
       "description": "Project-wide package registry endpoint. Used by `ph install` / `ph publish` / `ph registry-login` and Switchboard, and copied verbatim into the runtime config so the Connect SPA's Package Manager UI reads the same registry."

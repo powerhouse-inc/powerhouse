@@ -8,6 +8,7 @@ import { outputsSchema as switchboardOutputsSchema } from "@powerhousedao/ph-run
 import { startRun, type StartRunArgs } from "@powerhousedao/ph-run/start-run";
 import { yellow } from "colorette";
 import { z } from "zod";
+import { refreshAgentsMd } from "../../utils/agents-md.js";
 import { vetraRuntimeRefusal } from "../../utils/vetra-instance.js";
 import {
   clearVetraRuntime,
@@ -32,6 +33,7 @@ export async function runVetraHost(args: StartRunArgs): Promise<unknown> {
     return startRun(args);
   }
   const projectDir = args.projectRoot ?? process.cwd();
+  await refreshAgentsMd(projectDir);
   const projectName = readProjectName(projectDir);
   const refusal = await vetraRuntimeRefusal(projectDir, projectName);
   if (refusal) throw new Error(refusal);
