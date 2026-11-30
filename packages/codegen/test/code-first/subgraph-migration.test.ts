@@ -1325,15 +1325,6 @@ export class RowSubgraph extends Base {
     },
     message: "RowSubgraph extends Base, not BaseSubgraph",
   },
-  {
-    case: "defineIndexSubgraph",
-    files: {
-      "index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
-export const RowSubgraph = defineIndexSubgraph({});
-`,
-    },
-    message: "built with defineIndexSubgraph",
-  },
 ];
 
 const filesOf = (dirName: string, files: Files) =>
@@ -2484,6 +2475,32 @@ describe("a directory without a subgraph class", () => {
     {
       case: "a re-export from outside its directory",
       files: { "index.ts": 'export * from "../shared/index.js";\n' },
+      kind: "refused",
+    },
+    {
+      case: "a subgraph built with defineIndexSubgraph",
+      files: {
+        "index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
+export const RowSubgraph = defineIndexSubgraph({});
+`,
+      },
+      kind: "index-subgraph",
+    },
+    {
+      case: "a subgraph built with defineIndexSubgraph under another name",
+      files: {
+        "index.ts": `import { defineIndexSubgraph as indexed } from "@powerhousedao/reactor-api";
+export const RowSubgraph = indexed({});
+`,
+      },
+      kind: "index-subgraph",
+    },
+    {
+      case: "a class whose comment names defineIndexSubgraph",
+      files: {
+        "index.ts":
+          '// Not built with defineIndexSubgraph.\nimport { BaseSubgraph } from "@powerhousedao/reactor-api";\nexport class RowSubgraph extends BaseSubgraph {}\n',
+      },
       kind: "refused",
     },
   ])("$case is $kind", async ({ files, kind }) => {

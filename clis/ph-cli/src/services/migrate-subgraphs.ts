@@ -55,9 +55,10 @@ type Verification =
  * `ph migrate --subgraphs`: converts schema-first subgraphs into code-first
  * ones. Each written directory is loaded as `ph model check` loads it and
  * must serve the schema it served before; otherwise its files are restored.
- * Without named directories, a directory whose `index.ts` holds no class is
- * skipped. Returns the exit code: 0 when every requested subgraph converted
- * or was already code-first, 1 otherwise.
+ * Without named directories, a directory whose `index.ts` holds no class, or
+ * a subgraph built with `defineIndexSubgraph`, is skipped. Returns the exit
+ * code: 0 when every requested subgraph converted or was already code-first,
+ * 1 otherwise.
  */
 export async function migrateSubgraphs(
   options: MigrateSubgraphsOptions,
@@ -78,6 +79,7 @@ export async function migrateSubgraphs(
   );
   let failed = false;
   let schemaFirst = 0;
+  let indexSubgraphs = 0;
   const named = options.dirs.length > 0;
   const requested = named ? options.dirs : [...styles.keys()];
   const converted: string[] = [];
@@ -114,6 +116,13 @@ export async function migrateSubgraphs(
         });
         if (migration.kind === "no-subgraph-class" && !named) {
           out(`${label}: no subgraph class, skipped\n`);
+          continue;
+        }
+        if (migration.kind === "index-subgraph" && !named) {
+          out(
+            `${label}: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n`,
+          );
+          indexSubgraphs++;
           continue;
         }
         schemaFirst++;
@@ -204,7 +213,7 @@ export async function migrateSubgraphs(
       ),
     );
   }
-  if (!named && schemaFirst === 0) {
+  if (!named && schemaFirst === 0 && indexSubgraphs === 0) {
     out("No legacy subgraphs to convert.\n");
   }
   return failed ? 1 : 0;
@@ -442,7 +451,7 @@ function refusalText(
   label: string,
   migration: Extract<
     SubgraphMigration,
-    { kind: "refused" | "no-subgraph-class" }
+    { kind: "refused" | "no-subgraph-class" | "index-subgraph" }
   >,
 ): string {
   return `${label}: not converted\n${migration.refusals

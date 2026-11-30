@@ -741,6 +741,32 @@ export class PingSubgraph extends BaseSubgraph {
   }, 60_000);
 });
 
+describe("ph migrate --subgraphs on a subgraph built with defineIndexSubgraph", () => {
+  it("skips it without failing, and refuses it when it is named", async () => {
+    const root = writeProject({
+      "subgraphs/mail/index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
+export const MailSubgraph = defineIndexSubgraph({});
+`,
+    });
+    try {
+      const before = snapshot(root);
+      expect(await runMigrate(root, { subgraphs: true })).toEqual({
+        code: 0,
+        output:
+          "subgraphs/mail: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n",
+      });
+      expect(await runMigrate(root, { subgraph: ["mail"] })).toEqual({
+        code: 1,
+        output:
+          "subgraphs/mail: not converted\n  subgraphs/mail/index.ts:2: The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.\n    Leave this subgraph as it is. The host serves it unchanged.\n",
+      });
+      expect(snapshot(root)).toEqual(before);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
 /** A subgraph whose resolvers disagree with its schema, in a project with its own tsc. */
 function looseProject(): string {
   const root = writeProject({

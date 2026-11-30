@@ -35,15 +35,28 @@ export function subgraphClass(
   index: SourceFile,
 ): ClassDeclaration {
   const path = `${input.dir}/index.ts`;
-  if (/\bdefineIndexSubgraph\b/.test(index.getFullText())) {
-    const call = index
-      .getDescendantsOfKind(SyntaxKind.Identifier)
-      .find((node) => node.getText() === "defineIndexSubgraph");
-    refuse(
-      path,
-      call === undefined ? 1 : lineOf(call),
-      "The subgraph is built with defineIndexSubgraph, so it is not a legacy subgraph. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class yet.",
-      "Leave this subgraph as it is. The host serves it unchanged.",
+  const indexSubgraph = index
+    .getDescendantsOfKind(SyntaxKind.CallExpression)
+    .find((call) => {
+      const callee = call.getExpression();
+      const binding = Node.isIdentifier(callee)
+        ? importOf(index, callee.getText())
+        : undefined;
+      return (
+        binding?.specifier === REACTOR_API_PACKAGE &&
+        binding.imported === "defineIndexSubgraph"
+      );
+    });
+  if (indexSubgraph !== undefined) {
+    throw new Refused(
+      {
+        file: path,
+        line: lineOf(indexSubgraph),
+        reason:
+          "The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.",
+        repair: "Leave this subgraph as it is. The host serves it unchanged.",
+      },
+      "index-subgraph",
     );
   }
   const classes = index
@@ -71,7 +84,7 @@ export function subgraphClass(
           repair:
             "Name a directory that holds a subgraph, or move the helpers out of subgraphs/.",
         },
-        true,
+        "no-subgraph-class",
       );
     }
     if (found.kind === "outside") {

@@ -47,11 +47,12 @@ export type {
 /**
  * @experimental The outcome of converting one schema-first subgraph
  * directory. `no-subgraph-class` is a directory whose `index.ts` declares
- * and exports no class, such as a directory of helpers.
+ * and exports no class, such as a directory of helpers. `index-subgraph` is
+ * one built with `defineIndexSubgraph`, which has no conversion yet.
  */
 export type SubgraphMigration =
   | {
-      readonly kind: "refused" | "no-subgraph-class";
+      readonly kind: "refused" | "no-subgraph-class" | "index-subgraph";
       readonly dirName: string;
       readonly refusals: readonly SubgraphMigrationRefusal[];
     }
@@ -105,7 +106,7 @@ export async function migrateSubgraph(options: {
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     return {
-      kind: error.noSubgraphClass ? "no-subgraph-class" : "refused",
+      kind: error.kind,
       dirName: options.dirName,
       refusals: [error.refusal],
     };
