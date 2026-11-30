@@ -2504,6 +2504,46 @@ describe("ReactorSubgraph Permission Checks", () => {
       expect(inboxAdd).not.toHaveBeenCalled();
     });
 
+    it("checks a pushed model operation against its own document, whatever its input names", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockImplementation(
+        (documentId: string) => Promise.resolve(documentId !== "doc-123"),
+      );
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [
+          operationFor("doc-123", "SET_NAME", 0, { documentId: "doc-own" }),
+        ]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canMutate).toHaveBeenCalledWith(
+        "doc-123",
+        "SET_NAME",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("refuses a pushed document-scope operation whose ids are not strings", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [
+          operationFor("doc-123", "ADD_RELATIONSHIP", 0, {
+            sourceId: "doc-123",
+            targetId: 777,
+            relationshipType: "child",
+          }),
+        ]),
+      ).rejects.toThrow(/non-empty string/);
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
     it("checks a pushed edge's target as the id it arrives as", async () => {
       vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
       vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
