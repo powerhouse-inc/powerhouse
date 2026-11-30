@@ -1,3 +1,7 @@
+## 6.3.0-dev.16 (2026-11-30)
+
+This was a version bump only for @powerhousedao/vetra to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.15 (2026-11-29)
 
 ### 🚀 Features
