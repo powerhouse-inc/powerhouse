@@ -1602,29 +1602,65 @@ export class ReactorSubgraph extends BaseSubgraph {
             });
           }
 
-          // Check canMutate per distinct (documentId, action type). Nested map
-          // rather than a joined key: a separator could be forged to collide
-          // two distinct pairs and skip a check.
+          // Check canMutate per distinct (written document, action type), and a
+          // new edge's target per distinct (target, required level), by the
+          // rules assertCanApplyActions follows. Nested maps rather than joined
+          // keys: a separator could be forged to collide two distinct pairs
+          // and skip a check.
           const checkedOperations = new Map<string, Set<string>>();
+          const checkedTargets = new Map<string, Set<string>>();
           for (const envelope of args.envelopes) {
             for (const op of envelope.operations ?? []) {
-              const documentId = op.context.documentId;
-              const operationType = op.operation.action.type;
+              const action = op.operation.action;
+              const operationType = action.type;
+              // A document-scope action writes the document its input names.
+              // Ids here are canonical ids supplied by the sync protocol (never
+              // slugs) and may reference documents not yet materialized
+              // locally, so they are checked without slug resolution.
+              const documentId = targetDocumentId(
+                action,
+                op.context.documentId,
+              );
               let checkedTypes = checkedOperations.get(documentId);
               if (!checkedTypes) {
                 checkedTypes = new Set<string>();
                 checkedOperations.set(documentId, checkedTypes);
               }
-              if (checkedTypes.has(operationType)) continue;
-              checkedTypes.add(operationType);
-              // Operation context ids are canonical document ids supplied by the
-              // sync protocol (never slugs) and may reference documents not yet
-              // materialized locally, so check them without slug resolution.
-              await this.assertCanExecuteOperationCanonical(
-                documentId as CanonicalDocumentId,
-                operationType,
-                ctx,
-              );
+              if (!checkedTypes.has(operationType)) {
+                checkedTypes.add(operationType);
+                await this.assertCanExecuteOperationCanonical(
+                  documentId as CanonicalDocumentId,
+                  operationType,
+                  ctx,
+                );
+              }
+
+              if (operationType !== "ADD_RELATIONSHIP") continue;
+              const input = (action.input ?? {}) as {
+                targetId?: unknown;
+                relationshipType?: unknown;
+              };
+              if (typeof input.targetId !== "string" || !input.targetId) {
+                continue;
+              }
+              const level =
+                typeof input.relationshipType === "string" &&
+                input.relationshipType !== INHERITING_RELATIONSHIP
+                  ? "read"
+                  : "write";
+              let checkedLevels = checkedTargets.get(input.targetId);
+              if (!checkedLevels) {
+                checkedLevels = new Set<string>();
+                checkedTargets.set(input.targetId, checkedLevels);
+              }
+              if (checkedLevels.has(level)) continue;
+              checkedLevels.add(level);
+              const target = input.targetId as CanonicalDocumentId;
+              if (level === "read") {
+                await this.assertCanReadCanonical(target, ctx);
+              } else {
+                await this.assertCanWriteCanonical(target, ctx);
+              }
             }
           }
 

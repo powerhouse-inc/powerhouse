@@ -2324,13 +2324,18 @@ describe("ReactorSubgraph Permission Checks", () => {
         scopePredicateById: vi.fn(),
       }) as unknown as SyncScopeGate;
 
-    const operationFor = (documentId: string, type: string, ordinal = 0) => ({
+    const operationFor = (
+      documentId: string,
+      type: string,
+      ordinal = 0,
+      input: Record<string, unknown> = {},
+    ) => ({
       operation: {
         action: {
           id: `action-${ordinal}`,
           type,
           timestampUtcMs: "0",
-          input: {},
+          input,
           scope: "global",
         },
         hash: "hash",
@@ -2439,6 +2444,85 @@ describe("ReactorSubgraph Permission Checks", () => {
       ]);
 
       expect(mockAuthorizationService.canMutate).toHaveBeenCalledTimes(2);
+    });
+
+    it("checks a pushed document-scope operation against the document its input names", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      const { syncManager } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await callPushSyncEnvelopes(subgraph, ctx, [
+        operationFor("doc-123", "DELETE_DOCUMENT", 0, {
+          documentId: "doc-999",
+        }),
+      ]);
+
+      expect(mockAuthorizationService.canMutate).toHaveBeenCalledWith(
+        "doc-999",
+        "DELETE_DOCUMENT",
+        "0xpermitted",
+      );
+    });
+
+    const childEdge = (relationshipType: string) =>
+      operationFor("doc-123", "ADD_RELATIONSHIP", 0, {
+        sourceId: "doc-123",
+        targetId: "doc-777",
+        relationshipType,
+      });
+
+    it("requires write on the target of a pushed child edge", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(false);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [childEdge("child")]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledWith(
+        "doc-777",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("requires read on the target of a pushed edge of another type", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canRead!).mockResolvedValue(false);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [childEdge("references")]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canRead).toHaveBeenCalledWith(
+        "doc-777",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("checks a pushed edge's target as the id it arrives as", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      const result = await callPushSyncEnvelopes(subgraph, ctx, [
+        childEdge("child"),
+      ]);
+
+      expect(result).toBe(true);
+      expect(mockReactorClient.resolveIdOrSlug).not.toHaveBeenCalledWith(
+        "doc-777",
+        expect.anything(),
+      );
+      expect(inboxAdd).toHaveBeenCalled();
     });
 
     it("should pass envelopes without operations through without permission checks", async () => {
