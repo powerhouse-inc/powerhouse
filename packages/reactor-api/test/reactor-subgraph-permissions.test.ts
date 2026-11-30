@@ -1449,7 +1449,7 @@ describe("ReactorSubgraph Permission Checks", () => {
   });
 
   // ============================================================
-  // Mutation: moveRelationship — assertCanWrite on both parents
+  // Mutation: moveRelationship — assertCanWrite on both parents and the child
   // ============================================================
   describe("Mutation: moveRelationship", () => {
     const callMoveRelationship = (ctx: any) => {
@@ -1467,15 +1467,29 @@ describe("ReactorSubgraph Permission Checks", () => {
       );
     };
 
-    it("should allow when canWrite resolves true for both parents", async () => {
+    it("should allow when canWrite resolves true for both parents and the child", async () => {
       vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
       const ctx = createContext({ userAddress: "0xpermitted" });
 
       const result = await callMoveRelationship(ctx);
 
       expect(result).toBeDefined();
-      // Called twice: once per parent
-      expect(mockAuthorizationService.canWrite).toHaveBeenCalledTimes(2);
+      // Once per parent, and once for the child the move links under the target parent
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledTimes(3);
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledWith(
+        "doc-123",
+        "0xpermitted",
+      );
+    });
+
+    it("should deny when canWrite resolves false on the child", async () => {
+      vi.mocked(mockAuthorizationService.canWrite!)
+        .mockResolvedValueOnce(true) // source parent
+        .mockResolvedValueOnce(true) // target parent
+        .mockResolvedValueOnce(false); // child
+      const ctx = createContext({ userAddress: "0xunpermitted" });
+
+      await expect(callMoveRelationship(ctx)).rejects.toThrow("Forbidden");
     });
 
     it("should deny when canWrite resolves false on source parent", async () => {
