@@ -3,7 +3,6 @@ import {
   DriveCollectionId,
   type DeleteAuthorizer,
 } from "@powerhousedao/reactor";
-import { targetDocumentId } from "@powerhousedao/shared/document-model";
 import { GraphQLError } from "graphql";
 import { optionalOneOf, requireOneOf } from "../argument-aliases.js";
 import { ForbiddenError } from "../errors.js";
@@ -24,6 +23,7 @@ import {
   matchesSearchFilter,
   toGqlDocumentChangeEvent,
 } from "./adapters.js";
+import { newEdge, writtenDocumentId } from "./action-targets.js";
 import { isDriveContainerType } from "./constants.js";
 import {
   driveNodeTypeName,
@@ -92,13 +92,12 @@ export class ReactorSubgraph extends BaseSubgraph {
 
   /**
    * Checks a job's actions before it is submitted. Each action is decided
-   * against the document it writes, which a document-scope action names in
-   * its input rather than taking from the job (`targetDocumentId`, the rule
-   * the reactor's own gate follows): a job on the caller's document can carry
-   * a delete or a relationship write for another. A new edge is also decided
-   * against its target ({@link assertCanLinkTo}), since grants inherit
-   * through it. Returns the job document's handle, or a skipped one when no
-   * action writes the job document itself.
+   * against the job's document, and a document-scope action also against the
+   * document it writes, which its input names ({@link writtenDocumentId}, the
+   * routing the reactor applies): a job on the caller's document could
+   * otherwise carry a delete or a relationship write for another. A new edge
+   * is also decided against its target ({@link assertCanLinkTo}), since grants
+   * inherit through it. Returns the job document's handle.
    */
   private async assertCanApplyActions(
     documentIdOrSlug: string,
@@ -112,29 +111,23 @@ export class ReactorSubgraph extends BaseSubgraph {
       const operationType = actionObj.type;
       if (typeof operationType !== "string") continue;
 
-      const writes = targetDocumentId(
-        { type: operationType, input: actionObj.input },
+      const writes = writtenDocumentId(
+        operationType,
+        actionObj.input,
         documentIdOrSlug,
       );
-      const checked = await this.assertCanExecuteOperation(
-        writes,
+      handle = await this.assertCanExecuteOperation(
+        documentIdOrSlug,
         operationType,
         ctx,
       );
-      if (writes === documentIdOrSlug) handle = checked;
+      if (writes !== documentIdOrSlug) {
+        await this.assertCanExecuteOperation(writes, operationType, ctx);
+      }
 
-      if (operationType === "ADD_RELATIONSHIP") {
-        const input = (actionObj.input ?? {}) as {
-          targetId?: unknown;
-          relationshipType?: unknown;
-        };
-        if (typeof input.targetId === "string" && input.targetId.length > 0) {
-          await this.assertCanLinkTo(
-            input.targetId,
-            input.relationshipType,
-            ctx,
-          );
-        }
+      const edge = newEdge(operationType, actionObj.input);
+      if (edge) {
+        await this.assertCanLinkTo(edge.targetId, edge.relationshipType, ctx);
       }
     }
     return handle;
@@ -1606,32 +1599,38 @@ export class ReactorSubgraph extends BaseSubgraph {
             });
           }
 
-          // Check canMutate per distinct (written document, action type), and a
-          // new edge's target per distinct (target, required level), by the
-          // rules assertCanApplyActions follows. Nested maps rather than joined
+          // The rules assertCanApplyActions follows: canMutate per distinct
+          // (document, action type) for the operation's own document and, for a
+          // document-scope action, the document its input names; a new edge's
+          // target per distinct (target, required level). Ids here are
+          // canonical ids supplied by the sync protocol (never slugs) and may
+          // reference documents not yet materialized locally, so they are
+          // checked without slug resolution. Nested maps rather than joined
           // keys: a separator could be forged to collide two distinct pairs
           // and skip a check.
-          const checkedOperations = new Map<string, Set<string>>();
-          const checkedTargets = new Map<string, Set<string>>();
+          const checked = new Map<string, Set<string>>();
+          const firstTime = (key: string, kind: string): boolean => {
+            let kinds = checked.get(key);
+            if (!kinds) {
+              kinds = new Set<string>();
+              checked.set(key, kinds);
+            }
+            if (kinds.has(kind)) return false;
+            kinds.add(kind);
+            return true;
+          };
           for (const envelope of args.envelopes) {
             for (const op of envelope.operations ?? []) {
               const action = op.operation.action;
               const operationType = action.type;
-              // A document-scope action writes the document its input names.
-              // Ids here are canonical ids supplied by the sync protocol (never
-              // slugs) and may reference documents not yet materialized
-              // locally, so they are checked without slug resolution.
-              const documentId = targetDocumentId(
-                action,
-                op.context.documentId,
+              const own = op.context.documentId;
+              const writes = writtenDocumentId(
+                operationType,
+                action.input,
+                own,
               );
-              let checkedTypes = checkedOperations.get(documentId);
-              if (!checkedTypes) {
-                checkedTypes = new Set<string>();
-                checkedOperations.set(documentId, checkedTypes);
-              }
-              if (!checkedTypes.has(operationType)) {
-                checkedTypes.add(operationType);
+              for (const documentId of writes === own ? [own] : [own, writes]) {
+                if (!firstTime(documentId, `mutate:${operationType}`)) continue;
                 await this.assertCanExecuteOperationCanonical(
                   documentId as CanonicalDocumentId,
                   operationType,
@@ -1639,28 +1638,18 @@ export class ReactorSubgraph extends BaseSubgraph {
                 );
               }
 
-              if (operationType !== "ADD_RELATIONSHIP") continue;
-              const input = action.input as {
-                targetId?: unknown;
-                relationshipType?: unknown;
-              };
-              if (typeof input.targetId !== "string" || !input.targetId) {
+              const edge = newEdge(operationType, action.input);
+              if (!edge) continue;
+              const read =
+                typeof edge.relationshipType === "string" &&
+                edge.relationshipType !== INHERITING_RELATIONSHIP;
+              if (
+                !firstTime(edge.targetId, read ? "link:read" : "link:write")
+              ) {
                 continue;
               }
-              const level =
-                typeof input.relationshipType === "string" &&
-                input.relationshipType !== INHERITING_RELATIONSHIP
-                  ? "read"
-                  : "write";
-              let checkedLevels = checkedTargets.get(input.targetId);
-              if (!checkedLevels) {
-                checkedLevels = new Set<string>();
-                checkedTargets.set(input.targetId, checkedLevels);
-              }
-              if (checkedLevels.has(level)) continue;
-              checkedLevels.add(level);
-              const target = input.targetId as CanonicalDocumentId;
-              if (level === "read") {
+              const target = edge.targetId as CanonicalDocumentId;
+              if (read) {
                 await this.assertCanReadCanonical(target, ctx);
               } else {
                 await this.assertCanWriteCanonical(target, ctx);

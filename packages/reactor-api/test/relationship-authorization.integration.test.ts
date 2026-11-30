@@ -46,13 +46,17 @@ async function gql(
   return (await response.json()) as GraphQLResponse;
 }
 
-function action(type: string, input: Record<string, unknown>) {
+function action(
+  type: string,
+  input: Record<string, unknown>,
+  scope = "document",
+) {
   return {
     id: crypto.randomUUID(),
     type,
     timestampUtcMs: new Date().toISOString(),
     input,
-    scope: "document",
+    scope,
   };
 }
 
@@ -80,6 +84,16 @@ const EXECUTE_ASYNC = /* GraphQL */ `
   mutation ($id: String!, $actions: [ActionInput!]!) {
     executeAsync(documentIdOrSlug: $id, actions: $actions) {
       id
+    }
+  }
+`;
+
+const EXECUTE_READING_STATE = /* GraphQL */ `
+  mutation ($id: String!, $actions: [ActionInput!]!) {
+    execute(documentIdOrSlug: $id, actions: $actions) {
+      id
+      name
+      state
     }
   }
 `;
@@ -567,5 +581,103 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
     );
     expect(await children(own)).toEqual([]);
     expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it.each([
+    ["execute", EXECUTE],
+    ["mutateDocument", MUTATE_DOCUMENT],
+  ])(
+    "%s refuses a model action on a document the caller cannot write whose input names their own",
+    async (_name, mutation) => {
+      const { victim, own } = await fixture();
+
+      const response = await gql(server, ATTACKER, mutation, {
+        id: victim,
+        actions: [
+          action(
+            "SET_MODEL_NAME",
+            { name: "pwned", documentId: own },
+            "global",
+          ),
+        ],
+      });
+
+      expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+      expect(await operationTypes(victim)).not.toContain("SET_MODEL_NAME");
+    },
+  );
+
+  it("execute refuses a job on a document the caller cannot access, whatever its actions write", async () => {
+    const { victim, own, own2 } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE_READING_STATE, {
+      id: victim,
+      actions: [link(own, own2, "child")],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(response.data?.execute ?? null).toBeNull();
+    expect(await children(own)).toEqual([]);
+  });
+
+  it("execute with no actions does not serve a document the caller cannot read", async () => {
+    const { victim } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE_READING_STATE, {
+      id: victim,
+      actions: [],
+    });
+
+    expect(response.data?.execute ?? null).toBeNull();
+  });
+
+  async function numericVictim(n: number) {
+    const id = `9000${n}`;
+    await createFixture(module.client, id);
+    const secret = await createFixture(module.client, `numeric-secret-${n}`, {
+      parent: id,
+    });
+    return { id, secret };
+  }
+
+  it("execute refuses an ADD_RELATIONSHIP whose target id is not a string", async () => {
+    const { own, permissions, n } = await fixture();
+    const victim = await numericVictim(n);
+    await permissions.initializeDocumentProtection(victim.id, OWNER, true);
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [
+        action("ADD_RELATIONSHIP", {
+          sourceId: own,
+          targetId: Number(victim.id),
+          relationshipType: "child",
+        }),
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/non-empty string/);
+    expect(await children(own)).toEqual([]);
+    expect(await readsAsAttacker(victim.secret)).toBe(false);
+  });
+
+  it("execute refuses a REMOVE_RELATIONSHIP whose source id is not a string", async () => {
+    const { own, permissions, n } = await fixture();
+    const victim = await numericVictim(n);
+    await permissions.initializeDocumentProtection(victim.id, OWNER, true);
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [
+        action("REMOVE_RELATIONSHIP", {
+          sourceId: Number(victim.id),
+          targetId: victim.secret,
+          relationshipType: "child",
+        }),
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/non-empty string/);
+    expect(await children(victim.id)).toEqual([victim.secret]);
   });
 });
