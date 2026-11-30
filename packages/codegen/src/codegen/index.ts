@@ -18,6 +18,10 @@ export {
   type DocumentModelMigrationReference,
 } from "./document-model-migration.js";
 export {
+  storedSpecification,
+  type StoredSpecification,
+} from "./document-model-migration/stored-specification.js";
+export {
   generateAllSubgraphs,
   generateSubgraphDir,
 } from "./subgraph-generation.js";

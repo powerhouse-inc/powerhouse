@@ -154,8 +154,7 @@ async function convert(
       project.createSourceFile(`/${path}`, text);
     }
   }
-  const specFile = `${root}/${input.dirName}.json`;
-  const model = readModel(input, specFile);
+  const { model, specFile } = readModel(input);
   const versions = model.specifications.map(({ version }) => version);
   const modulePath = `${root}/v${versions[0]}/module.ts`;
   const modelPascal =
@@ -181,6 +180,12 @@ async function convert(
     },
   };
   const notes: string[] = [];
+  const storedFile = `${root}/${input.dirName}.json`;
+  if (specFile !== storedFile) {
+    notes.push(
+      `${root} has no ${input.dirName}.json, so its specification was read from ${specFile}, which ph generate wrote from it.`,
+    );
+  }
   const renamedTypes: { version: number; from: string; to: string }[] = [];
   const latest = versions.at(-1)!;
   const manifestName = `${modelCamel}UpgradeManifest`;
@@ -189,7 +194,7 @@ async function convert(
   const compatSchema = (version: number) =>
     `${root}/compat/v${version}/schema.ts`;
   /** Old paths whose content goes away or moves, and where it went. */
-  const removals = new Map<string, Removal>([[specFile, replaced()]]);
+  const removals = new Map<string, Removal>([[storedFile, replaced()]]);
   /** New files the migration writes; it formats them. */
   const written = new Map<string, string>();
   /** Kept, moved and module files, at their new paths: their imports are rewritten. */
@@ -358,7 +363,7 @@ async function convert(
           continue;
         }
         context.notes.push(
-          `Version ${version}: ${name}.${field.name.value} has a default, so a code-first caller may omit it, and the reducer then receives undefined rather than the default. A reducer that reads it as always set no longer type-checks; handle the missing value there.`,
+          `Version ${version}: ${name}.${field.name.value} has a default, so a caller of the converted model may omit it, and the reducer then receives undefined rather than the default. A reducer that reads it as always set no longer type-checks; handle the missing value there.`,
         );
       }
     }
@@ -445,7 +450,7 @@ async function convert(
         refuse(
           customUtilsPath,
           1,
-          `${customUtilsPath} exports ${overrides.join(", ")}, which replace the generated utils of version ${version}. A code-first model cannot replace its utils, so hosts would stop using them.`,
+          `${customUtilsPath} exports ${overrides.join(", ")}, which replace the generated utils of version ${version}. A document model written with defineDocumentModel cannot replace its utils, so hosts would stop using them.`,
           `Rename ${overrides.join(", ")} so they add to the utils instead of replacing one, and call them where you need them, then migrate again.`,
         );
       }
@@ -653,7 +658,7 @@ async function convert(
         reference.file,
         undefined,
         `The static module reference ${literal(reference.specifier)} resolves to a file this migration replaces, but its project mapping cannot be rewritten safely.`,
-        "Use a relative import to the original target before migrating, or keep this model schema-first.",
+        "Use a relative import to the original target before migrating, or leave this legacy document model as it is.",
       );
     }
   }
@@ -667,7 +672,7 @@ async function convert(
     throw new Refused(
       occupied.map((path) => ({
         file: path,
-        reason: `${path} exists, and the code-first model writes a file there.`,
+        reason: `${path} exists, and the converted model writes a file there.`,
         repair: "Rename or move the file, then migrate again.",
       })),
     );
@@ -755,7 +760,7 @@ async function convert(
           return {
             file,
             line,
-            reason: `${file} loads ${from} with require. The migration removes that file, and the code-first model that provides its names now imports document-model, which has no entry require can load.`,
+            reason: `${file} loads ${from} with require. The migration removes that file, and the converted model that provides its names now imports document-model, which has no entry require can load.`,
             repair:
               "Load the names with import from an ES module, or move what the file does into code the migration keeps, then migrate again.",
           };

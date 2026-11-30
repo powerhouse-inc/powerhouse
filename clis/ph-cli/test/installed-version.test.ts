@@ -24,7 +24,7 @@ describe("outdatedDependency", () => {
   it("names the upgrade when the project's package is older than ph-cli", () => {
     install(root, "6.2.3-dev.33");
     expect(outdatedDependency(root, "document-model")).toBe(
-      "This project has document-model 6.2.3-dev.33, and what this ph migrate converts to code-first needs 6.2.3-dev.102 or later. Run ph migrate 6.2.3-dev.102 to upgrade the Powerhouse packages, then convert again.",
+      "This project has document-model 6.2.3-dev.33, and the code this ph migrate writes needs 6.2.3-dev.102 or later. Run ph migrate 6.2.3-dev.102 to upgrade the Powerhouse packages, then convert again.",
     );
   });
 

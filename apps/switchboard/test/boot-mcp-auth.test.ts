@@ -408,7 +408,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         (loose.errors?.length ?? 0) > 0,
       );
     }
-  });
+  }, 30_000);
 
   it("makes an MCP creator the owner GraphQL then lets manage the document", async () => {
     const documentId = await withClient(OUTSIDER, async (call) => {

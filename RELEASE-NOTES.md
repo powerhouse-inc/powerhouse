@@ -28,7 +28,7 @@ Connect's development server prints the same warning once per page load in the b
 
 Nothing else changes in 6.3: legacy document models and legacy subgraphs load and run as before. A production host, a production build of Connect, an installed package and the CLI commands print no such warning, and neither does a subgraph made with `defineIndexSubgraph`. A host built on `@powerhousedao/reactor-api` turns the warning on with the new `devProject` option.
 
-✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. Before you move to 6.4, convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them.
+✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. Before you move to 6.4, convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
 
 ---
 

@@ -20,10 +20,11 @@ export const INDEX_SUBGRAPH: unique symbol = Symbol.for(
 );
 
 /**
- * Whether a value a package loader returned is a legacy subgraph: a class
- * that extends `BaseSubgraph` and carries no subgraph protocol. An index
- * subgraph is not one, because what replaces `defineIndexSubgraph` ships in
- * 6.4.
+ * Whether a value a package loader returned is a legacy subgraph the
+ * development warning names: a class that extends `BaseSubgraph` and carries
+ * no subgraph protocol. A class `defineIndexSubgraph` returns is a legacy
+ * subgraph too, but 6.3 has nothing to convert it to, so the warning leaves
+ * it out.
  */
 export function isLegacySubgraphClass(candidate: unknown): boolean {
   return (

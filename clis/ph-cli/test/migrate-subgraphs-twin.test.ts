@@ -299,7 +299,9 @@ describe("a schema-first subgraph and its code-first conversion", () => {
         out: (text) => void (output += text),
       }),
     ).toBe(0);
-    expect(output).toContain("converted CatalogSubgraph to code-first");
+    expect(output).toContain(
+      "converted CatalogSubgraph; it serves the same schema",
+    );
     expect(
       readFileSync(join(codeFirst, "subgraphs/catalog/index.ts"), "utf8"),
     ).toContain("export class CatalogSubgraph extends Subgraph {");
