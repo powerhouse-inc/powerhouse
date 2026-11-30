@@ -939,6 +939,25 @@ async function assertSlugAvailable(
   );
 }
 
+/**
+ * Refuses an id some document already holds, a soft-deleted one included. A
+ * create under a parent links the parent to the id in a job of its own, which
+ * runs even when the create fails, so an id that is taken would link the
+ * document that holds it. Asked on the write half: it is not filtered by the
+ * caller, who must not get an id past this because they cannot read its
+ * document, and it is ahead of the read models.
+ */
+export async function assertIdAvailable(
+  write: Pick<IReactorWriteClient, "isDocumentIdTaken">,
+  documentId: string | undefined,
+): Promise<void> {
+  if (!documentId) return;
+  if (!(await write.isDocumentIdTaken(documentId))) return;
+  throw new GraphQLError(
+    `A document with id "${documentId}" already exists; choose another.`,
+  );
+}
+
 export async function createDocument(
   clients: RequestClients,
   args: {
@@ -967,6 +986,7 @@ export async function createDocument(
     document.header.slug,
     document.header.id,
   );
+  await assertIdAvailable(clients.write, document.header.id);
 
   let receipt: ReadBackTarget;
   try {
