@@ -3,6 +3,7 @@ import {
   DriveCollectionId,
   type DeleteAuthorizer,
 } from "@powerhousedao/reactor";
+import { targetDocumentId } from "@powerhousedao/shared/document-model";
 import { GraphQLError } from "graphql";
 import { optionalOneOf, requireOneOf } from "../argument-aliases.js";
 import { ForbiddenError } from "../errors.js";
@@ -13,6 +14,7 @@ import {
   AuthorizedDocumentHandle,
   type CanonicalDocumentId,
 } from "../../services/authorization.service.js";
+import { INHERITING_RELATIONSHIP } from "../../services/get-parent-ids.js";
 import { BaseSubgraph } from "../base-subgraph.js";
 import { isNotFoundError } from "./resolvers.js";
 import type { Context, SubgraphArgs } from "../types.js";
@@ -89,28 +91,75 @@ export class ReactorSubgraph extends BaseSubgraph {
   }
 
   /**
-   * Check operation-level permissions for an array of actions.
-   * Delegates to base assertCanExecuteOperation for each action.
+   * Checks a job's actions before it is submitted. Each action is decided
+   * against the document it writes, which a document-scope action names in
+   * its input rather than taking from the job (`targetDocumentId`, the rule
+   * the reactor's own gate follows): a job on the caller's document can carry
+   * a delete or a relationship write for another. A new edge is also decided
+   * against its target ({@link assertCanLinkTo}), since grants inherit
+   * through it. Returns the job document's handle, or a skipped one when no
+   * action writes the job document itself.
    */
-  private async assertCanExecuteOperations(
-    documentId: string,
+  private async assertCanApplyActions(
+    documentIdOrSlug: string,
     actions: readonly unknown[],
     ctx: Context,
   ): Promise<AuthorizedDocumentHandle> {
-    let handle = AuthorizedDocumentHandle.skipped(documentId);
+    let handle = AuthorizedDocumentHandle.skipped(documentIdOrSlug);
     for (const action of actions) {
       if (!action || typeof action !== "object") continue;
-      const actionObj = action as Record<string, unknown>;
+      const actionObj = action as { type?: unknown; input?: unknown };
       const operationType = actionObj.type;
       if (typeof operationType !== "string") continue;
 
-      handle = await this.assertCanExecuteOperation(
-        documentId,
+      const writes = targetDocumentId(
+        { type: operationType, input: actionObj.input },
+        documentIdOrSlug,
+      );
+      const checked = await this.assertCanExecuteOperation(
+        writes,
         operationType,
         ctx,
       );
+      if (writes === documentIdOrSlug) handle = checked;
+
+      if (operationType === "ADD_RELATIONSHIP") {
+        const input = (actionObj.input ?? {}) as {
+          targetId?: unknown;
+          relationshipType?: unknown;
+        };
+        if (typeof input.targetId === "string" && input.targetId.length > 0) {
+          await this.assertCanLinkTo(
+            input.targetId,
+            input.relationshipType,
+            ctx,
+          );
+        }
+      }
     }
     return handle;
+  }
+
+  /**
+   * Whether the caller may make a document the target of a new edge. An
+   * {@link INHERITING_RELATIONSHIP} edge passes the source's grants down to
+   * the target, so it needs write on the target, as granting would; any other
+   * type needs read, so nothing links what its caller cannot see. A type that
+   * is not a string is decided as an inheriting edge.
+   */
+  private async assertCanLinkTo(
+    targetIdOrSlug: string,
+    relationshipType: unknown,
+    ctx: Context,
+  ): Promise<void> {
+    if (
+      typeof relationshipType === "string" &&
+      relationshipType !== INHERITING_RELATIONSHIP
+    ) {
+      await this.assertCanRead(targetIdOrSlug, ctx);
+      return;
+    }
+    await this.assertCanWrite(targetIdOrSlug, ctx);
   }
 
   /**
@@ -1022,7 +1071,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             "documentIdentifier",
           );
           // canMutate combines the write + operation checks per action.
-          const handle = await this.assertCanExecuteOperations(
+          const handle = await this.assertCanApplyActions(
             documentIdOrSlug,
             args.actions,
             ctx,
@@ -1051,7 +1100,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             "documentIdOrSlug",
             "documentIdentifier",
           );
-          const handle = await this.assertCanExecuteOperations(
+          const handle = await this.assertCanApplyActions(
             documentIdOrSlug,
             args.actions,
             ctx,
@@ -1109,7 +1158,7 @@ export class ReactorSubgraph extends BaseSubgraph {
 
           const jobs = [];
           for (const job of args.jobs) {
-            const handle = await this.assertCanExecuteOperations(
+            const handle = await this.assertCanApplyActions(
               job.documentIdOrSlug,
               job.actions,
               ctx,
@@ -1130,7 +1179,7 @@ export class ReactorSubgraph extends BaseSubgraph {
         this.logger.debug("mutateDocument(@args)", args);
         try {
           // canMutate combines the write + operation checks per action.
-          const handle = await this.assertCanExecuteOperations(
+          const handle = await this.assertCanApplyActions(
             args.documentIdentifier,
             args.actions,
             ctx,
@@ -1154,7 +1203,7 @@ export class ReactorSubgraph extends BaseSubgraph {
       mutateDocumentAsync: async (_parent, args, ctx: Context) => {
         this.logger.debug("mutateDocumentAsync(@args)", args);
         try {
-          const handle = await this.assertCanExecuteOperations(
+          const handle = await this.assertCanApplyActions(
             args.documentIdentifier,
             args.actions,
             ctx,
