@@ -34,6 +34,8 @@ $ pnpm academy:dev    # or from the repo root
 
 This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server. The server will break upon broken links or big navigation/relinking.
 
+To preview `docs-next/`, the next docs, start the server with `ACADEMY_DOCS_NEXT=true pnpm dev`. A "Docs next" navbar link then opens them at `/docs-next`. Only the development server reads the flag; `pnpm build` never includes `docs-next/`.
+
 ### Build
 
 ```

@@ -1,9 +1,50 @@
 import { themes as prismThemes } from "prism-react-renderer";
-import type { Config } from "@docusaurus/types";
+import type { Config, PluginConfig } from "@docusaurus/types";
 import type * as Preset from "@docusaurus/preset-classic";
+import type { Options as DocsPluginOptions } from "@docusaurus/plugin-content-docs";
 
 const EDIT_URL =
   "https://github.com/powerhouse-inc/powerhouse/edit/main/apps/academy/";
+
+/** docs-next, the next docs, which ph-cli also ships to coding agents. Only
+ * `docusaurus start` with ACADEMY_DOCS_NEXT=true serves it: `docusaurus build`
+ * sets NODE_ENV to production, so no build contains it. */
+const DOCS_NEXT =
+  process.env.NODE_ENV === "development" &&
+  process.env.ACADEMY_DOCS_NEXT === "true";
+
+const docsNextPlugin: PluginConfig = [
+  "@docusaurus/plugin-content-docs",
+  {
+    id: "docs-next",
+    path: "docs-next",
+    routeBasePath: "docs-next",
+    editUrl: EDIT_URL,
+    showLastUpdateTime: false,
+    showLastUpdateAuthor: false,
+    // index.md has no number prefix, so it would sort after the sections, and
+    // the folders have no category metadata, so "01-get-started" would show as
+    // "get-started".
+    async sidebarItemsGenerator({ defaultSidebarItemsGenerator, ...args }) {
+      const items = await defaultSidebarItemsGenerator(args);
+      const isIndex = (item: (typeof items)[number]) =>
+        item.type === "doc" && item.id === "index";
+      return [
+        ...items.filter(isIndex),
+        ...items.filter((item) => !isIndex(item)),
+      ].map((item) =>
+        item.type === "category"
+          ? {
+              ...item,
+              label: (item.label[0].toUpperCase() + item.label.slice(1))
+                .split("-")
+                .join(" "),
+            }
+          : item,
+      );
+    },
+  } satisfies DocsPluginOptions,
+];
 
 const config: Config = {
   title: "Powerhouse Academy",
@@ -100,6 +141,7 @@ const config: Config = {
         showLastUpdateAuthor: false,
       },
     ],
+    ...(DOCS_NEXT ? [docsNextPlugin] : []),
     [
       "@docusaurus/plugin-client-redirects",
       {
@@ -221,6 +263,17 @@ const config: Config = {
           label: "Learn",
           position: "left",
         },
+        ...(DOCS_NEXT
+          ? [
+              {
+                type: "docSidebar",
+                docsPluginId: "docs-next",
+                sidebarId: "defaultSidebar",
+                label: "Docs next",
+                position: "left" as const,
+              },
+            ]
+          : []),
         {
           href: "https://storybook.powerhouse.academy/",
           label: "Storybook",

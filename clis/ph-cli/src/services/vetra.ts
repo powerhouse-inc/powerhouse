@@ -17,6 +17,7 @@ import {
   getProjectInfo,
   POWERHOUSE_CONFIG_FILE,
 } from "../utils.js";
+import { refreshAgentsMd } from "../utils/agents-md.js";
 import { wasFlagExplicitlyPassed } from "../utils/cli-connect-override.js";
 import {
   installStopChannel,
@@ -314,10 +315,12 @@ export async function startVetra(args: VetraArgs) {
 
   const switchboardLogger = childLogger(["vetra", "switchboard"]);
 
+  const projectDir = process.cwd();
+  await refreshAgentsMd(projectDir);
+
   // One Vetra per project. Two instances over one working tree would contend
   // for the same `.ph/read-model.db` and `.ph/reactor-storage`, and leave the
   // project with two drives that diverge.
-  const projectDir = process.cwd();
   const { readPackageSync } = await import("read-pkg");
   const projectName = readPackageSync({ cwd: projectDir }).name;
   let probe = await probeVetraRuntime(projectDir, projectName);
