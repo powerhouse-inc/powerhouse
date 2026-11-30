@@ -1300,6 +1300,11 @@ export class ReactorSubgraph extends BaseSubgraph {
             "targetIdentifier",
           );
           const handle = await this.assertCanWrite(sourceIdOrSlug, ctx);
+          await this.assertCanLinkTo(
+            targetIdOrSlug,
+            args.relationshipType,
+            ctx,
+          );
 
           return await resolvers.addRelationship(
             this.clientsOf(ctx),
@@ -1417,6 +1422,12 @@ export class ReactorSubgraph extends BaseSubgraph {
           );
           const targetHandle = await this.assertCanWrite(
             targetParentIdOrSlug,
+            ctx,
+          );
+          // The move adds an edge to the child under the target parent.
+          await this.assertCanLinkTo(
+            targetIdOrSlug,
+            args.relationshipType,
             ctx,
           );
 
