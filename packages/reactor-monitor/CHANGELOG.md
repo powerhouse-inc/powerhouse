@@ -1,3 +1,13 @@
+## 6.3.0-dev.17 (2026-11-30)
+
+### 🚀 Features
+
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.16 (2026-11-30)
 
 This was a version bump only for @powerhousedao/reactor-monitor to align it with other projects, there were no code changes.
