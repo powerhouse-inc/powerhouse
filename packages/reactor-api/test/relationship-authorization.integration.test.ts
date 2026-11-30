@@ -57,11 +57,11 @@ function action(type: string, input: Record<string, unknown>) {
 }
 
 const ADD_RELATIONSHIP = /* GraphQL */ `
-  mutation ($source: String!, $target: String!) {
+  mutation ($source: String!, $target: String!, $type: String!) {
     addRelationship(
       sourceIdOrSlug: $source
       targetIdOrSlug: $target
-      relationshipType: "child"
+      relationshipType: $type
     ) {
       id
     }
@@ -237,6 +237,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
     const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
       source: own,
       target: victim,
+      type: "child",
     });
 
     expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
@@ -407,6 +408,86 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
     expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
     expect(await children(own2)).toEqual([]);
     expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("addRelationship links a document the caller can write", async () => {
+    const { own, own2 } = await fixture();
+
+    const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
+      source: own,
+      target: own2,
+      type: "child",
+    });
+
+    expect(response.errors).toBeUndefined();
+    expect(await children(own)).toEqual([own2]);
+  });
+
+  it("addRelationship links a document the caller can only read with a non-child type", async () => {
+    const { victim, own, permissions } = await fixture();
+    await permissions.grantPermission(victim, ATTACKER, "READ", OWNER);
+
+    const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
+      source: own,
+      target: victim,
+      type: "references",
+    });
+
+    expect(response.errors).toBeUndefined();
+  });
+
+  it("addRelationship refuses a target named by its slug", async () => {
+    const { victim, secret, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
+      source: own,
+      target: `${victim}-slug`,
+      type: "child",
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("addRelationship refuses a target that does not exist", async () => {
+    const { own } = await fixture();
+
+    const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
+      source: own,
+      target: "no-such-document",
+      type: "child",
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+  });
+
+  it("a supreme admin links any document", async () => {
+    const { victim, own } = await fixture();
+
+    const response = await gql(server, ADMIN, ADD_RELATIONSHIP, {
+      source: own,
+      target: victim,
+      type: "child",
+    });
+
+    expect(response.errors).toBeUndefined();
+  });
+
+  it("moveRelationship moves a child the caller can write through its parent", async () => {
+    const { own, own2, n } = await fixture();
+    const child = await createFixture(module.client, `child-${n}`, {
+      parent: own,
+    });
+
+    const response = await gql(server, ATTACKER, MOVE_RELATIONSHIP, {
+      from: own,
+      to: own2,
+      child,
+    });
+
+    expect(response.errors).toBeUndefined();
+    expect(await children(own2)).toEqual([child]);
   });
 
   it("createDocument does not link an existing document whose id the caller reuses", async () => {
