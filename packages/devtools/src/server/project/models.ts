@@ -34,7 +34,7 @@ export type ProjectModels = {
   models: ProjectModel[];
   /** Every diagnostic that is not an error of one listed model. */
   diagnostics: ProjectDiagnostic[];
-  /** Absolute paths of the modules the code-first sources and the project's scalars evaluated. */
+  /** Absolute paths of the modules the model entry modules and the project's scalars evaluated. */
   importedFiles: string[];
   /** A source did not import, so the files it would have evaluated are unknown. */
   importFailed: boolean;
@@ -174,7 +174,7 @@ const folderOf = (specifier: string) =>
  * then the first by name, and a diagnostic names both. A project whose
  * configuration cannot be read has no known list of models, so that throws.
  * Aborting `signal` stops the loader, which otherwise waits for as long as a
- * code-first module takes to evaluate.
+ * model's entry module takes to evaluate.
  */
 export async function readProjectModels(
   root: string,
