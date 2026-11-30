@@ -200,7 +200,7 @@ function resolverTypes(
             lineOf(field),
             unknown === undefined
               ? `Subscription.${fieldName} has no subscribe function.`
-              : `Subscription.${fieldName} declares ${unknown}, which has no code-first form.`,
+              : `Subscription.${fieldName} declares ${unknown}, which has no equivalent in a \`Subgraph\` class.`,
             `Give Subscription.${fieldName} exactly subscribe and, optionally, resolve.`,
           );
         }

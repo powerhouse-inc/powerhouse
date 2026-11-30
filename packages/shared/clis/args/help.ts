@@ -129,7 +129,8 @@ export const phCliHelpCommands = {
   migrate: helpCommand({
     name: "migrate",
     args: migrateArgs,
-    description: "Run migrations",
+    description:
+      "Run migrations. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
     handler: () => {},
   }),
   model: helpCommand({

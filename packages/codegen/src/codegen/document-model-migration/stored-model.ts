@@ -204,7 +204,7 @@ export function declaredTypes(
       refuse(
         file,
         undefined,
-        `Version ${specification.version} declares a type named ${name}, which is also a ${BUILT_IN_SCALARS.has(name) ? "built-in GraphQL" : "Powerhouse catalog"} scalar. A code-first model cannot reuse a scalar's name, because every host declares that scalar.`,
+        `Version ${specification.version} declares a type named ${name}, which is also a ${BUILT_IN_SCALARS.has(name) ? "built-in GraphQL" : "Powerhouse catalog"} scalar. A document model written with defineDocumentModel cannot reuse a scalar's name, because every host declares that scalar.`,
         `Run ph migrate with --rename-conflicting-types to rename it to ${rename.prefix}${name}, or rename it yourself in the document model editor and regenerate. Either rename changes its GraphQL name.`,
       );
     }
@@ -271,7 +271,7 @@ export function declaredTypes(
           refuse(
             file,
             undefined,
-            `${where} in version ${specification.version} has a ${definition.kind}, which a code-first document model cannot declare.`,
+            `${where} in version ${specification.version} has a ${definition.kind}, which a document model written with defineDocumentModel cannot declare.`,
             "Remove it from the schema; declare only object, input, enum, union and interface types.",
           );
       }
@@ -284,7 +284,7 @@ export function declaredTypes(
         refuse(
           file,
           undefined,
-          `${where} uses the directive @${other.name.value}, which a code-first document model cannot declare.`,
+          `${where} uses the directive @${other.name.value}, which a document model written with defineDocumentModel cannot declare.`,
           `Remove @${other.name.value}.`,
         );
       }
@@ -369,7 +369,7 @@ export function checkOperationNames(
         refuse(
           specFile,
           undefined,
-          `The operation ${operation.name} of version ${specification.version} has the action type ${actionType}, which the code-first key ${key} does not derive.`,
+          `The operation ${operation.name} of version ${specification.version} has the action type ${actionType}, which the converted model's operation key ${key} does not derive.`,
           `Rename the operation so its name is in CONSTANT_CASE, such as ${constantCase(key)}.`,
         );
       }
@@ -406,7 +406,7 @@ export function readModel(input: Input, specFile: string): StoredModel {
     refuse(
       specFile,
       undefined,
-      `${specFile} does not exist, so the model is not schema-first.`,
+      `${specFile} does not exist, so there is no stored specification to convert.`,
       "Name a directory that holds a stored <name>.json document model.",
     );
   }

@@ -387,7 +387,7 @@ export function schemaSource(
         path,
         lineOf(literal),
         `${path} reads schema.ts through a path outside a static import or re-export; the conversion replaces its SDL with descriptors.`,
-        "Import the SDL with a static import from a separate file, or keep this subgraph schema-first.",
+        "Import the SDL with a static import from a separate file, or leave this legacy subgraph as it is.",
       );
     }
   }
@@ -405,7 +405,7 @@ export function schemaSource(
       schemaPath,
       1,
       "A reader outside the subgraph's relative import graph imports schema.ts, whose SDL the conversion replaces with descriptors.",
-      "Import the SDL from a file of its own, or keep this subgraph schema-first.",
+      "Import the SDL from a file of its own, or leave this legacy subgraph as it is.",
     );
   }
   if (
@@ -466,7 +466,7 @@ function checkSdlUses(
       indexPath,
       lineOf(node),
       `index.ts uses ${name} from schema.ts outside typeDefs.`,
-      "Stop using it outside typeDefs, or keep this subgraph schema-first.",
+      "Stop using it outside typeDefs, or leave this legacy subgraph as it is.",
     );
   const reexport = index.getExportDeclarations().find(fromSchema);
   if (reexport !== undefined) refuseUse(exportName, reexport);

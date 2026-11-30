@@ -97,7 +97,7 @@ export async function migrateDocumentModels(
     if (!requested.includes(name)) requested.push(name);
   }
   if (requested.length === 0 && !failed) {
-    out("No schema-first document models to convert.\n");
+    out("No legacy document models with a <name>.json to convert.\n");
     return 0;
   }
 
@@ -111,7 +111,7 @@ export async function migrateDocumentModels(
       );
       failed = true;
     } else if (kind === "module") {
-      out(`${label}: already code-first\n`);
+      out(`${label}: not a legacy document model; nothing to convert\n`);
     } else if (kind === "generated") {
       out(
         `${label}: not converted. It has generated code but no ${dirName}.json, so its specification cannot be read. Restore ${dirName}.json, then migrate again.\n`,
@@ -218,7 +218,7 @@ async function previewModels(run: ModelRun): Promise<boolean> {
       continue;
     }
     out(
-      `${label}: would convert ${migration.documentType} (versions ${migration.versions.join(", ")}) to code-first, if the converted model keeps its definition when loaded\n`,
+      `${label}: would convert ${migration.documentType} (versions ${migration.versions.join(", ")}), if the converted model keeps its definition when loaded\n`,
     );
     for (const file of migration.files) out(fileDiff(file));
     for (const note of migration.notes) notes.add(note);
@@ -264,7 +264,7 @@ async function convertModels(run: ModelRun): Promise<boolean> {
     const { migration } = outcome;
     files = applied(files, migration.files);
     out(
-      `${label}: converted ${migration.documentType} (versions ${migration.versions.join(", ")}) to code-first; every version keeps its definition\n`,
+      `${label}: converted ${migration.documentType} (versions ${migration.versions.join(", ")}); every version keeps its definition\n`,
     );
     for (const note of migration.notes) notes.add(note);
     converted.add(dirName);

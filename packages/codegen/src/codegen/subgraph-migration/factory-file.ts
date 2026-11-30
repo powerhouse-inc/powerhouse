@@ -164,7 +164,7 @@ function checkImportOrder(
         index.getFilePath().slice(1),
         lineOf(local),
         `The resolvers need ${name} at runtime, but its entry import precedes the factory import. Reusing it could activate an erased import and change initialization order.`,
-        "Give the shared dependency an explicit initialization order before migrating, or keep this subgraph schema-first.",
+        "Give the shared dependency an explicit initialization order before migrating, or leave this legacy subgraph as it is.",
       );
     }
   }
@@ -315,7 +315,7 @@ function movedReads(
               filePath,
               lineOf(identifier),
               `The resolvers assign ${identifier.getText()}, a variable of ${filePath}, which stays because another file imports it; index.ts could only import it read-only.`,
-              `Move ${identifier.getText()} into the resolver factory, or keep this subgraph schema-first.`,
+              `Move ${identifier.getText()} into the resolver factory, or leave this legacy subgraph as it is.`,
             );
           }
           locals.add(declaration);
@@ -409,7 +409,7 @@ function addedImports(
         filePath,
         lineOf(declaration),
         specifier.endsWith(`${KEPT_SDL}.js`) || specifier.endsWith(KEPT_SDL)
-          ? `The resolvers read ${name}, the schema-first SDL, which index.ts also imports for typeDefs; the two would clash once the resolvers move into index.ts.`
+          ? `The resolvers read ${name}, the subgraph's SDL, which index.ts also imports for typeDefs; the two would clash once the resolvers move into index.ts.`
           : `The resolvers read ${name}, and index.ts already declares another ${name}.`,
         `Rename ${name} in one of the files.`,
       );

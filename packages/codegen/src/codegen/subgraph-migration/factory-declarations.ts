@@ -263,7 +263,7 @@ export function factoryDeclarations(
       refuse(
         filePath,
         lineOf(statement),
-        `${factory.name} runs ${statement.getText().split("\n")[0]} before it returns its resolvers; a code-first subgraph has no place to run it as it is constructed.`,
+        `${factory.name} runs ${statement.getText().split("\n")[0]} before it returns its resolvers; a \`Subgraph\` class has no place to run it as it is constructed.`,
         "Move the statement into onSetup, or into the resolvers that need it.",
       );
     }

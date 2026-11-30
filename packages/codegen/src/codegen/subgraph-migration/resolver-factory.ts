@@ -175,7 +175,7 @@ export function resolverFactory(
         source.getFilePath().slice(1),
         lineOf(reference),
         `${callee} is read outside the class's resolver initializer, so removing its binding would break that reader.`,
-        "Move the additional reader and factory into a separate helper module, or keep this subgraph schema-first.",
+        "Move the additional reader and factory into a separate helper module, or leave this legacy subgraph as it is.",
       );
     }
   }

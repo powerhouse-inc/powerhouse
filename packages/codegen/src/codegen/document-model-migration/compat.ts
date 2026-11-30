@@ -159,13 +159,13 @@ export function compatFileText(
     "documentModel",
     storedNames.length === 0
       ? `export const documentModel = ${P}.documentModel.global;`
-      : `/** The module and operation names the schema-first specification stored, by version and code-first name. */
+      : `/** The module and operation names the stored specification used, by version and by the name the definition uses. */
 const storedNames: Readonly<Record<string, string>> = ${literal(Object.fromEntries(storedNames))};
 
 /**
  * The model's document model under the module and operation names its
- * schema-first specification stored, which code may read, such as as action
- * types. ${P}.documentModel.global has the code-first names.
+ * stored specification used, which code may read, such as action types.
+ * ${P}.documentModel.global has the names the definition uses.
  */
 export const documentModel: typeof ${P}.documentModel.global = {
   ...${P}.documentModel.global,
@@ -459,7 +459,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
   }
   const header = (what: string) => `/**
  * Version ${version} of the ${context.model.name} document model, under the names
- * its schema-first code exported, for the editors, processors and tests that
+ * its generated code exported, for the editors, processors and tests that
  * use them. ${what}
  * Written by ph migrate. New code can use ${P}V${version} and
  * DocumentOf<typeof ${P}V${version}> from the model instead.
@@ -600,7 +600,7 @@ export function errorsFileText(
   if (classes.size === 0) return undefined;
   const text = `/**
  * Error classes of version ${context.version} of ${context.model.name} that code outside
- * the reducers declaring them throws or imports, kept from the schema-first
+ * the reducers declaring them throws or imports, kept from the generated
  * code. A reducer throws the classes its operation's context passes in errors.
  */
 export type ErrorCode = ${codes.size === 0 ? "string" : [...codes].join(" | ")};

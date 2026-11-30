@@ -121,15 +121,15 @@ export function analyze(
       case Kind.SCHEMA_EXTENSION:
         refuseAt(
           definition,
-          "The SDL declares a schema block, which a code-first subgraph cannot.",
+          "The SDL declares a schema block, which a `Subgraph` class cannot have.",
           "Remove the schema block and use the root type names Query, Mutation and Subscription.",
         );
         break;
       case Kind.DIRECTIVE_DEFINITION:
         refuseAt(
           definition,
-          `The SDL defines the directive @${definition.name.value}, which a code-first subgraph cannot.`,
-          "Keep this subgraph schema-first.",
+          `The SDL defines the directive @${definition.name.value}, which a \`Subgraph\` class cannot declare.`,
+          "Leave this legacy subgraph as it is.",
         );
         break;
       case Kind.OBJECT_TYPE_EXTENSION:
@@ -140,8 +140,8 @@ export function analyze(
       case Kind.SCALAR_TYPE_EXTENSION:
         refuseAt(
           definition,
-          `The SDL extends ${definition.name.value} with extend, which a code-first subgraph cannot.`,
-          `Merge the extension into ${definition.name.value}'s definition, or keep this subgraph schema-first.`,
+          `The SDL extends ${definition.name.value} with extend, which a \`Subgraph\` class cannot do.`,
+          `Merge the extension into ${definition.name.value}'s definition, or leave this legacy subgraph as it is.`,
         );
         break;
       case Kind.OPERATION_DEFINITION:
@@ -166,8 +166,8 @@ export function analyze(
       if (definition.kind !== Kind.OBJECT_TYPE_DEFINITION || isRootName(name)) {
         refuseAt(
           directive,
-          `@key is on ${name}, which is not an object type other than a root type. A code-first subgraph declares a key only for an entity object type.`,
-          `Remove @key from ${name}, or keep this subgraph schema-first.`,
+          `@key is on ${name}, which is not an object type other than a root type. A \`Subgraph\` class declares a key only for an entity object type.`,
+          `Remove @key from ${name}, or leave this legacy subgraph as it is.`,
         );
       }
       const args = directive.arguments ?? [];
@@ -179,8 +179,8 @@ export function analyze(
       ) {
         refuseAt(
           directive,
-          `@key on ${name} takes arguments other than one fields string, which a code-first entity cannot declare.`,
-          `Write the key as @key(fields: "...") on ${name}, or keep this subgraph schema-first.`,
+          `@key on ${name} takes arguments other than one fields string, which an entity of a \`Subgraph\` class cannot declare.`,
+          `Write the key as @key(fields: "...") on ${name}, or leave this legacy subgraph as it is.`,
         );
       }
       entities.push({ typeName: name, key: argument.value.value });
@@ -194,8 +194,8 @@ export function analyze(
       refuse(
         source.file,
         sdlLine(source, node),
-        `@${node.name.value} is a directive other than @deprecated, which a code-first subgraph cannot declare.`,
-        `Remove @${node.name.value}, or keep this subgraph schema-first.`,
+        `@${node.name.value} is a directive other than @deprecated, which a \`Subgraph\` class cannot declare.`,
+        `Remove @${node.name.value}, or leave this legacy subgraph as it is.`,
       );
     },
     NamedType(node) {
@@ -203,8 +203,8 @@ export function analyze(
       if (BUILT_IN_SCALARS.has(name) || definitions.has(name)) return;
       refuseAt(
         node,
-        `The SDL references ${name}, which it does not define. A schema-first subgraph can use a type the host adds, such as a document-model type; a code-first one cannot.`,
-        `Define ${name} in the SDL, or keep this subgraph schema-first.`,
+        `The SDL references ${name}, which it does not define. A legacy subgraph can use a type the host adds, such as a document-model type; a \`Subgraph\` class cannot.`,
+        `Define ${name} in the SDL, or leave this legacy subgraph as it is.`,
       );
     },
   });
@@ -234,7 +234,7 @@ export function analyze(
       if (definition.description !== undefined) {
         refuseAt(
           definition,
-          `The scalar ${name} has a description, which a code-first subgraph does not declare.`,
+          `The scalar ${name} has a description, which a \`Subgraph\` class does not declare.`,
           "Remove the scalar's description.",
         );
       }
@@ -264,8 +264,8 @@ export function analyze(
       if ((definition.interfaces?.length ?? 0) > 0) {
         refuseAt(
           definition,
-          `The root type ${name} implements an interface, which a code-first subgraph's root types cannot.`,
-          `Remove the interfaces from ${name}, or keep this subgraph schema-first.`,
+          `The root type ${name} implements an interface, which the root types of a \`Subgraph\` class cannot.`,
+          `Remove the interfaces from ${name}, or leave this legacy subgraph as it is.`,
         );
       }
       if (definition.description !== undefined) {
@@ -333,7 +333,7 @@ export function analyze(
       if (fieldName === "__isTypeOf") {
         refuseMap(
           field.line,
-          `${coordinate} has no code-first form.`,
+          `${coordinate} has no equivalent in a \`Subgraph\` class.`,
           `Replace ${coordinate} with __resolveType on the abstract types ${typeName} belongs to.`,
         );
       }
@@ -341,22 +341,22 @@ export function analyze(
         refuseMap(
           field.line,
           fieldName === "__resolveReference"
-            ? `${coordinate} has no code-first form. A code-first entity resolves a reference to the representation the gateway sends.`
-            : `${coordinate} has no code-first form.`,
-          `Remove ${coordinate}, or keep this subgraph schema-first.`,
+            ? `${coordinate} has no equivalent in a \`Subgraph\` class, whose entities resolve a reference to the representation the gateway sends.`
+            : `${coordinate} has no equivalent in a \`Subgraph\` class.`,
+          `Remove ${coordinate}, or leave this legacy subgraph as it is.`,
         );
       }
       if (kind === Kind.SCALAR_TYPE_DEFINITION) {
         refuseMap(
           field.line,
-          `The resolver map gives the scalar ${typeName} an implementation. A code-first subgraph's scalars come from the catalog or ${SCALARS_ENTRY}.`,
+          `The resolver map gives the scalar ${typeName} an implementation. The scalars of a \`Subgraph\` class come from the catalog or ${SCALARS_ENTRY}.`,
           `Remove ${typeName} from the resolver map and declare it with defineScalar in ${SCALARS_ENTRY}.`,
         );
       }
       if (kind !== Kind.OBJECT_TYPE_DEFINITION) {
         refuseMap(
           field.line,
-          `${coordinate} is set on ${kind === Kind.INTERFACE_TYPE_DEFINITION ? "an interface field, which the host ignores" : kind === Kind.ENUM_TYPE_DEFINITION ? "an enum, whose internal values have no code-first form" : "a type that takes no resolvers"}.`,
+          `${coordinate} is set on ${kind === Kind.INTERFACE_TYPE_DEFINITION ? "an interface field, which the host ignores" : kind === Kind.ENUM_TYPE_DEFINITION ? "an enum, whose internal values have no equivalent in a `Subgraph` class" : "a type that takes no resolvers"}.`,
           `Remove ${coordinate}.`,
         );
       }
@@ -391,8 +391,8 @@ export function analyze(
         if ((field.arguments?.length ?? 0) > 0) {
           refuseAt(
             field,
-            `The interface field ${type.name.value}.${field.name.value} takes arguments, which a code-first interface field cannot.`,
-            "Keep this subgraph schema-first.",
+            `The interface field ${type.name.value}.${field.name.value} takes arguments, which an interface field of a \`Subgraph\` class cannot.`,
+            "Leave this legacy subgraph as it is.",
           );
         }
       }

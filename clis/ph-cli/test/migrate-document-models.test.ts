@@ -164,6 +164,8 @@ async function run(
     renameConflictingTypes,
     out: (text) => void (output += text),
   });
+  // What ph migrate prints names neither authoring style.
+  expect(output).not.toMatch(/(schema|code)[- ]first/i);
   return { code, output };
 }
 
@@ -342,7 +344,7 @@ describe("ph migrate --document-models", () => {
     const root = await notesProject();
     const { code, output } = await run(root);
     expect(output).toContain(
-      "document-models/notes: converted acme/notes (versions 1) to code-first; every version keeps its definition",
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
     );
     expect(output).toContain("Regenerated");
     expect(code).toBe(0);
@@ -363,11 +365,12 @@ describe("ph migrate --document-models", () => {
 
     expect(await run(root)).toEqual({
       code: 0,
-      output: "No schema-first document models to convert.\n",
+      output: "No legacy document models with a <name>.json to convert.\n",
     });
     expect(await run(root, false, ["notes"])).toEqual({
       code: 0,
-      output: "document-models/notes: already code-first\n",
+      output:
+        "document-models/notes: not a legacy document model; nothing to convert\n",
     });
   }, 240_000);
 
@@ -418,7 +421,7 @@ describe("ph migrate --document-models", () => {
     rmSync(join(root, "document-models/notes/notes.json"));
     expect(await run(root)).toEqual({
       code: 0,
-      output: "No schema-first document models to convert.\n",
+      output: "No legacy document models with a <name>.json to convert.\n",
     });
     expect(await run(root, false, ["notes"])).toEqual({
       code: 1,
@@ -442,7 +445,7 @@ describe("ph migrate --document-models", () => {
       "notes",
     ]);
     expect(output).toContain(
-      "document-models/notes: converted acme/notes (versions 1) to code-first",
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
     );
     expect(code).toBe(0);
   }, 240_000);
@@ -466,7 +469,7 @@ describe("ph migrate --document-models", () => {
 
     const renamed = await run(root, false, [], true);
     expect(renamed.output).toContain(
-      "document-models/places: converted acme/places (versions 1) to code-first; every version keeps its definition",
+      "document-models/places: converted acme/places (versions 1); every version keeps its definition",
     );
     expect(renamed.output).toContain(
       "Note: Version 1: the GraphQL type Address is now PlacesAddress",

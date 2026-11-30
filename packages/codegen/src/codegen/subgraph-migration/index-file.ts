@@ -170,7 +170,7 @@ export async function indexFileText(
       refuse(
         index.getFilePath().slice(1),
         1,
-        `index.ts already declares ${alias ?? name}, a name the code-first subgraph imports from ${specifier}.`,
+        `index.ts already declares ${alias ?? name}, a name the converted subgraph imports from ${specifier}.`,
         `Rename ${alias ?? name} in index.ts.`,
       );
     }

@@ -119,6 +119,11 @@ function expectRefusal(
   }: { file?: string; line?: number; reason: string; repair?: string },
 ) {
   const refusals = migration.kind === "refused" ? migration.refusals : [];
+  for (const refusal of refusals) {
+    expect(`${refusal.reason}\n${refusal.repair}`).not.toMatch(
+      /(schema|code)[- ]first/i,
+    );
+  }
   const found = refusals.find((refusal) => refusal.reason.includes(reason));
   expect(
     found,
@@ -1601,7 +1606,7 @@ export const boardViewOperations: BoardViewOperations = {
     expect(migration.kind === "converted" && migration.notes).toEqual(
       expect.arrayContaining([
         expect.stringContaining(
-          "Version 1: RenameInput.name has a default, so a code-first caller may omit it",
+          "Version 1: RenameInput.name has a default, so a caller of the converted model may omit it",
         ),
       ]),
     );
@@ -1775,7 +1780,7 @@ describe("migrateDocumentModel refusals", () => {
         ),
       file: SPEC,
       reason:
-        "has a ScalarTypeDefinition, which a code-first document model cannot declare",
+        "has a ScalarTypeDefinition, which a document model written with defineDocumentModel cannot declare",
     },
     {
       case: "a directive",
@@ -1830,7 +1835,7 @@ describe("migrateDocumentModel refusals", () => {
         }),
       file: SPEC,
       reason:
-        "The operation SET_A_B of version 1 has the action type SET_A_B, which the code-first key setAB does not derive",
+        "The operation SET_A_B of version 1 has the action type SET_A_B, which the converted model's operation key setAB does not derive",
     },
     {
       case: "an operation without its input",
@@ -2242,7 +2247,7 @@ describe("migrateDocumentModel refusals", () => {
         ({ path }) => path === `${model(1)}/modules/entries.ts`,
       );
       expect(module?.after).toContain(
-        `// ph migrate: ${canonical} keeps its schema-first signature and all three arguments.`,
+        `// ph migrate: ${canonical} keeps its signature from the legacy document model and all three arguments.`,
       );
       expect(migration.notes).toContainEqual(
         expect.stringContaining(

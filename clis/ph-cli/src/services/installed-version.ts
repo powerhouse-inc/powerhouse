@@ -36,5 +36,5 @@ export function outdatedDependency(
     return `${packageName} is not installed in this project. Install the project's dependencies, then migrate again.`;
   }
   if (valid(installed) === null || !lt(installed, required)) return undefined;
-  return `This project has ${packageName} ${installed}, and what this ph migrate converts to code-first needs ${required} or later. Run ph migrate ${required} to upgrade the Powerhouse packages, then convert again.`;
+  return `This project has ${packageName} ${installed}, and the code this ph migrate writes needs ${required} or later. Run ph migrate ${required} to upgrade the Powerhouse packages, then convert again.`;
 }
