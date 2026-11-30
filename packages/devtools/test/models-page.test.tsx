@@ -656,7 +656,9 @@ describe("Build › Document models › a legacy document model", () => {
     click(screen.getByTestId("ph-legacy-copy-prompt"));
     const prompt = writeText.mock.lastCall?.[0];
     expect(prompt).toContain("Run `ph migrate --document-model invoice`.");
-    expect(prompt).toContain("`document-models/invoice/compat/v<N>/`");
+    expect(prompt).toContain(
+      "`ph migrate --help` says which files the conversion writes and where the names the generated code exported go.",
+    );
   });
 
   it("says nothing about legacy for a model that is not", async () => {

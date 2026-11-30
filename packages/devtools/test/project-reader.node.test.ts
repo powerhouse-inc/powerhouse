@@ -53,7 +53,7 @@ const evaluations = (): Evaluations =>
   };
 
 /**
- * A code-first entry that is no model: it counts its evaluations and how
+ * A model directory's entry module that is no model: it counts its evaluations and how
  * many run at once. `body` runs while it counts as running.
  */
 const counting = (body = "") => `
@@ -901,7 +901,7 @@ describe("where the files are", () => {
   });
 });
 
-describe("reads of code-first models", () => {
+describe("reads of model entry modules", () => {
   it("does not load the models again when only another folder changes", async () => {
     const created = project({
       "document-models/counted/index.ts": counting(),
