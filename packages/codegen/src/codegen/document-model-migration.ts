@@ -154,8 +154,7 @@ async function convert(
       project.createSourceFile(`/${path}`, text);
     }
   }
-  const specFile = `${root}/${input.dirName}.json`;
-  const model = readModel(input, specFile);
+  const { model, specFile } = readModel(input);
   const versions = model.specifications.map(({ version }) => version);
   const modulePath = `${root}/v${versions[0]}/module.ts`;
   const modelPascal =
@@ -181,6 +180,12 @@ async function convert(
     },
   };
   const notes: string[] = [];
+  const storedFile = `${root}/${input.dirName}.json`;
+  if (specFile !== storedFile) {
+    notes.push(
+      `${root} has no ${input.dirName}.json, so its specification was read from ${specFile}, which ph generate wrote from it.`,
+    );
+  }
   const renamedTypes: { version: number; from: string; to: string }[] = [];
   const latest = versions.at(-1)!;
   const manifestName = `${modelCamel}UpgradeManifest`;
@@ -189,7 +194,7 @@ async function convert(
   const compatSchema = (version: number) =>
     `${root}/compat/v${version}/schema.ts`;
   /** Old paths whose content goes away or moves, and where it went. */
-  const removals = new Map<string, Removal>([[specFile, replaced()]]);
+  const removals = new Map<string, Removal>([[storedFile, replaced()]]);
   /** New files the migration writes; it formats them. */
   const written = new Map<string, string>();
   /** Kept, moved and module files, at their new paths: their imports are rewritten. */

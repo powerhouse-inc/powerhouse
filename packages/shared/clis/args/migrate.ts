@@ -55,7 +55,7 @@ export const migrateArgs = {
     type: optional(boolean),
     long: "document-models",
     description:
-      "Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition and reducers. The model gets the layout ph generate document-model --name writes: index.ts, upgrades/index.ts, and per version definition.ts, index.ts and modules/; the custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed. The names the generated code exported stay available from compat/v<N>/index.ts, imports of removed files are rewritten to it, and the document-models barrels are regenerated. A model that cannot keep the same definition is left as it is, with the reason. Upgrades no dependencies.",
+      "Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition and reducers. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. The model gets the layout ph generate document-model --name writes: index.ts, upgrades/index.ts, and per version definition.ts, index.ts and modules/; the custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed. The names the generated code exported stay available from compat/v<N>/index.ts, imports of removed files are rewritten to it, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies.",
   }),
   documentModel: multioption({
     type: array(string),
