@@ -1140,6 +1140,7 @@ describe("ReactorSubgraph Permission Checks", () => {
       mockReactorClient.executeBatch = vi.fn().mockResolvedValue({
         jobs: { document: { id: "job-1", documentId: newId } },
       });
+      mockReactorClient.isDocumentIdTaken = vi.fn().mockResolvedValue(false);
       vi.mocked(mockReactorClient.getJobStatus!).mockResolvedValue(
         completedJob("job-1", newId) as any,
       );

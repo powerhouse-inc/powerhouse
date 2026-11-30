@@ -133,7 +133,7 @@ const CREATE = /* GraphQL */ `
 
 const READ = /* GraphQL */ `
   query ($id: String!) {
-    document(identifier: $id) {
+    document(idOrSlug: $id) {
       document {
         id
       }
@@ -187,9 +187,9 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
   });
 
   afterAll(async () => {
-    await server?.close();
-    module?.reactor.kill();
-    await db?.destroy();
+    await server.close();
+    module.reactor.kill();
+    await db.destroy();
   });
 
   let fixture: () => Promise<{
@@ -500,6 +500,71 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
 
     await gql(server, ATTACKER, CREATE, { document, parent: own });
 
+    expect(await children(own)).toEqual([]);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("createDocument refuses an id that already exists", async () => {
+    const { victim, own } = await fixture();
+    const document = withSignaturePolicy(
+      documentModelDocumentModelModule.utils.createDocument(),
+      "legacy",
+      { id: victim },
+    );
+
+    const response = await gql(server, ATTACKER, CREATE, {
+      document,
+      parent: own,
+    });
+
+    expect(response.errors?.[0]?.message).toBe(
+      `A document with id "${victim}" already exists; choose another.`,
+    );
+  });
+
+  it("createDocument creates under the caller's own parent", async () => {
+    const { own, n } = await fixture();
+    const document = withSignaturePolicy(
+      documentModelDocumentModelModule.utils.createDocument(),
+      "legacy",
+      { id: `fresh-${n}` },
+    );
+
+    const response = await gql(server, ATTACKER, CREATE, {
+      document,
+      parent: own,
+    });
+
+    expect(response.errors).toBeUndefined();
+    expect(await children(own)).toEqual([`fresh-${n}`]);
+  });
+
+  it("executeBatch refuses a create job that reuses an existing id", async () => {
+    const { victim, secret, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE_BATCH, {
+      jobs: [
+        {
+          key: "create",
+          documentIdOrSlug: victim,
+          scope: "document",
+          branch: "main",
+          dependsOn: [],
+          actions: [
+            action("CREATE_DOCUMENT", {
+              documentId: victim,
+              model: "powerhouse/document-model",
+              version: 0,
+            }),
+            link(own, victim, "child"),
+          ],
+        },
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toBe(
+      `A document with id "${victim}" already exists; choose another.`,
+    );
     expect(await children(own)).toEqual([]);
     expect(await readsAsAttacker(secret)).toBe(false);
   });

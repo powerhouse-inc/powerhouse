@@ -1130,6 +1130,10 @@ export class ReactorSubgraph extends BaseSubgraph {
             } else {
               this.assertCanCreate(ctx);
             }
+            await resolvers.assertIdAvailable(
+              this.clientsOf(ctx).write,
+              creation.documentId,
+            );
 
             const result = await resolvers.executeBatch(
               this.clientsOf(ctx).write,
@@ -1636,7 +1640,7 @@ export class ReactorSubgraph extends BaseSubgraph {
               }
 
               if (operationType !== "ADD_RELATIONSHIP") continue;
-              const input = (action.input ?? {}) as {
+              const input = action.input as {
                 targetId?: unknown;
                 relationshipType?: unknown;
               };
