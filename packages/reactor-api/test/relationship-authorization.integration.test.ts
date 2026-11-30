@@ -1,0 +1,425 @@
+import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import { documentModelDocumentModelModule } from "document-model";
+import type { Kysely } from "kysely";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  AuthorizationPolicy,
+  createAuthorizationService,
+} from "../src/services/authorization.service.js";
+import { DocumentPermissionService } from "../src/services/document-permission.service.js";
+import { createGetParentIdsFn } from "../src/services/get-parent-ids.js";
+import type { DocumentPermissionDatabase } from "../src/utils/db.js";
+import {
+  buildReadGateReactor,
+  createFixture,
+} from "./utils/read-gate-fixture.js";
+import { openReactorPermissionStore } from "./utils/reactor-permission-store.js";
+import {
+  startReactorHttpServer,
+  type ReactorHttpServer,
+} from "./utils/reactor-http-server.js";
+
+const OWNER = "0xowner";
+const ATTACKER = "0xattacker";
+const ADMIN = "0xadmin";
+
+type GraphQLResponse = {
+  data?: Record<string, unknown> | null;
+  errors?: { message: string; extensions?: { code?: string } }[];
+};
+
+async function gql(
+  server: ReactorHttpServer,
+  bearer: string,
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<GraphQLResponse> {
+  const response = await fetch(server.url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      authorization: `Bearer ${bearer}`,
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  return (await response.json()) as GraphQLResponse;
+}
+
+function action(type: string, input: Record<string, unknown>) {
+  return {
+    id: crypto.randomUUID(),
+    type,
+    timestampUtcMs: new Date().toISOString(),
+    input,
+    scope: "document",
+  };
+}
+
+const ADD_RELATIONSHIP = /* GraphQL */ `
+  mutation ($source: String!, $target: String!) {
+    addRelationship(
+      sourceIdOrSlug: $source
+      targetIdOrSlug: $target
+      relationshipType: "child"
+    ) {
+      id
+    }
+  }
+`;
+
+const EXECUTE = /* GraphQL */ `
+  mutation ($id: String!, $actions: [ActionInput!]!) {
+    execute(documentIdOrSlug: $id, actions: $actions) {
+      id
+    }
+  }
+`;
+
+const EXECUTE_ASYNC = /* GraphQL */ `
+  mutation ($id: String!, $actions: [ActionInput!]!) {
+    executeAsync(documentIdOrSlug: $id, actions: $actions) {
+      id
+    }
+  }
+`;
+
+const MUTATE_DOCUMENT = /* GraphQL */ `
+  mutation ($id: String!, $actions: [JSONObject!]!) {
+    mutateDocument(documentIdentifier: $id, actions: $actions) {
+      id
+    }
+  }
+`;
+
+const MUTATE_DOCUMENT_ASYNC = /* GraphQL */ `
+  mutation ($id: String!, $actions: [JSONObject!]!) {
+    mutateDocumentAsync(documentIdentifier: $id, actions: $actions)
+  }
+`;
+
+const EXECUTE_BATCH = /* GraphQL */ `
+  mutation ($jobs: [ExecutionJobInput!]!) {
+    executeBatch(jobs: $jobs) {
+      jobs {
+        key
+      }
+    }
+  }
+`;
+
+const MOVE_RELATIONSHIP = /* GraphQL */ `
+  mutation ($from: String!, $to: String!, $child: String!) {
+    moveRelationship(
+      sourceParentIdOrSlug: $from
+      targetParentIdOrSlug: $to
+      targetIdOrSlug: $child
+      relationshipType: "child"
+    ) {
+      source {
+        id
+      }
+    }
+  }
+`;
+
+const CREATE = /* GraphQL */ `
+  mutation ($document: JSONObject!, $parent: String!) {
+    createDocument(document: $document, parentIdOrSlug: $parent) {
+      id
+    }
+  }
+`;
+
+const READ = /* GraphQL */ `
+  query ($id: String!) {
+    document(identifier: $id) {
+      document {
+        id
+      }
+    }
+  }
+`;
+
+describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
+  let module: InProcessReactorClientModule;
+  let db: Kysely<DocumentPermissionDatabase>;
+  let server: ReactorHttpServer;
+  let n = 0;
+
+  beforeAll(async () => {
+    module = await buildReadGateReactor();
+    db = await openReactorPermissionStore();
+    const permissions = new DocumentPermissionService(db);
+    const authorization = createAuthorizationService(
+      {
+        admins: [ADMIN],
+        defaultProtection: true,
+        policy: AuthorizationPolicy.DOCUMENT_PERMISSIONS,
+      },
+      permissions,
+      createGetParentIdsFn(module.client.read),
+    );
+    server = await startReactorHttpServer(module.client, authorization);
+
+    // Each test gets its own victim tree and attacker documents.
+    fixture = async () => {
+      n += 1;
+      const victim = `victim-${n}`;
+      const victimDocument = withSignaturePolicy(
+        documentModelDocumentModelModule.utils.createDocument(),
+        "legacy",
+        { id: victim },
+      );
+      victimDocument.header.name = victim;
+      victimDocument.header.slug = `${victim}-slug`;
+      await module.client.create(victimDocument);
+      const secret = await createFixture(module.client, `secret-${n}`, {
+        parent: victim,
+      });
+      await permissions.initializeDocumentProtection(victim, OWNER, true);
+      const own = await createFixture(module.client, `own-${n}`);
+      await permissions.initializeDocumentProtection(own, ATTACKER, true);
+      const own2 = await createFixture(module.client, `own2-${n}`);
+      await permissions.initializeDocumentProtection(own2, ATTACKER, true);
+      return { victim, secret, own, own2, permissions, n };
+    };
+  });
+
+  afterAll(async () => {
+    await server?.close();
+    module?.reactor.kill();
+    await db?.destroy();
+  });
+
+  let fixture: () => Promise<{
+    victim: string;
+    secret: string;
+    own: string;
+    own2: string;
+    permissions: DocumentPermissionService;
+    n: number;
+  }>;
+
+  async function readsAsAttacker(id: string): Promise<boolean> {
+    const response = await gql(server, ATTACKER, READ, { id });
+    return response.errors === undefined;
+  }
+
+  async function children(id: string): Promise<string[]> {
+    const page = await module.client.read.getOutgoingRelationships(id, "child");
+    return page.results.map((document) => document.header.id);
+  }
+
+  async function operationTypes(id: string): Promise<string[]> {
+    const page = await module.client.read.getOperations(id);
+    return page.results.map((operation) => operation.action.type);
+  }
+
+  function link(sourceId: string, targetId: string, relationshipType?: string) {
+    return action(
+      "ADD_RELATIONSHIP",
+      relationshipType === undefined
+        ? { sourceId, targetId }
+        : { sourceId, targetId, relationshipType },
+    );
+  }
+
+  it("the attacker cannot read the victim's documents to begin with", async () => {
+    const { victim, secret } = await fixture();
+    expect(await readsAsAttacker(victim)).toBe(false);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("addRelationship refuses a target the caller cannot access", async () => {
+    const { victim, secret, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, ADD_RELATIONSHIP, {
+      source: own,
+      target: victim,
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("execute refuses an ADD_RELATIONSHIP whose source is a document the caller cannot write", async () => {
+    const { victim, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [
+        action("ADD_RELATIONSHIP", {
+          sourceId: victim,
+          targetId: own,
+          relationshipType: "child",
+        }),
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(victim)).not.toContain(own);
+  });
+
+  it("execute refuses an ADD_RELATIONSHIP on the caller's own document whose target they cannot access", async () => {
+    const { victim, secret, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [
+        action("ADD_RELATIONSHIP", {
+          sourceId: own,
+          targetId: victim,
+          relationshipType: "child",
+        }),
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("execute refuses a DELETE_DOCUMENT naming a document the caller cannot write", async () => {
+    const { victim, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [action("DELETE_DOCUMENT", { documentId: victim })],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await operationTypes(victim)).not.toContain("DELETE_DOCUMENT");
+  });
+
+  it("execute links a document the caller can write under their own", async () => {
+    const { own, own2 } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [link(own, own2, "child")],
+    });
+
+    expect(response.errors).toBeUndefined();
+    expect(await children(own)).toEqual([own2]);
+  });
+
+  it("execute links a document the caller can only read with a non-child type", async () => {
+    const { victim, own, permissions } = await fixture();
+    await permissions.grantPermission(victim, ATTACKER, "READ", OWNER);
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [link(own, victim, "references")],
+    });
+
+    expect(response.errors).toBeUndefined();
+  });
+
+  it("execute refuses a child link to a document the caller can only read", async () => {
+    const { victim, own, permissions } = await fixture();
+    await permissions.grantPermission(victim, ATTACKER, "READ", OWNER);
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [link(own, victim, "child")],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+  });
+
+  it("execute refuses a non-child link to a document the caller cannot read", async () => {
+    const { victim, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [link(own, victim, "references")],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+  });
+
+  it("execute checks an ADD_RELATIONSHIP without a relationship type as a child link", async () => {
+    const { victim, own } = await fixture();
+
+    const response = await gql(server, ATTACKER, EXECUTE, {
+      id: own,
+      actions: [link(own, victim)],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+  });
+
+  it.each([
+    ["executeAsync", EXECUTE_ASYNC],
+    ["mutateDocument", MUTATE_DOCUMENT],
+    ["mutateDocumentAsync", MUTATE_DOCUMENT_ASYNC],
+  ])(
+    "%s refuses a DELETE_DOCUMENT naming a document the caller cannot write",
+    async (_name, mutation) => {
+      const { victim, own } = await fixture();
+
+      const response = await gql(server, ATTACKER, mutation, {
+        id: own,
+        actions: [action("DELETE_DOCUMENT", { documentId: victim })],
+      });
+
+      expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+      expect(await operationTypes(victim)).not.toContain("DELETE_DOCUMENT");
+    },
+  );
+
+  it("executeBatch refuses the whole batch when one job writes a document the caller cannot write", async () => {
+    const { victim, own, own2 } = await fixture();
+    const job = (key: string, actions: unknown[]) => ({
+      key,
+      documentIdOrSlug: own,
+      scope: "document",
+      branch: "main",
+      actions,
+      dependsOn: [],
+    });
+
+    const response = await gql(server, ATTACKER, EXECUTE_BATCH, {
+      jobs: [
+        job("a", [link(own, own2, "child")]),
+        job("b", [action("DELETE_DOCUMENT", { documentId: victim })]),
+      ],
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own)).toEqual([]);
+    expect(await operationTypes(victim)).not.toContain("DELETE_DOCUMENT");
+  });
+
+  it("moveRelationship refuses a child the caller cannot access", async () => {
+    const { victim, secret, own, own2 } = await fixture();
+
+    const response = await gql(server, ATTACKER, MOVE_RELATIONSHIP, {
+      from: own,
+      to: own2,
+      child: victim,
+    });
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(await children(own2)).toEqual([]);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+
+  it("createDocument does not link an existing document whose id the caller reuses", async () => {
+    const { victim, secret, own } = await fixture();
+    const document = withSignaturePolicy(
+      documentModelDocumentModelModule.utils.createDocument(),
+      "legacy",
+      { id: victim },
+    );
+
+    await gql(server, ATTACKER, CREATE, { document, parent: own });
+
+    expect(await children(own)).toEqual([]);
+    expect(await readsAsAttacker(secret)).toBe(false);
+  });
+});
