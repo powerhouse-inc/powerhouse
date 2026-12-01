@@ -4,7 +4,7 @@ A drive app is the view Connect shows for a drive: its own listing, forms and to
 
 ## Make one
 
-Create a `powerhouse/app` document in the Vetra drive, the way the powerhouse-editors skill makes an editor: give it a name and the document types it holds, then set it to CONFIRMED. Codegen writes `editors/<app-id>/`:
+Run `ph generate app --name "<Name>" --document-types <type>`, as the powerhouse-editors skill describes. Codegen writes `editors/<app-id>/`:
 
 - `editor.tsx`, the app's root. Codegen writes it once and never again, so edit it.
 - `components/`, a folder tree, folder contents and a create button to start from; it too stays yours.
@@ -21,7 +21,7 @@ Connect renders the app in the drive route with these props:
 Inside it, the `@powerhousedao/reactor-browser` hooks read the route it is shown in:
 
 - `useSelectedDrive()` (a `[drive, dispatch]` pair), `useSelectedFolder()`, `useSelectedNode()` and `useNodesInSelectedDrive()`.
-- `useNodesInSelectedDriveOrFolder()` lists the open folder, or the drive's root when no folder is open. `useNodesInSelectedFolder()` and the generated `use<Model>DocumentsInSelectedFolder()` give `undefined` at the root.
+- `useNodesInSelectedDriveOrFolder()` lists the open folder, or the drive's root when no folder is open. `useNodesInSelectedFolder()`, and a legacy document model's generated `use<Model>DocumentsInSelectedFolder()`, give `undefined` at the root.
 - The drive view sizes the app to its content: give the app's root element `w-full` (and `h-full` for a full-height layout).
 - `const setSelectedNode = useSetSelectedNode()` inside a drive app: `setSelectedNode(id)` opens a folder or document; `setSelectedNode(undefined)` goes back to the drive's root. Both are router navigations, so Back, Forward and reloads land on the same node.
 - `useLinkProps(useNodeTarget(node))` makes a row a real link.
