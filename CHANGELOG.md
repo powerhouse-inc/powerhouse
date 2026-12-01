@@ -1,3 +1,19 @@
+## 6.3.0-dev.18 (2026-12-01)
+
+### 🩹 Fixes
+
+- **devtools:** match the legacy migration prompts to ph migrate in 6.3 ([#3422](https://github.com/powerhouse-inc/powerhouse/issues/3422))
+- **devtools:** match the legacy migration prompts to ph migrate in 6.3 ([#3424](https://github.com/powerhouse-inc/powerhouse/pull/3424))
+- **ph-cli,codegen:** ph migrate says "legacy document model" and "legacy subgraph" ([8b6e6616be](https://github.com/powerhouse-inc/powerhouse/commit/8b6e6616be))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate uses the 6.3 words and handles every legacy layout ([#3422](https://github.com/powerhouse-inc/powerhouse/pull/3422))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.17 (2026-11-30)
 
 ### 🚀 Features
