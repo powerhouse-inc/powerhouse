@@ -6,7 +6,6 @@ import { gitIgnoreTemplate } from "templates";
 import { runOxfmt } from "utils";
 import {
   applyProjectCustomizations,
-  syncPackageSkills,
   writeAllGeneratedProjectFiles,
   writeGeneratedHostsFiles,
   writeProjectRootFiles,
@@ -122,7 +121,6 @@ export async function createProject({
       packageManager === "pnpm" ? " --config.minimum-release-age=0" : "";
     runCmd(`${packageManager} install${extra}`);
     console.log(chalk.green(`\n✅ Project dependencies installed\n`));
-    await syncPackageSkills(appPath);
   }
 
   // Use the installed version of `oxfmt` to format the generated code

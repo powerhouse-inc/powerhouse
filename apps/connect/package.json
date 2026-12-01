@@ -10,7 +10,6 @@
   },
   "files": [
     "dist",
-    "skills",
     "src/routes",
     "src/router",
     "src/route-tree.ts",

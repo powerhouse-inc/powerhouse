@@ -83,10 +83,7 @@ describe("AGENTS.md", () => {
     expect(read(dir, "AGENTS.md")).toMatch(/^<!-- powerhouse:begin/);
     expect(read(dir, "AGENTS.md")).toMatch(/## Project notes\n$/);
     expect(results).toContainEqual({ path: "AGENTS.md", action: "written" });
-    expect(record(dir)).toEqual({
-      files: ["AGENTS.md", "CLAUDE.md"],
-      skills: [],
-    });
+    expect(record(dir)).toEqual({ files: ["AGENTS.md", "CLAUDE.md"] });
   });
 
   it("gets a new block between its markers; the notes stay", async () => {
@@ -170,6 +167,10 @@ describe("AGENTS.md's managed block", () => {
       "`node_modules/@powerhousedao/ph-cli/dist/docs/README.md`",
     );
     expect(block).not.toMatch(/skill/i);
+  });
+
+  it("is at most 8 KB", () => {
+    expect(Buffer.byteLength(agentsMdBlock())).toBeLessThanOrEqual(8 * 1024);
   });
 });
 
@@ -375,23 +376,17 @@ describe("CLAUDE.md", () => {
 
     expect(existsSync(join(dir, "CLAUDE.md"))).toBe(false);
     expect(read(dir, "AGENTS.md")).toBe(agentsMdFile());
-    expect(record(dir)).toEqual({
-      files: ["AGENTS.md", "CLAUDE.md"],
-      skills: [],
-    });
+    expect(record(dir)).toEqual({ files: ["AGENTS.md", "CLAUDE.md"] });
   });
 
   it("is written again when the record does not list it", async () => {
     const dir = makeProject();
-    write(dir, MANAGED_RECORD_PATH, '{ "files": ["AGENTS.md"], "skills": [] }');
+    write(dir, MANAGED_RECORD_PATH, '{ "files": ["AGENTS.md"] }');
 
     const results = await writeAgentInstructionFiles(dir);
 
     expect(results).toContainEqual({ path: "CLAUDE.md", action: "written" });
-    expect(record(dir)).toEqual({
-      files: ["AGENTS.md", "CLAUDE.md"],
-      skills: [],
-    });
+    expect(record(dir)).toEqual({ files: ["AGENTS.md", "CLAUDE.md"] });
   });
 });
 
