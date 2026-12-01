@@ -1,198 +1,64 @@
 import { md } from "@tmpl/core";
 
 export const readmeTemplate = md`
-# Document Model Boilerplate
+# Powerhouse project
 
-This Document Model Boilerplate provides code generation for scaffolding editors and models.
-It ensures compatibility with host applications like Connect and the Reactors for seamless document model and editor integration.
+This project is a Powerhouse package: document models, and the editors, drive apps, subgraphs and processors around them. \`ph init\` created it.
 
-## Standard Document Model Workflow with help of the boilerplate.
+## Docs
 
-This tutorial will guide you through the process of creating a new document model using the Document Model Editor in the Connect app.
+The Powerhouse docs that match this project's version are installed with it. Start with \`node_modules/@powerhousedao/ph-cli/dist/docs/README.md\`. \`AGENTS.md\` points coding agents at the same docs.
 
-<details>
-<summary>Available NPM commands</summary>
-
-- \`generate\`: Updates the generated code according to the JSON spec and GraphQL schema of your document model, made in Connect.
-- \`lint\`: Checks for errors with oxlint, including type-aware rules and TypeScript type checking.
-- \`format\`: Formats the code using oxfmt.
-- \`build\`: Builds the library project using Vite.
-- \`connect\`: Runs the project's \`connect\` host (\`ph run connect\`): Connect in Studio Mode.
-- \`vetra\`: Runs the project's \`vetra\` host (\`ph run vetra\`): Vetra Studio and a Switchboard.
-- \`storybook\`: Starts Storybook in development mode.
-- \`build-storybook\`: Builds Storybook.
-- \`test\`: Runs Jest for testing.
-
-</details>
-
-### 1. Defining Your Document Model GraphQL Schema
-
-Start by creating your own 'Powerhouse Project' (Document model + editor).
-
-Step 1: Run the following command to set up your project inside this directory:
+## Run the project
 
 ~~~bash
-npm create document-model-lib
+npm run vetra
 ~~~
 
-Step 2: Use the Document Model Editor in the Connect app
+This runs \`ph run vetra\`: Vetra Studio and a Switchboard. The applications this project can run are its hosts, defined under \`hosts/\` and started with \`ph run <host>\` (for example \`ph run vetra\` or \`ph run switchboard\`). See \`hosts/README.md\`.
 
-The following command gives you access to all the powerhouse CLI tools available, install it globally if you are a poweruser.
+## Add a module
+
+\`ph generate\` writes a module's files once. After that, they are yours.
+
+| Module                          | Command                                                   |
+| ------------------------------- | --------------------------------------------------------- |
+| Document model, with its editor | \`ph generate document-model --name <name>\`                |
+| Editor                          | \`ph generate editor --name <name> --document-type <type>\` |
+| Drive app                       | \`ph generate app --name <name>\`                           |
+| Processor                       | \`ph generate processor --name <name>\`                     |
+| Subgraph                        | \`ph generate subgraph --name <name>\`                      |
+
+Without a global install of \`ph\`, run the project's copy through your package manager, such as \`npx ph-cli\` or \`pnpm exec ph-cli\`.
+
+A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgraph class that extends \`BaseSubgraph\` but not \`Subgraph\`, are legacy code. 6.4 removes support for them. See \`13-legacy-and-migration/01-legacy-code.md\` in the docs.
+
+## npm scripts
+
+- \`vetra\`: runs the \`vetra\` host (\`ph run vetra\`): Vetra Studio and a Switchboard.
+- \`connect\`: runs the \`connect\` host (\`ph run connect\`).
+- \`build\`: builds the package with \`ph build\`.
+- \`generate\`: runs \`ph generate\`.
+- \`test\`, \`test:watch\`: run the tests with Vitest.
+- \`test:coverage\`: runs the tests and fails when reducer coverage is below 95%.
+- \`tsc\`, \`tsc:watch\`: type-check the project.
+- \`lint\`, \`lint:fix\`: check the code with oxlint, with type information. \`lint:fix\` fixes what it can.
+- \`format\`, \`format:check\`: format the code with oxfmt, or report files that need it.
+- \`mcp\`: runs the \`reactor-mcp\` server for coding agents. Its first tool call starts Vetra when it isn't running.
+
+## Check your work
+
+After a change, run these from the project root:
 
 ~~~bash
-npm install ph-cmd
+npm run tsc
+npm run lint:fix
+npm run test
 ~~~
 
-Now you are able to launch Connect in Studio Mode (Locally):
+After a change to a document model, also run \`npm run test:coverage\` and \`ph model check\`. See \`01-get-started/07-check-your-work.md\` in the docs.
 
-~~~bash
-npm run connect
-~~~
+## Build and publish
 
-This runs \`ph run connect\`. The applications this project can run are its hosts, defined under \`hosts/\` and started with \`ph run <host>\` (for example \`ph run vetra\` or \`ph run switchboard\`). See \`hosts/README.md\`.
-
-Open the 'Document Model' creator at the bottom of connect to define your document mode with it's GraphQL Schema Definition.
-This schema will define the structure and fields for your document model using GraphQL.
-Follow one of our tutorials on Academy to get familiar with the process.
-
-### 2. Defining Document Model Operations
-
-Using the Document Model Operations Editor, define the operations for your document model and their GraphQL counterparts.
-These operations will handle state changes within your document model.
-
-**Best Practices:**
-
-- Clearly define CRUD operations (Create, Read, Update, Delete).
-- Use GraphQL input types to specify the parameters for each operation.
-- Ensure that operations align with user intent to maintain a clean and understandable API.
-
-### 3. Generating Scaffolding Code
-
-Export your document model as a .zip file from Connect.
-Import the .zip file into your project directory created in Step 1.
-Run the following command to generate the scaffolding code:
-
-~~~bash
-npm run generate YourModelName.phdm.zip
-~~~
-
-This will create a new directory under /document-models containing:
-
-JSON file with the document model specification.
-GraphQL file with state and operation schemas.
-A gen/ folder with autogenerated code.
-A src/ folder for your custom code implementation.
-
-### 4. Implementing Reducer Code and Unit Tests
-
-Navigate to the reducer directory:
-
-~~~bash
-cd document-models/"YourModelName"/src/reducers
-~~~
-
-Implement the reducer functions for each document model operation. These functions will handle state transitions.
-
-Add utility functions in:
-
-~~~bash
-document-models/"YourModelName"/src/utils.ts
-~~~
-
-Write unit tests to ensure the correctness of your reducers:
-
-Test files should be located in:
-
-~~~bash
-document-models/"YourModelName"/src/reducers/tests
-~~~
-
-Run the tests:
-
-~~~bash
-npm test
-~~~
-
-Test the editor functionality:
-
-~~~bash
-npm run connect
-~~~
-
-### 5. Implementing Document Editors
-
-Generate the editor template for your document model:
-
-~~~bash
-npm run generate -- --editor YourModelName --document-types powerhouse/YourModelName
-~~~
-
-The --editor flag specifies the name of your document model.
-The --document-types flag links the editor to your document model type.
-After generation:
-
-Open the editor template:
-
-~~~bash
-editors/YourModelName/editor.tsx
-~~~
-
-Customize the editor interface to suit your document model.
-
-### 6. Testing the Document Editor
-
-Run the Connect app to test your document editor:
-
-~~~bash
-npm run connect
-~~~
-
-Verify that the editor functions as expected.
-Perform end-to-end testing to ensure smooth integration between the document model and its editor.
-
-### 7. Adding a Manifest File
-
-Create a manifest file to describe your document model and editor. This enables proper integration with the host application.
-
-**Example manifest.json:**
-
-~~~json
-{
-  "name": "your-model-name",
-  "description": "A brief description of your document model.",
-  "category": "your-category", // e.g., "Finance", "People Ops", "Legal"
-  "publisher": {
-    "name": "your-publisher-name",
-    "url": "your-publisher-url"
-  },
-  "documentModels": [
-    {
-      "id": "your-model-id",
-      "name": "your-model-name"
-    }
-  ],
-  "editors": [
-    {
-      "id": "your-editor-id",
-      "name": "your-editor-name",
-      "documentTypes": ["your-model-id"]
-    }
-  ]
-}
-~~~
-
-### Steps to finalize:
-
-Place the manifest file at your project root.
-Update your index.js to export your modules and include the new document model and editor.
-
-### Final Thoughts
-
-You've now successfully created a Document Model and its corresponding Editor using the Connect app!
-
-Next Steps:
-
-- Expand functionality: Add more operations or complex logic to your document model.
-- Improve UX: Enhance the document editor for a smoother user experience.
-- Integrate with other systems: Use APIs or GraphQL to connect your document model with external services.
+See \`01-get-started/08-build-and-publish.md\` in the docs.
 `.raw;

@@ -119,36 +119,36 @@ const { drive, folder, documentId } = useDriveRouteData();
 
 - `useDriveRouteIds()`, from `@powerhousedao/connect/router` or `@powerhousedao/connect-core/router`, gives the ids alone, from the matched route's loader.
 - A drive app gets the drive and a `dispatch` bound to it as props, and its `useSelectedDrive`, `useSelectedFolder` and `useSelectedNode` read the route it is shown in, through a drive context (below).
-- An editor gets the route's document and a `dispatch` bound to it as props, and the `useSelected*Document` hooks inside it read that document. See [Editors read their document from props](#editors-read-their-document-from-props).
+- An editor gets the route's document and a `dispatch` bound to it as props. See [Editors read their document from props](#editors-read-their-document-from-props).
 - Connect still writes the route's ids to the app-wide selection (`store.selectedDriveId`, `store.selectedNodeId`) for code outside a route, such as a sidebar widget.
 
 ### Editors read their document from props
 
-Connect passes an editor the route's `document` and a `dispatch` bound to it. `EditorProps<TDocument, TAction>` from `document-model` types both for the editor's document:
+Connect passes an editor the route's `document` and a `dispatch` bound to it. `EditorProps<TDocument, TAction>` from `document-model` types both, and `DocumentOf` and `ActionOf` derive the two types from the document model:
 
 ```tsx
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import type { EditorProps } from "document-model";
-import type { TodoAction, TodoDocument } from "document-models/todo";
+import type { ActionOf, DocumentOf, EditorProps } from "document-model";
+import type { Todo } from "document-models/todo";
 import { TodoList } from "./components/TodoList.js";
 
 export default function Editor({
   document,
-}: EditorProps<TodoDocument, TodoAction>) {
+  dispatch,
+}: EditorProps<DocumentOf<typeof Todo>, ActionOf<typeof Todo>>) {
   return (
     <>
       <DocumentToolbar document={document} />
-      {/* TodoList calls useSelectedTodoDocument(), which reads this document. */}
-      <TodoList />
+      <TodoList document={document} dispatch={dispatch} />
     </>
   );
 }
 ```
 
-- `ph generate` writes editors this way, and types the editor's module as `EditorModule<TodoDocument, TodoAction>`.
+- For a document model declared with `defineDocumentModel`, `ph generate` writes editors this way, and types the editor's module the same way: `EditorModule<DocumentOf<typeof documentModel>, ActionOf<typeof documentModel>>`, where `documentModel` is the model imported under a local name.
 - Pass `document` to `DocumentToolbar`. Without it, the toolbar shows the app's selected document, which is wrong when a host renders a document by id.
-- Components inside the editor call the generated `useSelected<Model>Document()`. It reads the document the editor was rendered with, from an `EditorDocumentProvider` the host renders around the editor; without one it reads the app's selection.
-- An editor that reads its document from props needs a Connect that passes them (see [Upgrading](./types-and-troubleshooting.md#upgrading)). Editors that only use the hooks work in every Connect.
+- A document model declared with `defineDocumentModel` has no generated hooks, so pass `document` and `dispatch` to child components as props. A legacy document model's barrel exports `useSelected<Model>Document()`, which reads the document the editor was rendered with, from an `EditorDocumentProvider` the host renders around the editor; without one it reads the app's selection.
+- An editor that reads its document from props needs a Connect that passes them (see [Upgrading](./types-and-troubleshooting.md#upgrading)). Editors of legacy document models that only use the hooks work in every Connect.
 
 ### Show that an action was rejected
 
