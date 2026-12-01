@@ -247,7 +247,7 @@ function applyToIndex(
           index.getFilePath().slice(1),
           lineOf(constructor),
           "The constructor has no direct super call after which the preserved initialization can be marked as used.",
-          "Call super in its own statement, or keep this subgraph schema-first.",
+          "Call super in its own statement, or leave this legacy subgraph as it is.",
         );
       }
       constructor.insertStatements(afterSuper + 1, statements);

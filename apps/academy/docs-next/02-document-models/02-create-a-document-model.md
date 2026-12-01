@@ -1,0 +1,75 @@
+---
+title: Create a document model
+description: Plan a document model, scaffold it with `ph generate document-model --name`, and replace the example state, operations and tests. Read it when a project needs a new document type.
+---
+
+# Create a document model
+
+`ph generate document-model --name <Name>` writes a working document model with one example module, and an editor for it. You then replace the example with the model's own state, operations and tests.
+
+## Plan the model
+
+Decide these before you run the command:
+
+- **Name.** Human-readable and capitalized, such as `Invoice` or `Book List`. It must start with a letter. Spaces drop out of code names: `Book List` gives the folder `book-list`, the export `BookList` and the state type `BookListState`.
+- **Type id.** The document type stored in every document, written `<organization>/<type>`, such as `acme/invoice`. The scaffold sets it to `<package>/<kebab-name>`, where `<package>` is the `name` in `package.json` without `@` and with `/` replaced by `-`. The package `@acme/things` gives `acme-things/invoice`.
+- **Extension.** The file extension of exported documents. The scaffold sets `.<kebab-name>`. You can set a shorter one, such as `.inv`.
+- **State.** The fields of the global state and their initial values, and whether the model needs a local scope. See [Define the state](03-define-the-state.md).
+- **Modules.** Groups of related operations, each operation with its input and its errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
+
+In an interactive session, a coding agent presents this plan and waits for approval before it creates files. Without a user, it states the plan and continues.
+
+## Scaffold the model
+
+Run the command from the project root:
+
+```bash
+ph generate document-model --name Invoice
+```
+
+It prints each file it writes:
+
+```text
+Wrote document-models/invoice/v1/definition.ts
+Wrote document-models/invoice/v1/modules/items.ts
+Wrote document-models/invoice/v1/index.ts
+Wrote document-models/invoice/v1/tests/document-model.test.ts
+Wrote document-models/invoice/v1/tests/items.test.ts
+Wrote document-models/invoice/upgrades/index.ts
+Wrote document-models/invoice/index.ts
+Wrote document-models/index.ts
+Wrote document-models/document-models.ts
+Wrote document-models/upgrade-manifests.ts
+Wrote powerhouse.manifest.json
+Generated editor "Invoice Editor" in editors/invoice-editor
+```
+
+The command refuses, and writes nothing, when:
+
+- a file it would write already exists;
+- `editors/<kebab-name>-editor/` already exists;
+- `powerhouse.manifest.json` already lists the type id;
+- `package.json` has no `name`.
+
+[How document models work](01-how-document-models-work.md) explains each file.
+
+## Replace the example
+
+The scaffold holds a list of items with two operations, `addItem` and `setItemDone`. Replace them:
+
+1. In `v1/definition.ts`, set `description`, `extension` and `author`. To use another type id, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too.
+2. In `v1/definition.ts`, replace the example object type, the `scopes.global` schema and its `initialValue`. See [Define the state](03-define-the-state.md).
+3. Replace `v1/modules/items.ts` with the model's modules, one file per module. List each module in `v1/index.ts`. See [Add operations](04-add-operations.md).
+4. Replace the example tests in `v1/tests/`. See [Test a document model](06-test-a-document-model.md).
+5. Build the editor in `editors/invoice-editor/editor.tsx`. See [Create an editor](../04-editors/01-create-an-editor.md).
+
+## Check the model
+
+Run these from the project root after each change:
+
+- `ph model check`: loads every document model and reports declaration errors that `tsc` cannot see. It exits with 0 when the models are valid, 1 when one is invalid, and 2 when it cannot run.
+- `npm run tsc`
+- `npm run lint:fix`
+- `npm run test:coverage`: runs the tests and fails when reducer coverage is under 95%.
+
+[Check your work](../01-get-started/07-check-your-work.md) covers these checks for the whole project.

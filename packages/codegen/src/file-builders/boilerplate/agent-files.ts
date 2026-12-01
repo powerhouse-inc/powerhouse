@@ -1,10 +1,12 @@
 import { projectFiles, writeFileEnsuringDir } from "@powerhousedao/shared/clis";
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { agentsTemplate, claudeTemplate } from "templates";
 
 export const AGENTS_BEGIN_MARKER =
-  "<!-- powerhouse:begin — ph migrate rewrites this block. Write project notes below the end marker. -->";
+  "<!-- powerhouse:begin — ph rewrites this block. Write project notes below the end marker. -->";
 export const AGENTS_END_MARKER = "<!-- powerhouse:end -->";
 // Fixed prefixes, so a later wording of the begin marker is still found.
 const BEGIN_PREFIX = "<!-- powerhouse:begin";
@@ -71,28 +73,100 @@ export async function writeManagedRecord(
   );
 }
 
+/** Blank lines around the body, as Markdown formatters write them, so a
+ * formatted AGENTS.md still holds the current block. */
 export const agentsMdBlock = () =>
-  `${AGENTS_BEGIN_MARKER}\n${agentsTemplate.trim()}\n\n${AGENTS_END_MARKER}`;
+  `${AGENTS_BEGIN_MARKER}\n\n${agentsTemplate.trim()}\n\n${AGENTS_END_MARKER}`;
 
 /** A new AGENTS.md: the managed block, then the project's own section. */
 export const agentsMdFile = () => `${agentsMdBlock()}\n\n## Project notes\n`;
 
-const hasManagedBlock = (agentsMd: string) => {
-  const begin = agentsMd.indexOf(BEGIN_PREFIX);
-  return begin !== -1 && agentsMd.indexOf(AGENTS_END_MARKER, begin) !== -1;
-};
+/** Where the managed block starts and ends; undefined without both markers.
+ * The block ends at the first end marker after a begin marker, and starts at
+ * the last begin marker before that, so a marker quoted above the block is
+ * not taken for it. */
+function managedBlockRange(agentsMd: string): [number, number] | undefined {
+  const first = agentsMd.indexOf(BEGIN_PREFIX);
+  const end = first === -1 ? -1 : agentsMd.indexOf(AGENTS_END_MARKER, first);
+  if (end === -1) return undefined;
+  return [
+    agentsMd.lastIndexOf(BEGIN_PREFIX, end),
+    end + AGENTS_END_MARKER.length,
+  ];
+}
+
+const hasManagedBlock = (agentsMd: string) =>
+  managedBlockRange(agentsMd) !== undefined;
+
+/** Whether a block is the current one. A formatter may have rewrapped its
+ * paragraphs, so line breaks inside a paragraph don't count; indentation and
+ * the blank lines between paragraphs do. */
+const isCurrentBlock = (block: string) =>
+  paragraphs(block) === paragraphs(agentsMdBlock());
+const paragraphs = (text: string) =>
+  text
+    .replace(/\r\n/g, "\n")
+    .trim()
+    .split(/\n(?:[ \t]*\n)+/)
+    .map((paragraph) => paragraph.replace(/[ \t]*\n[ \t]*/g, " "))
+    .join("\n\n");
 
 /** AGENTS.md with its managed block replaced; the whole file when it has no
  * markers, the format before codegen managed it. */
 export function managedAgentsMd(existing: string): string {
-  if (!hasManagedBlock(existing)) return agentsMdFile();
-  const begin = existing.indexOf(BEGIN_PREFIX);
-  const end = existing.indexOf(AGENTS_END_MARKER, begin);
-  return (
-    existing.slice(0, begin) +
-    agentsMdBlock() +
-    existing.slice(end + AGENTS_END_MARKER.length)
+  const range = managedBlockRange(existing);
+  if (!range) return agentsMdFile();
+  const [begin, end] = range;
+  if (isCurrentBlock(existing.slice(begin, end))) return existing;
+  return existing.slice(0, begin) + agentsMdBlock() + existing.slice(end);
+}
+
+export type AgentsMdRefresh = "updated" | "current" | "no file" | "no markers";
+
+/** Rewrites only AGENTS.md's managed block, as the dev commands do when they
+ * start. A missing file, or one without markers, is left to ph migrate, which
+ * says when it replaces a whole file. */
+export async function refreshAgentsMdBlock(
+  projectDir: string,
+): Promise<AgentsMdRefresh> {
+  const filePath = join(projectDir, "AGENTS.md");
+  let bytes: Buffer;
+  try {
+    bytes = await readFile(filePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "no file";
+    throw error;
+  }
+  // Latin-1 maps each byte to one character, so the ASCII markers' offsets
+  // are byte offsets and the bytes outside the block are written back as
+  // they were, whatever their encoding.
+  const range = managedBlockRange(bytes.toString("latin1"));
+  if (!range) return "no markers";
+  const [begin, end] = range;
+  const current = bytes.subarray(begin, end).toString("utf-8");
+  if (isCurrentBlock(current)) return "current";
+  // A Windows checkout may have CRLF line endings; the block keeps the file's.
+  const block = current.includes("\r\n")
+    ? agentsMdBlock().replace(/\n/g, "\r\n")
+    : agentsMdBlock();
+  await writeFileEnsuringDir(
+    filePath,
+    Buffer.concat([
+      bytes.subarray(0, begin),
+      Buffer.from(block),
+      bytes.subarray(end),
+    ]),
   );
+  return "updated";
+}
+
+/** Whether two paths resolve to one file on disk. */
+function isSameFile(a: string, b: string) {
+  try {
+    return realpathSync(a) === realpathSync(b);
+  } catch {
+    return false;
+  }
 }
 
 /** CLAUDE.md as the import form; undefined when it already starts with it. */
@@ -107,6 +181,7 @@ export async function writeAgentInstructionFiles(
   projectDir: string,
 ): Promise<AgentFileResult[]> {
   const record = readManagedRecord(projectDir);
+  const agentsMdPath = join(projectDir, "AGENTS.md");
   // Path, update, new file, and the notice for an update that replaces it whole.
   const files: [
     string,
@@ -131,6 +206,12 @@ export async function writeAgentInstructionFiles(
   const results: AgentFileResult[] = [];
   for (const [path, update, fresh, wholeFileNotice] of files) {
     const filePath = join(projectDir, path);
+    // A CLAUDE.md that is a symlink to AGENTS.md, or the other way round,
+    // already gives Claude the block; writing it would overwrite AGENTS.md.
+    if (path === "CLAUDE.md" && isSameFile(filePath, agentsMdPath)) {
+      results.push({ path, action: "left alone" });
+      continue;
+    }
     const existing = projectFiles.read(filePath);
     if (existing === undefined) {
       if (record?.files.includes(path)) {
@@ -212,12 +293,23 @@ export function ignoredAgentFiles(
   }
 }
 
-/** Stops a migrate that would replace uncommitted agent files. */
+/** Stops a migrate that would replace uncommitted agent files. An AGENTS.md
+ * whose block is current, as the dev commands leave it, isn't replaced. */
 export function assertAgentFilesCommitted(
   projectDir: string,
   paths: readonly string[],
 ) {
-  const uncommitted = uncommittedAgentFiles(projectDir, paths);
+  const agentsMdPath = join(projectDir, "AGENTS.md");
+  const agentsMd = projectFiles.read(agentsMdPath);
+  const agentsMdKept =
+    agentsMd !== undefined && managedAgentsMd(agentsMd) === agentsMd;
+  // A CLAUDE.md that is the same file as AGENTS.md is written only as AGENTS.md.
+  const isAgentsMd = (path: string) =>
+    path === "AGENTS.md" ||
+    (path === "CLAUDE.md" && isSameFile(join(projectDir, path), agentsMdPath));
+  const replaced = paths.filter((path) => !(agentsMdKept && isAgentsMd(path)));
+  const uncommitted =
+    replaced.length === 0 ? [] : uncommittedAgentFiles(projectDir, replaced);
   if (uncommitted === undefined) {
     console.warn(
       "⚠ Not a git repository: ph migrate replaces agent guidance files and can't show what it replaced.",

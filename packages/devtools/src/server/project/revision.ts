@@ -78,7 +78,7 @@ export function modelsFiles(root: string): string[] {
 /**
  * What a read of the document models depends on: the models directory, the
  * project's scalars, the config, and `imported`, the absolute files the
- * last read's code-first sources evaluated, which can be anywhere.
+ * last read's model entry modules evaluated, which can be anywhere.
  */
 export function modelsFingerprint(
   root: string,

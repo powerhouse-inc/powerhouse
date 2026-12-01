@@ -56,9 +56,10 @@ type Verification =
  * `ph migrate --subgraphs`: converts schema-first subgraphs into code-first
  * ones. Each written directory is loaded as `ph model check` loads it and
  * must serve the schema it served before; otherwise its files are restored.
- * Without named directories, a directory whose `index.ts` holds no class is
- * skipped. Returns the exit code: 0 when every requested subgraph converted
- * or was already code-first, 1 otherwise.
+ * Without named directories, a directory whose `index.ts` holds no class, or
+ * a subgraph built with `defineIndexSubgraph`, is skipped. Returns the exit
+ * code: 0 when every requested subgraph converted or was already code-first,
+ * 1 otherwise.
  */
 export async function migrateSubgraphs(
   options: MigrateSubgraphsOptions,
@@ -80,6 +81,7 @@ export async function migrateSubgraphs(
   );
   let failed = false;
   let schemaFirst = 0;
+  let indexSubgraphs = 0;
   const named = options.dirs.length > 0;
   const requested = named ? options.dirs : [...styles.keys()];
   const converted: string[] = [];
@@ -97,7 +99,7 @@ export async function migrateSubgraphs(
         continue;
       }
       if (style === "code-first") {
-        out(`${label}: already code-first\n`);
+        out(`${label}: not a legacy subgraph; nothing to convert\n`);
         continue;
       }
       const originals = readDirectory(projectDir, dirName, ignored);
@@ -118,6 +120,13 @@ export async function migrateSubgraphs(
           out(`${label}: no subgraph class, skipped\n`);
           continue;
         }
+        if (migration.kind === "index-subgraph" && !named) {
+          out(
+            `${label}: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n`,
+          );
+          indexSubgraphs++;
+          continue;
+        }
         schemaFirst++;
         if (migration.kind !== "converted") {
           out(refusalText(label, migration));
@@ -126,7 +135,7 @@ export async function migrateSubgraphs(
         }
         if (dryRun) {
           assertChangesWritable(projectDir, migration.files);
-          out(`${label}: would convert ${migration.className} to code-first\n`);
+          out(`${label}: would convert ${migration.className}\n`);
           for (const file of migration.files) out(unifiedDiff(file));
           continue;
         }
@@ -163,7 +172,7 @@ export async function migrateSubgraphs(
           if (added.size > 0) {
             verification = {
               ok: false,
-              reason: `The host would not serve the package's code-first subgraphs together:\n${[...added].map((error) => `  ${error}`).join("\n")}\nRename the conflicting types in one of the subgraphs, then migrate again.`,
+              reason: `The host would not serve the package's \`Subgraph\` classes together:\n${[...added].map((error) => `  ${error}`).join("\n")}\nRename the conflicting types in one of the subgraphs, then migrate again.`,
             };
           }
         }
@@ -177,7 +186,7 @@ export async function migrateSubgraphs(
         }
         converted.push(dirName);
         out(
-          `${label}: converted ${migration.className} to code-first; it serves the same schema\n`,
+          `${label}: converted ${migration.className}; it serves the same schema\n`,
         );
         for (const note of migration.notes) out(`Note: ${note}\n`);
         if (migration.sdlFile.endsWith("/schema.graphql")) {
@@ -206,8 +215,8 @@ export async function migrateSubgraphs(
       ),
     );
   }
-  if (!named && schemaFirst === 0) {
-    out("No schema-first subgraphs to convert.\n");
+  if (!named && schemaFirst === 0 && indexSubgraphs === 0) {
+    out("No legacy subgraphs to convert.\n");
   }
   return failed ? 1 : 0;
 }
@@ -247,7 +256,7 @@ async function typeReport(
   if (calls.length > 0) {
     const count = `${calls.length === 1 ? "1 resolver call disagrees" : `${calls.length} resolver calls disagree`} with the schema the subgraph serves`;
     if (strict) {
-      report += `Note: ${count}, so TypeScript rejects ${calls.length === 1 ? "it" : "them"}. The schema-first map never checked them; fix each resolver's types:\n${list(calls)}`;
+      report += `Note: ${count}, so TypeScript rejects ${calls.length === 1 ? "it" : "them"}. A legacy subgraph's resolver map is never checked against its schema; fix each resolver's types:\n${list(calls)}`;
     } else {
       writeChanges(projectDir, await castResolverTypeErrors(projectDir, calls));
       let after = check();
@@ -273,7 +282,7 @@ async function typeReport(
       }
       if (after.kind === "checked") final = after;
       const left = resolverCallErrors(projectDir, indexPaths, final.errors);
-      report += `Note: ${count}. The schema-first map never checked them; each call is cast where TypeScript rejects it, under a "ph migrate:" comment, so it runs as before and the project compiles. Fix each resolver's types, then remove its cast:\n${list(calls)}`;
+      report += `Note: ${count}. A legacy subgraph's resolver map is never checked against its schema; each call is cast where TypeScript rejects it, under a "ph migrate:" comment, so it runs as before and the project compiles. Fix each resolver's types, then remove its cast:\n${list(calls)}`;
       if (left.length > 0) {
         report += `Note: ${left.length === 1 ? "1 resolver call is" : `${left.length} resolver calls are`} still rejected after the casts; fix ${left.length === 1 ? "it" : "them"} by hand:\n${list(left)}`;
       }
@@ -425,7 +434,7 @@ async function verify(
   if (subgraph === undefined) {
     return {
       ok: false,
-      reason: `${specifier} exports no code-first subgraph named ${migration.subgraphName}.`,
+      reason: `${specifier} exports no \`Subgraph\` class whose subgraphName is ${migration.subgraphName}.`,
     };
   }
   const served = sortedSchemaText(
@@ -446,7 +455,7 @@ function refusalText(
   label: string,
   migration: Extract<
     SubgraphMigration,
-    { kind: "refused" | "no-subgraph-class" }
+    { kind: "refused" | "no-subgraph-class" | "index-subgraph" }
   >,
 ): string {
   return `${label}: not converted\n${migration.refusals

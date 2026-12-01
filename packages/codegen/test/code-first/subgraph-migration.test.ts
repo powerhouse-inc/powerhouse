@@ -1091,7 +1091,7 @@ export const getResolvers = () => ({
       "{ User: { __resolveReference: (reference: { id: string }) => reference } }",
     ),
     message:
-      "User.__resolveReference has no code-first form. A code-first entity resolves a reference to the representation the gateway sends.",
+      "User.__resolveReference has no equivalent in a `Subgraph` class, whose entities resolve a reference to the representation the gateway sends.",
   },
   {
     case: "a root type that implements an interface",
@@ -1155,7 +1155,7 @@ export const getResolvers = (_subgraph: unknown) => {
     // The SDL it reads moves to schema-sdl.ts, under the name index.ts's own
     // SDL import still has while the resolvers move.
     message:
-      "The resolvers read schema, the schema-first SDL, which index.ts also imports for typeDefs",
+      "The resolvers read schema, the subgraph's SDL, which index.ts also imports for typeDefs",
   },
   {
     case: "an extension of a type the SDL does not define",
@@ -1202,7 +1202,7 @@ export const getResolvers = (_subgraph: unknown) => {
       "type A { a: Int } type Query { a: A }",
       "{ A: { __isTypeOf: () => true } }",
     ),
-    message: "A.__isTypeOf has no code-first form",
+    message: "A.__isTypeOf has no equivalent in a `Subgraph` class",
   },
   {
     case: "a resolver on an interface field",
@@ -1324,15 +1324,6 @@ export class RowSubgraph extends Base {
 `,
     },
     message: "RowSubgraph extends Base, not BaseSubgraph",
-  },
-  {
-    case: "defineIndexSubgraph",
-    files: {
-      "index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
-export const RowSubgraph = defineIndexSubgraph({});
-`,
-    },
-    message: "built with defineIndexSubgraph",
   },
 ];
 
@@ -2428,6 +2419,9 @@ export const getResolvers = () => {
     expect(refused.file).toMatch(/^subgraphs\/row\//);
     expect(refused.line).toBeGreaterThan(0);
     expect(refused.repair).not.toBe("");
+    for (const { reason, repair } of migration.refusals) {
+      expect(`${reason}\n${repair}`).not.toMatch(/(schema|code)[- ]first/i);
+    }
   });
 
   it.each([
@@ -2481,6 +2475,32 @@ describe("a directory without a subgraph class", () => {
     {
       case: "a re-export from outside its directory",
       files: { "index.ts": 'export * from "../shared/index.js";\n' },
+      kind: "refused",
+    },
+    {
+      case: "a subgraph built with defineIndexSubgraph",
+      files: {
+        "index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
+export const RowSubgraph = defineIndexSubgraph({});
+`,
+      },
+      kind: "index-subgraph",
+    },
+    {
+      case: "a subgraph built with defineIndexSubgraph under another name",
+      files: {
+        "index.ts": `import { defineIndexSubgraph as indexed } from "@powerhousedao/reactor-api";
+export const RowSubgraph = indexed({});
+`,
+      },
+      kind: "index-subgraph",
+    },
+    {
+      case: "a class whose comment names defineIndexSubgraph",
+      files: {
+        "index.ts":
+          '// Not built with defineIndexSubgraph.\nimport { BaseSubgraph } from "@powerhousedao/reactor-api";\nexport class RowSubgraph extends BaseSubgraph {}\n',
+      },
       kind: "refused",
     },
   ])("$case is $kind", async ({ files, kind }) => {
@@ -2763,7 +2783,7 @@ describe("a subgraph whose other files import the SDL", () => {
         "subgraphs/row/resolvers.ts is kept to preserve its initialization order",
       ),
       expect.stringContaining(
-        "subgraphs/row/schema-sdl.ts keeps the schema-first SDL for subgraphs/row/tests/schema.test.ts",
+        "subgraphs/row/schema-sdl.ts keeps the subgraph's original SDL for subgraphs/row/tests/schema.test.ts",
       ),
     ]);
   });

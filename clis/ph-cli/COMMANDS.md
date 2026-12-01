@@ -892,7 +892,7 @@ show help<br><br>
 
 
 ## Migrate
-Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version.
+Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.
 ### arguments
 #### Version <br>
 The version to migrate to. Accepts a valid semver version or `staging`, `dev`, `next`, `latest`. Defaults to the release channel of the project's installed Powerhouse packages.<br><br>
@@ -905,11 +905,11 @@ The version to migrate to. Accepts a valid semver version or `staging`, `dev`, `
 **usage:** `--version, -v <str>`<br>
 
 #### Subgraph <br>
-Convert only this directory of subgraphs/ into a code-first subgraph. Repeat it for more directories. Implies --subgraphs.<br><br>
+Convert only the legacy subgraph in this directory of subgraphs/. Repeat it for more directories. Implies --subgraphs.<br><br>
 **usage:** `--subgraph <str>`<br>
 
 #### Document Model <br>
-Convert only this directory of the document models directory into a code-first model. Repeat it for more directories. Implies --document-models.<br><br>
+Convert only the legacy document model in this directory of the document models directory. Repeat it for more directories. Implies --document-models.<br><br>
 **usage:** `--document-model <str>`<br>
 
 #### Renown Url <br>
@@ -923,7 +923,7 @@ Run migrate from the bundled codegen even if the target version cannot be resolv
 **usage:** `--force, -f`<br>
 
 #### Subgraphs <br>
-Convert every schema-first subgraph under subgraphs/ into a code-first one, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly, and each separate resolver factory module stays loaded in its original order to preserve initialization and shared bindings. Other files that import the schema-first SDL get it from schema-sdl.ts. Code-first subgraphs are skipped, and a subgraph that cannot keep the same schema is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.<br><br>
+Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly, and each separate resolver factory module stays loaded in its original order to preserve initialization and shared bindings. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.<br><br>
 **usage:** `--subgraphs`<br>
 
 #### Strict Resolvers <br>
@@ -931,7 +931,7 @@ With --subgraphs or --subgraph: leave the resolver calls tsc rejects without a c
 **usage:** `--strict-resolvers`<br>
 
 #### Document Models <br>
-Convert every schema-first document model into a code-first one, keeping each version's definition and reducers. The model gets the layout ph generate document-model --name writes: index.ts, upgrades/index.ts, and per version definition.ts, index.ts and modules/; the custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed. The names the generated code exported stay available from compat/v<N>/index.ts, imports of removed files are rewritten to it, and the document-models barrels are regenerated. A model that cannot keep the same definition is left as it is, with the reason. Upgrades no dependencies.<br><br>
+Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition and reducers. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. The model gets the layout ph generate document-model --name writes: index.ts, upgrades/index.ts, and per version definition.ts, index.ts and modules/; the custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed. The names the generated code exported stay available from compat/v<N>/index.ts, imports of removed files are rewritten to it, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies.<br><br>
 **usage:** `--document-models`<br>
 
 #### Rename Conflicting Types <br>

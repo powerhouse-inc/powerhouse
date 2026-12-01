@@ -35,15 +35,28 @@ export function subgraphClass(
   index: SourceFile,
 ): ClassDeclaration {
   const path = `${input.dir}/index.ts`;
-  if (/\bdefineIndexSubgraph\b/.test(index.getFullText())) {
-    const call = index
-      .getDescendantsOfKind(SyntaxKind.Identifier)
-      .find((node) => node.getText() === "defineIndexSubgraph");
-    refuse(
-      path,
-      call === undefined ? 1 : lineOf(call),
-      "The subgraph is built with defineIndexSubgraph. Its per-field readable-documents access, which wraps each query handler, has no code-first form yet.",
-      "Keep this subgraph schema-first. The host serves it as it is.",
+  const indexSubgraph = index
+    .getDescendantsOfKind(SyntaxKind.CallExpression)
+    .find((call) => {
+      const callee = call.getExpression();
+      const binding = Node.isIdentifier(callee)
+        ? importOf(index, callee.getText())
+        : undefined;
+      return (
+        binding?.specifier === REACTOR_API_PACKAGE &&
+        binding.imported === "defineIndexSubgraph"
+      );
+    });
+  if (indexSubgraph !== undefined) {
+    throw new Refused(
+      {
+        file: path,
+        line: lineOf(indexSubgraph),
+        reason:
+          "The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.",
+        repair: "Leave this subgraph as it is. The host serves it unchanged.",
+      },
+      "index-subgraph",
     );
   }
   const classes = index
@@ -71,7 +84,7 @@ export function subgraphClass(
           repair:
             "Name a directory that holds a subgraph, or move the helpers out of subgraphs/.",
         },
-        true,
+        "no-subgraph-class",
       );
     }
     if (found.kind === "outside") {
@@ -104,7 +117,7 @@ export function subgraphClass(
     refuse(
       path,
       lineOf(cls),
-      "The subgraph class has no name, which a code-first subgraph's builder type needs.",
+      "The subgraph class has no name, which the builder type of a `Subgraph` class needs.",
       "Name the class.",
     );
   }
@@ -112,7 +125,7 @@ export function subgraphClass(
     refuse(
       path,
       lineOf(cls),
-      "A generic or abstract subgraph class cannot become a code-first subgraph, whose builder is typed by the concrete class.",
+      "A generic or abstract subgraph class cannot be converted to a `Subgraph` class, whose builder is typed by the concrete class.",
       "Convert the subgraph by hand.",
     );
   }
@@ -243,7 +256,7 @@ export function classMembers(
       refuse(
         path,
         lineOf(member),
-        `The class already declares static ${name}, which a code-first subgraph uses for its own purpose.`,
+        `The class already declares static ${name}, which a \`Subgraph\` class uses for its own purpose.`,
         `Rename static ${name}.`,
       );
     }
@@ -252,7 +265,7 @@ export function classMembers(
       refuse(
         path,
         lineOf(member),
-        "The class sets path, which the host injects and a code-first subgraph cannot set.",
+        "The class sets path, which the host injects and a `Subgraph` class cannot set.",
         "Remove the path field.",
       );
     }
@@ -280,7 +293,7 @@ export function classMembers(
       refuse(
         path,
         lineOf(assignment),
-        `The class assigns this.${left.getName()}. A code-first subgraph's ${left.getName()} comes from getSchema, and the host refuses an instance that changes it.`,
+        `The class assigns this.${left.getName()}. A \`Subgraph\` class gets its ${left.getName()} from getSchema, and the host refuses an instance that changes it.`,
         `Remove the assignment to this.${left.getName()}.`,
       );
     }
@@ -312,8 +325,8 @@ export function classMembers(
     refuse(
       path,
       lineOf(nameField.member),
-      `The subgraph name ${JSON.stringify(name)} is not lowercase kebab-case. A code-first subgraphName must be, and renaming it would move the route.`,
-      "Keep this subgraph schema-first, or rename it to lowercase kebab-case first and update its clients.",
+      `The subgraph name ${JSON.stringify(name)} is not lowercase kebab-case. The subgraphName of a \`Subgraph\` class must be, and renaming it would move the route.`,
+      "Leave this legacy subgraph as it is, or rename it to lowercase kebab-case first and update its clients.",
     );
   }
   const typeDefs = required("typeDefs");

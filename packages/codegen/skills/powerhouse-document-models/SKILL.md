@@ -32,7 +32,7 @@ Ask when the requirements are unclear. Split a complex model into modules of rel
 
 ## Create a document model
 
-1. Run `ph generate document-model --name "<Name>" --code-first`. It writes `document-models/<name>/` and a starting editor in `editors/<name>-editor/`. The stub's type id is `<package name>/<name>`.
+1. Run `ph generate document-model --name "<Name>"`. It writes `document-models/<name>/` and a starting editor in `editors/<name>-editor/`. The stub's type id is `<package name>/<name>`.
 2. In `v1/definition.ts`, set the model's `id`, `extension`, `description` and `author`, and replace the example state: the object types, the `scopes.global.schema` and its `initialValue`. Add `scopes.local` when the model has local state.
 3. Replace `v1/modules/items.ts` with the model's modules, one file per module, each declared with `<model>.module("<name>", { operations })`. List every module in `v1/index.ts`. See [references/reducers.md](references/reducers.md).
 4. Replace the example tests in `v1/tests/` and run the checks. See [references/testing.md](references/testing.md).

@@ -336,14 +336,14 @@ function referencedReducer(
       path,
       reference.getStartLineNumber(),
       `${name} is not an immutable arrow reference, so its receiver or selected function could change when the operations object is replaced.`,
-      "Use a const arrow helper that captures its dependencies explicitly, or keep this model schema-first.",
+      "Use a const arrow helper that captures its dependencies explicitly, or leave this legacy document model as it is.",
     );
   }
   if (reference.getSourceFile().getLocal("Reflect") !== undefined) {
     refuse(
       path,
       reference.getStartLineNumber(),
-      `${name} needs Reflect.apply to keep its schema-first call, but this file declares Reflect.`,
+      `${name} needs Reflect.apply to keep the call the legacy document model made, but this file declares Reflect.`,
       "Rename the local Reflect binding before migrating this model.",
     );
   }
@@ -355,7 +355,7 @@ function referencedReducer(
   const context = freeName(taken, "context");
   return {
     leading,
-    text: `// ph migrate: ${name} keeps its schema-first signature and all three arguments.\nreduce: (${state}, ${input}, ${context}) => Reflect.apply(${name}, undefined, [${state}, ${context}.action, ${context}.dispatch])`,
+    text: `// ph migrate: ${name} keeps its signature from the legacy document model and all three arguments.\nreduce: (${state}, ${input}, ${context}) => Reflect.apply(${name}, undefined, [${state}, ${context}.action, ${context}.dispatch])`,
     referenced: name,
   };
 }
@@ -455,7 +455,7 @@ export function operationReducer(
     refuse(
       path,
       ownArguments.getStartLineNumber(),
-      `${operationsName}.${methodName} reads arguments, whose values change in a code-first reducer.`,
+      `${operationsName}.${methodName} reads arguments, whose values change in the converted reducer.`,
       "Use the named state, action and dispatch parameters instead of arguments.",
     );
   }
@@ -612,7 +612,7 @@ export function moduleFileText(
       refuse(
         source.path,
         selfUse.getStartLineNumber(),
-        `The reducer file calls ${operationsName} itself, which a code-first module does not export.`,
+        `The reducer file calls ${operationsName} itself, which the converted module does not export.`,
         "Move the shared logic into a helper function and call that from each reducer.",
       );
     }
@@ -654,7 +654,7 @@ export function moduleFileText(
       );
       if (reduce.referenced !== undefined) {
         context.notes.push(
-          `Version ${context.version}: the ${operation.name} reducer calls ${reduce.referenced} through Reflect.apply, preserving its schema-first signature and all three arguments.`,
+          `Version ${context.version}: the ${operation.name} reducer calls ${reduce.referenced} through Reflect.apply, preserving its signature from the legacy document model and all three arguments.`,
         );
       }
       const errors = (operation.errors ?? []).map((error) => {
@@ -705,7 +705,7 @@ export function moduleFileText(
       : ""
   }operations: (${scopes}) => ({\n${operations.join(",\n")}\n}),\n});`;
 
-  const header = `/**\n * The ${context.model.name} ${plan.stored.name} operations of version ${context.version}: their inputs,\n * errors and reducers. Migrated from the schema-first reducers by ph migrate.\n */`;
+  const header = `/**\n * The ${context.model.name} ${plan.stored.name} operations of version ${context.version}: their inputs,\n * errors and reducers. Migrated from the reducers of the legacy document\n * model by ph migrate.\n */`;
   const imports: string[] = [];
   const body: string[] = [];
   /** Names the reducer file exported besides its reducers, which now live in the module file. */

@@ -1,5 +1,52 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — the Powerhouse docs ship with ph-cli, and AGENTS.md points at them
+
+### ✨ Docs that match the installed version
+
+`@powerhousedao/ph-cli` carries the Powerhouse docs in `dist/docs/`: getting started, document models, documents and drives, editors, drive apps, subgraphs, processors, Connect, attachments, workflows, hosts, Switchboard's API, legacy code and migration, and every `ph` command. A project reads them at `node_modules/@powerhousedao/ph-cli/dist/docs/README.md`, so they change when the project upgrades. Their source is `apps/academy/docs-next/`, which the Academy site doesn't serve yet.
+
+### ⚡ A short AGENTS.md block that stays current
+
+The Powerhouse block of a project's `AGENTS.md` now only points coding agents at those docs. `ph vetra` and `ph run vetra` rewrite the block when the installed version changes its text, print one line when they do, and keep everything outside the markers. To turn that off, set `"agentsMd": { "autoUpdate": false }` in `powerhouse.config.json`. `ph migrate` still rewrites the block.
+
+✅ **What to do:** run `ph migrate` or `ph vetra` to get the new block, then commit `AGENTS.md`.
+
+---
+
+## 🚀 **Unreleased** — a project run in development warns about its legacy document models and legacy subgraphs
+
+### ⚠️ One warning in development, in the terminal and in the browser console
+
+A host that runs your project in development (`ph vetra`, `ph run vetra`, `ph switchboard --dev`, `ph run switchboard dev`) logs one warning when the project has legacy document models or legacy subgraphs, and names them:
+
+```
+Warning: This project has legacy document models (powerhouse/todo) and legacy subgraphs (SearchSubgraph). 6.4 removes support for them. Run `ph migrate --document-models --subgraphs` to convert them, or write document models with defineDocumentModel (`ph generate document-model --name <name>`) and subgraphs with the Subgraph class (`ph generate subgraph --name <name>`).
+```
+
+Connect's development server prints the same warning once per page load in the browser console, for the project's legacy document models.
+
+Nothing else changes in 6.3: legacy document models and legacy subgraphs load and run as before. A production host, a production build of Connect, an installed package and the CLI commands print no such warning, and neither does a subgraph made with `defineIndexSubgraph`. A host built on `@powerhousedao/reactor-api` turns the warning on with the new `devProject` option.
+
+✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. Before you move to 6.4, convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
+
+---
+
+## 🚀 **Unreleased** — the authoring API is no longer experimental
+
+### ✨ `defineDocumentModel` and the `Subgraph` class lose the `@experimental` tag
+
+What you import to write a document model or a subgraph is no longer marked `@experimental`: `defineDocumentModel`, `defineDocumentModelFamily`, `materialize`, `ph`, `hostScalars` and `DefinitionError` from `document-model`, the `Subgraph` class, `SchemaBuilder` and `SubgraphSchemaEntry` from `@powerhousedao/reactor-api`, and the types they expose. The tag is also gone from the generation API of `@powerhousedao/codegen` (the converter aside), from the constants of `@powerhousedao/shared/clis/definition-sources`, and from `resolveOperation` in `@powerhousedao/reactor-mcp`. `ph model`, the release approval of `ph build --release` and the `document-model/tooling` entry stay experimental.
+
+### ⚡ Two exports have their final names
+
+- `MaterializedDocumentModelModule` replaces `CodeFirstDocumentModelModule` (`document-model`).
+- `SubgraphError` replaces `CodeFirstSubgraphError` (`@powerhousedao/reactor-api`).
+
+The old names are deprecated and still work: each one is the same type or class as its replacement. Both were only on the 6.3 dev channel. The error's `name` is now `"SubgraphError"`, so code that compares that string must accept the new value.
+
+---
+
 ## 🚀 **Unreleased** — `ph generate subgraph --name` writes a `Subgraph` class, and `--code-first` is gone
 
 ### ✨ `--name` creates a document model or a subgraph

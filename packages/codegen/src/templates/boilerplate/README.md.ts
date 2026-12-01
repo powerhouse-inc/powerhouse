@@ -57,7 +57,7 @@ Follow one of our tutorials on Academy to get familiar with the process.
 Run the following command to generate the starting code of a document model:
 
 ~~~bash
-npm run generate -- document-model --name YourModelName --code-first
+npm run generate -- document-model --name YourModelName
 ~~~
 
 This will create a new directory under /document-models containing:
