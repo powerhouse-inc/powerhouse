@@ -57,7 +57,7 @@ The command refuses, and writes nothing, when:
 
 The scaffold holds a list of items with two operations, `addItem` and `setItemDone`. Replace them:
 
-1. In `v1/definition.ts`, set `description`, `extension` and `author`. To use another type id, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too.
+1. In `v1/definition.ts`, set `description`, `extension` and `author`. To use another type id, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too. To change the editor's type, see [Create an editor](../04-editors/01-create-an-editor.md#know-which-files-are-yours).
 2. In `v1/definition.ts`, replace the example object type, the `scopes.global` schema and its `initialValue`. See [Define the state](03-define-the-state.md).
 3. Replace `v1/modules/items.ts` with the model's modules, one file per module. List each module in `v1/index.ts`. See [Add operations](04-add-operations.md).
 4. Replace the example tests in `v1/tests/`. See [Test a document model](06-test-a-document-model.md).

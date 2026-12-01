@@ -2,7 +2,7 @@
 
 Working on Connect's customization surface in this monorepo: the tools and the files behind it.
 
-To customize Connect from a project, start from the [customize-connect skill](./skills/customize-connect/SKILL.md): its table maps each change to a guide in [`references/`](./skills/customize-connect/references/), for people and coding agents alike. The skill is what ships with the package; keep it, not this file, as the index of the guides.
+To customize Connect from a project, start from [How Connect is customized](../academy/docs-next/08-connect/01-how-connect-is-customized.md): its table maps each change to a page in that folder, for people and coding agents alike. `ph-cli` ships those pages in `dist/docs/`; keep them, not this file, as the index of the guides.
 
 ## UI screenshots of core's views
 
@@ -46,7 +46,7 @@ pnpm --filter @powerhousedao/connect-core ui:shots --list
 
 ## Runtime config fields
 
-The developer side of [runtime-config.md](./skills/customize-connect/references/runtime-config.md).
+The developer side of [Connect runtime config](../academy/docs-next/08-connect/09-runtime-config.md). How the built file is merged and read at boot is in [`RUNTIME-CONFIG.md`](./RUNTIME-CONFIG.md).
 
 ### Adding or changing a field
 
@@ -128,8 +128,12 @@ clis/ph-cli/src/
   └ utils.ts                      updateConfigFile
 
 apps/connect/
-  ├ main.tsx                      top-level await + dynamic import (boot race fix)
-  └ src/runtime-config.ts         loadRuntimeConfig, getRuntimeConfig
+  ├ main.tsx                      awaits bootConnect, then imports the app
+  ├ src/boot.tsx                  bootConnect: skeleton, config fetch, boot error
+  └ src/load-runtime-config.ts    loadRuntimeConfig with Connect's plugins
+
+packages/connect-core/src/runtime/
+  └ runtime-config.ts             loadRuntimeConfig, getRuntimeConfig
 
 packages/codegen/src/templates/boilerplate/powerhouse.config.json.ts
   └ `ph init` boilerplate template

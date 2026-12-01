@@ -385,6 +385,89 @@ describe("ph migrate on agent files", { timeout: 30_000 }, () => {
     expect(read(dir, "AGENTS.md")).not.toContain("My own notes.");
   });
 
+  it("leaves every skill folder as it is, even one with uncommitted changes", async () => {
+    const dir = await makeProject();
+    const skillMd = (name: string, source?: string) =>
+      `---\nname: ${name}\ndescription: Does ${name}.\n${source ? `metadata:\n  powerhouse-source: "${source}"\n` : ""}---\n\nSteps.\n`;
+    const skills: [string, string | undefined][] = [
+      ["powerhouse-editors", "@powerhousedao/codegen"],
+      ["customize-connect", "@powerhousedao/connect"],
+      ["my-own", undefined],
+    ];
+    for (const root of [".agents/skills", ".claude/skills"]) {
+      for (const [name, source] of skills) {
+        write(dir, `${root}/${name}/SKILL.md`, skillMd(name, source));
+      }
+    }
+    write(
+      dir,
+      ".agents/powerhouse-managed.json",
+      JSON.stringify({
+        files: ["AGENTS.md", "CLAUDE.md"],
+        skills: ["powerhouse-editors", "customize-connect"],
+      }),
+    );
+    // An installed package that ships a skill.
+    const packageJson = JSON.parse(read(dir, "package.json")) as object;
+    write(
+      dir,
+      "package.json",
+      JSON.stringify({
+        ...packageJson,
+        devDependencies: { "@acme/widgets": "1.0.0" },
+      }),
+    );
+    write(
+      dir,
+      "node_modules/@acme/widgets/package.json",
+      JSON.stringify({ name: "@acme/widgets", version: "1.0.0" }),
+    );
+    write(
+      dir,
+      "node_modules/@acme/widgets/skills/widgets/SKILL.md",
+      skillMd("widgets", "@acme/widgets"),
+    );
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args],
+        { cwd: dir, stdio: "ignore" },
+      );
+    git("init", "-q");
+    write(dir, ".gitignore", "node_modules\n");
+    git("add", "-A");
+    git("commit", "-q", "--no-verify", "-m", "init");
+    const edited = skillMd(
+      "customize-connect",
+      "@powerhousedao/connect",
+    ).concat("My edits.\n");
+    write(dir, ".claude/skills/customize-connect/SKILL.md", edited);
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    let printed: string[];
+    try {
+      await migrate(VERSION, dir, { skipInstall: true });
+      printed = log.mock.calls.map(([message]) => String(message));
+    } finally {
+      log.mockRestore();
+    }
+
+    expect(printed.filter((line) => line.includes("skills/"))).toEqual([]);
+    for (const root of [".agents/skills", ".claude/skills"]) {
+      expect(files(dir, root)).toEqual([
+        "customize-connect",
+        "my-own",
+        "powerhouse-editors",
+      ]);
+    }
+    expect(read(dir, ".claude/skills/customize-connect/SKILL.md")).toBe(edited);
+    expect(read(dir, ".agents/skills/powerhouse-editors/SKILL.md")).toBe(
+      skillMd("powerhouse-editors", "@powerhousedao/codegen"),
+    );
+    expect(
+      JSON.parse(read(dir, ".agents/powerhouse-managed.json")) as object,
+    ).toEqual({ files: ["AGENTS.md", "CLAUDE.md"] });
+  });
+
   it("says nothing of the kind when the files are current", async () => {
     const dir = await makeProject();
     await migrate(VERSION, dir, { skipInstall: true });

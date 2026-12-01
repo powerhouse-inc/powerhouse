@@ -67,8 +67,8 @@ Put Connect's theme in the host's stylesheet:
 - Tailwind scans the package's browser build, `dist/browser`, so only code that ships adds classes. Host-only routes, such as `_app.tsx`, add none.
 - The options of the project's `@import "tailwindcss"`, such as `prefix(...)` and `important`, carry over. `source(...)` and `theme(...)` don't, because the build sets both.
 - The rest of `style.css` goes in as written: the package's `@theme` tokens, `@utility` definitions and plain rules. A token or rule set there reaches every Connect that loads the package, so keep a Connect's theme in its host file.
-- The stylesheet is in the `external-packages` layer: above Connect's reset, so it styles the package's editors, and below Connect's utilities.
-- Connect loads the stylesheet with the package: from the registry's CDN for a registry package, and with the package's code for a package installed with `ph install --local`. `style.css` imports no packages.
+- The stylesheet is in the `external-packages` layer: above Connect's reset, so it styles the package's editors, and below Connect's utilities. It declares Connect's layer order first, so the order holds whichever stylesheet loads first.
+- Connect loads the stylesheet with the package: from the registry's CDN for a registry package, and with the package's code for a package installed with `ph install --local`. `style.css` imports no packages. The project's build doesn't scan a local package either, so the package's tokens and rules come only from its own `dist/style.css`.
 
 ## Set the app name, icons and loading image
 

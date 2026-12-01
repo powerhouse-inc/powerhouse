@@ -7,6 +7,8 @@ description: How Vetra Studio writes code from source documents in the Vetra dri
 
 Vetra Studio is the Connect that `ph vetra` starts. Besides the project's drives, it shows the Vetra drive. Each source document in the Vetra drive describes one module of the project, and Vetra's code generation writes the module's code into the project when the document changes. In a browser, Vetra Studio opens the Vetra drive in its own drive app, where you edit the same documents.
 
+Vetra Studio reads and writes the drives of the local Switchboard, so a drive you create in Studio is a drive on that Switchboard, and `reactor-mcp` sees it. Studio doesn't do this when it uses a remote drive, from `ph vetra --remote-drive` or the project's `vetra.driveUrl`, or when the project sets `connect.instance.multiReactor`.
+
 :::warning
 A document model or subgraph that Vetra Studio generates is a legacy document model or a legacy subgraph. To start a new module, run `ph generate <kind> --name <name>` instead. See [Legacy code](../13-legacy-and-migration/01-legacy-code.md).
 :::

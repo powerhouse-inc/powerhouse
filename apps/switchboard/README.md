@@ -250,7 +250,7 @@ The enforcement flags change replay outcomes, which are consensus outcomes, so
 documents and disagree on the flags diverge, exactly as two nodes on
 incompatible versions would. Connect carries the same flags in
 `connect.reactor.featureFlags` (see
-`apps/connect/skills/customize-connect/references/runtime-config.md`); a fleet
+`apps/academy/docs-next/08-connect/10-reactor-and-sign-in-settings.md`); a fleet
 that includes browser replicas has to set them there too.
 
 Sweep the store before enabling either auth flag — neither unsafe condition is

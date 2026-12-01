@@ -24,9 +24,8 @@ import {
 } from "@powerhousedao/shared/clis";
 import {
   assertAgentFilesCommitted,
-  managedAgentPaths,
+  MANAGED_AGENT_FILES,
   pinFields,
-  syncPackageSkills,
   writeAllGeneratedProjectFiles,
 } from "file-builders";
 import npmFetch from "npm-registry-fetch";
@@ -535,7 +534,7 @@ export async function migrate(
   // Before any write, so a stop leaves the project untouched.
   assertVersionedDocumentModels(projectDir);
   try {
-    assertAgentFilesCommitted(projectDir, managedAgentPaths(projectDir));
+    assertAgentFilesCommitted(projectDir, MANAGED_AGENT_FILES);
   } catch (error) {
     // A dry run replaces nothing, so it only reports what the run would stop on.
     if (!dryRun) throw error;
@@ -650,7 +649,6 @@ export async function migrate(
       changes,
       notRun: [
         ...(options.skipInstall ? [] : ["install the dependencies"]),
-        "sync the agent skills of the installed packages",
         "re-generate the code of the document models, editors, apps, processors and subgraphs",
       ],
     };
@@ -661,8 +659,6 @@ export async function migrate(
     console.log("Installing dependencies...");
     await installProjectDependencies(projectDir);
   }
-  // Packages' skills come from the versions just installed.
-  agentFiles.push(...(await syncPackageSkills(projectDir)));
   console.log("Agent files (review with git diff):");
   for (const { path, action } of agentFiles) {
     console.log(`  ${path}: ${action}`);

@@ -36,8 +36,8 @@ The folder names come from `documentModelsDir`, `editorsDir`, `processorsDir` an
 | `docker/` | Entry scripts and the nginx config that `Dockerfile` uses. | You |
 | `.github/workflows/` | `sync-and-publish.yml`, a workflow that updates Powerhouse, builds and tests the package, and publishes it to npm and as Docker images. | You |
 | `.claude/`, `.cursor/`, `.gemini/` | Settings of Claude Code, Cursor and Gemini CLI. `.cursor/mcp.json` and `.gemini/settings.json` declare the `reactor-mcp` server. `.claude/settings.local.json` enables the `reactor-mcp` server that `.mcp.json` declares. | You. `ph migrate` adds the keys it owns. |
-| `.agents/` | `powerhouse-managed.json`, the list of agent files and skills `ph migrate` manages. When you delete a listed file or skill, `ph migrate` doesn't write it again. | `ph migrate` |
-| `.agents/skills/`, `.claude/skills/` | Skills for coding agents, the same copy in both folders. `ph init` and `ph migrate` copy them from `@powerhousedao/codegen` and from installed packages that ship skills, such as `@powerhousedao/connect`. `ph install` and `ph uninstall` update the packages' skills. A skill folder you write yourself stays. | `ph migrate` overwrites the copied ones |
+| `.agents/` | `powerhouse-managed.json`, the list of agent files `ph migrate` manages. When you delete a listed file, `ph migrate` doesn't write it again. | `ph migrate` |
+| `.agents/skills/`, `.claude/skills/` | Skills for coding agents. No `ph` command adds, changes or removes them. Earlier versions installed the skills `powerhouse-document-models`, `powerhouse-editors`, `powerhouse-processors-subgraphs` and `customize-connect`. These docs replace them and they are no longer updated, so delete them. | You |
 | `.ph/` | Local state: reactor storage, keys, the Vetra runtime record `vetra-runtime.json`, the log `vetra.log`, and generated Connect routes. Git ignores it. | Generated. Never edit. |
 | `backup-documents/` | Copies of Vetra Studio source documents. Git ignores it. | Generated |
 | `dist/`, `coverage/` | Output of `ph build` and of `npm run test:coverage`. Git ignores them. | Generated |

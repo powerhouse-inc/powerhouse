@@ -47,7 +47,7 @@ description: "The keys of `powerhouse.config.json`, with each key's type, defaul
 | Key | Type | Default | What it does | Page |
 | --- | --- | --- | --- | --- |
 | `packages` | array | `[]` | The Powerhouse packages the project loads. Each entry has `packageName`, and optionally `version`, `provider` (`npm`, `github`, `local` or `registry`) and `url`. `ph install` and `ph uninstall` write it, and `ph list` prints it. | [Build and publish a package](08-build-and-publish.md) |
-| `packageRegistryUrl` | string | `https://registry.vetra.io` | The package registry. `ph install`, `ph publish`, `ph unpublish` and `ph registry-login` use it after `--registry` and `PH_REGISTRY_URL`. Switchboard installs packages at runtime from it, and Connect's package manager reads it. | [Build and publish a package](08-build-and-publish.md), [Install packages at runtime](../12-switchboard-api/05-install-packages-at-runtime.md) |
+| `packageRegistryUrl` | string | `https://registry.vetra.io` | The package registry. `ph install`, `ph publish`, `ph unpublish` and `ph registry-login` use it after `--registry` and `PH_REGISTRY_URL`. `ph install --registry <url>` writes the URL here. Without `--registry`, `ph install` writes the registry it used only when the key is missing. Switchboard installs packages at runtime from it, and Connect's package manager reads it. | [Build and publish a package](08-build-and-publish.md), [Install packages at runtime](../12-switchboard-api/05-install-packages-at-runtime.md) |
 
 ## Vetra
 

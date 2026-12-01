@@ -20,13 +20,14 @@ Edit that editor. [Create a document model](../02-document-models/02-create-a-do
 ## Generate an editor
 
 1. Find the document type. It is the `id` that `document-models/<name>/v<n>/definition.ts` passes to `defineDocumentModel`, for example `my-project/todo`.
-2. Run `ph generate editor` with a name and the document type:
+2. Check `editors/` for an editor of the same document type. The command doesn't refuse a second editor for a type, so decide whether to change the existing editor or add another.
+3. Run `ph generate editor` with a name and the document type:
 
    ```bash
    ph generate editor --name "Todo Board" --document-type my-project/todo
    ```
 
-3. Open `editors/todo-board/editor.tsx`.
+4. Open `editors/todo-board/editor.tsx`.
 
 The editor's id and folder name are the kebab-cased name. An editor has one document type. If no document model in the project declares the type, the command fails and lists the types the document models declare.
 
@@ -40,7 +41,9 @@ The editor's id and folder name are the kebab-cased name. An editor has one docu
 | `editors/editors.ts`, `editors/index.ts` | Codegen. They list every editor and drive app in the project. |
 | `powerhouse.manifest.json` | Codegen adds the editor to its `editors` list. |
 
-`module.ts` holds the editor's id, name and document type, and loads `editor.tsx`. When codegen generates the editor again, it reads these values from `module.ts`.
+`module.ts` holds the editor's id, name and document type, and loads `editor.tsx`. It types the module as `EditorModule<DocumentOf<typeof documentModel>, ActionOf<typeof documentModel>>`. When codegen generates the editor again, it reads these values from `module.ts`.
+
+To change the editor's document type, for example after the document model's type id changes, set `documentTypes` in `module.ts` to the new type. Then run `ph generate editor --dir <id>`. It rewrites the editor's generated files for the new type and keeps your `editor.tsx`.
 
 ## Keep the `Editor` function
 

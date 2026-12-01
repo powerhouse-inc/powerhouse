@@ -88,6 +88,19 @@ The project has no `@/` alias, and its relative imports need a `.js` extension. 
 
 AI Elements take the Vercel AI SDK's message types. Don't convert the document's state to those types. Write thin wrapper components in `editors/<name>/components/` that pass the document's data to the components as plain props.
 
+Build the wrappers from these components:
+
+- `Conversation` and `ConversationContent`
+- `Message`, `MessageContent` and `MessageResponse`
+- `Reasoning`, `ReasoningTrigger` and `ReasoningContent`
+- `Tool`, `ToolHeader`, `ToolContent`, `ToolInput` and `ToolOutput`
+
+For a tool call that the document stores, give `ToolHeader` `type="dynamic-tool"`, the tool's name in `toolName`, and a `state`:
+
+- `"input-available"` when the call has no result yet.
+- `"output-available"` when the call has a result.
+- `"output-error"` when the call failed.
+
 The editor's folder then looks like this:
 
 ```
