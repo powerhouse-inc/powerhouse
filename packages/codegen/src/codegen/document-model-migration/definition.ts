@@ -356,8 +356,8 @@ export function definitionFileText(context: VersionContext): string {
   return `/**
  * Version ${version} of the ${model.name} document model: its metadata, state types
  * and the types its modules share. Each module declares the inputs only its own
- * operations use. Migrated from the stored schema-first specification by
- * ph migrate; with the modules, this file is now the model's source of truth.
+ * operations use. Migrated from the stored specification by ph migrate;
+ * with the modules, this file is now the model's source of truth.
  */
 import { ${imports.join(", ")} } from "document-model";
 

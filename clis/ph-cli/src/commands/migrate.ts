@@ -12,7 +12,7 @@ export const migrate = command({
   name: "migrate",
   args: migrateArgs,
   description:
-    "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version.",
+    "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
   handler: async (args) => {
     if (args.debug) {
       console.log(args);
@@ -87,7 +87,7 @@ export const migrate = command({
     if (models || subgraphs) {
       if (args.versionPositional ?? args.version ?? args.force) {
         console.error(
-          "--document-models, --document-model, --subgraphs and --subgraph convert to code-first only; they take no version and no --force.",
+          "--document-models, --document-model, --subgraphs and --subgraph convert legacy document models and legacy subgraphs and upgrade nothing; they take no version and no --force.",
         );
         process.exit(1);
       }

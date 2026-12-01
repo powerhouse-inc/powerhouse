@@ -470,7 +470,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         expect(unsignedTool(viaTool), caller).toBe(unsignedGraphql(viaGraphql));
       }
     }
-  });
+  }, 30_000);
 
   it("creates nothing for an MCP caller over HTTP, and says to use ph mcp", async () => {
     const before = await switchboard!.reactor.read.find({

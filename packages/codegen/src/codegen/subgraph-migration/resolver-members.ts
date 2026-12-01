@@ -175,7 +175,7 @@ function checkResolveType(
   refuse(
     filePath,
     lineOf(map),
-    `${coordinate} may read its fourth parameter, abstractType, which a code-first resolveType does not receive.`,
+    `${coordinate} may read its fourth parameter, abstractType, which a resolveType in a \`Subgraph\` class does not receive.`,
     `Write ${coordinate} directly in the resolver map with at most value, context and info; it must not read abstractType.`,
   );
 }
@@ -329,7 +329,7 @@ function refuseBuiltRoot(
       lineOf(typeEntry),
       built.isAny() || built.isUnknown()
         ? `The resolvers of ${typeName} are ${typeValue.getText().split("\n")[0]}, whose type does not say which fields it resolves.`
-        : `The resolvers of ${typeName} are a class instance; the schema-first map served none of its methods.`,
+        : `The resolvers of ${typeName} are a class instance; the resolver map of the legacy subgraph served none of its methods.`,
       `Give ${typeName}'s resolvers an object type with a resolver per field, or write them as an object literal.`,
     );
   }

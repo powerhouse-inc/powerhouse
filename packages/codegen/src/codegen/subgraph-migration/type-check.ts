@@ -296,7 +296,7 @@ export async function castResolverTypeErrors(
       ...[...comments].map(([at, messages]) => ({
         at,
         end: at,
-        text: `\n// ph migrate: the resolver's types disagree with the schema (${[...messages].join("; ")}). The schema-first map never checked them, and this cast keeps its behaviour; fix the resolver's types, then remove the cast.\n`,
+        text: `\n// ph migrate: the resolver's types disagree with the schema (${[...messages].join("; ")}). The resolver map of the legacy subgraph never checked them, and this cast keeps its behaviour; fix the resolver's types, then remove the cast.\n`,
       })),
     ].sort((left, right) => right.at - left.at);
     let after = before;

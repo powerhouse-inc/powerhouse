@@ -11,7 +11,7 @@ import {
 } from "./revision.js";
 
 export type ProjectReaderOptions = {
-  /** How long one read may take before it is stopped. A code-first model's
+  /** How long one read may take before it is stopped. A model's entry
    * module is evaluated in this process and can wait forever. */
   buildTimeoutMs?: number;
   /** How long a revision is reused before the files are fingerprinted again. */

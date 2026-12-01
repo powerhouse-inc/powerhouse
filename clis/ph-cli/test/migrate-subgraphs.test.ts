@@ -144,6 +144,8 @@ function runMigrate(
       (error: unknown) => {
         restore();
         if (!(error instanceof ExitSignal)) throw error;
+        // What ph migrate prints names neither authoring style.
+        expect(output).not.toMatch(/(schema|code)[- ]first/i);
         return { code: error.code, output };
       },
     );
@@ -172,9 +174,7 @@ describe("ph migrate --subgraphs on a project", () => {
     });
     expect(code).toBe(1);
     expect(snapshot(root)).toEqual(original);
-    expect(output).toContain(
-      "subgraphs/stats: would convert StatsSubgraph to code-first",
-    );
+    expect(output).toContain("subgraphs/stats: would convert StatsSubgraph\n");
     expect(output).toContain(
       "--- a/subgraphs/stats/index.ts\n+++ b/subgraphs/stats/index.ts\n",
     );
@@ -190,10 +190,10 @@ describe("ph migrate --subgraphs on a project", () => {
     const after = snapshot(root);
     expect(code).toBe(1);
     expect(output).toContain(
-      "subgraphs/stats: converted StatsSubgraph to code-first; it serves the same schema",
+      "subgraphs/stats: converted StatsSubgraph; it serves the same schema",
     );
     expect(output).toContain(
-      "subgraphs/catalog: converted CatalogSubgraph to code-first; it serves the same schema",
+      "subgraphs/catalog: converted CatalogSubgraph; it serves the same schema",
     );
     expect(after["subgraphs/stats/index.ts"]).toContain(
       "export class StatsSubgraph extends Subgraph {",
@@ -217,7 +217,7 @@ describe("ph migrate --subgraphs on a project", () => {
     );
 
     expect(output).toContain(
-      "subgraphs/federated: not converted\n  subgraphs/federated/index.ts:9: User.__resolveReference has no code-first form. A code-first entity resolves a reference to the representation the gateway sends.",
+      "subgraphs/federated: not converted\n  subgraphs/federated/index.ts:9: User.__resolveReference has no equivalent in a `Subgraph` class, whose entities resolve a reference to the representation the gateway sends.",
     );
     expect(output).toMatch(
       /subgraphs\/colors: not converted; its files are restored\. The converted subgraph serves a different schema:\n[^]*\+scalar Colour/,
@@ -242,7 +242,7 @@ describe("ph migrate --subgraphs on a project", () => {
     });
     expect(code).toBe(0);
     expect(output).toBe(
-      "subgraphs/stats: already code-first\nsubgraphs/catalog: already code-first\n",
+      "subgraphs/stats: not a legacy subgraph; nothing to convert\nsubgraphs/catalog: not a legacy subgraph; nothing to convert\n",
     );
     expect(snapshot(root)).toEqual(before);
   }, 60_000);
@@ -684,10 +684,10 @@ describe("ph migrate --subgraphs on subgraphs that share a type name", () => {
       const { code, output } = await runMigrate(root, { subgraphs: true });
       expect(code).toBe(1);
       expect(output).toContain(
-        "subgraphs/alpha: converted AlphaSubgraph to code-first; it serves the same schema",
+        "subgraphs/alpha: converted AlphaSubgraph; it serves the same schema",
       );
       expect(output).toContain(
-        "subgraphs/beta: not converted; its files are restored. The host would not serve the package's code-first subgraphs together:",
+        "subgraphs/beta: not converted; its files are restored. The host would not serve the package's `Subgraph` classes together:",
       );
       expect(output).toContain("define type Item differently");
       const after = snapshot(root);
@@ -738,7 +738,7 @@ export class PingSubgraph extends BaseSubgraph {
       const { code, output } = await runMigrate(root, { subgraph: ["ping"] });
       expect(code).toBe(0);
       expect(output).toBe(
-        "subgraphs/ping: converted PingSubgraph to code-first; it serves the same schema\nsubgraphs/ping/schema.graphql is no longer used; the schema is now in subgraphs/ping/schema.ts. It was kept, and you can delete it.\n",
+        "subgraphs/ping: converted PingSubgraph; it serves the same schema\nsubgraphs/ping/schema.graphql is no longer used; the schema is now in subgraphs/ping/schema.ts. It was kept, and you can delete it.\n",
       );
       expect(snapshot(root)["subgraphs/ping/schema.graphql"]).toBe(graphql);
     } finally {
@@ -786,6 +786,32 @@ describe("ph migrate --subgraphs in a git work tree", () => {
   }, 120_000);
 });
 
+describe("ph migrate --subgraphs on a subgraph built with defineIndexSubgraph", () => {
+  it("skips it without failing, and refuses it when it is named", async () => {
+    const root = writeProject({
+      "subgraphs/mail/index.ts": `import { defineIndexSubgraph } from "@powerhousedao/reactor-api";
+export const MailSubgraph = defineIndexSubgraph({});
+`,
+    });
+    try {
+      const before = snapshot(root);
+      expect(await runMigrate(root, { subgraphs: true })).toEqual({
+        code: 0,
+        output:
+          "subgraphs/mail: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n",
+      });
+      expect(await runMigrate(root, { subgraph: ["mail"] })).toEqual({
+        code: 1,
+        output:
+          "subgraphs/mail: not converted\n  subgraphs/mail/index.ts:2: The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.\n    Leave this subgraph as it is. The host serves it unchanged.\n",
+      });
+      expect(snapshot(root)).toEqual(before);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
 /** A subgraph whose resolvers disagree with its schema, in a project with its own tsc. */
 function looseProject(): string {
   const root = writeProject({
@@ -831,12 +857,12 @@ describe("ph migrate --subgraphs on resolvers that disagree with their schema", 
       const { code, output } = await runMigrate(root, { subgraph: ["loose"] });
       expect(code).toBe(0);
       expect(output).toContain(
-        "subgraphs/loose: converted LooseSubgraph to code-first; it serves the same schema",
+        "subgraphs/loose: converted LooseSubgraph; it serves the same schema",
       );
       // The schema-first map never checked them: title returns null for a
       // String!, and double's args claim a number the schema lets be null.
       expect(output).toContain(
-        "Note: 2 resolver calls disagree with the schema the subgraph serves. The schema-first map never checked them; each call is cast",
+        "Note: 2 resolver calls disagree with the schema the subgraph serves. A legacy subgraph's resolver map is never checked against its schema; each call is cast",
       );
       expect(output).toMatch(
         /subgraphs\/loose\/index\.ts:\d+ Query\.title: Type 'null' is not assignable/,
@@ -906,7 +932,7 @@ export class PingSubgraph extends BaseSubgraph {
       args: { subgraphs: true },
       code: 0,
       output:
-        "subgraphs/ping: converted PingSubgraph to code-first; it serves the same schema\nsubgraphs/utils: no subgraph class, skipped\n",
+        "subgraphs/ping: converted PingSubgraph; it serves the same schema\nsubgraphs/utils: no subgraph class, skipped\n",
     },
     {
       case: "says so when only a helper directory is left",
@@ -914,7 +940,7 @@ export class PingSubgraph extends BaseSubgraph {
       args: { subgraphs: true },
       code: 0,
       output:
-        "subgraphs/utils: no subgraph class, skipped\nNo schema-first subgraphs to convert.\n",
+        "subgraphs/utils: no subgraph class, skipped\nNo legacy subgraphs to convert.\n",
     },
     {
       case: "refuses a helper directory named with --subgraph",
@@ -942,7 +968,7 @@ export class PingSubgraph extends BaseSubgraph {
       files: {} as Readonly<Record<string, string>>,
       args: { subgraphs: true },
       code: 0,
-      output: "No schema-first subgraphs to convert.\n",
+      output: "No legacy subgraphs to convert.\n",
     },
   ])(
     "$case",
@@ -975,12 +1001,12 @@ describe("ph migrate flags", () => {
     {
       args: { documentModels: true, versionPositional: "6.0.0" },
       message:
-        "--document-models, --document-model, --subgraphs and --subgraph convert to code-first only; they take no version and no --force.",
+        "--document-models, --document-model, --subgraphs and --subgraph convert legacy document models and legacy subgraphs and upgrade nothing; they take no version and no --force.",
     },
     {
       args: { subgraph: ["stats"], force: true },
       message:
-        "--document-models, --document-model, --subgraphs and --subgraph convert to code-first only; they take no version and no --force.",
+        "--document-models, --document-model, --subgraphs and --subgraph convert legacy document models and legacy subgraphs and upgrade nothing; they take no version and no --force.",
     },
   ])("refuses $args", async ({ args, message }) => {
     vi.mocked(startMigrate).mockClear();
@@ -1007,7 +1033,7 @@ describe("ph migrate flags", () => {
       expect(result).toEqual({
         code: 1,
         output:
-          "document-models/missing: not found. Name a directory of document-models/ that holds a document model.\nNo schema-first subgraphs to convert.\n",
+          "document-models/missing: not found. Name a directory of document-models/ that holds a document model.\nNo legacy subgraphs to convert.\n",
       });
     } finally {
       rmSync(root, { recursive: true, force: true });

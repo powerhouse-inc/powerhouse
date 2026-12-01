@@ -218,6 +218,12 @@ export type PowerhouseConfig = {
   workflows?: {
     enabled?: boolean;
   };
+  // The Powerhouse block of the project's AGENTS.md.
+  agentsMd?: {
+    /** `ph dev` and `ph run dev` rewrite the block when it differs from
+     * the installed ph-cli's; false leaves it to `ph migrate`. */
+    autoUpdate?: boolean;
+  };
   packageRegistryUrl?: string;
   connect?: PHConnectRuntimeConfig;
 };

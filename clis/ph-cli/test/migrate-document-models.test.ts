@@ -165,6 +165,8 @@ async function run(
     renameConflictingTypes,
     out: (text) => void (output += text),
   });
+  // What ph migrate prints names neither authoring style.
+  expect(output).not.toMatch(/(schema|code)[- ]first/i);
   return { code, output };
 }
 
@@ -343,7 +345,7 @@ describe("ph migrate --document-models", () => {
     const root = await notesProject();
     const { code, output } = await run(root);
     expect(output).toContain(
-      "document-models/notes: converted acme/notes (versions 1) to code-first; every version keeps its definition",
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
     );
     expect(output).toContain("Regenerated");
     expect(code).toBe(0);
@@ -364,11 +366,12 @@ describe("ph migrate --document-models", () => {
 
     expect(await run(root)).toEqual({
       code: 0,
-      output: "No schema-first document models to convert.\n",
+      output: "No legacy document models to convert.\n",
     });
     expect(await run(root, false, ["notes"])).toEqual({
       code: 0,
-      output: "document-models/notes: already code-first\n",
+      output:
+        "document-models/notes: not a legacy document model; nothing to convert\n",
     });
   }, 240_000);
 
@@ -414,18 +417,88 @@ describe("ph migrate --document-models", () => {
     240_000,
   );
 
-  it("refuses a model whose stored specification is gone", async () => {
+  it("converts a model whose stored specification is gone from its generated code", async () => {
     const root = await notesProject();
-    rmSync(join(root, "document-models/notes/notes.json"));
-    expect(await run(root)).toEqual({
-      code: 0,
-      output: "No schema-first document models to convert.\n",
-    });
-    expect(await run(root, false, ["notes"])).toEqual({
+    const stored = join(root, "document-models/notes/notes.json");
+    rmSync(stored);
+    const note =
+      "Note: document-models/notes has no notes.json, so its specification was read from document-models/notes/v1/gen/document-model.ts, which ph generate wrote from it.\n";
+    const preview = await run(root, true, ["notes"]);
+    expect(preview.code).toBe(0);
+    expect(preview.output).toContain(note);
+    expect(preview.output).not.toContain("a/document-models/notes/notes.json");
+
+    const before = snapshot(root, join(root, "document-models"));
+    conversion.tamper = (definition) => {
+      const changed = definition.replace(
+        "text: ph.String(",
+        "body: ph.String(",
+      );
+      if (changed === definition) throw new Error("no Note.text to rename");
+      return changed;
+    };
+    const refused = await run(root);
+    expect(refused.output).toContain(
+      "document-models/notes: not converted; its files are restored.",
+    );
+    expect(refused.code).toBe(1);
+    expect(snapshot(root, join(root, "document-models"))).toEqual(before);
+    conversion.tamper = undefined;
+
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(output).toContain(note);
+    expect(code).toBe(0);
+    expect(existsSync(stored)).toBe(false);
+    expect(existsSync(join(root, "document-models/notes/v1/gen"))).toBe(false);
+    expect((await check(root, true)).code).toBe(0);
+  }, 240_000);
+
+  it("says it could not check a directory whose entry does not load", async () => {
+    const root = await notesProject();
+    const entry = join(root, "document-models/broken/index.ts");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(entry, 'throw new Error("broken entry");\n');
+    const { code, output } = await run(root, false, ["broken"]);
+    expect(output).toContain("document-models/broken: not checked.");
+    expect(output).toContain("broken entry");
+    expect(output).not.toContain("not a legacy document model");
+    expect(code).toBe(1);
+  }, 240_000);
+
+  it("refuses a hand-written legacy document model and says why", async () => {
+    const root = await notesProject();
+    const entry = join(root, "document-models/hand/index.ts");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(
+      entry,
+      `export const handDocumentModelModule = {
+  version: 1,
+  documentModel: {
+    global: { id: "acme/hand", name: "Hand", extension: "", description: "", author: { name: "", website: null }, specifications: [] },
+  },
+  reducer: (document: unknown) => document,
+  actions: {},
+  utils: {},
+};
+`,
+    );
+    const before = snapshot(root, dirname(entry));
+    const refusal =
+      "document-models/hand: not converted\n  document-models/hand/index.ts: It exports acme/hand, a legacy document model with no hand.json and no generated code, such as one written by hand. ph migrate converts a legacy document model from the code ph generate wrote for it, one reducer per operation.\n    Write the model with defineDocumentModel, keeping its document type, state and operations. If it comes from a package, upgrade that package instead.\n";
+    expect(await run(root, false, ["hand"])).toEqual({
       code: 1,
-      output:
-        "document-models/notes: not converted. It has generated code but no notes.json, so its specification cannot be read. Restore notes.json, then migrate again.\n",
+      output: refusal,
     });
+    const { code, output } = await run(root);
+    expect(output).toContain(refusal);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(1);
+    expect(snapshot(root, dirname(entry))).toEqual(before);
   }, 240_000);
 
   it("converts a named directory, named twice and with a trailing slash, beside a broken model it leaves alone", async () => {
@@ -443,7 +516,7 @@ describe("ph migrate --document-models", () => {
       "notes",
     ]);
     expect(output).toContain(
-      "document-models/notes: converted acme/notes (versions 1) to code-first",
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
     );
     expect(code).toBe(0);
   }, 240_000);
@@ -467,7 +540,7 @@ describe("ph migrate --document-models", () => {
 
     const renamed = await run(root, false, [], true);
     expect(renamed.output).toContain(
-      "document-models/places: converted acme/places (versions 1) to code-first; every version keeps its definition",
+      "document-models/places: converted acme/places (versions 1); every version keeps its definition",
     );
     expect(renamed.output).toContain(
       "Note: Version 1: the GraphQL type Address is now PlacesAddress",

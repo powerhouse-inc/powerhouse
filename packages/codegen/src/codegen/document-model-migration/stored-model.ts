@@ -19,6 +19,7 @@ import {
 } from "graphql";
 import { z } from "zod";
 import { type Input, refuse } from "./context.js";
+import { storedSpecification } from "./stored-specification.js";
 
 export type StoredError = {
   readonly name: string;
@@ -204,7 +205,7 @@ export function declaredTypes(
       refuse(
         file,
         undefined,
-        `Version ${specification.version} declares a type named ${name}, which is also a ${BUILT_IN_SCALARS.has(name) ? "built-in GraphQL" : "Powerhouse catalog"} scalar. A code-first model cannot reuse a scalar's name, because every host declares that scalar.`,
+        `Version ${specification.version} declares a type named ${name}, which is also a ${BUILT_IN_SCALARS.has(name) ? "built-in GraphQL" : "Powerhouse catalog"} scalar. A document model written with defineDocumentModel cannot reuse a scalar's name, because every host declares that scalar.`,
         `Run ph migrate with --rename-conflicting-types to rename it to ${rename.prefix}${name}, or rename it yourself in the document model editor and regenerate. Either rename changes its GraphQL name.`,
       );
     }
@@ -271,7 +272,7 @@ export function declaredTypes(
           refuse(
             file,
             undefined,
-            `${where} in version ${specification.version} has a ${definition.kind}, which a code-first document model cannot declare.`,
+            `${where} in version ${specification.version} has a ${definition.kind}, which a document model written with defineDocumentModel cannot declare.`,
             "Remove it from the schema; declare only object, input, enum, union and interface types.",
           );
       }
@@ -284,7 +285,7 @@ export function declaredTypes(
         refuse(
           file,
           undefined,
-          `${where} uses the directive @${other.name.value}, which a code-first document model cannot declare.`,
+          `${where} uses the directive @${other.name.value}, which a document model written with defineDocumentModel cannot declare.`,
           `Remove @${other.name.value}.`,
         );
       }
@@ -369,7 +370,7 @@ export function checkOperationNames(
         refuse(
           specFile,
           undefined,
-          `The operation ${operation.name} of version ${specification.version} has the action type ${actionType}, which the code-first key ${key} does not derive.`,
+          `The operation ${operation.name} of version ${specification.version} has the action type ${actionType}, which the converted model's operation key ${key} does not derive.`,
           `Rename the operation so its name is in CONSTANT_CASE, such as ${constantCase(key)}.`,
         );
       }
@@ -400,19 +401,40 @@ export function checkOperationNames(
   }
 }
 
-export function readModel(input: Input, specFile: string): StoredModel {
-  const text = input.files.get(specFile);
-  if (text === undefined) {
+/**
+ * The stored model, and the file it was read from: `<name>.json`, or the
+ * generated code of a model without it.
+ */
+export function readModel(input: Input): {
+  readonly model: StoredModel;
+  readonly specFile: string;
+} {
+  const json = `${input.dirName}.json`;
+  const specification = storedSpecification(
+    input.files,
+    input.modelsDir,
+    input.dirName,
+  );
+  if (specification.kind === "missing") {
     refuse(
-      specFile,
+      specification.path,
       undefined,
-      `${specFile} does not exist, so the model is not schema-first.`,
-      "Name a directory that holds a stored <name>.json document model.",
+      `${specification.path} does not exist, and no v<N>/gen/document-model.ts holds the model, so there is no stored specification to convert.`,
+      `Restore ${json} from version control, then migrate again.`,
     );
   }
-  let json: unknown;
+  if (specification.kind === "unreadable") {
+    refuse(
+      specification.path,
+      undefined,
+      `The model has no ${json}, and ${specification.path} does not export a documentModel of plain data, so the stored specification cannot be read from it.`,
+      `Restore ${json} from version control, then migrate again.`,
+    );
+  }
+  const specFile = specification.path;
+  let parsedJson: unknown;
   try {
-    json = JSON.parse(text);
+    parsedJson = JSON.parse(specification.text);
   } catch (error) {
     refuse(
       specFile,
@@ -421,7 +443,7 @@ export function readModel(input: Input, specFile: string): StoredModel {
       "Restore the file from version control.",
     );
   }
-  const parsed = storedModelSchema.safeParse(json);
+  const parsed = storedModelSchema.safeParse(parsedJson);
   if (!parsed.success) {
     const [issue] = parsed.error.issues;
     const at = issue.path.length === 0 ? "" : ` at ${issue.path.join(".")}`;
@@ -429,10 +451,12 @@ export function readModel(input: Input, specFile: string): StoredModel {
       specFile,
       undefined,
       `${specFile} is not a stored document model: ${issue.message}${at}.`,
-      "Restore the file from version control, or export the model again from Connect.",
+      specification.kind === "stored"
+        ? "Restore the file from version control, or export the model again from Connect."
+        : `Restore ${json} from version control, then migrate again.`,
     );
   }
-  return parsed.data;
+  return { model: parsed.data, specFile };
 }
 
 const text = z.string();

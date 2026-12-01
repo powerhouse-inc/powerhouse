@@ -146,8 +146,8 @@ export function checkStaticParity(
     refuse(
       source.file,
       source.firstLine,
-      `The SDL has no code-first form: ${error instanceof Error ? error.message : String(error)}`,
-      "Change the SDL as the message says, or keep this subgraph schema-first.",
+      `The SDL has no equivalent in a \`Subgraph\` class: ${error instanceof Error ? error.message : String(error)}`,
+      "Change the SDL as the message says, or leave this legacy subgraph as it is.",
     );
   }
   const errors = compiled.diagnostics.filter(
@@ -158,7 +158,7 @@ export function checkStaticParity(
       source.file,
       source.firstLine,
       `The converted subgraph does not compile: ${errors.map(({ message }) => message).join(" ")}`,
-      "Change the SDL as the message says, or keep this subgraph schema-first.",
+      "Change the SDL as the message says, or leave this legacy subgraph as it is.",
     );
   }
   const converted = sortedSchemaText(
@@ -184,7 +184,7 @@ export function checkStaticParity(
     refuse(
       source.file,
       sdlLine(source, unreached),
-      `No query, mutation, subscription or computed field reaches ${unreached.name.value}, so a code-first subgraph would not serve it.`,
+      `No query, mutation, subscription or computed field reaches ${unreached.name.value}, so the converted subgraph would not serve it.`,
       `Return ${unreached.name.value} from a field, or remove it from the SDL.`,
     );
   }
@@ -192,6 +192,6 @@ export function checkStaticParity(
     source.file,
     source.firstLine,
     `The converted subgraph would serve a different schema:\n${converted}`,
-    "Keep this subgraph schema-first.",
+    "Leave this legacy subgraph as it is.",
   );
 }

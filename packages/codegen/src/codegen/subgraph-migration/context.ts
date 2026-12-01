@@ -42,7 +42,10 @@ export const SCALARS_ENTRY = "scalars/index.ts";
 export class Refused extends Error {
   constructor(
     readonly refusal: SubgraphMigrationRefusal,
-    readonly noSubgraphClass = false,
+    readonly kind:
+      | "refused"
+      | "no-subgraph-class"
+      | "index-subgraph" = "refused",
   ) {
     super(refusal.reason);
   }

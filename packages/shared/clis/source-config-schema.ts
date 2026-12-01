@@ -244,6 +244,18 @@ export const sourceConfigSchema = {
         },
       },
     },
+    agentsMd: {
+      type: "object",
+      additionalProperties: false,
+      description: "The Powerhouse block of the project's AGENTS.md.",
+      properties: {
+        autoUpdate: {
+          type: "boolean",
+          description:
+            "`ph dev` and `ph run dev` rewrite the block when it differs from the one the installed ph-cli writes. Set false to leave it to `ph migrate`. Defaults to true.",
+        },
+      },
+    },
     packageRegistryUrl: {
       type: "string",
       description:

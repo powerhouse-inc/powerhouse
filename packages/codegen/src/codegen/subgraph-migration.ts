@@ -47,11 +47,12 @@ export type {
 /**
  * @experimental The outcome of converting one schema-first subgraph
  * directory. `no-subgraph-class` is a directory whose `index.ts` declares
- * and exports no class, such as a directory of helpers.
+ * and exports no class, such as a directory of helpers. `index-subgraph` is
+ * one built with `defineIndexSubgraph`, which has no conversion yet.
  */
 export type SubgraphMigration =
   | {
-      readonly kind: "refused" | "no-subgraph-class";
+      readonly kind: "refused" | "no-subgraph-class" | "index-subgraph";
       readonly dirName: string;
       readonly refusals: readonly SubgraphMigrationRefusal[];
     }
@@ -105,7 +106,7 @@ export async function migrateSubgraph(options: {
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     return {
-      kind: error.noSubgraphClass ? "no-subgraph-class" : "refused",
+      kind: error.kind,
       dirName: options.dirName,
       refusals: [error.refusal],
     };
@@ -158,7 +159,7 @@ async function convert(
       indexPath,
       members.hasSubscriptionsLine,
       hasSubscriptionType
-        ? "The SDL declares a Subscription type, but hasSubscriptions is not true, so the host does not serve its subscriptions. A code-first subgraph with a subscription always serves them."
+        ? "The SDL declares a Subscription type, but hasSubscriptions is not true, so the host does not serve its subscriptions. A `Subgraph` class with a subscription always serves them."
         : "hasSubscriptions is true, but the SDL declares no Subscription type.",
       hasSubscriptionType
         ? "Set hasSubscriptions = true, or remove the Subscription type."
@@ -250,7 +251,7 @@ async function convert(
     ...(sdlImporters.length === 0
       ? []
       : [
-          `${input.dir}/${KEPT_SDL}.ts keeps the schema-first SDL for ${sdlImporters.join(", ")}, which now import${sdlImporters.length === 1 ? "s" : ""} it from there. It does not follow the descriptors in schema.ts; retire it once ${sdlImporters.length === 1 ? "that file reads" : "those files read"} the subgraph instead.`,
+          `${input.dir}/${KEPT_SDL}.ts keeps the subgraph's original SDL for ${sdlImporters.join(", ")}, which now import${sdlImporters.length === 1 ? "s" : ""} it from there. It does not follow the descriptors in schema.ts; retire it once ${sdlImporters.length === 1 ? "that file reads" : "those files read"} the subgraph instead.`,
         ]),
   ];
   return {

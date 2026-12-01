@@ -139,7 +139,8 @@ export const phCliHelpCommands = {
   migrate: helpCommand({
     name: "migrate",
     args: migrateArgs,
-    description: "Run migrations",
+    description:
+      "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
     handler: () => {},
   }),
   model: helpCommand({

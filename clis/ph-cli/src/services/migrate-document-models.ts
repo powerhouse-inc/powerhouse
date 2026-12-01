@@ -5,15 +5,18 @@ import {
   type DocumentModelMigrationReference,
   migrateDocumentModel,
   regenerateDocumentModelBarrels,
+  storedSpecification,
 } from "@powerhousedao/codegen";
 import { documentModelsDirOf } from "@powerhousedao/codegen/utils";
 import type {
   DocumentModelDefinition,
+  DocumentModelModule,
   DocumentModelModuleDefinition,
   DocumentModelOperationDefinition,
   DocumentModelSpecificationDefinition,
   StateDefinition,
 } from "@powerhousedao/shared/document-model";
+import { isLegacyDocumentModelModule } from "document-model";
 import {
   discoverDocumentModelDirectories,
   inspectProjectDefinitions,
@@ -28,6 +31,7 @@ import {
   assertChangesWritable,
   errorText,
   type FileBackup,
+  type FileChange,
   readProjectFiles,
   restoreChanges,
   toPosix,
@@ -37,7 +41,7 @@ import {
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json|graphql)$/;
 export type MigrateDocumentModelsOptions = {
   readonly projectDir: string;
-  /** Model directories to convert; empty converts every schema-first one. */
+  /** Model directories to convert; empty converts every legacy one. */
   readonly dirs: readonly string[];
   readonly dryRun: boolean;
   /** Renames a type named like a scalar instead of refusing its model. */
@@ -48,12 +52,15 @@ export type MigrateDocumentModelsOptions = {
 type Definitions = ReadonlyMap<number, unknown>;
 
 /**
- * `ph migrate --document-models`: converts schema-first document models into
- * code-first ones. Each converted model is loaded again as `ph model inspect`
- * loads it, and every version must keep the definition it had: the same
- * state, operations, inputs and errors. Otherwise its files are restored.
- * Returns the exit code: 0 when every requested model converted or was
- * already code-first, 1 otherwise.
+ * `ph migrate --document-models`: converts legacy document models into ones
+ * written with `defineDocumentModel`. A model without `<name>.json` is read
+ * from its generated code. A directory with one entry module is loaded to
+ * tell a legacy model, which it cannot convert, from a converted one. Each
+ * converted model is loaded again as `ph model inspect` loads it, and every
+ * version must keep the definition it had: the same state, operations,
+ * inputs and errors. Otherwise its files are restored. Returns the exit
+ * code: 0 when every requested model converted or was already converted, 1
+ * otherwise.
  */
 export async function migrateDocumentModels(
   options: MigrateDocumentModelsOptions,
@@ -71,14 +78,17 @@ export async function migrateDocumentModels(
   const modelsDir = toPosix(relative(projectDir, resolved.path));
   const directories = new Map(
     discoverDocumentModelDirectories(projectDir, resolved.path).directories.map(
-      (directory) => [directory.name, directory.kind] as const,
+      (directory) => [directory.name, directory] as const,
     ),
   );
   let failed = false;
+  const named = options.dirs.length > 0;
   const requested: string[] = [];
-  if (options.dirs.length === 0) {
-    for (const [name, kind] of directories) {
-      if (kind === "stored") requested.push(name);
+  if (!named) {
+    for (const [name, { kind }] of directories) {
+      if (kind === "stored" || kind === "generated" || kind === "module") {
+        requested.push(name);
+      }
     }
   }
   for (const dir of options.dirs) {
@@ -97,31 +107,44 @@ export async function migrateDocumentModels(
     if (!requested.includes(name)) requested.push(name);
   }
   if (requested.length === 0 && !failed) {
-    out("No schema-first document models to convert.\n");
+    out("No legacy document models to convert.\n");
     return 0;
   }
 
   const pending: string[] = [];
+  /** The directories with one entry module, by the entry's package specifier. */
+  const entries = new Map<`./${string}`, string>();
   for (const dirName of requested) {
-    const label = `${modelsDir}/${dirName}`;
-    const kind = directories.get(dirName);
-    if (kind === undefined || kind === "none" || kind === "invalid") {
+    const directory = directories.get(dirName);
+    if (
+      directory === undefined ||
+      directory.kind === "none" ||
+      directory.kind === "invalid"
+    ) {
       out(
-        `${label}: not found. Name a directory of ${modelsDir}/ that holds a document model.\n`,
+        `${modelsDir}/${dirName}: not found. Name a directory of ${modelsDir}/ that holds a document model.\n`,
       );
       failed = true;
-    } else if (kind === "module") {
-      out(`${label}: already code-first\n`);
-    } else if (kind === "generated") {
-      out(
-        `${label}: not converted. It has generated code but no ${dirName}.json, so its specification cannot be read. Restore ${dirName}.json, then migrate again.\n`,
-      );
-      failed = true;
+    } else if (directory.kind === "module") {
+      entries.set(directory.entry, dirName);
     } else {
       pending.push(dirName);
     }
   }
-  if (pending.length === 0) return failed ? 1 : 0;
+  if (entries.size > 0) {
+    const refused = await reportEntryModels(
+      projectDir,
+      modelsDir,
+      entries,
+      named,
+      out,
+    );
+    failed = refused || failed;
+  }
+  if (pending.length === 0) {
+    if (!named && !failed) out("No legacy document models to convert.\n");
+    return failed ? 1 : 0;
+  }
   // The barrels are regenerated after the models are written, so a barrel
   // codegen would refuse to rewrite stops the run before anything changes.
   try {
@@ -185,6 +208,117 @@ type ModelRun = {
   readonly out: (text: string) => void;
 };
 
+/**
+ * Imports the entry of each directory with one entry module and reports the
+ * ones that export a legacy document model: such a directory has no
+ * `<name>.json` and no generated code, as when the model is written by hand,
+ * so the conversion has nothing to read it from. A named directory whose
+ * models are already converted, or whose entry exports none, is reported
+ * too. Returns whether one was reported as not converted.
+ */
+async function reportEntryModels(
+  projectDir: string,
+  modelsDir: string,
+  entries: ReadonlyMap<`./${string}`, string>,
+  named: boolean,
+  out: (text: string) => void,
+): Promise<boolean> {
+  type Exported =
+    | { readonly ok: true; readonly models: number; readonly legacy: string[] }
+    | { readonly ok: false; readonly error: string };
+  let exported: ReadonlyMap<string, Exported>;
+  try {
+    exported = await readProjectDefinitions(
+      projectDir,
+      async (_project, modules) => {
+        const result = new Map<string, Exported>();
+        for (const [entry, dirName] of entries) {
+          try {
+            const found = { models: 0, legacy: new Set<string>() };
+            exportedModels(await modules.importModule(entry), found);
+            result.set(dirName, {
+              ok: true,
+              models: found.models,
+              legacy: [...found.legacy],
+            });
+          } catch (error) {
+            result.set(dirName, { ok: false, error: errorText(error) });
+          }
+        }
+        return result;
+      },
+      { allowMissingConfig: true },
+    );
+  } catch (error) {
+    out(
+      `${[...entries.values()].map((dirName) => `${modelsDir}/${dirName}`).join(", ")}: not checked. Loading the project failed: ${errorText(error)}\n`,
+    );
+    return true;
+  }
+  let refused = false;
+  for (const [entry, dirName] of entries) {
+    const label = `${modelsDir}/${dirName}`;
+    const file = entry.slice(2);
+    const found = exported.get(dirName)!;
+    if (!found.ok) {
+      out(`${label}: not checked. Loading ${file} failed: ${found.error}\n`);
+      refused = true;
+    } else if (found.legacy.length > 0) {
+      out(
+        `${label}: not converted\n  ${file}: It exports ${found.legacy.join(", ")}, a legacy document model with no ${dirName}.json and no generated code, such as one written by hand. ph migrate converts a legacy document model from the code ph generate wrote for it, one reducer per operation.\n    Write the model with defineDocumentModel, keeping its document type, state and operations. If it comes from a package, upgrade that package instead.\n`,
+      );
+      refused = true;
+    } else if (named && found.models === 0) {
+      out(
+        `${label}: not converted. ${file} exports no document model. Run ph model check to see why.\n`,
+      );
+      refused = true;
+    } else if (named) {
+      out(`${label}: not a legacy document model; nothing to convert\n`);
+    }
+  }
+  return refused;
+}
+
+/**
+ * Counts the document models `value` holds, itself or in its plain arrays and
+ * records, as a model directory's entry exports them, and collects the
+ * document types of the legacy ones: those without a `definition`.
+ */
+function exportedModels(
+  value: unknown,
+  found: { models: number; readonly legacy: Set<string> },
+  seen = new Set<object>(),
+): void {
+  if (typeof value !== "object" || value === null || seen.has(value)) return;
+  seen.add(value);
+  const record = value as Record<string, unknown>;
+  const documentModel = record.documentModel as
+    | { readonly global?: { readonly id?: unknown } }
+    | undefined;
+  if (
+    typeof record.reducer === "function" &&
+    typeof documentModel?.global?.id === "string"
+  ) {
+    found.models++;
+    if (isLegacyDocumentModelModule(value as DocumentModelModule)) {
+      found.legacy.add(documentModel.global.id);
+    }
+    return;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (
+    !Array.isArray(value) &&
+    prototype !== Object.prototype &&
+    prototype !== null
+  ) {
+    return;
+  }
+  for (const entry of Object.values(record)) {
+    exportedModels(entry, found, seen);
+  }
+}
+
 /** `--dry-run`: prints what each conversion would write. Returns whether one was refused. */
 async function previewModels(run: ModelRun): Promise<boolean> {
   const { out } = run;
@@ -218,7 +352,7 @@ async function previewModels(run: ModelRun): Promise<boolean> {
       continue;
     }
     out(
-      `${label}: would convert ${migration.documentType} (versions ${migration.versions.join(", ")}) to code-first, if the converted model keeps its definition when loaded\n`,
+      `${label}: would convert ${migration.documentType} (versions ${migration.versions.join(", ")}), if the converted model keeps its definition when loaded\n`,
     );
     for (const file of migration.files) out(fileDiff(file));
     for (const note of migration.notes) notes.add(note);
@@ -236,12 +370,20 @@ async function previewModels(run: ModelRun): Promise<boolean> {
 async function convertModels(run: ModelRun): Promise<boolean> {
   const { projectDir, out } = run;
   let files = readSourceTexts(projectDir);
-  const before = await storedDefinitions(
-    projectDir,
-    run.modelsDir,
-    run.pending,
-    files,
-  );
+  let before: StoredDefinitions;
+  try {
+    before = await storedDefinitions(
+      projectDir,
+      run.modelsDir,
+      run.pending,
+      files,
+    );
+  } catch (error) {
+    out(
+      `No document model was converted. Reading their stored definitions failed: ${errorText(error)}\n`,
+    );
+    return true;
+  }
   let failed = false;
   const converted = new Set<string>();
   const notes = new Set<string>();
@@ -264,7 +406,7 @@ async function convertModels(run: ModelRun): Promise<boolean> {
     const { migration } = outcome;
     files = applied(files, migration.files);
     out(
-      `${label}: converted ${migration.documentType} (versions ${migration.versions.join(", ")}) to code-first; every version keeps its definition\n`,
+      `${label}: converted ${migration.documentType} (versions ${migration.versions.join(", ")}); every version keeps its definition\n`,
     );
     for (const note of migration.notes) notes.add(note);
     converted.add(dirName);
@@ -387,18 +529,33 @@ type StoredDefinitions = {
   readonly known: ReadonlySet<string>;
 };
 
-/** The stored versions of each model, read before anything is written. */
+/**
+ * The stored versions of each model, read before anything is written. The
+ * project loader reads a legacy document model only from its `<name>.json`,
+ * so a model without one gets the file rebuilt from its generated code for
+ * this read, and removed again after it.
+ */
 async function storedDefinitions(
   projectDir: string,
   modelsDir: string,
   dirNames: readonly string[],
   files: ReadonlyMap<string, string>,
 ): Promise<StoredDefinitions> {
+  const rebuilt: FileChange[] = [];
   const wanted = dirNames.flatMap((dirName) => {
-    const text = files.get(`${modelsDir}/${dirName}/${dirName}.json`);
-    if (text === undefined) return [];
+    const specification = storedSpecification(files, modelsDir, dirName);
+    if (specification.kind !== "stored" && specification.kind !== "generated") {
+      // The migration refuses a model it cannot read the specification of, and says why.
+      return [];
+    }
+    if (specification.kind === "generated") {
+      rebuilt.push({
+        path: `${modelsDir}/${dirName}/${dirName}.json`,
+        after: specification.text,
+      });
+    }
     try {
-      const stored = JSON.parse(text) as {
+      const stored = JSON.parse(specification.text) as {
         id: string;
         specifications: { version: number }[];
       };
@@ -414,24 +571,31 @@ async function storedDefinitions(
       return [];
     }
   });
-  return await readProjectDefinitions(projectDir, (project) => {
-    const result = new Map<string, Definitions>();
-    const known = new Set<string>();
-    for (const { dirName, documentType, versions } of wanted) {
-      const definitions = new Map<number, unknown>();
-      for (const version of versions) {
-        const report = inspectProjectDefinitions(project, {
-          selection: { documentType, version },
-        });
-        if ("definition" in report) definitions.set(version, report.definition);
-        for (const message of errorMessages(report.diagnostics)) {
-          known.add(message);
+  const backup = writeChanges(projectDir, rebuilt);
+  try {
+    return await readProjectDefinitions(projectDir, (project) => {
+      const result = new Map<string, Definitions>();
+      const known = new Set<string>();
+      for (const { dirName, documentType, versions } of wanted) {
+        const definitions = new Map<number, unknown>();
+        for (const version of versions) {
+          const report = inspectProjectDefinitions(project, {
+            selection: { documentType, version },
+          });
+          if ("definition" in report) {
+            definitions.set(version, report.definition);
+          }
+          for (const message of errorMessages(report.diagnostics)) {
+            known.add(message);
+          }
         }
+        result.set(dirName, definitions);
       }
-      result.set(dirName, definitions);
-    }
-    return { definitions: result, known };
-  });
+      return { definitions: result, known };
+    });
+  } finally {
+    restoreChanges(projectDir, backup);
+  }
 }
 
 function errorMessages(

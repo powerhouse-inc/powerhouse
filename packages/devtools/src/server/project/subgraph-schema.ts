@@ -83,7 +83,7 @@ function rootFields(
 }
 
 /**
- * The SDL a schema-first subgraph declares in `schema.graphql`, or in the gql
+ * The SDL a legacy subgraph declares in `schema.graphql`, or in the gql
  * templates of `schema.ts` or `index.ts`, and its root fields. Nothing is
  * imported or run, so SDL built at runtime (an interpolated template, or one
  * imported from another module) reads as no schema.

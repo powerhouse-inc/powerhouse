@@ -1,10 +1,14 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
+  symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +24,9 @@ import {
   MANAGED_RECORD_PATH,
   agentsMdBlock,
   agentsMdFile,
+  assertAgentFilesCommitted,
   ignoredAgentFiles,
+  refreshAgentsMdBlock,
   uncommittedAgentFiles,
   writeAgentInstructionFiles,
 } from "./agent-files.js";
@@ -154,6 +160,176 @@ describe("AGENTS.md", () => {
   });
 });
 
+describe("AGENTS.md's managed block", () => {
+  it("points at the docs installed with ph-cli, not at skills", () => {
+    const block = agentsMdBlock();
+
+    expect(block.startsWith(AGENTS_BEGIN_MARKER)).toBe(true);
+    expect(block.endsWith(AGENTS_END_MARKER)).toBe(true);
+    expect(block).toContain(
+      "`node_modules/@powerhousedao/ph-cli/dist/docs/README.md`",
+    );
+    expect(block).not.toMatch(/skill/i);
+  });
+});
+
+describe("refreshAgentsMdBlock", () => {
+  const OLD_BLOCK = `${AGENTS_BEGIN_MARKER}\nRead the skill before you start.\n${AGENTS_END_MARKER}`;
+  const BEFORE = "# Acme ledger\r\n\nBuilt for the finance team.\n\n";
+  const AFTER = "\n\n## Project notes\n\nDeploy with `make ship`.  \n";
+
+  /** Writes AGENTS.md dated in the past, so a rewrite shows in its mtime. */
+  function agentsMd(contents: string) {
+    const dir = makeProject();
+    write(dir, "AGENTS.md", contents);
+    const past = new Date("2026-01-01T00:00:00Z");
+    utimesSync(join(dir, "AGENTS.md"), past, past);
+    return dir;
+  }
+  const mtime = (dir: string) => statSync(join(dir, "AGENTS.md")).mtimeMs;
+
+  it("writes no file when the project has none", async () => {
+    const dir = makeProject();
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("no file");
+    expect(existsSync(join(dir, "AGENTS.md"))).toBe(false);
+  });
+
+  it("leaves a file without markers to ph migrate", async () => {
+    const own = "# Old guidance\n\nMy own line.\n";
+    const dir = agentsMd(own);
+    const before = mtime(dir);
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("no markers");
+    expect(read(dir, "AGENTS.md")).toBe(own);
+    expect(mtime(dir)).toBe(before);
+  });
+
+  it("writes a block that Markdown formatters leave as it is", () => {
+    const lines = agentsMdBlock().split("\n");
+
+    expect(lines[0]).toBe(AGENTS_BEGIN_MARKER);
+    expect(lines[1]).toBe("");
+    expect(lines.at(-2)).toBe("");
+    expect(lines.at(-1)).toBe(AGENTS_END_MARKER);
+  });
+
+  it("writes nothing when the block is current", async () => {
+    const dir = agentsMd(`${BEFORE}${agentsMdBlock()}${AFTER}`);
+    const before = mtime(dir);
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("current");
+    expect(mtime(dir)).toBe(before);
+  });
+
+  it("replaces only the block; the text before and after stays byte for byte", async () => {
+    const dir = agentsMd(`${BEFORE}${OLD_BLOCK}${AFTER}`);
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("updated");
+    expect(read(dir, "AGENTS.md")).toBe(`${BEFORE}${agentsMdBlock()}${AFTER}`);
+    expect(await refreshAgentsMdBlock(dir)).toBe("current");
+  });
+
+  it("finds a begin marker of another wording", async () => {
+    const dir = agentsMd(
+      `<!-- powerhouse:begin (older wording) -->\nold\n${AGENTS_END_MARKER}${AFTER}`,
+    );
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("updated");
+    expect(read(dir, "AGENTS.md")).toBe(`${agentsMdBlock()}${AFTER}`);
+  });
+
+  it("keeps the CRLF line endings of a Windows checkout", async () => {
+    const crlf = (text: string) => text.replace(/\n/g, "\r\n");
+    const current = agentsMd(crlf(`${agentsMdBlock()}${AFTER}`));
+    const before = mtime(current);
+    expect(await refreshAgentsMdBlock(current)).toBe("current");
+    expect(mtime(current)).toBe(before);
+
+    const old = agentsMd(crlf(`${OLD_BLOCK}${AFTER}`));
+    expect(await refreshAgentsMdBlock(old)).toBe("updated");
+    expect(read(old, "AGENTS.md")).toBe(crlf(`${agentsMdBlock()}${AFTER}`));
+  });
+
+  it("keeps text above the block that quotes a begin marker", async () => {
+    const above =
+      "# Acme\n\nph owns the part from `<!-- powerhouse:begin` on.\n\n```md\n<!-- powerhouse:begin -->\n```\n\n<!-- powerhouse:beginners note -->\n\n";
+    const dir = agentsMd(`${above}${OLD_BLOCK}${AFTER}`);
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("updated");
+    expect(read(dir, "AGENTS.md")).toBe(`${above}${agentsMdBlock()}${AFTER}`);
+  });
+
+  it("keeps the bytes outside the block when they aren't UTF-8", async () => {
+    const dir = agentsMd("");
+    const notes = Buffer.from([0x0a, 0x43, 0x61, 0x66, 0xe9, 0x0a]); // "\nCafé\n" in Windows-1252
+    writeFileSync(
+      join(dir, "AGENTS.md"),
+      Buffer.concat([Buffer.from(OLD_BLOCK), notes]),
+    );
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("updated");
+    expect(readFileSync(join(dir, "AGENTS.md"))).toEqual(
+      Buffer.concat([Buffer.from(agentsMdBlock()), notes]),
+    );
+  });
+
+  it("replaces a block whose paragraphs or indentation changed", async () => {
+    const lines = agentsMdBlock().split("\n");
+    const squashed = lines.join(" ");
+    const indented = lines
+      .map((line) => (line ? `    ${line}` : line))
+      .join("\n");
+    for (const block of [squashed, indented]) {
+      const dir = agentsMd(`${block}${AFTER}`);
+      // The indentation before the begin marker is outside the block.
+      const before = block.slice(0, block.indexOf("<!--"));
+
+      expect(await refreshAgentsMdBlock(dir)).toBe("updated");
+      expect(read(dir, "AGENTS.md")).toBe(
+        `${before}${agentsMdBlock()}${AFTER}`,
+      );
+    }
+  });
+
+  it("counts a block that a formatter rewrapped as current", async () => {
+    const rewrapped = agentsMdBlock().replace(/\. /g, ".\n");
+    const dir = agentsMd(`${BEFORE}${rewrapped}${AFTER}`);
+    const before = mtime(dir);
+
+    expect(await refreshAgentsMdBlock(dir)).toBe("current");
+    expect(mtime(dir)).toBe(before);
+    expect(await writeAgentInstructionFiles(dir)).toContainEqual({
+      path: "AGENTS.md",
+      action: "left alone",
+    });
+  });
+});
+
+describe("AGENTS.md and CLAUDE.md as one file", () => {
+  it.each([
+    ["CLAUDE.md", "AGENTS.md"],
+    ["AGENTS.md", "CLAUDE.md"],
+  ])(
+    "keep the block and the notes when %s links to %s",
+    async (link, target) => {
+      const dir = makeProject();
+      const notes = "\n\n## Project notes\n\nMine.\n";
+      write(dir, target, `${agentsMdBlock()}${notes}`);
+      symlinkSync(target, join(dir, link));
+
+      const results = await writeAgentInstructionFiles(dir);
+
+      expect(results).toContainEqual({
+        path: "CLAUDE.md",
+        action: "left alone",
+      });
+      expect(read(dir, "AGENTS.md")).toBe(`${agentsMdBlock()}${notes}`);
+      expect(lstatSync(join(dir, link)).isSymbolicLink()).toBe(true);
+    },
+  );
+});
+
 describe("CLAUDE.md", () => {
   it("is written as the import of AGENTS.md", async () => {
     const dir = makeProject();
@@ -274,4 +450,52 @@ describe("uncommitted agent files", { timeout: 30_000 }, () => {
     expect(read(dir, "AGENTS.md")).toBe("# Mine, edited\n");
     expect(existsSync(join(dir, "CLAUDE.md"))).toBe(false);
   });
+
+  it("don't stop migrate for an AGENTS.md it leaves as it is", async () => {
+    const dir = gitProject();
+    const old = `${AGENTS_BEGIN_MARKER}\nOld rules.\n${AGENTS_END_MARKER}\n\n## Project notes\n`;
+    write(dir, "AGENTS.md", old);
+    write(dir, "CLAUDE.md", "@AGENTS.md\n");
+    commitAll(dir);
+    const paths = ["AGENTS.md", "CLAUDE.md"];
+
+    // As `ph vetra` leaves it: the current block, uncommitted.
+    await refreshAgentsMdBlock(dir);
+    expect(() => assertAgentFilesCommitted(dir, paths)).not.toThrow();
+
+    // Notes edited below a current block: migrate keeps them.
+    write(dir, "AGENTS.md", `${read(dir, "AGENTS.md")}Mine.\n`);
+    expect(() => assertAgentFilesCommitted(dir, paths)).not.toThrow();
+
+    // Notes edited below an old block: migrate would rewrite the file.
+    write(dir, "AGENTS.md", `${old}Mine.\n`);
+    expect(() => assertAgentFilesCommitted(dir, paths)).toThrow(
+      /uncommitted changes:\n {2}AGENTS\.md\n/,
+    );
+  });
+
+  it.each([
+    ["CLAUDE.md", "AGENTS.md"],
+    ["AGENTS.md", "CLAUDE.md"],
+  ])(
+    "don't stop migrate after the dev commands refresh a block when %s links to %s",
+    async (link, target) => {
+      const dir = gitProject();
+      const old = `${AGENTS_BEGIN_MARKER}\nOld rules.\n${AGENTS_END_MARKER}\n`;
+      write(dir, target, old);
+      symlinkSync(target, join(dir, link));
+      commitAll(dir);
+      const paths = ["AGENTS.md", "CLAUDE.md"];
+
+      await refreshAgentsMdBlock(dir);
+      expect(() => assertAgentFilesCommitted(dir, paths)).not.toThrow();
+
+      write(dir, target, `${old}Mine.\n`);
+      expect(() => assertAgentFilesCommitted(dir, paths)).toThrow(
+        new RegExp(
+          `uncommitted changes:\\n {2}${target.replace(".", "\\.")}\\n`,
+        ),
+      );
+    },
+  );
 });
