@@ -67,4 +67,4 @@ Codegen also maintains files that list every model of the project. Each one star
 
 `defineDocumentModel`, `module()`, `version()` and the `ph` builders check the declaration when its file is imported. A broken declaration throws a `DefinitionError` that lists each problem with a code, such as `PH-DM-STATE-ROOT-INVALID`, and a repair. `tsc` cannot see these errors. `ph model check` loads every model in the project and reports them. [State schema reference](09-state-schema-reference.md) lists the rules.
 
-A model directory that holds a `<name>.json` file and a `gen/` folder is a legacy document model. [Legacy code](../13-legacy-and-migration/01-legacy-code.md) explains how to work on it.
+A model directory that holds a `<name>.json` file or a `gen/` folder is a legacy document model. [Legacy code](../13-legacy-and-migration/01-legacy-code.md) explains how to work on it.

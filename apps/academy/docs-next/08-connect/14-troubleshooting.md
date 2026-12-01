@@ -20,6 +20,7 @@ Most Connect problems are a stale route tree, a link that bypasses the router, o
 - `ph build`, `ph connect build`, `ph connect studio`, `ph vetra`, `npm run tsc`, `npm run lint` and `ph generate connect-routes` write it. Vetra Studio rewrites it as route files change.
 - The project's `tsconfig.json` includes `.ph/connect-routes.gen.ts`. Its `paths` map `@powerhousedao/connect-core/route-tree` and `@powerhousedao/connect/route-tree` to `["./.ph/connect-routes.gen.ts"]`. `ph init` writes both. In an older project, add them and remove `.ph` from `exclude`, or run `ph migrate`.
 - Until the tree is generated, both paths resolve to core's own tree, and project routes show unknown route ids.
+- Core's router types read `@powerhousedao/connect-core/route-tree`. Without that entry, they type against core's routes only, even when the `@powerhousedao/connect/route-tree` entry is there.
 - The routes and Connect share one router, whose types come from the project's `@tanstack/react-router`. Keep the version `ph init` or `ph migrate` set.
 
 ## Match a symptom to its cause
@@ -47,10 +48,12 @@ Most Connect problems are a stale route tree, a link that bypasses the router, o
 
 `ph migrate` updates a project's Connect files:
 
-- `style.css` imports `@powerhousedao/connect/tailwind.css` in place of `@powerhousedao/design-system/theme.css` and `@powerhousedao/connect/style.css`. The project's own rules stay.
+- `style.css` imports `@powerhousedao/connect/tailwind.css` in place of `@powerhousedao/design-system/theme.css` and `@powerhousedao/connect/style.css`. The project's own rules and its other `node_modules` CSS imports stay.
+- `style.css` loses the old template's empty `@theme` block. An old `@layer` line becomes the current order: `@layer properties, theme, base, components, external-packages, utilities;`.
 - `style.css` drops the `@import` lines of local packages' builds that `ph install --local` added. Connect loads a local package's stylesheet with its code.
 - `tsconfig.json` includes `.ph/connect-routes.gen.ts`.
-- It creates `hosts/connect/style.css`. Connect's token overrides in `style.css`, such as `--primary` on `:root` and `.dark`, move there when the host's file is new or still the empty template. Otherwise `ph migrate` warns and names each rule and token to move by hand. It also warns about `html` and `body` rules, which ship with the package.
+- It creates `hosts/connect/style.css`. Connect's token overrides in `style.css`, such as `--primary` on `:root` and `.dark`, move there when the host's file is new or still the empty template. Connect's theme tokens move, the `--ph-core-*` ones it sets included, only from top-level rules whose selectors are all `:root`, `html`, `:host`, `.dark` or `[data-theme]` selectors. Otherwise `ph migrate` warns and names each rule and token to move by hand. It also warns about `html` and `body` rules, which ship with the package. `ph migrate` creates no other host's stylesheet. Create another host's stylesheet by hand.
+- `powerhouse.config.json` loses a `connect.instance` block equal to the old scaffold's, `{ "namespace": null, "reactorWorker": false, "multiReactor": false }`.
 - `package.json` gets `@tanstack/react-router` and `@powerhousedao/connect-core` as peer and dev dependencies.
 
 Rebuild and republish packages with `ph build`, so the Connects that load them keep one Tailwind build per page.
@@ -61,6 +64,7 @@ Fix these by hand:
 - `PHModal` has no `missingPackage` modal.
 - `PHGlobal` has no `revisionHistoryVisible`. `useRevisionHistoryVisible`, `showRevisionHistory` and `hideRevisionHistory` work as before.
 - `EditorModule`'s type parameters are `<TDocument, TAction, TProps>`. A module typed `EditorModule<{ ...props }>` moves its props to the third parameter.
+- An editor component typed with only its own optional props fails to type-check as an `EditorModule`'s `Component`. Give it at least one prop that hosts pass, such as `documentId`, `context` or `displayToolbar` from `HostedEditorProps`, or type it with `EditorProps`.
 - Code that renders an `EditorModule`'s `Component` passes `document` and `dispatch` and wraps it in `EditorDocumentProvider`. See [Render an editor or a drive app in a route](05-render-an-editor-in-a-route.md). An editor that reads its document from props needs a Connect that passes them. Older Connects pass neither prop.
 - `RouteSelection`, `createScopedPHStore` and `isScopedPHStore`, from 6.2.3 dev prereleases, are gone. Drive apps read the route through `DriveProvider` and editors through `EditorDocumentProvider`.
 - `AppLayout`, `ConnectSidebar`, `SidebarDriveItems`, `SidebarNavItems` and `OpenDocument` import from `@powerhousedao/connect/generic`, not `/layout`.

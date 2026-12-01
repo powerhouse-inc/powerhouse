@@ -63,7 +63,7 @@ A component under the drive route reads the open drive, folder and document id w
 const { drive, folder, documentId } = useDriveRouteData();
 ```
 
-`useDriveRouteIds()`, from `@powerhousedao/connect/router`, returns the ids alone. Connect also writes the route's ids to `store.selectedDriveId` and `store.selectedNodeId`, for code outside a route, such as a sidebar widget.
+`useDriveRouteIds()`, from `@powerhousedao/connect/router`, returns the ids alone. A route that a package offers imports it from `@powerhousedao/connect-core/router`. Connect also writes the route's ids to `store.selectedDriveId` and `store.selectedNodeId`, for code outside a route, such as a sidebar widget.
 
 ## Type the search params
 

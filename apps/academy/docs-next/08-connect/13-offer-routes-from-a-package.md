@@ -30,7 +30,7 @@ Connect shares `@powerhousedao/connect-core`, `@tanstack/react-router` and `@pow
 
 | Import | From |
 | --- | --- |
-| `ContentOutlet`, `useDriveRouteData`, `ModalDialog`, `useNavRoutes`, `useSidebarMode` | `@powerhousedao/connect-core/router` |
+| `ContentOutlet`, `useDriveRouteData`, `useDriveRouteIds`, `ModalDialog`, `useNavRoutes`, `useSidebarMode` | `@powerhousedao/connect-core/router` |
 | `SidebarItem` and other design-system parts | `@powerhousedao/design-system/connect` |
 | Hooks, navigation and actions | `@powerhousedao/reactor-browser` |
 | Document models and editor components | The package's own code, such as `document-models/<name>` |
