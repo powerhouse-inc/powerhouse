@@ -1,6 +1,7 @@
-import { LayoutDashboard } from "lucide-react";
+import { Bot, LayoutDashboard } from "lucide-react";
 import { BUILD_GROUP, BUILD_PANELS } from "./panels/build-panels.js";
 import { ProjectProvider, useProject } from "./project/provider.js";
+import { AgentsPage } from "./panels/agents/agents-page.js";
 import { OverviewPage } from "./panels/overview/overview-page.js";
 import type { Registry } from "./shell/registry.js";
 
@@ -19,6 +20,13 @@ export const REGISTRY: Registry = {
       icon: LayoutDashboard,
       group: "project",
       tabs: [{ id: "overview", title: "Overview", component: OverviewPage }],
+    },
+    {
+      id: "agents",
+      title: "Agents",
+      icon: Bot,
+      group: "project",
+      tabs: [{ id: "agents", title: "Agents", component: AgentsPage }],
     },
     ...BUILD_PANELS,
   ],
