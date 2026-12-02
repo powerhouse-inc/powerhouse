@@ -16,6 +16,7 @@ import type {
   DocumentModelSpecificationDefinition,
   StateDefinition,
 } from "@powerhousedao/shared/document-model";
+import { camelCase } from "change-case";
 import { isLegacyDocumentModelModule } from "document-model";
 import {
   discoverDocumentModelDirectories,
@@ -860,9 +861,10 @@ const OPERATION_RULES: Rules<DocumentModelOperationDefinition> = {
 
 const MODULE_RULES: Rules<DocumentModelModuleDefinition> = {
   id: "ignore",
-  // The stored module name; the key derives from it.
+  // The stored module name. The converted key is that name where it can be a
+  // key; the stored definition's key is its camelCase.
   name: "ignore",
-  key: same,
+  key: (value) => (typeof value === "string" ? camelCase(value) : value),
   description: text,
   operations: (value) =>
     records(value).map((operation) => compared(operation, OPERATION_RULES)),
