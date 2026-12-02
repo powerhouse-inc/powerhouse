@@ -6,7 +6,12 @@
 /** The project a dev server runs and where the parts of its stack answer.
  * A part the server does not know about is null. */
 export type DevStackInfo = {
-  project: { name: string | null; version: string | null };
+  /** From the project's `package.json`. */
+  project: {
+    name: string | null;
+    version: string | null;
+    license: string | null;
+  };
   /** The tool that runs the dev server, the `ph` CLI as a rule. */
   ph: { version: string };
   /** Where the app the dev server serves answers. */
@@ -126,6 +131,30 @@ export type ProjectDiagnostic = {
   repair?: string;
 };
 
+/** A manifest entry whose module has no code in the project. */
+export type ProjectManifestEntry = {
+  kind: ProjectModuleKind;
+  id: string;
+  name: string;
+};
+
+/**
+ * What `powerhouse.manifest.json` says about the package. Connect reads it
+ * for its package list and its drive app picker. A string the manifest
+ * leaves out or empty is null.
+ */
+export type ProjectPackageManifest =
+  | { state: "missing" | "invalid" }
+  | {
+      state: "read";
+      name: string | null;
+      description: string | null;
+      category: string | null;
+      publisher: { name: string | null; url: string | null };
+      /** Only for the module kinds whose code could be read. */
+      withoutCode: ProjectManifestEntry[];
+    };
+
 /** Every module in the project's code. */
 export type ProjectSnapshot = {
   /** Changes whenever a module's files change. Also the response's `ETag`. */
@@ -137,6 +166,7 @@ export type ProjectSnapshot = {
   apps: ProjectSection<ProjectApp>;
   subgraphs: ProjectSection<ProjectSubgraph>;
   processors: ProjectSection<ProjectProcessor>;
+  manifest: ProjectPackageManifest;
   /** What no one module's checks carry: findings of the document model
    * checks that are not an error of a listed model, and modules whose code
    * could not be read. A listed model's errors are in its `definition` check. */
