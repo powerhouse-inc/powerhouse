@@ -26,13 +26,16 @@ function readProject(projectRoot: string): DevStackInfo["project"] {
   try {
     const pkg = JSON.parse(
       readFileSync(join(projectRoot, "package.json"), "utf8"),
-    ) as { name?: unknown; version?: unknown };
-    return {
-      name: typeof pkg.name === "string" ? pkg.name : null,
-      version: typeof pkg.version === "string" ? pkg.version : null,
-    };
+    ) as { name?: unknown; version?: unknown; license?: unknown };
+    const text = (value: unknown) => (typeof value === "string" ? value : null);
+    // The old object form of `license` names it in `type`.
+    const license =
+      typeof pkg.license === "object" && pkg.license !== null
+        ? text((pkg.license as { type?: unknown }).type)
+        : text(pkg.license);
+    return { name: text(pkg.name), version: text(pkg.version), license };
   } catch {
-    return { name: null, version: null };
+    return { name: null, version: null, license: null };
   }
 }
 

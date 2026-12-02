@@ -285,6 +285,121 @@ describe("the project snapshot", () => {
     expect(check(items(snapshot.subgraphs)[0], "manifest")?.state).toBe("pass");
   });
 
+  type ManifestEntry = { id: string; name: string };
+  /** The fixture's manifest, as JSON to edit. */
+  const manifestOf = (created: FixtureProject) =>
+    JSON.parse(created.read("powerhouse.manifest.json")) as {
+      description: string;
+      publisher: { name: string; url: string };
+      editors: ManifestEntry[];
+      processors: ManifestEntry[];
+    };
+
+  it("reads the manifest's metadata, with an empty string as unset", async () => {
+    const { root } = project();
+    const { manifest } = await readerOf(root).snapshot();
+
+    expect(manifest).toEqual({
+      state: "read",
+      name: "project-reader-fixture",
+      description: null,
+      category: null,
+      publisher: { name: null, url: null },
+      withoutCode: [],
+    });
+  });
+
+  it("lists the manifest entries whose module has no code", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.description = "Notes.";
+    manifest.publisher = { name: "Acme", url: "https://acme.dev" };
+    manifest.editors.push({ id: "ghost-editor", name: "Ghost" });
+    manifest.processors.push({ id: "gone", name: "gone" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      state: "read",
+      description: "Notes.",
+      publisher: { name: "Acme", url: "https://acme.dev" },
+      withoutCode: [
+        { kind: "editor", id: "ghost-editor", name: "Ghost" },
+        { kind: "processor", id: "gone", name: "gone" },
+      ],
+    });
+  });
+
+  it("lists an id the manifest repeats once", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push(
+      { id: "ghost-editor", name: "Ghost" },
+      { id: "ghost-editor", name: "Ghost" },
+    );
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      withoutCode: [{ kind: "editor", id: "ghost-editor", name: "Ghost" }],
+    });
+  });
+
+  it("does not list a drive app that an older manifest lists under editors", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "notes-app", name: "Notes" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      withoutCode: [],
+    });
+  });
+
+  it("leaves out an entry the module's manifest check reports as its old id", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "draft-editor-old", name: "Draft Editor" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(check(items(snapshot.editors)[0], "manifest")?.label).toBe(
+      "Listed in powerhouse.manifest.json with the id draft-editor-old",
+    );
+    expect(snapshot.manifest).toMatchObject({ withoutCode: [] });
+  });
+
+  it("lists no entry of a kind whose code could not be read", async () => {
+    const created = project({ "tsconfig.json": null });
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "ghost-editor", name: "Ghost" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(snapshot.editors.ok).toBe(false);
+    expect(snapshot.manifest).toMatchObject({ withoutCode: [] });
+  });
+
+  it.each([
+    ["missing", "no file", null],
+    ["invalid", "not JSON", "not json"],
+    ["invalid", "an array", "[]"],
+  ] as const)(
+    "says the manifest is %s when it is %s",
+    async (state, _what, text) => {
+      const { root } = project({ "powerhouse.manifest.json": text });
+
+      expect((await readerOf(root).snapshot()).manifest).toEqual({ state });
+    },
+  );
+
+  it("tells each module that an array is no manifest", async () => {
+    const { root } = project({ "powerhouse.manifest.json": "[]" });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(check(items(snapshot.editors)[0], "manifest")?.label).toBe(
+      "powerhouse.manifest.json is not a JSON object",
+    );
+  });
+
   it("warns about a document type that no model of the project has", async () => {
     const { root } = project();
     const snapshot = await readerOf(root).snapshot();

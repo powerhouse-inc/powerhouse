@@ -11,6 +11,7 @@ import type {
   ProjectEditor,
   ProjectFile,
   ProjectFileText,
+  ProjectPackageManifest,
   ProjectProcessor,
   ProjectSnapshot,
   ProjectSubgraph,
@@ -154,6 +155,16 @@ export const INVOICE_TOTALS: ProjectProcessor = {
   ],
 };
 
+/** The playground's manifest: every field set, every entry with code. */
+export const MANIFEST: Extract<ProjectPackageManifest, { state: "read" }> = {
+  state: "read",
+  name: "test-package",
+  description: "Invoices and customers.",
+  category: "Finance",
+  publisher: { name: "Acme", url: "https://acme.dev" },
+  withoutCode: [],
+};
+
 /** The playground project: two models, an editor, a drive app, a subgraph and
  * a processor, all in step. */
 export function snapshot(
@@ -167,6 +178,7 @@ export function snapshot(
     apps: { ok: true, items: [BILLING] },
     subgraphs: { ok: true, items: [INVOICE_STATS] },
     processors: { ok: true, items: [INVOICE_TOTALS] },
+    manifest: MANIFEST,
     diagnostics: [],
     ...parts,
   };

@@ -19,7 +19,7 @@ import {
 import { stackInfo } from "./stack.fixture.js";
 
 const INFO = stackInfo({
-  project: { name: "my-project", version: "1.2.3" },
+  project: { name: "my-project", version: "1.2.3", license: "MIT" },
 });
 
 const TOKEN = createDevtoolsToken();
