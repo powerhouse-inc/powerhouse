@@ -80,7 +80,7 @@ const context = defineDocumentModel({
   },
 });
 
-const baseOperations = context.module("baseOperations", {
+const baseOperations = context.module("base_operations", {
   description:
     "Set the processor's identity, kind, lifecycle status, subscribed document types, and attached drive apps.",
   operations: ({ global }) => ({

@@ -272,6 +272,42 @@ describe("migrateDocumentModel", () => {
     expect(sources()).toEqual(before);
   });
 
+  it.each([
+    ["keeps a stored module name as the module's key", "Entries", "Entries"],
+    [
+      "declares a stored module name that cannot be a key under its camelCase",
+      "entries!",
+      "entries",
+    ],
+  ])("%s", async (_, storedName, key) => {
+    await implementLedger(dir);
+    editSpecification((specification) => {
+      specification.modules[0].name = storedName;
+    });
+    const migration = await migrate();
+    apply(migration);
+    const moduleNames = (documentModel: unknown) =>
+      (
+        documentModel as {
+          specifications: { modules: { name: string }[] }[];
+        }
+      ).specifications[0].modules.map((module) => module.name);
+    const { LedgerV1 } = (await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    )) as { LedgerV1: { documentModel: { global: unknown } } };
+    expect(moduleNames(LedgerV1.documentModel.global)).toEqual([key]);
+    const compat = await importSource(
+      dir,
+      "./document-models/ledger/compat/v1/index.ts",
+    );
+    expect(moduleNames(compat.documentModel)).toEqual([storedName]);
+    const renamed =
+      migration.kind === "converted" &&
+      migration.notes.some((note) => note.includes(`${storedName} → ${key}`));
+    expect(renamed).toBe(storedName !== key);
+  });
+
   it("selects the imported operations binding rather than a preceding helper object", async () => {
     await implementLedger(dir);
     const text = read(dir, REDUCER);
@@ -618,6 +654,16 @@ describe("migrateDocumentModel", () => {
     // compat keeps every runtime name the generated barrel exported, except
     // graphql-codegen's zod helpers, which it keeps only for a file that imports one.
     const helpers = new Set(["isDefinedNonNullAny", "definedNonNullAnySchema"]);
+    const operationNames = (model: unknown) =>
+      (
+        model as {
+          specifications: { modules: { operations: { name: string }[] }[] }[];
+        }
+      ).specifications.flatMap((specification) =>
+        specification.modules.flatMap((module) =>
+          module.operations.map((operation) => operation.name),
+        ),
+      );
     for (const version of [1, 2]) {
       const compat = await importSource(
         dir,
@@ -629,17 +675,7 @@ describe("migrateDocumentModel", () => {
         ),
       );
       // compat's document model keeps the operation names the schema-first
-      // specification stored, which code may read as action types.
-      const operationNames = (model: unknown) =>
-        (
-          model as {
-            specifications: { modules: { operations: { name: string }[] }[] }[];
-          }
-        ).specifications.flatMap((specification) =>
-          specification.modules.flatMap((module) =>
-            module.operations.map((operation) => operation.name),
-          ),
-        );
+      // specification stored, here one that is not its action type.
       expect(operationNames(compat.documentModel)).toEqual(
         expect.arrayContaining(["addEntry", "SET_TITLE"]),
       );
@@ -657,13 +693,13 @@ describe("migrateDocumentModel", () => {
     ]);
     const { reducer, actions, utils } = namespace.LedgerV2 as Module;
     expect(utils.fileExtension).toBe("");
-    // The model itself stores the code-first names.
+    // The model itself stores each operation under its action type.
     expect(
-      JSON.stringify(
+      operationNames(
         (namespace.LedgerV2 as { documentModel: { global: unknown } })
           .documentModel.global,
       ),
-    ).toContain('"name":"SetTitle"');
+    ).toEqual(expect.arrayContaining(["ADD_ENTRY", "SET_TITLE"]));
     let document = reducer(
       utils.createDocument(),
       actions.addEntry({ id: "e1", amount: 5, note: "rent" }),

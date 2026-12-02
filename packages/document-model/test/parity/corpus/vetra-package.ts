@@ -90,7 +90,7 @@ const context = defineDocumentModel({
   },
 });
 
-const baseOperations = context.module("baseOperations", {
+const baseOperations = context.module("base_operations", {
   description:
     "Setters for the package's identity, author, keywords, and source/distribution links.",
   operations: ({ global }) => ({

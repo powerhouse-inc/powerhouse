@@ -42,37 +42,18 @@ describe("validateActions on a code-first model", () => {
     ]);
   });
 
-  it("accepts the stored operation name, as main does", () => {
-    const { actions, failures } = validateActions(ledger, [
-      { type: "SetTitle", input: { title: "x" } },
-    ]);
-    expect(failures).toEqual([]);
-    expect(actions.map(({ type, input }) => ({ type, input }))).toEqual([
-      { type: "SET_TITLE", input: { title: "x" } },
-    ]);
-  });
-
-  it("matches allowedActionTypes by exact string, as main does", () => {
-    const allowedBy = (allowed: string, type: string) =>
-      validateActions(ledger, [{ type, input: { title: "x" } }], {
+  it("allows only the action types in allowedActionTypes", () => {
+    const allowedBy = (allowed: string) =>
+      validateActions(ledger, [{ type: "SET_TITLE", input: { title: "x" } }], {
         allowedActionTypes: [allowed],
       }).failures;
-    expect(allowedBy("SetTitle", "SetTitle")).toEqual([]);
-    expect(allowedBy("SET_TITLE", "SET_TITLE")).toEqual([]);
-    expect(allowedBy("SET_TITLE", "SetTitle")).toEqual([
-      {
-        index: 0,
-        type: "SetTitle",
-        code: "FORBIDDEN",
-        errors: ["not an allowed action type (allowed: SET_TITLE)"],
-      },
-    ]);
-    expect(allowedBy("SetTitle", "SET_TITLE")).toEqual([
+    expect(allowedBy("SET_TITLE")).toEqual([]);
+    expect(allowedBy("ADD_AMOUNT")).toEqual([
       {
         index: 0,
         type: "SET_TITLE",
         code: "FORBIDDEN",
-        errors: ["not an allowed action type (allowed: SetTitle)"],
+        errors: ["not an allowed action type (allowed: ADD_AMOUNT)"],
       },
     ]);
   });
@@ -85,9 +66,9 @@ describe("validateActions on a code-first model", () => {
       `1 action failed:
   [0] SET_TITEL: unknown action type
 
-Did you mean: SetTitle, SET_NAME, SetNote?
+Did you mean: SET_TITLE, SET_NOTE, SET_NAME?
 Valid action types for test/ledger:
-  SetTitle, AddAmount, SetNote, SET_NAME, SET_PREFERRED_EDITOR, UNDO, REDO, NOOP`,
+  SET_TITLE, ADD_AMOUNT, SET_NOTE, SET_NAME, SET_PREFERRED_EDITOR, UNDO, REDO, NOOP`,
     );
   });
 
@@ -96,23 +77,15 @@ Valid action types for test/ledger:
       { type: "SET_TITLE", input: {} },
     ]);
     expect(formatActionFailures(failures, ledger)).toContain(
-      "Input schema for SetTitle:\ninput SetTitleInput {\n  title: String!\n}\n",
+      "Input schema for SET_TITLE:\ninput SetTitleInput {\n  title: String!\n}\n",
     );
   });
 });
 
-describe("validateActions reads the module's current definition", () => {
+describe("validateActions on a module without a usable definition", () => {
   const failuresOf = (module: DocumentModelModule) =>
     validateActions(module, [{ type: "SET_TITLE", input: { title: "x" } }])
       .failures;
-  const unknown = [
-    {
-      index: 0,
-      type: "SET_TITLE",
-      code: "INVALID_ACTION",
-      errors: ["unknown action type"],
-    },
-  ];
 
   const unwalkable: {
     specifications: { types: { fields?: { type: unknown }[] }[] }[];
@@ -127,14 +100,14 @@ describe("validateActions reads the module's current definition", () => {
     ["removed", undefined],
     ["one it cannot walk", unwalkable],
   ])(
-    "reads the stored model once the module's definition is %s",
+    "finds the action type in the stored model once the module's definition is %s",
     (_, definition) => {
       const module: DocumentModelModule & { definition?: unknown } = {
         ...ledger,
       };
       expect(failuresOf(module)).toEqual([]);
       module.definition = definition;
-      expect(failuresOf(module)).toEqual(unknown);
+      expect(failuresOf(module)).toEqual([]);
     },
   );
 });
@@ -191,8 +164,8 @@ describe("a model operation whose action type is a base action's", () => {
 
   it("describes NOOP with the model's input schema", () => {
     expect(operationSchemaSlice(model, "NOOP")).toEqual({
-      name: "Noop",
-      module: "Counters",
+      name: "NOOP",
+      module: "counters",
       scope: "global",
       schema: "input NoopInput {\n  amount: Int!\n}\n",
     });

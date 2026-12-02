@@ -31,7 +31,7 @@ describe("VitePackageLoader", () => {
       {
         type: "test/ledger",
         kind: "structured",
-        actions: ["SetTitle", "AddAmount", "SetNote"],
+        actions: ["SET_TITLE", "ADD_AMOUNT", "SET_NOTE"],
       },
     ]);
   });

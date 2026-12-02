@@ -1,10 +1,11 @@
 /** Writing compat/vN: the names the schema-first code exported, derived from the code-first model. */
 import { posix } from "node:path";
-import { camelCase, pascalCase } from "change-case";
+import { camelCase, constantCase, pascalCase } from "change-case";
 import { Kind } from "graphql";
 import { Node, type SourceFile } from "ts-morph";
 import {
   literal,
+  moduleKey,
   type ModulePlan,
   sourceFile,
   type VersionContext,
@@ -130,29 +131,30 @@ export function compatFileText(
       ? `export const utils = { ...${P}.utils, ...customUtils };`
       : `export const utils = ${P}.utils;`,
   );
-  // The code-first model stores each module and operation under the
-  // PascalCase of its key. Code that read the stored names, as action types
-  // for instance, gets the names the schema-first specification stored.
+  // The code-first model stores a module under its key and an operation
+  // under its action type. A stored name that differs from those is kept
+  // here for code that read it.
   const storedNames = context.model.specifications.flatMap((specification) =>
     specification.modules.flatMap((module) => [
-      ...(pascalCase(camelCase(module.name)) === module.name
+      ...(moduleKey(module.name) === module.name
         ? []
         : [
             [
-              `module/${specification.version}/${pascalCase(camelCase(module.name))}`,
+              `module/${specification.version}/${moduleKey(module.name)}`,
               module.name,
             ] as const,
           ]),
-      ...module.operations.flatMap((operation) =>
-        pascalCase(camelCase(operation.name)) === operation.name
+      ...module.operations.flatMap((operation) => {
+        const actionType = constantCase(camelCase(operation.name));
+        return actionType === operation.name
           ? []
           : [
               [
-                `operation/${specification.version}/${pascalCase(camelCase(operation.name))}`,
+                `operation/${specification.version}/${actionType}`,
                 operation.name,
               ] as const,
-            ],
-      ),
+            ];
+      }),
     ]),
   );
   emit(
@@ -164,8 +166,8 @@ const storedNames: Readonly<Record<string, string>> = ${literal(Object.fromEntri
 
 /**
  * The model's document model under the module and operation names its
- * stored specification used, which code may read, such as action types.
- * ${P}.documentModel.global has the names the definition uses.
+ * stored specification used, which code may read. ${P}.documentModel.global
+ * names a module by its key and an operation by its action type.
  */
 export const documentModel: typeof ${P}.documentModel.global = {
   ...${P}.documentModel.global,

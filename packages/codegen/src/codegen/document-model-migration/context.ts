@@ -1,4 +1,5 @@
 /** The result types of a document-model migration, its refusals, and what each version's conversion reads. */
+import { camelCase } from "change-case";
 import type { Project } from "ts-morph";
 import { Node, type SourceFile } from "ts-morph";
 import { directEvalCall, importMetaRead } from "../migration-ast.js";
@@ -144,6 +145,15 @@ export function exportedNames(file: SourceFile): Map<string, Node> {
       nodes[0]!,
     ]),
   );
+}
+
+/**
+ * The key a stored module is declared under. A code-first model stores a
+ * module under its key, so the key is the stored name where that name can be
+ * a key, and its camelCase otherwise.
+ */
+export function moduleKey(name: string): string {
+  return /^[A-Za-z][\w-]*$/.test(name) ? name : camelCase(name);
 }
 
 export type ModulePlan = {

@@ -58,7 +58,7 @@ const context = defineDocumentModel({
   },
 });
 
-const baseOperations = context.module("baseOperations", {
+const baseOperations = context.module("base_operations", {
   description:
     "Set the app's identity, lifecycle status, and the document types it handles.",
   operations: ({ global }) => ({
@@ -127,7 +127,7 @@ const baseOperations = context.module("baseOperations", {
   }),
 });
 
-const dndOperations = context.module("dndOperations", {
+const dndOperations = context.module("dnd_operations", {
   description: "Toggle drag-and-drop file handling for the app surface.",
   operations: ({ global }) => ({
     setDragAndDropEnabled: global({

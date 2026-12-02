@@ -1,4 +1,4 @@
-import { camelCase, pascalCase } from "change-case";
+import { camelCase, constantCase, pascalCase } from "change-case";
 import { Kind } from "graphql";
 import { posix } from "node:path";
 import {
@@ -32,6 +32,7 @@ import {
   GENERATED_HEADER,
   type Input,
   literal,
+  moduleKey,
   type ModulePlan,
   refuse,
   Refused,
@@ -334,14 +335,16 @@ async function convert(
       takenFiles.add(fileName);
       return {
         stored: module,
-        key: camelCase(module.name),
+        key: moduleKey(module.name),
         pascal,
         constName: `${modelCamel}${pascal}`,
         path: `${dir}/modules/${fileName}.ts`,
         reducerFile,
       };
     });
-    if (new Set(plans.map((plan) => plan.key)).size !== plans.length) {
+    if (
+      new Set(plans.map((plan) => camelCase(plan.key))).size !== plans.length
+    ) {
       refuse(
         specFile,
         undefined,
@@ -808,23 +811,26 @@ async function convert(
     });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
-  // A code-first model stores each module and operation under the
-  // PascalCase of its key; the action types stay.
-  const renamedNames = model.specifications.flatMap((specification) =>
-    specification.modules.flatMap((module) => [
-      ...(pascalCase(camelCase(module.name)) === module.name
-        ? []
-        : [`${module.name} → ${pascalCase(camelCase(module.name))}`]),
-      ...module.operations.flatMap((operation) =>
-        pascalCase(camelCase(operation.name)) === operation.name
+  // A code-first model stores a module under its key and an operation under
+  // its action type.
+  const renamedNames = new Set(
+    model.specifications.flatMap((specification) =>
+      specification.modules.flatMap((module) => [
+        ...(moduleKey(module.name) === module.name
           ? []
-          : [`${operation.name} → ${pascalCase(camelCase(operation.name))}`],
-      ),
-    ]),
+          : [`${module.name} → ${moduleKey(module.name)}`]),
+        ...module.operations.flatMap((operation) => {
+          const actionType = constantCase(camelCase(operation.name));
+          return actionType === operation.name
+            ? []
+            : [`${operation.name} → ${actionType}`];
+        }),
+      ]),
+    ),
   );
-  if (renamedNames.length > 0) {
+  if (renamedNames.size > 0) {
     notes.push(
-      `The stored names of modules and operations now derive from their keys (${[...new Set(renamedNames)].slice(0, 3).join(", ")}${renamedNames.length > 3 ? ", …" : ""}); action types do not change, and the documentModel of compat/v<N> keeps the stored names for code that reads them.`,
+      `A module is now stored under its key and an operation under its action type (${[...renamedNames].slice(0, 3).join(", ")}${renamedNames.size > 3 ? ", …" : ""}); action types do not change, and the documentModel of compat/v<N> keeps the stored names for code that reads them.`,
     );
   }
   return {
