@@ -358,7 +358,9 @@ describe("a materialized module", () => {
       schemaFirst.state.local.initialValue,
     );
     expect(codeFirst.state.global.examples).toStrictEqual([]);
-    expect(codeFirst.modules).toHaveLength(schemaFirst.modules.length);
+    expect(codeFirst.modules.map((module) => module.name)).toStrictEqual(
+      schemaFirst.modules.map((module) => module.name),
+    );
     expect(codeFirst.modules[0].operations).toHaveLength(
       schemaFirst.modules[0].operations.length,
     );
@@ -374,6 +376,7 @@ describe("a materialized module", () => {
       operation,
     ] of codeFirst.modules[0].operations.entries()) {
       const equivalent = schemaFirst.modules[0].operations[index];
+      expect(operation.name).toBe(equivalent.name);
       expect(operation.schema).toBe(`${equivalent.schema ?? ""}\n`);
       expect(operation.scope).toBe(equivalent.scope);
       expect(operation.errors).toStrictEqual(equivalent.errors);
@@ -384,20 +387,10 @@ describe("a materialized module", () => {
       const equivalent = schemaFirst.modules[moduleIndex];
       return [
         {
-          field: "module.name",
-          codeFirst: module.name,
-          schemaFirst: equivalent.name,
-        },
-        {
           field: "module.description",
           codeFirst: module.description,
           schemaFirst: equivalent.description,
         },
-        ...module.operations.map((operation, operationIndex) => ({
-          field: "operation.name",
-          codeFirst: operation.name,
-          schemaFirst: equivalent.operations[operationIndex].name,
-        })),
         ...module.operations.map((operation, operationIndex) => ({
           field: "operation.template",
           codeFirst: operation.template,
@@ -406,27 +399,10 @@ describe("a materialized module", () => {
       ];
     });
     expect(divergences).toStrictEqual([
-      { field: "module.name", codeFirst: "Todos", schemaFirst: "todos" },
       {
         field: "module.description",
         codeFirst: null,
         schemaFirst: "",
-      },
-      {
-        field: "operation.name",
-        codeFirst: "AddTodo",
-        schemaFirst: "ADD_TODO",
-      },
-      {
-        field: "operation.name",
-        codeFirst: "EditTitle",
-        schemaFirst: "EDIT_TITLE",
-      },
-      { field: "operation.name", codeFirst: "Clear", schemaFirst: "CLEAR" },
-      {
-        field: "operation.name",
-        codeFirst: "SetNote",
-        schemaFirst: "SET_NOTE",
       },
       { field: "operation.template", codeFirst: null, schemaFirst: "" },
       { field: "operation.template", codeFirst: null, schemaFirst: "" },

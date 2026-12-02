@@ -707,6 +707,25 @@ describe("definitionDifferences", () => {
     ).toEqual([]);
   });
 
+  it("matches a module declared under its stored name with the stored definition's camelCase key", () => {
+    const withModuleKey = (key: string) => {
+      const value = definition(["HAPPY"]);
+      value.specifications[0].modules[0].key = key;
+      return value;
+    };
+    expect(
+      definitionDifferences(
+        withModuleKey("lineItems"),
+        withModuleKey("line_items"),
+      ),
+    ).toEqual([]);
+    expect(
+      definitionDifferences(withModuleKey("lineItems"), withModuleKey("items")),
+    ).toEqual([
+      'specifications[0].modules[0].key: stored "lineItems", converted "items"',
+    ]);
+  });
+
   it("compares input defaults exactly", () => {
     const withDefault = (defaultValue: unknown) => {
       const value = definition(["HAPPY"]);

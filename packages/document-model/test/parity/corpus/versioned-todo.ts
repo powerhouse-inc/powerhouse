@@ -71,7 +71,7 @@ const contextV1 = defineDocumentModel({
   },
 });
 
-const todoOperationsV1 = contextV1.module("todoOperations", {
+const todoOperationsV1 = contextV1.module("todo_operations", {
   description: "",
   operations: ({ global }) => ({
     addTodo: global({
@@ -137,7 +137,7 @@ const contextV2 = defineDocumentModel({
   },
 });
 
-const todoOperationsV2 = contextV2.module("todoOperations", {
+const todoOperationsV2 = contextV2.module("todo_operations", {
   description: "",
   operations: ({ global }) => ({
     addTodo: global({

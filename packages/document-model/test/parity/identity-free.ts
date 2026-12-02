@@ -36,10 +36,12 @@ function specification({
   return {
     ...rest,
     state: { global: state(rest.state.global), local: state(rest.state.local) },
-    modules: rest.modules.map(({ id: _id, name: _name, ...module }) => ({
+    // A twin declares each module under its stored name, as a migration
+    // does; the adapted original's key is that name's camelCase.
+    modules: rest.modules.map(({ id: _id, key: _key, ...module }) => ({
       ...module,
       operations: module.operations.map(
-        ({ id: _operationId, name: _operationName, ...operation }) => ({
+        ({ id: _operationId, ...operation }) => ({
           ...operation,
           errors: operation.errors.map(({ id: _errorId, ...error }) => error),
           examples: operation.examples.map(example),
