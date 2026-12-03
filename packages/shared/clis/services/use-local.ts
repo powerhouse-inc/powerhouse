@@ -22,7 +22,7 @@ export async function runUseLocal(monorepoPath: string, skipInstall?: boolean) {
     `\n▶️ Linking powerhouse dependencies to "${chalk.bold(monorepoPath)}...\n`,
   );
 
-  const packageJson = await readPackage();
+  const packageJson = await readPackage({ normalize: false });
 
   if (packageJson.dependencies) {
     for (const [name, version] of Object.entries(packageJson.dependencies)) {
