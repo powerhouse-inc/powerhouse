@@ -59,7 +59,8 @@ export async function getOrCreateManifestFile(
 // has no room for, and the widened return type would drop them.
 // An incoming entry updates the stored one with its id in place; fields only
 // the stored entry has, such as hand-added keys, are kept. With
-// `keepExisting`, a stored entry stays as it is: a piece keeps its stored name.
+// `keepExisting`, a stored entry stays as it is: regenerating a piece or a
+// processor can only derive its name, so the stored name is kept.
 function makeUpdatedModulesList<T extends { id: string }>(
   oldModules: T[] = [],
   newModules: T[] = [],
@@ -142,6 +143,7 @@ export async function createOrUpdateManifest(
     processors: makeUpdatedModulesList(
       existingManifest.processors,
       manifestData.processors,
+      { keepExisting: true },
     ),
     subgraphs: makeUpdatedModulesList(
       existingManifest.subgraphs,
