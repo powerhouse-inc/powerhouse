@@ -167,7 +167,7 @@ const EXPECTED_READS: Record<string, string[]> = {
  * subgraph's assertMayDelete (assertCanWrite now, document rules in stage G).
  */
 const GUARD_PATTERN =
-  /\bassertCan(Read|Write|Create|ExecuteOperation|ExecuteOperations)(Canonical)?\b|\bassertMayDelete\b|\bauthorizationService\b|\bcanReadDocument\b|\bservesDocument\b|\blistsDocument\b|\brequireAdmin\b|\bassertCanReadAnalytics\b|\breadableItems\b|\bauthorizedAction\b|\breadableByHost\b|\bisOperator\b|\bservedDocument\b|\breadableIds\b/;
+  /\bassertCan(Read|Write|Create|ExecuteOperation|ApplyActions|LinkTo)(Canonical)?\b|\bassertMayDelete\b|\bauthorizationService\b|\bcanReadDocument\b|\bservesDocument\b|\blistsDocument\b|\brequireAdmin\b|\bassertCanReadAnalytics\b|\breadableItems\b|\bauthorizedAction\b|\breadableByHost\b|\bisOperator\b|\bservedDocument\b|\breadableIds\b/;
 
 function resolverSource(value: unknown): string {
   if (typeof value === "function") return value.toString();

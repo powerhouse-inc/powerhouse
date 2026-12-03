@@ -1140,6 +1140,7 @@ describe("ReactorSubgraph Permission Checks", () => {
       mockReactorClient.executeBatch = vi.fn().mockResolvedValue({
         jobs: { document: { id: "job-1", documentId: newId } },
       });
+      mockReactorClient.isDocumentIdTaken = vi.fn().mockResolvedValue(false);
       vi.mocked(mockReactorClient.getJobStatus!).mockResolvedValue(
         completedJob("job-1", newId) as any,
       );
@@ -1452,7 +1453,7 @@ describe("ReactorSubgraph Permission Checks", () => {
   });
 
   // ============================================================
-  // Mutation: moveRelationship — assertCanWrite on both parents
+  // Mutation: moveRelationship — assertCanWrite on both parents and the child
   // ============================================================
   describe("Mutation: moveRelationship", () => {
     const callMoveRelationship = (ctx: any) => {
@@ -1470,15 +1471,29 @@ describe("ReactorSubgraph Permission Checks", () => {
       );
     };
 
-    it("should allow when canWrite resolves true for both parents", async () => {
+    it("should allow when canWrite resolves true for both parents and the child", async () => {
       vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
       const ctx = createContext({ userAddress: "0xpermitted" });
 
       const result = await callMoveRelationship(ctx);
 
       expect(result).toBeDefined();
-      // Called twice: once per parent
-      expect(mockAuthorizationService.canWrite).toHaveBeenCalledTimes(2);
+      // Once per parent, and once for the child the move links under the target parent
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledTimes(3);
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledWith(
+        "doc-123",
+        "0xpermitted",
+      );
+    });
+
+    it("should deny when canWrite resolves false on the child", async () => {
+      vi.mocked(mockAuthorizationService.canWrite!)
+        .mockResolvedValueOnce(true) // source parent
+        .mockResolvedValueOnce(true) // target parent
+        .mockResolvedValueOnce(false); // child
+      const ctx = createContext({ userAddress: "0xunpermitted" });
+
+      await expect(callMoveRelationship(ctx)).rejects.toThrow("Forbidden");
     });
 
     it("should deny when canWrite resolves false on source parent", async () => {
@@ -2310,13 +2325,18 @@ describe("ReactorSubgraph Permission Checks", () => {
         scopePredicateById: vi.fn(),
       }) as unknown as SyncScopeGate;
 
-    const operationFor = (documentId: string, type: string, ordinal = 0) => ({
+    const operationFor = (
+      documentId: string,
+      type: string,
+      ordinal = 0,
+      input: Record<string, unknown> = {},
+    ) => ({
       operation: {
         action: {
           id: `action-${ordinal}`,
           type,
           timestampUtcMs: "0",
-          input: {},
+          input,
           scope: "global",
         },
         hash: "hash",
@@ -2425,6 +2445,125 @@ describe("ReactorSubgraph Permission Checks", () => {
       ]);
 
       expect(mockAuthorizationService.canMutate).toHaveBeenCalledTimes(2);
+    });
+
+    it("checks a pushed document-scope operation against the document its input names", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      const { syncManager } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await callPushSyncEnvelopes(subgraph, ctx, [
+        operationFor("doc-123", "DELETE_DOCUMENT", 0, {
+          documentId: "doc-999",
+        }),
+      ]);
+
+      expect(mockAuthorizationService.canMutate).toHaveBeenCalledWith(
+        "doc-999",
+        "DELETE_DOCUMENT",
+        "0xpermitted",
+      );
+    });
+
+    const childEdge = (relationshipType: string) =>
+      operationFor("doc-123", "ADD_RELATIONSHIP", 0, {
+        sourceId: "doc-123",
+        targetId: "doc-777",
+        relationshipType,
+      });
+
+    it("requires write on the target of a pushed child edge", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(false);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [childEdge("child")]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canWrite).toHaveBeenCalledWith(
+        "doc-777",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("requires read on the target of a pushed edge of another type", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canRead!).mockResolvedValue(false);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [childEdge("references")]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canRead).toHaveBeenCalledWith(
+        "doc-777",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("checks a pushed model operation against its own document, whatever its input names", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockImplementation(
+        (documentId: string) => Promise.resolve(documentId !== "doc-123"),
+      );
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [
+          operationFor("doc-123", "SET_NAME", 0, { documentId: "doc-own" }),
+        ]),
+      ).rejects.toThrow("Forbidden");
+      expect(mockAuthorizationService.canMutate).toHaveBeenCalledWith(
+        "doc-123",
+        "SET_NAME",
+        "0xpermitted",
+      );
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("refuses a pushed document-scope operation whose ids are not strings", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      await expect(
+        callPushSyncEnvelopes(subgraph, ctx, [
+          operationFor("doc-123", "ADD_RELATIONSHIP", 0, {
+            sourceId: "doc-123",
+            targetId: 777,
+            relationshipType: "child",
+          }),
+        ]),
+      ).rejects.toThrow(/non-empty string/);
+      expect(inboxAdd).not.toHaveBeenCalled();
+    });
+
+    it("checks a pushed edge's target as the id it arrives as", async () => {
+      vi.mocked(mockAuthorizationService.canMutate!).mockResolvedValue(true);
+      vi.mocked(mockAuthorizationService.canWrite!).mockResolvedValue(true);
+      const { syncManager, inboxAdd } = makeSyncManager();
+      const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+      const ctx = createContext({ userAddress: "0xpermitted" });
+
+      const result = await callPushSyncEnvelopes(subgraph, ctx, [
+        childEdge("child"),
+      ]);
+
+      expect(result).toBe(true);
+      expect(mockReactorClient.resolveIdOrSlug).not.toHaveBeenCalledWith(
+        "doc-777",
+        expect.anything(),
+      );
+      expect(inboxAdd).toHaveBeenCalled();
     });
 
     it("should pass envelopes without operations through without permission checks", async () => {
