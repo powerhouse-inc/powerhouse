@@ -1,6 +1,5 @@
 /** Writing a version's module files: each operation with the body of its schema-first reducer. */
 import { camelCase, pascalCase } from "change-case";
-import { Kind } from "graphql";
 import type { Project } from "ts-morph";
 import {
   type ObjectLiteralExpression,
@@ -28,9 +27,8 @@ import {
   unwrapExpression,
   type VersionContext,
 } from "./context.js";
-import { typeDeclarations } from "./definition.js";
 import { rebaseText, resolveSpecifier } from "./imports.js";
-import { referencedTypes, type StoredOperation } from "./stored-model.js";
+import { type StoredOperation } from "./stored-model.js";
 
 /**
  * Every name a reducer file declares or uses, globals such as Error included,
@@ -42,81 +40,6 @@ function usedNames(file: SourceFile): Set<string> {
     if (!isPropertyName(identifier)) names.add(identifier.getText());
   }
   return names;
-}
-
-/** Names a module file's moved inputs need besides their own. */
-const INPUT_FILE_NAMES = ["ph", "InputDescriptor"];
-
-/**
- * Finds the input types only one module's operations use, which that module
- * declares instead of the definition. Enums stay in the definition, as does an
- * input whose name the module's reducer code already uses and every input it
- * names.
- */
-export function planInputHomes(
-  context: VersionContext,
-  plans: readonly ModulePlan[],
-) {
-  const { types } = context;
-  const isInput = (name: string) =>
-    types.get(name)?.node.kind === Kind.INPUT_OBJECT_TYPE_DEFINITION;
-  const closure = (root: string) => {
-    const seen = new Set<string>();
-    const walk = (name: string) => {
-      if (seen.has(name) || !types.has(name)) return;
-      seen.add(name);
-      for (const used of referencedTypes(types.get(name)!.node, types)) {
-        walk(used);
-      }
-    };
-    walk(root);
-    return seen;
-  };
-  const users = new Map<string, Set<ModulePlan>>();
-  for (const plan of plans) {
-    for (const operation of plan.stored.operations) {
-      const root = `${pascalCase(camelCase(operation.name))}Input`;
-      for (const name of closure(root)) {
-        if (!isInput(name)) continue;
-        users.set(name, (users.get(name) ?? new Set()).add(plan));
-      }
-    }
-  }
-  const taken = new Map(
-    plans.map((plan) => [
-      plan,
-      plan.reducerFile === undefined
-        ? new Set<string>()
-        : usedNames(
-            sourceFile(context.project, context.input, plan.reducerFile),
-          ),
-    ]),
-  );
-  const homes = new Map<string, ModulePlan>();
-  for (const [name, used] of users) {
-    if (used.size !== 1) continue;
-    const [plan] = used;
-    const names = taken.get(plan)!;
-    if (
-      name === "Reflect" ||
-      names.has(name) ||
-      INPUT_FILE_NAMES.some((other) => names.has(other))
-    ) {
-      continue;
-    }
-    homes.set(name, plan);
-  }
-  // The definition cannot name a module's input, so what it keeps keeps its inputs.
-  for (let changed = true; changed;) {
-    changed = false;
-    for (const name of types.keys()) {
-      if (homes.has(name)) continue;
-      for (const used of referencedTypes(types.get(name)!.node, types)) {
-        if (homes.delete(used)) changed = true;
-      }
-    }
-  }
-  for (const [name, plan] of homes) context.inputHomes.set(name, plan);
 }
 
 /** The `export const <name> = { ... }` operations object of a reducer file. */
@@ -562,12 +485,6 @@ export function moduleFileText(
   }
   const taken = reducer === undefined ? new Set<string>() : usedNames(reducer);
   taken.add("Reflect");
-  const inputs = new Set(
-    [...context.inputHomes]
-      .filter(([, home]) => home === plan)
-      .map(([name]) => name),
-  );
-  for (const name of inputs) taken.add(name);
   if (source !== undefined) {
     const expected = new Set(
       plan.stored.operations.map(
@@ -688,7 +605,7 @@ export function moduleFileText(
         typeof operation.description === "string" &&
           operation.description !== "" &&
           `description: ${literal(operation.description)}`,
-        `input: ${inputs.has(`${pascalCase(key)}Input`) ? `${pascalCase(key)}Input` : fromDefinition(`${pascalCase(key)}Input`)}`,
+        `input: ${fromDefinition(`${pascalCase(key)}Input`)}`,
         errors.length > 0 && `errors: { ${errors.join(", ")} }`,
         examples.length > 0 && `examples: [${examples.join(", ")}]`,
         reduce.text,
@@ -705,7 +622,7 @@ export function moduleFileText(
       : ""
   }operations: (${scopes}) => ({\n${operations.join(",\n")}\n}),\n});`;
 
-  const header = `/**\n * The ${context.model.name} ${plan.stored.name} operations of version ${context.version}: their inputs,\n * errors and reducers. Migrated from the reducers of the legacy document\n * model by ph migrate.\n */`;
+  const header = `/**\n * The ${context.model.name} ${plan.stored.name} operations of version ${context.version}: their errors and reducers.\n * Migrated from the reducers of the legacy document model by ph migrate.\n */`;
   const imports: string[] = [];
   const body: string[] = [];
   /** Names the reducer file exported besides its reducers, which now live in the module file. */
@@ -752,25 +669,11 @@ export function moduleFileText(
     }
   }
   if (found === undefined) body.push(declaration);
-  // The inputs come before the reducer code, which may use them as it loads.
-  const declared =
-    inputs.size === 0
-      ? undefined
-      : typeDeclarations(context.types, {
-          only: inputs,
-          reference: fromDefinition,
-        });
-  const moved = [...imports, declared?.text, ...body]
-    .filter((part) => part !== undefined)
-    .join("\n\n");
-  const documentModel =
-    declared === undefined
-      ? ""
-      : `import { ${["ph", ...[...declared.annotations].sort().map((name) => `type ${name}`)].join(", ")} } from "document-model";\n`;
+  const moved = [...imports, ...body].join("\n\n");
   const definitionImports = [...imported]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, local]) => (name === local ? name : `${name} as ${local}`));
-  const text = `${header}\n${documentModel}import { ${definitionImports.join(", ")} } from "../definition.js";\n\n${
+  const text = `${header}\nimport { ${definitionImports.join(", ")} } from "../definition.js";\n\n${
     plan.reducerFile === undefined
       ? moved
       : rebaseText(moved, plan.reducerFile, plan.path)

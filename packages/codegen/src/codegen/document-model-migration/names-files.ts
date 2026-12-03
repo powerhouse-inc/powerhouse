@@ -1,5 +1,4 @@
-/** Writing compat/vN: the names the schema-first code exported, derived from the code-first model. */
-import { posix } from "node:path";
+/** Writing v<N>/schema.ts and v<N>/names.ts: the names the generated code exported, derived from the converted model. */
 import { camelCase, constantCase, pascalCase } from "change-case";
 import { Kind } from "graphql";
 import { Node, type SourceFile } from "ts-morph";
@@ -11,20 +10,6 @@ import {
   type VersionContext,
 } from "./context.js";
 import { looseTypes, typeKinds } from "./definition.js";
-
-/**
- * graphql-codegen's helper types and zod helpers, which compat keeps only
- * when a file imports them. Maybe, InputMaybe and Scalars are always kept.
- */
-export const OPTIONAL_HELPERS = new Set([
-  "Exact",
-  "MakeOptional",
-  "MakeMaybe",
-  "MakeEmpty",
-  "Incremental",
-  "isDefinedNonNullAny",
-  "definedNonNullAnySchema",
-]);
 
 /** The members of DocumentModelUtils, which a module's utils must keep. */
 export const MODEL_UTILS = new Set([
@@ -47,60 +32,43 @@ export function typeAliasText(file: SourceFile | undefined, name: string) {
   return alias.isExported() ? text : `export ${text}`;
 }
 
-export type CompatHome = "schema" | "index";
+/** schema.ts reads only the definition; names.ts reads the materialized model. */
+export type NamesHome = "schema" | "names";
 
-export type CompatResult = {
+export type NamesFiles = {
   readonly schema: string;
-  readonly index: string;
-  readonly provides: ReadonlyMap<string, CompatHome>;
+  readonly names: string;
+  readonly provides: ReadonlyMap<string, NamesHome>;
 };
 
 /**
- * The version's public names, as the schema-first barrel exported them,
- * derived from the code-first declarations.
+ * The version's public names, as its generated barrel exported them,
+ * derived from the declarations of the converted model.
  */
-export function compatFileText(
+export function namesFilesText(
   context: VersionContext,
   plans: readonly ModulePlan[],
   legacyNames: ReadonlyMap<string, Node>,
   keeps: {
-    readonly hooks: boolean;
-    readonly custom: boolean;
     /** Specifier of the module whose exports merge into utils. */
     readonly customUtils: string | undefined;
     /** The family manifest's name, for the latest version only. */
     readonly latestManifest: string | undefined;
-    /** Whether some file of the package imports this generated name. */
-    readonly imported: (name: string) => boolean;
   },
-): CompatResult {
+): NamesFiles {
   const { modelPascal: P, modelCamel, version, types, globalRoot } = context;
   const kinds = typeKinds(types);
-  /** Where each name lives: schema.ts needs only the definition; index.ts reads the family. */
-  const provides = new Map<string, CompatHome>();
-  const lines: Record<CompatHome, string[]> = { schema: [], index: [] };
+  /** Where each name lives: schema.ts needs only the definition; names.ts reads the family. */
+  const provides = new Map<string, NamesHome>();
+  const lines: Record<NamesHome, string[]> = { schema: [], names: [] };
   const typeOnly = new Set<string>();
-  const emit = (name: string, text: string, home: CompatHome = "index") => {
+  const emit = (name: string, text: string, home: NamesHome = "names") => {
     if (provides.has(name)) return;
     provides.set(name, home);
     if (/^export (?:type|interface) /.test(text)) typeOnly.add(name);
     lines[home].push(text);
   };
   const module = `${P}V${version}`;
-  /** The module file that declares an input, as a namespace of schema.ts. */
-  const inputFiles = new Map(
-    [...new Set(context.inputHomes.values())].map((plan) => [
-      plan,
-      {
-        namespace: `${plan.constName}Inputs`,
-        specifier: `../../v${version}/modules/${posix.basename(plan.path, ".ts")}.js`,
-      },
-    ]),
-  );
-  const holder = (name: string) => {
-    const home = context.inputHomes.get(name);
-    return home === undefined ? "declared" : inputFiles.get(home)!.namespace;
-  };
   const operations = plans.flatMap((plan) =>
     plan.stored.operations.map((operation) => {
       const key = camelCase(operation.name);
@@ -159,19 +127,29 @@ export function compatFileText(
   );
   emit(
     "documentModel",
-    storedNames.length === 0
-      ? `export const documentModel = ${P}.documentModel.global;`
-      : `/** The module and operation names the stored specification used, by version and by the name the definition uses. */
+    `/**
+ * The stored specification, as the generated code exported it: the model's
+ * documentModel.global without the base state that object also carries.
+ */
+const { id, name, author, extension, description, specifications } = ${P}.documentModel.global;
+${
+  storedNames.length === 0
+    ? "export const documentModel = { id, name, author, extension, description, specifications };"
+    : `/** The module and operation names the stored specification used, by version and by the name the definition uses. */
 const storedNames: Readonly<Record<string, string>> = ${literal(Object.fromEntries(storedNames))};
 
 /**
- * The model's document model under the module and operation names its
- * stored specification used, which code may read. ${P}.documentModel.global
- * names a module by its key and an operation by its action type.
+ * Under the module and operation names the stored specification used, which
+ * code may read. ${P}.documentModel.global names a module by its key and an
+ * operation by its action type.
  */
-export const documentModel: typeof ${P}.documentModel.global = {
-  ...${P}.documentModel.global,
-  specifications: ${P}.documentModel.global.specifications.map((specification) => ({
+export const documentModel = {
+  id,
+  name,
+  author,
+  extension,
+  description,
+  specifications: specifications.map((specification) => ({
     ...specification,
     modules: specification.modules.map((module) => ({
       ...module,
@@ -182,14 +160,15 @@ export const documentModel: typeof ${P}.documentModel.global = {
       })),
     })),
   })),
-};`,
+};`
+}`,
   );
   if (keeps.latestManifest !== undefined) {
     emit(
       "supportedVersions",
       `export const { supportedVersions, latestVersion } = ${keeps.latestManifest};`,
     );
-    provides.set("latestVersion", "index");
+    provides.set("latestVersion", "names");
   }
   emit(
     `${modelCamel}DocumentType`,
@@ -229,16 +208,16 @@ export const documentModel: typeof ${P}.documentModel.global = {
     if (loose.has(name)) {
       context.notes.push(
         exact === undefined
-          ? `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so TypeScript sees its fields as any, in the reducers and in compat/v${version}.`
-          : `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so the reducers see its fields as any; compat/v${version} keeps its generated type.`,
+          ? `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so TypeScript sees its fields as any, in the reducers and in v${version}/schema.ts.`
+          : `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so the reducers see its fields as any; v${version}/schema.ts keeps its generated type.`,
       );
     }
     emit(
       tsName,
       exact ??
         (kinds.get(name) === "input"
-          ? `export type ${tsName} = InputOf<typeof ${holder(name)}.${name}>;`
-          : `export type ${tsName} = Mutable<SourceOf<typeof ${holder(name)}.${name}>>;`),
+          ? `export type ${tsName} = InputOf<typeof declared.${name}>;`
+          : `export type ${tsName} = Mutable<SourceOf<typeof declared.${name}>>;`),
       "schema",
     );
   }
@@ -262,7 +241,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
       `export const { ${operations.map(({ key }) => key).join(", ")} } = ${P}.actions;`,
     );
     provides.delete("creators");
-    for (const { key } of operations) provides.set(key, "index");
+    for (const { key } of operations) provides.set(key, "names");
   }
   for (const { key, pascal } of operations) {
     emit(
@@ -299,7 +278,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
     `export type ${P}Action = ${plans.length === 0 ? "never" : plans.map((plan) => `${P}${plan.pascal}Action`).join(" | ")};`,
   );
 
-  lines.index.push(
+  lines.names.push(
     `// Assertion functions need an explicitly typed receiver.\nconst modelUtils: DocumentModelUtils<${P}PHState> = ${P}.utils;`,
   );
   const guards: [string, string][] = [
@@ -357,7 +336,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
     ],
     [
       `create${P}Document`,
-      `export function create${P}Document(state?: Partial<{ auth?: Partial<PHAuthState>; document?: Partial<PHDocumentState>; global?: Partial<${P}GlobalState>; local?: Partial<${P}LocalState> }>): ${P}Document {\n  return ${P}.utils.createDocument(createState(createBaseState(state?.auth, { version: ${version}, ...state?.document }), state?.global, state?.local)) as ${P}Document;\n}`,
+      `export function create${P}Document(state?: Partial<{ auth?: Partial<PHAuthState>; document?: Partial<PHDocumentState>; global?: Partial<${P}GlobalState>; local?: Partial<${P}LocalState> }>): ${P}Document {\n  return ${P}.utils.createDocument(createState(createBaseState(state?.auth, { version: ${version}, ...state?.document }), state?.global, state?.local));\n}`,
     ],
   ];
   for (const [name, text] of factories) emit(name, text);
@@ -380,8 +359,8 @@ export const documentModel: typeof ${P}.documentModel.global = {
       emit(
         name,
         Node.isVariableDeclaration(node)
-          ? `export const ${name} = ${holder(base)}.${base}.validator as unknown as ${valueType};`
-          : `export function ${name}(): ${valueType} {\n  return ${holder(base)}.${base}.validator as unknown as ${valueType};\n}`,
+          ? `export const ${name} = declared.${base}.validator as unknown as ${valueType};`
+          : `export function ${name}(): ${valueType} {\n  return declared.${base}.validator as unknown as ${valueType};\n}`,
         "schema",
       );
       continue;
@@ -389,7 +368,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
     if (name === `${P}Controller`) {
       emit(
         name,
-        `export const ${P}Controller = PHDocumentController.forDocumentModel<${P}PHState, ${P}Action>(${P} as unknown as DocumentModelModule<${P}PHState>);`,
+        `export const ${P}Controller = PHDocumentController.forDocumentModel<${P}PHState, ${P}Action>(${P});`,
       );
       continue;
     }
@@ -417,8 +396,6 @@ export const documentModel: typeof ${P}.documentModel.global = {
       );
       continue;
     }
-    // graphql-codegen's helpers are kept only for the files that import them.
-    if (OPTIONAL_HELPERS.has(name) && !keeps.imported(name)) continue;
     if (name === "isDefinedNonNullAny" || name === "definedNonNullAnySchema") {
       const helpers = sourceFile(
         context.project,
@@ -472,40 +449,20 @@ export const documentModel: typeof ${P}.documentModel.global = {
     );
   }
   const schema = lines.schema.join("\n\n");
-  const index = lines.index.join("\n\n");
+  const names = lines.names.join("\n\n");
   // A type of the definition, such as the local state's, is declared in schema.ts.
   const fromSchema = [...provides]
     .filter(
       ([name, home]) =>
-        home === "schema" && new RegExp(`\\b${name}\\b`).test(index),
+        home === "schema" && new RegExp(`\\b${name}\\b`).test(names),
     )
     .map(([name]) => (typeOnly.has(name) ? `type ${name}` : name));
-  const reexports = [
-    `export * from "./schema.js";`,
-    keeps.hooks ? `export * from "./hooks.js";` : "",
-    keeps.custom ? `export * from "./custom.js";` : "",
-  ].filter((line) => line !== "");
   return {
-    schema: `${header(
-      inputFiles.size === 0
-        ? `The types and schemas, which read only ../../v${version}/definition.ts.`
-        : `The types and schemas, which read ../../v${version}/definition.ts and the inputs its modules declare.`,
-    )}\n${compatImports(schema, version, [
-      ...[...inputFiles.values()]
-        .filter(({ namespace }) =>
-          new RegExp(`\\b${namespace}\\.`).test(schema),
-        )
-        .map(({ namespace, specifier }) =>
-          new RegExp(`\\b${namespace}\\.\\w+\\.validator`).test(schema)
-            ? `import * as ${namespace} from ${literal(specifier)};`
-            : `import type * as ${namespace} from ${literal(specifier)};`,
-        ),
-    ])}\n\n${schema}\n`,
-    index: `${header("The module and what reads it, from ../../index.ts.")}\n${compatImports(
-      index,
-      version,
+    schema: `${header("The types and schemas, which read only ./definition.ts.")}\n${namesImports(schema, [])}\n\n${schema}\n`,
+    names: `${header("The model and what reads it, from ../family.ts.")}\n${namesImports(
+      names,
       [
-        `import { ${[module, keeps.latestManifest].filter(Boolean).join(", ")} } from "../../index.js";`,
+        `import { ${[module, keeps.latestManifest].filter(Boolean).join(", ")} } from "../family.js";`,
         fromSchema.length > 0
           ? `import { ${fromSchema.join(", ")} } from "./schema.js";`
           : "",
@@ -513,7 +470,7 @@ export const documentModel: typeof ${P}.documentModel.global = {
           ? `import * as customUtils from ${literal(keeps.customUtils)};`
           : "",
       ],
-    )}\n\n${index}\n\n${reexports.join("\n")}\n`,
+    )}\n\n${names}\n`,
     provides,
   };
 }
@@ -540,20 +497,16 @@ export const DOCUMENT_MODEL_TYPES = [
   "SourceOf",
 ];
 
-/** The imports a compatibility file's `text` uses. */
-export function compatImports(
-  text: string,
-  version: number,
-  extra: readonly string[],
-): string {
+/** The imports a names file's `text` uses. */
+function namesImports(text: string, extra: readonly string[]): string {
   const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(text);
   const values = DOCUMENT_MODEL_VALUES.filter(uses);
   const types = DOCUMENT_MODEL_TYPES.filter(uses);
   const fromModel = [...values, ...types.map((name) => `type ${name}`)];
   const declared = /\bdeclared\./.test(text)
     ? /declared\.\w+\.validator/.test(text)
-      ? `import * as declared from "../../v${version}/definition.js";`
-      : `import type * as declared from "../../v${version}/definition.js";`
+      ? `import * as declared from "./definition.js";`
+      : `import type * as declared from "./definition.js";`
     : "";
   return [
     fromModel.length > 0

@@ -6,9 +6,26 @@ import { readProjectFiles, toPosix } from "./project-files.js";
 
 const CODE_FILE = /\.[cm]?[jt]sx?$/;
 
+/**
+ * How a file uses a string: in an import or export declaration, an
+ * `import()`, a `require`, a test runner's mock, or anything else.
+ */
+export type ReferenceKind =
+  | "import"
+  | "export"
+  | "dynamic-import"
+  | "require"
+  | "mock"
+  | "other";
+
 export type ProjectModuleReference = {
   readonly file: string;
   readonly specifier: string;
+  /** Each use of the string in the file, by its 1-based line. */
+  readonly uses: readonly {
+    readonly kind: ReferenceKind;
+    readonly line: number;
+  }[];
   /**
    * Some use of the specifier reads the module whole: a namespace import,
    * `export *`, or any use outside an import or export declaration, such as
@@ -66,19 +83,27 @@ export function projectModuleReferences(
       ts.ScriptTarget.Latest,
       true,
     );
-    /** Each literal, and whether some use of it reads the module whole. */
-    const literals = new Map<string, boolean>();
+    /** Each literal, whether some use of it reads the module whole, and its uses. */
+    const literals = new Map<
+      string,
+      { whole: boolean; uses: { kind: ReferenceKind; line: number }[] }
+    >();
     const visit = (node: ts.Node) => {
       if (ts.isStringLiteralLike(node)) {
-        literals.set(
-          node.text,
-          (literals.get(node.text) ?? false) || readsWhole(node),
-        );
+        const entry = literals.get(node.text) ?? { whole: false, uses: [] };
+        entry.whole = entry.whole || readsWhole(node);
+        entry.uses.push({
+          kind: referenceKind(node),
+          line:
+            source.getLineAndCharacterOfPosition(node.getStart(source)).line +
+            1,
+        });
+        literals.set(node.text, entry);
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
-    for (const [literal, whole] of literals) {
+    for (const [literal, { whole, uses }] of literals) {
       const targets = new Map<string, boolean>();
       const requests = new Map<string, { from: string; named: string }>();
       const enqueue = (from: string, literal: string) => {
@@ -184,6 +209,7 @@ export function projectModuleReferences(
         references.push({
           file: sourcePath,
           specifier: literal,
+          uses,
           whole,
           targets: [...targets].map(([path, throughPackage]) => ({
             path,
@@ -194,6 +220,68 @@ export function projectModuleReferences(
     }
   }
   return references;
+}
+
+/** Calls whose first argument names a module to load or mock, by the called name. */
+const MOCK_CALLS =
+  /^(?:mock|doMock|setMock|unmock|doUnmock|dontMock|importActual|importMock|requireActual|requireMock|createMockFromModule)$/;
+
+/** How `literal` is used: as a module name, and by what, or as any other string. */
+function referenceKind(literal: ts.StringLiteralLike): ReferenceKind {
+  let node: ts.Node = literal;
+  while (
+    ts.isParenthesizedExpression(node.parent) ||
+    ts.isAsExpression(node.parent) ||
+    ts.isAwaitExpression(node.parent) ||
+    ts.isSatisfiesExpression(node.parent) ||
+    ts.isNonNullExpression(node.parent)
+  ) {
+    node = node.parent;
+  }
+  const parent = node.parent;
+  if (ts.isImportDeclaration(parent) || ts.isExternalModuleReference(parent)) {
+    return "import";
+  }
+  if (ts.isExportDeclaration(parent)) return "export";
+  if (ts.isLiteralTypeNode(parent) && ts.isImportTypeNode(parent.parent)) {
+    return "import";
+  }
+  if (
+    !ts.isCallExpression(parent) ||
+    !parent.arguments.includes(node as ts.Expression)
+  ) {
+    return "other";
+  }
+  if (parent.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    return "dynamic-import";
+  }
+  const name = (expression: ts.Expression): string | undefined =>
+    ts.isIdentifier(expression)
+      ? expression.text
+      : ts.isPropertyAccessExpression(expression)
+        ? expression.name.text
+        : undefined;
+  let callee: ts.Expression = parent.expression;
+  let first = parent.arguments[0] === node;
+  // `createRequire(import.meta.url)("…")` loads its argument as require does.
+  if (
+    ts.isCallExpression(callee) &&
+    name(callee.expression) === "createRequire"
+  ) {
+    return first ? "require" : "other";
+  }
+  // `vi.doMock.call(vi, "…")` passes the module after the receiver.
+  if (
+    ts.isPropertyAccessExpression(callee) &&
+    (callee.name.text === "call" || callee.name.text === "apply")
+  ) {
+    callee = callee.expression;
+    first = true;
+  }
+  const called = name(callee);
+  if (!first || called === undefined) return "other";
+  if (called === "require") return "require";
+  return MOCK_CALLS.test(called) ? "mock" : "other";
 }
 
 /** Whether `literal` reads its module whole, rather than by named bindings. */
