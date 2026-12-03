@@ -2143,7 +2143,13 @@ const globalState = (
 };
 
 describe("migrateDocumentModel refusals", () => {
-  it.each([
+  it.each<{
+    case: string;
+    change: () => void;
+    file: string;
+    reason: string;
+    repair?: string;
+  }>([
     {
       case: "a document-scope operation",
       change: () =>
