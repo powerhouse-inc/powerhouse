@@ -62,7 +62,7 @@ const QUOTED: { prompt: string; quote: string; cli: string }[] = [
   {
     prompt: documentModel,
     quote: "where the names the generated code exported go",
-    cli: "The names the generated code exported stay available from",
+    cli: "export the names the generated code exported",
   },
   {
     prompt: documentModel,

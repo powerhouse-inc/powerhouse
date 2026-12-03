@@ -121,12 +121,14 @@ export const codeFirstVersionTemplate = (
   modules: CodeFirstVersionModules = [
     { constName: `${v.camelName}Items`, file: "items" },
   ],
+  /** The file that lists every version: the model's \`index.ts\`, or \`family.ts\` in a converted model. */
+  family = "index",
 ) =>
   ts`
 /**
  * Version ${version} of the ${v.displayName} model. To add version ${version + 1}, copy this
  * directory to \`v${version + 1}\`, set \`version: ${version + 1}\` in its \`definition.ts\`, and list the
- * new version in \`../index.ts\` and in \`../upgrades/index.ts\`.
+ * new version in \`../${family}.ts\` and in \`../upgrades/index.ts\`.
  */
 import { ${v.camelName}Model } from "./definition.js";
 ${modules.map(({ constName, file }) => `import { ${constName} } from "./modules/${file}.js";`).join("\n")}
@@ -168,6 +170,8 @@ export const ${v.camelName}UpgradeManifest: UpgradeManifest<
 export const codeFirstIndexTemplate = (
   v: CodeFirstDocumentModelTemplateArgs,
   versions: readonly number[] = [1],
+  /** The file of each version directory that declares the version. */
+  versionFile = "index",
 ) =>
   ts`
 /**
@@ -176,7 +180,7 @@ export const codeFirstIndexTemplate = (
  */
 import { defineDocumentModelFamily, materialize } from "document-model";
 import { ${v.camelName}UpgradeManifest as declaredUpgradeManifest } from "./upgrades/index.js";
-${versions.map((version) => `import { ${v.camelName}V${version} } from "./v${version}/index.js";`).join("\n")}
+${versions.map((version) => `import { ${v.camelName}V${version} } from "./v${version}/${versionFile}.js";`).join("\n")}
 
 const family = materialize(
   defineDocumentModelFamily({

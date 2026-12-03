@@ -31,12 +31,31 @@ export type DocumentModelMigrationFile = {
   readonly after: string | null;
 };
 
+/**
+ * @experimental How a file uses a string that may name a module: in an
+ * import or export declaration, an `import()`, a `require`, a test runner's
+ * mock, or anything else, such as a path passed to `join` or a value in an
+ * object.
+ */
+export type DocumentModelMigrationReferenceKind =
+  | "import"
+  | "export"
+  | "dynamic-import"
+  | "require"
+  | "mock"
+  | "other";
+
 /** @experimental A host-resolved static module reference, using project-relative paths. */
 export type DocumentModelMigrationReference = {
   readonly file: string;
   readonly specifier: string;
   /** Existing targets under every static condition, including files outside the source inventory. */
   readonly targets: readonly string[];
+  /** Each use of the string in `file`. Without it, every use counts as an import. */
+  readonly uses?: readonly {
+    readonly kind: DocumentModelMigrationReferenceKind;
+    readonly line: number;
+  }[];
 };
 
 /** @experimental The outcome of converting one schema-first document model. */
@@ -183,8 +202,6 @@ export type VersionContext = {
   readonly renamed: ReadonlyMap<string, string>;
   /** Error classes some code uses outside a reducer that declares them. */
   readonly errorsNeeded: Set<string>;
-  /** Input types declared in the one module whose operations use them. */
-  readonly inputHomes: Map<string, ModulePlan>;
   readonly notes: string[];
 };
 

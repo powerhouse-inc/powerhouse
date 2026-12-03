@@ -263,17 +263,10 @@ export function typeDeclarations(
 
 /** The types each file of the version declares through a thunk, as typeDeclarations finds them. */
 export function looseTypes(context: VersionContext): ReadonlySet<string> {
-  const files = new Map<string, Set<string>>();
-  for (const name of context.types.keys()) {
-    const file = context.inputHomes.get(name)?.path ?? "definition";
-    files.set(file, (files.get(file) ?? new Set()).add(name));
-  }
-  return new Set(
-    [...files.values()].flatMap((only) => [
-      ...typeDeclarations(context.types, { only, reference: (name) => name })
-        .loose,
-    ]),
-  );
+  return typeDeclarations(context.types, {
+    only: new Set(context.types.keys()),
+    reference: (name) => name,
+  }).loose;
 }
 
 /** Input and output types the compatibility names derive from. */
@@ -306,11 +299,8 @@ export function initialValueOf(
 
 export function definitionFileText(context: VersionContext): string {
   const { model, version, specification, globalRoot, localRoot } = context;
-  // The definition never names a module's input.
   const { text, annotations } = typeDeclarations(context.types, {
-    only: new Set(
-      [...context.types.keys()].filter((name) => !context.inputHomes.has(name)),
-    ),
+    only: new Set(context.types.keys()),
     reference: (name) => name,
   });
   const reachable = new Set<string>();
@@ -354,10 +344,9 @@ export function definitionFileText(context: VersionContext): string {
   };
   const changeLog = specification.changeLog ?? [];
   return `/**
- * Version ${version} of the ${model.name} document model: its metadata, state types
- * and the types its modules share. Each module declares the inputs only its own
- * operations use. Migrated from the stored specification by ph migrate;
- * with the modules, this file is now the model's source of truth.
+ * Version ${version} of the ${model.name} document model: its metadata, its state
+ * types and its operations' inputs. Migrated from the stored specification by
+ * ph migrate; with the modules, this file is now the model's source of truth.
  */
 import { ${imports.join(", ")} } from "document-model";
 

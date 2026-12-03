@@ -16,6 +16,7 @@ export {
   type DocumentModelMigrationFile,
   type DocumentModelMigrationRefusal,
   type DocumentModelMigrationReference,
+  type DocumentModelMigrationReferenceKind,
 } from "./document-model-migration.js";
 export {
   storedSpecification,

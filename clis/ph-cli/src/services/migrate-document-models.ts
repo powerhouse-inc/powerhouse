@@ -166,12 +166,9 @@ export async function migrateDocumentModels(
     moduleReferences = projectModuleReferences(projectDir).map((reference) => ({
       file: reference.file,
       specifier: reference.specifier,
+      uses: reference.uses,
       targets: reference.targets
-        .filter((target) =>
-          statSync(resolve(projectDir, target.path), {
-            throwIfNoEntry: false,
-          })?.isFile(),
-        )
+        .filter((target) => isFile(resolve(projectDir, target.path)))
         .map((target) => target.path),
     }));
   } catch (error) {
@@ -198,6 +195,23 @@ export async function migrateDocumentModels(
     return 1;
   }
   return (await convertModels(run)) || failed ? 1 : 0;
+}
+
+/**
+ * Whether `path` is a file. A string literal is read as a possible module
+ * path, and a path no file system can spell, too long or holding a NUL
+ * byte, names no file. Any other error stops the run.
+ */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (code === "ENAMETOOLONG" || code === "ERR_INVALID_ARG_VALUE") {
+      return false;
+    }
+    throw error;
+  }
 }
 
 type ModelRun = {

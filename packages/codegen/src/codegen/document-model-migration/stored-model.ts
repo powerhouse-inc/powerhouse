@@ -402,6 +402,37 @@ export function checkOperationNames(
 }
 
 /**
+ * Refuses an operation whose scope a model declared with defineDocumentModel
+ * cannot keep. An empty or absent scope is global, as the generated code
+ * reads it.
+ */
+export function checkOperationScopes(
+  specFile: string,
+  specification: StoredSpecification,
+) {
+  for (const module of specification.modules) {
+    for (const operation of module.operations) {
+      const scope = operation.scope ?? "";
+      if (scope === "" || scope === "global" || scope === "local") continue;
+      if (scope === "document") {
+        refuse(
+          specFile,
+          undefined,
+          `The operation ${operation.name} of version ${specification.version} has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new ${operation.name} action to the global scope.`,
+          "Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.",
+        );
+      }
+      refuse(
+        specFile,
+        undefined,
+        `The operation ${operation.name} of version ${specification.version} has the scope ${JSON.stringify(scope)}, which is not a scope. A document model defined with defineDocumentModel declares only global and local operations.`,
+        "Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again.",
+      );
+    }
+  }
+}
+
+/**
  * The stored model, and the file it was read from: `<name>.json`, or the
  * generated code of a model without it.
  */

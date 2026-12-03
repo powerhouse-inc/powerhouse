@@ -18,16 +18,17 @@ import {
 } from "../templates/code-first/document-model.js";
 import { formatFileText } from "../utils/format-with-prettier.js";
 import {
-  compatFileText,
   errorsFileText,
   MODEL_UTILS,
-} from "./document-model-migration/compat.js";
+  namesFilesText,
+} from "./document-model-migration/names-files.js";
 import {
   CODE_FILE,
   checkMovedSource,
   type DocumentModelMigration,
   type DocumentModelMigrationFile,
   type DocumentModelMigrationReference,
+  type DocumentModelMigrationReferenceKind,
   exportedNames,
   GENERATED_HEADER,
   type Input,
@@ -44,26 +45,27 @@ import { definitionFileText } from "./document-model-migration/definition.js";
 import { valueImportNames } from "./subgraph-migration/source-imports.js";
 import { importBindings } from "./migration-ast.js";
 import {
-  compatValueImport,
-  importedModelNames,
+  importCycle,
   rebaseText,
   type Removal,
   replaced,
   resolveSpecifier,
+  rewrites,
   rewriteImports,
   runsNothing,
   specifierFor,
+  type NamedString,
   type Unresolved,
   WHOLE,
   withoutUnusedImports,
 } from "./document-model-migration/imports.js";
 import {
   moduleFileText,
-  planInputHomes,
   reducerFiles,
 } from "./document-model-migration/modules.js";
 import {
   checkOperationNames,
+  checkOperationScopes,
   declaredTypes,
   readModel,
 } from "./document-model-migration/stored-model.js";
@@ -73,6 +75,7 @@ export type {
   DocumentModelMigrationFile,
   DocumentModelMigrationRefusal,
   DocumentModelMigrationReference,
+  DocumentModelMigrationReferenceKind,
 } from "./document-model-migration/context.js";
 
 /**
@@ -156,6 +159,9 @@ async function convert(
     }
   }
   const { model, specFile } = readModel(input);
+  for (const specification of model.specifications) {
+    checkOperationScopes(specFile, specification);
+  }
   const versions = model.specifications.map(({ version }) => version);
   const modulePath = `${root}/v${versions[0]}/module.ts`;
   const modelPascal =
@@ -168,7 +174,6 @@ async function convert(
       : undefined) ?? pascalCase(model.name);
   const modelCamel = camelCase(modelPascal);
   const graphQLName = pascalCase(model.name);
-  const imported = importedModelNames(project, input, root);
   const templateArgs: CodeFirstDocumentModelTemplateArgs = {
     displayName: model.name,
     pascalName: modelPascal,
@@ -190,18 +195,18 @@ async function convert(
   const renamedTypes: { version: number; from: string; to: string }[] = [];
   const latest = versions.at(-1)!;
   const manifestName = `${modelCamel}UpgradeManifest`;
-  const compatIndex = (version: number) =>
-    `${root}/compat/v${version}/index.ts`;
-  const compatSchema = (version: number) =>
-    `${root}/compat/v${version}/schema.ts`;
+  const familyFile = `${root}/family.ts`;
+  /** The files the model loads, whose imports of a kept entry move to the names' own files. */
+  const loadedByModel = (path: string) =>
+    path.startsWith(`${root}/`) && CODE_FILE.test(path) && !isTestFile(path);
   /** Old paths whose content goes away or moves, and where it went. */
   const removals = new Map<string, Removal>([[storedFile, replaced()]]);
   /** New files the migration writes; it formats them. */
   const written = new Map<string, string>();
   /** Kept, moved and module files, at their new paths: their imports are rewritten. */
   const rewritten = new Map<string, string>();
-  /** Each name a version's compatibility files export, and the file that defines it. */
-  const compatNames = new Map<number, ReadonlyMap<string, string>>();
+  /** Each name a version's index.ts exports, and the file that defines it. */
+  const versionNames = new Map<number, ReadonlyMap<string, string>>();
 
   for (const version of versions.slice(1)) {
     const path = `${root}/upgrades/v${version}.ts`;
@@ -246,7 +251,7 @@ async function convert(
     for (const [from, to] of renamed) {
       renamedTypes.push({ version, from, to });
       notes.push(
-        `Version ${version}: the GraphQL type ${from} is now ${to}, because ${from} is a scalar's name. Queries that name it, such as fragments on it, need the new name; its TypeScript name in compat/v${version} stays ${from}.`,
+        `Version ${version}: the GraphQL type ${from} is now ${to}, because ${from} is a scalar's name. Queries that name it, such as fragments on it, need the new name; its TypeScript name in v${version}/schema.ts stays ${from}.`,
       );
     }
     const globalRoot = `${graphQLName}State`;
@@ -282,7 +287,6 @@ async function convert(
       localRoot,
       renamed,
       errorsNeeded: new Set(),
-      inputHomes: new Map(),
       notes,
     };
 
@@ -353,7 +357,6 @@ async function convert(
       );
     }
 
-    planInputHomes(context, plans);
     written.set(`${dir}/definition.ts`, definitionFileText(context));
     // The code-first runtime does not fill a default; GraphQL does.
     for (const [name, { node }] of context.types) {
@@ -389,7 +392,7 @@ async function convert(
     }
 
     written.set(
-      `${dir}/index.ts`,
+      `${dir}/version.ts`,
       codeFirstVersionTemplate(
         templateArgs,
         version,
@@ -397,15 +400,25 @@ async function convert(
           constName: plan.constName,
           file: posix.basename(plan.path, ".ts"),
         })),
+        "family",
       ),
     );
 
-    // The custom code of src/ moves beside the definition; src/index.ts,
-    // which only re-exports it, and the hooks join the compatibility names.
+    // The custom code of src/ moves beside the definition, src/index.ts to
+    // custom.ts; the hooks stay. The version's index.ts exports them with the
+    // names the generated code exported.
+    const hooksPath = `${dir}/hooks.ts`;
     const reserved = (path: string) =>
-      [`${dir}/definition.ts`, `${dir}/index.ts`, `${dir}/errors.ts`].includes(
-        path,
-      ) || path.startsWith(`${dir}/modules/`);
+      [
+        `${dir}/definition.ts`,
+        `${dir}/index.ts`,
+        `${dir}/errors.ts`,
+        `${dir}/version.ts`,
+        `${dir}/schema.ts`,
+        `${dir}/names.ts`,
+      ].includes(path) ||
+      (path === hooksPath && input.files.has(hooksPath)) ||
+      path.startsWith(`${dir}/modules/`);
     /** Generated files of the version root, which the migration removes. */
     const deletedLater = (path: string) =>
       path.startsWith(`${dir}/gen/`) ||
@@ -459,10 +472,11 @@ async function convert(
       }
     }
     const customIndex = `${dir}/src/index.ts`;
-    // The generated barrels loaded src/utils.ts and src/index.ts, and what
-    // they import, with the model; afterwards only compat/v<N> loads them.
-    // Code they run at load would stop running with the model, unless a
-    // reducer, which stays loaded, imports it too.
+    // The package's barrels loaded every version's generated barrel, and so
+    // src/utils.ts and src/index.ts and what they import, with the model.
+    // Afterwards they load with the model's index.ts only for the latest
+    // version. An earlier version's code that runs at load would stop running
+    // with the model, unless a reducer, which stays loaded, imports it too.
     const keptLoaded = customLoads(
       project,
       input,
@@ -479,17 +493,21 @@ async function convert(
       ],
       true,
     );
-    for (const path of customLoads(project, input, root, dir, [
-      customUtilsPath,
-      customIndex,
-    ])) {
+    const earlierLoads =
+      version === latest
+        ? []
+        : customLoads(project, input, root, dir, [
+            customUtilsPath,
+            customIndex,
+          ]);
+    for (const path of earlierLoads) {
       if (keptLoaded.has(path)) continue;
       const statement = loadTimeStatement(sourceFile(project, input, path));
       if (statement !== undefined) {
         refuse(
           path,
           statement.getStartLineNumber(),
-          `${path} runs code when it loads. The generated code of version ${version} loaded it with the model; after the migration only compat/v${version} loads it, so that code would no longer run when the model loads.`,
+          `${path} runs code when it loads. The generated code of version ${version} loaded it with the model; after the migration only an import of v${version}/index.ts loads it, so that code would no longer run when the model loads.`,
           "Move the code into a reducer or a function the host calls, or import the file from a reducer, then migrate again.",
         );
       }
@@ -497,25 +515,30 @@ async function convert(
     const customNames = input.files.has(customIndex)
       ? [...exportedNames(sourceFile(project, input, customIndex)).keys()]
       : [];
+    let customPath: string | undefined;
     for (const path of [...input.files.keys()]) {
       // Reducer files became modules; anything else under src/ moves.
       if (!path.startsWith(`${dir}/src/`) || removals.has(path)) continue;
-      if (path === customIndex) {
-        move(path, `${root}/compat/v${version}/custom.ts`);
-        continue;
-      }
+      if (path === customIndex) continue;
       move(path, free(`${dir}/${path.slice(`${dir}/src/`.length)}`));
     }
-    const hooksPath = `${dir}/hooks.ts`;
+    if (input.files.has(customIndex)) {
+      customPath = free(`${dir}/custom.ts`);
+      move(customIndex, customPath);
+    }
     const hooksNames = input.files.has(hooksPath)
       ? [...exportedNames(sourceFile(project, input, hooksPath)).keys()]
       : [];
     if (input.files.has(hooksPath)) {
-      move(hooksPath, `${root}/compat/v${version}/hooks.ts`);
+      // The hooks stay where they are and are the project's own code now.
+      rewritten.set(
+        hooksPath,
+        input.files.get(hooksPath)!.replace(GENERATED_HEADER, ""),
+      );
     }
 
-    // Generated files go; the names they exported move to the compatibility
-    // barrel, and the error classes still needed to errors.ts.
+    // Generated files go; the names they exported move to schema.ts and
+    // names.ts, and the error classes still needed to errors.ts.
     const generated = [...input.files.keys()].filter(
       (path) =>
         path.startsWith(`${dir}/gen/`) ||
@@ -549,42 +572,46 @@ async function convert(
     const utilsRemoval = removals.get(`${dir}/src/utils.ts`);
     const customUtils =
       utilsRemoval?.kind === "moved" ? utilsRemoval.to : undefined;
-    const compat = compatFileText(context, plans, legacyNames, {
-      hooks: hooksNames.length > 0,
-      custom: input.files.has(customIndex),
+    const namesPath = `${dir}/names.ts`;
+    const schemaPath = `${dir}/schema.ts`;
+    const versionIndex = `${dir}/index.ts`;
+    const names = namesFilesText(context, plans, legacyNames, {
       customUtils:
         customUtils === undefined
           ? undefined
-          : specifierFor(compatIndex(version), customUtils, "./x.js"),
+          : specifierFor(namesPath, customUtils, "./x.js"),
       latestManifest: version === latest ? manifestName : undefined,
-      imported,
     });
-    written.set(compatIndex(version), compat.index);
-    written.set(compatSchema(version), compat.schema);
+    written.set(namesPath, names.names);
+    written.set(schemaPath, names.schema);
+    written.set(
+      versionIndex,
+      versionIndexText(model.name, version, modelPascal, [
+        schemaPath,
+        namesPath,
+        ...(customPath === undefined ? [] : [customPath]),
+        ...(hooksNames.length > 0 ? [hooksPath] : []),
+      ]),
+    );
     const exported = new Map<string, string>([
-      ...[...compat.provides].map(
+      ...[...names.provides].map(
         ([name, home]) =>
-          [
-            name,
-            home === "schema" ? compatSchema(version) : compatIndex(version),
-          ] as const,
+          [name, home === "schema" ? schemaPath : namesPath] as const,
       ),
-      ...[...hooksNames, ...customNames].map(
-        (name) => [name, compatIndex(version)] as const,
-      ),
+      ...hooksNames.map((name) => [name, hooksPath] as const),
+      ...customNames.map((name) => [name, customPath!] as const),
     ]);
-    compatNames.set(version, exported);
+    versionNames.set(version, exported);
     const missing = [...legacyNames.keys()].filter(
       (name) => !exported.has(name),
     );
     if (missing.length > 0) {
       notes.push(
-        `compat/v${version}/index.ts does not export ${missing.join(", ")}, which the generated code of version ${version} did.`,
+        `v${version}/index.ts does not export ${missing.join(", ")}, which the generated code of version ${version} did.`,
       );
     }
 
-    const oldBarrel = `${dir}/index.ts`;
-    for (const path of [...generated, oldBarrel]) {
+    for (const path of [...generated, versionIndex]) {
       const homes = new Map<string, string>();
       if (/\.tsx?$/.test(path) && input.files.has(path)) {
         for (const name of exportedNames(
@@ -596,26 +623,84 @@ async function convert(
             homes.set(name, exported.get(name)!);
           }
         }
-        // compat/vN/index.ts re-exports everything the version's code exported.
-        if (!path.endsWith("/error.ts")) homes.set(WHOLE, compatIndex(version));
+        // v<N>/index.ts exports everything the version's code exported. A
+        // file whose names all moved to one file is that file as a whole, so
+        // its mock and its unmock move to the same place.
+        if (
+          !path.endsWith("/error.ts") &&
+          (path === versionIndex || new Set(homes.values()).size !== 1)
+        ) {
+          homes.set(WHOLE, versionIndex);
+        }
       }
-      removals.set(path, replaced(homes));
+      // The version's index.ts keeps every name it exported, so only the
+      // model's own files move to the files that declare them.
+      removals.set(
+        path,
+        path === versionIndex
+          ? replaced(homes, loadedByModel)
+          : replaced(homes),
+      );
     }
   }
 
-  // The model entry is the family, as code-first scaffolding writes it, and
-  // the upgrades take the scaffold's form around the kept transitions.
+  // family.ts materializes every version, as the scaffold's index.ts does,
+  // and the upgrades take the scaffold's form around the kept transitions.
+  // The model's index.ts exports the family and the names the latest
+  // version's generated code exported.
   const rootIndex = `${root}/index.ts`;
   const upgradesIndex = `${root}/upgrades/index.ts`;
   const later = versions.slice(1);
-  written.set(rootIndex, codeFirstIndexTemplate(templateArgs, versions));
-  written.set(upgradesIndex, codeFirstUpgradesTemplate(templateArgs, versions));
+  written.set(
+    familyFile,
+    codeFirstIndexTemplate(templateArgs, versions, "version"),
+  );
+  // upgrades/index.ts keeps the names it exported besides the manifest.
+  const upgradeNames = input.files.has(upgradesIndex)
+    ? [...exportedNames(sourceFile(project, input, upgradesIndex)).keys()]
+    : [];
+  written.set(
+    upgradesIndex,
+    upgradesIndexText(
+      codeFirstUpgradesTemplate(templateArgs, versions),
+      upgradeNames,
+      later,
+    ),
+  );
   const familyNames = new Set([
     modelPascal,
     manifestName,
     ...versions.map((version) => `${modelPascal}V${version}`),
   ]);
-  const latestNames = compatNames.get(latest)!;
+  const latestNames = versionNames.get(latest)!;
+  const rootNames = input.files.has(rootIndex)
+    ? [...exportedNames(sourceFile(project, input, rootIndex)).keys()]
+    : [];
+  const transitions = rootNames.filter((name) => {
+    const transition = /^v(\d+)$/.exec(name);
+    return transition !== null && later.includes(Number(transition[1]));
+  });
+  written.set(
+    rootIndex,
+    modelIndexText(
+      model.name,
+      modelPascal,
+      latest,
+      [...familyNames],
+      transitions,
+    ),
+  );
+  const unexported = rootNames.filter(
+    (name) =>
+      !familyNames.has(name) &&
+      !transitions.includes(name) &&
+      !latestNames.has(name),
+  );
+  if (unexported.length > 0) {
+    notes.push(
+      `${rootIndex} does not export ${unexported.join(", ")}, which it exported before.`,
+    );
+  }
   for (const path of [
     rootIndex,
     upgradesIndex,
@@ -629,14 +714,24 @@ async function convert(
       if (transition !== null && later.includes(Number(transition[1]))) {
         homes.set(name, `${root}/upgrades/${name}.ts`);
       } else if (/UpgradeManifest$/.test(name)) {
-        homes.set(name, path === rootIndex ? rootIndex : upgradesIndex);
+        homes.set(name, path === rootIndex ? familyFile : upgradesIndex);
       } else if (familyNames.has(name) && path === rootIndex) {
-        homes.set(name, rootIndex);
+        homes.set(name, familyFile);
       } else if (latestNames.has(name)) {
         homes.set(name, latestNames.get(name)!);
       }
     }
-    removals.set(path, replaced(homes));
+    if (path === rootIndex) homes.set(WHOLE, rootIndex);
+    if (path === upgradesIndex) homes.set(WHOLE, upgradesIndex);
+    // The model's index.ts and upgrades/index.ts keep every name they
+    // exported, so only the model's own files move to the files that
+    // declare them.
+    removals.set(
+      path,
+      path === rootIndex || path === upgradesIndex
+        ? replaced(homes, loadedByModel)
+        : replaced(homes),
+    );
   }
 
   for (const reference of input.moduleReferences) {
@@ -647,23 +742,55 @@ async function convert(
       reference.specifier,
     );
     const { targets } = reference;
+    const removed = (target: string | undefined) =>
+      target !== undefined && rewrites(removals.get(target), reference.file);
+    if (!targets.some(removed) && !removed(expected)) continue;
     if (
-      !targets.some((target) => removals.has(target)) &&
-      (expected === undefined || !removals.has(expected))
-    )
-      continue;
-    if (
-      expected === undefined ||
-      targets.length === 0 ||
-      targets.some((target) => target !== expected)
+      expected !== undefined &&
+      targets.length > 0 &&
+      targets.every((target) => target === expected)
     ) {
-      refuse(
-        reference.file,
-        undefined,
-        `The static module reference ${literal(reference.specifier)} resolves to a file this migration replaces, but its project mapping cannot be rewritten safely.`,
-        "Use a relative import to the original target before migrating, or leave this legacy document model as it is.",
-      );
+      continue;
     }
+    // The migration resolves the string differently from the project, so it
+    // cannot rewrite it. A string that only mentions the path gets a note.
+    const target = [expected, ...targets].find(removed)!;
+    const uses = reference.uses ?? [
+      { kind: "import" as const, line: undefined },
+    ];
+    const loading = uses.find(
+      (use): use is typeof use & { kind: keyof typeof REFERENCE_KINDS } =>
+        use.kind !== "other",
+    );
+    if (loading === undefined) {
+      if (!removed(expected)) {
+        notes.push(
+          stringNote(
+            {
+              file: reference.file,
+              line: uses[0].line ?? 1,
+              specifier: reference.specifier,
+              target,
+            },
+            removals.get(target),
+            storedFile,
+          ),
+        );
+      }
+      continue;
+    }
+    refuse(
+      reference.file,
+      loading.line,
+      `${REFERENCE_KINDS[loading.kind]} ${literal(reference.specifier)} resolves to ${target}, which the migration ${removals.get(target)?.kind === "moved" ? "moves" : "replaces"}, through a mapping it cannot rewrite, such as the package's own name or a tsconfig path.`,
+      target === storedFile
+        ? STORED_SPECIFICATION_REPAIR
+        : loading.kind === "require"
+          ? "Load the names with import from the model's index.ts, which keeps exporting them, then migrate again."
+          : loading.kind === "mock"
+            ? "Mock the model's index.ts or its v<N>/index.ts, which keep exporting the names, or name the file with a relative path, then migrate again."
+            : "Import the names from the model's index.ts or its v<N>/index.ts, which keep exporting them, or name the file with a relative path, then migrate again.",
+    );
   }
 
   // A file the conversion writes replaces only a file it removes; any other
@@ -681,9 +808,19 @@ async function convert(
     );
   }
   for (const [path, text] of input.files) {
-    if (!removals.has(path) && !written.has(path)) rewritten.set(path, text);
+    if (!removals.has(path) && !written.has(path) && !rewritten.has(path)) {
+      rewritten.set(path, text);
+    }
   }
-  const unresolved = rewriteImports(rewritten, input, original, removals);
+  const { unresolved, strings } = rewriteImports(
+    rewritten,
+    input,
+    original,
+    removals,
+  );
+  for (const named of strings) {
+    notes.push(stringNote(named, removals.get(named.target), storedFile));
+  }
   if (unresolved.length > 0) {
     // One refusal per importing declaration, so every affected file is named.
     const byImport = new Map<string, Unresolved[]>();
@@ -704,7 +841,16 @@ async function convert(
           suffixed,
           sideEffect,
           encoded,
+          target,
         } = entries[0];
+        if (target === storedFile) {
+          return {
+            file,
+            line,
+            reason: `${file} imports ${from}, the stored specification of the model, which the migration removes. The model's definition.ts declares the model instead.`,
+            repair: STORED_SPECIFICATION_REPAIR,
+          };
+        }
         if (encoded) {
           return {
             file,
@@ -741,6 +887,15 @@ async function convert(
               "Name the module directly in an import, export, import() or a vi.mock, vi.doMock, vi.unmock or vi.doUnmock call (or vitest.* or jest.*, imported under any name), then migrate again.",
           };
         }
+        if (mocked === "split") {
+          return {
+            file,
+            line,
+            reason: `${file} ${unmocks ? "unmocks" : "mocks"} ${from}, and another mock or unmock of that module in the package moves to a different file, because its names now live in more than one file. The unmock would no longer clear the mock.`,
+            repair:
+              "Mock and unmock the model's index.ts instead of its generated files, or the file each name now lives in, then migrate again.",
+          };
+        }
         if (mocked === "collides") {
           return {
             file,
@@ -773,7 +928,7 @@ async function convert(
           line,
           reason: `${file} imports ${entries.map(({ name }) => name).join(", ")} from ${from}, which the migration removes and nothing else exports.`,
           repair:
-            "Import the name from the model's compat/v<N>/index.ts, or move what it does into code the migration keeps, then migrate again.",
+            "Import the name from the model's index.ts or its v<N>/index.ts, or move what it does into code the migration keeps, then migrate again.",
         };
       }),
     );
@@ -782,12 +937,20 @@ async function convert(
   const after = new Map<string, string>();
   for (const [path, text] of written) after.set(path, text);
   for (const [path, text] of rewritten) after.set(path, text);
-  const cycle = compatValueImport(after, input, root);
+  const readers = new Set([
+    rootIndex,
+    familyFile,
+    ...versions.flatMap((version) => [
+      `${root}/v${version}/index.ts`,
+      `${root}/v${version}/names.ts`,
+    ]),
+  ]);
+  const cycle = importCycle(after, input, rootIndex, readers);
   if (cycle !== undefined) {
     refuse(
       cycle.file,
       cycle.line,
-      `${cycle.file} uses ${cycle.name} from ${cycle.from} when it runs. That name now lives in the model's compat barrel, which reads the model, so a file the model loads cannot import it: the import would be a cycle.`,
+      `${cycle.file} uses ${cycle.name} from ${cycle.from} when it runs. The converted model loads ${cycle.file}, and ${cycle.from} now reads the model, so the import would be a cycle: ${cycle.path.join(" → ")}.`,
       `Import ${cycle.name} only as a type, or take what it gives from the model's own files (its definition, or a helper beside it), then migrate again.`,
     );
   }
@@ -830,7 +993,7 @@ async function convert(
   );
   if (renamedNames.size > 0) {
     notes.push(
-      `A module is now stored under its key and an operation under its action type (${[...renamedNames].slice(0, 3).join(", ")}${renamedNames.size > 3 ? ", …" : ""}); action types do not change, and the documentModel of compat/v<N> keeps the stored names for code that reads them.`,
+      `A module is now stored under its key and an operation under its action type (${[...renamedNames].slice(0, 3).join(", ")}${renamedNames.size > 3 ? ", …" : ""}); action types do not change, and the documentModel each version's index.ts exports keeps the stored names for code that reads them.`,
     );
   }
   return {
@@ -842,6 +1005,113 @@ async function convert(
     notes,
     renamedTypes,
   };
+}
+
+const STORED_SPECIFICATION_REPAIR =
+  "Read the specification from the documentModel the model's index.ts exports, which holds the same specification (ph model inspect prints it), then migrate again.";
+
+/** How a refusal names each kind of module reference. */
+const REFERENCE_KINDS: Readonly<
+  Record<Exclude<DocumentModelMigrationReferenceKind, "other">, string>
+> = {
+  import: "The import of",
+  export: "The re-export of",
+  "dynamic-import": "The import() of",
+  require: "The require of",
+  mock: "The mock of",
+};
+
+/** The note for a string that names a file the migration removes or moves. */
+function stringNote(
+  { file, line, specifier, target, movedTo }: NamedString,
+  removal: Removal | undefined,
+  storedFile: string,
+): string {
+  if (movedTo !== undefined && removal === undefined) {
+    return `${file}:${line} names ${specifier} as a string, which named ${target} from where the file was. The migration moves the file to ${movedTo}, so check what the string is used for.`;
+  }
+  const homes =
+    removal?.kind === "replaced"
+      ? [...new Set(removal.homes.values())].sort()
+      : [];
+  const now =
+    removal?.kind === "moved"
+      ? `It is now ${removal.to}.`
+      : target === storedFile
+        ? "The model's definition.ts declares the model instead."
+        : removal?.kind === "replaced" && removal.homes.has(WHOLE)
+          ? `The names it exported now come from ${removal.homes.get(WHOLE)}.`
+          : homes.length > 0
+            ? `The names it exported now come from ${homes.join(", ")}.`
+            : "";
+  return `${file}:${line} names ${specifier} as a string. The migration ${removal?.kind === "moved" ? "moves" : "replaces"} ${target}, so check what the string is used for.${now === "" ? "" : ` ${now}`}`;
+}
+
+/** Whether `path` is a test or lives in a tests directory, which the model never loads. */
+function isTestFile(path: string): boolean {
+  return (
+    /(?:^|\/)(?:tests?|__tests__|__mocks__)\//.test(path) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
+  );
+}
+
+/** A version's index.ts: the names its generated code exported, from the files that now declare them. */
+function versionIndexText(
+  modelName: string,
+  version: number,
+  modelPascal: string,
+  files: readonly string[],
+): string {
+  return `/**
+ * Version ${version} of the ${modelName} document model, under the names its
+ * generated code exported. ./version.ts declares the version; ../family.ts
+ * materializes it as ${modelPascal}V${version}. Written by ph migrate.
+ */
+${files.map((file) => `export * from "./${posix.basename(file, ".ts")}.js";`).join("\n")}
+`;
+}
+
+/**
+ * The scaffold's upgrades/index.ts, which declares the manifest, with the
+ * transitions, `supportedVersions` and `latestVersion` the old file exported.
+ */
+function upgradesIndexText(
+  scaffold: string,
+  exported: readonly string[],
+  later: readonly number[],
+): string {
+  const kept = [
+    ...exported.filter((name) =>
+      later.includes(Number(/^v(\d+)$/.exec(name)?.[1])),
+    ),
+    ...(exported.includes("supportedVersions") ? ["supportedVersions"] : []),
+  ];
+  return [
+    scaffold,
+    ...kept.map((name) => `export { ${name} };`),
+    ...(exported.includes("latestVersion")
+      ? ["export const latestVersion = latestVersionOf(supportedVersions);"]
+      : []),
+  ].join("\n");
+}
+
+/** The model's index.ts: the family, the upgrade transitions it exported, and the latest version's names. */
+function modelIndexText(
+  modelName: string,
+  modelPascal: string,
+  latest: number,
+  familyNames: readonly string[],
+  transitions: readonly string[],
+): string {
+  return `/**
+ * The ${modelName} document model. Each version is a named export, and
+ * ${modelPascal} is the latest one. The names the latest version's generated
+ * code exported come from ./v${latest}/index.ts. Written by ph migrate.
+ */
+export { ${familyNames.join(", ")} } from "./family.js";
+${transitions.map((name) => `export { ${name} } from "./upgrades/${name}.js";`).join("\n")}
+export * from "./v${latest}/index.js";
+`;
 }
 
 /**
