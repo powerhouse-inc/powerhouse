@@ -79,6 +79,44 @@ describe("createOrUpdateManifest", () => {
 `);
   });
 
+  it("updates an existing entry in place and keeps its other fields", async () => {
+    writeManifestText(
+      JSON.stringify({
+        name: "@acme/things",
+        editors: [
+          { id: "first", name: "First" },
+          {
+            id: "second",
+            name: "Second",
+            documentTypes: ["acme/old"],
+            owner: "billing-team",
+          },
+          { id: "third", name: "Third" },
+        ],
+      }),
+    );
+    await createOrUpdateManifest(
+      {
+        editors: [
+          { id: "second", name: "Renamed", documentTypes: ["acme/new"] },
+        ],
+      },
+      projectDir,
+    );
+    expect(
+      (await getOrCreateManifestFile(manifestPath())).editors,
+    ).toStrictEqual([
+      { id: "first", name: "First" },
+      {
+        id: "second",
+        name: "Renamed",
+        documentTypes: ["acme/new"],
+        owner: "billing-team",
+      },
+      { id: "third", name: "Third" },
+    ]);
+  });
+
   it("keeps an unknown key named like an object property", async () => {
     writeManifestText(
       JSON.stringify({ name: "@acme/things", constructor: "kept" }),

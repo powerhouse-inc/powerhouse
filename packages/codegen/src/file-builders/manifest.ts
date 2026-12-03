@@ -57,14 +57,23 @@ export async function getOrCreateManifestFile(
 
 // Generic over the entry: a `pieces` entry carries fields `PowerhouseModule`
 // has no room for, and the widened return type would drop them.
+// An incoming entry updates the stored one with its id in place; fields only
+// the stored entry has, such as hand-added keys, are kept. With
+// `keepExisting`, a stored entry stays as it is: a piece keeps its stored name.
 function makeUpdatedModulesList<T extends { id: string }>(
   oldModules: T[] = [],
   newModules: T[] = [],
+  { keepExisting = false } = {},
 ): T[] {
-  return pipe(
+  const modules = pipe(
     concat(oldModules, newModules),
     uniqueBy((module) => module.id),
   );
+  if (keepExisting) return modules;
+  return modules.map((module) => ({
+    ...module,
+    ...newModules.find(({ id }) => id === module.id),
+  }));
 }
 /* Updates the config field of powerhouse.manifest.json assuming unique `name` fields in the `ConfigEntry` objects */
 function makeUpdatedConfig(
@@ -146,6 +155,7 @@ export async function createOrUpdateManifest(
           pieces: makeUpdatedModulesList(
             existingManifest.pieces,
             manifestData.pieces,
+            { keepExisting: true },
           ),
         }
       : {}),

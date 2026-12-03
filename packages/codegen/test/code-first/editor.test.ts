@@ -227,6 +227,13 @@ export const TodoEditor: documentModelTypes.EditorModule<
     expect(result.editors.map(prop("documentTypes"))).toStrictEqual([
       ["acme/renamed-list"],
     ]);
+    expect(readJson(dir, "powerhouse.manifest.json").editors).toStrictEqual([
+      {
+        id: "todo-editor",
+        name: "Todo Editor",
+        documentTypes: ["acme/renamed-list"],
+      },
+    ]);
   });
 });
 
