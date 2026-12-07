@@ -154,8 +154,12 @@ export class Renown implements IRenown {
   #updateUser(user: User | undefined) {
     if (user) {
       this.#store.set("user", user);
+      // The credential lives at this Renown and nowhere else: later runs must
+      // revalidate and withdraw it here, whatever URL they are started with.
+      this.#store.set("renownUrl", this.#baseUrl);
     } else {
       this.#store.delete("user");
+      this.#store.delete("renownUrl");
     }
     this.#eventEmitter.emit("user", user);
   }

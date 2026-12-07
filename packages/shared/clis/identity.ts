@@ -372,6 +372,11 @@ export interface LoginInfo {
   expiresAt?: string;
   /** Past its date: nothing signs with it (log in again, or log out). */
   expired: boolean;
+  /**
+   * The Renown that issued the credential, as `ph login` recorded it; absent
+   * in a login made before the issuer was recorded.
+   */
+  renownUrl?: string;
   file: string;
   keypairFile: string;
 }
@@ -423,7 +428,10 @@ export function readLoginFile(
   paths: { file: string; keypair: string },
   now: number = Date.now(),
 ): LoginInfo | undefined {
-  const user = readJson<{ user?: StoredUser }>(paths.file)?.user;
+  const stored = readJson<{ user?: StoredUser; renownUrl?: unknown }>(
+    paths.file,
+  );
+  const user = stored?.user;
   if (!user?.address || !user.credential) return undefined;
   let address: Address;
   try {
@@ -441,6 +449,9 @@ export function readLoginFile(
     ...(user.credential.id ? { credentialId: user.credential.id } : {}),
     ...(expiresAt ? { expiresAt } : {}),
     expired: Number.isFinite(expiry) && expiry <= now,
+    ...(typeof stored?.renownUrl === "string" && stored.renownUrl
+      ? { renownUrl: stored.renownUrl }
+      : {}),
     file: paths.file,
     keypairFile: paths.keypair,
   };
