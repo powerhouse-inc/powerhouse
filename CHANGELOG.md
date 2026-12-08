@@ -1,3 +1,81 @@
+## 6.4.0-next.8 (2026-12-08)
+
+### 🚀 Features
+
+- merge feat/agent-spec, agent specification documents in vetra studio, for next.7 ([bd5fe4a155](https://github.com/powerhouse-inc/powerhouse/commit/bd5fe4a155))
+- merge fix/next8-logins, recorded credentials are re-checked at their renown in the background ([b87076df15](https://github.com/powerhouse-inc/powerhouse/commit/b87076df15))
+- **clint,ph-cli,ph-run:** bearers to a host name it, with one retry for older hosts ([2f4468702a](https://github.com/powerhouse-inc/powerhouse/commit/2f4468702a))
+- **connect,reactor-browser,connect-core:** access tokens in connect's settings ([26b7fe45da](https://github.com/powerhouse-inc/powerhouse/commit/26b7fe45da))
+- **design-system:** the access tokens settings tab and its states ([0cc8e336ac](https://github.com/powerhouse-inc/powerhouse/commit/0cc8e336ac))
+- **ph-run,renown,shared:** __ph/approve approves a page's access token as this computer's identity ([b8727d1999](https://github.com/powerhouse-inc/powerhouse/commit/b8727d1999))
+- **reactor-api,switchboard:** hosts hold a bearer to the host it names (F3g) ([4d9e0c8f4a](https://github.com/powerhouse-inc/powerhouse/commit/4d9e0c8f4a))
+- **reactor-api,switchboard:** re-check recorded credentials at their Renown on a timer ([e807dcafa2](https://github.com/powerhouse-inc/powerhouse/commit/e807dcafa2))
+- **reactor-browser:** warn once about a token provider that ignores its target ([5621e6266c](https://github.com/powerhouse-inc/powerhouse/commit/5621e6266c))
+- **reactor-browser,connect:** bearers name the switchboard they go to (F3g) ([b196a2554c](https://github.com/powerhouse-inc/powerhouse/commit/b196a2554c))
+- **renown:** a bearer names the host it is for (phAud, audience set, origin) ([97ae828c03](https://github.com/powerhouse-inc/powerhouse/commit/97ae828c03))
+- **renown,reactor-api,switchboard:** renown's switchboard is a host; a host's other names ([9b298b71d7](https://github.com/powerhouse-inc/powerhouse/commit/9b298b71d7))
+- **shared,renown:** the credential verifier refreshes its records against their Renown ([82b345e6b0](https://github.com/powerhouse-inc/powerhouse/commit/82b345e6b0))
+- **vetra:** add the powerhouse/agent document model in the defineDocumentModel form ([c626c84a8f](https://github.com/powerhouse-inc/powerhouse/commit/c626c84a8f))
+- **vetra:** add the agent editor with its seven sections and the sub-agent picker ([d6c8fa28b1](https://github.com/powerhouse-inc/powerhouse/commit/d6c8fa28b1))
+- **vetra,connect:** file agents under specify/agents and show them in the explorer ([fd55a8b55e](https://github.com/powerhouse-inc/powerhouse/commit/fd55a8b55e))
+
+### 🩹 Fixes
+
+- merge fix/next8-logins, the merge review's nine fixes for a login per renown beside f3e and f3g ([39bae23635](https://github.com/powerhouse-inc/powerhouse/commit/39bae23635))
+- merge fix/next8-logins rounds 2 and 3, a login's key goes only on evidence from own renowns ([a688121d1d](https://github.com/powerhouse-inc/powerhouse/commit/a688121d1d))
+- **ci:** consumer typecheck, system files in package traces, vetra built for ph-cli ([6f082f5623](https://github.com/powerhouse-inc/powerhouse/commit/6f082f5623))
+- **design-system,connect:** the settings nav stacks above the tab on a narrow screen ([2e63c58602](https://github.com/powerhouse-inc/powerhouse/commit/2e63c58602))
+- **ph-cli:** ph mutate fails when the host stores an action without applying it ([55da0bb314](https://github.com/powerhouse-inc/powerhouse/commit/55da0bb314))
+- **ph-cli:** ph whoami with PH_IDENTITY_KEY beside a login no longer says "not logged in" ([fc22e29f4f](https://github.com/powerhouse-inc/powerhouse/commit/fc22e29f4f))
+- **ph-cli:** ph mutate selects the Renown login from the project it found, not process.cwd() ([c48557be86](https://github.com/powerhouse-inc/powerhouse/commit/c48557be86))
+- **ph-cli:** ph migrate asks the project's own Renown before giving a login up as held nowhere ([9ce40a4556](https://github.com/powerhouse-inc/powerhouse/commit/9ce40a4556))
+- **ph-cli:** ph migrate asks a login's recorded Renown alone, and names only Renowns asked ([53f7767de6](https://github.com/powerhouse-inc/powerhouse/commit/53f7767de6))
+- **ph-cli:** ph logout falls back to the unrecorded login for PH_CONNECT_RENOWN_URL only ([0da216f435](https://github.com/powerhouse-inc/powerhouse/commit/0da216f435))
+- **ph-cli:** ph whoami and ph logout act on the project found from the cwd, not the cwd ([0ae05a6c3f](https://github.com/powerhouse-inc/powerhouse/commit/0ae05a6c3f))
+- **ph-cli:** ph migrate keeps a login whose recorded Renown URL it cannot read ([c5fdb8ffd7](https://github.com/powerhouse-inc/powerhouse/commit/c5fdb8ffd7))
+- **ph-cli:** only the user's own Renowns settle that an unrecorded login is gone ([755ebf6b44](https://github.com/powerhouse-inc/powerhouse/commit/755ebf6b44))
+- **ph-cli,docs:** ph token names the login's Renown in its "log out" advice ([6e9a449c67](https://github.com/powerhouse-inc/powerhouse/commit/6e9a449c67))
+- **ph-cli,docs:** ph whoami names the administering login in the host's own order ([a065a16b67](https://github.com/powerhouse-inc/powerhouse/commit/a065a16b67))
+- **ph-cli,reactor-api,docs:** say which login administers a project's hosts ([2125005e70](https://github.com/powerhouse-inc/powerhouse/commit/2125005e70))
+- **ph-cli,renown:** ph logout deletes a login that records no Renown on evidence only ([87b00ae443](https://github.com/powerhouse-inc/powerhouse/commit/87b00ae443))
+- **ph-cli,renown,shared:** ph migrate never stays stuck on a login renown answered ([a3631840cf](https://github.com/powerhouse-inc/powerhouse/commit/a3631840cf))
+- **ph-cli,renown,shared:** ph logout of a login that records no Renown asks the others first ([6e9c17a725](https://github.com/powerhouse-inc/powerhouse/commit/6e9c17a725))
+- **ph-cli,shared:** ph migrate withdraws a login at the known renown that holds it ([bcd80b5fe2](https://github.com/powerhouse-inc/powerhouse/commit/bcd80b5fe2))
+- **ph-run,reactor-browser:** an approval shows outside the page, and consent comes before a pseudonym ([1ed4a2264e](https://github.com/powerhouse-inc/powerhouse/commit/1ed4a2264e))
+- **ph-run,renown:** __ph/approve keeps a switchboard out of the queue and passwords counted ([94969d371e](https://github.com/powerhouse-inc/powerhouse/commit/94969d371e))
+- **ph-run,renown,reactor-browser,ph-cli,reactor-api:** tries in flight, a signing line, the issuer ([427c566d8c](https://github.com/powerhouse-inc/powerhouse/commit/427c566d8c))
+- **reactor-api:** a supergraph sub-request takes the front request's verdict ([be348ca07e](https://github.com/powerhouse-inc/powerhouse/commit/be348ca07e))
+- **reactor-api,connect-core:** a refused bearer names only the host's configured names ([f0f0b7e832](https://github.com/powerhouse-inc/powerhouse/commit/f0f0b7e832))
+- **reactor-api,reactor-browser,connect-core:** f3g's small ones from its second review ([20f063d44e](https://github.com/powerhouse-inc/powerhouse/commit/20f063d44e))
+- **reactor-api,reactor-browser,design-system,vetra-e2e:** a cancel that lands, a fake token, a checked signer ([5b3ab21856](https://github.com/powerhouse-inc/powerhouse/commit/5b3ab21856))
+- **reactor-api,renown,docs:** move the enrolment compatibility boundary to 6.4.0-next.8 ([859fd48ee0](https://github.com/powerhouse-inc/powerhouse/commit/859fd48ee0))
+- **reactor-api,renown,ph-cli,connect-core:** f3g's smaller gaps from its review ([3406d83789](https://github.com/powerhouse-inc/powerhouse/commit/3406d83789))
+- **reactor-api,shared,reactor-browser,design-system,ph-cli:** renown-app approves no session ([437adab3dd](https://github.com/powerhouse-inc/powerhouse/commit/437adab3dd))
+- **reactor-api,shared,renown,ph-run,reactor-browser,ph-cli:** a host session's label names its host ([c85da91b21](https://github.com/powerhouse-inc/powerhouse/commit/c85da91b21))
+- **reactor-browser,connect,design-system,ph-run:** an approved token is collected, not lost ([7cbfb1f7da](https://github.com/powerhouse-inc/powerhouse/commit/7cbfb1f7da))
+- **reactor-browser,design-system:** the switchboard's issuer and token are checked before use ([90cea521d6](https://github.com/powerhouse-inc/powerhouse/commit/90cea521d6))
+- **renown,ph-cli,clint:** a bearer kept across requests is minted again before it ends ([a6bb4a66fd](https://github.com/powerhouse-inc/powerhouse/commit/a6bb4a66fd))
+- **renown,reactor-api:** a record evicted while a request checks it is not kept as seen ([303fac9b28](https://github.com/powerhouse-inc/powerhouse/commit/303fac9b28))
+- **renown,registry,reactor-api:** a bearer minted for an old host lives a minute, refused here ([e5270ca741](https://github.com/powerhouse-inc/powerhouse/commit/e5270ca741))
+- **renown,shared:** the refresh skips a pseudonym's record and backs off records held nowhere ([5638dae5d1](https://github.com/powerhouse-inc/powerhouse/commit/5638dae5d1))
+- **shared,host-core:** secrets only into files already the user's, drafts in a user-only folder ([5d17484851](https://github.com/powerhouse-inc/powerhouse/commit/5d17484851))
+- **shared,reactor-api,design-system,connect:** a host session's label fits renown's console ([3384b6e646](https://github.com/powerhouse-inc/powerhouse/commit/3384b6e646))
+- **shared,renown,ph-run,reactor-browser,ph-cli:** the signer decides what a host session signs ([5740f861f5](https://github.com/powerhouse-inc/powerhouse/commit/5740f861f5))
+- **switchboard,reactor-api:** the switchboard's public url names the host; warn without one ([47b4ba1c88](https://github.com/powerhouse-inc/powerhouse/commit/47b4ba1c88))
+- **switchboard,reactor-api:** ph_switchboard_public_url names the host for bearers only ([603b29f716](https://github.com/powerhouse-inc/powerhouse/commit/603b29f716))
+- **vetra:** agent sub-agent ids as PHID, codegen-accepted barrels, stricter reducers ([fb8946abc3](https://github.com/powerhouse-inc/powerhouse/commit/fb8946abc3))
+- **vetra:** agent editor labels, last-messages default, cleared key errors, picker tests ([7e39990581](https://github.com/powerhouse-inc/powerhouse/commit/7e39990581))
+
+### 🔥 Performance
+
+- **renown:** the refresh remembers a record never checked, not reading for its note each pass ([7159778a0d](https://github.com/powerhouse-inc/powerhouse/commit/7159778a0d))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.7 (2026-12-08)
 
 ### 🚀 Features
