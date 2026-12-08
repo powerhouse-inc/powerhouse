@@ -51,12 +51,22 @@ export class RenownBuilder extends BaseRenownBuilder {
         keyEnv === undefined ? {} : { envKeyName: keyEnv },
       ),
     );
-    this.withStorage(new NodeRenownStorage(storagePath));
+    const storage = new NodeRenownStorage(storagePath);
+    this.withStorage(storage);
     this.withEventEmitter(new NodeRenownEventEmitter());
-    if (baseUrl) {
-      this.withBaseUrl(baseUrl);
+    // A stored login answers to the Renown that issued it. Asking another one
+    // (the default, or a --renown-url meant for a new login) would hear "not
+    // held" and log the person out of a login that is still valid.
+    const issuer = storage.get("user") ? storage.get("renownUrl") : undefined;
+    const elsewhere =
+      issuer !== undefined &&
+      (baseUrl === undefined || !sameRenown(issuer, baseUrl));
+    const url = issuer ?? baseUrl;
+    if (url) {
+      this.withBaseUrl(url);
     }
-    if (switchboardUrl) {
+    // A switchboard named for another Renown is not the issuer's.
+    if (switchboardUrl && !elsewhere) {
       this.withSwitchboardUrl(switchboardUrl);
     }
   }
@@ -70,4 +80,9 @@ export class RenownBuilder extends BaseRenownBuilder {
     }
     return renown;
   }
+}
+
+/** Two Renown URLs name the same Renown when they differ at most by a trailing slash. */
+function sameRenown(a: string, b: string): boolean {
+  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }

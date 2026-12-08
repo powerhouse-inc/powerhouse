@@ -496,6 +496,29 @@ describe("Renown login flow", () => {
       expect(statuses).toEqual(["initial"]);
       expect(users).toEqual([undefined]);
     });
+
+    it("records the Renown that issued the login with the user, and forgets both together", async () => {
+      const storage = new RenownMemoryStorage();
+      const keyed = new Renown(
+        storage,
+        new MemoryEventEmitter(),
+        await new RenownCryptoBuilder()
+          .withKeyPairStorage(new MemoryKeyStorage())
+          .build(),
+        "test-app",
+        TEST_BASE_URL,
+        fetchRenownProfile,
+      );
+      const credential = await createMockCredential(TEST_USER_DID, keyed.did);
+      mockFetch({ credential });
+
+      await keyed.login(TEST_USER_DID);
+      expect(storage.get("renownUrl")).toBe(TEST_BASE_URL);
+
+      await keyed.logout();
+      expect(storage.get("user")).toBeUndefined();
+      expect(storage.get("renownUrl")).toBeUndefined();
+    });
   });
 
   describe("event subscriptions", () => {

@@ -66,6 +66,7 @@ export function describeIdentity(
       `Logged in with Renown as ${login.label}`,
       `  Address:  ${login.address}`,
       ...(login.expiresAt ? [`  Expires:  ${login.expiresAt}`] : []),
+      ...(login.renownUrl ? [`  Renown:   ${login.renownUrl}`] : []),
       `  Login:    ${login.file}`,
     ];
   }

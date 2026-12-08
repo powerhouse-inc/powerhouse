@@ -273,7 +273,14 @@ export type LoginStatus =
   | "authorized"
   | "not-authorized";
 
-export type RenownStorageMap = { user: InternalUser | undefined };
+export type RenownStorageMap = {
+  user: InternalUser | undefined;
+  /**
+   * The Renown that issued the stored user's credential: the only one that can
+   * revalidate or withdraw it. Written and cleared with `user`.
+   */
+  renownUrl: string | undefined;
+};
 
 export type RenownStorage = IStorage<RenownStorageMap>;
 

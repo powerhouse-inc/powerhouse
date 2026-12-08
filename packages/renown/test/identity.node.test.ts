@@ -39,6 +39,7 @@ import {
   checkLoginAt,
   consoleApprovalUrl,
   envSessionKey,
+  homeLoginRenown,
   LoginExpiredError,
   logoutHome,
   openSession,
@@ -1063,5 +1064,121 @@ describe("pollConsoleCredential", () => {
       status: "refused",
       address: WALLET.address,
     });
+  });
+});
+
+describe("a login answers to the Renown that issued it", () => {
+  const ISSUER = "https://renown.acme.test";
+
+  /** A login as `ph login --renown-url ISSUER` leaves it. */
+  async function writeIssuedLogin() {
+    const login = await writeLogin();
+    new NodeStorage(login.paths.file).set("renownUrl", ISSUER);
+    return login;
+  }
+
+  /** Every request, answered by `answer`; the issuer is unreachable unless said. */
+  function recordFetch(answer: (url: string) => Promise<Response>) {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", (input: string | URL) => {
+      const url = String(input);
+      urls.push(url);
+      return answer(url);
+    });
+    return urls;
+  }
+
+  it("is revalidated at that Renown, whatever URL a command starts with, and kept while it cannot answer", async () => {
+    await writeIssuedLogin();
+    // Any other Renown answers "not held", which would log the person out.
+    const urls = recordFetch((url) =>
+      url.startsWith(ISSUER)
+        ? Promise.reject(new TypeError("the issuer is down in this test"))
+        : Promise.resolve(Response.json({ credential: null })),
+    );
+
+    for (const baseUrl of [RENOWN, undefined]) {
+      const renown = await homeLoginRenown({
+        env,
+        ...(baseUrl ? { baseUrl } : {}),
+      });
+      expect(renown.baseUrl).toBe(ISSUER);
+      expect(renown.user?.address).toBe(ADDRESS);
+    }
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.filter((url) => !url.startsWith(ISSUER))).toEqual([]);
+  });
+
+  it("is still logged out when that Renown no longer holds it", async () => {
+    const { paths } = await writeIssuedLogin();
+    // "Not held": an answer, not an error (an error keeps the login).
+    const urls = recordFetch(() =>
+      Promise.resolve(Response.json({ credential: null })),
+    );
+
+    const renown = await homeLoginRenown({ env, baseUrl: RENOWN });
+
+    expect(renown.user).toBeUndefined();
+    expect(urls.some((url) => url.startsWith(ISSUER))).toBe(true);
+    expect(urls.filter((url) => url.startsWith(RENOWN))).toEqual([]);
+    const stored = JSON.parse(fs.readFileSync(paths.file, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(stored).not.toHaveProperty("user");
+    expect(stored).not.toHaveProperty("renownUrl");
+  });
+
+  it("made before the issuer was recorded, is revalidated at the URL a command starts with, as before", async () => {
+    await writeLogin();
+    const urls = recordFetch(() =>
+      Promise.reject(new TypeError("no network in this test")),
+    );
+
+    const renown = await homeLoginRenown({ env, baseUrl: RENOWN });
+
+    expect(renown.baseUrl).toBe(RENOWN);
+    expect(renown.user?.address).toBe(ADDRESS);
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.filter((url) => !url.startsWith(RENOWN))).toEqual([]);
+  });
+
+  it("is withdrawn and checked at that Renown, not at the one a command names", async () => {
+    const { paths, did } = await writeIssuedLogin();
+    const stored = JSON.parse(fs.readFileSync(paths.file, "utf8")) as {
+      user: { credential: Record<string, unknown> };
+    };
+    stored.user.credential = {
+      ...stored.user.credential,
+      issuer: {
+        id: `did:pkh:eip155:1:${ADDRESS.toLowerCase()}`,
+        ethereumAddress: ADDRESS,
+      },
+      credentialSubject: { id: did, app: "renown-app" },
+    };
+    fs.writeFileSync(
+      paths.file,
+      JSON.stringify({ ...stored, renownUrl: ISSUER }),
+    );
+    const files = { file: paths.file, keypair: paths.keypair };
+
+    const checked = recordFetch((url) =>
+      url.endsWith("/api/switchboard")
+        ? Promise.resolve(Response.json({ endpoint: SWITCHBOARD }))
+        : Promise.resolve(Response.json({ data: { renownCredentials: [] } })),
+    );
+    expect(await checkLoginAt({ files, renownUrl: RENOWN })).toBe("absent");
+    expect(checked).toContain(`${ISSUER}/api/switchboard`);
+    expect(checked.filter((url) => url.startsWith(RENOWN))).toEqual([]);
+
+    const withdrawn = stubRenown(() =>
+      Response.json({ data: { renownRevokeOwnCredential: true } }),
+    );
+    await withdrawLogin({ renownUrl: RENOWN, env });
+    expect(withdrawn.length).toBeGreaterThan(0);
+    expect(
+      withdrawn.filter((call) => call.url.startsWith(RENOWN)).map((c) => c.url),
+    ).toEqual([]);
+    expect(withdrawn.some((call) => call.url.startsWith(ISSUER))).toBe(true);
   });
 });

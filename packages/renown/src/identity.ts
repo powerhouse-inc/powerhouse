@@ -319,7 +319,8 @@ export async function withdrawLoginAt(o: {
 }): Promise<WithdrawResult> {
   const login = readLoginFile(o.files);
   if (!login) return { status: "not-logged-in" };
-  const baseUrl = o.renownUrl ?? DEFAULT_RENOWN_URL;
+  // Only the Renown that issued the credential holds it to withdraw.
+  const baseUrl = login.renownUrl ?? o.renownUrl ?? DEFAULT_RENOWN_URL;
   const revokeUrl = new URL("/me", baseUrl).href;
   const lapses = login.expiresAt ? { expiresAt: login.expiresAt } : {};
   if (!login.credentialId) {
@@ -389,12 +390,14 @@ export async function checkLoginAt(o: {
   timeoutMs?: number;
 }): Promise<DelegationCredentialStatus> {
   let user: StoredLoginUser | undefined;
+  let recordedRenown: unknown;
   try {
-    user = (
-      JSON.parse(fs.readFileSync(o.files.file, "utf8")) as {
-        user?: StoredLoginUser;
-      }
-    ).user;
+    const stored = JSON.parse(fs.readFileSync(o.files.file, "utf8")) as {
+      user?: StoredLoginUser;
+      renownUrl?: unknown;
+    };
+    user = stored.user;
+    recordedRenown = stored.renownUrl;
   } catch {
     return "unknown";
   }
@@ -404,7 +407,13 @@ export async function checkLoginAt(o: {
   const address = credential?.issuer?.ethereumAddress ?? user?.address;
   const chainId = Number(issuer?.[3] ?? user?.chainId ?? 1);
   if (!appDid || !address || !Number.isInteger(chainId)) return "unknown";
-  const baseUrl = o.renownUrl ?? DEFAULT_RENOWN_URL;
+  // Ask the Renown that issued the credential: another answers "not held".
+  const baseUrl =
+    (typeof recordedRenown === "string" && recordedRenown
+      ? recordedRenown
+      : undefined) ??
+    o.renownUrl ??
+    DEFAULT_RENOWN_URL;
   const switchboardUrl = await resolveSwitchboardEndpoint({
     baseUrl,
     ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
