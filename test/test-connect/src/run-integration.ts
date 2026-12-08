@@ -223,6 +223,8 @@ async function main(): Promise<void> {
       PORT: String(PORT),
       PH_PGLITE_IN_MEMORY: "1",
       PH_DEFAULT_DRIVE_TYPE: driveType,
+      // No credential record re-checked at a real Renown in the background.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0",
     },
   });
 

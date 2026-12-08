@@ -114,6 +114,9 @@ jobs:
     timeout-minutes: 40
     env:
       CI: true
+      # No switchboard a test starts re-checks credential records at a real
+      # Renown in the background. A test about the refresh sets its own value.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0"
     strategy:
       fail-fast: false
       matrix:

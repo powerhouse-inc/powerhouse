@@ -63,7 +63,13 @@ export async function setup() {
     // on Linux, so teardown would wait on it forever.
     proc = spawn(...SWITCHBOARD_COMMAND, {
       cwd: import.meta.dirname,
-      env: { ...process.env, PH_SWITCHBOARD_PORT: PORT },
+      env: {
+        ...process.env,
+        PH_SWITCHBOARD_PORT: PORT,
+        // No real Renown reached in the background (vitest's `env` does not
+        // reach this process).
+        PH_CREDENTIAL_REFRESH_INTERVAL: "0",
+      },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

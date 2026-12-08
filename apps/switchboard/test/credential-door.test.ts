@@ -24,9 +24,10 @@ import {
 } from "@renown/sdk/node";
 import type { ILogger } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { switchboardConfigFromEnv } from "../src/config/from-env.js";
 import type { SwitchboardConfigInput } from "../src/config/schema.js";
 import type { startSwitchboard } from "../src/server.mjs";
-import { bootSwitchboard } from "./boot-helpers.js";
+import { bootSwitchboard, testSwitchboardEnv } from "./boot-helpers.js";
 
 // viem is the SDK's own dependency; the switchboard does not declare it.
 type Account = {
@@ -201,6 +202,25 @@ describe(
       }
       await rm(root, { recursive: true, force: true });
     }, 60_000);
+
+    it("runs no background refresh: the harness turns it off, so no real Renown is reached", () => {
+      // `vitest.config.ts` sets it for the process, `bootSwitchboard` for
+      // the boot, even from an env without it; a test's own value wins.
+      expect(process.env.PH_CREDENTIAL_REFRESH_INTERVAL).toBe("0");
+      expect(
+        switchboardConfigFromEnv(testSwitchboardEnv()).auth
+          ?.credentialRefreshMs,
+      ).toBe(0);
+      expect(
+        switchboardConfigFromEnv(testSwitchboardEnv({})).auth
+          ?.credentialRefreshMs,
+      ).toBe(0);
+      expect(
+        switchboardConfigFromEnv(
+          testSwitchboardEnv({ PH_CREDENTIAL_REFRESH_INTERVAL: "5m" }),
+        ).auth?.credentialRefreshMs,
+      ).toBe(300_000);
+    });
 
     it("admits a pseudonym whose credential has a record, with its label", async () => {
       const session = await newKey();

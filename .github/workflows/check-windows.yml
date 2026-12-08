@@ -42,6 +42,9 @@ jobs:
       CI: true
       TEST_SHARD_SCRIPT: test:ci:platform
       TEST_SHARD_WEIGHTS: scripts/test-weights.windows.json
+      # No switchboard a test starts re-checks credential records at a real
+      # Renown in the background. A test about the refresh sets its own value.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0"
     strategy:
       fail-fast: false
       matrix:

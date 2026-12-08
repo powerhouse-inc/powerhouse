@@ -70,6 +70,9 @@ beforeAll(async () => {
       protocol: { createSignaturePolicy: "legacy" },
       // A drive to file documents in, which the host itself creates.
       drive: { slug: "vetra", global: { name: "Vetra" } },
+      // In process, the env is not read: no credential record re-checked at
+      // a real Renown in the background.
+      auth: { credentialRefreshMs: 0 },
     },
     { signalHandlers: false, fatalErrorShutdown: false },
   );

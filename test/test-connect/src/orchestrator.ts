@@ -322,6 +322,8 @@ program
     const switchboardEnv: Record<string, string> = {
       ...process.env,
       PORT: String(port),
+      // No credential record re-checked at a real Renown in the background.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0",
     } as Record<string, string>;
 
     if (maxSkipThreshold !== undefined) {

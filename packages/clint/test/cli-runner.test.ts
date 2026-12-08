@@ -304,6 +304,9 @@ describe("cli-runner", () => {
         packages: { disableLocal: true, list: [ATTACHMENT_NOTE, CHAT_SESSION] },
         identity: { keypairPath: path.join(root, "identity.json") },
         drive: { slug: "lab", global: { name: "Lab" } },
+        // In process, the env is not read: no credential record re-checked
+        // at a real Renown in the background.
+        auth: { credentialRefreshMs: 0 },
       },
       {
         logger: quietLogger(),
