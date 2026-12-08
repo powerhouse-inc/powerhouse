@@ -315,8 +315,8 @@ async function bearerToken(given: string | undefined): Promise<string> {
   const known = given ?? process.env.PH_ACCESS_TOKEN;
   if (known) return known;
   const { generateAccessToken } = await import("@renown/sdk/node");
-  const { getRenown } = await import("./auth.js");
-  const { token } = await generateAccessToken(await getRenown(), {
+  const { requireRenownLogin } = await import("./auth.js");
+  const { token } = await generateAccessToken(await requireRenownLogin(), {
     expiresIn: 3600,
   });
   return token;

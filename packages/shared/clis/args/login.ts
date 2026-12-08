@@ -4,12 +4,9 @@ import { DEFAULT_RENOWN_URL, DEFAULT_TIMEOUT } from "../constants.js";
 
 export const loginArgs = {
   renownUrl: option({
-    type: string,
+    type: optional(string),
     long: "renown-url",
-    defaultValue: () => DEFAULT_RENOWN_URL,
-    description: `Renown server URL.`,
-    defaultValueIsSerializable: true,
-    env: "PH_CONNECT_RENOWN_URL",
+    description: `The Renown to log in at. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else ${DEFAULT_RENOWN_URL}.`,
   }),
   timeout: option({
     type: number,

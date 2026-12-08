@@ -31,8 +31,22 @@ This command:
       return;
     }
 
+    // The Renown to log in at: the one named, else the project's, else
+    // PH_CONNECT_RENOWN_URL's, else the default. Other logins are kept.
+    const { selectedRenown } =
+      await import("@powerhousedao/shared/clis/identity");
+    const { DEFAULT_RENOWN_URL } =
+      await import("@powerhousedao/shared/constants");
+    const renownUrl =
+      selectedRenown(
+        {
+          ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}),
+          projectDir: process.cwd(),
+        },
+        process.env,
+      ).url ?? DEFAULT_RENOWN_URL;
     const { getRenown } = await import("../services/auth.js");
-    const renown = await getRenown(args.renownUrl);
+    const renown = await getRenown(renownUrl, { prepareLogin: true });
 
     if (args.showDid) {
       console.log(renown.did);
@@ -54,7 +68,7 @@ This command:
       const timeoutMs = args.timeout ? args.timeout * 1000 : undefined;
 
       const result = await browserLogin(renown, {
-        renownUrl: args.renownUrl,
+        renownUrl,
         timeoutMs,
         onLoginUrl: (url, sessionId) => {
           console.log("Opening browser for authentication...");
@@ -85,6 +99,9 @@ This command:
       console.log(`  CLI DID: ${result.cliDid}`);
       console.log();
       console.log("The CLI can now act on behalf of your Ethereum identity.");
+      const { otherLoginsLine } = await import("../services/identity.js");
+      const also = otherLoginsLine(renownUrl);
+      if (also) console.log(also);
     } catch (error) {
       console.log(); // New line after dots
       throw error;

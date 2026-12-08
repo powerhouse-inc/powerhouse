@@ -59,8 +59,14 @@ Notes:
 
     const { generateAccessToken, parseExpiry, formatExpiry } =
       await import("@renown/sdk/node");
-    const { getRenown } = await import("../services/auth.js");
-    const renown = await getRenown();
+    const { requireRenownLogin } = await import("../services/auth.js");
+    let renown: Awaited<ReturnType<typeof requireRenownLogin>>;
+    try {
+      renown = await requireRenownLogin();
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
 
     let expiresIn = DEFAULT_EXPIRY_SECONDS;
     if (args.expiry) expiresIn = parseExpiry(args.expiry);

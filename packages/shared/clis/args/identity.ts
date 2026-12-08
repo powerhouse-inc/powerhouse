@@ -3,12 +3,9 @@ import { DEFAULT_RENOWN_URL } from "../constants.js";
 import { debugArgs } from "./common.js";
 
 const renownUrl = option({
-  type: string,
+  type: optional(string),
   long: "renown-url",
-  defaultValue: () => DEFAULT_RENOWN_URL,
-  description: "Renown server URL.",
-  defaultValueIsSerializable: true,
-  env: "PH_CONNECT_RENOWN_URL",
+  description: `The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (${DEFAULT_RENOWN_URL} among several).`,
 });
 
 // `ph whoami`.
@@ -30,6 +27,11 @@ export const whoamiArgs = {
 // `ph logout`.
 export const logoutArgs = {
   renownUrl,
+  all: flag({
+    type: optional(boolean),
+    long: "all",
+    description: "Log out at every Renown",
+  }),
   ...debugArgs,
 };
 
