@@ -558,6 +558,10 @@ type StoredLoginUser = {
  * `files`: `active`, `revoked`, `expired`, `absent` (it never held it) or
  * `unknown` (no answer, or the file names no session key to ask about). Asks
  * the switchboard Renown's discovery names, else its REST API; needs no auth.
+ * Only the switchboard's read model, which keeps revoked rows, tells a
+ * credential it withdrew from one it never held: REST serves active
+ * credentials alone, so over REST a credential it does not serve is `absent`,
+ * never `revoked` or `expired`.
  */
 export async function checkLoginAt(o: {
   files: LoginFiles;
@@ -593,14 +597,20 @@ export async function checkLoginAt(o: {
     baseUrl,
     ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
   });
+  // The credential's own expiry goes with the switchboard question only: over
+  // REST it would read a credential this Renown never held as revoked.
   const check = await checkDelegationCredential({
     address,
     chainId,
     appDid,
-    ...(credential?.expirationDate
-      ? { expirationDate: credential.expirationDate }
-      : {}),
-    ...(switchboardUrl ? { switchboardUrl } : { baseUrl }),
+    ...(switchboardUrl
+      ? {
+          switchboardUrl,
+          ...(credential?.expirationDate
+            ? { expirationDate: credential.expirationDate }
+            : {}),
+        }
+      : { baseUrl }),
     ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
   });
   return check.status;
@@ -659,11 +669,6 @@ export async function logoutHome(
      * selected login's.
      */
     files?: LoginFiles;
-    /**
-     * Keep the files when Renown answers that it holds no such login: the
-     * caller asks the other Renowns the login may have been made at first.
-     */
-    keepNotFound?: boolean;
   } = {},
 ): Promise<{ withdraw: WithdrawResult; removed: string[] }> {
   const env = opts.env ?? process.env;
@@ -680,9 +685,6 @@ export async function logoutHome(
       })
     : await withdrawLogin(opts);
   if (!files) return { withdraw, removed: [] };
-  if (withdraw.status === "not-found" && opts.keepNotFound) {
-    return { withdraw, removed: [] };
-  }
   return { withdraw, removed: removeLoginFiles(files, env) };
 }
 

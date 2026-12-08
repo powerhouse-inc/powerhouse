@@ -579,6 +579,24 @@ describe("withdrawLogin and logoutHome", () => {
       Promise.reject(new TypeError("no network in this test")),
     );
     expect(await checkLoginAt({ files, renownUrl: RENOWN })).toBe("unknown");
+
+    // A Renown without a switchboard (REST only) serves active credentials
+    // alone: one it does not serve is absent, never revoked, since the read
+    // model that keeps revoked rows is not there to say it ever held it.
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", (input: string | URL) => {
+      const url = String(input);
+      asked.push(url);
+      if (url.endsWith("/api/switchboard")) {
+        return Promise.resolve(new Response("no", { status: 404 }));
+      }
+      return Promise.resolve(Response.json({ credential: null }));
+    });
+    expect(Date.parse(expires)).toBeGreaterThan(Date.now());
+    expect(await checkLoginAt({ files, renownUrl: RENOWN })).toBe("absent");
+    expect(asked.some((url) => url.includes("/api/auth/credential"))).toBe(
+      true,
+    );
   });
 
   it("say when nothing can withdraw it", async () => {

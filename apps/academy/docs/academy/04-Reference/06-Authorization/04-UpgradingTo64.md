@@ -106,7 +106,12 @@ For each login the step goes on until one of these settles it:
    files: the step names it and the command to run once it answers,
    `ph migrate --identity --renown-url <it>`. Only when every one of them
    answers that it holds the login no more, or never held it, is the item
-   done.
+   done. A "revoked" or "expired" answer counts from the Renowns you
+   configured yourself only (`--renown-url`, `www.renown.id`, the default,
+   `PH_CONNECT_RENOWN_URL` in the environment): a Renown the project's files
+   name (`auth.renown.url`, `connect.renown.url`, `PH_CONNECT_RENOWN_URL` in
+   `.env`) withdraws a login it holds, but its word alone keeps the files,
+   and the step names `ph migrate --identity --renown-url <it>` to take it.
 6. **Otherwise** the item's files stay, the step prints why and Renown's page
    (`<renown>/me`) where you withdraw it with your wallet, and the command
    exits 1. Withdraw it there, then run `ph migrate --identity` again: step 3
@@ -174,12 +179,22 @@ in a folder named for it. A project names its Renown in `auth.renown.url`
 (`ph init --renown <url>` writes it), and `ph` uses your login there;
 `PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
 withdraws one login at its Renown and deletes it (`--all` for every one). A
-login file from 6.4.0-next.7 or earlier records no Renown: `ph logout` asks
-the Renown selected, and when that one never held the login, the read models
-of the other Renowns this computer knows (the project's, `www.renown.id`, the
-default, `PH_CONNECT_RENOWN_URL`); the one that holds it withdraws it. While
-none settles it, the login and its key stay (only your wallet withdraws a
-credential at a Renown this computer does not know); `--force` deletes them
+login file from 6.4.0-next.6 or earlier, or 6.3, records no Renown and is
+listed as the default Renown's: `ph logout` reaches it by that URL, or through
+`PH_CONNECT_RENOWN_URL` (where 6.3's `ph login` logged in); a project's
+`auth.renown.url` or `--renown-url` naming another Renown says "Not logged in"
+there and touches nothing. Such a login is deleted on evidence only: the
+Renown asked withdrew it, or the switchboard read model of a Renown you
+configured yourself (the one asked, `www.renown.id`, the default,
+`PH_CONNECT_RENOWN_URL` in the environment) says it is revoked or expired; a
+read model that holds it has that Renown withdraw it. A Renown the project's
+files name (`auth.renown.url`, `connect.renown.url`, `PH_CONNECT_RENOWN_URL` in
+`.env`) is asked too and withdraws a login it holds, but its revoked or expired
+answer alone settles nothing: the login stays, and `ph logout` says why. A
+refusal (a 6.4 Renown refuses a bearer it
+issued no credential to), no answer, "not found", or a Renown without a
+switchboard that does not serve it is no evidence: the login and its key stay,
+`ph logout` names the wallet page (`/me`) and exits 1; `--force` deletes them
 anyway. Nobody logged in, you act as your pseudonym, `Anonymous 0x...`:
 `ph whoami` shows which.
 
