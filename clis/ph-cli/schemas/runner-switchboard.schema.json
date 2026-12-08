@@ -332,6 +332,10 @@
                   "type": "number",
                   "minimum": 0
                 },
+                "credentialRefreshMs": {
+                  "type": "number",
+                  "minimum": 0
+                },
                 "ownerClaim": {
                   "type": "boolean"
                 },
