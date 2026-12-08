@@ -243,32 +243,65 @@ describe("ph logout of a login that records no Renown", () => {
   }
 
   /**
-   * Fake Renowns, one per origin: each names its own switchboard, withdraws
-   * only when it is `heldAt`, else answers NOT_FOUND, and its read model
-   * holds no credential (never held it). Returns what was asked, by origin.
+   * How a fake Renown answers a withdraw: it holds the login and withdraws
+   * it; it is a 6.4 Renown that never held it and refuses the bearer (401,
+   * `not-registered`); an older Renown that never held it (NOT_FOUND); it has
+   * no switchboard (`rest`: discovery answers 404, the REST credential
+   * endpoint serves nothing); or it is down (nothing answers).
    */
-  function fakeRenowns(heldAt?: string) {
+  type Answer = "withdrawn" | "refused" | "not-found" | "rest" | "down";
+
+  /**
+   * Fake Renowns, one per origin, each naming its own switchboard: a withdraw
+   * is answered as `answers` says of the origin, `refused` when it names
+   * none (a 6.4 Renown answers a bearer it issued no credential to with 401),
+   * and the read model holds no credential (it never held it). Returns what
+   * was asked, by origin.
+   */
+  function fakeRenowns(answers: Record<string, Answer> = {}) {
     const asked: { renown: string; what: "withdraw" | "read" }[] = [];
+    const answerOf = (origin: string): Answer =>
+      Object.entries(answers).find(([url]) => sameRenown(url, origin))?.[1] ??
+      "refused";
     vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       const renown = url.origin;
+      const answer = answerOf(renown);
+      if (answer === "down") {
+        return Promise.reject(new TypeError("fetch failed"));
+      }
       if (url.pathname === "/api/switchboard") {
         return Promise.resolve(
-          Response.json({ endpoint: `${renown}/graphql` }),
+          answer === "rest"
+            ? new Response("no", { status: 404 })
+            : Response.json({ endpoint: `${renown}/graphql` }),
         );
+      }
+      if (url.pathname === "/api/auth/credential") {
+        asked.push({ renown, what: "read" });
+        return Promise.resolve(Response.json({ credential: null }));
       }
       const body = String(init?.body ?? "");
       if (body.includes("renown_revokeCredential")) {
         asked.push({ renown, what: "withdraw" });
-        return Promise.resolve(
-          heldAt && sameRenown(heldAt, renown)
-            ? Response.json({ data: { renown_revokeCredential: true } })
-            : Response.json({
+        switch (answer) {
+          case "withdrawn":
+            return Promise.resolve(
+              Response.json({ data: { renown_revokeCredential: true } }),
+            );
+          case "not-found":
+            return Promise.resolve(
+              Response.json({
                 errors: [
                   { message: "Not found", extensions: { code: "NOT_FOUND" } },
                 ],
               }),
-        );
+            );
+          default:
+            return Promise.resolve(
+              Response.json({ reason: "not-registered" }, { status: 401 }),
+            );
+        }
       }
       if (body.includes("renownCredentials")) {
         asked.push({ renown, what: "read" });
@@ -285,6 +318,23 @@ describe("ph logout of a login that records no Renown", () => {
     ...new Set(asked.map((a) => a.renown)),
   ];
 
+  /** How `ph logout` words a 401 to the login's bearer. */
+  const REFUSED =
+    "did not take this computer's key as proof (Switchboard request failed: 401)";
+  const asking = (renown: string, answer: string) =>
+    `${renown} ${answer}, and the login does not say which Renown it was made at: asking the read models of the Renowns it may have been made at.`;
+  const neverHeld = {
+    first: (renown: string, why: string) => `${renown} (${why}) never held it`,
+    legacy: `${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) never held it`,
+    default: `${DEFAULT_RENOWN_URL} (6.4's default Renown) never held it`,
+  };
+  /** The wallet pages `ph logout` opened. */
+  let opened: string[];
+  const open = (url: string) => {
+    opened.push(url);
+    return Promise.resolve();
+  };
+
   /** What `ph logout` says when PH_CONNECT_RENOWN_URL names `renownUrl` and matches the top-slot login. */
   const fellBack = (renownUrl: string) =>
     `The login that records no Renown (listed as ${DEFAULT_RENOWN_URL}'s): asking ${renownUrl}.`;
@@ -295,16 +345,17 @@ describe("ph logout of a login that records no Renown", () => {
     // 6.3's `ph login` logged in at PH_CONNECT_RENOWN_URL: `ph logout` with it
     // set asks that Renown for the top-slot login, as before.
     vi.stubEnv("PH_CONNECT_RENOWN_URL", RENOWN);
+    opened = [];
   });
 
-  it("keeps the login when the Renown asked never held it and no known Renown does, and deletes with --force", async () => {
+  it("keeps the login a 6.4 Renown refuses when no known Renown's read model holds it, and deletes with --force", async () => {
     await ensurePseudonym({ dataDir: store });
     await unrecordedLogin();
     const asked = fakeRenowns();
 
-    expect(await runLogout({}, print)).toBe(1);
+    expect(await runLogout({}, print, { open })).toBe(1);
 
-    // Withdraw asked at the selected Renown; the read models of the others.
+    // Withdraw asked at the selected Renown; then the read models, its own first.
     expect(asked.filter((a) => a.what === "withdraw")).toEqual([
       { renown: RENOWN, what: "withdraw" },
     ]);
@@ -315,70 +366,201 @@ describe("ph logout of a login that records no Renown", () => {
     ]);
     expect(lines).toEqual([
       fellBack(RENOWN),
-      `${RENOWN} holds no such login, and the login does not say which Renown it was made at: asking the other Renowns it may have been made at.`,
-      `None of them holds it either (${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) never held it, ${DEFAULT_RENOWN_URL} (6.4's default Renown) never held it). It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
+      asking(RENOWN, REFUSED),
+      `No Renown this computer knows holds it: ${neverHeld.first(RENOWN, "PH_CONNECT_RENOWN_URL")}, ${neverHeld.legacy}, ${neverHeld.default}. It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
       "Kept the login and its key: delete them with `ph logout --force` once you have withdrawn it.",
       // With PH_CONNECT_RENOWN_URL set, no command here uses the kept login.
       "Now acting as Anonymous 0x" +
         lines.at(-1)!.slice("Now acting as Anonymous 0x".length),
     ]);
+    // A refusal from a Renown that never held it opens no wallet page.
+    expect(opened).toEqual([]);
     expect(fs.existsSync(loginPaths().file)).toBe(true);
     expect(fs.existsSync(loginPaths().keypair)).toBe(true);
 
-    // --force deletes it, after the one withdraw.
+    // --force deletes it after the one withdraw, whatever the answer (the
+    // refusal opens that Renown's wallet page, as for a recorded login).
     lines = [];
     asked.length = 0;
-    expect(await runLogout({ force: true }, print)).toBe(0);
+    expect(await runLogout({ force: true }, print, { open })).toBe(0);
     expect(origins(asked)).toEqual([RENOWN]);
-    expect(lines[0]).toBe(fellBack(RENOWN));
-    expect(lines[1]).toBe("Renown holds no such login any more.");
+    expect(lines.slice(0, 3)).toEqual([
+      fellBack(RENOWN),
+      `Renown ${REFUSED}.`,
+      `Withdraw it with your wallet at ${RENOWN}/me (opening it now).`,
+    ]);
+    expect(opened).toEqual([`${RENOWN}/me`]);
     expect(lines.filter((l) => l.startsWith("Deleted "))).toHaveLength(2);
     expect(fs.existsSync(loginPaths().file)).toBe(false);
     expect(fs.existsSync(loginPaths().keypair)).toBe(false);
     expect(listLogins()).toEqual([]);
   });
 
-  it("withdraws it at the known Renown whose read model holds it", async () => {
+  it("keeps the login an older Renown never held when no known Renown's read model holds it", async () => {
+    await unrecordedLogin();
+    const asked = fakeRenowns({ [RENOWN]: "not-found" });
+
+    expect(await runLogout({}, print, { open })).toBe(1);
+
+    expect(origins(asked)).toEqual([
+      RENOWN,
+      LEGACY_RENOWN_URL,
+      DEFAULT_RENOWN_URL,
+    ]);
+    expect(lines[1]).toBe(
+      asking(RENOWN, "answers that it holds no such login"),
+    );
+    expect(lines[2]).toMatch(/^No Renown this computer knows holds it: /);
+    expect(listLogins()).toHaveLength(1);
+  });
+
+  it("keeps the login a Renown without a switchboard does not serve: over REST that is no proof it ever held it", async () => {
     await ensurePseudonym({ dataDir: store });
     await unrecordedLogin();
-    const asked = fakeRenowns(LEGACY_RENOWN_URL);
+    const asked = fakeRenowns({ [RENOWN]: "rest" });
+
+    expect(await runLogout({}, print, { open })).toBe(1);
+
+    // Its REST credential endpoint was asked, and read as "never held it".
+    expect(asked).toContainEqual({ renown: RENOWN, what: "read" });
+    expect(asked.filter((a) => a.what === "withdraw")).toEqual([]);
+    expect(lines).toEqual([
+      fellBack(RENOWN),
+      asking(RENOWN, `did not withdraw it (${RENOWN} offers no withdraw)`),
+      `No Renown this computer knows holds it: ${neverHeld.first(RENOWN, "PH_CONNECT_RENOWN_URL")}, ${neverHeld.legacy}, ${neverHeld.default}. It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
+      "Kept the login and its key: delete them with `ph logout --force` once you have withdrawn it.",
+      "Now acting as Anonymous 0x" +
+        lines.at(-1)!.slice("Now acting as Anonymous 0x".length),
+    ]);
+    expect(listLogins()).toHaveLength(1);
+  });
+
+  it("keeps the login while the Renown asked does not answer, and says which", async () => {
+    await ensurePseudonym({ dataDir: store });
+    await unrecordedLogin();
+    const asked = fakeRenowns({ [RENOWN]: "down" });
+
+    expect(await runLogout({}, print, { open })).toBe(1);
+
+    expect(origins(asked)).toEqual([LEGACY_RENOWN_URL, DEFAULT_RENOWN_URL]);
+    expect(lines).toEqual([
+      fellBack(RENOWN),
+      asking(RENOWN, `did not withdraw it (${RENOWN} did not answer)`),
+      `Kept the login: ${RENOWN} (PH_CONNECT_RENOWN_URL) did not answer whether it holds it; ${neverHeld.legacy}, ${neverHeld.default}.`,
+      "Run `ph logout` again once it answers, or delete the login and its key here with `ph logout --force`.",
+      "Now acting as Anonymous 0x" +
+        lines.at(-1)!.slice("Now acting as Anonymous 0x".length),
+    ]);
+    expect(listLogins()).toHaveLength(1);
+  });
+
+  it("withdraws it at the known Renown whose read model holds it, and deletes it only when that Renown withdrew it", async () => {
+    await ensurePseudonym({ dataDir: store });
+    await unrecordedLogin();
+    const asked = fakeRenowns({ [LEGACY_RENOWN_URL]: "withdrawn" });
     const checked: string[] = [];
+    const heldAtLegacy = {
+      open,
+      check: (files: { file: string }, renownUrl: string) => {
+        checked.push(renownUrl);
+        expect(files.file).toBe(loginPaths().file);
+        return Promise.resolve(
+          sameRenown(renownUrl, LEGACY_RENOWN_URL)
+            ? ("active" as const)
+            : ("absent" as const),
+        );
+      },
+    };
 
-    expect(
-      await runLogout({}, print, {
-        check: (files, renownUrl) => {
-          checked.push(renownUrl);
-          expect(files.file).toBe(loginPaths().file);
-          return Promise.resolve(
-            sameRenown(renownUrl, LEGACY_RENOWN_URL) ? "active" : "absent",
-          );
-        },
-      }),
-    ).toBe(0);
+    expect(await runLogout({}, print, heldAtLegacy)).toBe(0);
 
-    expect(checked).toEqual([LEGACY_RENOWN_URL]);
+    // The first Renown's read model, then the others until one holds it.
+    expect(checked).toEqual([RENOWN, LEGACY_RENOWN_URL]);
     expect(
       asked.filter((a) => a.what === "withdraw").map((a) => a.renown),
     ).toEqual([RENOWN, LEGACY_RENOWN_URL]);
     expect(lines).toEqual([
       fellBack(RENOWN),
-      `${RENOWN} holds no such login, and the login does not say which Renown it was made at: asking the other Renowns it may have been made at.`,
+      asking(RENOWN, REFUSED),
       `${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) holds it: withdrawing it there.`,
-      "Withdrew the login at Renown.",
+      `Withdrew the login at ${LEGACY_RENOWN_URL}.`,
       `Deleted ${loginPaths().file}`,
       `Deleted ${loginPaths().keypair}`,
       "Now acting as Anonymous 0x" +
         lines.at(-1)!.slice("Now acting as Anonymous 0x".length),
     ]);
     expect(listLogins()).toEqual([]);
+
+    // The Renown that holds it refuses the bearer: kept, its wallet page opened.
+    await unrecordedLogin();
+    lines = [];
+    checked.length = 0;
+    fakeRenowns();
+    expect(await runLogout({}, print, heldAtLegacy)).toBe(1);
+    expect(lines[3]).toBe(
+      `Kept the login: ${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) holds a credential for its key, but ${REFUSED}. Withdraw it with your wallet at ${LEGACY_RENOWN_URL}/me (opening it now), then run \`ph logout\` again: it finds it withdrawn and deletes the login; or delete the login and its key here with \`ph logout --force\`.`,
+    );
+    expect(opened).toEqual([`${LEGACY_RENOWN_URL}/me`]);
+    expect(listLogins()).toHaveLength(1);
+
+    // It holds a credential for the key, but not this one: kept, no page opened.
+    lines = [];
+    opened = [];
+    fakeRenowns({ [LEGACY_RENOWN_URL]: "not-found" });
+    expect(await runLogout({}, print, heldAtLegacy)).toBe(1);
+    expect(lines[3]).toBe(
+      `Kept the login: ${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) holds a credential for its key, but answers that it holds no such login. Withdraw it with your wallet at ${LEGACY_RENOWN_URL}/me, then run \`ph logout\` again: it finds it withdrawn and deletes the login; or delete the login and its key here with \`ph logout --force\`.`,
+    );
+    expect(opened).toEqual([]);
+
+    // It does not answer the withdraw: kept too.
+    lines = [];
+    fakeRenowns({ [LEGACY_RENOWN_URL]: "down" });
+    expect(await runLogout({}, print, heldAtLegacy)).toBe(1);
+    expect(lines[3]).toContain(
+      `holds a credential for its key, but did not withdraw it (${LEGACY_RENOWN_URL} did not answer).`,
+    );
+    expect(listLogins()).toHaveLength(1);
   });
 
-  it("deletes it once a known Renown says it withdrew it already", async () => {
+  it("keeps the login when the Renown asked refused the bearer yet its read model holds it, naming its wallet page", async () => {
+    await ensurePseudonym({ dataDir: store });
     await unrecordedLogin();
     fakeRenowns();
+    const checked: string[] = [];
 
     expect(
       await runLogout({}, print, {
+        open,
+        check: (_files, renownUrl) => {
+          checked.push(renownUrl);
+          return Promise.resolve(
+            sameRenown(renownUrl, RENOWN) ? "active" : "absent",
+          );
+        },
+      }),
+    ).toBe(1);
+
+    // Its own read model settles it: the others are not asked.
+    expect(checked).toEqual([RENOWN]);
+    expect(lines).toEqual([
+      fellBack(RENOWN),
+      asking(RENOWN, REFUSED),
+      `Kept the login: ${RENOWN} (PH_CONNECT_RENOWN_URL) holds a credential for its key, but ${REFUSED}. Withdraw it with your wallet at ${RENOWN}/me (opening it now), then run \`ph logout\` again: it finds it withdrawn and deletes the login; or delete the login and its key here with \`ph logout --force\`.`,
+      "Now acting as Anonymous 0x" +
+        lines.at(-1)!.slice("Now acting as Anonymous 0x".length),
+    ]);
+    expect(opened).toEqual([`${RENOWN}/me`]);
+    expect(listLogins()).toHaveLength(1);
+  });
+
+  it("deletes it once a known Renown's read model says it withdrew it already", async () => {
+    await unrecordedLogin();
+    fakeRenowns({ [RENOWN]: "not-found" });
+
+    expect(
+      await runLogout({}, print, {
+        open,
         check: (_files, renownUrl) =>
           Promise.resolve(
             sameRenown(renownUrl, DEFAULT_RENOWN_URL) ? "revoked" : "absent",
@@ -387,8 +569,9 @@ describe("ph logout of a login that records no Renown", () => {
     ).toBe(0);
 
     expect(lines).toContain(
-      `Nothing is left to withdraw: ${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) never held it, ${DEFAULT_RENOWN_URL} (6.4's default Renown) withdrew it already.`,
+      `Nothing is left to withdraw: ${neverHeld.first(RENOWN, "PH_CONNECT_RENOWN_URL")}, ${neverHeld.legacy}, ${DEFAULT_RENOWN_URL} (6.4's default Renown) withdrew it already.`,
     );
+    expect(opened).toEqual([]);
     expect(listLogins()).toEqual([]);
   });
 
@@ -398,6 +581,7 @@ describe("ph logout of a login that records no Renown", () => {
 
     expect(
       await runLogout({}, print, {
+        open,
         check: (_files, renownUrl) =>
           Promise.resolve(
             sameRenown(renownUrl, LEGACY_RENOWN_URL) ? "unknown" : "absent",
@@ -406,7 +590,7 @@ describe("ph logout of a login that records no Renown", () => {
     ).toBe(1);
 
     expect(lines).toContain(
-      `Kept the login: ${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) did not answer whether it holds it; ${DEFAULT_RENOWN_URL} (6.4's default Renown) never held it.`,
+      `Kept the login: ${LEGACY_RENOWN_URL} (where \`ph login\` logged in before 6.4) did not answer whether it holds it; ${neverHeld.first(RENOWN, "PH_CONNECT_RENOWN_URL")}, ${neverHeld.default}.`,
     );
     expect(lines).toContain(
       "Run `ph logout` again once it answers, or delete the login and its key here with `ph logout --force`.",
@@ -418,7 +602,7 @@ describe("ph logout of a login that records no Renown", () => {
     await ensurePseudonym({ dataDir: store });
     await unrecordedLogin();
     vi.stubEnv("PH_CONNECT_RENOWN_URL", OTHER);
-    const asked = fakeRenowns(OTHER);
+    const asked = fakeRenowns({ [OTHER]: "withdrawn" });
 
     expect(await runLogout({}, print)).toBe(0);
 
@@ -476,15 +660,28 @@ describe("ph logout of a login that records no Renown", () => {
     );
   });
 
-  it("asks a recorded login's Renown alone, and deletes on not found as before", async () => {
+  it("asks a recorded login's Renown alone, and deletes on not found or a refusal as before", async () => {
     await ensurePseudonym({ dataDir: store });
     await login(RENOWN);
-    const asked = fakeRenowns();
+    const asked = fakeRenowns({ [RENOWN]: "not-found" });
 
-    expect(await runLogout({ renownUrl: RENOWN }, print)).toBe(0);
+    expect(await runLogout({ renownUrl: RENOWN }, print, { open })).toBe(0);
 
     expect(origins(asked)).toEqual([RENOWN]);
     expect(lines[0]).toBe("Renown holds no such login any more.");
+    expect(listLogins()).toEqual([]);
+
+    // Refused: the wallet page opens and the login goes, as before.
+    await login(RENOWN);
+    lines = [];
+    const refused = fakeRenowns();
+    expect(await runLogout({ renownUrl: RENOWN }, print, { open })).toBe(0);
+    expect(origins(refused)).toEqual([RENOWN]);
+    expect(lines.slice(0, 2)).toEqual([
+      `Renown ${REFUSED}.`,
+      `Withdraw it with your wallet at ${RENOWN}/me (opening it now).`,
+    ]);
+    expect(opened).toEqual([`${RENOWN}/me`]);
     expect(listLogins()).toEqual([]);
   });
 });

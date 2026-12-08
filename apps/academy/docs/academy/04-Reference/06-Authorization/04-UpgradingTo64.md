@@ -174,12 +174,18 @@ in a folder named for it. A project names its Renown in `auth.renown.url`
 (`ph init --renown <url>` writes it), and `ph` uses your login there;
 `PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
 withdraws one login at its Renown and deletes it (`--all` for every one). A
-login file from 6.4.0-next.7 or earlier records no Renown: `ph logout` asks
-the Renown selected, and when that one never held the login, the read models
-of the other Renowns this computer knows (the project's, `www.renown.id`, the
-default, `PH_CONNECT_RENOWN_URL`); the one that holds it withdraws it. While
-none settles it, the login and its key stay (only your wallet withdraws a
-credential at a Renown this computer does not know); `--force` deletes them
+login file from 6.4.0-next.7 or earlier records no Renown and is listed as the
+default Renown's: `ph logout` reaches it by that URL, or through
+`PH_CONNECT_RENOWN_URL` (where 6.3's `ph login` logged in); a project's
+`auth.renown.url` or `--renown-url` naming another Renown says "Not logged in"
+there and touches nothing. Such a login is deleted on evidence only: the
+Renown asked withdrew it, or the switchboard read model of a Renown this
+computer knows (the one asked, the project's, `www.renown.id`, the default,
+`PH_CONNECT_RENOWN_URL`) says it is revoked or expired; a read model that holds
+it has that Renown withdraw it. A refusal (a 6.4 Renown refuses a bearer it
+issued no credential to), no answer, "not found", or a Renown without a
+switchboard that does not serve it is no evidence: the login and its key stay,
+`ph logout` names the wallet page (`/me`) and exits 1; `--force` deletes them
 anyway. Nobody logged in, you act as your pseudonym, `Anonymous 0x...`:
 `ph whoami` shows which.
 

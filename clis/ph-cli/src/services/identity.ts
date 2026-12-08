@@ -32,6 +32,7 @@ import path from "node:path";
 import {
   envValue,
   goneWords,
+  type KnownRenown,
   knownRenowns,
   whereHeld,
 } from "./migrate-identity.js";
@@ -314,14 +315,22 @@ export async function runWhoami(
   return 0;
 }
 
-/** What `ph logout` asks of Renown besides the withdraw; replaced in tests. */
+/** What `ph logout` does besides the withdraw; replaced in tests. */
 export type LogoutDeps = {
   /** Renown's read model on a login's credential; renown's `checkLoginAt` by default. */
   check?: (
     files: LoginFiles,
     renownUrl: string,
   ) => Promise<DelegationCredentialStatus>;
+  /** Opens the wallet page in the browser; renown's `openBrowser` by default. */
+  open?: (url: string) => Promise<void>;
 };
+
+/** Opens `url` in the browser, and does not fail when none opens. */
+async function openWallet(url: string, deps: LogoutDeps): Promise<void> {
+  const open = deps.open ?? (await import("@renown/sdk/node")).openBrowser;
+  await open(url).catch(() => undefined);
+}
 
 /**
  * The login `ph logout` acts on at `renownUrl`: the one recorded there; with
@@ -347,8 +356,16 @@ function loginAt(
   return unrecorded ? { login: unrecorded, fellBack: true } : undefined;
 }
 
-/** What Renown answered to the withdraw, as `ph logout` says it. */
-async function sayWithdraw(withdraw: WithdrawResult, print: Print) {
+/**
+ * What Renown answered to the withdraw of a recorded login, as `ph logout`
+ * says it (the login is deleted whatever the answer, as before 6.4 recorded
+ * the Renown: the one that made it was asked).
+ */
+async function sayWithdraw(
+  withdraw: WithdrawResult,
+  print: Print,
+  deps: LogoutDeps,
+) {
   switch (withdraw.status) {
     case "withdrawn":
       print("Withdrew the login at Renown.");
@@ -356,17 +373,15 @@ async function sayWithdraw(withdraw: WithdrawResult, print: Print) {
     case "not-found":
       print("Renown holds no such login any more.");
       break;
-    case "refused": {
+    case "refused":
       print(
         `Renown did not take this computer's key as proof (${withdraw.reason}).`,
       );
       print(
         `Withdraw it with your wallet at ${withdraw.revokeUrl} (opening it now).`,
       );
-      const { openBrowser } = await import("@renown/sdk/node");
-      await openBrowser(withdraw.revokeUrl).catch(() => undefined);
+      await openWallet(withdraw.revokeUrl, deps);
       break;
-    }
     case "unavailable":
       print(
         `Could not withdraw the login at Renown: ${withdraw.reason}. It lapses ${withdraw.expiresAt ? `on ${withdraw.expiresAt}` : "at its expiry"}.`,
@@ -377,17 +392,60 @@ async function sayWithdraw(withdraw: WithdrawResult, print: Print) {
   }
 }
 
+/** What a Renown answered to a withdraw it did not make, after its name. */
+function answerWords(withdraw: WithdrawResult): string {
+  switch (withdraw.status) {
+    case "withdrawn":
+      return "withdrew it";
+    case "not-found":
+      return "answers that it holds no such login";
+    case "refused":
+      return `did not take this computer's key as proof (${withdraw.reason})`;
+    case "unavailable":
+      return `did not withdraw it (${withdraw.reason})`;
+    case "not-logged-in":
+      return "found no login in its file";
+  }
+}
+
+/** Why `ph logout` asked the selected Renown, as the lines name it after its URL. */
+function whyAsked(selected: SelectedRenown, all: boolean | undefined): string {
+  if (all || !selected.url) return "the Renown the login is listed as";
+  switch (selected.source) {
+    case "argument":
+      return "--renown-url";
+    case "project":
+      return "auth.renown.url in powerhouse.config.json";
+    case "env":
+      return "PH_CONNECT_RENOWN_URL";
+    case "none":
+      return "the Renown the login is listed as";
+  }
+}
+
 /**
- * A login that records no Renown, which the Renown asked first says it never
- * held: that is no proof it is gone (it may have been made at another), so
- * the read models of the other known Renowns are asked, and the one that
- * holds it withdraws it. Nothing is deleted while a Renown may still hold it
- * (`--force` deletes anyway). True when the login is gone from this computer.
+ * A login that records no Renown, which the Renown asked first (`renownUrl`)
+ * did not withdraw. Its answer settles nothing by itself: a 6.4 Renown that
+ * never held the credential refuses the bearer (401), an older one answers
+ * "not found", an outage answers nothing, and the login may have been made
+ * at another Renown. Only evidence deletes the login: a Renown withdrawing
+ * it, or the switchboard read model of a Renown this computer knows saying
+ * it is revoked or expired (`checkLoginAt`: over REST a credential not served
+ * is `absent`, never revoked). The read models are asked in turn, the first
+ * Renown's first: one that holds it withdraws it (the first, which did not,
+ * leaves it to the wallet); one that did not answer keeps the login; one
+ * that withdrew it already settles it; when each says it never held it, the
+ * login and its key stay, with the wallet page named. `--force` deletes
+ * anyway. True when the login is gone from this computer.
  */
-async function withdrawElsewhere(
+async function settleUnrecorded(
   o: {
     files: LoginFiles;
     renownUrl: string;
+    /** Why `renownUrl` was asked, as the lines say it. */
+    why: string;
+    /** What `renownUrl` answered to the withdraw. */
+    withdraw: WithdrawResult;
     projectDir: string;
     env: NodeJS.ProcessEnv;
     /** The `ph logout` that selects this login again. */
@@ -396,37 +454,56 @@ async function withdrawElsewhere(
   print: Print,
   deps: LogoutDeps,
 ): Promise<boolean> {
-  const { checkLoginAt, logoutHome, removeLoginFiles } =
+  const { checkLoginAt, removeLoginFiles, withdrawLoginAt } =
     await import("@renown/sdk/identity");
   const check =
     deps.check ??
     ((files: LoginFiles, renownUrl: string) =>
       checkLoginAt({ files, renownUrl }));
+  const force = `${o.again} --force`;
   print(
-    `${o.renownUrl} holds no such login, and the login does not say which Renown it was made at: asking the other Renowns it may have been made at.`,
+    `${o.renownUrl} ${answerWords(o.withdraw)}, and the login does not say which Renown it was made at: asking the read models of the Renowns it may have been made at.`,
   );
+  const first: KnownRenown = { url: o.renownUrl, why: o.why };
   const where = await whereHeld(
-    knownRenowns({ projectDir: o.projectDir, env: o.env, except: o.renownUrl }),
+    [
+      first,
+      ...knownRenowns({
+        projectDir: o.projectDir,
+        env: o.env,
+        except: o.renownUrl,
+      }),
+    ],
     (url) => check(o.files, url),
   );
-  const force = `${o.again} --force`;
+  /** `renown`'s read model holds it, yet its withdraw came to `answer`: the wallet must. */
+  const byWallet = async (renown: KnownRenown, answer: WithdrawResult) => {
+    const me = new URL("/me", renown.url).href;
+    const opening = answer.status === "refused";
+    print(
+      `Kept the login: ${renown.url} (${renown.why}) holds a credential for its key, but ${answerWords(answer)}. Withdraw it with your wallet at ${me}${opening ? " (opening it now)" : ""}, then run \`${o.again}\` again: it finds it withdrawn and deletes the login; or delete the login and its key here with \`${force}\`.`,
+    );
+    if (opening) await openWallet(me, deps);
+  };
   if (where.kind === "active") {
     const { renown } = where;
-    print(`${renown.url} (${renown.why}) holds it: withdrawing it there.`);
-    const { withdraw, removed } = await logoutHome({
-      renownUrl: renown.url,
-      files: o.files,
-      keepNotFound: true,
-    });
-    if (withdraw.status === "not-found") {
-      // Its read model holds a credential for this key, but not this one.
-      print(
-        `${renown.url} holds a credential for this login's key, but answers that it holds no such credential. Withdraw it with your wallet at ${new URL("/me", renown.url).href}, then delete the login here with \`${force}\`.`,
-      );
+    if (sameRenown(renown.url, o.renownUrl)) {
+      await byWallet(renown, o.withdraw);
       return false;
     }
-    await sayWithdraw(withdraw, print);
-    for (const file of removed) print(`Deleted ${file}`);
+    print(`${renown.url} (${renown.why}) holds it: withdrawing it there.`);
+    const there = await withdrawLoginAt({
+      files: o.files,
+      renownUrl: renown.url,
+    });
+    if (there.status !== "withdrawn") {
+      await byWallet(renown, there);
+      return false;
+    }
+    print(`Withdrew the login at ${renown.url}.`);
+    for (const file of removeLoginFiles(o.files, o.env)) {
+      print(`Deleted ${file}`);
+    }
     return true;
   }
   const gone = where.gone.map(
@@ -444,7 +521,7 @@ async function withdrawElsewhere(
     return false;
   }
   if (where.gone.some(({ status }) => status !== "absent")) {
-    // A Renown held it and holds it no more: nothing is left to withdraw.
+    // A Renown's read model held it and holds it no more: nothing is left to withdraw.
     print(`Nothing is left to withdraw: ${gone.join(", ")}.`);
     for (const file of removeLoginFiles(o.files, o.env)) {
       print(`Deleted ${file}`);
@@ -452,7 +529,7 @@ async function withdrawElsewhere(
     return true;
   }
   print(
-    `None of them holds it either${gone.length ? ` (${gone.join(", ")})` : ""}. It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
+    `No Renown this computer knows holds it: ${gone.join(", ")}. It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
   );
   print(
     `Kept the login and its key: delete them with \`${force}\` once you have withdrawn it.`,
@@ -513,26 +590,37 @@ export async function runLogout(
       );
     }
     const files = { file: login.file, keypair: login.keypairFile };
-    const { logoutHome } = await import("@renown/sdk/identity");
-    // A login that records no Renown may have been made at another: a Renown
-    // that holds no such login is no proof it is gone, so the key stays until
-    // one settles it (or --force).
-    const unsure = !login.issuerRecorded && !args.force;
-    const { withdraw, removed } = await logoutHome({
-      renownUrl,
-      files,
-      ...(unsure ? { keepNotFound: true } : {}),
-    });
-    if (unsure && withdraw.status === "not-found") {
-      const gone = await withdrawElsewhere(
-        { files, renownUrl, projectDir, env, again: again(renownUrl) },
+    const { logoutHome, removeLoginFiles, withdrawLoginAt } =
+      await import("@renown/sdk/identity");
+    if (!login.issuerRecorded && !args.force) {
+      // A login that records no Renown may have been made at another: it is
+      // deleted on evidence only (`settleUnrecorded`), or with --force.
+      const withdraw = await withdrawLoginAt({ files, renownUrl });
+      if (withdraw.status === "withdrawn") {
+        await sayWithdraw(withdraw, print, deps);
+        for (const file of removeLoginFiles(files, env)) {
+          print(`Deleted ${file}`);
+        }
+        continue;
+      }
+      const gone = await settleUnrecorded(
+        {
+          files,
+          renownUrl,
+          why: whyAsked(selected, args.all),
+          withdraw,
+          projectDir,
+          env,
+          again: again(renownUrl),
+        },
         print,
         deps,
       );
       if (!gone) kept++;
       continue;
     }
-    await sayWithdraw(withdraw, print);
+    const { withdraw, removed } = await logoutHome({ renownUrl, files });
+    await sayWithdraw(withdraw, print, deps);
     for (const file of removed) print(`Deleted ${file}`);
   }
   const now = readActiveIdentity({ dataDir: identityDataDir(), projectDir });
