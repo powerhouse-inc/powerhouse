@@ -134,7 +134,7 @@ async function convert(
   }
   const indexPath = `${input.dir}/index.ts`;
   const index = sourceFile(project, input, indexPath);
-  const cls = subgraphClass(project, input, index);
+  const cls = subgraphClass(input, index);
   const className = cls.getNameOrThrow();
   const members = classMembers(cls, indexPath);
   const sdlSource = schemaSource(project, input, index, members.typeDefs);

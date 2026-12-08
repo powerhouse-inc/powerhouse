@@ -447,6 +447,7 @@ describe("the project snapshot", () => {
       name: "note-stats",
       folder: "subgraphs/note-stats",
       authoring: "legacy",
+      legacyKind: "class",
       queries: ["noteStats.count(driveId: String!): Int!", "version: String"],
       mutations: [
         "noteStats.reset(driveId: String!, hard: Boolean = false): Boolean",
@@ -482,17 +483,33 @@ describe("the project snapshot", () => {
     );
   });
 
-  it("reads a subgraph that is not a class as a legacy subgraph too", async () => {
+  it("reads what each subgraph directory holds, and lists no directory of helpers", async () => {
+    const reactorApi = '"@powerhousedao/reactor-api"';
     const { root } = project({
+      "subgraphs/typed/index.ts": `import { Subgraph } from ${reactorApi};\nexport class TypedSubgraph extends Subgraph {\n  static subgraphName = "typed";\n}\n`,
+      "subgraphs/indexed/index.ts": `import { defineIndexSubgraph } from ${reactorApi};\nexport const IndexedSubgraph = defineIndexSubgraph({});\n`,
       "subgraphs/plain/index.ts":
         'export const plain = {\n  name: "plain",\n  typeDefs: "type Query { ok: Boolean }",\n  resolvers: {},\n};\n',
+      "subgraphs/helpers/index.ts":
+        "export const shout = (text: string) => text.toUpperCase();\n",
     });
     const subgraphs = items((await readerOf(root).snapshot()).subgraphs);
 
-    expect(subgraphs.map(({ name, authoring }) => [name, authoring])).toEqual([
-      ["note-stats", "legacy"],
-      ["plain", "legacy"],
+    expect(
+      subgraphs.map(({ folder, ...module }) => [
+        folder,
+        module.authoring,
+        module.authoring === "legacy" ? module.legacyKind : undefined,
+      ]),
+    ).toEqual([
+      ["subgraphs/indexed", "legacy", "index-subgraph"],
+      ["subgraphs/note-stats", "legacy", "class"],
+      ["subgraphs/plain", "legacy", "plain-object"],
+      ["subgraphs/typed", "current", undefined],
     ]);
+    expect(subgraphs.find(({ name }) => name === "typed")).not.toHaveProperty(
+      "legacyKind",
+    );
   });
 
   it("reads a processor's type from its imports and its hosts from the factory lists", async () => {

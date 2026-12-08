@@ -3,6 +3,8 @@
  * answers it.
  */
 
+import type { SubgraphAuthoring } from "./subgraph-authoring.js";
+
 /** The project a dev server runs and where the parts of its stack answer.
  * A part the server does not know about is null. */
 export type DevStackInfo = {
@@ -98,10 +100,9 @@ export type ProjectApp = ProjectEditor & {
   dragAndDrop: boolean | null;
 };
 
-export type ProjectSubgraph = {
+export type ProjectSubgraph = SubgraphAuthoring & {
   name: string;
   folder: string;
-  authoring: ProjectAuthoring;
   /** The SDL and the file it was read from. Null when no SDL can be read from
    * text: always so for a subgraph that is not legacy, whose schema exists
    * only when its module runs. */

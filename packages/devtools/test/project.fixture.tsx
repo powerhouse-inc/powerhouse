@@ -137,6 +137,7 @@ export const INVOICE_STATS: ProjectSubgraph = {
   name: "invoice-stats",
   folder: "subgraphs/invoice-stats",
   authoring: "legacy",
+  legacyKind: "class",
   schema: { source: SUBGRAPH_SDL, file: "subgraphs/invoice-stats/schema.ts" },
   queries: ["invoiceStats.example(driveId: String!): String"],
   mutations: [],

@@ -32,6 +32,10 @@ export type {
   ProjectSubgraph,
   ProjectReader,
 } from "./project-types.js";
+export type {
+  SubgraphAuthoring,
+  SubgraphLegacyKind,
+} from "./subgraph-authoring.js";
 
 export type DevtoolsApiErrorCode =
   | "bad_host"

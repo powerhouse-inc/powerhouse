@@ -1,4 +1,10 @@
-import { Check, Copy, History, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Copy,
+  History,
+  TriangleAlert,
+} from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Code } from "../components/code.js";
 import { CopyCommand } from "../components/copy-button.js";
@@ -14,7 +20,7 @@ import type { ProjectModuleKind } from "../api.js";
 import { plural } from "../lib/plural.js";
 import type { PanelMark } from "../shell/registry.js";
 import { MODULE_KINDS } from "./kinds.js";
-import { countLegacy, type Legacy, type LegacyMigration } from "./legacy.js";
+import { countLegacy, type Legacy, type LegacyOffer } from "./legacy.js";
 import { useProjectModules } from "./provider.js";
 
 export const LegacyIcon = History;
@@ -65,7 +71,11 @@ const WAYS = [
 
 type Way = (typeof WAYS)[number]["id"];
 
-function Migration({ migration }: { migration: LegacyMigration }) {
+function Migration({
+  migration,
+}: {
+  migration: Extract<LegacyOffer, { kind: "command" }>;
+}) {
   const [way, setWay] = useState<Way>("command");
   const [dryRun, setDryRun] = useState(false);
   const [copied, copy] = useCopy();
@@ -114,15 +124,77 @@ function Migration({ migration }: { migration: LegacyMigration }) {
         {way === "command" ? (
           <CopyCommand command={migration.command({ dryRun })} />
         ) : (
-          <Code className="max-h-44 font-sans whitespace-pre-wrap">
-            <span data-testid="ph-legacy-prompt">
-              <Prose text={migration.agentPrompt} />
-            </span>
-          </Code>
+          <AgentPrompt prompt={migration.agentPrompt} />
         )}
       </div>
     </>
   );
+}
+
+function AgentPrompt({ prompt }: { prompt: string }) {
+  return (
+    <Code className="max-h-44 font-sans whitespace-pre-wrap">
+      <span data-testid="ph-legacy-prompt">
+        <Prose text={prompt} />
+      </span>
+    </Code>
+  );
+}
+
+/** A prompt for a coding agent that converts the module, where no command does. */
+function ByHand({ agentPrompt }: { agentPrompt: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, copy] = useCopy();
+  const promptId = useId();
+  return (
+    <>
+      <div className="mt-2.5 mb-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={promptId}
+          data-testid="ph-legacy-show-prompt"
+          onClick={() => setOpen(!open)}
+          className="flex min-h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm text-left text-[12px] text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 transition-transform",
+              open && "rotate-90",
+            )}
+          />
+          Prompt to convert it with a coding agent
+        </button>
+        <Button
+          variant="outline"
+          size="xs"
+          data-testid="ph-legacy-copy-prompt"
+          className="ml-auto"
+          onClick={() => copy(agentPrompt)}
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? "Copied" : "Copy prompt"}
+        </Button>
+      </div>
+      <div id={promptId} hidden={!open}>
+        {open && <AgentPrompt prompt={agentPrompt} />}
+      </div>
+    </>
+  );
+}
+
+function Offer({ offer }: { offer: LegacyOffer }) {
+  switch (offer.kind) {
+    case "command":
+      return <Migration migration={offer} />;
+    case "by-hand":
+      return <ByHand agentPrompt={offer.agentPrompt} />;
+    case "none":
+      return null;
+    default:
+      return offer satisfies never;
+  }
 }
 
 export function LegacyNotice({
@@ -132,7 +204,7 @@ export function LegacyNotice({
   legacy: Legacy;
   className?: string;
 }) {
-  const { title, migration } = legacy;
+  const { title, note, offer } = legacy;
   return (
     <section
       aria-label={title}
@@ -149,13 +221,15 @@ export function LegacyNotice({
         />
         <div className="min-w-0">
           <p className="font-medium break-words">{title}</p>
-          <p className="mt-0.5 max-w-[70ch] text-[12px] text-pretty text-muted-foreground">
-            Powerhouse 6.4 is planned to stop loading packages that have one.
-            This notice goes away when DevTools reads the converted files.
+          <p
+            data-testid="ph-legacy-note"
+            className="mt-0.5 max-w-[70ch] text-[12px] text-pretty text-muted-foreground"
+          >
+            {note}
           </p>
         </div>
       </div>
-      <Migration migration={migration} />
+      <Offer offer={offer} />
     </section>
   );
 }
