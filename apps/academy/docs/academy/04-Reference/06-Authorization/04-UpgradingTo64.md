@@ -174,8 +174,8 @@ in a folder named for it. A project names its Renown in `auth.renown.url`
 (`ph init --renown <url>` writes it), and `ph` uses your login there;
 `PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
 withdraws one login at its Renown and deletes it (`--all` for every one). A
-login file from 6.4.0-next.7 or earlier records no Renown and is listed as the
-default Renown's: `ph logout` reaches it by that URL, or through
+login file from 6.4.0-next.6 or earlier, or 6.3, records no Renown and is
+listed as the default Renown's: `ph logout` reaches it by that URL, or through
 `PH_CONNECT_RENOWN_URL` (where 6.3's `ph login` logged in); a project's
 `auth.renown.url` or `--renown-url` naming another Renown says "Not logged in"
 there and touches nothing. Such a login is deleted on evidence only: the

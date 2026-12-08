@@ -215,8 +215,9 @@ describe("ph logout of a login that records no Renown", () => {
   const SESSION_DID = "did:key:zDnaeSlotSessionKey";
 
   /**
-   * A login `ph login` wrote before the Renown was recorded (6.4.0-next.7):
-   * in the top-level slot, no `renownUrl`, listed as the default Renown's.
+   * A login `ph login` wrote before the Renown was recorded (6.4.0-next.6 or
+   * earlier, or 6.3): in the top-level slot, no `renownUrl`, listed as the
+   * default Renown's.
    * Its session key is real; its credential names the key and the person.
    */
   async function unrecordedLogin() {
