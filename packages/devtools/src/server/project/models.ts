@@ -49,6 +49,7 @@ function projectDiagnostic(
   diagnostic: DefinitionDiagnostic,
 ): ProjectDiagnostic {
   return {
+    kind: "document-model",
     severity: diagnostic.severity,
     code: diagnostic.code,
     message: diagnostic.message,
@@ -253,6 +254,7 @@ export async function readProjectModels(
       ].map(([documentType, [winner, ...others]]) => {
         for (const other of others) {
           duplicates.push({
+            kind: "document-model",
             severity: "error",
             message: `${winner.folder} and ${other.folder} both declare the document type ${documentType}. Only ${winner.folder} is read.`,
             file: withoutDotSlash(other.specifier),
