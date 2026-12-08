@@ -784,9 +784,9 @@ export function createCredentialVerifier(
     const noted = Date.parse(
       readCredentialRecordLastChecked({ dataDir, id }) ?? "",
     );
-    if (Number.isNaN(noted)) return undefined;
-    lastAsked.set(id, noted);
-    return noted;
+    // Never: remembered as such, so the note is not looked for every pass.
+    lastAsked.set(id, Number.isNaN(noted) ? 0 : noted);
+    return Number.isNaN(noted) ? undefined : noted;
   };
 
   const claimOf = (record: CredentialRecord): CredentialClaim => ({
