@@ -8,6 +8,7 @@ import { ProcessorModule as ProcessorModuleV1 } from "document-models/processor-
 import { SubgraphModule as SubgraphModuleV1 } from "document-models/subgraph-module/v1";
 import { VetraPackage as VetraPackageV1 } from "document-models/vetra-package/v1";
 import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-models/work-breakdown-structure/v1";
+import * as codeFirstSource0 from "./agent-module/index.js";
 
 /**
  * WARNING: DO NOT EDIT
@@ -25,4 +26,5 @@ export const documentModels = [
   SubgraphModuleV1,
   VetraPackageV1,
   WorkBreakdownStructureV1,
+  codeFirstSource0.Agent,
 ] as const;

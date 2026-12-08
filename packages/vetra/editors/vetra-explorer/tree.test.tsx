@@ -46,6 +46,7 @@ const pizza: Node[] = [
   file("b", "Brand", "powerhouse/brand-sheet"),
   file("a", "Audience", "powerhouse/audience-sheet"),
   file("pr", "Problem", "powerhouse/problem-sheet"),
+  file("ag", "Kitchen agent", "powerhouse/agent"),
   file("pc", "Order index", "powerhouse/processor"),
   file("sg", "Orders API", "powerhouse/subgraph"),
   file("ap", "Kitchen queue", "powerhouse/app"),
@@ -56,7 +57,7 @@ const pizza: Node[] = [
 ];
 
 describe("stage layout", () => {
-  it("has the four stages in order, with five types each for Ideate and Specify", () => {
+  it("has the four stages in order, with five Ideate types and six Specify types", () => {
     expect(STAGES.map((s) => s.id)).toEqual([
       "ideate",
       "specify",
@@ -64,7 +65,11 @@ describe("stage layout", () => {
       "deploy",
     ]);
     expect(STAGES[0].documentTypes).toHaveLength(5);
-    expect(STAGES[1].documentTypes).toHaveLength(5);
+    expect(STAGES[1].documentTypes).toHaveLength(6);
+    expect(STAGES[1].documentTypes.at(-1)).toEqual({
+      documentType: "powerhouse/agent",
+      label: "Agent",
+    });
     expect(STAGES[2].documentTypes).toHaveLength(0);
     expect(STAGES[3].documentTypes).toHaveLength(0);
   });
@@ -76,6 +81,7 @@ describe("stage layout", () => {
     expect(new Set(types).size).toBe(types.length);
     expect(stageForDocumentType("powerhouse/feature")?.id).toBe("ideate");
     expect(stageForDocumentType("powerhouse/subgraph")?.id).toBe("specify");
+    expect(stageForDocumentType("powerhouse/agent")?.id).toBe("specify");
     expect(stageForDocumentType("powerhouse/package")).toBeUndefined();
     expect(stageForDocumentType("powerhouse/chat-session")).toBeUndefined();
   });
@@ -103,6 +109,7 @@ describe("explorer tree", () => {
       "  Kitchen queue",
       "  Orders API",
       "  Order index",
+      "  Kitchen agent",
       "Build",
       "  [Versions]",
       "  [Packages]",
@@ -175,6 +182,7 @@ describe("explorer tree", () => {
       "  Kitchen queue",
       "  Orders API",
       "  Order index",
+      "  Kitchen agent",
       "Build",
       "Deploy",
       "  [Environments]",

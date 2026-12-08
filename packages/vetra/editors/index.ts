@@ -1,3 +1,4 @@
+export { AgentEditorModule } from "./agent-editor/module.js";
 export { AppEditor } from "./app-editor/module.js";
 export { AudienceSheetEditor } from "./audience-sheet-editor/module.js";
 export { BrandSheetEditor } from "./brand-sheet-editor/module.js";

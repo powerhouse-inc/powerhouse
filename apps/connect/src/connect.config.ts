@@ -72,6 +72,7 @@ function getBuiltInDefaults(): Omit<
     "powerhouse/processor",
     "powerhouse/subgraph",
     "powerhouse/package",
+    "powerhouse/agent",
   ];
   return {
     allowList: undefined,

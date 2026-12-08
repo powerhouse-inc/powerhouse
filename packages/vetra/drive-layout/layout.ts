@@ -13,6 +13,7 @@ export const PACKAGE_DRIVE_FOLDERS = [
   "specify/apps",
   "specify/processors",
   "specify/subgraphs",
+  "specify/agents",
   "build",
   "build/work",
   "deploy",
@@ -37,6 +38,7 @@ export const DOCUMENT_TYPE_FOLDERS: Readonly<
   [DOCUMENT_TYPES.documentApp]: "specify/apps",
   [DOCUMENT_TYPES.documentProcessor]: "specify/processors",
   [DOCUMENT_TYPES.documentSubgraph]: "specify/subgraphs",
+  "powerhouse/agent": "specify/agents",
 };
 
 /**

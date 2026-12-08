@@ -138,7 +138,7 @@ A card's availability depends on progress: BUILD shows a preview only after the 
 
 ## Ideate and Specify
 
-The Ideate and Specify sections hold the documents the agent writes. In Ideate the agent frames the product — a problem sheet, an audience sheet, a brand sheet, a feature, and a work breakdown structure. Specify then groups the **document models** into **projects**: each project is a folder of specs and models.
+The Ideate and Specify sections hold the documents the agent writes. In Ideate the agent frames the product — a problem sheet, an audience sheet, a brand sheet, a feature, and a work breakdown structure. Specify then groups the **document models** into **projects**: each project is a folder of specs and models. Specify also holds the package's editors, apps, processors, subgraphs and [agent specifications](/academy/Reference/HostsAndRunners/AgentSpecifications), one document per agent the package runs.
 
 <figure className="image-container">
   <img

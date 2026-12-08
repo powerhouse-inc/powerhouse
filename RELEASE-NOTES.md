@@ -1,5 +1,15 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — agent specifications in Vetra Studio
+
+A sixth Specify kind: an **Agent** document (`powerhouse/agent`) describes one agent a package will run: who it is (name, agent id `^[a-z][a-z0-9-]*$`, role, description, image), which model it uses (id, provider, API-key variable), what it is told (ordered markdown instruction sections), which tools and skills it may use (tool patterns, skill ids), which sub-agents it delegates to, and how it runs (memory, workspace, max steps). A sub-agent is its own Agent document with the role **Sub-agent**; a main agent's Sub-agents section picks them from the drive and gives each a key, the delegation tool `agent-<key>`. **Confirm** checks completeness (a name, a valid agent id, an instruction section, a description for a sub-agent) and says what is missing; **Reopen** sets Draft again. Nothing is generated from the document yet: when the code generation resumes it is the source for a `Cli` host's `prompts.agents`, `agents/agent-profiles/*.md` and `agents/agent.ts`, or a `mastra-runner` host. The reference page is [Agent specifications](https://academy.vetra.io/academy/Reference/HostsAndRunners/AgentSpecifications).
+
+✨ **New:** `@powerhousedao/vetra` ships the model (`document-models/agent-module`, the package's first model declared with `defineDocumentModel`, beside its legacy document models) and the editor `agent-editor`. The Specify stage of the explorer gets the row **Agent**, filed under `specify/agents`, and Connect's generic drive hides the type from its create list like the other builder kinds. The Studio agent and the `spec-*` commands learn the type with the next `vetra-cli` release.
+
+✅ **What to try:** in Vetra Studio, open Specify, click **+**, pick **Agent**, fill it in, add a second Agent with the role Sub-agent, reference it from the first, and **Confirm** both.
+
+---
+
 ## 🚀 **Unreleased** — access tokens in Connect's settings
 
 Connect's **Settings, Access Tokens** lists, makes and withdraws your access tokens (host session tokens) at a switchboard Connect is configured for, where that switchboard issues them. A new token runs the switchboard's device grant (`client_id=connect`), shows what you allow, and is approved in place: by this browser's pseudonym, by the server that serves the page for a page signed in by link (`ph dev`, `ph vetra`), or on the switchboard's own page with Renown, with a Renown that signs the token's label (below). The token is shown once, with a `curl` example. Connect takes a switchboard only when the issuer its OAuth metadata names is a plain http(s) URL on the origin Connect reaches it at (RFC 8414 3.3; one that is not is left out, with a warning in the console), and a token only in the `phs_<id>_<secret>` form; the `curl` example single-quotes the URL and the token, and is not shown for anything else.

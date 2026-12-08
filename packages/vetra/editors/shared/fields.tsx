@@ -196,6 +196,7 @@ function fitToContent(el: HTMLTextAreaElement) {
 function AutoTextarea({
   value,
   placeholder,
+  label,
   onChange,
   onBlur,
   onEscape,
@@ -203,6 +204,7 @@ function AutoTextarea({
 }: {
   value: string;
   placeholder: string;
+  label?: string;
   onChange: (next: string) => void;
   onBlur: () => void;
   onEscape: () => void;
@@ -233,6 +235,7 @@ function AutoTextarea({
       ref={ref}
       value={value}
       placeholder={placeholder}
+      aria-label={label}
       rows={1}
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
@@ -260,19 +263,32 @@ export function EditableText({
   onCommit,
   multiline = false,
   required = false,
+  commitUnchanged = false,
   variant = "field",
   width = "w-full",
   className = "",
+  label,
+  listId,
 }: {
   value: string | null | undefined;
   placeholder: string;
   onCommit: (next: string) => void;
   multiline?: boolean;
   required?: boolean;
+  /**
+   * Call `onCommit` for an unchanged draft too, so the parent can clear a
+   * message it showed for a refused value when the original is restored.
+   * The parent then skips its own dispatch for an unchanged value.
+   */
+  commitUnchanged?: boolean;
   variant?: FieldVariant;
   /** Tailwind width class — fixed or percentage. Defaults to full width. */
   width?: string;
   className?: string;
+  /** Accessible name, for a field that no `<label>` wraps. */
+  label?: string;
+  /** The id of a `<datalist>` that suggests values (single-line only). */
+  listId?: string;
 }) {
   const [draft, setDraft] = useState(value ?? "");
   // eslint-disable-next-line react-hooks-extra/set-state-in-effect
@@ -280,7 +296,7 @@ export function EditableText({
 
   const commit = () => {
     const next = draft.trim();
-    if (next === (value ?? "").trim()) return;
+    if (next === (value ?? "").trim() && !commitUnchanged) return;
     if (required && !next) {
       setDraft(value ?? "");
       return;
@@ -296,6 +312,7 @@ export function EditableText({
         <AutoTextarea
           value={draft}
           placeholder={placeholder}
+          label={label}
           onChange={setDraft}
           onBlur={commit}
           onEscape={reset}
@@ -310,6 +327,8 @@ export function EditableText({
       type="text"
       value={draft}
       placeholder={placeholder}
+      aria-label={label}
+      list={listId}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -426,11 +445,14 @@ export function ChipList({
   items,
   onChange,
   placeholder,
+  label,
   tone = "neutral",
 }: {
   items: string[];
   onChange: (next: string[]) => void;
   placeholder: string;
+  /** Accessible name of the input that appends a value. */
+  label?: string;
   tone?: "neutral" | "prefer" | "avoid";
 }) {
   const [draft, setDraft] = useState("");
@@ -470,6 +492,7 @@ export function ChipList({
         type="text"
         value={draft}
         placeholder={placeholder}
+        aria-label={label}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={add}
         onKeyDown={(e) => {
