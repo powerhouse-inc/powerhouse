@@ -324,19 +324,27 @@ export type LogoutDeps = {
 };
 
 /**
- * The login `ph logout` acts on at `renownUrl`: the one recorded there, else a
- * login that records no Renown (from before the Renown was recorded, listed
- * as the default's), which may have been made at any Renown: it is asked at
- * the one selected, as `ph logout` did before.
+ * The login `ph logout` acts on at `renownUrl`: the one recorded there; with
+ * `fallback`, else a login that records no Renown (from before the Renown was
+ * recorded, listed as the default's), which may have been made at any Renown
+ * and is asked at the one selected, as `ph logout` did before. Only
+ * PH_CONNECT_RENOWN_URL falls back: the variable is the user's own, and that
+ * is where 6.3's `ph login` logged in. An argument or a project's
+ * `auth.renown.url` with no login there has nothing to log out.
  */
 function loginAt(
   logins: readonly StoredLogin[],
   renownUrl: string,
-): StoredLogin | undefined {
-  return (
-    logins.find((login) => sameRenown(login.renownUrl, renownUrl)) ??
-    logins.find((login) => !login.issuerRecorded)
+  fallback: boolean,
+): { login: StoredLogin; fellBack: boolean } | undefined {
+  const recorded = logins.find((login) =>
+    sameRenown(login.renownUrl, renownUrl),
   );
+  if (recorded) return { login: recorded, fellBack: false };
+  const unrecorded = fallback
+    ? logins.find((login) => !login.issuerRecorded)
+    : undefined;
+  return unrecorded ? { login: unrecorded, fellBack: true } : undefined;
 }
 
 /** What Renown answered to the withdraw, as `ph logout` says it. */
@@ -382,6 +390,8 @@ async function withdrawElsewhere(
     renownUrl: string;
     projectDir: string;
     env: NodeJS.ProcessEnv;
+    /** The `ph logout` that selects this login again. */
+    again: string;
   },
   print: Print,
   deps: LogoutDeps,
@@ -399,7 +409,7 @@ async function withdrawElsewhere(
     knownRenowns({ projectDir: o.projectDir, env: o.env, except: o.renownUrl }),
     (url) => check(o.files, url),
   );
-  const force = `ph logout --renown-url ${o.renownUrl} --force`;
+  const force = `${o.again} --force`;
   if (where.kind === "active") {
     const { renown } = where;
     print(`${renown.url} (${renown.why}) holds it: withdrawing it there.`);
@@ -429,7 +439,7 @@ async function withdrawElsewhere(
       `Kept the login: ${unknown.map((r) => `${r.url} (${r.why})`).join(" and ")} did not answer whether ${unknown.length === 1 ? "it holds" : "they hold"} it${gone.length ? `; ${gone.join(", ")}` : ""}.`,
     );
     print(
-      `Run \`ph logout --renown-url ${o.renownUrl}\` again once it answers, or delete the login and its key here with \`${force}\`.`,
+      `Run \`${o.again}\` again once it answers, or delete the login and its key here with \`${force}\`.`,
     );
     return false;
   }
@@ -476,16 +486,32 @@ export async function runLogout(
     targets = logins.map((login) => login.renownUrl);
   }
   if (!targets.length) print("Not logged in.");
+  // Only PH_CONNECT_RENOWN_URL may name a login that records no Renown (the
+  // top-level slot, listed as the default's): see `loginAt`.
+  const fallback = selected.source === "env" && !args.all;
+  // The `ph logout` that selects a login again: by its Renown when an
+  // argument or --all chose it, else as this run did (project, variable).
+  const again =
+    args.all || selected.source === "argument"
+      ? (renownUrl: string) => `ph logout --renown-url ${renownUrl}`
+      : () => "ph logout";
   let kept = 0;
   for (const renownUrl of targets) {
-    const login = loginAt(logins, renownUrl);
-    if (!login) {
+    const found = loginAt(logins, renownUrl, fallback);
+    if (!found) {
       print(
         logins.length ? `Not logged in at ${renownUrl}.` : "Not logged in.",
       );
+      kept++;
       continue;
     }
+    const { login, fellBack } = found;
     if (targets.length > 1) print(`At ${renownUrl}:`);
+    if (fellBack) {
+      print(
+        `The login that records no Renown (listed as ${DEFAULT_RENOWN_URL}'s): asking ${renownUrl}.`,
+      );
+    }
     const files = { file: login.file, keypair: login.keypairFile };
     const { logoutHome } = await import("@renown/sdk/identity");
     // A login that records no Renown may have been made at another: a Renown
@@ -499,7 +525,7 @@ export async function runLogout(
     });
     if (unsure && withdraw.status === "not-found") {
       const gone = await withdrawElsewhere(
-        { files, renownUrl, projectDir, env },
+        { files, renownUrl, projectDir, env, again: again(renownUrl) },
         print,
         deps,
       );
