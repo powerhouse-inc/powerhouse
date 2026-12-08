@@ -77,6 +77,63 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
+describe("the route tree's rename", () => {
+  /** A generator as the plugins' init sees it, renaming with `rename`. */
+  function initGenerator(rename: (from: string, to: string) => Promise<void>) {
+    const routesDir = join(project, HOST_ROUTES);
+    const config = connectRoutesGeneratorConfig(connectDir, project, routesDir);
+    const generator = {
+      config: { ...config },
+      fs: { rename },
+      safeFileWrite: () => Promise.resolve(),
+      isFileRelevantForRouteTreeGeneration: () => false,
+    };
+    for (const plugin of config.plugins ?? []) {
+      plugin.init?.({ generator } as never);
+    }
+    return generator;
+  }
+  const held = () =>
+    Object.assign(new Error("EPERM: operation not permitted, rename"), {
+      code: "EPERM",
+    });
+
+  it("waits while Windows holds the tree open, as a scanner of a file just written does", async () => {
+    let calls = 0;
+    const generator = initGenerator(() => {
+      calls += 1;
+      return calls < 3 ? Promise.reject(held()) : Promise.resolve();
+    });
+
+    await generator.fs.rename("tmp", "tree");
+
+    expect(calls).toBe(3);
+  });
+
+  it("still fails when the tree stays held, and at once on another error", async () => {
+    vi.useFakeTimers();
+    try {
+      const stuck = initGenerator(() => Promise.reject(held()));
+      const failing = expect(stuck.fs.rename("tmp", "tree")).rejects.toThrow(
+        /EPERM/,
+      );
+      await vi.runAllTimersAsync();
+      await failing;
+    } finally {
+      vi.useRealTimers();
+    }
+    let calls = 0;
+    const other = initGenerator(() => {
+      calls += 1;
+      return Promise.reject(
+        Object.assign(new Error("ENOENT"), { code: "ENOENT" }),
+      );
+    });
+    await expect(other.fs.rename("tmp", "tree")).rejects.toThrow(/ENOENT/);
+    expect(calls).toBe(1);
+  });
+});
+
 describe("generateConnectRoutes", () => {
   it("mounts the project's routes beside Connect's routes", async () => {
     addRoute("hello.tsx", "/hello");
