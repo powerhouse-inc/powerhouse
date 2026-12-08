@@ -206,10 +206,23 @@ export async function runWhoami(
     info?.kind === "renown" ? sourceName(selected, env) : undefined;
   for (const line of describeIdentity(info, login, renownSource)) print(line);
   if (checked === "valid") print("  Renown:   still valid");
-  if (info?.kind !== "renown" && (selected.url || listLogins(env).length)) {
+  // The key in PH_IDENTITY_KEY overrides a login that is there: the person is
+  // logged in, so neither "Not logged in" nor "nothing says which" holds.
+  const overridden = info?.source === "env" && login !== undefined;
+  if (
+    info?.kind !== "renown" &&
+    !overridden &&
+    (selected.url || listLogins(env).length)
+  ) {
     for (const line of notLoggedInLines(selected, env)) print(line);
   } else {
-    const also = otherLoginsLine(info?.renown?.renownUrl, env, true);
+    // An unrecorded login (from before the Renown was recorded) is the default's.
+    const shown = info?.renown ?? login;
+    const also = otherLoginsLine(
+      shown ? (shown.renownUrl ?? DEFAULT_RENOWN_URL) : undefined,
+      env,
+      true,
+    );
     if (also) print(also);
   }
   const fromEnv = env.PH_CONNECT_RENOWN_URL?.trim();

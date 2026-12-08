@@ -5,6 +5,7 @@ import {
   loginPaths,
   loginPathsAt,
   parsePrivateKey,
+  pseudonymLabel,
   selectedRenown,
 } from "@powerhousedao/shared/clis/identity";
 import { fileAccessList } from "@powerhousedao/shared/clis/owner-only";
@@ -138,6 +139,43 @@ describe("ph whoami", () => {
     await login();
     await runWhoami({ renownUrl: RENOWN }, print);
     expect(lines[0]).toBe("Logged in with Renown as 0x5aAe...eAed");
+  });
+
+  it("with PH_IDENTITY_KEY beside a login, says the key overrides it and nothing contradicting", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    const key = `0x${"44".repeat(32)}`;
+    const address = addressOfKey(parsePrivateKey(key));
+    vi.stubEnv("PH_IDENTITY_KEY", key);
+
+    await runWhoami({ renownUrl: RENOWN }, print);
+
+    // The whole output: no "Not logged in at", no "nothing says which one".
+    expect(lines).toEqual([
+      `${pseudonymLabel(address)} (PH_IDENTITY_KEY overrides the Renown login of 0x5aAe...eAed)`,
+      `  Address:  ${address}`,
+      "  Key:      PH_IDENTITY_KEY (never written)",
+      "  Password: no",
+      `Also logged in at: ${OTHER} (0xfB69...d359)`,
+    ]);
+
+    // The project's Renown selects the login the key overrides.
+    lines = [];
+    const project = path.join(root, "project");
+    fs.mkdirSync(project, { recursive: true });
+    fs.writeFileSync(
+      path.join(project, "powerhouse.config.json"),
+      JSON.stringify({ auth: { admins: [], renown: { url: OTHER } } }),
+    );
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    await runWhoami({}, print);
+    expect(lines).toEqual([
+      `${pseudonymLabel(address)} (PH_IDENTITY_KEY overrides the Renown login of 0xfB69...d359)`,
+      `  Address:  ${address}`,
+      "  Key:      PH_IDENTITY_KEY (never written)",
+      "  Password: no",
+      `Also logged in at: ${RENOWN} (0x5aAe...eAed)`,
+    ]);
   });
 });
 
