@@ -50,7 +50,8 @@ who you are on this computer:
   [Approving with Renown](#approving-with-renown)); the command prints the
   label you should see at Renown. A host refuses a credential Renown signs
   under its own label, and the command says so. What works today is a
-  pseudonym: log out of Renown (`ph logout`) and run the command again.
+  pseudonym: log out of that login (`ph logout --renown-url <its Renown>`;
+  the command names the login and its Renown) and run the command again.
 
 | Option | Default | |
 | --- | --- | --- |

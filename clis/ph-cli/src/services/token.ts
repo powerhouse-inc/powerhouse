@@ -27,6 +27,7 @@ import {
   hostSessionLabelParts,
   showableText,
 } from "@powerhousedao/shared/host-tokens";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import type { ActiveIdentity } from "@renown/sdk/identity";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -169,14 +170,22 @@ const why = (body: OAuthBody, status: number) =>
   body.error_description ?? body.error ?? `HTTP ${status}`;
 
 /**
+ * The Renown a login was made at (`ph logout --renown-url` names it): the
+ * recorded one, else the default's, as `listLogins` lists it.
+ */
+const loginRenownOf = (identity: ActiveIdentity | undefined): string =>
+  identity?.renown?.renownUrl ?? DEFAULT_RENOWN_URL;
+
+/**
  * What a Renown login reads before it approves on the host's page: Renown
  * approves only where it signs the token's label (`label`, as this
- * computer expects it), and what works today.
+ * computer expects it), and what works today. `renownUrl` is the login's
+ * Renown, which `ph logout` must name when there are several logins.
  */
-function renownNote(url: string, label: string): string {
+function renownNote(url: string, label: string, renownUrl: string): string {
   return [
     `That works only with a Renown that signs the token's label, "${label}": the host refuses a credential Renown signs under its own label. Renown's page must name ${url} and that label; check both before you sign.`,
-    "What works today: approve with a pseudonym. Log out of Renown here (`ph logout`) and run the command again, or make the token in Connect (Settings, Access Tokens) with a pseudonym there.",
+    `What works today: approve with a pseudonym. Log out of Renown here (\`ph logout --renown-url ${renownUrl}\`) and run the command again, or make the token in Connect (Settings, Access Tokens) with a pseudonym there.`,
   ].join("\n");
 }
 
@@ -291,8 +300,8 @@ async function approveCode(
     throw new TokenError(
       identity
         ? [
-            `You act as the Renown login ${identity.label}, whose wallet signs at Renown: approve the code on the host's page instead, ${url}/oauth/device?user_code=${pending.user_code}`,
-            renownNote(url, pending.label),
+            `You act as the Renown login ${identity.label} at ${loginRenownOf(identity)}, whose wallet signs at Renown: approve the code on the host's page instead, ${url}/oauth/device?user_code=${pending.user_code}`,
+            renownNote(url, pending.label, loginRenownOf(identity)),
           ].join("\n")
         : "No identity acts here to approve with.",
     );
@@ -514,6 +523,7 @@ export async function runTokenCreate(
           authority
             ? hostSessionLabel(args.label ?? DEFAULT_LABEL, authority)
             : (args.label ?? DEFAULT_LABEL),
+          loginRenownOf(identity),
         ),
       );
       io.open(started.verification_uri_complete);

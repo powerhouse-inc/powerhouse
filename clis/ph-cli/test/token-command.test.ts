@@ -259,7 +259,10 @@ describe("ph token create", () => {
       `That works only with a Renown that signs the token's label, "${named("ph token", sb.url)}"`,
     );
     expect(said).toContain(`Renown's page must name ${sb.url} and that label`);
-    expect(said).toContain("Log out of Renown here (`ph logout`)");
+    // Which login to log out of: several may be there.
+    expect(said).toMatch(
+      /Log out of Renown here \(`ph logout --renown-url https?:\/\/[^`\s]+`\)/,
+    );
     expect(out[0]).toMatch(/^phs_/);
   });
 
@@ -437,6 +440,7 @@ describe("ph token approve", () => {
       kind: "renown",
       address: WALLET.address,
       label: "0x3C44...93BC",
+      renown: { renownUrl: "https://renown.example" },
     } as unknown as ActiveIdentity;
     expect(
       await runTokenApprove(
@@ -445,13 +449,16 @@ describe("ph token approve", () => {
       ),
     ).toBe(1);
     const said = err.join("\n");
+    // Which login, at which Renown, and how to log out of that one.
     expect(said).toContain(
-      `approve the code on the host's page instead, ${sb.url}/oauth/device?user_code=${started.user_code}`,
+      `You act as the Renown login 0x3C44...93BC at https://renown.example, whose wallet signs at Renown: approve the code on the host's page instead, ${sb.url}/oauth/device?user_code=${started.user_code}`,
     );
     expect(said).toContain(
       `That works only with a Renown that signs the token's label, "${named("billing", sb.url)}"`,
     );
-    expect(said).toContain("What works today: approve with a pseudonym.");
+    expect(said).toContain(
+      "What works today: approve with a pseudonym. Log out of Renown here (`ph logout --renown-url https://renown.example`)",
+    );
   });
 
   it("prints a host's fields without control or format characters", async () => {
