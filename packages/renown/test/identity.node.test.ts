@@ -2,10 +2,17 @@ import {
   listCredentialRecords,
   withdrawCredentialRecords,
 } from "@powerhousedao/shared/clis/credential-records";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import {
+  canonicalRenownUrl,
   ensurePseudonym,
+  listLogins,
   loginPaths,
+  loginPathsAt,
   readActiveIdentity,
+  renownFolderName,
+  readLogin,
+  readLoginFile,
 } from "@powerhousedao/shared/clis/identity";
 import { fileAccessList } from "@powerhousedao/shared/clis/owner-only";
 import {
@@ -80,11 +87,19 @@ function expectOwnerOnly(file: string) {
 }
 
 /** A login as `ph login` leaves it: session key and Renown user. */
-async function writeLogin(expiresInMs = 86_400_000) {
+/**
+ * A login as `ph login --renown-url renownUrl` leaves it in the top-level
+ * slot; `null` for one from before the Renown was recorded.
+ */
+async function writeLogin(
+  expiresInMs = 86_400_000,
+  renownUrl: string | null = RENOWN,
+) {
   const paths = loginPaths(env);
   const crypto = await new RenownCryptoBuilder()
     .withKeyPairStorage(new NodeKeyStorage(paths.keypair))
     .build();
+  if (renownUrl) new NodeStorage(paths.file).set("renownUrl", renownUrl);
   new NodeStorage(paths.file).set("user", {
     address: ADDRESS,
     chainId: 1,
@@ -1088,8 +1103,8 @@ describe("a login answers to the Renown that issued it", () => {
     return urls;
   }
 
-  it("is revalidated at that Renown, whatever URL a command starts with, and kept while it cannot answer", async () => {
-    await writeIssuedLogin();
+  it("is revalidated at that Renown, kept while it cannot answer, and is nobody else's", async () => {
+    const { paths } = await writeIssuedLogin();
     // Any other Renown answers "not held", which would log the person out.
     const urls = recordFetch((url) =>
       url.startsWith(ISSUER)
@@ -1097,7 +1112,7 @@ describe("a login answers to the Renown that issued it", () => {
         : Promise.resolve(Response.json({ credential: null })),
     );
 
-    for (const baseUrl of [RENOWN, undefined]) {
+    for (const baseUrl of [ISSUER, undefined]) {
       const renown = await homeLoginRenown({
         env,
         ...(baseUrl ? { baseUrl } : {}),
@@ -1107,6 +1122,10 @@ describe("a login answers to the Renown that issued it", () => {
     }
     expect(urls.length).toBeGreaterThan(0);
     expect(urls.filter((url) => !url.startsWith(ISSUER))).toEqual([]);
+    // A command naming another Renown gets that Renown's login: none here.
+    const elsewhere = await homeLoginRenown({ env, baseUrl: RENOWN });
+    expect(elsewhere.user).toBeUndefined();
+    expect(readLoginFile(paths)?.address).toBe(ADDRESS);
   });
 
   it("is still logged out when that Renown no longer holds it", async () => {
@@ -1116,7 +1135,7 @@ describe("a login answers to the Renown that issued it", () => {
       Promise.resolve(Response.json({ credential: null })),
     );
 
-    const renown = await homeLoginRenown({ env, baseUrl: RENOWN });
+    const renown = await homeLoginRenown({ env });
 
     expect(renown.user).toBeUndefined();
     expect(urls.some((url) => url.startsWith(ISSUER))).toBe(true);
@@ -1129,18 +1148,21 @@ describe("a login answers to the Renown that issued it", () => {
     expect(stored).not.toHaveProperty("renownUrl");
   });
 
-  it("made before the issuer was recorded, is revalidated at the URL a command starts with, as before", async () => {
-    await writeLogin();
-    const urls = recordFetch(() =>
-      Promise.reject(new TypeError("no network in this test")),
-    );
+  it("made before the issuer was recorded, counts as the default Renown's and is never deleted by a check", async () => {
+    const { paths } = await writeLogin(undefined, null);
+    // Every Renown answers "not held".
+    recordFetch(() => Promise.resolve(Response.json({ credential: null })));
 
-    const renown = await homeLoginRenown({ env, baseUrl: RENOWN });
-
-    expect(renown.baseUrl).toBe(RENOWN);
+    const renown = await homeLoginRenown({ env });
     expect(renown.user?.address).toBe(ADDRESS);
-    expect(urls.length).toBeGreaterThan(0);
-    expect(urls.filter((url) => !url.startsWith(RENOWN))).toEqual([]);
+    // Another Renown's login is not this one, and asking does not delete it.
+    const other = await homeLoginRenown({ env, baseUrl: RENOWN });
+    expect(other.user).toBeUndefined();
+    const stored = JSON.parse(fs.readFileSync(paths.file, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(stored).toHaveProperty("user");
   });
 
   it("is withdrawn and checked at that Renown, not at the one a command names", async () => {
@@ -1174,11 +1196,170 @@ describe("a login answers to the Renown that issued it", () => {
     const withdrawn = stubRenown(() =>
       Response.json({ data: { renownRevokeOwnCredential: true } }),
     );
-    await withdrawLogin({ renownUrl: RENOWN, env });
+    await withdrawLogin({ env });
     expect(withdrawn.length).toBeGreaterThan(0);
     expect(
       withdrawn.filter((call) => call.url.startsWith(RENOWN)).map((c) => c.url),
     ).toEqual([]);
     expect(withdrawn.some((call) => call.url.startsWith(ISSUER))).toBe(true);
+  });
+});
+
+describe("logins per Renown", () => {
+  const A = "https://renown.acme.test";
+  const BOB = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359";
+  const noNetwork = () =>
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(new TypeError("no network in this test")),
+    );
+
+  /** The end of `ph login`: the user in `file`, issued by `renownUrl`. */
+  function storeUser(file: string, renownUrl: string, address = ADDRESS) {
+    const storage = new NodeStorage(file);
+    storage.set("renownUrl", renownUrl);
+    storage.set("user", {
+      address,
+      chainId: 1,
+      networkId: "eip155",
+      did: `did:pkh:eip155:1:${address.toLowerCase()}`,
+      credential: {
+        id: `urn:uuid:${address}`,
+        expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+    });
+  }
+
+  it("logs in at a second Renown without touching the first", async () => {
+    await writeLogin(undefined, DEFAULT_RENOWN_URL);
+    const before = fs.readFileSync(loginPaths(env).file, "utf8");
+    noNetwork();
+
+    const renown = await homeLoginRenown({
+      env,
+      baseUrl: A,
+      prepareLogin: true,
+    });
+    expect(renown.user).toBeUndefined();
+    expect(renown.baseUrl).toBe(A);
+    storeUser(loginPathsAt(A, env).file, A, BOB);
+
+    expect(fs.readFileSync(loginPaths(env).file, "utf8")).toBe(before);
+    expect(fs.existsSync(loginPathsAt(A, env).keypair)).toBe(true);
+    expect(listLogins(env).map((login) => login.renownUrl)).toEqual([
+      canonicalRenownUrl(DEFAULT_RENOWN_URL),
+      A,
+    ]);
+  });
+
+  it("keeps the default's login where an older ph reads it", async () => {
+    noNetwork();
+    await homeLoginRenown({ env, baseUrl: A, prepareLogin: true });
+    storeUser(loginPathsAt(A, env).file, A, BOB);
+    // A's login made nothing where older versions look.
+    expect(fs.existsSync(loginPaths(env).keypair)).toBe(false);
+    expect(fs.existsSync(loginPaths(env).file)).toBe(false);
+    await homeLoginRenown({
+      env,
+      baseUrl: DEFAULT_RENOWN_URL,
+      prepareLogin: true,
+    });
+    storeUser(loginPaths(env).file, DEFAULT_RENOWN_URL);
+
+    const top = readLoginFile(loginPaths(env));
+    expect(top?.address).toBe(ADDRESS);
+    expect(top?.renownUrl).toBe(DEFAULT_RENOWN_URL);
+  });
+
+  it("moves a company login out of the top-level slot before the default's is written", async () => {
+    await writeLogin(undefined, A);
+    const key = fs.readFileSync(loginPaths(env).keypair, "utf8");
+    noNetwork();
+
+    await homeLoginRenown({
+      env,
+      baseUrl: DEFAULT_RENOWN_URL,
+      prepareLogin: true,
+      revalidate: "never",
+    });
+
+    const moved = readLoginFile(loginPathsAt(A, env));
+    expect(moved?.address).toBe(ADDRESS);
+    expect(moved?.renownUrl).toBe(A);
+    expect(fs.readFileSync(loginPathsAt(A, env).keypair, "utf8")).toBe(key);
+    expect(readLoginFile(loginPaths(env))).toBeUndefined();
+  });
+
+  it("logs out one Renown and leaves the others", async () => {
+    await writeLogin(undefined, DEFAULT_RENOWN_URL);
+    noNetwork();
+    await homeLoginRenown({ env, baseUrl: A, prepareLogin: true });
+    storeUser(loginPathsAt(A, env).file, A, BOB);
+    stubRenown(() =>
+      Response.json({ data: { renownRevokeOwnCredential: true } }),
+    );
+
+    const { removed } = await logoutHome({ renownUrl: A, env });
+
+    expect(removed.sort()).toEqual(
+      [loginPathsAt(A, env).file, loginPathsAt(A, env).keypair].sort(),
+    );
+    expect(fs.existsSync(loginPathsAt(A, env).dir)).toBe(false);
+    expect(readLogin(env, undefined, {})?.address).toBe(ADDRESS);
+  });
+
+  it("never opens a login at another Renown from the top-level slot", async () => {
+    await writeLogin(undefined, A);
+    noNetwork();
+
+    const selectedDefault = await homeLoginRenown({
+      env: { ...env, PH_CONNECT_RENOWN_URL: DEFAULT_RENOWN_URL },
+    });
+    expect(selectedDefault.user).toBeUndefined();
+    const namedDefault = await homeLoginRenown({
+      env,
+      baseUrl: DEFAULT_RENOWN_URL,
+    });
+    expect(namedDefault.user).toBeUndefined();
+    // Several logins, none of them the default's: none is opened.
+    const B = "https://renown.beta.test";
+    storeUser(loginPathsAt(B, env).file, B, BOB);
+    const unselected = await homeLoginRenown({ env });
+    expect(unselected.user).toBeUndefined();
+    // And A's login is where it was.
+    expect(readLoginFile(loginPaths(env))?.renownUrl).toBe(A);
+  });
+
+  it("refuses a login at the default while the slot's Renown has a login of its own", async () => {
+    await writeLogin(undefined, A);
+    storeUser(loginPathsAt(A, env).file, A, BOB);
+    noNetwork();
+
+    await expect(
+      homeLoginRenown({
+        env,
+        baseUrl: DEFAULT_RENOWN_URL,
+        prepareLogin: true,
+      }),
+    ).rejects.toThrow(/ph logout --renown-url/);
+  });
+
+  it("logs out the default Renown's login kept in a folder named for it", async () => {
+    const dir = path.join(
+      env.PH_IDENTITY_HOME!,
+      "renown",
+      renownFolderName(DEFAULT_RENOWN_URL),
+    );
+    storeUser(path.join(dir, ".renown.json"), DEFAULT_RENOWN_URL);
+    stubRenown(() =>
+      Response.json({ data: { renownRevokeOwnCredential: true } }),
+    );
+
+    const { removed } = await logoutHome({
+      renownUrl: DEFAULT_RENOWN_URL,
+      env,
+    });
+
+    expect(removed).toContain(path.join(dir, ".renown.json"));
+    expect(listLogins(env)).toEqual([]);
   });
 });

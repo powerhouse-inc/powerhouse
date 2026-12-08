@@ -16,6 +16,7 @@ import {
   warnNotOwnerOnly,
   writeOwnerOnlyFile,
 } from "./owner-only.js";
+import { DEFAULT_RENOWN_URL } from "../constants.js";
 
 /**
  * The person's identities on this computer. Logged in with Renown, or else a
@@ -411,12 +412,30 @@ type StoredUser = {
   ens?: { name?: string };
 };
 
-/** The Renown login in the home folder, when there is one. */
+/**
+ * The Renown login this process uses, when there is one. With a Renown
+ * selected (`select`, the project, `PH_CONNECT_RENOWN_URL`): that Renown's
+ * login, never another's. With none: the only login, or among several the
+ * default Renown's.
+ */
 export function readLogin(
   env: Env = process.env,
   now: number = Date.now(),
+  select?: LoginSelection,
 ): LoginInfo | undefined {
-  return readLoginFile(loginPaths(env), now);
+  const selected = selectedRenown(select, env);
+  if (selected.url) {
+    const paths = findLoginPaths(selected.url, env);
+    return paths ? readLoginFile(paths, now) : undefined;
+  }
+  const logins = listLogins(env, now);
+  const chosen =
+    logins.length <= 1
+      ? logins[0]
+      : logins.find((login) => sameRenown(login.renownUrl, DEFAULT_RENOWN_URL));
+  return chosen
+    ? readLoginFile({ file: chosen.file, keypair: chosen.keypairFile }, now)
+    : undefined;
 }
 
 /**
@@ -455,6 +474,240 @@ export function readLoginFile(
     file: paths.file,
     keypairFile: paths.keypair,
   };
+}
+
+// ------------------------------------------------------ logins per Renown
+
+const notRenown = (url: string) => new Error(`Not a Renown URL: ${url}`);
+
+/** A control character or a backslash. */
+const unsafeInHost = (char: string) => {
+  const code = char.charCodeAt(0);
+  return code < 0x20 || code === 0x7f || char === "\\";
+};
+
+/**
+ * The Renown a URL names, spelled one way: scheme and host in lower case, no
+ * default port, no trailing slash, no query or fragment. Refuses what is not
+ * http(s), and a host that could name a folder outside the login store.
+ */
+export function canonicalRenownUrl(url: string): string {
+  // Before parsing: URL would drop or encode these instead of refusing them.
+  if ([...url].some(unsafeInHost)) throw notRenown(url);
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    throw notRenown(url);
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw notRenown(url);
+  }
+  const host = parsed.host.toLowerCase();
+  if (!parsed.hostname || parsed.hostname.includes("..") || /[/%]/.test(host)) {
+    throw notRenown(url);
+  }
+  const pathname = parsed.pathname.replace(/\/+$/, "");
+  return `${parsed.protocol}//${host}${pathname}`;
+}
+
+/** Whether two URLs name the same Renown. */
+export function sameRenown(a: string, b: string): boolean {
+  try {
+    return canonicalRenownUrl(a) === canonicalRenownUrl(b);
+  } catch {
+    return a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+  }
+}
+
+/** The folder a Renown's login is kept in: its host, `_port`, path segments. */
+export function renownFolderName(url: string): string {
+  const parsed = new URL(canonicalRenownUrl(url));
+  const host = parsed.port
+    ? `${parsed.hostname}_${parsed.port}`
+    : parsed.hostname;
+  return [host, ...parsed.pathname.split("/").filter(Boolean)]
+    .join("_")
+    .replace(/[^a-z0-9._-]/gi, "_");
+}
+
+/**
+ * Where `ph login` writes a login at `renownUrl`: the default Renown's in the
+ * top-level slot, which every `ph` version reads; any other in its own folder.
+ */
+export function loginPathsAt(
+  renownUrl: string,
+  env: Env = process.env,
+): { dir: string; keypair: string; file: string } {
+  if (sameRenown(renownUrl, DEFAULT_RENOWN_URL)) return loginPaths(env);
+  return folderPathsAt(renownUrl, env);
+}
+
+/**
+ * The folder named for `renownUrl`, whichever Renown is the default: where a
+ * login at www.renown.id made today is, once www.renown.id is the default.
+ */
+export function folderPathsAt(
+  renownUrl: string,
+  env: Env = process.env,
+): { dir: string; keypair: string; file: string } {
+  const dir = path.join(
+    identityHome(env),
+    "renown",
+    renownFolderName(renownUrl),
+  );
+  return {
+    dir,
+    keypair: path.join(dir, ".keypair.json"),
+    file: path.join(dir, ".renown.json"),
+  };
+}
+
+/**
+ * Where the login at `renownUrl` is: the folder named for it when that holds
+ * its login (the default Renown's included, as `listLogins` lists it), else
+ * the top-level slot when that records this Renown, or records none and this
+ * is the default Renown. Never files that hold another Renown's login.
+ */
+export function findLoginPaths(
+  renownUrl: string,
+  env: Env = process.env,
+): { dir: string; keypair: string; file: string } | undefined {
+  const folder = folderPathsAt(renownUrl, env);
+  const own = readLoginFile(folder);
+  if (own?.renownUrl && sameRenown(own.renownUrl, renownUrl)) return folder;
+  const top = loginPaths(env);
+  const slot = readLoginFile(top);
+  if (!slot) return undefined;
+  const issuer = slot.renownUrl ?? DEFAULT_RENOWN_URL;
+  return sameRenown(issuer, renownUrl) ? top : undefined;
+}
+
+/** A stored login with its Renown: the recorded one, or the default's. */
+export type StoredLogin = LoginInfo & {
+  renownUrl: string;
+  /** False for a login from before the Renown was recorded. */
+  issuerRecorded: boolean;
+};
+
+/** Every Renown login on this computer: the top-level slot, then the folders. */
+export function listLogins(
+  env: Env = process.env,
+  now: number = Date.now(),
+): StoredLogin[] {
+  const root = path.join(identityHome(env), "renown");
+  const folders: StoredLogin[] = [];
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch {
+    // No store yet.
+  }
+  for (const entry of entries
+    .filter((e) => e.isDirectory())
+    .sort((a, b) => a.name.localeCompare(b.name))) {
+    const dir = path.join(root, entry.name);
+    const login = readLoginFile(
+      {
+        file: path.join(dir, ".renown.json"),
+        keypair: path.join(dir, ".keypair.json"),
+      },
+      now,
+    );
+    if (!login?.renownUrl) continue;
+    let renownUrl: string;
+    try {
+      renownUrl = canonicalRenownUrl(login.renownUrl);
+    } catch {
+      continue;
+    }
+    // A folder that does not match its own record is not that Renown's.
+    if (renownFolderName(renownUrl) !== entry.name) continue;
+    folders.push({ ...login, renownUrl, issuerRecorded: true });
+  }
+  const top = readLoginFile(loginPaths(env), now);
+  if (!top) return folders;
+  let renownUrl = top.renownUrl ?? DEFAULT_RENOWN_URL;
+  try {
+    renownUrl = canonicalRenownUrl(renownUrl);
+  } catch {
+    // Kept as recorded.
+  }
+  // A folder for the same Renown wins over a login left in the slot.
+  if (folders.some((login) => login.renownUrl === renownUrl)) return folders;
+  return [
+    { ...top, renownUrl, issuerRecorded: top.renownUrl !== undefined },
+    ...folders,
+  ];
+}
+
+/**
+ * Whether `dir` is the global `~/.ph` project (`ph setup-globals`), compared
+ * by real path: ph-cmd runs commands there, and a symlinked home folder
+ * gives the child its real path.
+ */
+export function isGlobalProject(dir: string): boolean {
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(dir) === real(path.join(os.homedir(), ".ph"));
+}
+
+/** What a caller knows about which Renown it acts for. */
+export type LoginSelection = { renownUrl?: string; projectDir?: string };
+
+export type SelectedRenown = {
+  url: string | undefined;
+  source: "argument" | "project" | "env" | "none";
+};
+
+/**
+ * The Renown a project signs in at: `auth.renown.url` of its
+ * powerhouse.config.json. Never the global `~/.ph` project's, which every
+ * command outside a project runs in.
+ */
+export function projectRenownUrl(projectDir: string): string | undefined {
+  if (isGlobalProject(projectDir)) return undefined;
+  const config = readJson<{ auth?: { renown?: { url?: unknown } } }>(
+    path.join(projectDir, "powerhouse.config.json"),
+  );
+  const url = config?.auth?.renown?.url;
+  if (typeof url !== "string" || !url.trim()) return undefined;
+  try {
+    return canonicalRenownUrl(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The selected Renown, first that applies: the caller's argument, the
+ * project's `auth.renown.url`, `PH_CONNECT_RENOWN_URL`, none.
+ */
+export function selectedRenown(
+  select: LoginSelection | undefined,
+  env: Env = process.env,
+): SelectedRenown {
+  if (select?.renownUrl) {
+    return { url: canonicalRenownUrl(select.renownUrl), source: "argument" };
+  }
+  if (select?.projectDir) {
+    const url = projectRenownUrl(select.projectDir);
+    if (url) return { url, source: "project" };
+  }
+  const fromEnv = env.PH_CONNECT_RENOWN_URL?.trim();
+  if (fromEnv) {
+    try {
+      return { url: canonicalRenownUrl(fromEnv), source: "env" };
+    } catch {
+      // An unusable variable selects nothing.
+    }
+  }
+  return { url: undefined, source: "none" };
 }
 
 function homeDefault(env: Env): Address | undefined {
@@ -535,10 +788,19 @@ export function readPseudonym(opts: {
 export function readActiveIdentity(opts: {
   dataDir?: string;
   env?: Env;
+  /** The Renown whose login acts here (a host's own); see `readLogin`. */
+  renownUrl?: string;
+  /** The project whose `auth.renown.url` selects the login. */
+  projectDir?: string;
 }): IdentityInfo | undefined {
   const env = opts.env ?? process.env;
-  if (env[IDENTITY_KEY_ENV]) return readPseudonym({ ...opts, env });
-  const login = readLogin(env);
+  if (env[IDENTITY_KEY_ENV]) {
+    return readPseudonym({ dataDir: opts.dataDir, env });
+  }
+  const login = readLogin(env, undefined, {
+    ...(opts.renownUrl ? { renownUrl: opts.renownUrl } : {}),
+    ...(opts.projectDir ? { projectDir: opts.projectDir } : {}),
+  });
   if (login) {
     return {
       kind: "renown",

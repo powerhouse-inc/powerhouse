@@ -11,6 +11,8 @@ import enquirer from "enquirer";
 import { clean, valid } from "semver";
 import type { InitArgs } from "../types.js";
 import { setupRemoteDrive } from "../utils/validate-remote-drive.js";
+import { projectRenownForInit } from "./init-renown.js";
+import path from "node:path";
 
 /** `ph init` always writes hosts/; the option is accepted until it is removed. */
 export const UNIFORM_RUNNERS_OPTION_WARNING =
@@ -123,6 +125,13 @@ export async function startInit(args: InitArgs) {
     console.warn(chalk.yellow(UNIFORM_RUNNERS_OPTION_WARNING));
   }
 
+  // Before anything is created: the Renown the project signs in at.
+  const { renownUrl, notice } = projectRenownForInit({
+    ...(args.renown ? { renown: args.renown } : {}),
+    projectPath: path.resolve(process.cwd(), name),
+  });
+  if (notice) console.log(chalk.dim(notice));
+
   try {
     if (remoteDrive) {
       console.log(chalk.blue("\n⏳ Setting up remote drive...\n"));
@@ -136,6 +145,7 @@ export async function startInit(args: InitArgs) {
       name,
       packageManager: parsedPackageManager,
       tag: parsedTag,
+      ...(renownUrl ? { renownUrl } : {}),
     });
 
     if (remoteDrive) {

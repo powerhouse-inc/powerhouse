@@ -126,6 +126,30 @@ describe("buildPowerhouseConfigTemplate", () => {
     expect(parsed.reactor).toEqual({ port: ports.switchboardPort });
   });
 
+  test("writes the project's Renown for its switchboard and Connect", async () => {
+    const A = "https://renown.acme.example";
+    const tied = JSON.parse(
+      await buildPowerhouseConfigTemplate({ name: "my-app", renownUrl: A }),
+    ) as {
+      auth?: {
+        admins?: unknown;
+        enabled?: unknown;
+        renown?: { url?: unknown };
+      };
+      connect: { renown: { url: unknown } };
+    };
+    expect(tied.auth?.renown?.url).toBe(A);
+    expect(tied.auth?.admins).toEqual([]);
+    expect(tied.auth && "enabled" in tied.auth).toBe(false);
+    expect(tied.connect.renown.url).toBe(A);
+
+    const plain = JSON.parse(
+      await buildPowerhouseConfigTemplate({ name: "my-app" }),
+    ) as Plain & { connect: { renown: { url: unknown } } };
+    expect("auth" in plain).toBe(false);
+    expect(plain.connect.renown.url).toBe(DEFAULT_CONNECT_CONFIG.renown?.url);
+  });
+
   test("emits the assistant port the assistant host reads", async () => {
     const out = await buildPowerhouseConfigTemplate({ name: NAME });
     const parsed = JSON.parse(out) as Plain;
