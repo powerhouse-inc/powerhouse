@@ -590,6 +590,7 @@ export async function writeProjectRootFiles(
     version?: string;
     remoteDrive?: string;
     packageManager?: string;
+    renownUrl?: string;
   },
   // Unused. Every write below is a relative path, so this function has always
   // written to `process.cwd()`; the parameter was only ever read by the
@@ -598,7 +599,7 @@ export async function writeProjectRootFiles(
   // would silently change the published signature.
   _projectDir = process.cwd(),
 ) {
-  const { name, tag, version, remoteDrive, packageManager } = args;
+  const { name, tag, version, remoteDrive, packageManager, renownUrl } = args;
   await writeFileEnsuringDir("LICENSE", licenseTemplate);
   await writeFileEnsuringDir("README.md", readmeTemplate);
   await writeFileEnsuringDir(".npmrc", npmrcTemplate);
@@ -615,6 +616,7 @@ export async function writeProjectRootFiles(
     tag,
     version,
     remoteDrive,
+    ...(renownUrl ? { renownUrl } : {}),
   });
   await writeFileEnsuringDir("powerhouse.config.json", powerhouseConfig);
   await writeFileEnsuringDir("package.json", packageJson);

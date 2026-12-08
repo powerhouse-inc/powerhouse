@@ -21,7 +21,34 @@ type BuildPowerhouseConfigTemplateArgs = {
   tag?: string;
   version?: string;
   remoteDrive?: string;
+  /** The Renown the project signs in at (`ph init --renown`). */
+  renownUrl?: string;
 };
+
+/**
+ * Ties a project's config to `renownUrl`: its switchboard checks credentials
+ * there (`auth.renown.url`) and its Connect signs in there
+ * (`connect.renown.url`). Authentication stays as it was: no `auth.enabled`.
+ */
+export function withProjectRenown(
+  config: Record<string, unknown>,
+  renownUrl: string,
+): Record<string, unknown> {
+  const auth = (config.auth ?? {}) as Record<string, unknown>;
+  const connect = (config.connect ?? {}) as Record<string, unknown>;
+  return {
+    ...config,
+    auth: {
+      ...auth,
+      admins: auth.admins ?? [],
+      renown: { ...(auth.renown as object | undefined), url: renownUrl },
+    },
+    connect: {
+      ...connect,
+      renown: { ...(connect.renown as object | undefined), url: renownUrl },
+    },
+  };
+}
 
 /**
  * Render the `powerhouse.config.json` scaffolded into newly-created projects
@@ -67,5 +94,9 @@ export async function buildPowerhouseConfigTemplate(
   // and the mastra runner defaults to the same port.
   config.assistant = { port: 4910 };
 
-  return `${JSON.stringify(config, null, 2)}\n`;
+  return `${JSON.stringify(
+    args.renownUrl ? withProjectRenown(config, args.renownUrl) : config,
+    null,
+    2,
+  )}\n`;
 }
