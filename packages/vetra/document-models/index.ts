@@ -1,3 +1,4 @@
+export { Agent, AgentV1 } from "./agent-module/index.js";
 export { AppModule as AppModuleV1 } from "./app-module/v1/module.js";
 export { AudienceSheet as AudienceSheetV1 } from "./audience-sheet/v1/module.js";
 export { BrandSheet as BrandSheetV1 } from "./brand-sheet/v1/module.js";

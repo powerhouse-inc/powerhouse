@@ -1,3 +1,4 @@
+import { AgentV1 } from "document-models/agent-module";
 import { AppModule as AppModuleV1 } from "document-models/app-module/v1";
 import { AudienceSheet as AudienceSheetV1 } from "document-models/audience-sheet/v1";
 import { BrandSheet as BrandSheetV1 } from "document-models/brand-sheet/v1";
@@ -15,6 +16,7 @@ import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-mod
  */
 
 export const documentModels = [
+  AgentV1,
   AppModuleV1,
   AudienceSheetV1,
   BrandSheetV1,
