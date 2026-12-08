@@ -240,8 +240,8 @@ function sayRenown(step: Step, o: Item): void {
   say(step, line);
 }
 
-/** A Renown a login may have been made at, and why the step asks it. */
-type KnownRenown = { url: string; why: string };
+/** A Renown a login may have been made at, and why it is asked. */
+export type KnownRenown = { url: string; why: string };
 
 /** A Renown's URL spelled one way (`canonicalRenownUrl`); undefined unless http(s). */
 function renownUrlOf(url: string): string | undefined {
@@ -266,18 +266,21 @@ function connectRenownUrl(projectDir: string): string | undefined {
 }
 
 /**
- * The Renowns other than the one asked first that a login from before 6.4
- * may have been made at, each once: the project's own (`auth.renown.url`,
- * which selects its login since 6.4, and Connect's `connect.renown.url`),
- * where `ph login` logged in by default, 6.4's default, and
- * PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there when it was set)
+ * The Renowns, other than `except` (the one asked first), that a login which
+ * records no Renown may have been made at, each once: the project's own
+ * (`auth.renown.url`, which selects its login since 6.4, and Connect's
+ * `connect.renown.url`), where `ph login` logged in by default, 6.4's default,
+ * and PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there when it was set)
  * from the environment and from the project's `.env`, which is read, never
- * loaded. Two spellings of one Renown count once (`sameRenown`). None for a
- * login whose file records the Renown it was made at: only that one holds it.
+ * loaded. Two spellings of one Renown count once (`sameRenown`). `ph migrate`
+ * and `ph logout` ask them when the first Renown says it never held the login.
  */
-function otherRenowns(step: Step, o: Item): KnownRenown[] {
-  if (o.recorded) return [];
-  const project = step.projectDir;
+export function knownRenowns(o: {
+  projectDir?: string;
+  env: Env;
+  except: string;
+}): KnownRenown[] {
+  const project = o.projectDir;
   const fromEnvFile =
     project === undefined
       ? undefined
@@ -294,22 +297,80 @@ function otherRenowns(step: Step, o: Item): KnownRenown[] {
     [LEGACY_RENOWN_URL, "where `ph login` logged in before 6.4"],
     [DEFAULT_RENOWN_URL, "6.4's default Renown"],
     [
-      step.io.env.PH_CONNECT_RENOWN_URL,
+      o.env.PH_CONNECT_RENOWN_URL,
       "PH_CONNECT_RENOWN_URL, where 6.3's `ph login` logged in",
     ],
     [fromEnvFile, "PH_CONNECT_RENOWN_URL in .env"],
-    [
-      step.renownUrlFrom === "--renown-url" ? step.renownUrl : undefined,
-      "--renown-url",
-    ],
   ];
   const known = new Map<string, string[]>();
   for (const [url, why] of candidates) {
     const at = url === undefined ? undefined : renownUrlOf(url);
-    if (at === undefined || sameRenown(at, o.renownUrl)) continue;
+    if (at === undefined || sameRenown(at, o.except)) continue;
     known.set(at, [...(known.get(at) ?? []), why]);
   }
   return [...known].map(([url, whys]) => ({ url, why: whys.join("; ") }));
+}
+
+/**
+ * The known Renowns other than the item's; none for a login whose file
+ * records the Renown it was made at, which alone holds it.
+ */
+function otherRenowns(step: Step, o: Item): KnownRenown[] {
+  if (o.recorded) return [];
+  return knownRenowns({
+    ...(step.projectDir === undefined ? {} : { projectDir: step.projectDir }),
+    env: step.io.env,
+    except: o.renownUrl,
+  });
+}
+
+/** What a Renown's read model says of a login it holds no more, or never held. */
+export type GoneStatus = "absent" | "revoked" | "expired";
+
+/** `goneStatus`, as a line says it after the Renown's name. */
+export const goneWords = (status: GoneStatus): string =>
+  status === "absent"
+    ? "never held it"
+    : status === "revoked"
+      ? "withdrew it already"
+      : "holds it as expired";
+
+/** What the known Renowns' read models said of a login one Renown never held. */
+export type HeldWhere =
+  /** This one holds it: the others after it were not asked. */
+  | { kind: "active"; renown: KnownRenown }
+  /** Some did not answer; the rest hold it no more, or never did. */
+  | {
+      kind: "unknown";
+      unknown: KnownRenown[];
+      gone: { renown: KnownRenown; status: GoneStatus }[];
+    }
+  /** Each answered that it holds it no more, or never did. */
+  | { kind: "gone"; gone: { renown: KnownRenown; status: GoneStatus }[] };
+
+/**
+ * Asks the read model of each of `renowns`, in turn, until one holds the
+ * login (`check` answers "active"); a Renown that does not answer is noted
+ * and the next asked.
+ */
+export async function whereHeld(
+  renowns: readonly KnownRenown[],
+  check: (renownUrl: string) => Promise<DelegationCredentialStatus>,
+): Promise<HeldWhere> {
+  const unknown: KnownRenown[] = [];
+  const gone: { renown: KnownRenown; status: GoneStatus }[] = [];
+  for (const renown of renowns) {
+    const status = await check(renown.url);
+    if (status === "active") return { kind: "active", renown };
+    if (status === "unknown") {
+      unknown.push(renown);
+      continue;
+    }
+    gone.push({ renown, status });
+  }
+  return unknown.length > 0
+    ? { kind: "unknown", unknown, gone }
+    : { kind: "gone", gone };
 }
 
 /** What a Renown's read model answered, as a line says it; undefined unless it held it and holds it no more. */
@@ -485,20 +546,16 @@ async function askElsewhere(
   who: string,
   never: string,
 ): Promise<Elsewhere> {
-  const unknown: KnownRenown[] = [];
-  const gone: string[] = [];
-  for (const renown of otherRenowns(step, o)) {
-    const status = await check(step)(o.files, renown.url);
-    if (status === "active") return { kind: "active", renown };
-    if (status === "unknown") {
-      unknown.push(renown);
-      continue;
-    }
-    gone.push(
-      `${renown.url} (${renown.why}) ${status === "absent" ? "never held it" : status === "revoked" ? "withdrew it already" : "holds it as expired"}`,
-    );
-  }
-  if (unknown.length > 0) {
+  const where = await whereHeld(otherRenowns(step, o), (url) =>
+    check(step)(o.files, url),
+  );
+  if (where.kind === "active") return where;
+  const gone = where.gone.map(
+    ({ renown, status }) =>
+      `${renown.url} (${renown.why}) ${goneWords(status)}`,
+  );
+  if (where.kind === "unknown") {
+    const { unknown } = where;
     step.findings++;
     say(
       step,

@@ -170,9 +170,15 @@ project: one login per Renown, the default Renown's in that folder and any other
 in a folder named for it. A project names its Renown in `auth.renown.url`
 (`ph init --renown <url>` writes it), and `ph` uses your login there;
 `PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
-withdraws one login at its Renown and deletes it (`--all` for every one).
-Nobody logged in, you act as your pseudonym, `Anonymous 0x...`: `ph whoami`
-shows which.
+withdraws one login at its Renown and deletes it (`--all` for every one). A
+login file from 6.4.0-next.7 or earlier records no Renown: `ph logout` asks
+the Renown selected, and when that one never held the login, the read models
+of the other Renowns this computer knows (the project's, `www.renown.id`, the
+default, `PH_CONNECT_RENOWN_URL`); the one that holds it withdraws it. While
+none settles it, the login and its key stay (only your wallet withdraws a
+credential at a Renown this computer does not know); `--force` deletes them
+anyway. Nobody logged in, you act as your pseudonym, `Anonymous 0x...`:
+`ph whoami` shows which.
 
 ## After the upgrade
 
