@@ -123,7 +123,7 @@ async function answer<T>(
       body?.error ?? `The host answered ${response.status} to the request`;
     throw new Error(
       o.signed && OLDER_HOST_REFUSALS.has(error)
-        ? `${error}. The host may be older than this client: a host on 6.4.0-next.6 or older reads the signed request without its origin and recovers another signer. Update the host.`
+        ? `${error}. The host may be older than this client: a host on 6.4.0-next.7 or older reads the signed request without its origin and recovers another signer. Update the host.`
         : error,
     );
   }

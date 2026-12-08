@@ -1045,7 +1045,15 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   });
   const keyBesideLogin = identityKeyBesideLogin(process.env, operatorRenown);
   if (keyBesideLogin) logger.warn("@message", keyBesideLogin);
-  if (operators.configured) {
+  if (operators.configured && operatorSource?.osUser) {
+    // The login that counts is the one at this instance's Renown, which may
+    // be another than the login `ph whoami` shows for the project.
+    logger.info(
+      "Administered by @operators; the OS user's Renown login is the one at @renown",
+      operators.describe(),
+      operatorRenown,
+    );
+  } else if (operators.configured) {
     logger.info("Administered by @operators", operators.describe());
   } else {
     logger.warn(

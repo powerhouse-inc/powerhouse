@@ -9,8 +9,8 @@ import {
   enrolCredential,
 } from "../src/credential-enrolment.js";
 
-// G4 runs both ways: a next.7 client signs the request's origin, which a host
-// on 6.4.0-next.6 or older leaves out of the typed data, so it recovers
+// G4 runs both ways: a next.8 client signs the request's origin, which a host
+// on 6.4.0-next.7 or older leaves out of the typed data, so it recovers
 // another signer and refuses as if someone else had signed. The client says
 // the host may be older than it.
 

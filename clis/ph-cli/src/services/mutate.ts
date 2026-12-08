@@ -754,7 +754,9 @@ export async function runMutate(
       // A pseudonym's credential is enrolled there; Renown vouches for a login's.
       target: { url: host.base },
       env: io.env,
-      projectDir: process.cwd(),
+      // The project found from the caller's folder selects the Renown login
+      // (auth.renown.url); a run from a subfolder is in that project too.
+      projectDir: projectDir ?? io.cwd,
     });
     const signer = signedAs(session);
 

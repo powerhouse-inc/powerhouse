@@ -2,8 +2,10 @@
 
 :::info
 This page describes the CLI before Powerhouse 6.4. Since 6.4 `ph login` keeps
-the login in your home folder, for every project, and a switchboard signs
-only its own work. For who signs a write now, service identities
+the login in your home folder, one per Renown (a command uses the login at the
+project's Renown: `auth.renown.url`, else `PH_CONNECT_RENOWN_URL`, else the
+default), and a switchboard signs only its own work. For who signs a write
+now, service identities
 (`ph identity new`) and `ph mutate`, see [Every caller signs its writes](/academy/Reference/Authorization/EveryCallerSigns);
 for moving a project, [Upgrading identities to 6.4](/academy/Reference/Authorization/UpgradingTo64).
 :::

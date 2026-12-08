@@ -32,6 +32,12 @@ export const logoutArgs = {
     long: "all",
     description: "Log out at every Renown",
   }),
+  force: flag({
+    type: optional(boolean),
+    long: "force",
+    description:
+      "Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page)",
+  }),
   ...debugArgs,
 };
 

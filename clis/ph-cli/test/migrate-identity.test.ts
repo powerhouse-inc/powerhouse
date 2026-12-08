@@ -280,7 +280,7 @@ describe("ph migrate's identity step", () => {
     expect(text).toContain(
       ".ph/.keypair.json stays: it is this project's switchboard key",
     );
-    expect(text).toContain("Run `ph login` once");
+    expect(text).toContain("Run `ph login` in this project");
 
     // 2. The agent's folder and both trusted-key files.
     expect(fs.existsSync(path.join(ph, "vetra", "agent"))).toBe(false);
@@ -389,7 +389,7 @@ describe("ph migrate's identity step", () => {
     expect(fs.existsSync(path.join(ph, "vetra", "agent", ".renown.json"))).toBe(
       true,
     );
-    expect(text).not.toContain("Run `ph login` once");
+    expect(text).not.toContain("Run `ph login` in this project");
   });
 
   it("deletes an expired login without asking Renown", async () => {
@@ -690,7 +690,7 @@ describe("ph migrate's identity step", () => {
       expect(text).toContain(
         `Once ${LEGACY} answers, run \`ph migrate --identity --renown-url ${LEGACY}\`.`,
       );
-      expect(text).not.toContain("Run `ph login` once");
+      expect(text).not.toContain("Run `ph login` in this project");
     });
 
     it("finishes only when every known Renown holds it no more or never did", async () => {
@@ -745,6 +745,145 @@ describe("ph migrate's identity step", () => {
       );
     });
 
+    it("asks the project's own Renown (auth.renown.url, connect.renown.url) and withdraws a login held only there", async () => {
+      legacyLogin();
+      const PROJECT_RENOWN = "https://renown.project.test";
+      const CONNECT_RENOWN = "https://renown.connect.test";
+      write(
+        path.join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: `${PROJECT_RENOWN}/` } },
+          connect: { renown: { url: CONNECT_RENOWN } },
+        }),
+      );
+      // A dry run names them among the Renowns it would ask, once each.
+      expect(await run(true)).toBe(0);
+      expect(out.join("\n")).toContain(
+        `If ${RENOWN} never held it, would ask the other Renowns it may have been made at: ${PROJECT_RENOWN} (the project's Renown, auth.renown.url in powerhouse.config.json), ${CONNECT_RENOWN} (connect.renown.url in powerhouse.config.json), ${LEGACY} (where \`ph login\` logged in before 6.4), ${STAGING} (6.4's default Renown).`,
+      );
+
+      // Made at the project's Renown: asked first among the others, it holds
+      // it, so it is withdrawn there and not deleted as held nowhere.
+      out = [];
+      answers = [{ status: "not-found" }, { status: "withdrawn" }];
+      checks = ["active"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([PROJECT_RENOWN]);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([
+        RENOWN,
+        PROJECT_RENOWN,
+      ]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(tombstoneOf(INSTANCE_DID)).toMatchObject({ by: "command" });
+      const text = out.join("\n");
+      expect(text).toContain(
+        `The project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, but ${PROJECT_RENOWN} (the project's Renown, auth.renown.url in powerhouse.config.json) holds it: withdrawing it there.`,
+      );
+      expect(text).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at ${PROJECT_RENOWN}; kept its credential as a tombstone`,
+      );
+    });
+
+    it("asks the Renown a login file records alone, and names no other", async () => {
+      const RECORDED = "https://renown.recorded.test";
+      const stored = JSON.parse(login(INSTANCE_DID)) as Record<string, unknown>;
+      stored.renownUrl = `${RECORDED}/`;
+      const recordedLogin = () => {
+        write(path.join(ph, ".renown.json"), JSON.stringify(stored));
+        write(path.join(ph, ".keypair.json"), '{"instance":"key"}');
+      };
+      recordedLogin();
+
+      // A dry run names the recorded Renown, not --renown-url's or the others.
+      expect(await run(true)).toBe(0);
+      let text = out.join("\n");
+      expect(text).toContain(
+        `  Would ask Renown at ${RECORDED} (recorded in .ph/.renown.json as the Renown it was made at).`,
+      );
+      expect(text).toContain(
+        `Would withdraw the project's Renown login of ada (${PERSON}) at ${RECORDED} with a bearer of .ph/.keypair.json`,
+      );
+      expect(text).not.toContain("would ask the other Renowns");
+      expect(text).not.toContain(RENOWN);
+
+      // Withdrawn there, with no other Renown asked.
+      out = [];
+      expect(await run(false)).toBe(0);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([RECORDED]);
+      expect(checked).toEqual([]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      text = out.join("\n");
+      expect(text).toContain(`  Asking Renown at ${RECORDED} (recorded in`);
+      expect(text).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at ${RECORDED}; kept its credential as a tombstone`,
+      );
+      expect(text).not.toContain(RENOWN);
+
+      // "Not found" there: its own read model settles it, the others are not
+      // asked, and the lines name no Renown that was not.
+      recordedLogin();
+      out = [];
+      withdrawn = [];
+      answers = [{ status: "not-found" }];
+      checks = ["revoked"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([RECORDED]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      text = out.join("\n");
+      expect(text).toContain(
+        `${RECORDED} withdrew the project's Renown login of ada (${PERSON}) already, so there was nothing to withdraw; kept its credential as a tombstone`,
+      );
+      for (const other of [RENOWN, LEGACY, STAGING]) {
+        expect(text).not.toContain(other);
+      }
+
+      // Absent from its read model too: gone, with the same silence.
+      recordedLogin();
+      out = [];
+      answers = [{ status: "not-found" }];
+      checks = ["absent"];
+      expect(await run(false)).toBe(0);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain(
+        `The project's Renown login of ada (${PERSON}) is held no more at ${RECORDED}, where it was made, so there was nothing to withdraw`,
+      );
+
+      // Its read model still holds it: the files stay, the wallet is named.
+      recordedLogin();
+      out = [];
+      answers = [{ status: "not-found" }];
+      checks = ["active"];
+      expect(await run(false)).toBe(1);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+      text = out.join("\n");
+      expect(text).toContain(
+        `Could not withdraw the project's Renown login of ada (${PERSON}): ${RECORDED} answers that it holds no such credential, yet its read model holds it.`,
+      );
+      expect(text).toContain(`Withdraw it with your wallet at ${RECORDED}/me`);
+    });
+
+    it("counts one Renown spelled two ways once", async () => {
+      legacyLogin();
+      write(
+        path.join(project, "powerhouse.config.json"),
+        JSON.stringify({ auth: { renown: { url: `${LEGACY}/` } } }),
+      );
+      answers = [{ status: "not-found" }];
+      checks = ["absent", "absent"];
+      expect(
+        await run(false, {
+          env: {
+            PH_IDENTITY_HOME: path.join(root, "home"),
+            PH_CONNECT_RENOWN_URL: `${STAGING}/`,
+          },
+        }),
+      ).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([LEGACY, STAGING]);
+      expect(out.join("\n")).toContain(
+        `${LEGACY} (the project's Renown, auth.renown.url in powerhouse.config.json; where \`ph login\` logged in before 6.4) never held it, ${STAGING} (6.4's default Renown; PH_CONNECT_RENOWN_URL, where 6.3's \`ph login\` logged in) never held it`,
+      );
+    });
+
     it("keeps a login that names no credential when another known Renown holds it", async () => {
       const stored = JSON.parse(login(INSTANCE_DID)) as {
         user: { credential: { id?: string } };
@@ -780,7 +919,7 @@ describe("ph migrate's identity step", () => {
       "Kept .ph/.renown.json: the project's Renown login of ada",
     );
     expect(text).toContain(`Withdraw it with your wallet at ${RENOWN}/me`);
-    expect(text).not.toContain("Run `ph login` once");
+    expect(text).not.toContain("Run `ph login` in this project");
 
     checks = ["revoked"];
     out = [];

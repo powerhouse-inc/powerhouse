@@ -4,9 +4,11 @@ import type { IRenown } from "@renown/sdk/node";
 let renownInstance: IRenown | null = null;
 
 /**
- * The Renown login in the home folder (`~/.ph/identities/renown`), the same
- * for every project. Its key is the login's own: PH_RENOWN_PRIVATE_KEY names
- * a switchboard's instance key, never the login's.
+ * The Renown login in the home folder (`~/.ph/identities/renown`): one per
+ * Renown, and a command uses the project's (`auth.renown.url`, else
+ * `PH_CONNECT_RENOWN_URL`, else the only login or the default's). Its key is
+ * the login's own: PH_RENOWN_PRIVATE_KEY names a switchboard's instance key,
+ * never the login's.
  */
 export async function getRenown(
   baseUrl?: string,

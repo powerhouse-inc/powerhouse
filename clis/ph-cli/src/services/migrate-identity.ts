@@ -4,9 +4,12 @@ import {
   type CredentialLike,
 } from "@powerhousedao/shared/clis/credential-records";
 import {
+  canonicalRenownUrl,
   identityDataDir,
   identityHome,
+  projectRenownUrl,
   readLoginFile,
+  sameRenown,
   shortAddress,
 } from "@powerhousedao/shared/clis/identity";
 import {
@@ -29,7 +32,8 @@ import path from "node:path";
  * 1. `.ph/.renown.json` with a user: withdrawn at Renown with a bearer of
  *    `.ph/.keypair.json`, kept as a tombstone in `.ph/credentials/withdrawn/`
  *    (the credential with it), deleted. The key stays: it is the
- *    switchboard's own. One `ph login` puts the login in the home folder.
+ *    switchboard's own. `ph login` in the project puts a login at its Renown
+ *    in the home folder (one login per Renown).
  * 2. `.ph/vetra/agent/`: the same, then the folder goes, its key with it;
  *    both `preview-trusted-keys.json` (`.ph/`, `.ph/vetra/`) go.
  * 3. `.ph/.owner.json`: its address printed, the file deleted, ADMINS named.
@@ -50,7 +54,9 @@ import path from "node:path";
  * proof it is gone: the read models of the other known Renowns
  * (`otherRenowns`) are asked, and one that holds it withdraws it; one that
  * does not answer keeps the files as a finding. Only when each says it holds
- * it no more, or never did, is the item done. Otherwise the item's files
+ * it no more, or never did, is the item done. A login file that records the
+ * Renown it was made at (6.4 writes it) is asked there alone: no other Renown
+ * holds it, and the report names only Renowns asked. Otherwise the item's files
  * stay, the step says why and where to withdraw by hand (after which a run
  * finishes it, or the files may be deleted), and exits 1; the other items go
  * on.
@@ -132,8 +138,8 @@ type Step = {
   dryRun: boolean;
   renownUrl: string;
   renownUrlFrom: string;
-  /** Which Renown is asked has been said. */
-  renownSaid: boolean;
+  /** The Renowns whose asking has been said, with why. */
+  renownSaid: Set<string>;
   io: IdentityStepIo;
   /** Lines to print under the heading. */
   lines: string[];
@@ -221,65 +227,151 @@ async function defaultKeyDid(file: string): Promise<string | undefined> {
   return keyFileDid(file);
 }
 
-/** Says once, before the first question to Renown, which Renown it is and why. */
-function sayRenown(step: Step): void {
-  if (step.renownSaid) return;
-  step.renownSaid = true;
-  say(
-    step,
-    `${step.dryRun ? "Would ask" : "Asking"} Renown at ${step.renownUrl} (${step.renownUrlFrom}).`,
-  );
+/** Why the item's Renown is asked: recorded in its login file, or the step's. */
+const renownWhy = (step: Step, o: Item) =>
+  o.recorded
+    ? `recorded in ${shown(step, o.files.file)} as the Renown it was made at`
+    : step.renownUrlFrom;
+
+/** Says once per Renown, before the first question to it, which Renown it is and why. */
+function sayRenown(step: Step, o: Item): void {
+  const line = `${step.dryRun ? "Would ask" : "Asking"} Renown at ${o.renownUrl} (${renownWhy(step, o)}).`;
+  if (step.renownSaid.has(line)) return;
+  step.renownSaid.add(line);
+  say(step, line);
 }
 
-/** A Renown a login may have been made at, and why the step asks it. */
-type KnownRenown = { url: string; why: string };
+/** A Renown a login may have been made at, and why it is asked. */
+export type KnownRenown = { url: string; why: string };
 
-/** A Renown's URL without its trailing slashes; undefined unless http(s). */
+/** A Renown's URL spelled one way (`canonicalRenownUrl`); undefined unless http(s). */
 function renownUrlOf(url: string): string | undefined {
   try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return undefined;
-    }
-    return parsed.href.replace(/\/+$/, "");
+    return canonicalRenownUrl(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `connect.renown.url` of the project's powerhouse.config.json: Connect's Renown. */
+function connectRenownUrl(projectDir: string): string | undefined {
+  try {
+    const config = JSON.parse(
+      fs.readFileSync(path.join(projectDir, "powerhouse.config.json"), "utf8"),
+    ) as { connect?: { renown?: { url?: unknown } } };
+    const url = config.connect?.renown?.url;
+    return typeof url === "string" && url.trim() ? url : undefined;
   } catch {
     return undefined;
   }
 }
 
 /**
- * The Renowns other than the one asked first that a login from before 6.4
- * may have been made at, each once: where `ph login` logged in by default,
- * 6.4's default, and PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there
- * when it was set) from the environment and from the project's `.env`, which
- * is read, never loaded.
+ * The Renowns, other than `except` (the one asked first), that a login which
+ * records no Renown may have been made at, each once: the project's own
+ * (`auth.renown.url`, which selects its login since 6.4, and Connect's
+ * `connect.renown.url`), where `ph login` logged in by default, 6.4's default,
+ * and PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there when it was set)
+ * from the environment and from the project's `.env`, which is read, never
+ * loaded. Two spellings of one Renown count once (`sameRenown`). `ph migrate`
+ * and `ph logout` ask them when the first Renown says it never held the login.
  */
-function otherRenowns(step: Step): KnownRenown[] {
+export function knownRenowns(o: {
+  projectDir?: string;
+  env: Env;
+  except: string;
+}): KnownRenown[] {
+  const project = o.projectDir;
   const fromEnvFile =
-    step.projectDir === undefined
+    project === undefined
       ? undefined
-      : envValue(path.join(step.projectDir, ".env"), "PH_CONNECT_RENOWN_URL");
+      : envValue(path.join(project, ".env"), "PH_CONNECT_RENOWN_URL");
   const candidates: [string | undefined, string][] = [
+    [
+      project === undefined ? undefined : projectRenownUrl(project),
+      "the project's Renown, auth.renown.url in powerhouse.config.json",
+    ],
+    [
+      project === undefined ? undefined : connectRenownUrl(project),
+      "connect.renown.url in powerhouse.config.json",
+    ],
     [LEGACY_RENOWN_URL, "where `ph login` logged in before 6.4"],
     [DEFAULT_RENOWN_URL, "6.4's default Renown"],
     [
-      step.io.env.PH_CONNECT_RENOWN_URL,
+      o.env.PH_CONNECT_RENOWN_URL,
       "PH_CONNECT_RENOWN_URL, where 6.3's `ph login` logged in",
     ],
     [fromEnvFile, "PH_CONNECT_RENOWN_URL in .env"],
-    [
-      step.renownUrlFrom === "--renown-url" ? step.renownUrl : undefined,
-      "--renown-url",
-    ],
   ];
-  const asked = renownUrlOf(step.renownUrl);
   const known = new Map<string, string[]>();
   for (const [url, why] of candidates) {
     const at = url === undefined ? undefined : renownUrlOf(url);
-    if (at === undefined || at === asked) continue;
+    if (at === undefined || sameRenown(at, o.except)) continue;
     known.set(at, [...(known.get(at) ?? []), why]);
   }
   return [...known].map(([url, whys]) => ({ url, why: whys.join("; ") }));
+}
+
+/**
+ * The known Renowns other than the item's; none for a login whose file
+ * records the Renown it was made at, which alone holds it.
+ */
+function otherRenowns(step: Step, o: Item): KnownRenown[] {
+  if (o.recorded) return [];
+  return knownRenowns({
+    ...(step.projectDir === undefined ? {} : { projectDir: step.projectDir }),
+    env: step.io.env,
+    except: o.renownUrl,
+  });
+}
+
+/** What a Renown's read model says of a login it holds no more, or never held. */
+export type GoneStatus = "absent" | "revoked" | "expired";
+
+/** `goneStatus`, as a line says it after the Renown's name. */
+export const goneWords = (status: GoneStatus): string =>
+  status === "absent"
+    ? "never held it"
+    : status === "revoked"
+      ? "withdrew it already"
+      : "holds it as expired";
+
+/** What the known Renowns' read models said of a login one Renown never held. */
+export type HeldWhere =
+  /** This one holds it: the others after it were not asked. */
+  | { kind: "active"; renown: KnownRenown }
+  /** Some did not answer; the rest hold it no more, or never did. */
+  | {
+      kind: "unknown";
+      unknown: KnownRenown[];
+      gone: { renown: KnownRenown; status: GoneStatus }[];
+    }
+  /** Each answered that it holds it no more, or never did. */
+  | { kind: "gone"; gone: { renown: KnownRenown; status: GoneStatus }[] };
+
+/**
+ * Asks the read model of each of `renowns`, in turn, until one holds the
+ * login (`check` answers "active"); a Renown that does not answer is noted
+ * and the next asked.
+ */
+export async function whereHeld(
+  renowns: readonly KnownRenown[],
+  check: (renownUrl: string) => Promise<DelegationCredentialStatus>,
+): Promise<HeldWhere> {
+  const unknown: KnownRenown[] = [];
+  const gone: { renown: KnownRenown; status: GoneStatus }[] = [];
+  for (const renown of renowns) {
+    const status = await check(renown.url);
+    if (status === "active") return { kind: "active", renown };
+    if (status === "unknown") {
+      unknown.push(renown);
+      continue;
+    }
+    gone.push({ renown, status });
+  }
+  return unknown.length > 0
+    ? { kind: "unknown", unknown, gone }
+    : { kind: "gone", gone };
 }
 
 /** What a Renown's read model answered, as a line says it; undefined unless it held it and holds it no more. */
@@ -300,7 +392,21 @@ function goneAt(
 
 type Login = NonNullable<ReturnType<typeof readLoginFile>>;
 
-type Item = { what: string; files: LoginFiles; removed: string };
+type Item = {
+  what: string;
+  files: LoginFiles;
+  removed: string;
+  /** The Renown asked first: the one the login file records, else the step's. */
+  renownUrl: string;
+  /** The file records `renownUrl` as the Renown the login was made at. */
+  recorded: boolean;
+};
+
+/** Why the item's Renown held nothing to withdraw, as the "done" line opens. */
+const neverHeld = (o: Item, who: string) =>
+  o.recorded
+    ? `${o.what} of ${who} is held no more at ${o.renownUrl}, where it was made`
+    : `${o.what} of ${who} was never held at ${o.renownUrl}`;
 
 /** What a withdraw at one Renown came to. */
 type Attempt =
@@ -431,8 +537,9 @@ type Elsewhere =
   | { kind: "unknown" };
 
 /**
- * After `step.renownUrl` answered that it never held the item's credential:
+ * After the item's Renown answered that it never held the item's credential:
  * the read model of every other known Renown, in turn, until one holds it.
+ * A recorded Renown has no others: its answer settles it.
  */
 async function askElsewhere(
   step: Step,
@@ -440,20 +547,16 @@ async function askElsewhere(
   who: string,
   never: string,
 ): Promise<Elsewhere> {
-  const unknown: KnownRenown[] = [];
-  const gone: string[] = [];
-  for (const renown of otherRenowns(step)) {
-    const status = await check(step)(o.files, renown.url);
-    if (status === "active") return { kind: "active", renown };
-    if (status === "unknown") {
-      unknown.push(renown);
-      continue;
-    }
-    gone.push(
-      `${renown.url} (${renown.why}) ${status === "absent" ? "never held it" : status === "revoked" ? "withdrew it already" : "holds it as expired"}`,
-    );
-  }
-  if (unknown.length > 0) {
+  const where = await whereHeld(otherRenowns(step, o), (url) =>
+    check(step)(o.files, url),
+  );
+  if (where.kind === "active") return where;
+  const gone = where.gone.map(
+    ({ renown, status }) =>
+      `${renown.url} (${renown.why}) ${goneWords(status)}`,
+  );
+  if (where.kind === "unknown") {
+    const { unknown } = where;
     step.findings++;
     say(
       step,
@@ -475,20 +578,47 @@ async function askElsewhere(
 }
 
 /**
- * The item's login withdrawn at `step.renownUrl`, else, when that Renown
- * never held it, at the known Renown whose read model holds it. Returns the
- * line that opens the item's "done", or undefined when the item stays (said
- * here).
+ * The item's login withdrawn at its Renown (`o.renownUrl`), else, when that
+ * Renown never held it, at the known Renown whose read model holds it; a
+ * Renown the file records is asked alone, its read model confirming a
+ * "not found". Returns the line that opens the item's "done", or undefined
+ * when the item stays (said here).
  */
 async function withdrawAnywhere(
   step: Step,
   o: Item,
   who: string,
 ): Promise<string | undefined> {
-  const first = await withdrawAt(step, o, who, step.renownUrl);
+  const first = await withdrawAt(step, o, who, o.renownUrl);
   if (first.kind === "done") return first.line;
   if (first.kind === "kept") return undefined;
-  const never = `${o.what} of ${who} was never held at ${step.renownUrl}`;
+  const never = neverHeld(o, who);
+  if (o.recorded) {
+    // The Renown that made it answers "not found": its read model, which
+    // needs no proof, says whether it still holds it.
+    const status = await check(step)(o.files, o.renownUrl);
+    if (status === "active") {
+      step.failed++;
+      say(
+        step,
+        `Could not withdraw ${o.what} of ${who}: ${o.renownUrl} answers that it holds no such credential, yet its read model holds it.`,
+      );
+      say(step, `  ${byWallet(new URL("/me", o.renownUrl).href, o, true)}`);
+      return undefined;
+    }
+    if (status === "unknown") {
+      step.findings++;
+      say(
+        step,
+        `Kept ${o.removed}: ${o.renownUrl} answers that it holds no such credential, but did not answer whether its read model holds it. Run \`ph migrate --identity\` again once it answers.`,
+      );
+      return undefined;
+    }
+    const gone =
+      goneAt(o.renownUrl, status, `${o.what} of ${who}`) ??
+      `${never.charAt(0).toUpperCase()}${never.slice(1)}`;
+    return `${gone}, so there was nothing to withdraw`;
+  }
   const elsewhere = await askElsewhere(step, o, who, never);
   if (elsewhere.kind === "gone") return elsewhere.line;
   if (elsewhere.kind === "unknown") return undefined;
@@ -523,21 +653,21 @@ async function loginWithoutCredential(
   who: string,
 ): Promise<string | undefined> {
   const subject = storedCredential(o.files.file)?.credentialSubject?.id;
-  let meUrl = new URL("/me", step.renownUrl).href;
+  let meUrl = new URL("/me", o.renownUrl).href;
   if (step.dryRun) {
     say(
       step,
-      `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)} of ${who} names no credential: nothing withdraws it by its id. ${subject ? `Would ask Renown's read model whether it still holds it (the other Renowns it may have been made at too, if ${step.renownUrl} never held it), and keep ${o.removed} while one does.` : `Would keep ${o.removed}.`}`,
+      `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)} of ${who} names no credential: nothing withdraws it by its id. ${subject ? `Would ask Renown's read model whether it still holds it${o.recorded ? "" : ` (the other Renowns it may have been made at too, if ${o.renownUrl} never held it)`}, and keep ${o.removed} while one does.` : `Would keep ${o.removed}.`}`,
     );
     return undefined;
   }
   let heldAt = "";
   if (subject) {
-    const status = await check(step)(o.files, step.renownUrl);
-    const gone = goneAt(step.renownUrl, status, `${o.what} of ${who}`);
+    const status = await check(step)(o.files, o.renownUrl);
+    const gone = goneAt(o.renownUrl, status, `${o.what} of ${who}`);
     if (gone) return `${gone}, so there was nothing to withdraw`;
     if (status === "absent") {
-      const never = `${o.what} of ${who} was never held at ${step.renownUrl}`;
+      const never = neverHeld(o, who);
       const elsewhere = await askElsewhere(step, o, who, never);
       if (elsewhere.kind === "gone") return elsewhere.line;
       if (elsewhere.kind === "unknown") return undefined;
@@ -594,8 +724,19 @@ async function withdrawLegacyLogin(
     path.join(step.dataDir, ".ph", "credentials", "withdrawn"),
   );
   const what = `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)}`;
-  const item = { what: o.what, files: o.files, removed };
-  if (!expired) sayRenown(step);
+  // A 6.4 login file records the Renown it was made at: that one alone holds
+  // it. A file from before (or one recording no usable URL) may be any known
+  // Renown's.
+  const recorded =
+    login.renownUrl === undefined ? undefined : renownUrlOf(login.renownUrl);
+  const item: Item = {
+    what: o.what,
+    files: o.files,
+    removed,
+    renownUrl: recorded ?? step.renownUrl,
+    recorded: recorded !== undefined,
+  };
+  if (!expired) sayRenown(step, item);
   if (step.dryRun) {
     step.acted++;
     if (expired) {
@@ -609,16 +750,19 @@ async function withdrawLegacyLogin(
     } else {
       say(
         step,
-        `Would withdraw ${o.what} of ${who} at ${step.renownUrl} with a bearer of ${shown(step, o.files.keypair)}, keep it as a tombstone in ${tombstone}/ and delete ${removed}.`,
+        `Would withdraw ${o.what} of ${who} at ${item.renownUrl} with a bearer of ${shown(step, o.files.keypair)}, keep it as a tombstone in ${tombstone}/ and delete ${removed}.`,
       );
-      say(
-        step,
-        `  If ${step.renownUrl} never held it, would ask the other Renowns it may have been made at: ${otherRenowns(
+      if (!item.recorded) {
+        say(
           step,
-        )
-          .map((r) => `${r.url} (${r.why})`)
-          .join(", ")}.`,
-      );
+          `  If ${item.renownUrl} never held it, would ask the other Renowns it may have been made at: ${otherRenowns(
+            step,
+            item,
+          )
+            .map((r) => `${r.url} (${r.why})`)
+            .join(", ")}.`,
+        );
+      }
     }
     if (o.kept) say(step, `  ${o.kept}`);
     return;
@@ -997,7 +1141,8 @@ function unsignedWrites(step: Step): void {
   }
 }
 
-function envValue(file: string, name: string): string | undefined {
+/** The value `name` has in the env file `file` (read, never loaded); undefined when unset or unreadable. */
+export function envValue(file: string, name: string): string | undefined {
   try {
     const text = fs.readFileSync(file, "utf8");
     const match = new RegExp(
@@ -1083,7 +1228,7 @@ export async function migrateIdentity(
     renownUrlFrom:
       options.renownUrlFrom ??
       "the default, where `ph login` logged in before 6.4; `--renown-url` names another",
-    renownSaid: false,
+    renownSaid: new Set(),
     io,
     lines: [],
     acted: 0,
@@ -1100,7 +1245,7 @@ export async function migrateIdentity(
   if (step.loginRemoved) {
     say(
       step,
-      "Run `ph login` once: a Renown login lives in your home folder now, for every project.",
+      "Run `ph login` in this project: it logs in at the project's Renown (`auth.renown.url`, else `PH_CONNECT_RENOWN_URL`, else the default), into your home folder. One login per Renown.",
     );
   }
 

@@ -32,8 +32,10 @@ Each item acts on what it finds, so a second run says `nothing to do`:
    with a bearer of `.ph/.keypair.json`, keeps the credential as a tombstone
    in `.ph/credentials/withdrawn/`, and deletes the file. `.ph/.keypair.json`
    stays: it is the switchboard's own key, and the history it signed stays
-   valid as signed by that instance. Run `ph login` once afterwards: a login
-   lives in your home folder now, for every project.
+   valid as signed by that instance. Run `ph login` in the project afterwards:
+   it logs in at the project's Renown (`auth.renown.url`, else
+   `PH_CONNECT_RENOWN_URL`, else the default), into your home folder; one
+   login per Renown (see [Logins in the project](#logins-in-the-project)).
 2. **Studio's agent login** (`.ph/vetra/agent/`): withdrawn and kept the same
    way, then the folder is deleted. Studio's agent signs as its own labelled
    session now. Both `preview-trusted-keys.json` files (`.ph/` and
@@ -65,11 +67,14 @@ The step asks `https://www.renown.id` first, where `ph login` logged in before
 URL). No environment variable changes which Renown is asked first. The step
 prints which Renown it asks and why.
 
-A login file does not say which Renown it was made at. So when the first
-Renown answers that it never held a login, that is no proof the login is gone,
-and the step asks the read models of the other Renowns the login may have
-been made at, each once:
+A login file from before 6.4 does not say which Renown it was made at (one
+6.4 wrote records it, and the step asks that Renown alone). So when the first
+Renown answers that it never held such a login, that is no proof the login is
+gone, and the step asks the read models of the other Renowns the login may
+have been made at, each once:
 
+- the project's own Renown: `auth.renown.url` in `powerhouse.config.json`
+  (which selects the login since 6.4), and Connect's `connect.renown.url`;
 - `https://www.renown.id`, where `ph login` logged in before 6.4;
 - `https://renown-staging.vetra.io`, 6.4's default Renown;
 - `PH_CONNECT_RENOWN_URL`, from the environment of `ph migrate` and from the
@@ -168,9 +173,15 @@ project: one login per Renown, the default Renown's in that folder and any other
 in a folder named for it. A project names its Renown in `auth.renown.url`
 (`ph init --renown <url>` writes it), and `ph` uses your login there;
 `PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
-withdraws one login at its Renown and deletes it (`--all` for every one).
-Nobody logged in, you act as your pseudonym, `Anonymous 0x...`: `ph whoami`
-shows which.
+withdraws one login at its Renown and deletes it (`--all` for every one). A
+login file from 6.4.0-next.7 or earlier records no Renown: `ph logout` asks
+the Renown selected, and when that one never held the login, the read models
+of the other Renowns this computer knows (the project's, `www.renown.id`, the
+default, `PH_CONNECT_RENOWN_URL`); the one that holds it withdraws it. While
+none settles it, the login and its key stay (only your wallet withdraws a
+credential at a Renown this computer does not know); `--force` deletes them
+anyway. Nobody logged in, you act as your pseudonym, `Anonymous 0x...`:
+`ph whoami` shows which.
 
 ## After the upgrade
 
@@ -190,7 +201,7 @@ shows which.
 - Clients that enrol a credential over HTTP (a browser pseudonym, vetra-cli's
   agent): the same release as the host, both ways. An enrolment names the
   host's URL: a host of this release refuses one from a client on
-  6.4.0-next.6 or older (it says the client must update), and a host on
-  6.4.0-next.6 or older refuses one from a client of this release, as a
+  6.4.0-next.7 or older (it says the client must update), and a host on
+  6.4.0-next.7 or older refuses one from a client of this release, as a
   signature that does not match (the client says the host may be older and
   must be updated).

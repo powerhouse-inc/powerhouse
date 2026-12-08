@@ -842,9 +842,10 @@ can be used to authenticate requests to Powerhouse APIs like reactor-api (Switch
 - 3. Outputs the token to stdout (info to stderr) for easy piping
 
 Prerequisites:
-  You must have a cryptographic identity. Run 'ph login' first to:
-  - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
+  A Renown login: run 'ph login' first. It logs in at the project's Renown
+  (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default) and keeps the
+  login with its session key in ~/.ph/identities/renown, one login per Renown.
+  The token is minted from that login's key; without a login the command stops.
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:
@@ -1327,6 +1328,8 @@ its key included. Your pseudonym acts again.
 
 ### Flags
 **All** - Log out at every Renown - Usage: `--all`
+
+**Force** - Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page) - Usage: `--force`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 

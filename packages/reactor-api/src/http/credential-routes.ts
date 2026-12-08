@@ -145,7 +145,7 @@ export function mountCredentialRoutes(
     const request = asRequest(body.request);
     if (!request || request.action !== action) {
       json(res, 400, {
-        error: `Expected a signed "${action}" request, naming the host's origin (a client older than 6.4.0-next.7 must update)`,
+        error: `Expected a signed "${action}" request, naming the host's origin (a client older than 6.4.0-next.8 must update)`,
       });
       return undefined;
     }

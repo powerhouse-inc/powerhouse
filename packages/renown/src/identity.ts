@@ -649,16 +649,51 @@ export async function keyFileDid(file: string): Promise<string | undefined> {
  * key, so a credential left at Renown names a key that no longer exists.
  */
 export async function logoutHome(
-  opts: { renownUrl?: string; env?: Env; projectDir?: string } = {},
+  opts: {
+    renownUrl?: string;
+    env?: Env;
+    projectDir?: string;
+    /**
+     * The login's files when the caller found them itself (a login that
+     * records no Renown, matched to `renownUrl` another way); else the
+     * selected login's.
+     */
+    files?: LoginFiles;
+    /**
+     * Keep the files when Renown answers that it holds no such login: the
+     * caller asks the other Renowns the login may have been made at first.
+     */
+    keepNotFound?: boolean;
+  } = {},
 ): Promise<{ withdraw: WithdrawResult; removed: string[] }> {
   const env = opts.env ?? process.env;
   // Only that login's files; with none named or selected, a stray key in the
   // top-level slot as before.
   const files =
+    opts.files ??
     selectedLoginFiles(env, opts) ??
     (opts.renownUrl ? undefined : loginPaths(env));
-  const withdraw = await withdrawLogin(opts);
+  const withdraw = opts.files
+    ? await withdrawLoginAt({
+        files: opts.files,
+        ...(opts.renownUrl ? { renownUrl: opts.renownUrl } : {}),
+      })
+    : await withdrawLogin(opts);
   if (!files) return { withdraw, removed: [] };
+  if (withdraw.status === "not-found" && opts.keepNotFound) {
+    return { withdraw, removed: [] };
+  }
+  return { withdraw, removed: removeLoginFiles(files, env) };
+}
+
+/**
+ * Deletes a login's files (`ph logout`), and its folder when that is not the
+ * top-level slot; the files that were there.
+ */
+export function removeLoginFiles(
+  files: LoginFiles,
+  env: Env = process.env,
+): string[] {
   const removed = [files.file, files.keypair].filter((file) =>
     fs.existsSync(file),
   );
@@ -671,7 +706,7 @@ export async function logoutHome(
       // Not empty: something else is kept there.
     }
   }
-  return { withdraw, removed };
+  return removed;
 }
 
 // ---------------------------------------------------------------- sessions
