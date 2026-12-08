@@ -157,9 +157,11 @@ export class Renown implements IRenown {
       // The credential lives at this Renown and nowhere else: later runs must
       // revalidate and withdraw it here, whatever URL they are started with.
       this.#store.set("renownUrl", this.#baseUrl);
+      this.#store.set("version", 2);
     } else {
       this.#store.delete("user");
       this.#store.delete("renownUrl");
+      this.#store.delete("version");
     }
     this.#eventEmitter.emit("user", user);
   }
@@ -386,7 +388,7 @@ export class Renown implements IRenown {
 
   // Re-check the current user's credential at the source; logs out if it was
   // revoked or expired. Network errors keep the session (fail open).
-  async revalidate(): Promise<boolean> {
+  async revalidate(options: { keepUnheld?: boolean } = {}): Promise<boolean> {
     const user = this.user;
     if (!user) return false;
     if (user.local) return true;
@@ -397,8 +399,13 @@ export class Renown implements IRenown {
         this.#crypto.did,
       );
       if (!credential) {
+        if (options.keepUnheld) return false;
         await this.logout();
         return false;
+      }
+      // A login from before the Renown was recorded: this one holds it.
+      if (!this.#store.get("renownUrl")) {
+        this.#store.set("renownUrl", this.#baseUrl);
       }
       await this.refreshProfile();
       return true;

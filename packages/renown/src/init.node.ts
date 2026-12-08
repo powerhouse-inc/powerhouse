@@ -1,3 +1,4 @@
+import { sameRenown } from "@powerhousedao/shared/clis/identity";
 import type { Renown } from "./common.js";
 import { NodeKeyStorage } from "./crypto/node-key-storage.js";
 import { NodeEventEmitter } from "./event/event.node.js";
@@ -31,6 +32,8 @@ export interface NodeRenownBuilderOptions {
 /** Node.js Renown builder: file-based user + key storage. */
 export class RenownBuilder extends BaseRenownBuilder {
   #revalidate: "always" | "never";
+  /** Whether the stored login says which Renown issued it. */
+  #issuerRecorded = false;
 
   constructor(appName: string, options: NodeRenownBuilderOptions = {}) {
     super(appName);
@@ -58,6 +61,7 @@ export class RenownBuilder extends BaseRenownBuilder {
     // (the default, or a --renown-url meant for a new login) would hear "not
     // held" and log the person out of a login that is still valid.
     const issuer = storage.get("user") ? storage.get("renownUrl") : undefined;
+    this.#issuerRecorded = issuer !== undefined;
     const elsewhere =
       issuer !== undefined &&
       (baseUrl === undefined || !sameRenown(issuer, baseUrl));
@@ -76,13 +80,12 @@ export class RenownBuilder extends BaseRenownBuilder {
   override async build(): Promise<Renown> {
     const renown = await super.build();
     if (this.#revalidate === "always" && renown.user) {
-      await renown.revalidate();
+      // A login with no recorded Renown is never deleted by a check: "not
+      // held" may only mean another Renown issued it.
+      await renown.revalidate(
+        this.#issuerRecorded ? undefined : { keepUnheld: true },
+      );
     }
     return renown;
   }
-}
-
-/** Two Renown URLs name the same Renown when they differ at most by a trailing slash. */
-function sameRenown(a: string, b: string): boolean {
-  return a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 }

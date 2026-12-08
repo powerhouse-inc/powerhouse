@@ -1,15 +1,21 @@
 import {
   ensurePseudonym,
+  findLoginPaths,
   type IdentityInfo,
+  type LoginSelection,
   loginPaths,
+  loginPathsAt,
   PasswordRequiredError,
   readActiveIdentity,
   readLogin,
   readLoginFile,
   readPseudonym,
+  sameRenown,
+  selectedRenown,
   unlockPseudonym,
 } from "@powerhousedao/shared/clis/identity";
 import fs from "node:fs";
+import path from "node:path";
 import type { Hex } from "viem";
 import type { PrivateKeyAccount } from "viem/accounts";
 import { DEFAULT_RENOWN_CHAIN_ID, DEFAULT_RENOWN_URL } from "./constants.js";
@@ -84,13 +90,98 @@ export class LoginExpiredError extends Error {
 export function homeLoginRenown(
   opts: {
     appName?: string;
+    /** The Renown whose login to open (`--renown-url`); see `readLogin`. */
     baseUrl?: string;
     switchboardUrl?: string;
     revalidate?: "always" | "never";
     env?: Env;
+    /** The project whose `auth.renown.url` selects the login. */
+    projectDir?: string;
+    /**
+     * `ph login` is about to write this Renown's login: a login at another
+     * Renown left in the top-level slot moves to its own folder first.
+     */
+    prepareLogin?: boolean;
   } = {},
 ): Promise<IRenown> {
-  return loginRenownAt(loginPaths(opts.env), opts);
+  const env = opts.env ?? process.env;
+  const { files, baseUrl } = homeLoginFiles(env, opts);
+  return loginRenownAt(files, {
+    ...(opts.appName ? { appName: opts.appName } : {}),
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(opts.switchboardUrl ? { switchboardUrl: opts.switchboardUrl } : {}),
+    ...(opts.revalidate ? { revalidate: opts.revalidate } : {}),
+  });
+}
+
+/**
+ * The files of the login a caller acts with, and the Renown it names: the
+ * Renown given or selected (its login, or where `ph login` writes it), else
+ * the login `readLogin` picks, else the top-level slot.
+ */
+function homeLoginFiles(
+  env: Env,
+  opts: { baseUrl?: string; projectDir?: string; prepareLogin?: boolean },
+): { files: LoginFiles; baseUrl?: string } {
+  const target =
+    opts.baseUrl ??
+    selectedRenown(
+      opts.projectDir ? { projectDir: opts.projectDir } : undefined,
+      env,
+    ).url;
+  if (target) {
+    const found = findLoginPaths(target, env);
+    if (found) return { files: found, baseUrl: target };
+    if (opts.prepareLogin && sameRenown(target, DEFAULT_RENOWN_URL)) {
+      vacateTopLevelSlot(env);
+    }
+    return { files: loginPathsAt(target, env), baseUrl: target };
+  }
+  const login = readLogin(env, undefined, {});
+  return {
+    files: login
+      ? { file: login.file, keypair: login.keypairFile }
+      : loginPaths(env),
+  };
+}
+
+/**
+ * Moves a login at another Renown out of the top-level slot into its own
+ * folder, so the default Renown's login can be written where every `ph`
+ * version reads it. Leaves it when that Renown has a login of its own.
+ */
+function vacateTopLevelSlot(env: Env): void {
+  const top = loginPaths(env);
+  const slot = readLoginFile(top);
+  if (!slot?.renownUrl || sameRenown(slot.renownUrl, DEFAULT_RENOWN_URL)) {
+    return;
+  }
+  const to = loginPathsAt(slot.renownUrl, env);
+  if (readLoginFile(to)) return;
+  fs.mkdirSync(to.dir, { recursive: true, mode: 0o700 });
+  for (const [from, dest] of [
+    [top.file, to.file],
+    [top.keypair, to.keypair],
+  ] as const) {
+    if (fs.existsSync(from)) fs.renameSync(from, dest);
+  }
+}
+
+/**
+ * The files of the login `opts` names: the given Renown's, else the one
+ * `readLogin` picks for the project. Undefined when there is none.
+ */
+function selectedLoginFiles(
+  env: Env,
+  opts: { renownUrl?: string; projectDir?: string },
+): LoginFiles | undefined {
+  if (opts.renownUrl) return findLoginPaths(opts.renownUrl, env);
+  const login = readLogin(
+    env,
+    undefined,
+    opts.projectDir ? { projectDir: opts.projectDir } : {},
+  );
+  return login ? { file: login.file, keypair: login.keypairFile } : undefined;
 }
 
 /**
@@ -141,10 +232,11 @@ export interface HomeLogin {
  */
 export async function readHomeLogin(
   env: Env = process.env,
+  select?: LoginSelection,
 ): Promise<HomeLogin | undefined> {
-  const login = readLogin(env);
+  const login = readLogin(env, undefined, select ?? {});
   if (!login || login.expired) return undefined;
-  const paths = loginPaths(env);
+  const paths = { file: login.file, keypair: login.keypairFile };
   if (!fs.existsSync(paths.keypair)) return undefined;
   const keyPair = await new NodeKeyStorage(paths.keypair, {
     envKeyName: null,
@@ -193,20 +285,32 @@ export async function resolveActiveIdentity(opts: {
   create?: boolean;
   password?: string;
   env?: Env;
+  /** The Renown whose login acts here (a host's own). */
+  renownUrl?: string;
+  /** The project whose `auth.renown.url` selects the login. */
+  projectDir?: string;
 }): Promise<ActiveIdentity | undefined> {
   const env = opts.env ?? process.env;
-  const active = readActiveIdentity({ dataDir: opts.dataDir, env });
+  const select = {
+    ...(opts.renownUrl ? { renownUrl: opts.renownUrl } : {}),
+    ...(opts.projectDir ? { projectDir: opts.projectDir } : {}),
+  };
+  const active = readActiveIdentity({ dataDir: opts.dataDir, env, ...select });
   if (active?.kind === "renown") {
     const login = active.renown!;
     return {
       ...active,
       loginRenown: (o = {}) => {
-        if (readLogin(env)?.expired ?? login.expired) {
+        if (readLogin(env, undefined, select)?.expired ?? login.expired) {
           return Promise.reject(
             new LoginExpiredError(login.label, login.expiresAt),
           );
         }
-        return homeLoginRenown({ ...o, env, revalidate: "never" });
+        // This login's own files: the selection already chose it.
+        return loginRenownAt(
+          { file: login.file, keypair: login.keypairFile },
+          { ...o, revalidate: "never" },
+        );
       },
     };
   }
@@ -296,10 +400,13 @@ function credentialNotFound(error: unknown, credentialId: string): boolean {
  * own session key, as the Renown site does before it asks the wallet.
  */
 export function withdrawLogin(
-  opts: { renownUrl?: string; env?: Env } = {},
+  opts: { renownUrl?: string; env?: Env; projectDir?: string } = {},
 ): Promise<WithdrawResult> {
+  const env = opts.env ?? process.env;
+  const files = selectedLoginFiles(env, opts);
+  if (!files) return Promise.resolve({ status: "not-logged-in" });
   return withdrawLoginAt({
-    files: loginPaths(opts.env ?? process.env),
+    files,
     ...(opts.renownUrl ? { renownUrl: opts.renownUrl } : {}),
   });
 }
@@ -458,14 +565,28 @@ export async function envSessionKey(
  * key, so a credential left at Renown names a key that no longer exists.
  */
 export async function logoutHome(
-  opts: { renownUrl?: string; env?: Env } = {},
+  opts: { renownUrl?: string; env?: Env; projectDir?: string } = {},
 ): Promise<{ withdraw: WithdrawResult; removed: string[] }> {
+  const env = opts.env ?? process.env;
+  // Only that login's files; with none named or selected, a stray key in the
+  // top-level slot as before.
+  const files =
+    selectedLoginFiles(env, opts) ??
+    (opts.renownUrl ? undefined : loginPaths(env));
   const withdraw = await withdrawLogin(opts);
-  const paths = loginPaths(opts.env);
-  const removed = [paths.file, paths.keypair].filter((file) =>
+  if (!files) return { withdraw, removed: [] };
+  const removed = [files.file, files.keypair].filter((file) =>
     fs.existsSync(file),
   );
   for (const file of removed) fs.rmSync(file, { force: true });
+  const dir = path.dirname(files.file);
+  if (dir !== loginPaths(env).dir) {
+    try {
+      fs.rmdirSync(dir);
+    } catch {
+      // Not empty: something else is kept there.
+    }
+  }
   return { withdraw, removed };
 }
 

@@ -514,10 +514,50 @@ describe("Renown login flow", () => {
 
       await keyed.login(TEST_USER_DID);
       expect(storage.get("renownUrl")).toBe(TEST_BASE_URL);
+      expect(storage.get("version")).toBe(2);
 
       await keyed.logout();
       expect(storage.get("user")).toBeUndefined();
       expect(storage.get("renownUrl")).toBeUndefined();
+      expect(storage.get("version")).toBeUndefined();
+    });
+
+    it("keeps a login whose Renown is not recorded when asked to, and records the Renown that holds it", async () => {
+      const crypto = await new RenownCryptoBuilder()
+        .withKeyPairStorage(new MemoryKeyStorage())
+        .build();
+      const make = (storage: RenownMemoryStorage) =>
+        new Renown(
+          storage,
+          new MemoryEventEmitter(),
+          crypto,
+          "test-app",
+          TEST_BASE_URL,
+          fetchRenownProfile,
+        );
+      const loggedIn = make(new RenownMemoryStorage());
+      const credential = await createMockCredential(
+        TEST_USER_DID,
+        loggedIn.did,
+      );
+      mockFetch({ credential });
+      await loggedIn.login(TEST_USER_DID);
+      // A login from before the Renown was recorded: the user alone.
+      const storage = new RenownMemoryStorage();
+      storage.set("user", loggedIn.user);
+      const renown = make(storage);
+
+      // "Not held" is an answer (a 404 is an error, which keeps any login).
+      vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+        Promise.resolve(Response.json({ credential: null })),
+      );
+      expect(await renown.revalidate({ keepUnheld: true })).toBe(false);
+      expect(storage.get("user")).toBeDefined();
+      expect(storage.get("renownUrl")).toBeUndefined();
+
+      mockFetch({ credential });
+      expect(await renown.revalidate({ keepUnheld: true })).toBe(true);
+      expect(storage.get("renownUrl")).toBe(TEST_BASE_URL);
     });
   });
 

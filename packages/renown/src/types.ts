@@ -280,6 +280,8 @@ export type RenownStorageMap = {
    * revalidate or withdraw it. Written and cleared with `user`.
    */
   renownUrl: string | undefined;
+  /** The layout of the login store: 2 since logins are kept per Renown. */
+  version: 2 | undefined;
 };
 
 export type RenownStorage = IStorage<RenownStorageMap>;
@@ -303,8 +305,13 @@ export interface IRenown extends Pick<RenownEventEmitter, "on"> {
     options?: { local?: boolean; localIdentity?: LocalIdentity },
   ) => Promise<User>;
   logout: () => Promise<void>;
-  /** Re-check the current credential at the source; logs out if revoked/expired. */
-  revalidate: () => Promise<boolean>;
+  /**
+   * Re-check the current credential at the source; logs out if revoked or
+   * expired, unless `keepUnheld` (a login whose Renown was never recorded:
+   * "not held" may only mean it was issued elsewhere). Records the Renown
+   * that holds it when none was recorded.
+   */
+  revalidate: (options?: { keepUnheld?: boolean }) => Promise<boolean>;
   /** Re-read profile attributes at the source; never logs out. Resolves true if they changed. */
   refreshProfile: () => Promise<boolean>;
   readonly crypto: IRenownCrypto;
