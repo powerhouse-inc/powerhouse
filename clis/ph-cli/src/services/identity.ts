@@ -6,13 +6,17 @@ import {
   identityDataDir,
   type IdentityInfo,
   IDENTITY_KEY_ENV,
+  listLogins,
   type LoginInfo,
-  loginPaths,
   pseudonymLabel,
   readActiveIdentity,
   readLogin,
   readPseudonym,
+  sameRenown,
+  type SelectedRenown,
+  selectedRenown,
 } from "@powerhousedao/shared/clis/identity";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import {
   createOwnerOnlyFile,
   NotOwnerOnlyError,
@@ -46,6 +50,8 @@ function keyLine(info: IdentityInfo): string {
 export function describeIdentity(
   info: IdentityInfo | undefined,
   login: LoginInfo | undefined = undefined,
+  /** Where the choice of the login's Renown came from, for `Renown:`. */
+  renownSource?: string,
 ): string[] {
   if (!info) {
     return [
@@ -66,6 +72,11 @@ export function describeIdentity(
       `Logged in with Renown as ${login.label}`,
       `  Address:  ${login.address}`,
       ...(login.expiresAt ? [`  Expires:  ${login.expiresAt}`] : []),
+      ...(login.renownUrl || renownSource
+        ? [
+            `  Renown:   ${login.renownUrl ?? DEFAULT_RENOWN_URL}${renownSource ? ` (from ${renownSource})` : ""}`,
+          ]
+        : []),
       `  Login:    ${login.file}`,
     ];
   }
@@ -99,19 +110,81 @@ export function projectLoginNotice(dataDir: string): string | undefined {
   return `This project holds a login from before 6.4 in ${file}. It is no longer read; the upgrade step withdraws and removes it.`;
 }
 
+/** `Also logged in at: A, B` for the logins at Renowns other than `except`. */
+export function otherLoginsLine(
+  except: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+  withLabels = false,
+): string | undefined {
+  const others = listLogins(env).filter(
+    (login) => !except || !sameRenown(login.renownUrl, except),
+  );
+  if (!others.length) return undefined;
+  const names = others.map((login) =>
+    withLabels ? `${login.renownUrl} (${login.label})` : login.renownUrl,
+  );
+  return `Also logged in at: ${names.join(", ")}`;
+}
+
+/** What a command that needs a login says when the selected one is missing. */
+export function notLoggedInLines(
+  selected: SelectedRenown,
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  const logins = listLogins(env);
+  if (selected.url) {
+    const also = otherLoginsLine(selected.url, env);
+    return [
+      `Not logged in at ${selected.url}. Run: ph login --renown-url ${selected.url}`,
+      ...(also ? [also] : []),
+    ];
+  }
+  if (!logins.length) return ["Not logged in. Run: ph login"];
+  return [
+    `You are logged in at ${logins.map((login) => login.renownUrl).join(", ")}, and nothing says which one this command uses.`,
+    "Run it in a project whose powerhouse.config.json names one (auth.renown.url), or set PH_CONNECT_RENOWN_URL.",
+  ];
+}
+
+/** Where the choice of Renown came from, as `ph whoami` names it. */
+function sourceName(selected: SelectedRenown, env: NodeJS.ProcessEnv): string {
+  switch (selected.source) {
+    case "argument":
+      return "--renown-url";
+    case "project":
+      return "powerhouse.config.json";
+    case "env":
+      return "PH_CONNECT_RENOWN_URL";
+    case "none":
+      return listLogins(env).length === 1
+        ? "the only login"
+        : "the default Renown";
+  }
+}
+
 export async function runWhoami(
-  args: { json?: boolean; check?: boolean; renownUrl: string },
+  args: { json?: boolean; check?: boolean; renownUrl?: string },
   print: Print = console.log,
 ): Promise<number> {
   const dataDir = identityDataDir();
-  let info = readActiveIdentity({ dataDir });
+  const projectDir = process.cwd();
+  const env = process.env;
+  const select = {
+    ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}),
+    projectDir,
+  };
+  const selected = selectedRenown(select, env);
+  let info = readActiveIdentity({ dataDir, ...select });
   let checked: "valid" | "withdrawn" | undefined;
   if (args.check && info?.kind === "renown" && !info.renown!.expired) {
     const { homeLoginRenown } = await import("@renown/sdk/identity");
-    // Revalidation logs out a login Renown no longer knows.
-    const renown = await homeLoginRenown({ baseUrl: args.renownUrl });
+    // Revalidation, at the login's own Renown, logs out a login it no longer knows.
+    const renown = await homeLoginRenown({
+      ...(args.renownUrl ? { baseUrl: args.renownUrl } : {}),
+      projectDir,
+    });
     checked = renown.user ? "valid" : "withdrawn";
-    info = readActiveIdentity({ dataDir });
+    info = readActiveIdentity({ dataDir, ...select });
   }
   if (args.json) {
     print(
@@ -128,25 +201,69 @@ export async function runWhoami(
       "Renown no longer knows your login: it was withdrawn or has expired.",
     );
   }
-  for (const line of describeIdentity(info, readLogin())) print(line);
+  const login = readLogin(env, undefined, select);
+  const renownSource =
+    info?.kind === "renown" ? sourceName(selected, env) : undefined;
+  for (const line of describeIdentity(info, login, renownSource)) print(line);
   if (checked === "valid") print("  Renown:   still valid");
+  if (info?.kind !== "renown" && (selected.url || listLogins(env).length)) {
+    for (const line of notLoggedInLines(selected, env)) print(line);
+  } else {
+    const also = otherLoginsLine(info?.renown?.renownUrl, env, true);
+    if (also) print(also);
+  }
+  const fromEnv = env.PH_CONNECT_RENOWN_URL?.trim();
+  if (
+    selected.source === "project" &&
+    fromEnv &&
+    selected.url &&
+    !sameRenown(fromEnv, selected.url)
+  ) {
+    print(
+      `PH_CONNECT_RENOWN_URL names ${fromEnv}; this project uses ${selected.url}.`,
+    );
+  }
   const notice = projectLoginNotice(dataDir);
   if (notice) print(notice);
   return 0;
 }
 
 export async function runLogout(
-  args: { renownUrl: string },
+  args: { renownUrl?: string; all?: boolean },
   print: Print = console.log,
 ): Promise<number> {
-  const paths = loginPaths();
-  if (!fs.existsSync(paths.file) && !fs.existsSync(paths.keypair)) {
-    print("Not logged in.");
+  const env = process.env;
+  const projectDir = process.cwd();
+  const logins = listLogins(env);
+  const selected = selectedRenown(
+    { ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}), projectDir },
+    env,
+  );
+  let targets: string[];
+  if (args.all) {
+    targets = logins.map((login) => login.renownUrl);
+  } else if (selected.url) {
+    targets = [selected.url];
+  } else if (logins.length > 1) {
+    print(
+      `You are logged in at ${logins.map((login) => login.renownUrl).join(", ")}. Choose one: ph logout --renown-url <url>, or ph logout --all.`,
+    );
+    return 1;
   } else {
+    targets = logins.map((login) => login.renownUrl);
+  }
+  if (!targets.length) print("Not logged in.");
+  for (const renownUrl of targets) {
+    const held = logins.some((login) => sameRenown(login.renownUrl, renownUrl));
+    if (!held) {
+      print(
+        logins.length ? `Not logged in at ${renownUrl}.` : "Not logged in.",
+      );
+      continue;
+    }
+    if (targets.length > 1) print(`At ${renownUrl}:`);
     const { logoutHome } = await import("@renown/sdk/identity");
-    const { withdraw, removed } = await logoutHome({
-      renownUrl: args.renownUrl,
-    });
+    const { withdraw, removed } = await logoutHome({ renownUrl });
     switch (withdraw.status) {
       case "withdrawn":
         print("Withdrew the login at Renown.");
@@ -175,7 +292,7 @@ export async function runLogout(
     }
     for (const file of removed) print(`Deleted ${file}`);
   }
-  const now = readActiveIdentity({ dataDir: identityDataDir() });
+  const now = readActiveIdentity({ dataDir: identityDataDir(), projectDir });
   print(
     now
       ? `Now acting as ${now.label}.`

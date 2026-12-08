@@ -40,7 +40,7 @@ This command:
 Prerequisites:
   You must have a cryptographic identity. Run 'ph login' first to:
   - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (stored in ~/.ph/identities/renown/.renown.json)
+  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:
@@ -95,8 +95,14 @@ Notes:
 
     const { generateAccessToken, parseExpiry, formatExpiry } =
       await import("@renown/sdk/node");
-    const { getRenown } = await import("../services/auth.js");
-    const renown = await getRenown();
+    const { requireRenownLogin } = await import("../services/auth.js");
+    let renown: Awaited<ReturnType<typeof requireRenownLogin>>;
+    try {
+      renown = await requireRenownLogin();
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exit(1);
+    }
 
     let expiresIn = DEFAULT_EXPIRY_SECONDS;
     if (args.expiry) expiresIn = parseExpiry(args.expiry);

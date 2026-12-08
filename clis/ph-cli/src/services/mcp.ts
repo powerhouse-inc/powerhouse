@@ -364,6 +364,8 @@ class SignedTools {
         target: { dataDir },
         // A client that acts by itself stays withdrawn where it was withdrawn.
         reissueWithdrawn: false,
+        // The project's Renown login, when it names one.
+        projectDir: process.cwd(),
       });
     } catch (error) {
       if (error instanceof identity.SessionApprovalRequiredError) {

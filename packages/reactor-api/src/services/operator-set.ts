@@ -57,11 +57,13 @@ const OS_USER_REREAD_MS = 1000;
  */
 export function identityKeyBesideLogin(
   env: Env = process.env,
+  /** The instance's Renown: the login of that Renown is the one meant. */
+  renownUrl?: string,
 ): string | undefined {
   if (!env[IDENTITY_KEY_ENV]) return undefined;
   let login: ReturnType<typeof readLogin>;
   try {
-    login = readLogin(env);
+    login = readLogin(env, undefined, renownUrl ? { renownUrl } : undefined);
   } catch {
     return undefined;
   }
@@ -85,6 +87,7 @@ export class OperatorSet {
   readonly #source: OperatorSource | undefined;
   readonly #dataDir: string | undefined;
   readonly #env: Env;
+  readonly #renownUrl: string | undefined;
   readonly #log: (message: string) => void;
   readonly #logged = new Set<string>();
   #osUser: { at: number; addresses: string[] } | undefined;
@@ -95,6 +98,11 @@ export class OperatorSet {
     /** The store's data folder, where its pseudonym is. */
     dataDir?: string;
     env?: Env;
+    /**
+     * The Renown this instance checks credentials at: the OS user's login
+     * there administers, never a login at another Renown.
+     */
+    renownUrl?: string;
     /** Told once per identity that cannot be read; `console.warn` by default. */
     log?: (message: string) => void;
   }) {
@@ -102,6 +110,7 @@ export class OperatorSet {
     this.#source = o.source;
     this.#dataDir = o.dataDir;
     this.#env = o.env ?? process.env;
+    this.#renownUrl = o.renownUrl;
     this.#log = o.log ?? ((message) => console.warn(message));
   }
 
@@ -156,14 +165,28 @@ export class OperatorSet {
       }
     };
     // Before PH_IDENTITY_KEY is read, so a malformed key leaves the login.
-    add("Renown login", () => readLogin(this.#env)?.address);
+    const renownUrl = this.#renownUrl;
+    add(
+      "Renown login",
+      () =>
+        readLogin(this.#env, undefined, renownUrl ? { renownUrl } : undefined)
+          ?.address,
+    );
     const dataDir = this.#dataDir;
     if (dataDir) {
       // Either read fails on the same thing: the key, or the pseudonym file.
       const what = this.#env[IDENTITY_KEY_ENV]
         ? `key in ${IDENTITY_KEY_ENV}`
         : `pseudonym of ${dataDir}`;
-      add(what, () => readActiveIdentity({ dataDir, env: this.#env })?.address);
+      add(
+        what,
+        () =>
+          readActiveIdentity({
+            dataDir,
+            env: this.#env,
+            ...(renownUrl ? { renownUrl } : {}),
+          })?.address,
+      );
       add(what, () => readPseudonym({ dataDir, env: this.#env })?.address);
     }
     this.#osUser = { at: now, addresses: [...addresses] };

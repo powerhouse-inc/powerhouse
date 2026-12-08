@@ -1,3 +1,4 @@
+import { sameRenown } from "@powerhousedao/shared/clis/identity";
 import type { Renown } from "./common.js";
 import { NodeKeyStorage } from "./crypto/node-key-storage.js";
 import { NodeEventEmitter } from "./event/event.node.js";
@@ -31,6 +32,8 @@ export interface NodeRenownBuilderOptions {
 /** Node.js Renown builder: file-based user + key storage. */
 export class RenownBuilder extends BaseRenownBuilder {
   #revalidate: "always" | "never";
+  /** Whether the stored login says which Renown issued it. */
+  #issuerRecorded = false;
 
   constructor(appName: string, options: NodeRenownBuilderOptions = {}) {
     super(appName);
@@ -51,12 +54,23 @@ export class RenownBuilder extends BaseRenownBuilder {
         keyEnv === undefined ? {} : { envKeyName: keyEnv },
       ),
     );
-    this.withStorage(new NodeRenownStorage(storagePath));
+    const storage = new NodeRenownStorage(storagePath);
+    this.withStorage(storage);
     this.withEventEmitter(new NodeRenownEventEmitter());
-    if (baseUrl) {
-      this.withBaseUrl(baseUrl);
+    // A stored login answers to the Renown that issued it. Asking another one
+    // (the default, or a --renown-url meant for a new login) would hear "not
+    // held" and log the person out of a login that is still valid.
+    const issuer = storage.get("user") ? storage.get("renownUrl") : undefined;
+    this.#issuerRecorded = issuer !== undefined;
+    const elsewhere =
+      issuer !== undefined &&
+      (baseUrl === undefined || !sameRenown(issuer, baseUrl));
+    const url = issuer ?? baseUrl;
+    if (url) {
+      this.withBaseUrl(url);
     }
-    if (switchboardUrl) {
+    // A switchboard named for another Renown is not the issuer's.
+    if (switchboardUrl && !elsewhere) {
       this.withSwitchboardUrl(switchboardUrl);
     }
   }
@@ -66,7 +80,11 @@ export class RenownBuilder extends BaseRenownBuilder {
   override async build(): Promise<Renown> {
     const renown = await super.build();
     if (this.#revalidate === "always" && renown.user) {
-      await renown.revalidate();
+      // A login with no recorded Renown is never deleted by a check: "not
+      // held" may only mean another Renown issued it.
+      await renown.revalidate(
+        this.#issuerRecorded ? undefined : { keepUnheld: true },
+      );
     }
     return renown;
   }

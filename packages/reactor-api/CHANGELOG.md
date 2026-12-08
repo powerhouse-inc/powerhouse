@@ -1,3 +1,52 @@
+## 6.4.0-next.7 (2026-12-08)
+
+### 🚀 Features
+
+- **reactor-api,renown,shared,ph-cli,clint:** a host acts with the login of its own Renown ([2f753c45ca](https://github.com/powerhouse-inc/powerhouse/commit/2f753c45ca))
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+- **reactor-api,connect:** warn in development about legacy document models and legacy subgraphs ([ca53b49cf0](https://github.com/powerhouse-inc/powerhouse/commit/ca53b49cf0))
+- **reactor-api,shared,ph-cli:** mcp clients sign in with the authorization code grant ([4beaf2bdd3](https://github.com/powerhouse-inc/powerhouse/commit/4beaf2bdd3))
+- **reactor-mcp,reactor-api,shared:** /mcp challenges a caller to sign in with a host session ([7573bf6120](https://github.com/powerhouse-inc/powerhouse/commit/7573bf6120))
+- **ph-cli,shared,reactor-api:** ph token creates, approves, lists and withdraws host sessions ([5aea355c60](https://github.com/powerhouse-inc/powerhouse/commit/5aea355c60))
+- **reactor-api,shared:** issue host session tokens by the oauth device grant ([eef6d5cdaa](https://github.com/powerhouse-inc/powerhouse/commit/eef6d5cdaa))
+- **reactor-api:** a host session signs its user's document writes ([05ce314757](https://github.com/powerhouse-inc/powerhouse/commit/05ce314757))
+- **reactor-api,switchboard:** a door for host session tokens, which administer nothing ([3f0ad12418](https://github.com/powerhouse-inc/powerhouse/commit/3f0ad12418))
+- **shared,renown,reactor-browser:** the 6.4 line signs in at renown.id on staging ([e55675bb3e](https://github.com/powerhouse-inc/powerhouse/commit/e55675bb3e))
+- **reactor-mcp,reactor-api:** http /mcp's drive tools write as their caller, signed or refused ([08a0ff9344](https://github.com/powerhouse-inc/powerhouse/commit/08a0ff9344))
+- **reactor-api,reactor-mcp:** a host signs no write for its callers, and refuses one nobody signed ([42c0c88321](https://github.com/powerhouse-inc/powerhouse/commit/42c0c88321))
+- **reactor-api,switchboard,ph-run:** whoever runs an instance administers it, and nobody claims it ([4326746a0c](https://github.com/powerhouse-inc/powerhouse/commit/4326746a0c))
+- **reactor-api,switchboard:** log every administrative action with who did it ([39bf6301f6](https://github.com/powerhouse-inc/powerhouse/commit/39bf6301f6))
+- **clint:** an agent's discovered reactor tools run here, signed as its session ([55576e2313](https://github.com/powerhouse-inc/powerhouse/commit/55576e2313))
+- **clint:** a cli that names no identity signs as the person who runs it ([a5a91139fb](https://github.com/powerhouse-inc/powerhouse/commit/a5a91139fb))
+- **reactor,reactor-api:** the host completes a delete its caller signed ([d012e82556](https://github.com/powerhouse-inc/powerhouse/commit/d012e82556))
+- **document-model,reactor-api:** finalize the authoring API names and drop @experimental ([e7563fa1ca](https://github.com/powerhouse-inc/powerhouse/commit/e7563fa1ca))
+
+### 🩹 Fixes
+
+- **ci:** build packages/vetra in the shard that tests ph-cli ([2fd66d342e](https://github.com/powerhouse-inc/powerhouse/commit/2fd66d342e))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **reactor-api,renown,codegen,ph-cli:** redirect schemes, url defaults in docs, bearer warning ([c9aa65bb4b](https://github.com/powerhouse-inc/powerhouse/commit/c9aa65bb4b))
+- **ph-cli,reactor-api,renown,shared:** ph mutate for ci, partial batches and outside a project ([7e567be821](https://github.com/powerhouse-inc/powerhouse/commit/7e567be821))
+- **reactor-api,ph-cli,renown,clint:** the renown login stays an operator beside ph_identity_key ([8dd66f08b9](https://github.com/powerhouse-inc/powerhouse/commit/8dd66f08b9))
+- **renown,reactor-api:** an outage costs every credential one timeout a minute ([f6afa3f28b](https://github.com/powerhouse-inc/powerhouse/commit/f6afa3f28b))
+- **ph-cli,renown,reactor-api:** ph token keeps a replacing token; renown re-checks hold an outage ([8e2e62a753](https://github.com/powerhouse-inc/powerhouse/commit/8e2e62a753))
+- **reactor-api,test-switchboard:** oauth limits a client can neither fill nor rotate past ([4528d485f8](https://github.com/powerhouse-inc/powerhouse/commit/4528d485f8))
+- **reactor-api,test-switchboard:** the consent pages' own buttons work in a browser ([7b698d9e62](https://github.com/powerhouse-inc/powerhouse/commit/7b698d9e62))
+- **reactor-api:** read x-forwarded-for only from a peer inside the deployment ([1707424792](https://github.com/powerhouse-inc/powerhouse/commit/1707424792))
+- **reactor-api,renown,shared,switchboard:** host sessions as the review of the device grant asks ([561c536a5a](https://github.com/powerhouse-inc/powerhouse/commit/561c536a5a))
+- **reactor,reactor-api:** a write's response reads its operations pinned to the write ([3087b3020d](https://github.com/powerhouse-inc/powerhouse/commit/3087b3020d))
+- **reactor-api:** a signed creation of the drive its header names passes the drive check ([aeb68c94a9](https://github.com/powerhouse-inc/powerhouse/commit/aeb68c94a9))
+- **reactor-api:** the zod requester validates the signed delete ([da18c4c27d](https://github.com/powerhouse-inc/powerhouse/commit/da18c4c27d))
+- **reactor-api:** an inspection lever is checked and logged in one resolver ([a1f8c72726](https://github.com/powerhouse-inc/powerhouse/commit/a1f8c72726))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.6 (2026-11-25)
 
 This was a version bump only for @powerhousedao/reactor-api to align it with other projects, there were no code changes.

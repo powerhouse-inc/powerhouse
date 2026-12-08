@@ -8,7 +8,7 @@ import {
   writeCredentialRecord,
   type CredentialLike,
 } from "./credential-records.js";
-import { ensurePseudonym, loginPaths } from "./identity.js";
+import { ensurePseudonym, loginPaths, loginPathsAt } from "./identity.js";
 import { fileAccessList } from "./owner-only.js";
 import {
   approvedSessionCredential,
@@ -316,5 +316,49 @@ describe("a withdrawn session", () => {
     expect(
       sessionWithdrawn({ dataDir, session: { ...session, credential: later } }),
     ).toBe(false);
+  });
+});
+
+describe("who would sign, per Renown", () => {
+  it("is the login of the given Renown, and nobody's for another", async () => {
+    const A = "https://renown.acme.test";
+    const paths = loginPathsAt(A, env);
+    fs.mkdirSync(paths.dir, { recursive: true });
+    const { publicKey } = await webcrypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    );
+    fs.writeFileSync(
+      paths.keypair,
+      JSON.stringify({
+        publicKey: await webcrypto.subtle.exportKey("jwk", publicKey),
+      }),
+    );
+    const address = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359";
+    fs.writeFileSync(
+      paths.file,
+      JSON.stringify({
+        renownUrl: A,
+        user: {
+          address,
+          chainId: 1,
+          credential: {
+            id: "urn:uuid:login-a",
+            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      }),
+    );
+    const peek = (renownUrl: string) =>
+      peekSessionSigner({
+        dataDir,
+        label: "vetra",
+        place: "home",
+        env,
+        renownUrl,
+      });
+    expect(peek(A)?.user.address).toBe(address);
+    expect(peek("https://renown.beta.test")).toBeUndefined();
   });
 });

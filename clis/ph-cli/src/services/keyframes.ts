@@ -366,9 +366,9 @@ function reasonOf(text: string): string | undefined {
 async function loginBearer(endpoint: string, aud = true): Promise<string> {
   const { bearerAudienceOf, generateAccessToken } =
     await import("@renown/sdk/node");
-  const { getRenown } = await import("./auth.js");
+  const { requireRenownLogin } = await import("./auth.js");
   const named = aud ? bearerAudienceOf(endpoint) : undefined;
-  const { token } = await generateAccessToken(await getRenown(), {
+  const { token } = await generateAccessToken(await requireRenownLogin(), {
     expiresIn: 3600,
     aud: named ?? false,
   });

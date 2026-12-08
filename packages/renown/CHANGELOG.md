@@ -1,3 +1,43 @@
+## 6.4.0-next.7 (2026-12-08)
+
+### 🚀 Features
+
+- **reactor-api,renown,shared,ph-cli,clint:** a host acts with the login of its own Renown ([2f753c45ca](https://github.com/powerhouse-inc/powerhouse/commit/2f753c45ca))
+- **renown:** open, check and log out the selected Renown login, never another ([e0712f952d](https://github.com/powerhouse-inc/powerhouse/commit/e0712f952d))
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+- **reactor-api,connect:** warn in development about legacy document models and legacy subgraphs ([ca53b49cf0](https://github.com/powerhouse-inc/powerhouse/commit/ca53b49cf0))
+- **ph-cli,renown,shared,switchboard:** ph migrate's identity step withdraws pre-6.4 logins ([d241b1cf60](https://github.com/powerhouse-inc/powerhouse/commit/d241b1cf60))
+- **ph-cli,shared,renown:** ph identity new makes the key a service signs with ([ea5f68ab09](https://github.com/powerhouse-inc/powerhouse/commit/ea5f68ab09))
+- **renown:** poll the console for a key's credential, and name the asking host ([4e040b956e](https://github.com/powerhouse-inc/powerhouse/commit/4e040b956e))
+- **shared,renown,reactor-browser:** the 6.4 line signs in at renown.id on staging ([e55675bb3e](https://github.com/powerhouse-inc/powerhouse/commit/e55675bb3e))
+- **switchboard,renown:** a switchboard signs as its instance key only, never as a renown login ([0865bc75b9](https://github.com/powerhouse-inc/powerhouse/commit/0865bc75b9))
+- **clint:** an agent's discovered reactor tools run here, signed as its session ([55576e2313](https://github.com/powerhouse-inc/powerhouse/commit/55576e2313))
+- **clint:** a cli that names no identity signs as the person who runs it ([a5a91139fb](https://github.com/powerhouse-inc/powerhouse/commit/a5a91139fb))
+- **document-model,reactor-api:** finalize the authoring API names and drop @experimental ([e7563fa1ca](https://github.com/powerhouse-inc/powerhouse/commit/e7563fa1ca))
+
+### 🩹 Fixes
+
+- **renown,shared,ph-cli:** never open another Renown's login, and find the default's folder ([bfac5acada](https://github.com/powerhouse-inc/powerhouse/commit/bfac5acada))
+- **ci:** build packages/vetra in the shard that tests ph-cli ([2fd66d342e](https://github.com/powerhouse-inc/powerhouse/commit/2fd66d342e))
+- **renown,shared,ph-cli:** a Renown login answers to the Renown that issued it ([09183e67ba](https://github.com/powerhouse-inc/powerhouse/commit/09183e67ba))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **reactor-api,renown,codegen,ph-cli:** redirect schemes, url defaults in docs, bearer warning ([c9aa65bb4b](https://github.com/powerhouse-inc/powerhouse/commit/c9aa65bb4b))
+- **ph-cli,reactor-api,renown,shared:** ph mutate for ci, partial batches and outside a project ([7e567be821](https://github.com/powerhouse-inc/powerhouse/commit/7e567be821))
+- **reactor-api,ph-cli,renown,clint:** the renown login stays an operator beside ph_identity_key ([8dd66f08b9](https://github.com/powerhouse-inc/powerhouse/commit/8dd66f08b9))
+- **ph-cli,renown,shared:** ph migrate --identity finishes a login once renown holds it no more ([9fe39f466f](https://github.com/powerhouse-inc/powerhouse/commit/9fe39f466f))
+- **renown,reactor-api:** an outage costs every credential one timeout a minute ([f6afa3f28b](https://github.com/powerhouse-inc/powerhouse/commit/f6afa3f28b))
+- **ph-cli,renown,reactor-api:** ph token keeps a replacing token; renown re-checks hold an outage ([8e2e62a753](https://github.com/powerhouse-inc/powerhouse/commit/8e2e62a753))
+- **reactor-api,test-switchboard:** the consent pages' own buttons work in a browser ([7b698d9e62](https://github.com/powerhouse-inc/powerhouse/commit/7b698d9e62))
+- **reactor-api,renown,shared,switchboard:** host sessions as the review of the device grant asks ([561c536a5a](https://github.com/powerhouse-inc/powerhouse/commit/561c536a5a))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.6 (2026-11-25)
 
 This was a version bump only for @renown/sdk to align it with other projects, there were no code changes.

@@ -1,3 +1,33 @@
+## 6.4.0-next.7 (2026-12-08)
+
+### 🚀 Features
+
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+- **reactor-api,connect:** warn in development about legacy document models and legacy subgraphs ([ca53b49cf0](https://github.com/powerhouse-inc/powerhouse/commit/ca53b49cf0))
+- **shared,renown,reactor-browser:** the 6.4 line signs in at renown.id on staging ([e55675bb3e](https://github.com/powerhouse-inc/powerhouse/commit/e55675bb3e))
+- **reactor-browser,connect:** only the app's own backend's sync refusal opens the sign-in gate ([048d08c47f](https://github.com/powerhouse-inc/powerhouse/commit/048d08c47f))
+- **reactor-browser:** a client with a signer sends no write unsigned ([b3ef9f0e3b](https://github.com/powerhouse-inc/powerhouse/commit/b3ef9f0e3b))
+- **reactor,connect:** a sync channel's refusal reaches the app's refusal handler ([b9b76dd5b7](https://github.com/powerhouse-inc/powerhouse/commit/b9b76dd5b7))
+- **connect-core:** a local page opened without its link points to the link ([6ab371cfc5](https://github.com/powerhouse-inc/powerhouse/commit/6ab371cfc5))
+- **clint:** an agent's discovered reactor tools run here, signed as its session ([55576e2313](https://github.com/powerhouse-inc/powerhouse/commit/55576e2313))
+- **clint:** a cli that names no identity signs as the person who runs it ([a5a91139fb](https://github.com/powerhouse-inc/powerhouse/commit/a5a91139fb))
+- **reactor-browser:** a signing client deletes and files under drives itself ([9b2577b0f8](https://github.com/powerhouse-inc/powerhouse/commit/9b2577b0f8))
+- **document-model,reactor-api:** finalize the authoring API names and drop @experimental ([e7563fa1ca](https://github.com/powerhouse-inc/powerhouse/commit/e7563fa1ca))
+
+### 🩹 Fixes
+
+- **ci:** build packages/vetra in the shard that tests ph-cli ([2fd66d342e](https://github.com/powerhouse-inc/powerhouse/commit/2fd66d342e))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **reactor-api,test-switchboard:** the consent pages' own buttons work in a browser ([7b698d9e62](https://github.com/powerhouse-inc/powerhouse/commit/7b698d9e62))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.6 (2026-11-25)
 
 ### 🩹 Fixes

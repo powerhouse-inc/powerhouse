@@ -163,10 +163,14 @@ Each is accepted and warned of at boot. `ph migrate` removes them from
 
 ### Logins in the project
 
-`ph login` writes to your home folder (`~/.ph/identities/renown/`), one login
-for every project, and never into a project. `ph logout` withdraws it at
-Renown and deletes it. Nobody logged in, you act as your pseudonym,
-`Anonymous 0x...`: `ph whoami` shows which.
+`ph login` writes to your home folder (`~/.ph/identities/renown/`), never into a
+project: one login per Renown, the default Renown's in that folder and any other
+in a folder named for it. A project names its Renown in `auth.renown.url`
+(`ph init --renown <url>` writes it), and `ph` uses your login there;
+`PH_CONNECT_RENOWN_URL` counts only where no project names one. `ph logout`
+withdraws one login at its Renown and deletes it (`--all` for every one).
+Nobody logged in, you act as your pseudonym, `Anonymous 0x...`: `ph whoami`
+shows which.
 
 ## After the upgrade
 

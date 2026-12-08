@@ -40,6 +40,8 @@ export function defaultIdentity(label: string): IdentityConfiguration {
         place: "home",
         interactive: o.interactive,
         ...(o.target ? { target: o.target } : {}),
+        // The project's Renown login, when it names one.
+        projectDir: process.cwd(),
       });
       return {
         signer: session.signer,

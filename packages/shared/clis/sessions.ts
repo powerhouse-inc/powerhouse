@@ -364,6 +364,10 @@ export function peekSessionSigner(o: {
   label: string;
   place: SessionPlace;
   env?: Env;
+  /** The Renown whose login would sign; see `readLogin`. */
+  renownUrl?: string;
+  /** The project whose `auth.renown.url` selects the login. */
+  projectDir?: string;
 }): SessionSigner | undefined {
   const env = o.env ?? process.env;
   if (o.place === "data-folder") {
@@ -383,7 +387,12 @@ export function peekSessionSigner(o: {
       );
     }
   }
-  const identity = readActiveIdentity({ dataDir: o.dataDir, env });
+  const identity = readActiveIdentity({
+    dataDir: o.dataDir,
+    env,
+    ...(o.renownUrl ? { renownUrl: o.renownUrl } : {}),
+    ...(o.projectDir ? { projectDir: o.projectDir } : {}),
+  });
   if (!identity) return undefined;
   if (identity.kind === "renown") {
     if (o.place === "data-folder") {

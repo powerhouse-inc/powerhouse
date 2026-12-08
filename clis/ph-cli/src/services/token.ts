@@ -340,6 +340,7 @@ async function identityOf(io: TokenIo): Promise<ActiveIdentity | undefined> {
     interactive: io.interactive,
     create: true,
     env: io.env,
+    projectDir: process.cwd(),
   });
 }
 
@@ -570,6 +571,7 @@ async function ownBearer(
     interactive: io.interactive,
     target: { url },
     env: io.env,
+    projectDir: process.cwd(),
   });
   return session.bearer({ expiresIn: 600, ...(aud === false ? { aud } : {}) });
 }

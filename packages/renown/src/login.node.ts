@@ -67,7 +67,7 @@ export async function browserLogin(
 ): Promise<BrowserLoginResult> {
   if (renown.user?.credential) {
     throw new Error(
-      `Already authenticated as ${renown.user.address}. Logout first.`,
+      `Already authenticated as ${renown.user.address} at ${renown.baseUrl}. Logout first.`,
     );
   }
 

@@ -5,8 +5,10 @@ import {
   addressOfKey,
   ensurePseudonym,
   loginPaths,
+  loginPathsAt,
   parsePrivateKey,
 } from "@powerhousedao/shared/clis/identity";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import {
   ChannelScheme,
   EventBus,
@@ -119,6 +121,42 @@ describe("the operator set", () => {
       }),
     );
   }
+
+  it("administers by the login of its own Renown", () => {
+    const home = path.join(tempDir(), "home");
+    const env = { PH_IDENTITY_HOME: home };
+    // The default Renown's login, as every ph writes it, and one at A.
+    writeLogin(home, LOGIN);
+    const A = "https://renown.acme.test";
+    const atA = loginPathsAt(A, env).file;
+    mkdirSync(path.dirname(atA), { recursive: true });
+    writeFileSync(
+      atA,
+      JSON.stringify({
+        renownUrl: A,
+        user: {
+          address: NAMED,
+          chainId: 1,
+          credential: {
+            id: "urn:uuid:login-a",
+            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      }),
+    );
+    const of = (renownUrl: string) =>
+      new OperatorSet({
+        admins: [],
+        source: { osUser: true, addresses: [] },
+        env,
+        renownUrl,
+        log: () => undefined,
+      });
+    expect(of(A).has(NAMED)).toBe(true);
+    expect(of(A).has(LOGIN)).toBe(false);
+    expect(of(DEFAULT_RENOWN_URL).has(LOGIN)).toBe(true);
+    expect(of(DEFAULT_RENOWN_URL).has(NAMED)).toBe(false);
+  });
 
   it("keeps the OS user's Renown login beside PH_IDENTITY_KEY's key", () => {
     const home = path.join(tempDir(), "home");

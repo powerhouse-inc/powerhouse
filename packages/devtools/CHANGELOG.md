@@ -1,3 +1,33 @@
+## 6.4.0-next.7 (2026-12-08)
+
+### 🚀 Features
+
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+- **devtools:** mark legacy document models and subgraphs ([471b1ec4d9](https://github.com/powerhouse-inc/powerhouse/commit/471b1ec4d9))
+- **devtools:** let a panel show a mark beside its problem count ([130df66ec6](https://github.com/powerhouse-inc/powerhouse/commit/130df66ec6))
+- **reactor-api,connect:** warn in development about legacy document models and legacy subgraphs ([ca53b49cf0](https://github.com/powerhouse-inc/powerhouse/commit/ca53b49cf0))
+- **shared,renown,reactor-browser:** the 6.4 line signs in at renown.id on staging ([e55675bb3e](https://github.com/powerhouse-inc/powerhouse/commit/e55675bb3e))
+- **clint:** an agent's discovered reactor tools run here, signed as its session ([55576e2313](https://github.com/powerhouse-inc/powerhouse/commit/55576e2313))
+- **clint:** a cli that names no identity signs as the person who runs it ([a5a91139fb](https://github.com/powerhouse-inc/powerhouse/commit/a5a91139fb))
+- **document-model,reactor-api:** finalize the authoring API names and drop @experimental ([e7563fa1ca](https://github.com/powerhouse-inc/powerhouse/commit/e7563fa1ca))
+
+### 🩹 Fixes
+
+- **ci:** build packages/vetra in the shard that tests ph-cli ([2fd66d342e](https://github.com/powerhouse-inc/powerhouse/commit/2fd66d342e))
+- **devtools:** match the legacy migration prompts to ph migrate in 6.3 ([#3422](https://github.com/powerhouse-inc/powerhouse/issues/3422))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **devtools:** keep the box shadow of popups in a shadow root ([6d9769ceba](https://github.com/powerhouse-inc/powerhouse/commit/6d9769ceba))
+- **reactor-api,test-switchboard:** the consent pages' own buttons work in a browser ([7b698d9e62](https://github.com/powerhouse-inc/powerhouse/commit/7b698d9e62))
+- **devtools:** use the official Powerhouse logo ([960ceca529](https://github.com/powerhouse-inc/powerhouse/commit/960ceca529))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.6 (2026-11-25)
 
 This was a version bump only for @powerhousedao/devtools to align it with other projects, there were no code changes.

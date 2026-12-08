@@ -1,16 +1,22 @@
 import {
   addressOfKey,
   ensurePseudonym,
+  listLogins,
   loginPaths,
+  loginPathsAt,
   parsePrivateKey,
+  selectedRenown,
 } from "@powerhousedao/shared/clis/identity";
 import { fileAccessList } from "@powerhousedao/shared/clis/owner-only";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  notLoggedInLines,
+  otherLoginsLine,
   projectLoginNotice,
   runIdentityNew,
   runLogout,
@@ -19,6 +25,8 @@ import {
 
 const ADDRESS = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
 const RENOWN = "https://renown.test";
+const OTHER = "https://renown.other.test";
+const BOB = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359";
 const SWITCHBOARD = "https://switchboard.test/graphql";
 
 let root: string;
@@ -51,23 +59,27 @@ const noRenown = () =>
     Promise.resolve(new Response("no", { status: 404 })),
   );
 
-/** `ph login` as it ends: the session key and the user, in the home folder. */
-async function login() {
+/** `ph login` as it ends: the session key and the user, kept for `renownUrl`. */
+async function login(renownUrl = RENOWN, address: string = ADDRESS) {
   noRenown();
+  // getRenown keeps one Renown per process, as one `ph login` run does.
+  vi.resetModules();
   const { getRenown } = await import("../src/services/auth.js");
-  const renown = await getRenown(RENOWN);
-  const paths = loginPaths();
-  const stored = JSON.parse(fs.readFileSync(paths.file, "utf8")) as Record<
-    string,
-    unknown
-  >;
+  const renown = await getRenown(renownUrl, { prepareLogin: true });
+  const paths = loginPathsAt(renownUrl);
+  const stored = (
+    fs.existsSync(paths.file)
+      ? JSON.parse(fs.readFileSync(paths.file, "utf8"))
+      : {}
+  ) as Record<string, unknown>;
+  stored.renownUrl = renownUrl;
   stored.user = {
-    address: ADDRESS,
+    address,
     chainId: 1,
     networkId: "eip155",
-    did: `did:pkh:eip155:1:${ADDRESS.toLowerCase()}`,
+    did: `did:pkh:eip155:1:${address.toLowerCase()}`,
     credential: {
-      id: "urn:uuid:login-1",
+      id: `urn:uuid:${address}`,
       expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
     },
   };
@@ -78,7 +90,7 @@ async function login() {
 describe("ph login", () => {
   it("keeps its key and login in the home folder, not the project", async () => {
     const renown = await login();
-    expect(fs.existsSync(loginPaths().keypair)).toBe(true);
+    expect(fs.existsSync(loginPathsAt(RENOWN).keypair)).toBe(true);
     expect(renown.did).toMatch(/^did:key:/);
     expect(fs.existsSync(path.join(store, ".ph"))).toBe(false);
   });
@@ -146,8 +158,8 @@ describe("ph logout", () => {
     expect(await runLogout({ renownUrl: RENOWN }, print)).toBe(0);
     expect(requests).toContain(SWITCHBOARD);
     expect(lines[0]).toBe("Withdrew the login at Renown.");
-    expect(fs.existsSync(loginPaths().keypair)).toBe(false);
-    expect(fs.existsSync(loginPaths().file)).toBe(false);
+    expect(fs.existsSync(loginPathsAt(RENOWN).keypair)).toBe(false);
+    expect(fs.existsSync(loginPathsAt(RENOWN).file)).toBe(false);
     expect(lines.at(-1)).toBe(`Now acting as ${pseudonym.label}.`);
   });
 
@@ -252,5 +264,127 @@ describe("ph identity new", () => {
     const saved = JSON.parse(out.join("\n")) as Record<string, string>;
     expect(saved).toMatchObject({ file, env: "PH_IDENTITY_KEY" });
     expect(saved.privateKey).toBeUndefined();
+  });
+});
+
+describe("logins per Renown", () => {
+  /** A project whose powerhouse.config.json names `renownUrl`. */
+  function projectAt(renownUrl: string) {
+    const project = path.join(root, "project");
+    fs.mkdirSync(project, { recursive: true });
+    fs.writeFileSync(
+      path.join(project, "powerhouse.config.json"),
+      JSON.stringify({ auth: { admins: [], renown: { url: renownUrl } } }),
+    );
+    return project;
+  }
+
+  /** Every Renown withdraws whatever it is asked to. */
+  const withdrawAll = () =>
+    vi.stubGlobal("fetch", (input: string | URL) =>
+      Promise.resolve(
+        String(input).endsWith("/api/switchboard")
+          ? Response.json({ endpoint: SWITCHBOARD })
+          : Response.json({ data: { renown_revokeCredential: true } }),
+      ),
+    );
+
+  it("ph login at a second Renown keeps the first", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    expect(listLogins().map((l) => [l.renownUrl, l.address])).toEqual([
+      [OTHER, BOB],
+      [RENOWN, ADDRESS],
+    ]);
+    expect(otherLoginsLine(OTHER)).toBe(`Also logged in at: ${RENOWN}`);
+    expect(otherLoginsLine(undefined)).toBe(
+      `Also logged in at: ${OTHER}, ${RENOWN}`,
+    );
+  });
+
+  it("ph whoami uses the project's Renown over PH_CONNECT_RENOWN_URL", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    const project = projectAt(OTHER);
+    vi.stubEnv("PH_CONNECT_RENOWN_URL", RENOWN);
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+
+    await runWhoami({}, print);
+
+    expect(lines).toContain(`  Address:  ${BOB}`);
+    expect(lines).toContain(
+      `  Renown:   ${OTHER} (from powerhouse.config.json)`,
+    );
+    expect(lines).toContain(
+      `PH_CONNECT_RENOWN_URL names ${RENOWN}; this project uses ${OTHER}.`,
+    );
+    expect(
+      lines.some((l) => l.startsWith(`Also logged in at: ${RENOWN}`)),
+    ).toBe(true);
+  });
+
+  it("ph logout with two logins and no choice refuses", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    withdrawAll();
+
+    expect(await runLogout({}, print)).toBe(1);
+
+    expect(lines).toEqual([
+      `You are logged in at ${OTHER}, ${RENOWN}. Choose one: ph logout --renown-url <url>, or ph logout --all.`,
+    ]);
+    expect(listLogins()).toHaveLength(2);
+  });
+
+  it("ph logout --all removes every login", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    withdrawAll();
+
+    expect(await runLogout({ all: true }, print)).toBe(0);
+
+    expect(listLogins()).toEqual([]);
+  });
+
+  it("ph access-token names the Renown it needs", async () => {
+    await login(RENOWN);
+    const project = projectAt(OTHER);
+
+    expect(
+      notLoggedInLines(selectedRenown({ projectDir: project }, process.env)),
+    ).toEqual([
+      `Not logged in at ${OTHER}. Run: ph login --renown-url ${OTHER}`,
+      `Also logged in at: ${RENOWN}`,
+    ]);
+  });
+
+  it("never mints from another Renown's login left in the top-level slot", async () => {
+    // A login at OTHER that an older ph left where every ph reads.
+    const slot = loginPaths();
+    fs.mkdirSync(path.dirname(slot.file), { recursive: true });
+    fs.writeFileSync(
+      slot.file,
+      JSON.stringify({
+        renownUrl: OTHER,
+        user: {
+          address: BOB,
+          chainId: 1,
+          networkId: "eip155",
+          did: `did:pkh:eip155:1:${BOB.toLowerCase()}`,
+          credential: {
+            id: "urn:uuid:slot",
+            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      }),
+    );
+    vi.spyOn(process, "cwd").mockReturnValue(projectAt(DEFAULT_RENOWN_URL));
+    noRenown();
+    vi.resetModules();
+    const { requireRenownLogin } = await import("../src/services/auth.js");
+
+    await expect(requireRenownLogin()).rejects.toThrow(
+      `Not logged in at ${DEFAULT_RENOWN_URL}.`,
+    );
   });
 });

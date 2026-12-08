@@ -48,6 +48,8 @@ describe("withPersonSigning", () => {
       place: "home",
       interactive: false,
       target: { url: "http://localhost:4001" },
+      // The project's Renown login, when it names one.
+      projectDir: process.cwd(),
     });
     expect(await remote.tokenProvider?.()).toBe("bearer-1");
     await signer.open();

@@ -1034,13 +1034,16 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const stateDir = authStateDir(optionAuth);
   // Administration over HTTP: ADMINS, and whom the launcher named.
   const operatorSource = parseOperatorSource(optionAuth.operator);
+  // The OS user's login at this instance's Renown is the one that administers.
+  const operatorRenown = renown.url ?? DEFAULT_RENOWN_URL;
   const operators = new OperatorSet({
     admins,
     source: operatorSource,
     dataDir: path.dirname(stateDir),
+    renownUrl: operatorRenown,
     log: (message) => logger.warn("@message", message),
   });
-  const keyBesideLogin = identityKeyBesideLogin();
+  const keyBesideLogin = identityKeyBesideLogin(process.env, operatorRenown);
   if (keyBesideLogin) logger.warn("@message", keyBesideLogin);
   if (operators.configured) {
     logger.info("Administered by @operators", operators.describe());

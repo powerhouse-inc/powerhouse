@@ -1,4 +1,4 @@
-# PH-CMD CLI Commands (6.4.0-next.6)<br>
+# PH-CMD CLI Commands (6.4.0-next.7)<br>
 This document provides detailed information about the available commands in the PH-CMD CLI. The CLI is published as `ph-cmd` and is invoked with the `ph` command.<br><br>
 The Powerhouse CLI (ph-cmd) is a command-line interface tool that provides essential commands for managing Powerhouse projects.
 The tool and it's commands are fundamental for creating, building, and running Document Models as a builder in studio mode.<br>
@@ -38,6 +38,10 @@ Specify the exact semver release version to use for your project.<br><br>
 #### Remote Drive <br>
 Remote drive identifier.<br><br>
 **usage:** `--remote-drive, -r <str>`<br>
+
+#### Renown <br>
+The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.<br><br>
+**usage:** `--renown <str>`<br>
 
 #### Clone <br>
 Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).<br><br>
@@ -188,6 +192,10 @@ Specify the exact semver release version to use for your project.<br><br>
 #### Remote Drive <br>
 Remote drive identifier.<br><br>
 **usage:** `--remote-drive, -r <str>`<br>
+
+#### Renown <br>
+The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.<br><br>
+**usage:** `--renown <str>`<br>
 
 #### Clone <br>
 Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).<br><br>

@@ -29,7 +29,8 @@ export const verbs = ["run", "dev", "build", "serve"];
  * the first page that signs in. */
 const issuers: LocalSignInIssuerFactory = async (o) => {
   const { createLocalSignInIssuer } = await import("@renown/sdk/local-sign-in");
-  return createLocalSignInIssuer(o);
+  // A project's Connect: the login of the project's Renown, if it names one.
+  return createLocalSignInIssuer({ ...o, projectDir: process.cwd() });
 };
 
 /** The Connect studio arguments, with the keys this host and

@@ -7,6 +7,7 @@ import {
 import {
   ensurePseudonym,
   loginPaths,
+  loginPathsAt,
   readActiveIdentity,
 } from "@powerhousedao/shared/clis/identity";
 import type {
@@ -258,6 +259,44 @@ describe("createLocalSignInIssuer", () => {
     expect(
       await issuer.renew({ bearer: await tab.bearer({ credential }) }),
     ).toEqual({ ok: false, status: 401, reason: "expired" });
+  });
+
+  it("leaves the login of the host's Renown to the page, and not another's", async () => {
+    const A = "https://renown.acme.test";
+    const paths = loginPathsAt(A, env);
+    fs.mkdirSync(paths.dir, { recursive: true });
+    fs.writeFileSync(
+      paths.file,
+      JSON.stringify({
+        renownUrl: A,
+        user: {
+          address: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+          chainId: 1,
+          networkId: "eip155",
+          did: "did:pkh:eip155:1:0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed",
+          credential: {
+            id: "urn:uuid:login-a",
+            expirationDate: new Date(Date.now() + DAY).toISOString(),
+          },
+        },
+      }),
+    );
+    const atA = createLocalSignInIssuer({ dataDir, env, renownUrl: A });
+    const { did } = await page();
+    expect(await atA.signIn({ sessionDid: did })).toMatchObject({
+      ok: false,
+      status: 409,
+      reason: "renown-login",
+    });
+    // A host of another Renown signs in as the pseudonym instead.
+    const atB = createLocalSignInIssuer({
+      dataDir,
+      env,
+      renownUrl: "https://renown.beta.test",
+    });
+    expect(await atB.signIn({ sessionDid: did })).not.toMatchObject({
+      reason: "renown-login",
+    });
   });
 
   it("leaves a Renown login to the page's own sign-in", async () => {
