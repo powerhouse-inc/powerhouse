@@ -480,8 +480,11 @@ streams are not re-checked.
 The credential records in the data folder (`.ph/credentials/`) answer at the
 door without a call to Renown. In the background the host re-checks them at
 the Renown that holds each credential every `PH_CREDENTIAL_REFRESH_INTERVAL`
-(milliseconds, or a duration such as `30s`, `5m`, `1h`; default a minute; `0`
-turns the refresh off), at most 25 records a pass, the longest unasked first.
+(`auth.credentialRefreshMs` in the config; a bare number is milliseconds, or a
+duration such as `30s`, `5m`, `1h`; default a minute; `0` turns the refresh
+off; any other value is at least `10s` and at most `24h`, one outside clamped
+to the bound with a warning that names the value), at most 25 records a pass,
+the longest unasked first.
 A record no Renown can hold (a pseudonym's, a page's, the desktop's, an
 enrolled one, a host session's a pseudonym approved) is never asked about.
 Only a switchboard read model's word about the record's own credential, by its

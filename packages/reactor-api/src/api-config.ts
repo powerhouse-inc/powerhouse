@@ -55,7 +55,8 @@ export type ReactorApiConfig = {
     credentialCacheTtlMs?: number;
     wsRecheckMs?: number;
     /** How often recorded credentials are re-checked at their Renown in the
-     *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); `0` turns it off. */
+     *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); `0` turns it off, else
+     *  within [10 s, 24 h]. */
     credentialRefreshMs?: number;
     /** No longer read (warned when on): no caller becomes the owner. */
     ownerClaim?: boolean;
