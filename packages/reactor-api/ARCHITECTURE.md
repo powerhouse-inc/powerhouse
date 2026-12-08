@@ -174,6 +174,27 @@ check, and reads it again otherwise. The order is as fine as the note, an
 hour: an address that enrols more than 50 sessions within an hour can evict
 one in use, whose holder then enrols again.
 
+A host accepts on the evidence it holds and never waits for evidence at the
+door: a record answers at once, for as long as it is there. What reaches the
+records from Renown is the background refresh (`src/services/credential-refresh.ts`,
+`CredentialVerifier.refresh`), never the door. On a timer (every
+`PH_CREDENTIAL_REFRESH_INTERVAL`, a minute by default, plus a jitter of up to
+a tenth; `0` turns it off) a pass takes the live records asked about longest
+ago, at most 100, and asks each record's Renown (`renownUrl`, which a login
+that records its Renown and a Renown-approved host session write; a record
+naming none is asked at the host's own Renown and the legacy `www.renown.id`)
+through its switchboard read model only: "active" notes `<id>.checked` beside
+the record, "revoked" or "expired" writes the tombstone a withdrawal writes
+(`by: "renown"`) and removes the record, so the door refuses the credential
+from the next request as `withdrawn-at-renown` and the auth service drops
+what held it; "absent" from one Renown leaves the next to answer; no answer, a
+Renown without a read model (REST only, whose silence is no evidence) or an
+error leaves the record as it is, to be asked again next pass, and that
+Renown is not asked again in the pass. A pass under way is never doubled, and
+the next waits a whole interval after it ends. No request is delayed or
+refused because a pass has not run or Renown is unreachable. The boot says
+`Recorded credentials are re-checked at their Renown every <interval>.`
+
 A host session token is taken only where `options.hostSessions` is set: the
 GraphQL middleware, the WebSocket (`authenticateWebSocketConnection`), HTTP
 `/mcp` (`mcp-request-authorizer.ts`) and the switchboard's attachment routes.
