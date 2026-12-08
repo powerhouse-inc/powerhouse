@@ -31,7 +31,7 @@ const problems = buildDocs({
 const shown = (file: string) => relative(process.cwd(), file);
 if (problems.length > 0) {
   console.error(
-    `${shown(outDir)} was not written. Fix these problems in ${shown(sourceDir)}:`,
+    `${shown(outDir)} was not written: its README index can't be rendered. Fix these problems in ${shown(sourceDir)}, then run \`pnpm verify\` in apps/academy for the other checks:`,
   );
   for (const { file, line, message } of problems) {
     console.error(`  ${shown(join(sourceDir, file))}:${line}: ${message}`);
