@@ -38,9 +38,10 @@ This command:
 3. Outputs the token to stdout (info to stderr) for easy piping
 
 Prerequisites:
-  You must have a cryptographic identity. Run 'ph login' first to:
-  - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
+  A Renown login: run 'ph login' first. It logs in at the project's Renown
+  (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default) and keeps the
+  login with its session key in ~/.ph/identities/renown, one login per Renown.
+  The token is minted from that login's key; without a login the command stops.
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:

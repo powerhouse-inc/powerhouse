@@ -168,7 +168,7 @@ export const phCliHelpCommands = {
     name: "login",
     args: loginArgs,
     description:
-      "Log in with Renown using your Ethereum wallet, for every project of this user",
+      "Log in with Renown using your Ethereum wallet, at this project's Renown (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default); one login per Renown, kept in your home folder",
     handler: () => {},
   }),
   logout: helpCommand({

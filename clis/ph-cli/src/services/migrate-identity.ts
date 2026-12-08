@@ -32,7 +32,8 @@ import path from "node:path";
  * 1. `.ph/.renown.json` with a user: withdrawn at Renown with a bearer of
  *    `.ph/.keypair.json`, kept as a tombstone in `.ph/credentials/withdrawn/`
  *    (the credential with it), deleted. The key stays: it is the
- *    switchboard's own. One `ph login` puts the login in the home folder.
+ *    switchboard's own. `ph login` in the project puts a login at its Renown
+ *    in the home folder (one login per Renown).
  * 2. `.ph/vetra/agent/`: the same, then the folder goes, its key with it;
  *    both `preview-trusted-keys.json` (`.ph/`, `.ph/vetra/`) go.
  * 3. `.ph/.owner.json`: its address printed, the file deleted, ADMINS named.
@@ -1244,7 +1245,7 @@ export async function migrateIdentity(
   if (step.loginRemoved) {
     say(
       step,
-      "Run `ph login` once: a Renown login lives in your home folder now, for every project.",
+      "Run `ph login` in this project: it logs in at the project's Renown (`auth.renown.url`, else `PH_CONNECT_RENOWN_URL`, else the default), into your home folder. One login per Renown.",
     );
   }
 

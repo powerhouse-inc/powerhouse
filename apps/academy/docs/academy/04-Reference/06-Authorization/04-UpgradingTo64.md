@@ -32,8 +32,10 @@ Each item acts on what it finds, so a second run says `nothing to do`:
    with a bearer of `.ph/.keypair.json`, keeps the credential as a tombstone
    in `.ph/credentials/withdrawn/`, and deletes the file. `.ph/.keypair.json`
    stays: it is the switchboard's own key, and the history it signed stays
-   valid as signed by that instance. Run `ph login` once afterwards: a login
-   lives in your home folder now, for every project.
+   valid as signed by that instance. Run `ph login` in the project afterwards:
+   it logs in at the project's Renown (`auth.renown.url`, else
+   `PH_CONNECT_RENOWN_URL`, else the default), into your home folder; one
+   login per Renown (see [Logins in the project](#logins-in-the-project)).
 2. **Studio's agent login** (`.ph/vetra/agent/`): withdrawn and kept the same
    way, then the folder is deleted. Studio's agent signs as its own labelled
    session now. Both `preview-trusted-keys.json` files (`.ph/` and
@@ -65,10 +67,11 @@ The step asks `https://www.renown.id` first, where `ph login` logged in before
 URL). No environment variable changes which Renown is asked first. The step
 prints which Renown it asks and why.
 
-A login file does not say which Renown it was made at. So when the first
-Renown answers that it never held a login, that is no proof the login is gone,
-and the step asks the read models of the other Renowns the login may have
-been made at, each once:
+A login file from before 6.4 does not say which Renown it was made at (one
+6.4 wrote records it, and the step asks that Renown alone). So when the first
+Renown answers that it never held such a login, that is no proof the login is
+gone, and the step asks the read models of the other Renowns the login may
+have been made at, each once:
 
 - the project's own Renown: `auth.renown.url` in `powerhouse.config.json`
   (which selects the login since 6.4), and Connect's `connect.renown.url`;

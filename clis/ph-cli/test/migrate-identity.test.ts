@@ -280,7 +280,7 @@ describe("ph migrate's identity step", () => {
     expect(text).toContain(
       ".ph/.keypair.json stays: it is this project's switchboard key",
     );
-    expect(text).toContain("Run `ph login` once");
+    expect(text).toContain("Run `ph login` in this project");
 
     // 2. The agent's folder and both trusted-key files.
     expect(fs.existsSync(path.join(ph, "vetra", "agent"))).toBe(false);
@@ -389,7 +389,7 @@ describe("ph migrate's identity step", () => {
     expect(fs.existsSync(path.join(ph, "vetra", "agent", ".renown.json"))).toBe(
       true,
     );
-    expect(text).not.toContain("Run `ph login` once");
+    expect(text).not.toContain("Run `ph login` in this project");
   });
 
   it("deletes an expired login without asking Renown", async () => {
@@ -690,7 +690,7 @@ describe("ph migrate's identity step", () => {
       expect(text).toContain(
         `Once ${LEGACY} answers, run \`ph migrate --identity --renown-url ${LEGACY}\`.`,
       );
-      expect(text).not.toContain("Run `ph login` once");
+      expect(text).not.toContain("Run `ph login` in this project");
     });
 
     it("finishes only when every known Renown holds it no more or never did", async () => {
@@ -919,7 +919,7 @@ describe("ph migrate's identity step", () => {
       "Kept .ph/.renown.json: the project's Renown login of ada",
     );
     expect(text).toContain(`Withdraw it with your wallet at ${RENOWN}/me`);
-    expect(text).not.toContain("Run `ph login` once");
+    expect(text).not.toContain("Run `ph login` in this project");
 
     checks = ["revoked"];
     out = [];
