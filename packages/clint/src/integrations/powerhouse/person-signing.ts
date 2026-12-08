@@ -39,6 +39,7 @@ export function withPersonSigning<R extends DocumentRegistry = AnyRegistry>(
           place: "home",
           interactive: false,
           target: { url: o.switchboardBase },
+          projectDir: process.cwd(),
         });
       } catch (error) {
         const cause = (error as { cause?: unknown }).cause;

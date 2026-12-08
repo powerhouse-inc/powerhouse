@@ -570,6 +570,7 @@ export async function runMutate(
       // A pseudonym's credential is enrolled there; Renown vouches for a login's.
       target: { url: host.base },
       env: io.env,
+      projectDir: process.cwd(),
     });
     const signer = signedAs(session);
 

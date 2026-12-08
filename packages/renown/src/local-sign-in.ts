@@ -76,8 +76,16 @@ export function createLocalSignInIssuer(o: {
   sessions?: readonly string[];
   env?: Env;
   now?: () => number;
+  /** The host's Renown: the login there is the one that acts. */
+  renownUrl?: string;
+  /** The project whose `auth.renown.url` selects the login. */
+  projectDir?: string;
 }): LocalSignInIssuer {
   const env = o.env ?? process.env;
+  const select = {
+    ...(o.renownUrl ? { renownUrl: o.renownUrl } : {}),
+    ...(o.projectDir ? { projectDir: o.projectDir } : {}),
+  };
   const now = o.now ?? Date.now;
   const declared = new Set(o.sessions ?? []);
   let unlocked: ActiveIdentity | undefined;
@@ -94,7 +102,7 @@ export function createLocalSignInIssuer(o: {
     password: string | undefined,
     use: (identity: ActiveIdentity) => Promise<T>,
   ): Promise<T | LocalSignInRefusal> {
-    const info = readActiveIdentity({ dataDir: o.dataDir, env });
+    const info = readActiveIdentity({ dataDir: o.dataDir, env, ...select });
     if (info?.kind === "renown") {
       unlocked = undefined;
       return refuse(409, "renown-login", info.label);
@@ -117,6 +125,7 @@ export function createLocalSignInIssuer(o: {
         interactive: false,
         create: true,
         env,
+        ...select,
         ...(password === undefined ? {} : { password }),
       });
       if (!resolved || resolved.kind !== "pseudonym") {
@@ -247,7 +256,7 @@ export function createLocalSignInIssuer(o: {
     const carried: PowerhouseVerifiableCredential | undefined =
       carriedCredentialOf(verified);
     const binding = carried && credentialBindingOf(carried as CredentialLike);
-    const info = readActiveIdentity({ dataDir: o.dataDir, env });
+    const info = readActiveIdentity({ dataDir: o.dataDir, env, ...select });
     if (info?.kind === "renown") return refuse(409, "renown-login", info.label);
     if (
       !carried ||
@@ -309,7 +318,7 @@ export function createLocalSignInIssuer(o: {
         const identity = unlocked;
         // A plain key: the sessions renew their own. Locked: nothing to do.
         if (!identity?.encrypted || declared.size === 0) return [];
-        const info = readActiveIdentity({ dataDir: o.dataDir, env });
+        const info = readActiveIdentity({ dataDir: o.dataDir, env, ...select });
         if (info?.kind !== "pseudonym" || info.address !== identity.address) {
           return [];
         }

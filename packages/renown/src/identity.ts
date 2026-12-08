@@ -703,7 +703,13 @@ async function pseudonymSession(
 /** The session a Renown login signs with: the login's own, or an approved one. */
 async function renownSession(
   active: ActiveIdentity,
-  o: { dataDir: string; label: string; place: SessionPlace; env: Env },
+  o: {
+    dataDir: string;
+    label: string;
+    place: SessionPlace;
+    env: Env;
+    select?: LoginSelection;
+  },
 ): Promise<SessionSource> {
   const login = active.renown!;
   if (login.expired) throw new LoginExpiredError(login.label, login.expiresAt);
@@ -721,7 +727,7 @@ async function renownSession(
       credential: credential as PowerhouseVerifiableCredential,
     };
   }
-  const home = await readHomeLogin(o.env);
+  const home = await readHomeLogin(o.env, o.select);
   if (!home?.user.credential) {
     throw new LoginExpiredError(login.label, login.expiresAt);
   }
@@ -828,8 +834,16 @@ export async function openSession(o: {
   pseudonym?: boolean;
   reissueWithdrawn?: boolean;
   env?: Env;
+  /** The Renown whose login opens the session (a host's own). */
+  renownUrl?: string;
+  /** The project whose `auth.renown.url` selects the login. */
+  projectDir?: string;
 }): Promise<OpenSession> {
   const env = o.env ?? process.env;
+  const select = {
+    ...(o.renownUrl ? { renownUrl: o.renownUrl } : {}),
+    ...(o.projectDir ? { projectDir: o.projectDir } : {}),
+  };
   if (o.place === "data-folder" && o.dataDir === undefined) {
     throw new Error(
       `The session "${o.label}" is a store's: it needs the store's data folder.`,
@@ -851,7 +865,8 @@ export async function openSession(o: {
   } else {
     if (
       o.pseudonym === false &&
-      readActiveIdentity({ dataDir: o.dataDir, env })?.kind !== "renown"
+      readActiveIdentity({ dataDir: o.dataDir, env, ...select })?.kind !==
+        "renown"
     ) {
       throw new SessionApprovalRequiredError(o.label);
     }
@@ -860,6 +875,7 @@ export async function openSession(o: {
       interactive: o.interactive,
       create: true,
       env,
+      ...select,
       ...(o.password === undefined ? {} : { password: o.password }),
     });
     if (!resolved) {
@@ -870,7 +886,7 @@ export async function openSession(o: {
     active = resolved;
     source =
       active.kind === "renown"
-        ? await renownSession(active, where)
+        ? await renownSession(active, { ...where, select })
         : await pseudonymSession(active, where);
   }
   let { credential } = source;
