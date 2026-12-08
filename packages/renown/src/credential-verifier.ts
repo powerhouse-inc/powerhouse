@@ -126,7 +126,7 @@ export interface CredentialCheckOptions {
 }
 
 export interface CredentialRefreshOptions {
-  /** At most this many records are asked about in one pass. 100. */
+  /** At most this many records are asked about in one pass. 25. */
   limit?: number;
   /** A record asked about within this long is not asked again. 60 s. */
   intervalMs?: number;
@@ -923,13 +923,20 @@ export function createCredentialVerifier(
               all.findIndex((other) => sameRenown(other, url)) === index,
           );
       let heard: "held" | "withdrawn" | "absent" | "replaced" | "none" = "none";
+      // Whether a Renown asked gave no answer: "absent" is then only part of
+      // one, and the pass has none for the record.
+      let unanswered = false;
       for (const renownUrl of renowns) {
-        if (down.has(renownUrl)) continue;
+        if (down.has(renownUrl)) {
+          unanswered = true;
+          continue;
+        }
         let status: RecordedCredentialStatus;
         try {
           const source = await readModelAt(renownUrl);
           if (source === null) {
             down.add(renownUrl);
+            unanswered = true;
             continue;
           }
           // REST only: what it does not serve is no evidence of a withdrawal.
@@ -949,6 +956,7 @@ export function createCredentialVerifier(
         }
         if (status === "unknown") {
           down.add(renownUrl);
+          unanswered = true;
           continue;
         }
         if (status === "active") {
@@ -974,6 +982,9 @@ export function createCredentialVerifier(
         // Absent: this Renown does not list it; another may.
         heard = "absent";
       }
+      // Absent from the Renowns that answered while one did not: no answer
+      // for the record this pass, so no note and no step of the back-off.
+      if (heard === "absent" && unanswered) heard = "none";
       // Renown's answer, noted: held resets the count of passes no Renown
       // held it, absent everywhere raises it, which paces the next ask.
       const note = (absent: number) => {

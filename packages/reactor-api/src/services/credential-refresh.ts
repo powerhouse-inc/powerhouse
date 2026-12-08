@@ -21,9 +21,8 @@ import type { ILogger } from "document-model";
  * waits a whole interval again. Replicas each run their own.
  */
 
-/** How often the records are re-checked, and the most asked about per pass. */
+/** How often the records are re-checked; the verifier sets the most asked about per pass (25). */
 export const DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS = 60_000;
-export const DEFAULT_CREDENTIAL_REFRESH_LIMIT = 100;
 /**
  * The least and the most the interval can be: below, a host polls Renown (one
  * service for every host) without end; above, nothing is gained, and a

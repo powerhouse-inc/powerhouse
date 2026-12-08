@@ -1203,6 +1203,45 @@ describe("createCredentialVerifier: the refresh of records", () => {
     expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
   });
 
+  it("takes no step of the back-off on a part answer: a Renown down, the other absent", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+    });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    // The host's own Renown does not list it; the legacy one does not answer.
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { down: true } });
+    expect(await v.refresh()).toMatchObject({
+      asked: 1,
+      absent: 0,
+      unanswered: 1,
+    });
+    expect(readCredentialRecordCheck({ dataDir, id })).toBeUndefined();
+    // The other way round, the same.
+    renowns({ [OWN]: { down: true }, [LEGACY]: { rows: [] } });
+    clock += 61_000;
+    expect(await v.refresh()).toMatchObject({
+      asked: 1,
+      absent: 0,
+      unanswered: 1,
+    });
+    expect(readCredentialRecordCheck({ dataDir, id })).toBeUndefined();
+    // Asked again at the interval, not the back-off's pace; absent from both
+    // (both answering) is the first step of it.
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [] } });
+    clock += 61_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(1);
+    // Held by the one that answers, the other down: held all the same.
+    renowns({ [OWN]: { down: true }, [LEGACY]: { rows: [rowOf(credential)] } });
+    clock += 11 * 60_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(0);
+  });
+
   it("keeps the interval for a record naming its Renown, absent there or not", async () => {
     const credential = await issue();
     writeCredentialRecord({
