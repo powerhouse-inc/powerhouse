@@ -112,6 +112,60 @@ type Note = {
   specifications: { state: { global: { schema: string } } }[];
 };
 
+const NOTE_GENERATED = "document-models/note/v1/gen/document-model.ts";
+
+/** Moves the stored model into the code ph generate writes beside it, and deletes note.json. */
+function generatedOnly(created: FixtureProject, edit?: (note: Note) => void) {
+  const note = JSON.parse(created.read(NOTE_JSON)) as Note;
+  edit?.(note);
+  created.write(
+    NOTE_GENERATED,
+    `import type { DocumentModelGlobalState } from "document-model";\n\nexport const documentModel: DocumentModelGlobalState = ${JSON.stringify(note, null, 2)};\n`,
+  );
+  created.remove(NOTE_JSON);
+}
+
+/** A model module written by hand: the stored model and a reducer, with no definition. */
+function handWritten(created: FixtureProject, prelude = "") {
+  const note = JSON.parse(created.read(NOTE_JSON)) as Note & { id: string };
+  note.id = "fixture/hand";
+  note.name = "Hand";
+  created.write(
+    "document-models/hand/index.ts",
+    `${prelude}export const handDocumentModelModule = {
+  version: 1,
+  documentModel: { global: ${JSON.stringify(note)}, local: {} },
+  reducer: (document: unknown) => document,
+  actions: {},
+  utils: {},
+};
+`,
+  );
+}
+
+/** A model declared with defineDocumentModel, to export beside a hand-written one. */
+const DEFINED_MODEL = `import { defineDocumentModel, materialize, ph } from "document-model";
+
+export const Memo = materialize(
+  defineDocumentModel({
+    id: "fixture/memo",
+    name: "Memo",
+    description: "",
+    extension: ".memo",
+    version: 1,
+    author: { name: "Fixture", website: null },
+    scopes: {
+      global: {
+        schema: ph.object("MemoState", { fields: { text: ph.String() } }),
+        initialValue: { text: null },
+      },
+      local: { schema: null, initialValue: {} },
+    },
+  }).version({ modules: [] }),
+);
+
+`;
+
 /** Rewrites the fixture's stored model. */
 function editNote({ read, write }: FixtureProject, edit: (note: Note) => void) {
   const note = JSON.parse(read(NOTE_JSON)) as Note;
@@ -135,6 +189,7 @@ describe("the project snapshot", () => {
         author: "Fixture",
         authorWebsite: null,
         authoring: "legacy",
+        legacyLayout: "stored",
         source: NOTE_JSON,
         folder: "document-models/note",
         versions: [1],
@@ -580,6 +635,97 @@ describe("the project snapshot", () => {
     ]);
   });
 
+  it("lists a model whose <name>.json is gone, from its generated code", async () => {
+    const created = project();
+    generatedOnly(created);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [note] = items(snapshot.documentModels);
+
+    expect(note).toMatchObject({
+      documentType: "fixture/note",
+      authoring: "legacy",
+      legacyLayout: "generated",
+      source: NOTE_GENERATED,
+      folder: "document-models/note",
+      versions: [1],
+      modules: 2,
+      operations: 4,
+    });
+    expect(check(note, "definition")?.state).toBe("pass");
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
+  it("keeps the warning about generated code it cannot read a model from", async () => {
+    const created = project();
+    created.remove(NOTE_JSON);
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(items(snapshot.documentModels)).toEqual([]);
+    expect(snapshot.diagnostics).toMatchObject([
+      {
+        severity: "warning",
+        code: "PH-PKG-STORED-SPEC-MISSING",
+        file: "document-models/note",
+      },
+    ]);
+  });
+
+  it("lists a hand-written legacy document model with its error on the model", async () => {
+    const created = project();
+    handWritten(created);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [hand, note] = items(snapshot.documentModels);
+    const definition = check(hand, "definition");
+
+    expect(hand).toMatchObject({
+      documentType: "fixture/hand",
+      authoring: "legacy",
+      legacyLayout: "hand-written",
+      source: "document-models/hand/index.ts",
+      folder: "document-models/hand",
+    });
+    expect(note).toMatchObject({ legacyLayout: "stored" });
+    expect(definition?.state).toBe("fail");
+    expect(definition?.detail).toContain(
+      "a legacy document model with no <name>.json and no generated code",
+    );
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
+  it("keeps a hand-written model's error off a defineDocumentModel model in the same entry", async () => {
+    const created = project();
+    // The entry imports document-model, which a temp copy only finds through a link.
+    symlinkSync(
+      join(import.meta.dirname, "..", "node_modules"),
+      join(created.root, "node_modules"),
+      linkType,
+    );
+    handWritten(created, DEFINED_MODEL);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [hand, memo] = items(snapshot.documentModels);
+
+    expect(hand).toMatchObject({
+      documentType: "fixture/hand",
+      authoring: "legacy",
+      legacyLayout: "hand-written",
+      folder: "document-models/hand",
+    });
+    expect(check(hand, "definition")).toMatchObject({
+      state: "fail",
+      label: "Definition has 1 error",
+    });
+    expect(check(hand, "definition")?.detail).toContain(
+      "a legacy document model with no <name>.json and no generated code",
+    );
+    expect(memo).toMatchObject({
+      documentType: "fixture/memo",
+      authoring: "current",
+      folder: "document-models/hand",
+    });
+    expect(check(memo, "definition")?.state).toBe("pass");
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
   it("fails a model's definition check with its first error", async () => {
     const created = project();
     editNote(created, (note) => {
@@ -910,6 +1056,22 @@ describe("the reader", () => {
       state: "warn",
       label: "Listed in powerhouse.manifest.json as Note",
     });
+  });
+
+  it("reads again when a model's generated code changes", async () => {
+    const created = project();
+    generatedOnly(created);
+    const reader = readerOf(created.root);
+    const before = await reader.snapshot();
+    const text = created.read(NOTE_GENERATED);
+    created.write(
+      NOTE_GENERATED,
+      text.replace('"name": "Note"', '"name": "Memo"'),
+    );
+    const after = await reader.snapshot();
+
+    expect(after.revision).not.toBe(before.revision);
+    expect(items(after.documentModels)[0].name).toBe("Memo");
   });
 
   it("writes nothing to the project, not even a module directory it lacks", async () => {

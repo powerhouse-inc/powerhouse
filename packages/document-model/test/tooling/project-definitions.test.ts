@@ -515,6 +515,103 @@ describe("loadProjectDefinitions on code-first and mixed packages", () => {
   });
 });
 
+const HAND_WRITTEN = `const reducer = (state) => state;
+
+export const Hand = {
+  version: 1,
+  reducer,
+  actions: {},
+  utils: {},
+  documentModel: {
+    global: { id: "acme/hand", name: "Hand", specifications: [] },
+    local: {},
+  },
+};
+`;
+
+describe("legacyDocumentModels", () => {
+  it("lists the stored model of a schema-first package", async () => {
+    const { project } = await loadFixture("stored");
+    expect(project.legacyDocumentModels).toEqual([
+      {
+        directory: "./document-models/wallet",
+        layout: "stored",
+        specification: "./document-models/wallet/wallet.json",
+        documentTypes: ["example/wallet"],
+      },
+    ]);
+  });
+
+  it("lists no legacy model for a code-first package", async () => {
+    const { project } = await loadFixture("control", {
+      files: CONTROL_INVOICE_ENTRY,
+    });
+    expect(project.legacyDocumentModels).toEqual([]);
+  });
+
+  it("lists every layout of a mixed package, and not its defineDocumentModel model", async () => {
+    const { project, report } = await loadFixture("mixed", {
+      files: {
+        "document-models/hand/index.ts": HAND_WRITTEN,
+        "document-models/orphan/v1/gen/types.ts": "export {};\n",
+      },
+    });
+    expect(
+      project.legacyDocumentModels.map(
+        ({ directory, layout, documentTypes }) => ({
+          directory,
+          layout,
+          documentTypes,
+        }),
+      ),
+    ).toEqual([
+      {
+        directory: "./document-models/hand",
+        layout: "hand-written",
+        documentTypes: ["acme/hand"],
+      },
+      {
+        directory: "./document-models/orphan",
+        layout: "generated",
+        documentTypes: [],
+      },
+      {
+        directory: "./document-models/wallet",
+        layout: "stored",
+        documentTypes: ["example/wallet"],
+      },
+    ]);
+    const hand = project.legacyDocumentModels[0];
+    expect(
+      hand.layout === "hand-written" &&
+        hand.modules.map(({ source }) => source),
+    ).toEqual([
+      { specifier: "./document-models/hand/index.ts", exportPath: ["Hand"] },
+    ]);
+    expect(
+      report.diagnostics
+        .filter(({ source }) => source?.specifier.includes("/hand/") === true)
+        .map(({ code, severity, path, message, repair }) => ({
+          code,
+          severity,
+          path,
+          message,
+          repair,
+        })),
+    ).toEqual([
+      {
+        code: "PH-DM-DECLARATION-INVALID",
+        severity: "error",
+        path: ["definition"],
+        message:
+          "This module is a legacy document model with no <name>.json and no generated code, such as one written by hand, so it has no definition to check.",
+        repair:
+          "Write the model with defineDocumentModel, keeping its document type, state and operations. If it comes from a package, upgrade that package instead.",
+      },
+    ]);
+  });
+});
+
 describe("reports", () => {
   it("are byte-identical across loads and carry no absolute path", async () => {
     const files = {

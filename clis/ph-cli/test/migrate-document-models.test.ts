@@ -3,7 +3,10 @@ import {
   loadDocumentModel,
 } from "@powerhousedao/codegen";
 import type * as Codegen from "@powerhousedao/codegen";
-import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
+import {
+  buildTsMorphProject,
+  readProjectDefinitions,
+} from "@powerhousedao/codegen/utils";
 import {
   existsSync,
   mkdirSync,
@@ -505,6 +508,40 @@ describe("ph migrate --document-models", () => {
     );
     expect(code).toBe(1);
     expect(snapshot(root, dirname(entry))).toEqual(before);
+  }, 240_000);
+
+  it("refuses exactly the directories the project loader lists as hand-written", async () => {
+    const root = await notesProject();
+    const entry = join(root, "document-models/hand/index.ts");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(
+      entry,
+      `export const handDocumentModelModule = {
+  version: 1,
+  documentModel: {
+    global: { id: "acme/hand", name: "Hand", extension: "", description: "", author: { name: "", website: null }, specifications: [] },
+  },
+  reducer: (document: unknown) => document,
+  actions: {},
+  utils: {},
+};
+`,
+    );
+    const handWritten = await readProjectDefinitions(root, (project) =>
+      project.legacyDocumentModels.flatMap((model) =>
+        model.layout === "hand-written"
+          ? [{ directory: model.directory, documentTypes: model.documentTypes }]
+          : [],
+      ),
+    );
+    expect(handWritten).toEqual([
+      { directory: "./document-models/hand", documentTypes: ["acme/hand"] },
+    ]);
+    const { code, output } = await run(root, true, ["hand"]);
+    expect(code).toBe(1);
+    expect(output).toContain(
+      "It exports acme/hand, a legacy document model with no hand.json and no generated code",
+    );
   }, 240_000);
 
   it("converts a named directory, named twice and with a trailing slash, beside a broken model it leaves alone", async () => {

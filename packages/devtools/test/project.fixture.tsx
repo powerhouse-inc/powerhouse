@@ -54,6 +54,7 @@ export const INVOICE: ProjectDocumentModel = {
   author: "Acme",
   authorWebsite: "https://acme.dev",
   authoring: "legacy",
+  legacyLayout: "stored",
   source: "document-models/invoice/invoice.json",
   folder: "document-models/invoice",
   versions: [1],
@@ -70,6 +71,7 @@ export const CUSTOMER: ProjectDocumentModel = {
   author: "Acme",
   authorWebsite: null,
   authoring: "legacy",
+  legacyLayout: "stored",
   source: "document-models/customer/customer.json",
   folder: "document-models/customer",
   versions: [1],
@@ -185,8 +187,9 @@ export function snapshot(
   };
 }
 
+/** The Invoice model's detail. It keeps the model's legacy layout. */
 export function invoiceDetail(
-  parts: Partial<ProjectDocumentModelDetail> = {},
+  parts: Partial<Omit<ProjectDocumentModelDetail, "authoring">> = {},
 ): ProjectDocumentModelDetail {
   return {
     ...INVOICE,
