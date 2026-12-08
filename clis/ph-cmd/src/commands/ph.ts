@@ -8,6 +8,16 @@ import { update } from "./update.js";
 import { useLocal } from "./use-local.js";
 import { use } from "./use.js";
 
+/** ph-cmd's own commands. The rest of `ph` forwards to the project's ph-cli. */
+export const phCmdCommands = {
+  init,
+  use,
+  update,
+  "self-update": selfUpdate,
+  "setup-globals": setupGlobals,
+  "use-local": useLocal,
+};
+
 // `--version` is intercepted in cli.ts before the subcommand tree is
 // constructed, so cmd-ts only needs the bare version string here. The
 // rich version output (with project info, package manager, etc.) is
@@ -17,13 +27,5 @@ export const ph = subcommands({
   version: getVersion(),
   description:
     "The Powerhouse CLI (ph-cmd) is a command-line interface tool that provides essential commands for managing Powerhouse projects.\nThe tool and it's commands are fundamental for creating, building, and running Document Models as a builder in studio mode.",
-  cmds: {
-    init,
-    use,
-    update,
-    "self-update": selfUpdate,
-    "setup-globals": setupGlobals,
-    "use-local": useLocal,
-    ...phCliHelpCommands,
-  },
+  cmds: { ...phCmdCommands, ...phCliHelpCommands },
 });
