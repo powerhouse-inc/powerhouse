@@ -1,3 +1,53 @@
+## 6.4.0-next.7 (2026-12-08)
+
+### 🚀 Features
+
+- **ph-cli,codegen,shared:** ph init --renown ties a project to a Renown you are logged in at ([0127868adb](https://github.com/powerhouse-inc/powerhouse/commit/0127868adb))
+- **reactor-api,renown,shared,ph-cli,clint:** a host acts with the login of its own Renown ([2f753c45ca](https://github.com/powerhouse-inc/powerhouse/commit/2f753c45ca))
+- **ph-cli,shared:** ph login, whoami and logout with a login per Renown ([0c99f1be31](https://github.com/powerhouse-inc/powerhouse/commit/0c99f1be31))
+- **ph-cli,codegen,academy:** ship the Powerhouse docs with ph-cli and point AGENTS.md at them ([9f3ce860cc](https://github.com/powerhouse-inc/powerhouse/commit/9f3ce860cc))
+- **reactor-api,connect:** warn in development about legacy document models and legacy subgraphs ([ca53b49cf0](https://github.com/powerhouse-inc/powerhouse/commit/ca53b49cf0))
+- **ph-cli,renown,shared,switchboard:** ph migrate's identity step withdraws pre-6.4 logins ([d241b1cf60](https://github.com/powerhouse-inc/powerhouse/commit/d241b1cf60))
+- **ph-cli,shared:** ph mutate sends a signed change to a document for scripts ([b552c77170](https://github.com/powerhouse-inc/powerhouse/commit/b552c77170))
+- **ph-cli,shared,renown:** ph identity new makes the key a service signs with ([ea5f68ab09](https://github.com/powerhouse-inc/powerhouse/commit/ea5f68ab09))
+- **reactor-api,shared,ph-cli:** mcp clients sign in with the authorization code grant ([4beaf2bdd3](https://github.com/powerhouse-inc/powerhouse/commit/4beaf2bdd3))
+- **reactor-mcp,reactor-api,shared:** /mcp challenges a caller to sign in with a host session ([7573bf6120](https://github.com/powerhouse-inc/powerhouse/commit/7573bf6120))
+- **ph-cli,shared,reactor-api:** ph token creates, approves, lists and withdraws host sessions ([5aea355c60](https://github.com/powerhouse-inc/powerhouse/commit/5aea355c60))
+- **reactor-api,switchboard:** a door for host session tokens, which administer nothing ([3f0ad12418](https://github.com/powerhouse-inc/powerhouse/commit/3f0ad12418))
+- **shared,renown,reactor-browser:** the 6.4 line signs in at renown.id on staging ([e55675bb3e](https://github.com/powerhouse-inc/powerhouse/commit/e55675bb3e))
+- **ph-cli:** ph mcp runs addDrive and deleteDrive itself, signed as the client's session ([f804a4985b](https://github.com/powerhouse-inc/powerhouse/commit/f804a4985b))
+- **switchboard,renown:** a switchboard signs as its instance key only, never as a renown login ([0865bc75b9](https://github.com/powerhouse-inc/powerhouse/commit/0865bc75b9))
+- **reactor-api,switchboard,ph-run:** whoever runs an instance administers it, and nobody claims it ([4326746a0c](https://github.com/powerhouse-inc/powerhouse/commit/4326746a0c))
+- **ph-cli:** ph mcp loads the config's packages, and names a model it lacks ([aa487b6cab](https://github.com/powerhouse-inc/powerhouse/commit/aa487b6cab))
+- **clint:** an agent's discovered reactor tools run here, signed as its session ([55576e2313](https://github.com/powerhouse-inc/powerhouse/commit/55576e2313))
+- **clint:** a cli that names no identity signs as the person who runs it ([a5a91139fb](https://github.com/powerhouse-inc/powerhouse/commit/a5a91139fb))
+- **reactor-browser:** a signing client deletes and files under drives itself ([9b2577b0f8](https://github.com/powerhouse-inc/powerhouse/commit/9b2577b0f8))
+- **document-model,reactor-api:** finalize the authoring API names and drop @experimental ([e7563fa1ca](https://github.com/powerhouse-inc/powerhouse/commit/e7563fa1ca))
+
+### 🩹 Fixes
+
+- **renown,shared,ph-cli:** never open another Renown's login, and find the default's folder ([bfac5acada](https://github.com/powerhouse-inc/powerhouse/commit/bfac5acada))
+- **ci:** build packages/vetra in the shard that tests ph-cli ([2fd66d342e](https://github.com/powerhouse-inc/powerhouse/commit/2fd66d342e))
+- **renown,shared,ph-cli:** a Renown login answers to the Renown that issued it ([09183e67ba](https://github.com/powerhouse-inc/powerhouse/commit/09183e67ba))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+- **ph-cli,codegen:** ph migrate says "legacy document model" and "legacy subgraph" ([8b6e6616be](https://github.com/powerhouse-inc/powerhouse/commit/8b6e6616be))
+- **ph-cli:** ph build does not read a binary a workspace package names as a script ([7ca7924539](https://github.com/powerhouse-inc/powerhouse/commit/7ca7924539))
+- **reactor-api,renown,codegen,ph-cli:** redirect schemes, url defaults in docs, bearer warning ([c9aa65bb4b](https://github.com/powerhouse-inc/powerhouse/commit/c9aa65bb4b))
+- **shared,ph-cli:** an owner-only secret is written only into a file already restricted ([ffcdb4a992](https://github.com/powerhouse-inc/powerhouse/commit/ffcdb4a992))
+- **ph-cli,reactor-api,renown,shared:** ph mutate for ci, partial batches and outside a project ([7e567be821](https://github.com/powerhouse-inc/powerhouse/commit/7e567be821))
+- **reactor-api,ph-cli,renown,clint:** the renown login stays an operator beside ph_identity_key ([8dd66f08b9](https://github.com/powerhouse-inc/powerhouse/commit/8dd66f08b9))
+- **ph-cli,renown,shared:** ph migrate --identity finishes a login once renown holds it no more ([9fe39f466f](https://github.com/powerhouse-inc/powerhouse/commit/9fe39f466f))
+- **ph-cli,renown,reactor-api:** ph token keeps a replacing token; renown re-checks hold an outage ([8e2e62a753](https://github.com/powerhouse-inc/powerhouse/commit/8e2e62a753))
+- **reactor-api,test-switchboard:** the consent pages' own buttons work in a browser ([7b698d9e62](https://github.com/powerhouse-inc/powerhouse/commit/7b698d9e62))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.6 (2026-11-25)
 
 ### 🩹 Fixes
