@@ -234,11 +234,30 @@ describe("the project snapshot", () => {
     ]);
     expect(snapshot.diagnostics).toEqual([
       {
+        kind: "editor",
         severity: "warning",
         message:
           "editors/computed/module.ts does not declare its id, name and documentTypes as literals, so the editor is not listed.",
         file: "editors/computed/module.ts",
       },
+    ]);
+  });
+
+  it("reports a legacy model with only its generated code under document models", async () => {
+    const { root } = project({
+      "document-models/invoice/v1/gen/types.ts": "export {};\n",
+      "document-models/invoice/index.ts":
+        'throw new Error("generated index imported");\n',
+    });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      expect.objectContaining({
+        kind: "document-model",
+        severity: "warning",
+        code: "PH-PKG-STORED-SPEC-MISSING",
+        file: "document-models/invoice",
+      }),
     ]);
   });
 
@@ -607,6 +626,7 @@ describe("a section that cannot be read", () => {
     ).toEqual(["fixture/note"]);
     expect(snapshot.diagnostics).toMatchObject([
       {
+        kind: "document-model",
         severity: "error",
         file: "document-models/broken/broken.json",
         message: "The stored document model is not JSON.",
@@ -906,11 +926,49 @@ describe("duplicate ids", () => {
     ]);
     expect(snapshot.diagnostics).toEqual([
       {
+        kind: "editor",
         severity: "error",
         message:
           "editors/note-editor and editors/note-editor-copy both declare the editor id note-editor.",
         file: "editors/note-editor-copy/module.ts",
         repair: "Give editors/note-editor-copy its own editor id.",
+      },
+    ]);
+  });
+
+  it("files an app that repeats an editor's id under drive apps", async () => {
+    const { root } = project({
+      "editors/notes-app-copy/module.ts":
+        'export const Copy = { documentTypes: ["powerhouse/document-drive"], config: { id: "note-editor", name: "Copy" } };\n',
+    });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      expect.objectContaining({
+        kind: "app",
+        file: "editors/notes-app-copy/module.ts",
+      }),
+    ]);
+  });
+
+  it("reports two subgraph folders that declare one name under subgraphs", async () => {
+    const created = project();
+    for (const file of ["index.ts", "base.ts", "schema.ts"]) {
+      created.write(
+        `subgraphs/note-stats-copy/${file}`,
+        created.read(`subgraphs/note-stats/${file}`),
+      );
+    }
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      {
+        kind: "subgraph",
+        severity: "error",
+        message:
+          "subgraphs/note-stats and subgraphs/note-stats-copy both declare the subgraph name note-stats.",
+        file: "subgraphs/note-stats-copy/index.ts",
+        repair: "Give subgraphs/note-stats-copy its own subgraph name.",
       },
     ]);
   });
@@ -938,6 +996,7 @@ describe("duplicate ids", () => {
     expect(detail?.specifications.map(({ version }) => version)).toEqual([1]);
     expect(detail?.folder).toBe("document-models/memo");
     expect(snapshot.diagnostics).toContainEqual({
+      kind: "document-model",
       severity: "error",
       message:
         "document-models/memo and document-models/note both declare the document type fixture/note. Only document-models/memo is read.",

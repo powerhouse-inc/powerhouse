@@ -14,6 +14,7 @@ import type {
   ProjectAuthoring,
   ProjectDiagnostic,
   ProjectEditor,
+  ProjectModuleKind,
   ProjectProcessor,
   ProjectSubgraph,
 } from "../../project-types.js";
@@ -39,10 +40,15 @@ export type ProjectEditors = {
  */
 export function duplicateDiagnostics(
   what: string,
-  modules: readonly { id: string; folder: string; file: string }[],
+  modules: readonly {
+    kind: ProjectModuleKind;
+    id: string;
+    folder: string;
+    file: string;
+  }[],
 ): ProjectDiagnostic[] {
   const first = new Map<string, string>();
-  return modules.flatMap(({ id, folder, file }): ProjectDiagnostic[] => {
+  return modules.flatMap(({ kind, id, folder, file }): ProjectDiagnostic[] => {
     const earlier = first.get(id);
     if (earlier === undefined) {
       first.set(id, folder);
@@ -50,6 +56,7 @@ export function duplicateDiagnostics(
     }
     return [
       {
+        kind,
         severity: "error",
         message: `${earlier} and ${folder} both declare the ${what} ${id}.`,
         file,
@@ -83,7 +90,9 @@ export function readEditors(sources: Project, root: string): ProjectEditors {
     const folder = `${EDITORS_DIR}/${dirName}`;
     const metadata = getEditorMetadata(sources, dirName);
     if (metadata === undefined) {
+      // Without its document types, nothing tells an editor from an app.
       diagnostics.push({
+        kind: "editor",
         severity: "warning",
         message: `${folder}/module.ts does not declare its id, name and documentTypes as literals, so the editor is not listed.`,
         file: `${folder}/module.ts`,
@@ -115,9 +124,17 @@ export function readEditors(sources: Project, root: string): ProjectEditors {
   diagnostics.push(
     ...duplicateDiagnostics(
       "editor id",
-      [...editors, ...apps]
+      [
+        ...editors.map((editor) => ({ ...editor, kind: "editor" as const })),
+        ...apps.map((app) => ({ ...app, kind: "app" as const })),
+      ]
         .sort(byKey(({ folder }) => folder))
-        .map(({ id, folder }) => ({ id, folder, file: `${folder}/module.ts` })),
+        .map(({ kind, id, folder }) => ({
+          kind,
+          id,
+          folder,
+          file: `${folder}/module.ts`,
+        })),
     ),
   );
   // The sorts are stable, so modules that share an id stay in folder order.

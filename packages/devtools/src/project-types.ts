@@ -123,6 +123,8 @@ export type ProjectProcessor = {
 };
 
 export type ProjectDiagnostic = {
+  /** The kind of module it is about: its page shows it. */
+  kind: ProjectModuleKind;
   severity: "error" | "warning";
   code?: string;
   message: string;

@@ -218,6 +218,7 @@ function readSnapshot(
         ? duplicateDiagnostics(
             "subgraph name",
             subgraphs.value.map(({ name, folder }) => ({
+              kind: "subgraph" as const,
               id: name,
               folder,
               file: `${folder}/index.ts`,

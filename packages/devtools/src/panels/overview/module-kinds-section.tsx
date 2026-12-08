@@ -24,7 +24,7 @@ import {
 import { worstCheck } from "../../project/checks.js";
 import { countLegacy } from "../../project/legacy.js";
 import { LegacyIcon, legacyCountLabel } from "../../project/legacy-notice.js";
-import { useProject } from "../../project/provider.js";
+import { useProject, useProjectDiagnostics } from "../../project/provider.js";
 import { panelById } from "../../shell/location.js";
 import { useShell } from "../../shell/state.js";
 
@@ -141,6 +141,11 @@ function ModuleTile({
   const panel = panelById(registry, MODULE_KINDS[kind].panel);
   const summary = healthSummary(health);
   const SummaryIcon = summary.icon;
+  const problems = useProjectDiagnostics(kind);
+  const problemTone = problems.some(({ severity }) => severity === "error")
+    ? "error"
+    : "warn";
+  const ProblemIcon = problemTone === "error" ? CircleX : TriangleAlert;
   return (
     <button
       type="button"
@@ -153,7 +158,7 @@ function ModuleTile({
         <panel.icon className="size-3.5 shrink-0" />
         <span className="truncate">{panel.title}</span>
       </span>
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span
           data-testid="ph-overview-module-count"
           className="text-xl leading-tight font-medium tabular-nums"
@@ -174,6 +179,19 @@ function ModuleTile({
           >
             <LegacyIcon aria-hidden className="size-3" />
             {health.legacy} legacy
+          </Tag>
+        )}
+        {problems.length > 0 && (
+          <Tag
+            tone={problemTone}
+            data-testid="ph-overview-module-problems"
+            title={[
+              `${plural(problems.length, "project problem")}:`,
+              ...problems.map(({ message }) => message),
+            ].join("\n")}
+          >
+            <ProblemIcon aria-hidden className="size-3" />
+            {plural(problems.length, "problem")}
           </Tag>
         )}
       </span>
