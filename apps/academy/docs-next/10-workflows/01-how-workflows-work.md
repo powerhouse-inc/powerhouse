@@ -25,7 +25,7 @@ A workflow is a `powerhouse/workflow` document in a drive. Its global state hold
 - `steps`: the blocks a run executes. Each step has a `key` that expressions use, such as `steps.lookup.output`.
 - `edges`: which step follows which. An edge leaves a step from a port, such as `next`, `error`, or `true` and `false` for a branch.
 - `variables`: named values a run reads as `variables.<key>`.
-- `policy`: concurrency, timeout, retries and what a failure does.
+- `policy`: concurrency, timeout, retries, and what a failure does.
 - `published`: the snapshot that runs execute.
 - `status`: `DRAFT`, `ENABLED`, `DISABLED` or `ARCHIVED`.
 
@@ -39,7 +39,7 @@ A step names its block with three fields: `pieceName`, `pieceVersion` and `actio
 - The Powerhouse Reactor piece, `@powerhousedao/piece-reactor`, which reads and writes documents. See [Use the reactor piece](04-use-the-reactor-piece.md).
 - The AI piece, `@powerhousedao/piece-ai`.
 - The pieces of the project and of installed packages, in their `pieces/` folders. See [Create a piece](05-create-a-piece.md).
-- Pieces from the package registry, from Activepieces and from npm.
+- Pieces from the package registry, from Activepieces, and from npm.
 
 `pieceVersion` is an exact version. When the reactor doesn't have that version, it runs the closest version it finds and records the match on the step. A run fails only when no source has the piece or its block.
 
@@ -47,11 +47,11 @@ A step names its block with three fields: `pieceName`, `pieceVersion` and `actio
 
 1. A trigger fires. The runtime records a run with the trigger's payload before any step runs.
 2. The run starts at the trigger's `next` edge. Each step waits until every inbound edge is decided, and runs when one of them was taken.
-3. Before a step runs, the runtime resolves the `{{ }}` expressions in its config against the trigger payload, the outputs of earlier steps and the variables.
+3. Before a step runs, the runtime resolves the `{{ }}` expressions in its config against the trigger payload, the outputs of earlier steps, and the variables.
 4. The step's action runs and returns its output. The step then leaves on a port: `next` on success, `error` on failure, or the port the block chose.
 5. A step that fails with no `error` edge fails the run.
 
-A step can pause the run: `delay`, `approval` and `waitForWebhook` suspend it until a time, a decision or a request. A paused run has the status `WAITING`.
+A step can pause the run: `delay`, `approval`, and `waitForWebhook` suspend it until a time, a decision, or a request. A paused run has the status `WAITING`.
 
 ## Where piece code runs
 

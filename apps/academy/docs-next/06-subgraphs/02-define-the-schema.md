@@ -9,7 +9,7 @@ A subgraph is a class that extends `Subgraph` from `@powerhousedao/reactor-api`.
 
 ## Write the class
 
-This example serves the items of a todo list whose label contains a text. `TodoList` is the document model that `ph generate document-model --name TodoList` scaffolds in the same project, with its `items` list.
+This example serves the items of a to-do list whose label contains a text. `TodoList` is the document model that `ph generate document-model --name TodoList` scaffolds in the same project, with its `items` list.
 
 ```ts
 // subgraphs/todo-search/index.ts

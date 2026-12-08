@@ -1,6 +1,6 @@
 ---
 title: Workflow runtime API
-description: The `workflowRuntime` queries and mutations that Switchboard serves while workflows are on, for blocks and pieces, runs, triggers, webhooks, connections, secrets and OAuth2, with their arguments. Read it to drive workflows from a script, a test or a coding agent.
+description: The `workflowRuntime` queries and mutations that Switchboard serves while workflows are on, for blocks and pieces, runs, triggers, webhooks, connections, secrets, and OAuth 2.0, with their arguments. Read it to drive workflows from a script, a test, or a coding agent.
 ---
 
 # Workflow runtime API
@@ -20,7 +20,7 @@ A `BlockInput` is `{ pieceName, pieceVersion, name, kind }`, where `kind` is `ac
 | `pieceTriggers(packageName, version)` | A piece's triggers at one version. |
 | `pieceDetail(packageName, version)` | The full metadata of a piece. |
 | `searchPieces(query, kind, sources, categories, limit)` | Pieces and their blocks that match `query`, grouped by piece. `sources` takes `local`, `registry` and `activepieces`. While `status` is `indexing`, ask again. |
-| `blockDescriptor(block)` | The props, auth and ports of one block. |
+| `blockDescriptor(block)` | The props, auth, and ports of one block. |
 | `blockOptions(block, propName, input, connectionId, searchValue, reactorConnectionId, workflowId)` | The options of a dropdown prop, or the fields of a dynamic prop, for the current config. |
 | `blockOutputTree(block, config)` | The shape of a block's output. |
 | `stepOutputTree(workflowId, stepId)` | The shape of a draft step's output, from its last test when it has one. |
@@ -30,7 +30,7 @@ A `BlockInput` is `{ pieceName, pieceVersion, name, kind }`, where `kind` is `ac
 
 | Field | Kind | What it does |
 | --- | --- | --- |
-| `runs(workflowId, driveId, limit, excludeTriggerKinds)` | query | Recorded runs, newest first, for one workflow or every workflow in a drive. Each run has its `status`, `error`, `warnings` and `steps`. |
+| `runs(workflowId, driveId, limit, excludeTriggerKinds)` | query | Recorded runs of one workflow or of every workflow in a drive, newest first. Each run has its `status`, `error`, `warnings`, and `steps`. |
 | `runsPage(workflowId, driveId, excludeTriggerKinds, paging)` | query | The same list a page at a time. `paging` is `{ limit, cursor }`. |
 | `run(id)` | query | One run. |
 | `waitingRuns(driveId, workflowId, first)` | query | `WAITING` runs, each with its `waitpoints`. |
@@ -64,8 +64,8 @@ With `driveId`, `testTrigger`, `testStep` and `webhookEndpoint` wait up to 10 se
 | `rotateSecret(ref, value)` | mutation | Replaces the value behind a `ref`. |
 | `deleteSecret(ref)` | mutation | Destroys a secret. |
 | `secret(ref)`, `secrets` | query | The metadata of secrets whose document the caller can read: `label`, `version`, `status` and the dates. Never the value. |
-| `oauthRedirectUri` | query | The redirect URL to register with an OAuth2 provider. |
-| `startOAuth(connectionId, redirectUri, returnUrl)` | mutation | Opens an OAuth2 sign-in with the connection's app. Returns `state`, `authorizationUrl`, `redirectUri` and `expiresAt`. |
+| `oauthRedirectUri` | query | The redirect URL to register with an OAuth 2.0 provider. |
+| `startOAuth(connectionId, redirectUri, returnUrl)` | mutation | Opens an OAuth 2.0 sign-in with the connection's app. Returns `state`, `authorizationUrl`, `redirectUri`, and `expiresAt`. |
 | `oauthAttempt(state)` | query | How a sign-in that `startOAuth` opened stands. |
 
 See [Connections and secrets](07-connections-and-secrets.md).

@@ -52,7 +52,7 @@ Without a `storage` block in the host file, the environment names the stores:
 | --- | --- |
 | `PH_REACTOR_DATABASE_URL` | The reactor store. |
 | `DATABASE_URL` | The read model store. |
-| `PH_SWITCHBOARD_DATABASE_URL` | Both stores, where the two variables above are unset. |
+| `PH_SWITCHBOARD_DATABASE_URL` | Both stores, where the two preceding variables are unset. |
 
 Each takes a `postgres://` or `postgresql://` URL, or a PGlite folder. One Postgres database can hold both stores.
 

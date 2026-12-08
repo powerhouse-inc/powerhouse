@@ -27,7 +27,7 @@ export const crmAuth = PieceAuth.CustomAuth({
 
 - A secret field is `PieceAuth.SecretText`. Other fields use `Property`.
 - Write the `description` for the person who fills in the form: where the value comes from, and what access it needs.
-- The runtime runs `PieceAuth.SecretText`, `PieceAuth.CustomAuth`, `PieceAuth.BasicAuth` and `PieceAuth.OAuth2` with the authorization code flow. It doesn't run OIDC, OAuth2 client credentials, or a `CustomAuth` with `refresh`.
+- The runtime runs `PieceAuth.SecretText`, `PieceAuth.CustomAuth`, `PieceAuth.BasicAuth`, and `PieceAuth.OAuth2` with the authorization code flow. It doesn't run OIDC, OAuth 2.0 client credentials, or a `CustomAuth` with `refresh`.
 
 ## Read the credentials
 
@@ -100,7 +100,7 @@ mutation {
 
 A secret belongs to the document you created it for. Another document can't use its `ref`. No API returns the value. `rotateSecret` replaces the value behind a `ref`, and `deleteSecret` destroys it. Only the user who created a secret can rotate or delete it, while that user can still write the document. A workflow variable of the type `SECRET` holds a `ref` too, created with the workflow's id.
 
-## Sign in with OAuth2
+## Sign in with OAuth 2.0
 
 For an `OAuth2` piece, register the URL that the `oauthRedirectUri` query returns with the provider. The connection's `config` holds `client_id`, and its secret references hold `client_secret`. Workflow Studio opens the sign-in. Through the API, `startOAuth(connectionId)` returns the provider's `authorizationUrl`. The runtime stores the tokens as a secret on the connection and refreshes them before they expire.
 

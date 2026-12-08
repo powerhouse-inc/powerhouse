@@ -13,7 +13,7 @@ Vetra Studio reads and writes the drives of the local Switchboard, so a drive yo
 A document model or subgraph that Vetra Studio generates is a legacy document model or a legacy subgraph. To start a new module, run `ph generate <kind> --name <name>` instead. See [Legacy code](../13-legacy-and-migration/01-legacy-code.md).
 :::
 
-## Start a module with ph generate
+## Start a module with `ph generate`
 
 `ph generate` writes a module in the current form, once. After that you change its files.
 
@@ -42,7 +42,7 @@ Code generation reads these document types in the Vetra drive, `vetra-<hash>`:
 
 Code generation also saves a copy of each source document in `backup-documents/`.
 
-## Create an editor, drive app or processor in Vetra Studio
+## Create an editor, drive app, or processor in Vetra Studio
 
 A `powerhouse/document-model` or `powerhouse/subgraph` source document gives a [legacy document model or legacy subgraph](../13-legacy-and-migration/01-legacy-code.md), so start those with `ph generate document-model --name <name>` or `ph generate subgraph --name <name>` instead.
 
@@ -51,7 +51,7 @@ A coding agent creates an editor, drive app or processor through `reactor-mcp`. 
 1. Call `getDrives` and find the Vetra drive, `vetra-<hash>`.
 2. Call `getDocumentModelSchema` with `compact: true` and the source document type: `powerhouse/document-editor`, `powerhouse/app` or `powerhouse/processor`.
 3. Call `createDocument` with that `documentType` and the Vetra drive as `driveId`.
-4. Call `addActions` to fill in what the table above requires.
+4. Call `addActions` to fill in what the preceding table requires.
 5. Confirm the document. Send `SET_EDITOR_STATUS`, `SET_APP_STATUS` or `SET_PROCESSOR_STATUS` with the input `{ "status": "CONFIRMED" }`. Code generation writes nothing for a document whose status is `DRAFT`.
 6. Call `getCodegenStatus` with the document's `documentId` and `waitSeconds: 60`.
 7. If the status is `failed` or `skipped`, fix what its `message` names and go back to step 4.

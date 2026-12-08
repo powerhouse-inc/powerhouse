@@ -97,7 +97,7 @@ A backend's kind decides what the member runs:
 
 A `remote.url` is a Switchboard drive address, `<switchboard>/d/<slug>`, never a GraphQL endpoint. To reach more drives on the same Switchboard, list them under `reactor.drives` with their own `remote.url`.
 
-An `$env` token, such as the `dataDir` above, reads the environment when the member starts. An unset variable fails the start and names it.
+An `$env` token, such as the preceding `dataDir`, reads the environment when the member starts. An unset variable fails the start and names it.
 
 ## Set the start order
 

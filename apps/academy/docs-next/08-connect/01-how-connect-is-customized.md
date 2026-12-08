@@ -5,7 +5,7 @@ description: What a project can change in Connect, where each change lives, and 
 
 # How Connect is customized
 
-Connect is the web app that shows drives, documents and their editors. A project changes it through `powerhouse.config.json`, route files in `hosts/connect/routes/`, two stylesheets, host files in `hosts/`, and the packages it installs.
+Connect is the web app that shows drives, documents, and their editors. A project changes it through `powerhouse.config.json`, route files in `hosts/connect/routes/`, two style sheets, host files in `hosts/`, and the packages it installs.
 
 ## Find the page for your change
 
@@ -21,7 +21,7 @@ Connect is the web app that shows drives, documents and their editors. A project
 | The sidebar, the layout, the loading screen | `hosts/connect/routes/_app.tsx` | [Change the layout and the loading screen](06-change-the-layout.md) |
 | The view of a modal | `staticData.modals` and `staticData.modalFrame` on a route | [Open and restyle modals](07-modals.md) |
 | The home page, a drive's page, the settings page, the 404 page | A route file at the path of Connect's route | [Override Connect's routes](11-override-connect-routes.md) |
-| Several Connects with different routes, config or plugins | `hosts/<name>/host.js` | [Hosts and Connect plugins](12-hosts-and-plugins.md) |
+| Several Connects with different routes, config, or plugins | `hosts/<name>/host.js` | [Hosts and Connect plugins](12-hosts-and-plugins.md) |
 | Pages that other Connects get from your package | The package's `hosts/connect/routes/` | [Offer routes from a package](13-offer-routes-from-a-package.md) |
 | A drive's own view | A drive app | [Create a drive app](../05-drive-apps/01-create-a-drive-app.md) and [Attach a drive app to a drive](../05-drive-apps/03-attach-an-app-to-a-drive.md) |
 | How an editor reads and changes its document | The editor's props and hooks | [Read and change the document](../04-editors/02-read-and-change-the-document.md) |
@@ -34,7 +34,7 @@ Connect routes with [TanStack Router](https://tanstack.com/router) file routes. 
 - A file in `_app/` renders inside Connect's layout, beside the sidebar. Its route id starts with `/_app`, and its URL doesn't. For example, `_app/inventory.tsx` declares `createFileRoute("/_app/inventory")` and is served at `/inventory`.
 - A file outside `_app/` is a full page, without Connect's layout.
 - `ph vetra`, `ph connect studio` and `ph connect build` serve the folder. `ph build` type-checks it and ships the routes the package offers to other Connects.
-- The build writes the route tree to `.ph/connect-routes.gen.ts`, which types route ids, `Link`, `useNavigate`, loader data and search params. Don't edit it.
+- The build writes the route tree to `.ph/connect-routes.gen.ts`, which types route ids, `Link`, `useNavigate`, loader data, and search params. Don't edit it.
 - Connect uses the project's copy of `@tanstack/react-router`. `ph init` adds it as a peer and dev dependency at the version Connect is built with. Don't add a second version.
 
 A route's `loader` reads Connect's state from the router context, `context.store`, which holds the drives and the reactor client. Components read live data with the `@powerhousedao/reactor-browser` hooks.
@@ -51,9 +51,9 @@ A route's `loader` reads Connect's state from the router context, `context.store
 
 ## Connect's routes and the generic plugin
 
-Connect's own routes come from `@powerhousedao/connect-core`. Each route file of `@powerhousedao/connect` exports `options`, which holds everything but the component: the loader, the search params, the pending view and the title. A project file at the same path replaces Connect's route. It spreads `options` and sets its own `component`.
+Connect's own routes come from `@powerhousedao/connect-core`. Each route file of `@powerhousedao/connect` exports `options`, which holds everything but the component: the loader, the search params, the pending view, and the title. A project file at the same path replaces Connect's route. It spreads `options` and sets its own `component`.
 
-The generic plugin draws Connect's sidebar, home page, drive views and settings tabs. Its id is `@powerhousedao/connect/plugins/generic`. You name it in a host's `runner.plugins`, and you can't import it as a module. A host that leaves it out shows core's plain views: a header, an index of the drives, a directory listing for a drive, and a JSON view for a document without an editor. A project's route file wins over both.
+The generic plugin draws Connect's sidebar, home page, drive views, and settings tabs. Its id is `@powerhousedao/connect/plugins/generic`. You name it in a host's `runner.plugins`, and you can't import it as a module. A host that leaves it out shows core's plain views: a header, an index of the drives, a directory listing for a drive, and a JSON view for a document without an editor. A project's route file wins over both.
 
 A drive shows the drive app its `preferredEditor` names. Without one, or when no loaded package has that drive app, Connect shows its built-in Drive Explorer. A host without the generic plugin shows core's directory listing instead.
 
@@ -70,5 +70,5 @@ A drive shows the drive app its `preferredEditor` names. Without one, or when no
 ## Read Connect's source
 
 - `node_modules/@powerhousedao/connect/src/routes/` holds Connect's route files, the paths a project overrides.
-- `node_modules/@powerhousedao/connect-core/src/router/` holds the `staticData` types, the router context, search params and titles.
+- `node_modules/@powerhousedao/connect-core/src/router/` holds the `staticData` types, the router context, search params, and titles.
 - `node_modules/@powerhousedao/connect-core/src/routes/` holds the `options` of each core route, and `src/views/` holds core's views.

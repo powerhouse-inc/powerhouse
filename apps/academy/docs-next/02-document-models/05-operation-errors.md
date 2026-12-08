@@ -68,7 +68,7 @@ The operation stays in the document's history with these fields:
 
 - **Tests.** `reducer` does not throw. Read the recorded operation: `document.operations.global.at(-1)?.error`. See [Test a document model](06-test-a-document-model.md).
 - **Editors.** An editor learns of a rejected action through the callback it passes to `dispatch`. See [Show rejected actions](../04-editors/03-show-rejected-actions.md).
-- **reactor-mcp.** `addActions` returns a result for each action, with the error of an action its reducer rejected. The other actions of the batch still apply. When an input fails validation, `addActions` refuses the whole batch and applies nothing. See [Work with documents](../01-get-started/05-work-with-documents.md).
+- **`reactor-mcp`.** `addActions` returns a result for each action, with the error of an action its reducer rejected. The other actions of the batch still apply. When an input fails validation, `addActions` refuses the whole batch and applies nothing. See [Work with documents](../01-get-started/05-work-with-documents.md).
 
 ## Invalid input
 

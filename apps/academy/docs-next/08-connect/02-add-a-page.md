@@ -1,6 +1,6 @@
 ---
 title: Add a page to Connect
-description: Add a route file in `hosts/connect/routes/`, list it in the sidebar, hide the sidebar on it, add a settings tab, and set the page title. Read it to add a page, a sidebar link or a settings tab to Connect.
+description: Add a route file in `hosts/connect/routes/`, list it in the sidebar, hide the sidebar on it, add a settings tab, and set the page title. Read it to add a page, a sidebar link, or a settings tab to Connect.
 ---
 
 # Add a page to Connect
@@ -60,7 +60,7 @@ function Status() {
 - Connect's own routes are `/`, `/d/$driveSlug/{-$nodeSlug}`, `/settings` with its tabs, and the catch-all `$`. A file in `_app/` at one of those paths overrides Connect's route. See [Override Connect's routes](11-override-connect-routes.md).
 - A route outside `_app/` at a URL Connect serves, such as `settings.tsx`, fails the build. The error names both files.
 - Files and folders whose names start with `-` are not routes. Put shared components there.
-- A route group, `(name)/`, organizes files and adds nothing to the URL.
+- A route group, `(name)/`, organizes files. It adds nothing to the URL.
 - The build splits each route into its own chunk.
 - Navigate with the router's `Link`, `useNavigate` or `useLinkProps`. A plain `href` reloads all of Connect.
 
@@ -121,7 +121,7 @@ export const Route = createFileRoute("/_app/settings/inventory")({
 
 ## Replace one of Connect's settings tabs
 
-The generic plugin adds the tabs **AI Assistant**, **Package Manager**, **Default Editors**, **Danger Zone** and **About**, at the paths `ai-assistant`, `package-manager`, `default-editors`, `danger-zone` and `about`. It hides core's tabs, **Appearance** and **Packages**. Without the generic plugin, Connect lists core's tabs.
+The generic plugin adds the tabs **AI Assistant**, **Package Manager**, **Default Editors**, **Danger Zone**, and **About**, at the paths `ai-assistant`, `package-manager`, `default-editors`, `danger-zone`, and `about`. It hides core's **Appearance** and **Packages** tabs. Without the generic plugin, Connect lists core's tabs.
 
 To replace a generic tab, create a file at its path and spread the tab's options from `genericSettingsTabs`, so the tab keeps its label, icon and order:
 
@@ -140,7 +140,7 @@ A tab file without `genericSettingsTabs` isn't listed, and `ph build` and Vetra 
 
 ## Set the page title
 
-A route sets the document title with `head`. Connect's titles end with the app name, `connect.branding.appName`:
+A route sets the document title with `head`. Connect's titles end with its name, `connect.branding.appName`:
 
 ```tsx
 export const Route = createFileRoute("/_app/inventory")({
@@ -151,6 +151,6 @@ export const Route = createFileRoute("/_app/inventory")({
 });
 ```
 
-- The deepest route with a title wins. A route without one keeps Connect's title, the app name.
+- The deepest route with a title wins. A route without one keeps Connect's title, which is `appName`.
 - `head` also receives `loaderData`, for a title such as `` `${loaderData?.name} · ${appName}` ``.
 - Connect's own titles are `<node> · <drive> · <app>`, `Settings · <tab> · <app>` and `Not found · <app>`.

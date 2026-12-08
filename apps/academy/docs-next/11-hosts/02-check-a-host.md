@@ -44,7 +44,7 @@ An `$output` token whose producer isn't running is checked against the producer'
 
 ## Check against another environment or verb
 
-By default, the check uses the shell's environment and the project's `.env.local` and `.env`. `ph run` differs: its tokens see the shell's environment only, and it doesn't read `.env.local`. A check can therefore pass on a variable that `ph run` doesn't see. To check against one env file only, such as the one a deployment uses:
+By default, the check uses the shell's environment and the project's `.env.local` and `.env`. `ph run` differs: its tokens see the shell's environment only, and it doesn't read `.env.local`. A check can therefore pass on a variable that `ph run` doesn't see. To check against one environment file only, such as the one a deployment uses:
 
 ```bash
 ph host check switchboard --env deploy/production.env

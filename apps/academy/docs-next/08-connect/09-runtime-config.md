@@ -1,6 +1,6 @@
 ---
 title: Connect runtime config
-description: The `connect` block of `powerhouse.config.json`, every key and its default, and how to set a value with `ph connect config`, `ph connect build` or `PH_CONNECT_CONFIG_JSON`. Read it to configure Connect's drives, registry, analytics or base path without code.
+description: The `connect` block of `powerhouse.config.json`, every key and its default, and how to set a value with `ph connect config`, `ph connect build`, or `PH_CONNECT_CONFIG_JSON`. Read it to configure Connect's drives, registry, analytics, or base path without code.
 ---
 
 # Connect runtime config
@@ -13,13 +13,13 @@ Every key is optional. A missing key takes the default.
 
 | Key | What it sets | Default |
 | --- | --- | --- |
-| `branding.*`, `home.background`, `drives.icons` | Name, icons, loading image and home background. See [Theme and brand Connect](08-styles-and-branding.md). | |
+| `branding.*`, `home.background`, `drives.icons` | Name, icons, loading image, and home background. See [Theme and brand Connect](08-styles-and-branding.md). | |
 | `app.logLevel` | The level of Connect's logger in the browser: `debug`, `info`, `warn` or `error`. | `"info"` |
 | `app.basePath` | The path Connect is served under, such as `/connect`. Set it with `ph connect build --base`. | `"/"` |
-| `app.offline` | A precaching service worker, so the app shell works offline. `false` builds none and unregisters one already installed. | `true` |
+| `app.offline` | A precaching service worker, so Connect's app shell works offline. `false` builds none and unregisters one already installed. | `true` |
 | `app.studioMode` | Builder features: Connect loads the Vetra package and offers document models as documents to create. `ph vetra` and `ph connect studio` turn it on. | `false` |
 | `app.cookieBanner` | The analytics cookie banner on a first visit, when Sentry or OpenPanel is active. `false` shows none and keeps consent rejected. `ph vetra` turns it off. | `true` |
-| `app.workflowsEnabled` | Loads `@powerhousedao/workflow`: workflow and connection documents, their editors and Workflow Studio. Falls back to the top-level `workflows.enabled`. | `false` |
+| `app.workflowsEnabled` | Loads `@powerhousedao/workflow`: workflow and connection documents, their editors, and Workflow Studio. Falls back to the top-level `workflows.enabled`. | `false` |
 | `ai.assistantEnabled` | The in-browser AI assistant, which talks to an OpenAI-compatible endpoint the user configures. | `false` |
 | `packages.externalEnabled` | `false` refuses every package the build didn't bundle. | `true` |
 | `packages.liveReload` | Follows the static-mode `/__packages` channel, so published packages reach an open tab without a reload. Needs hosting that serves that channel. | `false` |

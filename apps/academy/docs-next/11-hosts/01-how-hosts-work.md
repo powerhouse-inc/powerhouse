@@ -14,11 +14,11 @@ The host framework comes from `@powerhousedao/host-core`, which its package mark
 | Host | Runner module | What it runs |
 | --- | --- | --- |
 | `connect` | `@powerhousedao/ph-cli/runners/connect` | Connect with its own reactor in the browser. See [Hosts and Connect plugins](../08-connect/12-hosts-and-plugins.md). |
-| `switchboard` | `@powerhousedao/ph-cli/runners/switchboard` | Switchboard with the project's document models, subgraphs and processors. See [Configure Switchboard](03-configure-switchboard.md). |
+| `switchboard` | `@powerhousedao/ph-cli/runners/switchboard` | Switchboard with the project's document models, subgraphs, and processors. See [Configure Switchboard](03-configure-switchboard.md). |
 | `vetra` | `@powerhousedao/host-core/runners/compound` | The `switchboard` and `connect` hosts together, with the Vetra Studio plugins. `ph vetra` runs it. See [Run the project](../01-get-started/04-run-the-project.md). |
-| `desktop` | `@powerhousedao/desktop/runner` | A production Switchboard and a built Connect, in a native window or headless. See [Build a desktop app](07-build-a-desktop-app.md). |
-| `assistant` | `@powerhousedao/clint/mastra-runner` | An agent API attached to a running Switchboard. See [The assistant and cli hosts](08-assistant-and-cli-hosts.md). |
-| `cli` | `@powerhousedao/host-core/runners/compound` | Switchboard and Connect together, with Connect as a client of Switchboard. See [The assistant and cli hosts](08-assistant-and-cli-hosts.md). |
+| `desktop` | `@powerhousedao/desktop/runner` | A production Switchboard and a built Connect. They run in a native window or headless. See [Build a desktop app](07-build-a-desktop-app.md). |
+| `assistant` | `@powerhousedao/clint/mastra-runner` | An agent API attached to a running Switchboard. See [The `assistant` and `cli` hosts](08-assistant-and-cli-hosts.md). |
+| `cli` | `@powerhousedao/host-core/runners/compound` | Switchboard and Connect together, with Connect as a client of Switchboard. See [The `assistant` and `cli` hosts](08-assistant-and-cli-hosts.md). |
 
 `ph init` also writes `hosts/README.md`, which describes the format, and `hosts/tsconfig.json`, `hosts/types.d.ts` and `powerhouse.config.d.json.ts`, which let `tsc -p hosts` type-check the host files.
 
@@ -119,7 +119,7 @@ Tokens read the environment of the shell that runs `ph run`. A variable that is 
 
 - `ph run <host> --explain drives` prints the drives the host serves and where each declaration comes from.
 - `ph run <host> --explain outputs` prints what each host produces, the tokens it reads, and the start order they imply.
-- `ph run <host> --debug` prints the resolved host, runner and verb before the runner starts.
+- `ph run <host> --debug` prints the resolved host, runner, and verb before the runner starts.
 - `ph run <host> --stop` stops the project's running instance of the host and returns once it has stopped.
 
 To check a host without starting it, see [Check a host](02-check-a-host.md).

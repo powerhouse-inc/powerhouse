@@ -62,7 +62,7 @@ describe("crm piece", () => {
 
 ## Check that the piece lists every block
 
-A test that imports an action from its own file passes even when the piece leaves the action out of `actions`. The first test above imports `pieces/crm/index.ts` and checks the names in `crm.actions()` and `crm.triggers()`. It also fails when `index.ts` doesn't load.
+A test that imports an action from its own file passes even when the piece leaves the action out of `actions`. The `lists every block` test imports `pieces/crm/index.ts` and checks the names in `crm.actions()` and `crm.triggers()`. It also fails when `index.ts` doesn't load.
 
 ## Test a polling trigger
 

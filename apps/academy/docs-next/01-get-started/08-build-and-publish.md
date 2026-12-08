@@ -19,9 +19,9 @@ ph build
 
 It writes to `dist/`:
 
-- A browser bundle and a Node.js bundle of the document models, scalars, editors, subgraphs and processors
+- A browser bundle and a Node.js bundle of the document models, scalars, editors, subgraphs, and processors
 - Type declarations
-- The package's stylesheet, from `style.css`
+- The package's style sheet, from `style.css`
 
 `--out-dir <dir>` writes somewhere else. `--ignore-type-errors` builds without asking, but a package built that way can fail at runtime, so don't publish it. Run `ph build --help` for every option.
 

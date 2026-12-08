@@ -31,7 +31,7 @@ The workflows plugin takes one setting, the drive it creates:
 },
 ```
 
-The drive's default slug is `workflows` and its default name is `Workflows`. The mcp, attachments and privacy plugins take no `config`.
+The drive's default slug is `workflows` and its default name is `Workflows`. The `mcp`, `attachments`, and `privacy` plugins take no `config`.
 
 The scaffolded `vetra`, `cli` and `desktop` hosts give Connect the Workflows drive through an entry for `@powerhousedao/connect/plugins/workflows`, which reads the switchboard's output at `["drives", "workflows", "url"]`. After you change the slug, change `"workflows"` in that path in each of those hosts. With `drive: false`, remove those entries.
 

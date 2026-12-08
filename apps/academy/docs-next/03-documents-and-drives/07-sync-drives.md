@@ -1,6 +1,6 @@
 ---
 title: Sync drives between reactors
-description: How a reactor syncs a drive with another reactor through remotes and channels, how to add a Switchboard drive in Connect, and how to show sync status, connection state and failed operations. Read it when a drive must stay in step across Connect and Switchboard.
+description: How a reactor syncs a drive with another reactor through remotes and channels, how to add a Switchboard drive in Connect, and how to show sync status, connection state, and failed operations. Read it when a drive must stay in step across Connect and Switchboard.
 ---
 
 # Sync drives between reactors

@@ -18,7 +18,7 @@ Each value the processor records is an `AnalyticsSeriesInput`:
 | `source` | An `AnalyticsPath` that names what recorded the value. Clearing a source removes its values. |
 | `metric` | The name of the measure, such as `"ItemsAdded"`. |
 | `value` | The number. |
-| `start` | When the value applies, as a luxon `DateTime`. `end` is optional. |
+| `start` | When the value applies, as a Luxon `DateTime`. `end` is optional. |
 | `dimensions` | A record of `AnalyticsPath` values, one per dimension, such as `{ list: AnalyticsPath.fromString("todo/list/<id>") }`. Queries select and group by these paths. |
 | `unit` | Optional. The unit of the value. |
 

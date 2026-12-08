@@ -43,7 +43,7 @@ export default {
 | `appliesTo` | The hosts that accept the plugin: `switchboard`, or `reactor` for any reactor host. Default `reactor`. |
 | `hooks` | Functions Switchboard calls at the moments below. |
 | `contributions` | Data Switchboard merges, such as `drives`. |
-| `configSchema` | A zod schema for the entry's `config`. Without one, an object plugin refuses a `config`. |
+| `configSchema` | A Zod schema for the entry's `config`. Without one, an object plugin refuses a `config`. |
 | `enforce` | `"pre"` or `"post"`, to run before or after the other plugins. |
 | `dependsOn` | Names of plugins this one needs. A missing one fails the start. |
 
@@ -53,7 +53,7 @@ To take settings, default-export a factory instead. Switchboard calls it with th
 export default (config) => ({ name: "model-count", appliesTo: "switchboard", hooks: { /* ... */ } });
 ```
 
-Switchboard doesn't export the type of the context it passes, so describe the fields a plugin reads, as the `@typedef` above does. Files under `hosts/` are type-checked by `tsc -p hosts`.
+Switchboard doesn't export the type of the context it passes, so describe the fields a plugin reads, as the preceding `@typedef` does. Files under `hosts/` are type-checked by `tsc -p hosts`.
 
 ## List it in the host
 
@@ -85,12 +85,12 @@ Switchboard calls the hooks in this order:
 
 | Hook | Called | The context holds by then |
 | --- | --- | --- |
-| `transformServerOptions(options, ctx)` | Before any store or port opens. Returns the options, changed or not. | `logger`, `config`, `options` |
+| `transformServerOptions(options, ctx)` | Before any store or port opens. Returns the options it receives, or changed ones. | `logger`, `config`, `options` |
 | `onHttpMounting(ctx)` | Once the HTTP API exists. | `api`, `serverPort` |
 | `onReactorReady(ctx)` | Once the reactor runs. | `read`, `write`, `graphqlManager` |
-| `onSubgraphsRegistering(ctx)` | Before the GraphQL router updates with late subgraphs. | Everything above |
-| `onDrivesReady(ctx)` | After Switchboard creates its default drive and attaches remote drives. | Everything above |
-| `onShutdown(ctx)` | In the shutdown, after the reactor stops taking jobs and before the API and the stores close. | Everything above |
+| `onSubgraphsRegistering(ctx)` | Before the GraphQL router updates with late subgraphs. | Everything in the preceding rows |
+| `onDrivesReady(ctx)` | After Switchboard creates its default drive and attaches remote drives. | Everything in the preceding rows |
+| `onShutdown(ctx)` | In the shutdown, after the reactor stops taking jobs and before the API and the stores close. | Everything in the preceding rows |
 
 - `ctx.read` is the reactor's read client and `ctx.write` its write client. See [Reactor client reference](../03-documents-and-drives/02-reactor-client-reference.md).
 - `ctx.config` is the parsed Switchboard config. `ctx.logger` is Switchboard's logger.
