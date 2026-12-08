@@ -162,15 +162,14 @@ export function notLoggedInLines(
 /**
  * The Renown a host of the project checks credentials at, which decides whose
  * login administers it (reactor-api's operator set reads the OS user's login
- * there): `auth.renown.url`, else `RENOWN_URL` (the environment, then the
- * project's `.env`, which the host loads), else the default.
+ * there), in the host's own order (`resolveRenownConfig`, the switchboard's
+ * `renownLayers`): `RENOWN_URL` (the environment, then the project's `.env`,
+ * which the host loads), else `auth.renown.url`, else the default.
  */
 function hostRenown(
   projectDir: string,
   env: NodeJS.ProcessEnv,
 ): { url: string; from: string } {
-  const configured = projectRenownUrl(projectDir);
-  if (configured) return { url: configured, from: "auth.renown.url" };
   const candidates: [string | undefined, string][] = [
     [env.RENOWN_URL, "RENOWN_URL"],
     [
@@ -186,6 +185,8 @@ function hostRenown(
       // An unusable value names no Renown.
     }
   }
+  const configured = projectRenownUrl(projectDir);
+  if (configured) return { url: configured, from: "auth.renown.url" };
   return { url: DEFAULT_RENOWN_URL, from: "the default Renown" };
 }
 

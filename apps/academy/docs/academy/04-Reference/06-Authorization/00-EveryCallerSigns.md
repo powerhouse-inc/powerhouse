@@ -264,7 +264,7 @@ host is a separate right, held by its operators:
   `ph vetra` and the supervisor pass `PH_OPERATOR=os-user`: the identities of
   the OS user who runs the host (the key in `PH_IDENTITY_KEY` when it is set,
   else their Renown login at the Renown the host checks credentials at
-  (`auth.renown.url` / `RENOWN_URL`, else the default), else their pseudonym;
+  (`RENOWN_URL`, else `auth.renown.url`, else the default), else their pseudonym;
   that Renown login also when the key is set; and the store's pseudonym),
   re-read at most once a second,
   so a pseudonym made after boot counts at once. A service key in a project's

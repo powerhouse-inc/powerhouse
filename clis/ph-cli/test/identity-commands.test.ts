@@ -860,12 +860,33 @@ describe("logins per Renown", () => {
       `This project's hosts (ph dev, ph run) are administered by your login at ${RENOWN} (0x5aAe...eAed), the Renown they check credentials at (RENOWN_URL): not the login above.`,
     );
 
-    // With auth.renown.url both are the same login: nothing to say.
+    // RENOWN_URL wins over auth.renown.url for a host, as for `ph` itself the
+    // project's Renown wins: `ph` uses the login at OTHER, the host the one
+    // at RENOWN_URL.
     lines = [];
     fs.writeFileSync(
       config,
       JSON.stringify({ auth: { admins: [], renown: { url: OTHER } } }),
     );
+    vi.stubEnv("PH_CONNECT_RENOWN_URL", undefined);
+    await runWhoami({}, print);
+    expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
+    expect(lines).toContain(
+      `This project's hosts (ph dev, ph run) are administered by your login at ${RENOWN} (0x5aAe...eAed), the Renown they check credentials at (RENOWN_URL): not the login above.`,
+    );
+
+    // The project's .env, which the host loads, counts as RENOWN_URL too.
+    lines = [];
+    vi.stubEnv("RENOWN_URL", undefined);
+    fs.writeFileSync(path.join(project, ".env"), `RENOWN_URL=${RENOWN}\n`);
+    await runWhoami({}, print);
+    expect(lines).toContain(
+      `This project's hosts (ph dev, ph run) are administered by your login at ${RENOWN} (0x5aAe...eAed), the Renown they check credentials at (RENOWN_URL in .env): not the login above.`,
+    );
+
+    // Without RENOWN_URL, auth.renown.url: both are the same login, nothing to say.
+    lines = [];
+    fs.rmSync(path.join(project, ".env"));
     await runWhoami({}, print);
     expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
     expect(lines.some((l) => l.startsWith("This project's hosts"))).toBe(false);
@@ -873,7 +894,7 @@ describe("logins per Renown", () => {
     // The host's Renown holds no login of yours: whoami says so, and what to run.
     lines = [];
     fs.writeFileSync(config, "{}");
-    vi.stubEnv("RENOWN_URL", undefined);
+    vi.stubEnv("PH_CONNECT_RENOWN_URL", OTHER);
     await runWhoami({}, print);
     expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
     expect(lines).toContain(
