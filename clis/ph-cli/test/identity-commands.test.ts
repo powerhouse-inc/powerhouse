@@ -840,6 +840,32 @@ describe("logins per Renown", () => {
     ).toBe(true);
   });
 
+  it("ph whoami and ph logout from a subfolder act on the project's Renown", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    const project = projectAt(OTHER);
+    const sub = path.join(project, "src", "deeper");
+    fs.mkdirSync(sub, { recursive: true });
+    vi.stubEnv("RENOWN_URL", RENOWN);
+    vi.spyOn(process, "cwd").mockReturnValue(sub);
+
+    await runWhoami({}, print);
+    expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
+    expect(lines).toContain(
+      `  Renown:   ${OTHER} (from powerhouse.config.json)`,
+    );
+    // The project's hosts are found from there too.
+    expect(lines).toContain(
+      `This project's hosts (ph dev, ph run) are administered by your login at ${RENOWN} (0x5aAe...eAed), the Renown they check credentials at (RENOWN_URL): not the login above.`,
+    );
+
+    lines = [];
+    withdrawAll();
+    expect(await runLogout({}, print)).toBe(0);
+    expect(lines[0]).toBe("Withdrew the login at Renown.");
+    expect(listLogins().map((l) => l.renownUrl)).toEqual([RENOWN]);
+  });
+
   it("ph whoami says which login administers this project's hosts when that is another", async () => {
     await login(RENOWN);
     await login(OTHER, BOB);

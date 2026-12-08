@@ -36,6 +36,7 @@ import {
   knownRenowns,
   whereHeld,
 } from "./migrate-identity.js";
+import { findProjectDir } from "./project-models.js";
 
 /**
  * `ph whoami`, `ph logout` and `ph identity`: who acts here, the Renown login
@@ -217,6 +218,13 @@ export function hostLoginLine(
   return `${hosts} count no login of yours as an administrator: they check credentials at ${host.url} (${host.from}), where you are not logged in. Run: ph login --renown-url ${host.url}`;
 }
 
+/**
+ * The project a command runs in: the nearest folder at or above the current
+ * one with a powerhouse.config.json (its `auth.renown.url` selects the login,
+ * its hosts' Renown decides who administers them), else the current folder.
+ */
+const projectOfCwd = () => findProjectDir(process.cwd()) ?? process.cwd();
+
 /** Where the choice of Renown came from, as `ph whoami` names it. */
 function sourceName(selected: SelectedRenown, env: NodeJS.ProcessEnv): string {
   switch (selected.source) {
@@ -237,8 +245,8 @@ export async function runWhoami(
   args: { json?: boolean; check?: boolean; renownUrl?: string },
   print: Print = console.log,
 ): Promise<number> {
-  const dataDir = identityDataDir();
-  const projectDir = process.cwd();
+  const projectDir = projectOfCwd();
+  const dataDir = identityDataDir(projectDir);
   const env = process.env;
   const select = {
     ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}),
@@ -544,7 +552,7 @@ export async function runLogout(
   deps: LogoutDeps = {},
 ): Promise<number> {
   const env = process.env;
-  const projectDir = process.cwd();
+  const projectDir = projectOfCwd();
   const logins = listLogins(env);
   const selected = selectedRenown(
     { ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}), projectDir },
@@ -624,7 +632,10 @@ export async function runLogout(
     await sayWithdraw(withdraw, print, deps);
     for (const file of removed) print(`Deleted ${file}`);
   }
-  const now = readActiveIdentity({ dataDir: identityDataDir(), projectDir });
+  const now = readActiveIdentity({
+    dataDir: identityDataDir(projectDir),
+    projectDir,
+  });
   print(
     now
       ? `${kept > 0 && now.kind === "renown" ? "Still" : "Now"} acting as ${now.label}.`
