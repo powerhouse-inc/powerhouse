@@ -63,6 +63,7 @@ export const STAGES: readonly Stage[] = [
       { documentType: DOCUMENT_TYPES.documentApp, label: "App" },
       { documentType: DOCUMENT_TYPES.documentSubgraph, label: "Subgraph" },
       { documentType: DOCUMENT_TYPES.documentProcessor, label: "Processor" },
+      { documentType: "powerhouse/agent", label: "Agent" },
     ],
     pages: [],
   },

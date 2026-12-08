@@ -31,7 +31,7 @@ import { Placeholder } from "./Placeholder.js";
 import { buildTree, hasSpecifications, type TreeRow } from "./tree.js";
 
 export const NO_SPECIFICATIONS =
-  "No specifications yet. Ask the agent for a document model, an editor or an app.";
+  "No specifications yet. Ask the agent for a document model, an editor, an app or an agent.";
 export const NOTHING_SELECTED = "Select a document";
 
 export type CreateDocumentInput = {

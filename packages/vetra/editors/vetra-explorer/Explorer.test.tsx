@@ -184,6 +184,7 @@ describe("vetra explorer", () => {
       "powerhouse/app",
       "powerhouse/subgraph",
       "powerhouse/processor",
+      "powerhouse/agent",
     ]);
 
     fireEvent.click(
