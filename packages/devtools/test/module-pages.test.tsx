@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectSubgraph } from "../src/api.js";
+import type { SubgraphAuthoring } from "../src/api.js";
 import { projectFilePath } from "../src/project/open-in-editor.js";
 import { REGISTRY } from "../src/registry.js";
 import { resolveHost, type DevtoolsApp } from "../src/props.js";
@@ -785,9 +785,15 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
     within(detail().querySelector("header")!).queryByTestId("ph-legacy-tag");
   const rowTag = () =>
     within(screen.getByTestId("ph-module-row")).queryByTestId("ph-legacy-tag");
-  const serve = (authoring: ProjectSubgraph["authoring"]) => {
+  const serve = (authoring: SubgraphAuthoring) => {
+    const { name, folder, schema, queries, mutations, checks } = INVOICE_STATS;
     server.snapshot = snapshot({
-      subgraphs: { ok: true, items: [{ ...INVOICE_STATS, authoring }] },
+      subgraphs: {
+        ok: true,
+        items: [
+          { name, folder, schema, queries, mutations, checks, ...authoring },
+        ],
+      },
     });
   };
 
@@ -801,7 +807,7 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
     );
   });
 
-  it("copies a prompt that covers a subgraph the command cannot convert", async () => {
+  it("copies a prompt that runs the command", async () => {
     const writeText = vi.fn((_text: string) => Promise.resolve());
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     await open("subgraphs");
@@ -818,7 +824,47 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
       "convert the legacy subgraph in `subgraphs/invoice-stats/`",
     );
     expect(prompt).toContain("Run `ph migrate --subgraph invoice-stats`.");
-    expect(prompt).toContain("`index.ts exports no subgraph class`");
+    expect(prompt).not.toContain("registerSubgraphInstance");
+  });
+
+  it("shows an index subgraph's notice, with no command and no prompt", async () => {
+    serve({ authoring: "legacy", legacyKind: "index-subgraph" });
+    await open("subgraphs");
+    expect(rowTag()?.title).toBe("Legacy subgraph");
+    expect(headerTag()?.textContent).toBe("Legacy subgraph");
+    expect(within(notice()).getByTestId("ph-legacy-note").textContent).toBe(
+      "Built with defineIndexSubgraph, which ph migrate does not convert. It keeps working as it is.",
+    );
+    expect(within(notice()).queryByTestId("ph-command")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-way")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-copy-prompt")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-prompt")).toBeNull();
+  });
+
+  it("offers a plain-object subgraph a prompt to write the class by hand, and no command", async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    serve({ authoring: "legacy", legacyKind: "plain-object" });
+    await open("subgraphs");
+    expect(headerTag()?.textContent).toBe("Legacy subgraph");
+    expect(within(notice()).queryByTestId("ph-command")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-way")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-prompt")).toBeNull();
+
+    click(within(notice()).getByTestId("ph-legacy-show-prompt"));
+    expect(
+      within(notice()).getByTestId("ph-legacy-prompt").textContent,
+    ).toContain("write the class by hand");
+
+    click(within(notice()).getByTestId("ph-legacy-copy-prompt"));
+
+    const prompt = writeText.mock.lastCall?.[0];
+    expect(prompt).toContain(
+      "Convert the legacy subgraph in `subgraphs/invoice-stats/`, an object with `typeDefs` and `resolvers`",
+    );
+    expect(prompt).toContain("registerSubgraphInstance");
+    expect(prompt).toContain("static subgraphName");
+    expect(prompt).not.toContain("ph migrate --subgraph");
   });
 
   it("keeps the mark on the other tabs, where the notice is not", async () => {
@@ -829,7 +875,7 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
   });
 
   it("says nothing about legacy for a subgraph that is not", async () => {
-    serve("current");
+    serve({ authoring: "current" });
     await open("subgraphs");
     expect(rowTag()).toBeNull();
     expect(headerTag()).toBeNull();
@@ -848,7 +894,7 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
     expect(marks("models")).toEqual(["2 legacy document models"]);
     expect(marks("editors")).toEqual([]);
 
-    serve("current");
+    serve({ authoring: "current" });
     server.snapshot = { ...server.snapshot!, revision: "r2" };
     pollNow();
     await waitFor(() => expect(marks("subgraphs")).toEqual([]));
@@ -872,5 +918,26 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
     );
     expect((await legacy("subgraph"))?.textContent).toBe("1 legacy");
     expect(await legacy("editor")).toBeNull();
+  });
+
+  it("counts an index subgraph as legacy in the sidebar and Overview", async () => {
+    serve({ authoring: "legacy", legacyKind: "index-subgraph" });
+    server.info = stackInfo();
+    renderDevtools("overview", undefined, APP, REGISTRY);
+    await waitFor(() =>
+      expect(
+        [
+          ...document.querySelectorAll<HTMLElement>(
+            `nav [data-panel="subgraphs"] [data-testid="ph-nav-mark"]`,
+          ),
+        ].map((mark) => mark.title),
+      ).toEqual(["1 legacy subgraph"]),
+    );
+    const tile = (await screen.findAllByTestId("ph-overview-module")).find(
+      (candidate) => candidate.dataset.kind === "subgraph",
+    )!;
+    expect(
+      within(tile).getByTestId("ph-overview-module-legacy").textContent,
+    ).toBe("1 legacy");
   });
 });

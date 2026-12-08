@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   documentModelPrompt,
+  plainObjectSubgraphPrompt,
   subgraphPrompt,
 } from "../src/project/legacy-prompts.js";
 
@@ -40,6 +41,7 @@ const subgraph = subgraphPrompt({
   folder: "subgraphs/orders",
   command: "ph migrate --subgraph orders",
 });
+const plainObject = plainObjectSubgraphPrompt({ folder: "subgraphs/orders" });
 
 /**
  * What a prompt tells the agent to look for, and the text `ph migrate` prints
@@ -75,7 +77,7 @@ const QUOTED: { prompt: string; quote: string; cli: string }[] = [
     cli: "; it serves the same schema",
   },
   {
-    prompt: subgraph,
+    prompt: plainObject,
     quote: "`index.ts exports no subgraph class`",
     cli: "index.ts exports no subgraph class.",
   },
@@ -99,9 +101,15 @@ describe("the agent prompts for legacy modules", () => {
   });
 
   it("name no authoring style and no layout the converter writes", () => {
-    for (const prompt of [documentModel, subgraph]) {
+    for (const prompt of [documentModel, subgraph, plainObject]) {
       expect(prompt).not.toMatch(/(schema|code)[- ]first/i);
       expect(prompt).not.toContain("compat/");
     }
+  });
+
+  it("give the by-hand recipe only for a subgraph no command converts", () => {
+    expect(subgraph).not.toContain("registerSubgraphInstance");
+    expect(plainObject).toContain("registerSubgraphInstance");
+    expect(plainObject).not.toContain("ph migrate --subgraph");
   });
 });

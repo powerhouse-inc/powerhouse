@@ -11,7 +11,6 @@ import {
 } from "@powerhousedao/codegen/utils";
 import type {
   ProjectApp,
-  ProjectAuthoring,
   ProjectDiagnostic,
   ProjectEditor,
   ProjectProcessor,
@@ -23,9 +22,12 @@ import { type Project, type SourceFile, SyntaxKind } from "ts-morph";
 import type { Barrel } from "./barrels.js";
 import { byKey } from "./project-fs.js";
 import { EDITORS_DIR, PROCESSORS_DIR, SUBGRAPHS_DIR } from "./revision.js";
+import { subgraphAuthoring } from "./subgraph-kind.js";
 import { noSchema, readSubgraphSchema } from "./subgraph-schema.js";
 
-type Unchecked<T extends { checks: unknown }> = Omit<T, "checks">;
+type Unchecked<T extends { checks: unknown }> = T extends unknown
+  ? Omit<T, "checks">
+  : never;
 
 export type ProjectEditors = {
   editors: Unchecked<ProjectEditor>[];
@@ -178,15 +180,17 @@ export function readSubgraphs(
   root: string,
 ): Unchecked<ProjectSubgraph>[] {
   return getSubgraphDirNames(sources)
-    .map((dirName) => {
-      const { subgraphName, style } = getSubgraphMetadata(sources, dirName);
-      const legacy = style === "schema-first";
-      const authoring: ProjectAuthoring = legacy ? "legacy" : "current";
+    .flatMap((dirName) => {
+      const { subgraphName, content } = getSubgraphMetadata(sources, dirName);
+      const authoring = subgraphAuthoring(content);
+      if (authoring === undefined) return [];
       return {
+        ...authoring,
         name: subgraphName ?? dirName,
         folder: `${SUBGRAPHS_DIR}/${dirName}`,
-        authoring,
-        ...(legacy ? readSubgraphSchema(root, dirName) : noSchema()),
+        ...(authoring.authoring === "legacy"
+          ? readSubgraphSchema(root, dirName)
+          : noSchema()),
       };
     })
     .sort(byKey(({ name }) => name));

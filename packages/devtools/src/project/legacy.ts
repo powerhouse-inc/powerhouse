@@ -1,68 +1,101 @@
 import type { ProjectDocumentModel, ProjectSubgraph } from "../api.js";
-import { documentModelPrompt, subgraphPrompt } from "./legacy-prompts.js";
+import {
+  documentModelPrompt,
+  plainObjectSubgraphPrompt,
+  subgraphPrompt,
+} from "./legacy-prompts.js";
 
 type ModuleOfAnyKind =
   | { kind: "document-model"; module: ProjectDocumentModel }
   | { kind: "subgraph"; module: ProjectSubgraph }
   | { kind: "editor" | "app" | "processor" };
 
-export type LegacyMigration = {
-  command: (options?: { dryRun: boolean }) => string;
-  agentPrompt: string;
-};
+/** What DevTools offers for a legacy module: a `ph migrate` command and a
+ * prompt for an agent that runs it, a prompt for converting it by hand, or
+ * nothing. */
+export type LegacyOffer =
+  | {
+      kind: "command";
+      command: (options?: { dryRun: boolean }) => string;
+      agentPrompt: string;
+    }
+  | { kind: "by-hand"; agentPrompt: string }
+  | { kind: "none" };
 
 export type Legacy = {
   title: "Legacy document model" | "Legacy subgraph";
-  migration: LegacyMigration;
+  /** The sentence under the title. */
+  note: string;
+  offer: LegacyOffer;
 };
+
+const CONVERT_NOTE =
+  "Powerhouse 6.4 is planned to stop loading packages that have one. This notice goes away when DevTools reads the converted files.";
+
+const INDEX_SUBGRAPH_NOTE =
+  "Built with defineIndexSubgraph, which ph migrate does not convert. It keeps working as it is.";
 
 const directoryName = (folder: string) =>
   folder.slice(folder.lastIndexOf("/") + 1);
 
-function migrateCommand(
+function commandOffer(
   flag: string,
   folder: string,
-): LegacyMigration["command"] {
+  prompt: (command: string) => string,
+): LegacyOffer {
   const base = `ph migrate ${flag} ${directoryName(folder)}`;
-  return (options) => (options?.dryRun ? `${base} --dry-run` : base);
-}
-
-function documentModelMigration(model: ProjectDocumentModel): LegacyMigration {
-  const command = migrateCommand("--document-model", model.folder);
   return {
-    command,
-    agentPrompt: documentModelPrompt({
-      folder: model.folder,
-      type: model.documentType,
-      command: command(),
-    }),
+    kind: "command",
+    command: (options) => (options?.dryRun ? `${base} --dry-run` : base),
+    agentPrompt: prompt(base),
   };
 }
 
-function subgraphMigration(subgraph: ProjectSubgraph): LegacyMigration {
-  const command = migrateCommand("--subgraph", subgraph.folder);
-  return {
-    command,
-    agentPrompt: subgraphPrompt({
-      folder: subgraph.folder,
-      command: command(),
-    }),
-  };
+function subgraphLegacy(subgraph: ProjectSubgraph): Legacy | undefined {
+  if (subgraph.authoring !== "legacy") return undefined;
+  const title = "Legacy subgraph";
+  const { folder } = subgraph;
+  switch (subgraph.legacyKind) {
+    case "class":
+      return {
+        title,
+        note: CONVERT_NOTE,
+        offer: commandOffer("--subgraph", folder, (command) =>
+          subgraphPrompt({ folder, command }),
+        ),
+      };
+    case "plain-object":
+      return {
+        title,
+        note: CONVERT_NOTE,
+        offer: {
+          kind: "by-hand",
+          agentPrompt: plainObjectSubgraphPrompt({ folder }),
+        },
+      };
+    case "index-subgraph":
+      return { title, note: INDEX_SUBGRAPH_NOTE, offer: { kind: "none" } };
+    default:
+      return subgraph.legacyKind satisfies never;
+  }
 }
 
 export function legacyOf(entry: ModuleOfAnyKind): Legacy | undefined {
   if (entry.kind === "document-model" && entry.module.authoring === "legacy") {
+    const model = entry.module;
     return {
       title: "Legacy document model",
-      migration: documentModelMigration(entry.module),
+      note: CONVERT_NOTE,
+      offer: commandOffer("--document-model", model.folder, (command) =>
+        documentModelPrompt({
+          folder: model.folder,
+          type: model.documentType,
+          command,
+        }),
+      ),
     };
   }
-  if (entry.kind === "subgraph" && entry.module.authoring === "legacy") {
-    return {
-      title: "Legacy subgraph",
-      migration: subgraphMigration(entry.module),
-    };
-  }
+  if (entry.kind === "subgraph") return subgraphLegacy(entry.module);
   return undefined;
 }
 

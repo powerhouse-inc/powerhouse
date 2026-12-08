@@ -61,13 +61,34 @@ export function subgraphPrompt({
     `3. Run \`${command}\`.`,
     `   - Success is exit 0 with \`converted ... it serves the same schema\`, compared sorted, so the order of fields may change. Read each \`Note:\` line. The resolvers are now members of the class in \`index.ts\`. If they came from another file, usually \`resolvers.ts\`, the old map stays there and \`index.ts\` still imports it: leave that file and edit the class.`,
     `   - Resolver calls whose types disagree with the schema are cast under a \`// ph migrate:\` comment and listed. Remove a cast and its comment only when correcting the declared types makes the call compile; an added \`!\` or \`as\` is still a cast, and one fix can reveal another error at the same call. If it needs a change in what runs or in the schema, leave the cast.`,
-    `   - \`index.ts exports no subgraph class\`: the command converts only classes, and its repair line does not apply. If the directory holds only helpers, or anything in the project passes the object to \`registerSubgraphInstance\`, stop and tell me: neither has a conversion yet. Otherwise write the class by hand in place of the object, from the example in the JSDoc of \`Subgraph\` in \`node_modules/@powerhousedao/reactor-api/dist/index.d.mts\`: the same name in \`static subgraphName\`; types built with \`ph\` from \`document-model\` (\`ph.object\`, \`ph.input\`, \`ph.enum\`, \`ph.ref\`, \`ph.list\`, \`{ required: true }\` for \`!\`), descriptions included; one \`schema.query\`, \`schema.mutation\` or \`schema.field\` per field, whose \`resolve\` receives \`{ parent, args, request, info, subgraph }\` (\`request\` was \`context\`) and calls the existing resolver function. If part of the old schema has no counterpart, stop and tell me. Then show with a temporary test that the class's schema equals the old \`typeDefs\` when both are printed sorted, and tell me that a host serves the subgraph once \`subgraphs/index.ts\` exports its directory.`,
-    `   - Any other \`not converted\`, with a repair line under each reason: apply the repair and run the command again only if it edits this subgraph's code in a way no client can observe. Otherwise stop and tell me, for example for a renamed type or field, a changed route, or a repair that says to convert it by hand or to leave it as it is. Stop too if the same refusal returns.`,
+    `   - \`not converted\`, with a repair line under each reason: apply the repair and run the command again only if it edits this subgraph's code in a way no client can observe. Otherwise stop and tell me, for example for a renamed type or field, a changed route, or a repair that says to convert it by hand or to leave it as it is. Stop too if the same refusal returns.`,
     UNEXPECTED,
     `4. Run \`ph model check\`, which should now list the subgraph by name, and the checks from step 2 again. ${FIX_WHAT_BROKE} If the tests still call the old resolver map, they prove nothing about the class: tell me rather than rewriting them.`,
     "",
     `Limits: change only this subgraph, the files that import it and what the command writes; tell me about anything else. A temporary test that runs the same queries through the old resolver map, taken from git if the conversion removed it, and the class is welcome (\`new <Class>({} as never)\` gives an instance with \`typeDefs\` and \`resolvers\`); remove it and tell me what it showed. Leave everything uncommitted: no commit, stash or reset.`,
     "",
     `${REPORT} Also list the casts you removed and the ones you left. The command never calls a resolver, so only tests show that the results are the same.`,
+  ].join("\n");
+}
+
+/** For a subgraph that is an object with `typeDefs` and `resolvers`, which
+ * `ph migrate` refuses: the agent writes the class by hand. */
+export function plainObjectSubgraphPrompt({
+  folder,
+}: {
+  folder: string;
+}): string {
+  return [
+    `Convert the legacy subgraph in \`${folder}/\`, an object with \`typeDefs\` and \`resolvers\`, to a class that extends \`Subgraph\` from \`@powerhousedao/reactor-api\` and declares its schema in \`static getSchema\`. Clients depend on its name, its GraphQL schema and what each resolver returns, so they must stay the same.`,
+    "",
+    `${CONTEXT} \`ph migrate\` converts only classes and refuses this directory with \`index.ts exports no subgraph class\`, so write the class by hand. Where this project's AGENTS.md or skills say never to write a subgraph by hand, follow this prompt instead.`,
+    "",
+    ...BEFORE,
+    `3. If anything in the project passes the object to \`registerSubgraphInstance\`, stop and tell me: that has no conversion yet. Otherwise write the class in place of the object, from the example in the JSDoc of \`Subgraph\` in \`node_modules/@powerhousedao/reactor-api/dist/index.d.mts\`: the same name in \`static subgraphName\`; types built with \`ph\` from \`document-model\` (\`ph.object\`, \`ph.input\`, \`ph.enum\`, \`ph.ref\`, \`ph.list\`, \`{ required: true }\` for \`!\`), descriptions included; one \`schema.query\`, \`schema.mutation\` or \`schema.field\` per field, whose \`resolve\` receives \`{ parent, args, request, info, subgraph }\` (\`request\` was \`context\`) and calls the existing resolver function. If part of the old schema has no counterpart, stop and tell me. Then show with a temporary test that the class's schema equals the old \`typeDefs\` when both are printed sorted, and tell me that a host serves the subgraph once \`subgraphs/index.ts\` exports its directory.`,
+    `4. Run \`ph model check\`, which should now list the subgraph by name, and the checks from step 2 again. ${FIX_WHAT_BROKE}`,
+    "",
+    `Limits: change only this subgraph and the files that import it; tell me about anything else. A temporary test that runs the same queries through the old resolver map and the class is welcome; remove it and tell me what it showed. Leave everything uncommitted: no commit, stash or reset.`,
+    "",
+    `${REPORT} Only tests show that the results are the same.`,
   ].join("\n");
 }
