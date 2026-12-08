@@ -1,3 +1,29 @@
+## 6.3.0-dev.19 (2026-12-08)
+
+### 🚀 Features
+
+- **devtools:** show the package's manifest details in Overview ([16d20ab887](https://github.com/powerhouse-inc/powerhouse/commit/16d20ab887))
+- **codegen,ph-cli,connect:** stop shipping and syncing agent skills ([287e6f3513](https://github.com/powerhouse-inc/powerhouse/commit/287e6f3513))
+
+### 🩹 Fixes
+
+- **reactor-api:** keep checking the job's document and refuse non-string document ids ([53094144b7](https://github.com/powerhouse-inc/powerhouse/commit/53094144b7))
+- **reactor-api:** refuse creating a document under an id that already exists ([abaa4729d7](https://github.com/powerhouse-inc/powerhouse/commit/abaa4729d7))
+- **reactor-api:** check pushed operations against the documents they write and link ([ffb9c12311](https://github.com/powerhouse-inc/powerhouse/commit/ffb9c12311))
+- **reactor-api:** addRelationship and moveRelationship check the document they link ([350231b8ce](https://github.com/powerhouse-inc/powerhouse/commit/350231b8ce))
+- **reactor-api:** authorize the document each action writes and the target it links ([75c99827c8](https://github.com/powerhouse-inc/powerhouse/commit/75c99827c8))
+- **release:** push the release commit and tag atomically and rebase over local changes ([4279e7961d](https://github.com/powerhouse-inc/powerhouse/commit/4279e7961d))
+- **codegen,ph-cli:** ph migrate keeps a model's exported names and converts what it refused ([2642b37e5e](https://github.com/powerhouse-inc/powerhouse/commit/2642b37e5e))
+- **document-model,codegen,ph-cli:** store code-first module and operation names as legacy models do ([4b45a77e2c](https://github.com/powerhouse-inc/powerhouse/commit/4b45a77e2c))
+- **ph-cli,codegen:** ph migrate handles every legacy document model layout ([6a7db5c163](https://github.com/powerhouse-inc/powerhouse/commit/6a7db5c163))
+- **ph-cli,codegen:** ph migrate --subgraphs skips a defineIndexSubgraph subgraph ([6dc523f103](https://github.com/powerhouse-inc/powerhouse/commit/6dc523f103))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Frank Pfeift
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.18 (2026-12-01)
 
 ### 🩹 Fixes
