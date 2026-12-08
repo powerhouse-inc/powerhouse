@@ -106,7 +106,12 @@ For each login the step goes on until one of these settles it:
    files: the step names it and the command to run once it answers,
    `ph migrate --identity --renown-url <it>`. Only when every one of them
    answers that it holds the login no more, or never held it, is the item
-   done.
+   done. A "revoked" or "expired" answer counts from the Renowns you
+   configured yourself only (`--renown-url`, `www.renown.id`, the default,
+   `PH_CONNECT_RENOWN_URL` in the environment): a Renown the project's files
+   name (`auth.renown.url`, `connect.renown.url`, `PH_CONNECT_RENOWN_URL` in
+   `.env`) withdraws a login it holds, but its word alone keeps the files,
+   and the step names `ph migrate --identity --renown-url <it>` to take it.
 6. **Otherwise** the item's files stay, the step prints why and Renown's page
    (`<renown>/me`) where you withdraw it with your wallet, and the command
    exits 1. Withdraw it there, then run `ph migrate --identity` again: step 3
@@ -179,10 +184,14 @@ listed as the default Renown's: `ph logout` reaches it by that URL, or through
 `PH_CONNECT_RENOWN_URL` (where 6.3's `ph login` logged in); a project's
 `auth.renown.url` or `--renown-url` naming another Renown says "Not logged in"
 there and touches nothing. Such a login is deleted on evidence only: the
-Renown asked withdrew it, or the switchboard read model of a Renown this
-computer knows (the one asked, the project's, `www.renown.id`, the default,
-`PH_CONNECT_RENOWN_URL`) says it is revoked or expired; a read model that holds
-it has that Renown withdraw it. A refusal (a 6.4 Renown refuses a bearer it
+Renown asked withdrew it, or the switchboard read model of a Renown you
+configured yourself (the one asked, `www.renown.id`, the default,
+`PH_CONNECT_RENOWN_URL` in the environment) says it is revoked or expired; a
+read model that holds it has that Renown withdraw it. A Renown the project's
+files name (`auth.renown.url`, `connect.renown.url`, `PH_CONNECT_RENOWN_URL` in
+`.env`) is asked too and withdraws a login it holds, but its revoked or expired
+answer alone settles nothing: the login stays, and `ph logout` says why. A
+refusal (a 6.4 Renown refuses a bearer it
 issued no credential to), no answer, "not found", or a Renown without a
 switchboard that does not serve it is no evidence: the login and its key stay,
 `ph logout` names the wallet page (`/me`) and exits 1; `--force` deletes them

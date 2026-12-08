@@ -34,6 +34,9 @@ import {
   goneWords,
   type KnownRenown,
   knownRenowns,
+  namedBy,
+  ownRenown,
+  type RenownStanding,
   whereHeld,
 } from "./migrate-identity.js";
 import { findProjectDir } from "./project-models.js";
@@ -433,19 +436,39 @@ function whyAsked(selected: SelectedRenown, all: boolean | undefined): string {
 }
 
 /**
+ * Whose word the Renown `ph logout` asked first is (`RenownStanding`): the
+ * project's `auth.renown.url` names a `project` one, unless it is a Renown
+ * the user configured themself anyway (the default, the legacy one,
+ * PH_CONNECT_RENOWN_URL); `--renown-url`, PH_CONNECT_RENOWN_URL and the
+ * Renown a login is listed as are the user's `own`.
+ */
+function standingOf(
+  selected: SelectedRenown,
+  all: boolean | undefined,
+  renownUrl: string,
+  env: NodeJS.ProcessEnv,
+): RenownStanding {
+  if (all || !selected.url || selected.source !== "project") return "own";
+  return ownRenown(renownUrl, env) ? "own" : "project";
+}
+
+/**
  * A login that records no Renown, which the Renown asked first (`renownUrl`)
  * did not withdraw. Its answer settles nothing by itself: a 6.4 Renown that
  * never held the credential refuses the bearer (401), an older one answers
  * "not found", an outage answers nothing, and the login may have been made
  * at another Renown. Only evidence deletes the login: a Renown withdrawing
- * it, or the switchboard read model of a Renown this computer knows saying
- * it is revoked or expired (`checkLoginAt`: over REST a credential not served
- * is `absent`, never revoked). The read models are asked in turn, the first
- * Renown's first: one that holds it withdraws it (the first, which did not,
- * leaves it to the wallet); one that did not answer keeps the login; one
- * that withdrew it already settles it; when each says it never held it, the
- * login and its key stay, with the wallet page named. `--force` deletes
- * anyway. True when the login is gone from this computer.
+ * it, or the switchboard read model of a Renown the user configured themself
+ * (`RenownStanding` own: the one asked unless the project's file named it,
+ * the default, the legacy one, PH_CONNECT_RENOWN_URL) saying it is revoked
+ * or expired (`checkLoginAt`: over REST a credential not served is `absent`,
+ * never revoked). The read models are asked in turn, the first Renown's
+ * first: one that holds it withdraws it (the first, which did not, leaves it
+ * to the wallet); one that did not answer keeps the login; an own one that
+ * withdrew it already settles it; one the project's files name saying so
+ * alone keeps the login, saying why its word does not count; when each says
+ * it never held it, the login and its key stay, with the wallet page named.
+ * `--force` deletes anyway. True when the login is gone from this computer.
  */
 async function settleUnrecorded(
   o: {
@@ -453,6 +476,8 @@ async function settleUnrecorded(
     renownUrl: string;
     /** Why `renownUrl` was asked, as the lines say it. */
     why: string;
+    /** Whose word `renownUrl` is. */
+    standing: RenownStanding;
     /** What `renownUrl` answered to the withdraw. */
     withdraw: WithdrawResult;
     projectDir: string;
@@ -473,7 +498,12 @@ async function settleUnrecorded(
   print(
     `${o.renownUrl} ${answerWords(o.withdraw)}, and the login does not say which Renown it was made at: asking the read models of the Renowns it may have been made at.`,
   );
-  const first: KnownRenown = { url: o.renownUrl, why: o.why };
+  const first: KnownRenown = {
+    url: o.renownUrl,
+    why: o.why,
+    standing: o.standing,
+    ...(o.standing === "project" ? { namedBy: "powerhouse.config.json" } : {}),
+  };
   const where = await whereHeld(
     [
       first,
@@ -529,13 +559,29 @@ async function settleUnrecorded(
     );
     return false;
   }
-  if (where.gone.some(({ status }) => status !== "absent")) {
-    // A Renown's read model held it and holds it no more: nothing is left to withdraw.
+  if (
+    where.gone.some(
+      ({ renown, status }) => status !== "absent" && renown.standing === "own",
+    )
+  ) {
+    // The read model of a Renown the user configured themself held it and
+    // holds it no more: nothing is left to withdraw.
     print(`Nothing is left to withdraw: ${gone.join(", ")}.`);
     for (const file of removeLoginFiles(o.files, o.env)) {
       print(`Deleted ${file}`);
     }
     return true;
+  }
+  const unsettled = where.gone.filter(({ status }) => status !== "absent");
+  if (unsettled.length > 0) {
+    // Only a Renown the project's files name says so: a cloned repository
+    // controls it, so its word alone deletes no key here.
+    for (const { renown, status } of unsettled) {
+      print(
+        `Kept the login: ${renown.url} (${namedBy(renown)}) says the login is ${status}; only Renowns you configured yourself can settle that. Withdraw it with your wallet at ${new URL("/me", renown.url).href}, or run again with --force (\`${force}\`).`,
+      );
+    }
+    return false;
   }
   print(
     `No Renown this computer knows holds it: ${gone.join(", ")}. It may have been made at a Renown this computer does not know, where only your wallet withdraws it (that Renown's /me page).`,
@@ -617,6 +663,7 @@ export async function runLogout(
           files,
           renownUrl,
           why: whyAsked(selected, args.all),
+          standing: standingOf(selected, args.all, renownUrl, env),
           withdraw,
           projectDir,
           env,

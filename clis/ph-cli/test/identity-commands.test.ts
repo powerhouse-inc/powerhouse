@@ -599,6 +599,118 @@ describe("ph logout of a login that records no Renown", () => {
     expect(listLogins()).toHaveLength(1);
   });
 
+  /** A project in the cwd whose files name `OTHER` as a Renown of its own. */
+  const projectNaming = (
+    config: Record<string, unknown>,
+    env?: string,
+  ): string => {
+    const project = path.join(root, "project");
+    fs.rmSync(project, { recursive: true, force: true });
+    fs.mkdirSync(project, { recursive: true });
+    fs.writeFileSync(
+      path.join(project, "powerhouse.config.json"),
+      JSON.stringify(config),
+    );
+    if (env !== undefined) fs.writeFileSync(path.join(project, ".env"), env);
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+    return project;
+  };
+
+  it("keeps the login when only a Renown the project's files name says it is gone: its word settles nothing", async () => {
+    await unrecordedLogin();
+    // connect.renown.url: the project's file controls it, and PH_CONNECT_RENOWN_URL still selects the login.
+    projectNaming({ connect: { renown: { url: OTHER } } });
+    fakeRenowns();
+    const checked: string[] = [];
+    const revokedAtOther = {
+      open,
+      check: (_files: { file: string }, renownUrl: string) => {
+        checked.push(renownUrl);
+        return Promise.resolve(
+          sameRenown(renownUrl, OTHER)
+            ? ("revoked" as const)
+            : ("absent" as const),
+        );
+      },
+    };
+
+    expect(await runLogout({}, print, revokedAtOther)).toBe(1);
+
+    // Asked like the others, between the first Renown and the user's own.
+    expect(checked).toEqual([
+      RENOWN,
+      OTHER,
+      LEGACY_RENOWN_URL,
+      DEFAULT_RENOWN_URL,
+    ]);
+    expect(lines).toEqual([
+      fellBack(RENOWN),
+      asking(RENOWN, REFUSED),
+      `Kept the login: ${OTHER} (named by this project's powerhouse.config.json) says the login is revoked; only Renowns you configured yourself can settle that. Withdraw it with your wallet at ${OTHER}/me, or run again with --force (\`ph logout --force\`).`,
+      "Now acting as your pseudonym, made at the first signature.",
+    ]);
+    expect(opened).toEqual([]);
+    expect(listLogins()).toHaveLength(1);
+
+    // Named by the project's .env: the same, said so.
+    lines = [];
+    checked.length = 0;
+    projectNaming({}, `PH_CONNECT_RENOWN_URL=${OTHER}\n`);
+    expect(await runLogout({}, print, revokedAtOther)).toBe(1);
+    expect(checked).toEqual([
+      RENOWN,
+      LEGACY_RENOWN_URL,
+      DEFAULT_RENOWN_URL,
+      OTHER,
+    ]);
+    expect(lines[2]).toBe(
+      `Kept the login: ${OTHER} (named by this project's .env) says the login is revoked; only Renowns you configured yourself can settle that. Withdraw it with your wallet at ${OTHER}/me, or run again with --force (\`ph logout --force\`).`,
+    );
+    expect(listLogins()).toHaveLength(1);
+
+    // A Renown the user configured themself says so too: that one settles it.
+    lines = [];
+    expect(
+      await runLogout({}, print, {
+        open,
+        check: (_files, renownUrl) =>
+          Promise.resolve(
+            sameRenown(renownUrl, OTHER) ||
+              sameRenown(renownUrl, DEFAULT_RENOWN_URL)
+              ? "revoked"
+              : "absent",
+          ),
+      }),
+    ).toBe(0);
+    expect(lines[2]).toBe(
+      `Nothing is left to withdraw: ${neverHeld.first(RENOWN, "PH_CONNECT_RENOWN_URL")}, ${neverHeld.legacy}, ${DEFAULT_RENOWN_URL} (6.4's default Renown) withdrew it already, ${OTHER} (PH_CONNECT_RENOWN_URL in .env) withdrew it already.`,
+    );
+    expect(listLogins()).toEqual([]);
+  });
+
+  it("withdraws it at a Renown the project's files name when that one holds it, and deletes it", async () => {
+    await unrecordedLogin();
+    projectNaming({ connect: { renown: { url: OTHER } } });
+    const asked = fakeRenowns({ [OTHER]: "withdrawn" });
+
+    expect(
+      await runLogout({}, print, {
+        open,
+        check: (_files, renownUrl) =>
+          Promise.resolve(sameRenown(renownUrl, OTHER) ? "active" : "absent"),
+      }),
+    ).toBe(0);
+
+    expect(
+      asked.filter((a) => a.what === "withdraw").map((a) => a.renown),
+    ).toEqual([RENOWN, OTHER]);
+    expect(lines.slice(2, 4)).toEqual([
+      `${OTHER} (connect.renown.url in powerhouse.config.json) holds it: withdrawing it there.`,
+      `Withdrew the login at ${OTHER}.`,
+    ]);
+    expect(listLogins()).toEqual([]);
+  });
+
   it("with PH_CONNECT_RENOWN_URL set, asks that Renown for the login, as before, and says so", async () => {
     await ensurePseudonym({ dataDir: store });
     await unrecordedLogin();

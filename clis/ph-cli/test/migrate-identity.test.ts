@@ -784,6 +784,87 @@ describe("ph migrate's identity step", () => {
       );
     });
 
+    it("keeps a login only a Renown the project's files name says is gone, and takes its word with --renown-url", async () => {
+      legacyLogin();
+      const PROJECT_RENOWN = "https://renown.project.test";
+      write(
+        path.join(project, "powerhouse.config.json"),
+        JSON.stringify({ auth: { renown: { url: PROJECT_RENOWN } } }),
+      );
+      // A dry run says whose word settles it, and whose only adds a Renown to withdraw at.
+      expect(await run(true)).toBe(0);
+      expect(out.join("\n")).toContain(
+        `${STAGING} (6.4's default Renown). A revoked or expired answer settles it from ${RENOWN}, ${LEGACY}, ${STAGING} only, Renowns you configured yourself; ${PROJECT_RENOWN} (named by this project's powerhouse.config.json) would only withdraw a login it holds.`,
+      );
+
+      // Revoked at the project's Renown, never held by the user's own: kept, a finding.
+      out = [];
+      answers = [{ status: "not-found" }];
+      checks = ["revoked", "absent", "absent"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([
+        PROJECT_RENOWN,
+        LEGACY,
+        STAGING,
+      ]);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([RENOWN]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+      expect(tombstoneOf(INSTANCE_DID)).toBeUndefined();
+      let text = out.join("\n");
+      expect(text).toContain(
+        `Kept .ph/.renown.json: the project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, and ${PROJECT_RENOWN} (named by this project's powerhouse.config.json) says the login is revoked; only Renowns you configured yourself can settle that.`,
+      );
+      expect(text).toContain(
+        `  Run \`ph migrate --identity --renown-url ${PROJECT_RENOWN}\` to take its word, or withdraw it with your wallet at ${PROJECT_RENOWN}/me and delete .ph/.renown.json.`,
+      );
+      expect(text).not.toContain("nothing to withdraw");
+      expect(text).not.toContain("Run `ph login` in this project");
+
+      // Named with --renown-url, it is the user's own: its word finishes the item.
+      out = [];
+      withdrawn = [];
+      checked = [];
+      answers = [
+        {
+          status: "refused",
+          reason: "Forbidden: not the issuer",
+          revokeUrl: `${PROJECT_RENOWN}/me`,
+        },
+      ];
+      checks = ["revoked"];
+      expect(
+        await migrateIdentity(
+          {
+            projectDir: project,
+            dryRun: false,
+            renownUrl: PROJECT_RENOWN,
+            renownUrlFrom: "--renown-url",
+          },
+          io(),
+        ),
+      ).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([PROJECT_RENOWN]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(tombstoneOf(INSTANCE_DID)).toMatchObject({ by: "command" });
+      text = out.join("\n");
+      expect(text).toContain(
+        `${PROJECT_RENOWN} withdrew the project's Renown login of ada (${PERSON}) already, so there was nothing to withdraw; kept its credential as a tombstone`,
+      );
+
+      // A Renown the user configured themself says so as well: settled, the project's named with it.
+      legacyLogin();
+      out = [];
+      withdrawn = [];
+      checked = [];
+      answers = [{ status: "not-found" }];
+      checks = ["revoked", "absent", "expired"];
+      expect(await run(false)).toBe(0);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain(
+        `${PROJECT_RENOWN} (the project's Renown, auth.renown.url in powerhouse.config.json) withdrew it already, ${LEGACY} (where \`ph login\` logged in before 6.4) never held it, ${STAGING} (6.4's default Renown) holds it as expired, so there was nothing to withdraw`,
+      );
+    });
+
     it("asks the Renown a login file records alone, and names no other", async () => {
       const RECORDED = "https://renown.recorded.test";
       const stored = JSON.parse(login(INSTANCE_DID)) as Record<string, unknown>;
