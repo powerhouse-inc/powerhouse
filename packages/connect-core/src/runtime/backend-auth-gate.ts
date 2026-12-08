@@ -9,13 +9,16 @@ import { useEffect, useRef } from "react";
 import { relistDrives } from "./drive-relist.js";
 
 /**
- * What the gate shows: nothing, a sign-in, a "not allowed" notice, or what
- * sign-in by link needs of the person (a password, a refused link).
+ * What the gate shows: nothing, a sign-in, a "not allowed" notice, what
+ * sign-in by link needs of the person (a password, a refused link), or that
+ * the page reached its backend under a name the backend does not answer
+ * bearers for (`public-url`: open it at its public URL).
  */
 export type BackendAuthGateMode =
   | "login"
   | "unauthorized"
   | "local-sign-in"
+  | "public-url"
   | null;
 
 /**
@@ -61,6 +64,9 @@ export function useBackendAuthGate(): BackendAuthGateMode {
   // The person opened a sign-in link: its password, or why it was refused.
   if (localSignIn && localSignIn.status !== "ended") return "local-sign-in";
   if (!refusal) return null;
+  // The bearer named the host this page reached, which is not one of the
+  // backend's names (F3g): signing in again mints the same bearer.
+  if (refusal.reason === "audience-mismatch") return "public-url";
   // A 403 for a signed-in user is final until they switch account; a 401 for
   // a signed-in user means the token did not reach the backend yet (a stale
   // boot), which signing in again also fixes.

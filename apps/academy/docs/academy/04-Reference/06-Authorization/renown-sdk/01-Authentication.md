@@ -549,7 +549,10 @@ export async function GET(request: Request) {
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
   if (!token) return new Response("Unauthorized", { status: 401 });
 
-  const verified = await verifyAuthBearerToken(token);
+  // The names your server answers under: a bearer must name one of them.
+  const verified = await verifyAuthBearerToken(token, {
+    audiences: ["api.example.com"],
+  });
   if (!verified) return new Response("Invalid credentials", { status: 403 });
 
   const { address } = verified.verifiableCredential.credentialSubject;
@@ -557,11 +560,19 @@ export async function GET(request: Request) {
 }
 ```
 
+A bearer names the host it is for (`aud`, the authority of the URL it is sent
+to), so the client mints it for your server:
+`renown.getBearerToken({ expiresIn: 600, aud: "https://api.example.com" })`.
+A bare `renown.getBearerToken({ expiresIn })` names no host, and every 6.4
+host refuses it (`audience-missing`). A custom `BearerTokenProvider` for the
+GraphQL client is called with its request's target and must pass `target.aud`
+on: `(target) => renown.getBearerToken({ expiresIn: 600, aud: target?.aud })`.
+
 #### SSR session cookie
 
 To render authenticated pages on the server (Next.js and similar):
 
-1. On login the client mints a bearer token (`renown.getBearerToken()`) and stores it — with a `RenownSessionProfile` display hint (`name`/`avatar` plus `documentId`/`username`/`userImage`) — in an HttpOnly cookie (name exported as `RENOWN_SESSION_COOKIE`, value built with `serializeRenownSessionCookie`). `RenownProvider`'s session-cookie sync does this automatically when given a `session`. Type your route handler with the exported `RenownSessionCookie` instead of redeclaring the payload shape.
+1. On login the client mints a bearer token (`renown.getBearerToken()`, which names no host: it is for your own server's cookie check only, and a 6.4 switchboard refuses it) and stores it — with a `RenownSessionProfile` display hint (`name`/`avatar` plus `documentId`/`username`/`userImage`) — in an HttpOnly cookie (name exported as `RENOWN_SESSION_COOKIE`, value built with `serializeRenownSessionCookie`). `RenownProvider`'s session-cookie sync does this automatically when given a `session`. Type your route handler with the exported `RenownSessionCookie` instead of redeclaring the payload shape.
 2. A Data Access Layer reads the cookie and calls `verifyRenownSession`, memoized per request:
 
 ```typescript

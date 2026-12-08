@@ -7,6 +7,7 @@ import {
   Renown,
   RenownCryptoBuilder,
   RenownMemoryStorage,
+  verifyAuthBearerToken,
   type PowerhouseVerifiableCredential,
   type PseudonymStore,
 } from "@renown/sdk";
@@ -67,6 +68,12 @@ function credentialFor(sessionDid: string, days = 30) {
 }
 
 type Call = { url: string; body: Record<string, unknown>; bearer?: string };
+
+/** The `aud` a bearer names, read without verifying it. */
+function unverifiedAud(jwt: string): unknown {
+  const payload = jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  return (JSON.parse(atob(payload)) as { aud?: unknown }).aud;
+}
 
 /** The endpoint: answers each POST with `answer(route, body)`. */
 function endpoint(
@@ -238,9 +245,48 @@ describe("sign-in by link", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(`${ORIGIN}/__ph/renew`);
-    const claims = await renown.verifyBearerToken(calls[0].bearer!);
+    // It names the server it goes to (F3g).
+    const claims = await verifyAuthBearerToken(calls[0].bearer!, {
+      audiences: ["localhost:3000"],
+    });
     expect(claims).not.toBe(false);
+    expect(claims && claims.payload.aud).toBe("localhost:3000");
     expect(carriedCredentialOf(claims as never)?.id).toBe(old.id);
+    expect(renown.user?.credential?.id).toBe(renewed.id);
+  });
+
+  it("renews once more without aud with a server older than F3g", async () => {
+    const renown = await newRenown();
+    const old = await credentialFor(renown.did, 3);
+    await renown.adoptCredential(old, {
+      local: true,
+      localIdentity: "machine",
+    });
+    const renewed = await credentialFor(renown.did, 30);
+    // Such a server verifies without an audience: an aud is a bad bearer.
+    const { fetch, calls } = endpoint((_route, call) =>
+      Promise.resolve(
+        call.bearer && unverifiedAud(call.bearer)
+          ? { status: 401, body: { ok: false, reason: "bad-bearer" } }
+          : {
+              status: 200,
+              body: {
+                ok: true,
+                credential: renewed,
+                expiresAt: "",
+                renewFrom: "",
+              },
+            },
+      ),
+    );
+    signIn = createLocalSignIn({ renown, base: "/", origin: ORIGIN, fetch });
+
+    await signIn.renew();
+
+    expect(calls.map((c) => unverifiedAud(c.bearer!))).toEqual([
+      "localhost:3000",
+      undefined,
+    ]);
     expect(renown.user?.credential?.id).toBe(renewed.id);
   });
 

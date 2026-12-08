@@ -109,6 +109,16 @@
                 "publicUrl": {
                   "type": "string"
                 },
+                "audienceUrl": {
+                  "type": "string"
+                },
+                "publicUrlAliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
                 "host": {
                   "type": "string",
                   "minLength": 1

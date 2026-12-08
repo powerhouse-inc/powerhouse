@@ -226,8 +226,12 @@ export interface CallerSession {
     target: import("@powerhousedao/shared/document-model").ActionSigningTarget,
     previousStateHash: string,
   ): Promise<import("@powerhousedao/shared/document-model").Signature>;
-  /** A bearer of the session for the instance's requests. */
-  bearer(o: { expiresIn: number }): Promise<string>;
+  /**
+   * A bearer of the session for the instance's requests, naming the host
+   * `aud` (a URL or `host[:port]`; false: none, a pre-F3g host's retry), or
+   * by default the store's URL (F3g).
+   */
+  bearer(o: { expiresIn: number; aud?: string | false }): Promise<string>;
 }
 
 /** How a Cli's command line signs as the person (`Cli.configureIdentity`). */

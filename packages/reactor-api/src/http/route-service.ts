@@ -452,6 +452,7 @@ class HttpScope implements IHttpScope {
 
     const result = await this.#authService.verifyBearer(
       req.headers.authorization,
+      { request: req },
     );
 
     if (result instanceof Response) {

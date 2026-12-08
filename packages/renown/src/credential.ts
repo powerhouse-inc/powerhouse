@@ -475,6 +475,13 @@ export interface VerifiedAuthCredential {
 export interface VerifyAuthCredentialOptions {
   /** Expected `aud` claim on the bearer token. */
   audience?: string;
+  /**
+   * The verifier's audience set (F3g), as `verifyAuthBearerToken` takes it:
+   * the bearer's `aud` must name one of these authorities (a URL counts by
+   * its authority), and a 6.4 bearer that names no host is refused; a 6.3
+   * one without `aud` passes. Wins over `audience`.
+   */
+  audiences?: Iterable<string>;
   /** Renown service base URL. */
   renownUrl?: string;
   /** Switchboard GraphQL endpoint; when reachable, read the reactor directly. */
@@ -491,9 +498,12 @@ export async function verifyAuthCredential(
   jwt: string,
   options: VerifyAuthCredentialOptions = {},
 ): Promise<VerifiedAuthCredential | undefined> {
-  const verified = await verifyAuthBearerToken(jwt, {
-    audience: options.audience,
-  });
+  const verified = await verifyAuthBearerToken(
+    jwt,
+    options.audiences !== undefined
+      ? { audiences: options.audiences }
+      : { audience: options.audience },
+  );
   if (!verified) return undefined;
 
   const { address, chainId, networkId } =

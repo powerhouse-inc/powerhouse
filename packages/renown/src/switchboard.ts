@@ -359,15 +359,70 @@ function issuedTo(
  */
 export class SwitchboardRequestError extends Error {
   readonly codes: readonly string[];
+  /** The HTTP status the answer came with, when it came over HTTP. */
+  readonly status?: number;
+  /** Why a host refused the request's bearer (F3g), when it named a reason. */
+  readonly reason?: string;
 
-  constructor(errors: readonly { message: string; extensions?: unknown }[]) {
+  constructor(
+    errors: readonly { message: string; extensions?: unknown }[],
+    http: { status?: number; reason?: string } = {},
+  ) {
     super(errors.map((e) => e.message).join("; "));
     this.name = "SwitchboardRequestError";
     this.codes = errors.flatMap((e) => {
       const code = (e.extensions as { code?: unknown } | undefined)?.code;
       return typeof code === "string" ? [code] : [];
     });
+    if (http.status !== undefined) this.status = http.status;
+    if (http.reason !== undefined) this.reason = http.reason;
   }
+}
+
+/** An HTTP answer that was no GraphQL answer: its status, and the reason a refusal named. */
+export class SwitchboardHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason?: string,
+  ) {
+    super(`Switchboard request failed: ${status}`);
+    this.name = "SwitchboardHttpError";
+  }
+}
+
+/**
+ * The status and reason of a request a switchboard refused (F3g's refusals
+ * name a reason; a pre-F3g host's do not), for the retry without `aud`.
+ */
+export function switchboardRefusalOf(
+  error: unknown,
+): { status: number; reason?: string } | undefined {
+  const { status, reason } = (error ?? {}) as {
+    status?: unknown;
+    reason?: unknown;
+  };
+  if (typeof status !== "number") return undefined;
+  return typeof reason === "string" ? { status, reason } : { status };
+}
+
+/** The reason a refused answer names: its body's `reason`, an error's, else `WWW-Authenticate`'s. */
+function refusalReasonOf(
+  response: Response,
+  body: { reason?: unknown; errors?: { extensions?: unknown }[] } | undefined,
+): string | undefined {
+  if (typeof body?.reason === "string") return body.reason;
+  for (const error of body?.errors ?? []) {
+    const reason = (error.extensions as { reason?: unknown } | undefined)
+      ?.reason;
+    if (typeof reason === "string") return reason;
+  }
+  const challenge =
+    typeof response.headers?.get === "function"
+      ? response.headers.get("www-authenticate")
+      : null;
+  return challenge
+    ? /error_description="([^"]*)"/.exec(challenge)?.[1]
+    : undefined;
 }
 
 /** Per-request options: `token` is a Renown bearer token that authenticates
@@ -484,14 +539,20 @@ export class SwitchboardClient {
     const body = (await response.json().catch(() => undefined)) as
       | {
           data?: unknown;
+          reason?: unknown;
           errors?: { message: string; extensions?: unknown }[];
         }
       | undefined;
+    const reason = response.ok ? undefined : refusalReasonOf(response, body);
+    const http = {
+      status: response.status,
+      ...(reason !== undefined ? { reason } : {}),
+    };
     if (body?.errors?.length) {
-      throw new SwitchboardRequestError(body.errors);
+      throw new SwitchboardRequestError(body.errors, http);
     }
     if (!response.ok || !body) {
-      throw new Error(`Switchboard request failed: ${response.status}`);
+      throw new SwitchboardHttpError(response.status, reason);
     }
     // `#request` rejects an empty `data` for every transport, HTTP or local.
     return body.data;

@@ -21,6 +21,7 @@ import type {
   AdapterRouteHandle,
   TlsOptions,
 } from "./types.js";
+import { bindNodeRequest } from "../../http/node-request.js";
 import { normalizePath } from "./path-normalize.js";
 import { runNodeHandler, type NodeHandler } from "./run-node-handler.js";
 
@@ -321,11 +322,14 @@ export class ExpressHttpAdapter implements IHttpAdapter {
       body = JSON.stringify(req.body);
     }
 
-    const fetchRequest = new Request(url, {
-      method: req.method,
-      headers,
-      body,
-    });
+    const fetchRequest = bindNodeRequest(
+      new Request(url, {
+        method: req.method,
+        headers,
+        body,
+      }),
+      req,
+    );
 
     Promise.resolve(handler(fetchRequest))
       .then(async (response) => {
@@ -380,7 +384,10 @@ export class ExpressHttpAdapter implements IHttpAdapter {
     }
     // GET is forced (matching the pre-refactor behavior, which also
     // normalized HEAD requests through the GET route handler).
-    const fetchRequest = new Request(url, { method: "GET", headers });
+    const fetchRequest = bindNodeRequest(
+      new Request(url, { method: "GET", headers }),
+      req,
+    );
     Promise.resolve(entry.handler(fetchRequest))
       .then(async (response) => {
         res.status(response.status);

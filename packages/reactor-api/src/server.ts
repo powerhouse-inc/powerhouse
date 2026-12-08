@@ -78,6 +78,10 @@ import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import { hostSessionOfKey } from "@powerhousedao/shared/clis/host-sessions";
 import { mountCredentialRoutes } from "./http/credential-routes.js";
 import {
+  assertPublicUrlAliases,
+  AUDIENCE_URL_WITHOUT_PUBLIC_URL,
+  AUDIENCE_WITHOUT_PUBLIC_URL,
+  bindsBeyondLoopback,
   issuerOf,
   mcpResourceMetadataUrl,
   mountOAuthMetadata,
@@ -877,6 +881,8 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     optionAuth.access,
     optionAuth.skipCredentialVerification ?? false,
   );
+  // A host's other names, each an origin: a typo stops the boot.
+  assertPublicUrlAliases(options.server?.publicUrlAliases);
   const authEnabled =
     licensed || (optionAuth.enabled ?? fileAuth?.enabled ?? false);
   const configuredRenown: RenownConfig | undefined = fileAuth?.renown;
@@ -1122,8 +1128,45 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
       optionAuth.access.gateUrl,
     );
   }
+  // The configured public URL, if any (see `configured` below): bearers must
+  // name it, and a host without one takes the name each request gives (F3g).
+  const publicOrigin = options.server?.publicUrl
+    ? withScheme(options.server.publicUrl)
+    : undefined;
+  // Without it, the name bearers and enrolments must give, and nothing else
+  // (Switchboard's PH_SWITCHBOARD_PUBLIC_URL): no OAuth issuer, webhook
+  // origin or X-Forwarded-For comes with it.
+  const audienceOrigin =
+    !publicOrigin && options.server?.audienceUrl
+      ? withScheme(options.server.audienceUrl)
+      : undefined;
+  const bearerOrigin = publicOrigin ?? audienceOrigin;
+  // The other names it answers under (PUBLIC_URL_ALIASES): bearers and
+  // enrolments may name them too.
+  const publicAliases = options.server?.publicUrlAliases ?? [];
+  if (publicAliases.length > 0) {
+    logger.info(
+      "Bearers may also name this host as @aliases (PUBLIC_URL_ALIASES)",
+      publicAliases.join(", "),
+    );
+  }
+  // A host others can reach takes whatever name they give, or lacks what
+  // only PUBLIC_URL turns on: worth a warning.
+  if (!publicOrigin) {
+    const log = bindsBeyondLoopback(options.server?.host)
+      ? logger.warn.bind(logger)
+      : logger.info.bind(logger);
+    if (audienceOrigin) {
+      log(AUDIENCE_URL_WITHOUT_PUBLIC_URL, audienceOrigin);
+    } else {
+      log(AUDIENCE_WITHOUT_PUBLIC_URL);
+    }
+  }
   const authService = new AuthService({
     enabled: authEnabled,
+    ...(publicOrigin ? { publicOrigin } : {}),
+    ...(audienceOrigin ? { audienceOrigin } : {}),
+    ...(publicAliases.length > 0 ? { publicAliases } : {}),
     ...(accessGate ? { accessGate } : {}),
     resolveIdentity: resolveCallerIdentity,
     admins,
@@ -1323,10 +1366,9 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   // in front. Only then do the public routes' limits read X-Forwarded-For
   // (from a peer inside the deployment); without it a client on the LAN, on
   // Tailscale or behind Connect's Vite proxy (which forwards the header a
-  // client wrote) is charged as its socket.
-  const configured = options.server?.publicUrl
-    ? withScheme(options.server.publicUrl)
-    : undefined;
+  // client wrote) is charged as its socket. The audience URL
+  // (PH_SWITCHBOARD_PUBLIC_URL) counts for none of this, nor for OAuth.
+  const configured = publicOrigin;
   const limitsTrustProxy = configured !== undefined;
   // Enrolment by a signed request, for a caller with no file access here.
   if (credentialVerifier) {
@@ -1355,6 +1397,9 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
           );
         },
         trustProxy: limitsTrustProxy,
+        // The enrolment's signed origin: PUBLIC_URL, else the audience URL.
+        ...(bearerOrigin ? { publicOrigin: bearerOrigin } : {}),
+        ...(publicAliases.length > 0 ? { publicAliases } : {}),
       },
     );
   }

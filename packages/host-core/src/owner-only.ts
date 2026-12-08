@@ -2,6 +2,7 @@
 export {
   createOwnerOnlyFile,
   fileAccessList,
+  NotOwnerOnlyError,
   restrictFileToOwner,
   warnNotOwnerOnly,
   writeOwnerOnlyFile,

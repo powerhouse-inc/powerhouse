@@ -138,7 +138,7 @@ import {
 import {
   createJobChangesSocket,
   isAuthRefusalClose,
-  makeAuthConnectionParams,
+  makeAuthConnection,
   startDocumentChangesSubscription,
   subscriptionsUrlFromGraphqlUrl,
   type DocumentChangesEventPayload,
@@ -2339,7 +2339,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     }
     this.jobSocket ??= createJobChangesSocket({
       wsUrl: this.subscriptionsUrl,
-      connectionParams: makeAuthConnectionParams(this.tokenProvider),
+      ...makeAuthConnection(this.tokenProvider, this.subscriptionsUrl),
     });
     return this.jobSocket.watch(
       jobId,
@@ -2411,7 +2411,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     const generation = this.realtimeGeneration;
     const stop = startDocumentChangesSubscription({
       wsUrl: this.subscriptionsUrl,
-      connectionParams: makeAuthConnectionParams(this.tokenProvider),
+      ...makeAuthConnection(this.tokenProvider, this.subscriptionsUrl),
       onEvent: (event) => this.emitServerEvent(event),
       onError: (error) => this.handleRealtimeFailure(generation, error),
     });

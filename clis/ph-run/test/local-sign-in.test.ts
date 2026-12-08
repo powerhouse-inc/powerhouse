@@ -4,7 +4,13 @@ import {
   type LocalSignInIssuer,
 } from "@powerhousedao/shared/clis/local-sign-in";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { request, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+  createServer,
+  request,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -67,16 +73,112 @@ const issuer: LocalSignInIssuer = {
     });
   },
   renewSessions: () => Promise.resolve([]),
+  // Signs for the grant's key once the bearer is a page's signed in here.
+  hostSessionCredential: async ({ grant, ...args }) => {
+    asked.push({ method: "hostSessionCredential", args });
+    if (args.bearer !== "page.jwt") {
+      return { ok: false, status: 401, reason: "not-issued-here" } as const;
+    }
+    const read = await grant();
+    if (!read.ok) return read;
+    return {
+      ok: true as const,
+      credential: {
+        signedFor: read.sessionDid,
+        label: read.label,
+        days: read.days,
+      },
+    };
+  },
 };
+
+/**
+ * A switchboard's OAuth consent routes, as `__ph/approve` reads and posts
+ * them: a few user codes, each a case.
+ */
+const switchboardAsked: { path: string; body?: unknown }[] = [];
+let switchboardUrl: string;
+let refuseApproval = false;
+const switchboard = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://x");
+  const chunks: Buffer[] = [];
+  req.on("data", (chunk: Buffer) => chunks.push(chunk));
+  req.on("end", () => {
+    const text = Buffer.concat(chunks).toString("utf8");
+    switchboardAsked.push({
+      path: `${url.pathname}${url.search}`,
+      ...(text ? { body: JSON.parse(text) as unknown } : {}),
+    });
+    const reply = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname === "/oauth/device/pending") {
+      const code = url.searchParams.get("user_code");
+      const grant = {
+        user_code: code,
+        status: "pending",
+        host: switchboardUrl,
+        session_did: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
+        label: "billing",
+        days: 7,
+        client_id: "connect",
+        nonce: "nonce-1",
+      };
+      const cases: Record<string, unknown> = {
+        "WXYZ-BCDF": grant,
+        "OTHR-CLNT": { ...grant, client_id: "ph-cli" },
+        "DONE-DONE": { ...grant, status: "approved" },
+        "ELSE-WHER": { ...grant, host: "http://elsewhere.example" },
+      };
+      if (code && cases[code]) reply(200, cases[code]);
+      else reply(404, { error: "invalid_grant" });
+      return;
+    }
+    if (url.pathname === "/oauth/device/approve" && req.method === "POST") {
+      if (refuseApproval) {
+        reply(400, {
+          error: "invalid_request",
+          error_description: "The credential has expired.",
+        });
+        return;
+      }
+      reply(200, {
+        status: "approved",
+        session: "3f9c1a2b",
+        address: "0xabc",
+        expires_at: "2026-12-04T00:00:00.000Z",
+      });
+      return;
+    }
+    reply(404, {});
+  });
+});
 
 let dist: string;
 let port: number;
 let close: () => Promise<void>;
 
 beforeAll(async () => {
+  await new Promise<void>((done) =>
+    switchboard.listen(0, "127.0.0.1", () => done()),
+  );
+  switchboardUrl = `http://127.0.0.1:${(switchboard.address() as AddressInfo).port}`;
   dist = mkdtempSync(join(tmpdir(), "ph-local-sign-in-"));
   writeFileSync(join(dist, "index.html"), "<!doctype html><title>app</title>");
-  writeFileSync(join(dist, "powerhouse.config.json"), "{}");
+  // The page's config names the switchboard: `__ph/approve` approves for it.
+  writeFileSync(
+    join(dist, "powerhouse.config.json"),
+    JSON.stringify({
+      connect: {
+        instance: {
+          remoteBackends: [
+            { name: "sb", url: `${switchboardUrl}/d/powerhouse` },
+          ],
+        },
+      },
+    }),
+  );
   const server = await runConnectServer(
     {
       outDir: dist,
@@ -94,12 +196,15 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await close();
+  await new Promise<void>((done) => switchboard.close(() => done()));
   rmSync(dist, { recursive: true, force: true });
 });
 
 beforeEach(() => {
   asked.length = 0;
+  switchboardAsked.length = 0;
   lockedUntilPassword = false;
+  refuseApproval = false;
 });
 
 type Answer = {
@@ -322,11 +427,18 @@ describe("the sign-in endpoint", () => {
         body: { sessions: ["agent"] },
       }),
     ).toMatchObject({ status: 400, body: { reason: "bad-request" } });
+    // The page's bearer must name the endpoint as the page reached it (F3g).
+    const audiences = [`localhost:${port}`];
     expect(asked).toEqual([
-      { method: "renew", args: { bearer: "page.jwt" } },
+      { method: "renew", args: { bearer: "page.jwt", audiences } },
       {
         method: "unlock",
-        args: { bearer: "page.jwt", password: "pw", sessions: ["agent"] },
+        args: {
+          bearer: "page.jwt",
+          password: "pw",
+          sessions: ["agent"],
+          audiences,
+        },
       },
     ]);
     expect(await send("GET", "/__ph/renew")).toMatchObject({
@@ -344,5 +456,128 @@ describe("the sign-in endpoint", () => {
       status: 400,
       body: { reason: "bad-request" },
     });
+  });
+});
+
+describe("approving a host session (__ph/approve)", () => {
+  const approve = (
+    body: Record<string, unknown>,
+    headers: Record<string, string> = { authorization: "Bearer page.jwt" },
+  ) => send("POST", "/__ph/approve", { headers, body });
+
+  it("approves a grant the page asked its configured switchboard for, as the person", async () => {
+    const answer = await approve({
+      hostUrl: `${switchboardUrl}/`,
+      userCode: "WXYZ-BCDF",
+    });
+    expect(answer).toMatchObject({
+      status: 200,
+      body: {
+        ok: true,
+        session: "3f9c1a2b",
+        address: "0xabc",
+        expiresAt: "2026-12-04T00:00:00.000Z",
+      },
+    });
+    expect(answer.headers["access-control-allow-origin"]).toBeUndefined();
+    // The page's bearer names this endpoint (F3g), as for renew.
+    expect(asked).toEqual([
+      {
+        method: "hostSessionCredential",
+        args: { bearer: "page.jwt", audiences: [`localhost:${port}`] },
+      },
+    ]);
+    // The grant was read from the switchboard, and the credential for its
+    // key posted back with the page's nonce.
+    expect(switchboardAsked).toEqual([
+      { path: "/oauth/device/pending?user_code=WXYZ-BCDF" },
+      {
+        path: "/oauth/device/approve",
+        body: {
+          user_code: "WXYZ-BCDF",
+          nonce: "nonce-1",
+          credential: {
+            signedFor: "did:key:zDnaeHostSessionKeyForTheTestOnly000000000",
+            label: "billing",
+            days: 7,
+          },
+        },
+      },
+    ]);
+  });
+
+  it("approves nothing for a switchboard this Connect is not configured for, and never asks it", async () => {
+    for (const hostUrl of [
+      "http://127.0.0.1:1",
+      `${switchboardUrl}/other`,
+      "file:///etc/passwd",
+    ]) {
+      const answer = await approve({ hostUrl, userCode: "WXYZ-BCDF" });
+      expect(answer.status, hostUrl).toBeGreaterThanOrEqual(400);
+      expect(answer.body.reason, hostUrl).toMatch(
+        /^(unconfigured-host|bad-request)$/,
+      );
+    }
+    expect(switchboardAsked).toEqual([]);
+  });
+
+  it("approves only a pending code of this switchboard's that this Connect asked for", async () => {
+    const cases: [string, number, string][] = [
+      ["OTHR-CLNT", 403, "other-client"],
+      ["ELSE-WHER", 409, "other-host"],
+      ["DONE-DONE", 409, "not-pending"],
+      ["NONE-SUCH", 404, "unknown-code"],
+    ];
+    for (const [userCode, status, reason] of cases) {
+      const answer = await approve({ hostUrl: switchboardUrl, userCode });
+      expect(answer, userCode).toMatchObject({ status, body: { reason } });
+      expect(typeof answer.body.error, userCode).toBe("string");
+    }
+    // Nothing was approved.
+    expect(
+      switchboardAsked.filter((call) => call.path === "/oauth/device/approve"),
+    ).toEqual([]);
+  });
+
+  it("asks nothing of the switchboard for a page not signed in here", async () => {
+    const answer = await approve(
+      { hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" },
+      { authorization: "Bearer stranger.jwt" },
+    );
+    expect(answer).toMatchObject({
+      status: 401,
+      body: { reason: "not-issued-here" },
+    });
+    expect(switchboardAsked).toEqual([]);
+    expect(
+      await approve({ hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" }, {}),
+    ).toMatchObject({ status: 401, body: { reason: "bad-bearer" } });
+    expect(await approve({ hostUrl: switchboardUrl })).toMatchObject({
+      status: 400,
+      body: { reason: "bad-request" },
+    });
+  });
+
+  it("says what the switchboard answered when it refuses the approval", async () => {
+    refuseApproval = true;
+    expect(
+      await approve({ hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" }),
+    ).toMatchObject({
+      status: 409,
+      body: { reason: "host-refused", error: "The credential has expired." },
+    });
+  });
+
+  it("answers only this computer's own pages", async () => {
+    const answer = await approve(
+      { hostUrl: switchboardUrl, userCode: "WXYZ-BCDF" },
+      { authorization: "Bearer page.jwt", origin: "http://evil.example" },
+    );
+    expect(answer).toMatchObject({
+      status: 403,
+      body: { reason: "bad-origin" },
+    });
+    expect(asked).toEqual([]);
+    expect(switchboardAsked).toEqual([]);
   });
 });

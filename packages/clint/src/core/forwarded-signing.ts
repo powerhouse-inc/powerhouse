@@ -5,6 +5,7 @@ import type {
   ISigner,
   Signature,
 } from "@powerhousedao/shared/document-model";
+import { bearerExpiresAt } from "@renown/sdk/bearer-audience";
 
 /**
  * A forwarded command signs as its caller. The command runs in the instance
@@ -55,9 +56,15 @@ export interface CallerAsks {
 /** The caller's signer and bearer, for the command that runs for it. */
 export interface CallerSigning {
   signer(): Promise<ISigner>;
-  /** Undefined when the caller does not lend its bearer. */
-  bearer(): Promise<string | undefined>;
+  /**
+   * Undefined when the caller does not lend its bearer. It names the host
+   * `target` asks for (F3g); without one, the caller's store's.
+   */
+  bearer(target?: BearerFor): Promise<string | undefined>;
 }
+
+/** The host a lent bearer names: as `BearerTarget` of reactor-browser. */
+export type BearerFor = { url: string; aud: string | false };
 
 interface Scope {
   open: boolean;
@@ -144,15 +151,31 @@ export function forwardedSigner(
   return signer as unknown as ISigner;
 }
 
-/** A bearer is minted for ten minutes and kept until one is left. */
+/**
+ * A bearer is asked for ten minutes and kept until shortly before it ends,
+ * as its own `exp` says: a minute before, or a quarter of its life when that
+ * is less. A bearer that names no host (the retry for a pre-F3g host) lives
+ * a minute whatever was asked, so it is kept 45 seconds. One whose end
+ * cannot be read is kept until a minute before the ten asked for.
+ */
 const BEARER_SECONDS = 600;
 const BEARER_MARGIN_MS = 60_000;
+
+/** Until when a bearer lent at `now` is lent again, without asking. */
+export function bearerHeldUntil(token: string, now: number): number {
+  const asked = now + BEARER_SECONDS * 1000 - BEARER_MARGIN_MS;
+  const ends = bearerExpiresAt(token);
+  if (ends === undefined) return asked;
+  const margin = Math.min(BEARER_MARGIN_MS, Math.max(0, (ends - now) / 4));
+  return Math.min(asked, ends - margin);
+}
 
 /** The signing of a command whose caller lists the {@link SIGNING_ASKS}. */
 export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
   if (!caller.asks.has("sign-action")) return undefined;
   let signer: Promise<ISigner> | undefined;
-  let bearer: { token: string; until: number } | undefined;
+  // One per host a bearer names (F3g); "" is the caller's default.
+  const bearers = new Map<string, { token: string; until: number }>();
   const identity = async (): Promise<SignerIdentity> => {
     if (caller.signer) return caller.signer;
     const answer = await caller.ask("signer");
@@ -171,20 +194,23 @@ export function callerSigningOf(caller: CallerAsks): CallerSigning | undefined {
           signer = undefined;
           throw error;
         })),
-    bearer: async () => {
+    bearer: async (target) => {
       if (!caller.asks.has("bearer")) return undefined;
-      if (bearer && bearer.until > Date.now()) return bearer.token;
+      const key = target ? String(target.aud) : "";
+      const held = bearers.get(key);
+      if (held && held.until > Date.now()) return held.token;
       const answer = (await caller.ask("bearer", {
         expiresIn: BEARER_SECONDS,
+        ...(target ? { aud: target.aud } : {}),
       })) as { token?: unknown } | null;
       if (typeof answer?.token !== "string" || answer.token === "") {
         return undefined;
       }
-      bearer = {
+      bearers.set(key, {
         token: answer.token,
-        until: Date.now() + BEARER_SECONDS * 1000 - BEARER_MARGIN_MS,
-      };
-      return bearer.token;
+        until: bearerHeldUntil(answer.token, Date.now()),
+      });
+      return answer.token;
     },
   };
 }
@@ -229,16 +255,18 @@ export function signerForWrite(
 }
 
 /**
- * The bearer of a request made now: the caller's while its command runs and
- * the caller lends one, else `own`'s.
+ * The bearer of a request made now to `target`: the caller's while its
+ * command runs and the caller lends one, else `own`'s; it names the host
+ * `target` asks for (F3g).
  */
 export async function bearerForRequest(
-  own: (() => Promise<string | undefined>) | undefined,
+  own: ((target?: BearerFor) => Promise<string | undefined>) | undefined,
+  target?: BearerFor,
 ): Promise<string | undefined> {
   const scope = scopes.getStore();
   if (scope?.open) {
-    const lent = await scope.caller.bearer();
+    const lent = await scope.caller.bearer(target);
     if (lent !== undefined) return lent;
   }
-  return own?.();
+  return own?.(target);
 }

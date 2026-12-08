@@ -39,6 +39,7 @@ function challengeHeaders(
   options: McpRequestAuthorizerOptions,
   req: IncomingMessage,
   error?: "invalid_token" | "insufficient_scope",
+  description?: string,
 ): Record<string, string> | undefined {
   const metadata = options.oauth?.resourceMetadataUrl(req);
   if (!metadata) return undefined;
@@ -46,8 +47,21 @@ function challengeHeaders(
     `resource_metadata="${metadata}"`,
     `scope="${HOST_SESSION_SCOPE}"`,
     ...(error ? [`error="${error}"`] : []),
+    ...(description ? [`error_description="${description}"`] : []),
   ];
   return { "WWW-Authenticate": `Bearer ${params.join(", ")}` };
+}
+
+/** The reason a refused bearer's 401 names (F3g: every one names one). */
+async function refusalReasonOf(
+  response: Response,
+): Promise<string | undefined> {
+  try {
+    const { reason } = (await response.clone().json()) as { reason?: unknown };
+    return typeof reason === "string" ? reason : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -92,12 +106,18 @@ export function createMcpRequestAuthorizer(
     if (authService) {
       const context = await authService.verifyBearer(
         req.headers.authorization,
-        { hostSessions: true },
+        { hostSessions: true, request: req },
       );
       if (context instanceof Response) {
+        const own = context.headers.get("www-authenticate");
         const headers =
           context.status === 401
-            ? challengeHeaders(options, req, "invalid_token")
+            ? (challengeHeaders(
+                options,
+                req,
+                "invalid_token",
+                await refusalReasonOf(context),
+              ) ?? (own ? { "WWW-Authenticate": own } : undefined))
             : undefined;
         return {
           authorized: false,

@@ -43,6 +43,7 @@ import {
 } from "@powerhousedao/shared/clis/sessions";
 import { randomUUID } from "node:crypto";
 import type { ISigner } from "@powerhousedao/shared/document-model";
+import { bearerAudienceOf, withBearerFor } from "./bearer-audience.js";
 import { enrolCredential } from "./credential-enrolment.js";
 import { MemoryKeyStorage } from "./crypto/memory-key-storage.js";
 import {
@@ -53,9 +54,16 @@ import type { RenownCrypto } from "./crypto/renown-crypto.js";
 import { RenownCryptoBuilder } from "./crypto/renown-crypto-builder.js";
 import { RenownCryptoSigner } from "./crypto/signer.js";
 import type { JwkKeyPair } from "./crypto/types.js";
-import { resolveSwitchboardEndpoint } from "./discovery.js";
+import {
+  discoverSwitchboard,
+  resolveSwitchboardEndpoint,
+} from "./discovery.js";
 import { RenownBuilder } from "./init.node.js";
-import { SwitchboardClient, SwitchboardRequestError } from "./switchboard.js";
+import {
+  SwitchboardClient,
+  SwitchboardRequestError,
+  switchboardRefusalOf,
+} from "./switchboard.js";
 import type { IRenown, PowerhouseVerifiableCredential, User } from "./types.js";
 
 /**
@@ -261,14 +269,18 @@ export type WithdrawResult =
   /** Renown did not take the login's own bearer: the wallet must sign. */
   | { status: "refused"; reason: string; revokeUrl: string }
   /**
-   * Nothing could ask Renown: the login lapses at its expiry. `keyMissing`:
-   * the login's session key file is gone, so no run can withdraw it this way.
+   * Not withdrawn: the login lapses at its expiry. `keyMissing`: the login's
+   * session key file is gone, so no run can withdraw it this way. `answered`:
+   * Renown answered, with neither a withdraw nor a refusal (an error, or no
+   * withdraw offered), so its read model can still say whether it holds the
+   * credential; unset when nothing answered (a network failure).
    */
   | {
       status: "unavailable";
       reason: string;
       expiresAt?: string;
       keyMissing?: true;
+      answered?: true;
     };
 
 // How the switchboard words a refusal (FORBIDDEN, UNAUTHENTICATED, 401, 403).
@@ -289,6 +301,19 @@ function credentialNotFound(error: unknown, credentialId: string): boolean {
   }
   const message = error instanceof Error ? error.message : String(error);
   return message === `Credential not found: ${credentialId}`;
+}
+
+/**
+ * Whether a failed withdraw came back as Renown's answer: a GraphQL error, an
+ * HTTP status below 500, or an empty answer. A network failure, a timeout or
+ * a 5xx is no answer.
+ */
+function renownAnswered(error: unknown): boolean {
+  if (error instanceof SwitchboardRequestError) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  const status = /^Switchboard request failed: (\d{3})$/.exec(message)?.[1];
+  if (status) return Number(status) < 500;
+  return message === "Switchboard returned no data";
 }
 
 /**
@@ -341,12 +366,16 @@ export async function withdrawLoginAt(o: {
       keyMissing: true,
     };
   }
-  const endpoint = await resolveSwitchboardEndpoint({ baseUrl });
+  const discovered = await discoverSwitchboard({ baseUrl });
+  const endpoint = discovered.endpoint;
   if (!endpoint) {
     return {
       status: "unavailable",
-      reason: `${baseUrl} offers no withdraw`,
+      reason: discovered.answered
+        ? `${baseUrl} offers no withdraw`
+        : `${baseUrl} did not answer`,
       ...lapses,
+      ...(discovered.answered ? { answered: true as const } : {}),
     };
   }
   try {
@@ -356,18 +385,32 @@ export async function withdrawLoginAt(o: {
       revalidate: "never",
       ...(o.keyPair ? { keyPair: o.keyPair } : {}),
     });
-    const token = await renown.getBearerToken({ expiresIn: 600 });
-    await new SwitchboardClient(endpoint).revokeCredential(login.credentialId, {
-      token,
-    });
+    // The bearer names Renown's switchboard (F3g), once more without `aud`
+    // when it answers as a pre-F3g host.
+    const client = new SwitchboardClient(endpoint);
+    const { credentialId } = login;
+    await withBearerFor(
+      endpoint,
+      (aud) => renown.getBearerToken({ expiresIn: 600, aud }),
+      (token) => client.revokeCredential(credentialId, { token }),
+      switchboardRefusalOf,
+    );
     return { status: "withdrawn" };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    if (REFUSED.test(reason)) return { status: "refused", reason, revokeUrl };
+    const status = switchboardRefusalOf(error)?.status;
+    if (REFUSED.test(reason) || status === 401 || status === 403) {
+      return { status: "refused", reason, revokeUrl };
+    }
     if (credentialNotFound(error, login.credentialId)) {
       return { status: "not-found" };
     }
-    return { status: "unavailable", reason, ...lapses };
+    return {
+      status: "unavailable",
+      reason,
+      ...lapses,
+      ...(renownAnswered(error) ? { answered: true as const } : {}),
+    };
   }
 }
 
@@ -445,6 +488,22 @@ export async function envSessionKey(
 }
 
 /**
+ * The did:key of the session key kept in `file`, read only (no key is made);
+ * undefined when the file is missing or holds no key.
+ */
+export async function keyFileDid(file: string): Promise<string | undefined> {
+  if (!fs.existsSync(file)) return undefined;
+  try {
+    const keyPair = await new NodeKeyStorage(file, {
+      envKeyName: null,
+    }).loadKeyPair();
+    return keyPair ? (await cryptoOf(keyPair)).did : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * `ph logout`: withdraws the login at Renown, then deletes it and its session
  * key, so a credential left at Renown names a key that no longer exists.
  */
@@ -507,10 +566,36 @@ export interface OpenSession {
   /** Signs actions as the session; `app.name` is the credential's label. */
   actionSigner: ISigner;
   credential: PowerhouseVerifiableCredential;
-  /** A bearer of the session that carries its credential (`phCredential`). */
-  bearer(o?: { expiresIn?: number; aud?: string }): Promise<string>;
+  /**
+   * A bearer of the session that carries its credential (`phCredential`).
+   * It names the host it is for (`aud`): the target's URL by default, or
+   * the authority of `aud` (a URL or `host[:port]`); `aud: false` names none
+   * (a pre-F3g host's retry).
+   */
+  bearer(o?: SessionBearerOptions): Promise<string>;
   /** Makes the credential known where `target` checks it. */
   enrol(target: SessionTarget): Promise<void>;
+}
+
+/** What {@link OpenSession.bearer} mints. */
+export type SessionBearerOptions = {
+  expiresIn?: number;
+  /** The host the bearer is for: a URL or `host[:port]`; false: none. */
+  aud?: string | false;
+};
+
+/**
+ * The `aud` of a session's bearer: asked, as given (a URL counts by its
+ * authority at an F3g host, and a verifier that matches `aud` exactly, a
+ * registry's, gets the URL it was given); else the target's authority; else
+ * none. `false` names none for a host that reads no `aud`.
+ */
+function sessionAudience(
+  asked: string | false | undefined,
+  target: SessionTarget | undefined,
+): string | false | undefined {
+  if (asked !== undefined) return asked;
+  return target?.url ? bearerAudienceOf(target.url) : undefined;
 }
 
 async function cryptoOf(keyPair: JwkKeyPair): Promise<RenownCrypto> {
@@ -811,12 +896,15 @@ export async function openSession(o: {
     get credential() {
       return credential;
     },
-    bearer: (b = {}) =>
-      crypto.getBearerToken(active.address, {
+    bearer: (b = {}) => {
+      // `aud: false` (a pre-F3g host's retry) lives a minute at most.
+      const aud = sessionAudience(b.aud, o.target);
+      return crypto.getBearerToken(active.address, {
         expiresIn: b.expiresIn ?? 600,
-        ...(b.aud ? { aud: b.aud } : {}),
+        ...(aud === undefined || aud === "" ? {} : { aud }),
         credential,
-      }),
+      });
+    },
     enrol,
   };
 }

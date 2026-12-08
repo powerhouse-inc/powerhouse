@@ -848,26 +848,29 @@ Token Details:
   - Subject (sub): Your CLI's DID
   - Credential Subject: Chain ID, network ID, and address (if authenticated)
   - Expiration (exp): Based on --expiry option
-  - Audience (aud): If --audience is specified
+  - Audience (aud): the host --audience names, its URL or host[:port]. It is
+    required: a 6.4 host takes a token only when it names that host (F3g).
+    --no-audience mints one that names none, for a host older than 6.4
+  - The claim phAud, which says the token names its host when it has an aud
 
 Output:
 - Token information (DID, address, expiry) is printed to stderr
 - The token itself is printed to stdout for easy piping/copying
 
 This allows you to use the command in scripts:
-  TOKEN=$(ph access-token)
+  TOKEN=$(ph access-token --audience `http://localhost:4001`)
   curl -H "Authorization: Bearer $TOKEN" `http://localhost:4001/graphql`
 
 Usage with APIs:
   Generate token and use with curl
-  TOKEN=$(ph access-token --expiry 1d)
+  TOKEN=$(ph access-token --expiry 1d --audience `http://localhost:4001`)
   curl -X POST `http://localhost:4001/graphql` \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer $TOKEN" \
     -d '\{"query": "\{ drives \{ id name \} \}"\}'
 
   Export as environment variable
-  export PH_ACCESS_TOKEN=$(ph access-token)
+  export PH_ACCESS_TOKEN=$(ph access-token --audience `http://localhost:4001`)
 
 Notes:
   - Tokens are self-signed using your CLI's private key
@@ -882,12 +885,15 @@ Notes:
 **Expiry** - Token expiry duration. Supports: "7d" (days), "24h" (hours), "3600" or "3600s" (seconds) - Usage: `--expiry <str>`
 
 **Default:** `7d`
-**Audience** - Target audience URL for the token - Usage: `--audience <str>`
+**Audience** - The host the token is for (its aud): its URL or host[:port]. Required, unless --no-audience: a 6.4 host refuses a token that names another host, or none - Usage: `--audience <str>`
 
 
 
 
 ### Flags
+**No Audience** - Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it - Usage: `--no-audience`
+
+**Default:** `false`
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
@@ -1054,7 +1060,7 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 
 **Document Model** - Convert only the legacy document model in this directory of the document models directory. Repeat it for more directories. Implies --document-models. - Usage: `--document-model <str>`
 
-**Renown Url** - The Renown the logins from before 6.4 were made at, which withdraws them. Defaults to `https://www.renown.id`, where `ph login` logged in before 6.4; no environment variable sets it, so a 6.4 setting for the current Renown never sends the withdraws elsewhere. - Usage: `--renown-url <str>`
+**Renown Url** - The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to `https://www.renown.id`, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of `https://www.renown.id`, `https://renown-staging.vetra.io` and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it. - Usage: `--renown-url <str>`
 
 
 

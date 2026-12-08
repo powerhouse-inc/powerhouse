@@ -8,6 +8,14 @@ import {
 import { MemoryKeyStorage, RenownCryptoBuilder } from "../src/crypto/index.js";
 import { MemoryEventEmitter } from "../src/event/memory.js";
 import { SwitchboardClient } from "../src/switchboard.js";
+import { bearerAudiences } from "../src/bearer-audience.js";
+
+/** A bearer's claims, read without verifying it. */
+function claimsOf(jwt: string): { aud?: unknown; exp?: number; iat?: number } {
+  return JSON.parse(
+    Buffer.from(jwt.split(".")[1]!, "base64url").toString("utf8"),
+  ) as { aud?: unknown; exp?: number; iat?: number };
+}
 
 const ACCOUNT = privateKeyToAccount(
   "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
@@ -103,6 +111,8 @@ describe("Renown.signIn", () => {
       username: "alice",
     });
     expect(profileWrite.authorization).toMatch(/^Bearer /);
+    // It names Renown's switchboard, as a bearer to any host does (F3g).
+    expect(claimsOf(profileWrite.authorization!.slice(7)).aud).toBe("sb.test");
     // Nothing is written through the generic document mutations.
     expect(
       calls.some(
@@ -145,6 +155,46 @@ describe("Renown.signIn", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("names Renown's switchboard in the profile write's bearer, and goes without aud after a pre-F3g host's refusal", async () => {
+    mockReactor();
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const route = fetchMock.getMockImplementation()!;
+    const auds: unknown[] = [];
+    // A pre-F3g switchboard: did-jwt without an audience refuses any `aud`,
+    // with a 401 that names no reason.
+    fetchMock.mockImplementation((input, init) => {
+      if (
+        !((init?.body as string | undefined) ?? "").includes(
+          "renown_upsertProfile",
+        )
+      ) {
+        return route(input, init);
+      }
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      const bearer = headers.Authorization ?? "";
+      const { aud } = claimsOf(bearer.replace(/^Bearer /, ""));
+      auds.push(aud);
+      return aud === undefined
+        ? route(input, init)
+        : Promise.resolve(
+            Response.json({ error: "Verification failed" }, { status: 401 }),
+          );
+    });
+    const renown = await makeRenown();
+    try {
+      await renown.signIn({
+        address: ACCOUNT.address,
+        chainId: 1,
+        signTypedData: sign,
+        username: "alice",
+      });
+      await vi.waitFor(() => expect(auds).toHaveLength(2));
+      expect(auds).toEqual(["sb.test", undefined]);
+    } finally {
+      bearerAudiences.clear();
+    }
   });
 
   it("throws when no switchboard endpoint is configured", async () => {

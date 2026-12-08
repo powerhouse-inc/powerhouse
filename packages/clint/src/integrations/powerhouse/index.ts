@@ -197,7 +197,8 @@ export async function attachDefaultReactor<
       url: options.url,
       documentModels: options.documentModels ?? [],
       signer: () => signerForWrite(ownSigner),
-      tokenProvider: () => bearerForRequest(ownToken),
+      // It names the host the request goes to (F3g).
+      tokenProvider: (target) => bearerForRequest(ownToken, target),
     });
   } catch (error) {
     handle.stop();
@@ -238,12 +239,18 @@ export async function attachDefaultReactor<
     );
   }
 
-  // Uploads bear as the writes do: a forwarded command's caller, else this Cli.
+  // Uploads bear as the writes do: a forwarded command's caller, else this
+  // Cli; the bearer names the host the upload goes to (F3g).
   const attachments =
     ctx.attachments ??
     (await remoteAttachmentService(
       attachment.endpoint,
-      ctx.attachmentJwtHandler ?? (() => bearerForRequest(ownToken)),
+      ctx.attachmentJwtHandler ??
+        (async (url: string) => {
+          const { bearerTargetOf } =
+            await import("@powerhousedao/reactor-browser/graphql-client");
+          return bearerForRequest(ownToken, bearerTargetOf(url));
+        }),
     ));
 
   let stopped = false;

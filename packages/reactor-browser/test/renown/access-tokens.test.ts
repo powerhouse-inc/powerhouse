@@ -1,0 +1,514 @@
+import {
+  BrowserRenownEventEmitter,
+  ensureBrowserPseudonym,
+  issueBrowserCredential,
+  MemoryKeyStorage,
+  Renown,
+  RenownCryptoBuilder,
+  RenownMemoryStorage,
+  verifyCredentialSignature,
+  type PowerhouseVerifiableCredential,
+  type PseudonymStore,
+} from "@renown/sdk";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setCredentialRefusalHandler } from "../../src/graphql-client/auth.js";
+import {
+  AccessTokenError,
+  createAccessTokenService,
+  discoverAccessTokenHosts,
+  type AccessTokenHost,
+} from "../../src/renown/access-tokens.js";
+
+/* Access tokens, the page's side (F3e part 2): which switchboards issue
+   them, the person's tokens there, and a new one by the switchboard's device
+   grant, approved in place by who signs. The switchboard and the server
+   that serves the page are fake fetches. */
+
+const PAGE = "http://localhost:3000";
+
+function memoryStore(): PseudonymStore {
+  let kept: unknown;
+  return {
+    loadPseudonym: () => Promise.resolve(kept),
+    addPseudonym: (file) => {
+      kept ??= file;
+      return Promise.resolve(kept);
+    },
+  };
+}
+
+const pseudonym = await ensureBrowserPseudonym(memoryStore());
+
+/** A page's Renown, signed in by a pseudonym's credential (`localIdentity`). */
+async function signedIn(localIdentity?: "browser" | "machine") {
+  const crypto = await new RenownCryptoBuilder()
+    .withKeyPairStorage(new MemoryKeyStorage())
+    .build();
+  const renown = new Renown(
+    new RenownMemoryStorage(),
+    new BrowserRenownEventEmitter(),
+    crypto,
+    "connect",
+  );
+  if (localIdentity !== undefined) {
+    await renown.adoptCredential(
+      await issueBrowserCredential(pseudonym, { sessionDid: crypto.did }),
+      { local: true, localIdentity },
+    );
+  }
+  return renown;
+}
+
+type Call = {
+  method: string;
+  url: string;
+  form?: Record<string, string>;
+  json?: Record<string, unknown>;
+  bearer?: string;
+};
+
+/** The `aud` a bearer names, read without verifying it. */
+function audOf(jwt: string): unknown {
+  const payload = jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/");
+  return (JSON.parse(atob(payload)) as { aud?: unknown }).aud;
+}
+
+type Reply = { status: number; body: unknown } | undefined;
+
+/** A fetch that answers each request by `answer`; none: unreachable. */
+function fake(answer: (call: Call) => Reply | Promise<Reply>) {
+  const calls: Call[] = [];
+  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    const type = headers.get("content-type") ?? "";
+    const text = typeof init?.body === "string" ? init.body : undefined;
+    const call: Call = {
+      method: init?.method ?? "GET",
+      url,
+      ...(text && type.includes("x-www-form-urlencoded")
+        ? { form: Object.fromEntries(new URLSearchParams(text)) }
+        : {}),
+      ...(text && type.includes("json")
+        ? { json: JSON.parse(text) as Record<string, unknown> }
+        : {}),
+      ...(headers.get("authorization")
+        ? { bearer: headers.get("authorization")!.replace(/^Bearer /, "") }
+        : {}),
+    };
+    calls.push(call);
+    const reply = await answer(call);
+    if (!reply) throw new TypeError("Failed to fetch");
+    return Response.json(reply.body, { status: reply.status });
+  });
+  return { fetch: fetch as unknown as typeof globalThis.fetch, calls };
+}
+
+const HOST: AccessTokenHost = {
+  base: "http://sb.test:4001",
+  issuer: "http://sb.test:4001",
+  graphqlUrl: "http://sb.test:4001/graphql",
+};
+
+const SESSION_DID = "did:key:zDnaeHostSessionKeyFromTheSwitchboardForTheTest1";
+
+/** A switchboard's OAuth routes, as far as Connect's tab uses them. */
+function switchboard(o: { pollAnswers?: Reply[] } = {}) {
+  const polls = [...(o.pollAnswers ?? [])];
+  return fake((call) => {
+    const url = new URL(call.url);
+    switch (`${call.method} ${url.pathname}`) {
+      case "POST /oauth/device_authorization":
+        return {
+          status: 200,
+          body: {
+            device_code: "device-1",
+            user_code: "WXYZ-BCDF",
+            verification_uri: `${HOST.issuer}/oauth/device`,
+            verification_uri_complete: `${HOST.issuer}/oauth/device?user_code=WXYZ-BCDF`,
+            expires_in: 600,
+            interval: 5,
+          },
+        };
+      case "GET /oauth/device/pending":
+        return {
+          status: 200,
+          body: {
+            user_code: "WXYZ-BCDF",
+            status: "pending",
+            host: HOST.issuer,
+            host_did: "did:key:z6MkHost",
+            session_did: SESSION_DID,
+            label: "ci",
+            scope: "documents:write",
+            may: "sign document changes as you; no administration",
+            days: 7,
+            ends_at: "2026-12-04T18:00:00.000Z",
+            client_id: "connect",
+            requested_from: "127.0.0.1",
+            requested_at: "2026-11-27T18:00:00.000Z",
+            expires_at: "2026-11-27T18:10:00.000Z",
+            warning:
+              "Approve only a code you started yourself in the last 10 minutes.",
+            nonce: "nonce-1",
+          },
+        };
+      case "POST /oauth/device/approve":
+        return { status: 200, body: { status: "approved" } };
+      case "POST /oauth/token":
+        return (
+          polls.shift() ?? {
+            status: 200,
+            body: {
+              access_token: "phs_0123456789abcdef0123456789abcdef_secret",
+              token_type: "Bearer",
+              expires_in: 7 * 86_400,
+              scope: "documents:write",
+              ph_session: "0123456789abcdef0123456789abcdef",
+              ph_label: "ci",
+              ph_address: pseudonym.address,
+            },
+          }
+        );
+      case "POST /oauth/device/deny":
+        return { status: 403, body: { error: "access_denied" } };
+      default:
+        return { status: 404, body: {} };
+    }
+  });
+}
+
+afterEach(() => {
+  bearerAudiences.clear();
+  setCredentialRefusalHandler(undefined);
+});
+
+describe("which switchboards issue access tokens", () => {
+  it("those whose metadata offers the device grant, by their base", async () => {
+    const { fetch, calls } = fake((call) => {
+      const url = new URL(call.url);
+      if (url.host === "sb.test:4001") {
+        return {
+          status: 200,
+          body: {
+            issuer: "https://sb.example.com/prefix/",
+            device_authorization_endpoint: "x",
+          },
+        };
+      }
+      if (url.host === "old.test") {
+        return { status: 200, body: { issuer: "http://old.test" } };
+      }
+      return url.host === "off.test" ? { status: 404, body: {} } : undefined;
+    });
+    const hosts = await discoverAccessTokenHosts(
+      [
+        "http://sb.test:4001/prefix/",
+        "http://old.test",
+        "http://off.test",
+        "http://gone.test",
+      ],
+      { fetch },
+    );
+    expect(hosts).toEqual([
+      {
+        base: "http://sb.test:4001/prefix",
+        issuer: "https://sb.example.com/prefix",
+        graphqlUrl: "https://sb.example.com/prefix/graphql",
+      },
+    ]);
+    expect(calls[0]!.url).toBe(
+      "http://sb.test:4001/.well-known/oauth-authorization-server/prefix",
+    );
+  });
+});
+
+describe("a new token, approved in place", () => {
+  it("by this browser's pseudonym: the session key's credential signed here, polled once", async () => {
+    const renown = await signedIn("browser");
+    const { fetch, calls } = switchboard();
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      browserCredential: ({ sessionDid, label, days }) =>
+        issueBrowserCredential(pseudonym, {
+          sessionDid,
+          label,
+          expiresInDays: days,
+        }),
+    });
+    expect(service.approval()).toBe("browser");
+    expect(service.signer()).toMatch(
+      /^Anonymous 0x.*this browser's pseudonym$/,
+    );
+
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    expect(calls[0]).toMatchObject({
+      url: `${HOST.base}/oauth/device_authorization`,
+      form: { client_id: "connect", ph_label: "ci", ph_days: "7" },
+    });
+    expect(grant.consent).toMatchObject({
+      host: HOST.issuer,
+      sessionDid: SESSION_DID,
+      label: "ci",
+      days: 7,
+      may: "sign document changes as you; no administration",
+      clientId: "connect",
+      userCode: "WXYZ-BCDF",
+    });
+
+    await service.approve(grant);
+    const approval = calls.find((call) =>
+      call.url.endsWith("/oauth/device/approve"),
+    )!;
+    expect(approval.json).toMatchObject({
+      user_code: "WXYZ-BCDF",
+      nonce: "nonce-1",
+    });
+    const credential = approval.json!
+      .credential as PowerhouseVerifiableCredential;
+    expect(credential.credentialSubject).toEqual({
+      id: SESSION_DID,
+      app: "ci",
+    });
+    expect(credential.issuer.ethereumAddress).toBe(pseudonym.address);
+    expect(await verifyCredentialSignature(credential)).toBe(true);
+
+    const issued = await service.collect(grant);
+    expect(issued).toMatchObject({
+      token: "phs_0123456789abcdef0123456789abcdef_secret",
+      label: "ci",
+      sessionId: "0123456789abcdef0123456789abcdef",
+    });
+    expect(
+      calls.filter((call) => call.url.endsWith("/oauth/token")),
+    ).toMatchObject([
+      {
+        form: {
+          grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+          device_code: "device-1",
+          client_id: "connect",
+        },
+      },
+    ]);
+  });
+
+  it("signed in by link: the server that serves the page approves, its bearer naming that server", async () => {
+    const renown = await signedIn("machine");
+    const host = switchboard();
+    let answer: Reply = { status: 200, body: { ok: true } };
+    const local = fake(() => answer);
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      localEndpoint: { base: "/", origin: PAGE },
+      fetch: (input, init) =>
+        String(input).startsWith(PAGE)
+          ? local.fetch(input, init)
+          : host.fetch(input, init),
+    });
+    expect(service.approval()).toBe("machine");
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    await service.approve(grant);
+    expect(local.calls).toHaveLength(1);
+    expect(local.calls[0]).toMatchObject({
+      method: "POST",
+      url: `${PAGE}/__ph/approve`,
+      json: { hostUrl: HOST.base, userCode: "WXYZ-BCDF" },
+    });
+    expect(audOf(local.calls[0]!.bearer!)).toBe("localhost:3000");
+    // Nothing went to the switchboard's approve: the server posts it.
+    expect(
+      host.calls.some((call) => call.url.endsWith("/oauth/device/approve")),
+    ).toBe(false);
+
+    answer = { status: 423, body: { reason: "password-required" } };
+    const locked = await service
+      .approve(grant)
+      .catch((error: unknown) => error);
+    expect(locked).toBeInstanceOf(AccessTokenError);
+    expect(locked).toMatchObject({ reason: "password-required" });
+    await service.approve(grant, { password: "pw" }).catch(() => undefined);
+    expect(local.calls.at(-1)!.json).toMatchObject({ password: "pw" });
+
+    answer = {
+      status: 403,
+      body: { reason: "unconfigured-host", error: "not configured here" },
+    };
+    await expect(service.approve(grant)).rejects.toThrow("not configured here");
+    answer = { status: 404, body: "<!doctype html>" };
+    await expect(service.approve(grant)).rejects.toMatchObject({
+      reason: "unsupported",
+    });
+  });
+
+  it("with a Renown login: on the switchboard's page, polled until it is approved", async () => {
+    // A Renown login: no key on this computer signed its credential.
+    const renown = {
+      user: {
+        address: "0x1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+        chainId: 1,
+        networkId: "eip155",
+        did: "did:pkh:eip155:1:0x1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+        credential: undefined,
+      },
+    } as unknown as Renown;
+    const pending = { status: 400, body: { error: "authorization_pending" } };
+    const { fetch } = switchboard({
+      pollAnswers: [
+        pending,
+        { status: 400, body: { error: "slow_down", interval: 10 } },
+        pending,
+      ],
+    });
+    const slept: number[] = [];
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch,
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
+    expect(service.approval()).toBe("renown");
+    expect(service.signer()).toBe("0x1a2b…3c4d, signed in with Renown");
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    expect(grant.verificationUrl).toBe(
+      `${HOST.issuer}/oauth/device?user_code=WXYZ-BCDF`,
+    );
+    await expect(service.approve(grant)).rejects.toMatchObject({
+      reason: "renown",
+    });
+    // Once: not approved yet.
+    await expect(service.collect(grant)).rejects.toMatchObject({
+      reason: "authorization_pending",
+    });
+    const issued = await service.collect(grant, { wait: true });
+    expect(issued.token).toMatch(/^phs_/);
+    expect(slept).toEqual([10_000, 10_000]);
+  });
+
+  it("says why when it is denied, expired, or nobody is signed in", async () => {
+    const renown = await signedIn("browser");
+    const { fetch } = switchboard({
+      pollAnswers: [
+        { status: 400, body: { error: "access_denied" } },
+        { status: 400, body: { error: "expired_token" } },
+      ],
+    });
+    const service = createAccessTokenService({ renown, hosts: [HOST], fetch });
+    const grant = await service.start(HOST, { label: "ci", days: 7 });
+    await expect(service.collect(grant)).rejects.toThrow(
+      "The token was denied.",
+    );
+    await expect(service.collect(grant)).rejects.toThrow(/code expired/);
+
+    const nobody = await signedIn();
+    const ensure = vi.fn(() => Promise.resolve());
+    const signedOut = createAccessTokenService({
+      renown: nobody,
+      hosts: [HOST],
+      fetch,
+      ensureSignedIn: ensure,
+    });
+    expect(signedOut.approval()).toBeUndefined();
+    await expect(
+      signedOut.start(HOST, { label: "ci", days: 7 }),
+    ).rejects.toMatchObject({
+      reason: "signed-out",
+    });
+    expect(ensure).toHaveBeenCalledOnce();
+    await expect(signedOut.list(HOST)).rejects.toMatchObject({
+      reason: "signed-out",
+    });
+  });
+});
+
+describe("the person's tokens at a switchboard", () => {
+  const sessions = [
+    {
+      id: "0123456789abcdef0123456789abcdef",
+      label: "ci",
+      scope: "documents:write",
+      grant: "device",
+      client_id: "connect",
+      created_at: "2026-11-27T18:00:00.000Z",
+      approved_at: "2026-11-27T18:00:05.000Z",
+      expires_at: "2026-12-04T18:00:00.000Z",
+      last_used_at: null,
+    },
+  ];
+
+  it("are listed and withdrawn with the page's bearer, which names the switchboard", async () => {
+    const renown = await signedIn("browser");
+    const { fetch, calls } = fake((call) =>
+      call.url.endsWith("/oauth/sessions")
+        ? { status: 200, body: { sessions } }
+        : { status: 200, body: { withdrawn: sessions[0]!.id } },
+    );
+    const service = createAccessTokenService({ renown, hosts: [HOST], fetch });
+    expect(await service.list(HOST)).toEqual([
+      {
+        id: "0123456789abcdef0123456789abcdef",
+        label: "ci",
+        grant: "device",
+        clientId: "connect",
+        createdAt: "2026-11-27T18:00:00.000Z",
+        expiresAt: "2026-12-04T18:00:00.000Z",
+        lastUsedAt: null,
+      },
+    ]);
+    await service.withdraw(HOST, sessions[0]!.id);
+    expect(calls.map((call) => [call.method, call.url])).toEqual([
+      ["GET", `${HOST.base}/oauth/sessions`],
+      [
+        "POST",
+        `${HOST.base}/oauth/sessions/0123456789abcdef0123456789abcdef/withdraw`,
+      ],
+    ]);
+    for (const call of calls) expect(audOf(call.bearer!)).toBe("sb.test:4001");
+  });
+
+  it("are asked once more without aud of an older switchboard, and after the app enrols a pseudonym it does not know", async () => {
+    const renown = await signedIn("browser");
+    let enrolled = false;
+    const { fetch, calls } = fake((call) => {
+      if (!call.bearer) return { status: 401, body: {} };
+      if (audOf(call.bearer) !== undefined) return { status: 401, body: {} };
+      return enrolled
+        ? { status: 200, body: { sessions: [] } }
+        : { status: 401, body: { reason: "not-registered" } };
+    });
+    const answered: { reason: string; url?: string }[] = [];
+    setCredentialRefusalHandler((refusal) => {
+      answered.push(refusal);
+      enrolled = true;
+      return Promise.resolve("again");
+    });
+    const service = createAccessTokenService({ renown, hosts: [HOST], fetch });
+    expect(await service.list(HOST)).toEqual([]);
+    // Named, then without aud (pre-F3g), then again after the enrolment.
+    expect(calls.map((call) => audOf(call.bearer!))).toEqual([
+      "sb.test:4001",
+      undefined,
+      undefined,
+    ]);
+    // The app's answer is for the switchboard, by its GraphQL endpoint.
+    expect(answered).toEqual([
+      { reason: "not-registered", url: HOST.graphqlUrl },
+    ]);
+  });
+
+  it("say why they could not be read", async () => {
+    const renown = await signedIn("browser");
+    const service = createAccessTokenService({
+      renown,
+      hosts: [HOST],
+      fetch: fake(() => undefined).fetch,
+    });
+    await expect(service.list(HOST)).rejects.toThrow(/cannot be reached/);
+  });
+});

@@ -600,7 +600,9 @@ export function envTokenable<S extends z.ZodType>(
 }
 
 export {
+  connectConfigSwitchboards,
   driveAddressMessage,
   switchboardOfDrive,
+  type ConnectSwitchboardConfig,
   type SwitchboardDrive,
 } from "./drive-address.js";

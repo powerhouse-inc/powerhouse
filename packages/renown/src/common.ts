@@ -1,3 +1,4 @@
+import { bearerAudiences } from "./bearer-audience.js";
 import {
   CREDENTIAL_TYPES,
   DEFAULT_RENOWN_CHAIN_ID,
@@ -12,6 +13,7 @@ import { RenownCryptoSigner, type IRenownCrypto } from "./crypto/index.js";
 import { MemoryStorage } from "./storage/common.js";
 import {
   MissingSwitchboardError,
+  switchboardRefusalOf,
   type SwitchboardClient,
 } from "./switchboard.js";
 import type {
@@ -276,18 +278,30 @@ export class Renown implements IRenown {
 
   // Write the profile via an authenticated request, retrying while the reactor's
   // read model catches up to the just-issued credential (needed to authenticate).
+  // The bearer names Renown's switchboard as any host's does (F3g); one that
+  // answers as a pre-F3g host gets its next attempts without `aud`.
   async #writeProfile(
     address: string,
     profile: { username?: string; userImage?: string },
   ): Promise<void> {
     if (!this.#switchboard) return;
-    const token = await this.#crypto.getBearerToken(address);
+    const endpoint = this.#switchboard.endpoint;
     const attempts = 5;
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      // In process (no endpoint) nothing reads `aud`; over HTTP it names
+      // the switchboard, or none (`false`, a minute) for a pre-F3g one.
+      const aud = endpoint ? bearerAudiences.audFor(endpoint) : false;
+      const token = await this.#crypto.getBearerToken(address, {
+        expiresIn: 600,
+        ...(endpoint ? { aud } : {}),
+      });
       try {
         await this.#switchboard.upsertUserProfile(address, profile, { token });
         return;
       } catch (error) {
+        const refusal = switchboardRefusalOf(error);
+        if (endpoint && refusal)
+          bearerAudiences.refused(endpoint, refusal, aud);
         if (attempt === attempts) throw error;
         await new Promise((resolve) => setTimeout(resolve, 600));
       }

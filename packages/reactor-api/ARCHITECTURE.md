@@ -117,6 +117,42 @@ internal coupling point between `auth-middleware.ts` and `graphql-manager.ts`.
 | a self-signed JWT of a session key, carrying or naming its credential | the token's signature, then the credential verifier (the store's records, then Renown) | `record`, `renown`, `last-answer`, `signature` |
 | `phs_<id>_<secret>`, a token of a session the caller delegated to this host | `HostSessions` (`src/services/host-sessions.ts`): the session file in `<dataDir>/.ph/host-sessions`, the hash of the secret, both ends, then the same credential verifier | `host-session` |
 
+A self-signed bearer names the host it is for (F3g): `aud` is the authority
+(`host[:port]`) of the URL its client sent it to, and every 6.4 client marks
+its bearers with `phAud`. `verifyBearer` reads the request's audience set
+(`bearerAudiencesOf` in `src/http/oauth-metadata.ts`, by `issuerOf`'s rule):
+the authority of `PUBLIC_URL` (without it, of `server.audienceUrl`:
+Switchboard's `PH_SWITCHBOARD_PUBLIC_URL`, which names the host for bearers
+and enrolments and turns on nothing else) and of each of `PUBLIC_URL_ALIASES`
+(the other names the host answers under); for a request over loopback through
+no proxy, the loopback names at the host's own port; without either name,
+also the request's `Host` (a loopback one at any port, for Connect's dev
+proxy) and the host a proxy names (`X-Forwarded-Host`, `Forwarded`), whoever
+sent them (the boot says a host on a network should set `PUBLIC_URL`). With
+one, a request a proxy forwarded takes only the configured names, and a
+loopback name counts at the host's own port only. Names are compared without a trailing dot. The HTTP adapters bind each Fetch Request to its Node request
+(`src/http/node-request.ts`) so the GraphQL door reads the socket; package
+routes, `/mcp`, the attachments and the WebSocket pass theirs. A bearer whose
+`aud` is outside the set is refused `audience-mismatch`, a marked one without
+`aud` `audience-missing`; one with neither (a 6.3 client's) passes as before.
+Every refused bearer's 401 names its reason in `WWW-Authenticate`
+(`error_description`), the body's `reason` and a GraphQL error's
+`extensions.reason`, so a client tells this host from a pre-F3g one, which
+names none and gets one retry without `aud`. An `audience-mismatch` 401 also
+names what the host takes, beside `reason` in the body and the extensions:
+`publicUrl` (its `PUBLIC_URL`), else `expected` (the audience URL); a host
+with neither names nothing, since the name a request reached it under is
+often a proxy's upstream or a cluster's service name. Connect's gate says
+where to open the app with it, and without a name tells the operator to set
+`PUBLIC_URL` or have the proxy forward the host. `PUBLIC_URL_ALIASES` entries must be origins
+(`assertPublicUrlAliases`): a wildcard, a path or an entry that does not
+parse stops the boot, naming it. The WebSocket closes 4403 with
+`audience-mismatch` or `audience-missing` for those two, else
+`bearer-refused`; `bearer-rejected` is what a pre-F3g host closes every
+bearer refusal with, so a client retries once without `aud` on it alone. The enrolment routes refuse a request whose signed `origin`
+is outside the set, so a challenge relayed from another host cannot be signed
+for this one.
+
 The verifier (`@renown/sdk/node` `createCredentialVerifier`) keeps at most
 10,000 of Renown's answers in memory, and as many "Renown cannot be reached"
 marks, oldest out first. While Renown is down, a flood of fresh credentials
@@ -131,7 +167,12 @@ only its owner evicts them: the expired first, then the least recently used,
 by the `<id>.used` note the verifier writes beside a record at most hourly when
 it accepts it. An eviction is no withdrawal and leaves no tombstone; the
 verifier forgets the record first (`forgetRecord`), so its removal is not read
-as one, and the auth service drops what held it.
+as one, and the auth service drops what held it. A request that was checking
+the record's proof when it went keeps nothing of it either: the verifier
+keeps a record it read only when the file's stamp is unchanged after the
+check, and reads it again otherwise. The order is as fine as the note, an
+hour: an address that enrols more than 50 sessions within an hour can evict
+one in use, whose holder then enrols again.
 
 A host session token is taken only where `options.hostSessions` is set: the
 GraphQL middleware, the WebSocket (`authenticateWebSocketConnection`), HTTP
@@ -235,7 +276,9 @@ yet. The metadata documents are mounted at the origin's root. The issuer is
 the configured public URL plus the base path, else a loopback request's own
 origin, but not one a proxy forwarded (`Forwarded`, `X-Forwarded-*`: a proxy
 on this computer connects over loopback for callers anywhere); without either
-the routes answer 503, naming `PUBLIC_URL`.
+the routes answer 503, naming `PUBLIC_URL`. The audience URL
+(`PH_SWITCHBOARD_PUBLIC_URL`) is no issuer: only `PUBLIC_URL` issues host
+session tokens off loopback.
 
 An approval reads its grant again after the credential check, so a Deny (or
 a Renown login taking the grant over) that lands meanwhile wins. A grant
@@ -357,7 +400,17 @@ for a single subgraph schema and exposes it as a `FetchHandler` via
 `expressMiddleware`. `createSupergraphHandler()` wires up an `ApolloGateway` using
 `LocalCompose` and returns a `FetchHandler` for the composed supergraph.
 `AuthenticatedDataSource` forwards the `authorization` header to each federated
-subgraph so token verification works end-to-end.
+subgraph. To the host's own mount (a loopback URL) it also hands the front
+request's verdict on: the context factory records the door's `AuthContext` on
+the GraphQL context (`withContextAuth`), and the data source sends a handle to
+it in `x-powerhouse-handed-auth` (`handOverContextAuth`, 32 random bytes, good
+once, for a minute, in this process). The subgraph's door takes that verdict
+instead of verifying the bearer again: the sub-request comes over loopback as
+`localhost`, so a second check would judge the bearer by that name and not by
+the one the client used (F3g). The door strips the header from every request,
+so no resolver reads a handle, and an unknown one is verified as any request
+is. Node's `fetch` sends the URL's own `Host`, so forwarding the front
+request's `Host` instead would not reach the sub-request.
 
 ---
 

@@ -26,10 +26,15 @@ interface McpEndpoint {
   graphqlUrl: string;
 }
 
-/** The bearer of a discovered endpoint's requests; undefined sends none. */
+/**
+ * The bearer of a discovered endpoint's requests; undefined sends none. It
+ * names the host `aud` (F3g): the authority of the URL the request goes to,
+ * or false (none) for a pre-F3g host's retry.
+ */
 export type McpBearer = (endpoint: {
   url: string;
   serviceId: string;
+  aud?: string | false;
 }) => Promise<string | undefined>;
 
 /** The session a discovered endpoint's reactor tools sign as; undefined leaves them on the endpoint. */
@@ -88,8 +93,10 @@ async function inProcessReactorTools(
   const client = new GraphQLReactorClient({
     url: ep.graphqlUrl,
     signer,
-    tokenProvider: () =>
-      bearer ? bearer(endpoint) : Promise.resolve(undefined),
+    tokenProvider: (target) =>
+      bearer
+        ? bearer({ ...endpoint, ...(target ? { aud: target.aud } : {}) })
+        : Promise.resolve(undefined),
     documentModels,
     realtime: false,
   });
@@ -113,11 +120,22 @@ function fetchWithBearer(
   endpoint: { url: string; serviceId: string },
 ) {
   return async (url: string | URL, init?: RequestInit): Promise<Response> => {
-    const token = await bearer(endpoint);
-    if (!token) return fetch(url, init);
-    const headers = new Headers(init?.headers);
-    headers.set("authorization", `Bearer ${token}`);
-    return fetch(url, { ...init, headers });
+    // It names the host the request goes to (F3g), and goes once more
+    // without aud when a pre-F3g host refuses it.
+    const { fetchWithBearer: bearing } =
+      await import("@powerhousedao/reactor-browser/graphql-client");
+    const { response } = await bearing(
+      String(url),
+      (target) =>
+        bearer({ ...endpoint, ...(target ? { aud: target.aud } : {}) }),
+      (token) => {
+        if (!token) return fetch(url, init);
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${token}`);
+        return fetch(url, { ...init, headers });
+      },
+    );
+    return response;
   };
 }
 

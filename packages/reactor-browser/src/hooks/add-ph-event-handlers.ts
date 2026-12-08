@@ -1,4 +1,5 @@
 import type { PHGlobalEventHandlerAdders } from "../types/global.js";
+import { addAccessTokensEventHandler } from "./access-tokens.js";
 import { addBackendAuthEventHandler } from "./backend-auth.js";
 import { addLocalSignInEventHandler } from "./local-sign-in.js";
 import {
@@ -53,6 +54,7 @@ export const commonGlobalEventHandlerFunctions = {
   drives: addDrivesEventHandler,
   backendAuth: addBackendAuthEventHandler,
   localSignIn: addLocalSignInEventHandler,
+  accessTokens: addAccessTokensEventHandler,
   driveNodes: addDriveNodesEventHandler,
   selectedDriveId: () => {
     addSelectedDriveIdEventHandler();

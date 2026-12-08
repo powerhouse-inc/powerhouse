@@ -162,6 +162,7 @@ describe(
     ): Promise<number> => {
       const bearer = await key.getBearerToken(account.address, {
         expiresIn: 60,
+        aud: `127.0.0.1:${String(switchboard!.port)}`,
         ...(credential ? { credential } : {}),
       });
       const response = await fetch(
@@ -207,16 +208,37 @@ describe(
       writeCredentialRecord({ dataDir: root, credential, source: "cli" });
       expect(await ask(session, PSEUDONYM)).toBe(200);
 
+      const port = switchboard!.port;
+      // What reactor-api reads a request's names from (its RequestOrigin).
+      type RequestOrigin = {
+        headers: Record<string, string>;
+        socket: { remoteAddress: string; localPort: number };
+      };
       const bearer = await session.getBearerToken(PSEUDONYM.address, {
         expiresIn: 60,
+        aud: `127.0.0.1:${String(port)}`,
       });
       const api = (
         switchboard as unknown as {
-          api: { authService: { verifyBearer(a: string): Promise<unknown> } };
+          api: {
+            authService: {
+              verifyBearer(
+                a: string,
+                o: { request: RequestOrigin },
+              ): Promise<unknown>;
+            };
+          };
         }
       ).api;
+      // With the request it came with: a 6.4 bearer must name the host
+      // (F3g), and without a request this host, which has no PUBLIC_URL,
+      // has no name to check it against.
+      const request: RequestOrigin = {
+        headers: { host: `127.0.0.1:${String(port)}` },
+        socket: { remoteAddress: "127.0.0.1", localPort: port },
+      };
       expect(
-        await api.authService.verifyBearer(`Bearer ${bearer}`),
+        await api.authService.verifyBearer(`Bearer ${bearer}`, { request }),
       ).toMatchObject({
         user: { label: "vetra agent", via: "record" },
       });

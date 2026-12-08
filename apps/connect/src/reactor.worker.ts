@@ -55,6 +55,7 @@ import {
   createWorkerModelRegistrar,
   type WorkerModelRegistrar,
 } from "./reactor-worker-registry.js";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
 import {
   BrowserKeyStorage,
   RenownCryptoBuilder,
@@ -512,12 +513,16 @@ const host = new ReactorHost({
       signer.ensureUser = () => identity.ensure();
       // The bearer carries the user's credential: a host that keeps its
       // record (sign-in by link, an enrolled pseudonym) verifies it there.
-      const jwtHandler: JwtHandler = async () => {
+      // It names the switchboard it goes to (F3g), unless that one answered
+      // as pre-F3g (the refusal handler below).
+      const jwtHandler: JwtHandler = async (url: string) => {
         const user = identity.current;
         if (!user) return undefined;
         const credential = identity.credential;
+        const aud = bearerAudiences.audFor(url);
         return crypto.getBearerToken(user.address, {
           expiresIn: 10,
+          ...(aud ? { aud } : {}),
           ...(credential ? { credential } : {}),
         });
       };
@@ -527,10 +532,16 @@ const host = new ReactorHost({
         .withDocumentModelSources(models)
         .withExecutorConfig({ featureFlags: construct.featureFlags ?? {} })
         .withJwtHandler(jwtHandler)
-        // The tabs hold the refusal handler and the sign-in gate.
-        .withSyncRefusalHandler((url, refusal) =>
-          host.broadcastBusEvent(SYNC_REFUSED_EVENT, { url, ...refusal }),
-        )
+        // The tabs hold the refusal handler and the sign-in gate. A pre-F3g
+        // switchboard's refusal of a bearer that named it is retried without
+        // aud at the next poll, and is not theirs.
+        .withSyncRefusalHandler((url, refusal) => {
+          if (
+            bearerAudiences.refused(url, refusal, bearerAudiences.audFor(url))
+          )
+            return;
+          host.broadcastBusEvent(SYNC_REFUSED_EVENT, { url, ...refusal });
+        })
         .withGroupCommitPGlite({
           pg: pg as unknown as GroupCommitPGliteInstance,
           onUnrecoverable: onStorePoisoned,

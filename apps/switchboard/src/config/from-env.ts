@@ -63,6 +63,12 @@ export function switchboardConfigFromEnv(
     logLevel: logLevelFromEnv(env.LOG_LEVEL, logger),
     server: {
       ...api.server,
+      // PH_SWITCHBOARD_PUBLIC_URL is this switchboard's URL too (its
+      // attachment service is this switchboard): without PUBLIC_URL bearers
+      // and enrolments must name it. Only PUBLIC_URL makes the host an OAuth
+      // issuer on a network, the origin of webhook URLs and a reader of
+      // X-Forwarded-For for its limits.
+      audienceUrl: blankAsUnset(env.PH_SWITCHBOARD_PUBLIC_URL),
       port: options.bin
         ? binPortFromEnv(env.PH_SWITCHBOARD_PORT)
         : portFromEnv(env.PORT, logger),

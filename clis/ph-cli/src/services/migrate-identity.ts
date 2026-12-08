@@ -9,6 +9,10 @@ import {
   readLoginFile,
   shortAddress,
 } from "@powerhousedao/shared/clis/identity";
+import {
+  DEFAULT_RENOWN_URL,
+  LEGACY_RENOWN_URL,
+} from "@powerhousedao/shared/clis/constants";
 import { legacyIdentityPaths } from "@powerhousedao/shared/clis/ph-dir";
 import type { DelegationCredentialStatus, JwkKeyPair } from "@renown/sdk/node";
 import type { LoginFiles, WithdrawResult } from "@renown/sdk/identity";
@@ -37,12 +41,19 @@ import path from "node:path";
  *    (`.ph/unsigned-writes/`): summarised once, by code and field, and deleted.
  *
  * Each item acts on what exists, so a second run has nothing to do. A dry run
- * asks Renown nothing and writes nothing. A withdraw Renown refuses, or one
- * whose key is gone, asks Renown's read model whether it still holds the
- * credential: revoked, expired or never held, the item is done as withdrawn;
- * a key gone but in PH_RENOWN_PRIVATE_KEY withdraws with that key. Otherwise
- * the item's files stay, the step says why and where to withdraw by hand
- * (after which a run finishes it), and exits 1; the other items go on.
+ * asks Renown nothing and writes nothing. A withdraw Renown refuses, one
+ * whose key is gone, or one Renown answered otherwise, asks Renown's read
+ * model whether it still holds the credential: revoked or expired, the item
+ * is done as withdrawn; a key gone (or refused, and not the one the
+ * credential names) but in PH_RENOWN_PRIVATE_KEY withdraws with that key. A
+ * Renown that never held it (not found, or absent from its read model) is no
+ * proof it is gone: the read models of the other known Renowns
+ * (`otherRenowns`) are asked, and one that holds it withdraws it; one that
+ * does not answer keeps the files as a finding. Only when each says it holds
+ * it no more, or never did, is the item done. Otherwise the item's files
+ * stay, the step says why and where to withdraw by hand (after which a run
+ * finishes it, or the files may be deleted), and exits 1; the other items go
+ * on.
  *
  * Outside a project (`projectDir` unset, PH_USER_DATA_DIR set) the step acts
  * on the data folder only, never on the current folder's files. It removes
@@ -70,6 +81,8 @@ export type IdentityStepIo = {
   ) => Promise<DelegationCredentialStatus>;
   /** The key in PH_RENOWN_PRIVATE_KEY when it is `did`'s; renown's `envSessionKey` by default. */
   envKey?: (did: string) => Promise<JwkKeyPair | undefined>;
+  /** The did:key of the key in a key file; renown's `keyFileDid` by default. */
+  keyDid?: (file: string) => Promise<string | undefined>;
   /** The files git tracks under `dir`, relative to it; `git ls-files` by default. */
   gitTracked?: (dir: string) => string[];
 };
@@ -203,6 +216,11 @@ async function defaultCheck(
   return checkLoginAt({ files, renownUrl });
 }
 
+async function defaultKeyDid(file: string): Promise<string | undefined> {
+  const { keyFileDid } = await import("@renown/sdk/identity");
+  return keyFileDid(file);
+}
+
 /** Says once, before the first question to Renown, which Renown it is and why. */
 function sayRenown(step: Step): void {
   if (step.renownSaid) return;
@@ -213,19 +231,68 @@ function sayRenown(step: Step): void {
   );
 }
 
-/** What Renown's read model answered, as a line says it; undefined while it holds it. */
-function goneAtRenown(
-  step: Step,
+/** A Renown a login may have been made at, and why the step asks it. */
+type KnownRenown = { url: string; why: string };
+
+/** A Renown's URL without its trailing slashes; undefined unless http(s). */
+function renownUrlOf(url: string): string | undefined {
+  try {
+    const parsed = new URL(url.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    return parsed.href.replace(/\/+$/, "");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The Renowns other than the one asked first that a login from before 6.4
+ * may have been made at, each once: where `ph login` logged in by default,
+ * 6.4's default, and PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there
+ * when it was set) from the environment and from the project's `.env`, which
+ * is read, never loaded.
+ */
+function otherRenowns(step: Step): KnownRenown[] {
+  const fromEnvFile =
+    step.projectDir === undefined
+      ? undefined
+      : envValue(path.join(step.projectDir, ".env"), "PH_CONNECT_RENOWN_URL");
+  const candidates: [string | undefined, string][] = [
+    [LEGACY_RENOWN_URL, "where `ph login` logged in before 6.4"],
+    [DEFAULT_RENOWN_URL, "6.4's default Renown"],
+    [
+      step.io.env.PH_CONNECT_RENOWN_URL,
+      "PH_CONNECT_RENOWN_URL, where 6.3's `ph login` logged in",
+    ],
+    [fromEnvFile, "PH_CONNECT_RENOWN_URL in .env"],
+    [
+      step.renownUrlFrom === "--renown-url" ? step.renownUrl : undefined,
+      "--renown-url",
+    ],
+  ];
+  const asked = renownUrlOf(step.renownUrl);
+  const known = new Map<string, string[]>();
+  for (const [url, why] of candidates) {
+    const at = url === undefined ? undefined : renownUrlOf(url);
+    if (at === undefined || at === asked) continue;
+    known.set(at, [...(known.get(at) ?? []), why]);
+  }
+  return [...known].map(([url, whys]) => ({ url, why: whys.join("; ") }));
+}
+
+/** What a Renown's read model answered, as a line says it; undefined unless it held it and holds it no more. */
+function goneAt(
+  url: string,
   status: DelegationCredentialStatus,
   what: string,
 ): string | undefined {
   switch (status) {
     case "revoked":
-      return `${step.renownUrl} withdrew ${what} already`;
+      return `${url} withdrew ${what} already`;
     case "expired":
-      return `${step.renownUrl} holds ${what} as expired`;
-    case "absent":
-      return `${step.renownUrl} never held ${what}`;
+      return `${url} holds ${what} as expired`;
     default:
       return undefined;
   }
@@ -233,115 +300,260 @@ function goneAtRenown(
 
 type Login = NonNullable<ReturnType<typeof readLoginFile>>;
 
+type Item = { what: string; files: LoginFiles; removed: string };
+
+/** What a withdraw at one Renown came to. */
+type Attempt =
+  /** Withdrawn there, or it withdrew it already: `line` opens the item's "done". */
+  | { kind: "done"; line: string }
+  /** That Renown never held the credential: the other known Renowns are asked. */
+  | { kind: "never" }
+  /** The files stay; the step said why. */
+  | { kind: "kept" };
+
+/** "withdraw it with your wallet at ..." to the end of the line. */
+const byWallet = (url: string, o: Item, capital = false) =>
+  `${capital ? "W" : "w"}ithdraw it with your wallet at ${url}, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes; or delete ${o.removed} once you have withdrawn it. ${o.removed} stay until then.`;
+
+const withdraw = (step: Step) => step.io.withdraw ?? defaultWithdraw;
+const check = (step: Step) => step.io.check ?? defaultCheck;
+
 /**
- * After a withdraw Renown refused, or one whose key file is gone: Renown's
- * read model, then the key in PH_RENOWN_PRIVATE_KEY. Returns the line that
- * opens the item's "done", or undefined when the item stays (said here).
+ * Withdraws the item's login at `renownUrl` with a bearer of its key file;
+ * on a refusal, a missing key file or another answer Renown made, asks
+ * Renown's read model (`known` when it was asked already), then tries the
+ * key in PH_RENOWN_PRIVATE_KEY: when the key file is gone, or when Renown
+ * refused a key file that is not the key the credential names.
  */
-async function settleFailedWithdraw(
+async function withdrawAt(
   step: Step,
-  o: { what: string; files: LoginFiles; removed: string },
+  o: Item,
   who: string,
-  result: Extract<WithdrawResult, { status: "refused" | "unavailable" }>,
-): Promise<string | undefined> {
-  const meUrl = new URL("/me", step.renownUrl).href;
-  let failure = result;
-  const keyMissing = result.status === "unavailable" && result.keyMissing;
-  if (result.status === "refused" || keyMissing) {
-    const status = await (step.io.check ?? defaultCheck)(
-      o.files,
-      step.renownUrl,
-    );
-    const gone = goneAtRenown(step, status, `${o.what} of ${who}`);
-    if (gone) return `${gone}, so there was nothing to withdraw`;
+  renownUrl: string,
+  known?: DelegationCredentialStatus,
+): Promise<Attempt> {
+  const result = await withdraw(step)(o.files, renownUrl);
+  if (result.status === "withdrawn") {
+    return {
+      kind: "done",
+      line: `Withdrew ${o.what} of ${who} at ${renownUrl}`,
+    };
   }
-  if (keyMissing) {
-    const subject = storedCredential(o.files.file)?.credentialSubject?.id;
-    const keyPair = subject
-      ? await (
-          step.io.envKey ??
-          (async (did: string) => {
-            const { envSessionKey } = await import("@renown/sdk/identity");
-            return envSessionKey(did, step.io.env);
-          })
-        )(subject)
-      : undefined;
+  if (result.status === "not-found" || result.status === "not-logged-in") {
+    return { kind: "never" };
+  }
+  const keyMissing = result.status === "unavailable" && result.keyMissing;
+  const answered =
+    result.status === "refused" ||
+    keyMissing ||
+    (result.status === "unavailable" && result.answered);
+  if (answered) {
+    const status = known ?? (await check(step)(o.files, renownUrl));
+    if (status === "absent") return { kind: "never" };
+    const gone = goneAt(renownUrl, status, `${o.what} of ${who}`);
+    if (gone) {
+      return {
+        kind: "done",
+        line: `${gone}, so there was nothing to withdraw`,
+      };
+    }
+  }
+  let failure = result;
+  let envKeyTried = false;
+  const subject = storedCredential(o.files.file)?.credentialSubject?.id;
+  const otherKey =
+    result.status === "refused" &&
+    subject !== undefined &&
+    (await (step.io.keyDid ?? defaultKeyDid)(o.files.keypair)) !== subject;
+  if (subject && (keyMissing || otherKey)) {
+    const keyPair = await (
+      step.io.envKey ??
+      (async (did: string) => {
+        const { envSessionKey } = await import("@renown/sdk/identity");
+        return envSessionKey(did, step.io.env);
+      })
+    )(subject);
     if (keyPair) {
-      const again = await (step.io.withdraw ?? defaultWithdraw)(
-        o.files,
-        step.renownUrl,
-        keyPair,
-      );
+      envKeyTried = true;
+      const again = await withdraw(step)(o.files, renownUrl, keyPair);
       if (again.status === "withdrawn") {
-        return `Withdrew ${o.what} of ${who} at ${step.renownUrl} with the key in PH_RENOWN_PRIVATE_KEY, which its credential names`;
+        return {
+          kind: "done",
+          line: `Withdrew ${o.what} of ${who} at ${renownUrl} with the key in PH_RENOWN_PRIVATE_KEY, which its credential names`,
+        };
       }
       if (again.status === "not-found" || again.status === "not-logged-in") {
-        return `${step.renownUrl} holds ${o.what} of ${who} no more, so there was nothing to withdraw`;
+        return { kind: "never" };
       }
       failure = again;
     }
   }
   step.failed++;
+  const meUrl = new URL("/me", renownUrl).href;
   if (failure.status === "refused") {
     say(
       step,
-      `Could not withdraw ${o.what} of ${who}: Renown did not take its key as proof (${failure.reason}).`,
+      `Could not withdraw ${o.what} of ${who}: ${renownUrl} did not take its key as proof (${failure.reason}).`,
     );
-    say(
-      step,
-      `  Withdraw it with your wallet at ${failure.revokeUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes. ${o.removed} stay until then.`,
-    );
-    return undefined;
+    say(step, `  ${byWallet(failure.revokeUrl, o, true)}`);
+    return { kind: "kept" };
   }
   say(
     step,
-    `Could not withdraw ${o.what} of ${who} at ${step.renownUrl}: ${failure.reason}.`,
+    `Could not withdraw ${o.what} of ${who} at ${renownUrl}: ${failure.reason}.`,
   );
+  if (failure.keyMissing && !envKeyTried) {
+    say(
+      step,
+      `  If PH_RENOWN_PRIVATE_KEY holds its key, set it in the environment of \`ph migrate\` (ph-cli loads no .env) and run it again; else ${byWallet(meUrl, o)}`,
+    );
+  } else if (failure.keyMissing || failure.answered) {
+    say(
+      step,
+      `  Run \`ph migrate --identity\` again later, or ${byWallet(meUrl, o)}`,
+    );
+  } else {
+    say(
+      step,
+      `  Run \`ph migrate --identity\` again once ${renownUrl} answers, or ${byWallet(meUrl, o)}`,
+    );
+  }
+  return { kind: "kept" };
+}
+
+/** What the other known Renowns' read models said of a login one Renown never held. */
+type Elsewhere =
+  /** Each answered that it holds it no more, or never did. */
+  | { kind: "gone"; line: string }
+  /** This one holds it: the others after it were not asked. */
+  | { kind: "active"; renown: KnownRenown }
+  /** Some did not answer: the files stay, said here as a finding. */
+  | { kind: "unknown" };
+
+/**
+ * After `step.renownUrl` answered that it never held the item's credential:
+ * the read model of every other known Renown, in turn, until one holds it.
+ */
+async function askElsewhere(
+  step: Step,
+  o: Item,
+  who: string,
+  never: string,
+): Promise<Elsewhere> {
+  const unknown: KnownRenown[] = [];
+  const gone: string[] = [];
+  for (const renown of otherRenowns(step)) {
+    const status = await check(step)(o.files, renown.url);
+    if (status === "active") return { kind: "active", renown };
+    if (status === "unknown") {
+      unknown.push(renown);
+      continue;
+    }
+    gone.push(
+      `${renown.url} (${renown.why}) ${status === "absent" ? "never held it" : status === "revoked" ? "withdrew it already" : "holds it as expired"}`,
+    );
+  }
+  if (unknown.length > 0) {
+    step.findings++;
+    say(
+      step,
+      `Kept ${o.removed}: ${never}, and ${unknown.map((r) => `${r.url} (${r.why})`).join(" and ")} did not answer whether ${unknown.length === 1 ? "it holds" : "they hold"} it.`,
+    );
+    for (const renown of unknown) {
+      say(
+        step,
+        `  Once ${renown.url} answers, run \`ph migrate --identity --renown-url ${renown.url}\`.`,
+      );
+    }
+    return { kind: "unknown" };
+  }
+  const line = `${never}${gone.length > 0 ? `, and ${gone.join(", ")}` : ""}`;
+  return {
+    kind: "gone",
+    line: `${line.charAt(0).toUpperCase()}${line.slice(1)}, so there was nothing to withdraw`,
+  };
+}
+
+/**
+ * The item's login withdrawn at `step.renownUrl`, else, when that Renown
+ * never held it, at the known Renown whose read model holds it. Returns the
+ * line that opens the item's "done", or undefined when the item stays (said
+ * here).
+ */
+async function withdrawAnywhere(
+  step: Step,
+  o: Item,
+  who: string,
+): Promise<string | undefined> {
+  const first = await withdrawAt(step, o, who, step.renownUrl);
+  if (first.kind === "done") return first.line;
+  if (first.kind === "kept") return undefined;
+  const never = `${o.what} of ${who} was never held at ${step.renownUrl}`;
+  const elsewhere = await askElsewhere(step, o, who, never);
+  if (elsewhere.kind === "gone") return elsewhere.line;
+  if (elsewhere.kind === "unknown") return undefined;
+  const { renown } = elsewhere;
   say(
     step,
-    failure.keyMissing
-      ? `  Withdraw it with your wallet at ${meUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and finishes. ${o.removed} stay until then.`
-      : `  Run \`ph migrate --identity\` again, or withdraw it with your wallet at ${meUrl}. ${o.removed} stay until then.`,
+    `${never.charAt(0).toUpperCase()}${never.slice(1)}, but ${renown.url} (${renown.why}) holds it: withdrawing it there.`,
   );
+  const there = await withdrawAt(step, o, who, renown.url, "active");
+  if (there.kind === "done") return there.line;
+  if (there.kind === "never") {
+    // Its read model holds a credential for this key, but not this one.
+    step.failed++;
+    say(
+      step,
+      `Could not withdraw ${o.what} of ${who}: ${renown.url} (${renown.why}) holds a credential for its key, but answers that it never held the one the login names.`,
+    );
+    say(step, `  ${byWallet(new URL("/me", renown.url).href, o, true)}`);
+  }
   return undefined;
 }
 
 /**
  * A login that names no credential: nothing withdraws it by its id. Renown's
- * read model may say it holds none; otherwise its files stay, with the
- * wallet page to withdraw it at.
+ * read model, and the other known Renowns' when it never held it, may say it
+ * is held nowhere; otherwise its files stay, with the wallet page to withdraw
+ * it at.
  */
 async function loginWithoutCredential(
   step: Step,
-  o: { what: string; files: LoginFiles; removed: string },
+  o: Item,
   who: string,
 ): Promise<string | undefined> {
   const subject = storedCredential(o.files.file)?.credentialSubject?.id;
-  const meUrl = new URL("/me", step.renownUrl).href;
+  let meUrl = new URL("/me", step.renownUrl).href;
   if (step.dryRun) {
     say(
       step,
-      `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)} of ${who} names no credential: nothing withdraws it by its id. ${subject ? `Would ask Renown's read model whether it still holds it, and keep ${o.removed} while it does.` : `Would keep ${o.removed}.`}`,
+      `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)} of ${who} names no credential: nothing withdraws it by its id. ${subject ? `Would ask Renown's read model whether it still holds it (the other Renowns it may have been made at too, if ${step.renownUrl} never held it), and keep ${o.removed} while one does.` : `Would keep ${o.removed}.`}`,
     );
     return undefined;
   }
+  let heldAt = "";
   if (subject) {
-    const status = await (step.io.check ?? defaultCheck)(
-      o.files,
-      step.renownUrl,
-    );
-    const gone = goneAtRenown(step, status, `${o.what} of ${who}`);
+    const status = await check(step)(o.files, step.renownUrl);
+    const gone = goneAt(step.renownUrl, status, `${o.what} of ${who}`);
     if (gone) return `${gone}, so there was nothing to withdraw`;
+    if (status === "absent") {
+      const never = `${o.what} of ${who} was never held at ${step.renownUrl}`;
+      const elsewhere = await askElsewhere(step, o, who, never);
+      if (elsewhere.kind === "gone") return elsewhere.line;
+      if (elsewhere.kind === "unknown") return undefined;
+      meUrl = new URL("/me", elsewhere.renown.url).href;
+      heldAt = `, and ${elsewhere.renown.url} (${elsewhere.renown.why}) holds it`;
+    }
   }
   step.findings++;
   say(
     step,
-    `Kept ${o.removed}: ${o.what} of ${who} names no credential, so nothing withdraws it here.`,
+    `Kept ${o.removed}: ${o.what} of ${who} names no credential, so nothing withdraws it here${heldAt}.`,
   );
   say(
     step,
     subject
-      ? `  Withdraw it with your wallet at ${meUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and deletes ${o.removed}.`
+      ? `  Withdraw it with your wallet at ${meUrl}, then run \`ph migrate --identity\` again: it finds it withdrawn and deletes ${o.removed}; or delete ${o.removed} once you have withdrawn it.`
       : `  Withdraw it with your wallet at ${meUrl}, then delete ${o.removed}.`,
   );
   return undefined;
@@ -399,6 +611,14 @@ async function withdrawLegacyLogin(
         step,
         `Would withdraw ${o.what} of ${who} at ${step.renownUrl} with a bearer of ${shown(step, o.files.keypair)}, keep it as a tombstone in ${tombstone}/ and delete ${removed}.`,
       );
+      say(
+        step,
+        `  If ${step.renownUrl} never held it, would ask the other Renowns it may have been made at: ${otherRenowns(
+          step,
+        )
+          .map((r) => `${r.url} (${r.why})`)
+          .join(", ")}.`,
+      );
     }
     if (o.kept) say(step, `  ${o.kept}`);
     return;
@@ -408,21 +628,7 @@ async function withdrawLegacyLogin(
   if (!expired && !login.credentialId) {
     heard = await loginWithoutCredential(step, item, who);
   } else if (!expired) {
-    const result = await (step.io.withdraw ?? defaultWithdraw)(
-      o.files,
-      step.renownUrl,
-    );
-    switch (result.status) {
-      case "withdrawn":
-        heard = `Withdrew ${o.what} of ${who} at ${step.renownUrl}`;
-        break;
-      case "not-found":
-      case "not-logged-in":
-        heard = `${step.renownUrl} holds ${o.what} of ${who} no more, so there was nothing to withdraw`;
-        break;
-      default:
-        heard = await settleFailedWithdraw(step, item, who, result);
-    }
+    heard = await withdrawAnywhere(step, item, who);
   }
   if (heard === undefined) return;
   const credential = storedCredential(o.files.file);
@@ -901,7 +1107,8 @@ export async function migrateIdentity(
   const heading = step.dryRun
     ? "Identity step (dry run: nothing is asked of Renown and nothing is written):"
     : "Identity step:";
-  if (step.acted === 0 && step.findings === 0) {
+  // A withdraw that failed is said too, though nothing else was done.
+  if (step.acted === 0 && step.findings === 0 && step.failed === 0) {
     io.out(`${heading} nothing to do.`);
   } else {
     io.out(heading);

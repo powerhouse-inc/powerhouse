@@ -102,7 +102,8 @@ const session = await openSession({
 const client = new GraphQLReactorClient({
   url: `${host}/graphql`,
   signer: session.actionSigner,
-  tokenProvider: () => session.bearer(),
+  // The request's target names the host, or none for a pre-6.4 host's retry.
+  tokenProvider: (target) => session.bearer({ aud: target?.aud }),
   documentModels: [/* the models it creates documents of */],
 });
 
@@ -144,7 +145,10 @@ which writes them to a file readable by you only and never overwrites one;
 `--json` prints the identity as JSON. Give the key to the service as a secret
 (`PH_IDENTITY_KEY`). A process with it set signs as that identity,
 `Anonymous 0x7E5F...5Bdf`, whether or not a Renown login is in its identity
-home. The key itself is never written; the process does write its session's
+home. One exception: a data-folder session that a Renown wallet approved for
+a store (`openSession` with `place: "data-folder"`) signs as that wallet
+there, the variable set or not, since the wallet approved that session's key
+for that store. The key itself is never written; the process does write its session's
 key file in the identity home (`<home>/<address>/sessions/<label>.json`).
 `openSession` above signs with it and enrols its session's credential at the
 host by a request the key signs.
@@ -153,17 +157,56 @@ A host keeps at most 50 enrolled credentials per address. A CI job whose
 container starts with a fresh identity home makes a new session key on every
 run, so each run enrols another one; at 50 the host makes room by that
 address's least recently used one (only a request the address's own key
-signs can do that). Give CI a persistent `PH_IDENTITY_HOME` (a cached
-folder) instead: every run then reuses one session.
+signs can do that). That order is only accurate to the hour: an address that
+enrols more than 50 sessions within an hour can push out one still in use,
+whose holder then enrols again. Without `PH_IDENTITY_KEY` a fresh home is
+worse still: each run signs as a new pseudonym, a new address, and fills the
+host's limit of 10,000 credentials in all. Give CI a persistent
+`PH_IDENTITY_HOME` (a cached folder) in both cases: every run then reuses one
+identity and one session.
 
 A service that must administer a host (install packages, say) goes into that
 host's `ADMINS`.
 
-Mind where it sends its bearers. A bearer this identity sends is valid at any
-host that knows its credential for ten minutes, so a host you send it to can
-act as it elsewhere in that time. Keep identities that are in `ADMINS` away
-from hosts you do not run. (A later release binds each bearer to the host it
-is sent to.)
+### A bearer names its host
+
+Every bearer a 6.4 client sends names the host it is for: its `aud` claim is
+the authority (`host[:port]`) of the URL the client sent it to, and the claim
+`phAud` marks it as one that names its host. `openSession(...).bearer()`
+names its target's URL; the GraphQL client, `ph mutate`, `ph token --url`,
+Connect and clint name each request's host. A host refuses a bearer that
+names another host (`audience-mismatch`) and a marked one that names none
+(`audience-missing`). The 401 says why: `WWW-Authenticate` carries
+`error_description="audience-mismatch"`, the body a `reason` and its GraphQL
+error `extensions.reason`. So a host you send a bearer to cannot replay it at
+another one. An enrolment names the host's URL too (`origin`): a host refuses
+one signed for another, so a challenge cannot be relayed to it.
+
+Renown's switchboard is a host like any other: the SDK's profile writes and
+its login withdrawals (`ph migrate --identity`) name it.
+
+A host knows its names from `PUBLIC_URL` and `PUBLIC_URL_ALIASES` (the other
+names it answers under, comma-separated origins), plus the loopback names at
+its own port for a client on the same computer. Set `PUBLIC_URL` on a host that is
+reached over a network or through a proxy: without it the host also takes
+the name each request gives (its `Host`, or a proxy's `X-Forwarded-Host`),
+so a bearer meant for another host can still be replayed there by a caller
+that sends that name. The host says so at boot. A bearer for a host behind a
+proxy names the URL the client uses, which must be the host's `PUBLIC_URL`.
+
+Old clients and hosts keep working. A 6.3 client's bearer names no host and
+carries no marker: a host takes it as before, and such a bearer can still be
+replayed at another host for its lifetime (up to ten minutes). A host older
+than this refuses any `aud` and names no reason; a 6.4 client then sends the
+request once more without `aud`, keeping the marker, and that host's later
+bearers too. It never does so for `audience-mismatch`. A host that only
+pretends to be old gets that bearer as well, and a 6.3 host takes it: so it
+lives a minute at most, whatever its caller asked, and every 6.4 host and the
+package registry refuse it (`audience-missing`), a host's own check without a
+request included. Only a Renown session cookie's check (`verifyRenownSession`)
+still takes one. `ph access-token` requires `--audience <url or host[:port]>`,
+the host the token is for, or an explicit `--no-audience` for a host older
+than 6.4, which it warns about.
 
 ## `ph mutate` for scripts
 
@@ -195,6 +238,14 @@ A file of actions goes as one job per run of actions in one scope, each after
 the one before. The batch is not atomic: when a job fails, the others' writes
 stay. `ph mutate` then prints every job with the file's entries it sent and
 its state (also as `jobs` in `--json`), and which entries to send again.
+
+A host can also store an action without applying it: its reducer threw (a
+wrong input, say), or a policy denied it. The job completes and the operation
+changes nothing. `ph mutate` reads back what the host made of each action and
+exits 1 when it rejected one, naming the entry and the host's error. In a
+batch that job reads `applied, entry 1 rejected`, and its `rejected` in
+`--json` (`{ entry, type, error }`) carries the errors; a single action's are
+`rejected` at the top.
 
 With `PH_IDENTITY_KEY` set, `ph mutate` signs as that identity: the same
 command serves a person at a terminal and a CI job (keep its

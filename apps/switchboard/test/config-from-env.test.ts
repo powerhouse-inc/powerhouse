@@ -451,7 +451,12 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       expect(Object.keys(auth).length > 0 ? auth : undefined).toEqual(api.auth);
       expect(layer.inspection?.admin).toBe(api.inspection?.admin);
       expect(layer.attachments?.storage).toEqual(api.attachments?.storage);
-      const { port: _port, ...server } = layer.server ?? {};
+      // The port and the audience URL (PH_SWITCHBOARD_PUBLIC_URL) are its own.
+      const {
+        port: _port,
+        audienceUrl: _audienceUrl,
+        ...server
+      } = layer.server ?? {};
       expect(Object.keys(server).length > 0 ? server : undefined).toEqual(
         api.server,
       );
@@ -949,5 +954,45 @@ describe("switchboardConfigFromEnv REACTOR_UNDO_V3", () => {
         { logger: silent },
       ),
     ).toStrictEqual({ protocol: { featureFlags: { undoV3: false } } });
+  });
+});
+
+describe("switchboardConfigFromEnv's public URL", () => {
+  it("is PUBLIC_URL only: PH_SWITCHBOARD_PUBLIC_URL names the bearers' audience, and nothing else", () => {
+    const config = mapped({ PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example" });
+    expect(config.server.publicUrl).toBeUndefined();
+    expect(config.server.audienceUrl).toBe("https://sb.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("is PUBLIC_URL when both are set, which wins at the host", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://public.example",
+      PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example",
+    });
+    expect(config.server.publicUrl).toBe("https://public.example");
+    expect(config.server.audienceUrl).toBe("https://sb.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("comes with the other names it answers under (PUBLIC_URL_ALIASES)", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://renown.example",
+      PUBLIC_URL_ALIASES: "https://www.renown.example, sb.renown.example",
+    });
+    expect(config.server.publicUrlAliases).toEqual([
+      "https://www.renown.example",
+      "sb.renown.example",
+    ]);
+    expect(mapped({}).server.publicUrlAliases).toBeUndefined();
+  });
+
+  it("is unset when neither names one", () => {
+    const { server } = mapped({
+      PUBLIC_URL: "",
+      PH_SWITCHBOARD_PUBLIC_URL: " ",
+    });
+    expect(server.publicUrl).toBeUndefined();
+    expect(server.audienceUrl).toBeUndefined();
   });
 });

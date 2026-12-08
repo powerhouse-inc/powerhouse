@@ -78,9 +78,11 @@ export function requireAuth(
   return async (req, res, body) => {
     let result;
     try {
-      // Attachments take a host session token, as GraphQL does.
+      // Attachments take a host session token, as GraphQL does; a bearer
+      // must name this host (F3g).
       result = await authService.verifyBearer(req.headers.authorization, {
         hostSessions: true,
+        request: req,
       });
     } catch {
       res.statusCode = 500;
@@ -94,6 +96,8 @@ export function requireAuth(
       res.statusCode = result.status;
       const contentType = result.headers.get("content-type");
       if (contentType) res.setHeader("Content-Type", contentType);
+      const challenge = result.headers.get("www-authenticate");
+      if (challenge) res.setHeader("WWW-Authenticate", challenge);
       res.end(body);
       return;
     }

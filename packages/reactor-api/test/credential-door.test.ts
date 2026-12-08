@@ -93,6 +93,9 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true });
 });
 
+/** The door's own name: its bearers name it, and it checks them without a request. */
+const DOOR_HOST = "sb.door.test";
+
 function door(enabled: boolean, refuseUnseenOffline = false) {
   const verifier = createCredentialVerifier({ dataDir, refuseUnseenOffline });
   verifiers.push(verifier);
@@ -101,6 +104,7 @@ function door(enabled: boolean, refuseUnseenOffline = false) {
     resolveIdentity: true,
     admins: [],
     credentialVerificationCacheTtlMs: 0,
+    publicOrigin: `https://${DOOR_HOST}`,
     verifyCredential: (p) =>
       verifier.check(
         {
@@ -125,6 +129,7 @@ describe("the door, auth off", () => {
     writeCredentialRecord({ dataDir, credential, source: "cli" });
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential,
     });
     const context = await door(false).verifyBearer(`Bearer ${bearer}`);
@@ -147,6 +152,7 @@ describe("the door, auth off", () => {
     const other = await credentialFor(PERSON, (await newKey()).did);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential: other,
     });
     const refused = await service.verifyBearer(`Bearer ${bearer}`);
@@ -165,6 +171,7 @@ describe("the door, auth off", () => {
     const credential = await credentialFor(PERSON, session.did);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
       credential,
     });
     expect(await door(false).verifyBearer(`Bearer ${bearer}`)).toMatchObject({
@@ -185,6 +192,7 @@ describe("the door, auth off", () => {
     const service = door(false);
     const bearer = await session.getBearerToken(PERSON.address, {
       expiresIn: 60,
+      aud: DOOR_HOST,
     });
     const user = await service.authenticateWebSocketConnection({
       authorization: `Bearer ${bearer}`,
@@ -302,6 +310,7 @@ describe("enrolment routes", () => {
     const elsewhere = {
       action: "enrol" as const,
       host: "did:key:zOtherHost",
+      origin: new URL(hostUrl).host,
       nonce,
       sessionDid: "did:key:zBrowser",
       credentialId: credential.id,
@@ -326,6 +335,56 @@ describe("enrolment routes", () => {
     };
     expect((await post("credentials/enrol", body)).status).toBe(201);
     expect((await post("credentials/enrol", body)).status).toBe(400);
+  });
+
+  it("refuses an enrolment relayed from another host (F3g)", async () => {
+    // H hands the client this host's challenge, and posts the signed
+    // request on: the client signed H's origin, which is not this host.
+    const relay = createServer((req, res) => {
+      const target = new URL(req.url ?? "/", hostUrl);
+      let body = "";
+      req.on("data", (chunk: Buffer) => (body += chunk.toString()));
+      req.on("end", () => {
+        void fetch(target, {
+          method: req.method,
+          headers: { "content-type": "application/json" },
+          ...(req.method === "POST" ? { body } : {}),
+        }).then(async (answer) => {
+          res.statusCode = answer.status;
+          res.setHeader("content-type", "application/json");
+          res.end(await answer.text());
+        });
+      });
+    });
+    await new Promise<void>((resolve) =>
+      relay.listen(0, "127.0.0.1", () => resolve()),
+    );
+    try {
+      const address = relay.address();
+      const relayUrl = `http://127.0.0.1:${typeof address === "object" ? address?.port : 0}/`;
+      const credential = await credentialFor(PERSON, "did:key:zRelayed");
+      await expect(
+        enrolCredential({
+          hostUrl: relayUrl,
+          credential,
+          signTypedData: signAs(PERSON),
+        }),
+      ).rejects.toThrow(/signed for 127\.0\.0\.1:\d+, not this host/);
+      await expect(
+        withdrawEnrolment({
+          hostUrl: relayUrl,
+          chainId: 1,
+          signTypedData: signAs(PERSON),
+        }),
+      ).rejects.toThrow(/not this host/);
+      expect(listCredentialRecords({ dataDir })).toEqual([]);
+      // Asked of this host itself, it is kept.
+      await expect(
+        enrolCredential({ hostUrl, credential, signTypedData: signAs(PERSON) }),
+      ).resolves.toMatchObject({ expiresAt: credential.expirationDate });
+    } finally {
+      await new Promise<void>((resolve) => relay.close(() => resolve()));
+    }
   });
 
   it("makes room at a full address by its least recently used record, leaving no tombstone", async () => {

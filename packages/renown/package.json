@@ -38,6 +38,12 @@
       "import": "./dist/local-sign-in.js",
       "default": "./dist/local-sign-in.js"
     },
+    "./bearer-audience": {
+      "source": "./src/bearer-audience.ts",
+      "types": "./dist/bearer-audience.d.ts",
+      "import": "./dist/bearer-audience.js",
+      "default": "./dist/bearer-audience.js"
+    },
     "./testing": {
       "source": "./src/testing.ts",
       "types": "./dist/testing.d.ts",

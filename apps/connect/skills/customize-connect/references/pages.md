@@ -120,7 +120,7 @@ export const Route = createFileRoute("/_app/settings/inventory")({
 
 - `icon` (a component that takes `size`, as for a sidebar link) and `destructive` are optional.
 - The page title becomes `Settings · Inventory · <app>`. The tab needs no `head`.
-- The generic plugin adds its tabs (Package Manager, Default Editors, Danger Zone, About, AI Assistant) as code routes and hides core's (Appearance, Packages); without it, core's are listed. A project file at a tab's path, e.g. `_app/settings/about.tsx`, replaces that tab; it spreads the tab's options from `genericSettingsTabs` (`@powerhousedao/connect/generic`), e.g. `...genericSettingsTabs.about`, to keep its label, icon and order. Like an override of Connect's routes, it stays this project's: `ph build` doesn't offer it to other Connects, so it may import `@powerhousedao/connect`.
+- The generic plugin adds its tabs (Package Manager, Default Editors, Access Tokens, Danger Zone, About, AI Assistant) as code routes (Access Tokens only where a configured switchboard issues tokens, AI Assistant only where it is configured) and hides core's (Appearance, Packages); without it, core's are listed. A project file at a tab's path, e.g. `_app/settings/about.tsx`, replaces that tab; it spreads the tab's options from `genericSettingsTabs` (`@powerhousedao/connect/generic`), e.g. `...genericSettingsTabs.about`, to keep its label, icon and order. Like an override of Connect's routes, it stays this project's: `ph build` doesn't offer it to other Connects, so it may import `@powerhousedao/connect`.
 
 ## Set the page title
 

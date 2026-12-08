@@ -388,6 +388,101 @@ describe("ph mutate on a real switchboard", () => {
     ]);
   }, 120_000);
 
+  it("fails when the host rejects an action, naming the entry, in a batch and alone", async () => {
+    const { documentId } = (await mutate({
+      create: "powerhouse/document-model",
+      name: "Rejecting Model",
+    })) as { documentId: string };
+    // RELEASE_NEW_VERSION takes no input: its reducer throws, the job
+    // completes, and the operation carries the error.
+    fs.writeFileSync(
+      path.join(project, "rejected.json"),
+      JSON.stringify([
+        { type: "SET_MODEL_NAME", input: { name: "Kept" } },
+        { type: "RELEASE_NEW_VERSION", input: { unexpected: true } },
+      ]),
+    );
+    out = [];
+    err = [];
+    expect(
+      await runMutate(
+        { document: documentId, actions: "rejected.json", json: true },
+        io(),
+      ),
+    ).toBe(1);
+    const report = JSON.parse(out.join("\n")) as {
+      ok: boolean;
+      jobs: { rejected?: { entry: number; type: string; error: string }[] }[];
+    };
+    expect(report).toMatchObject({
+      ok: false,
+      jobs: [
+        {
+          key: "j0",
+          entries: [0, 1],
+          status: "READ_READY",
+          rejected: [{ entry: 1, type: "RELEASE_NEW_VERSION" }],
+        },
+      ],
+    });
+    expect(report.jobs[0].rejected).toHaveLength(1);
+    expect(report.jobs[0].rejected![0].error).not.toBe("");
+    expect(err[0]).toMatch(
+      new RegExp(
+        `^The host rejected entry 1 of --actions on ${documentId}: RELEASE_NEW_VERSION: .+\\.$`,
+      ),
+    );
+    expect(err).toContain(
+      "  j0  entries 0-1 (global: SET_MODEL_NAME, RELEASE_NEW_VERSION)  applied, entry 1 rejected",
+    );
+    expect(err.at(-1)).toBe(
+      "The host stored entry 1 without applying it, so it changed nothing: fix it before sending it again.",
+    );
+    // The entry it did not reject applied.
+    const document = await switchboard!.reactor.get(documentId);
+    expect(
+      (document.state as { global?: { name?: string } }).global?.name,
+    ).toBe("Kept");
+
+    // One action, as a person reads it.
+    out = [];
+    err = [];
+    expect(
+      await runMutate(
+        {
+          document: documentId,
+          type: "RELEASE_NEW_VERSION",
+          input: JSON.stringify({ unexpected: true }),
+        },
+        io(),
+      ),
+    ).toBe(1);
+    expect(out).toEqual([]);
+    expect(err.join("\n")).toMatch(
+      new RegExp(
+        `^The host rejected RELEASE_NEW_VERSION on ${documentId}: .+\\. It stored the action without applying it, so the document did not change\\.$`,
+      ),
+    );
+
+    // And in --json, with the error.
+    out = [];
+    expect(
+      await runMutate(
+        {
+          document: documentId,
+          type: "RELEASE_NEW_VERSION",
+          input: JSON.stringify({ unexpected: true }),
+          json: true,
+        },
+        io(),
+      ),
+    ).toBe(1);
+    expect(JSON.parse(out.join("\n"))).toMatchObject({
+      ok: false,
+      rejected: [{ entry: 0, type: "RELEASE_NEW_VERSION" }],
+    });
+  }, 120_000);
+
   it("outside a project signs as the identity home's pseudonym and writes nothing in the folder", async () => {
     const outside = path.join(root, "outside");
     fs.mkdirSync(outside, { recursive: true });
@@ -546,6 +641,41 @@ describe("ph mutate's arguments", () => {
     expect(describeBatch(batchReport(planned.slice(0, 1), {})).at(-1)).toBe(
       "Nothing applied: send the file again.",
     );
+
+    // An applied job whose result names a rejected action.
+    const rejecting = batchReport(planned, {
+      j0: {
+        status: "READ_READY",
+        result: {
+          actions: [
+            { actionId: "SET_X", kind: "applied" },
+            { actionId: "SET_Y", kind: "reducer-error", message: "Bad input" },
+          ],
+        },
+      },
+      j1: { status: "READ_READY" },
+      j2: { status: "READ_READY" },
+    });
+    expect(rejecting[0].rejected).toEqual([
+      { entry: 1, type: "SET_Y", error: "Bad input" },
+    ]);
+    expect(rejecting[1].rejected).toBeUndefined();
+    expect(describeBatch(rejecting).slice(1, 3)).toEqual([
+      "  j0  entries 0-1 (global: SET_X, SET_Y)  applied, entry 1 rejected",
+      "      entry 1 (SET_Y): Bad input",
+    ]);
+    // Read back in full: an action with no stored operation is rejected too.
+    const read = batchReport(
+      planned,
+      { j0: { status: "READ_READY" } },
+      new Map([
+        ["SET_X", { kind: "denied" as const, reason: "Not yours" }],
+        ["SET_Y", { kind: "applied" as const }],
+      ]),
+    );
+    expect(read[0].rejected).toEqual([
+      { entry: 0, type: "SET_X", error: "denied: Not yours" },
+    ]);
   });
 
   it("finds no switchboard where the project runs none", async () => {

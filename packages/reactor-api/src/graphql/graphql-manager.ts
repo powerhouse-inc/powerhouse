@@ -54,10 +54,12 @@ import {
   type RunDetachedOptions,
 } from "../utils/detached.js";
 import {
+  BearerRefusedError,
   createCredentialInvalidator,
   type AuthService,
   type User,
 } from "../services/auth.service.js";
+import type { RequestOrigin } from "../http/oauth-metadata.js";
 import type { IAttachmentClientProvider } from "../services/authorized-attachment.service.js";
 import type {
   CanonicalDocumentId,
@@ -116,6 +118,7 @@ import { filterBuildableSubgraphs } from "./gateway/adapter-gateway-stitching.js
 import {
   getAuthContext,
   setAuthContext,
+  withContextAuth,
   type AuthFetchMiddleware,
 } from "./gateway/auth-middleware.js";
 import {
@@ -135,8 +138,10 @@ import {
   WsCredentialMonitor,
 } from "./ws-credential-monitor.js";
 import {
+  WS_CLOSE_REASON_AUDIENCE_MISMATCH,
+  WS_CLOSE_REASON_AUDIENCE_MISSING,
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
-  WS_CLOSE_REASON_BEARER_REJECTED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   type FetchHandler,
   type GatewayContextFactory,
   type IGatewayAdapter,
@@ -301,17 +306,29 @@ export function createWsAuthHandlers(opts: {
 
       if (opts.authService) {
         try {
-          user =
-            await opts.authService.authenticateWebSocketConnection(
-              connectionParams,
-            );
+          // graphql-ws/use/ws: the connection is `ctx.extra`, with the upgrade.
+          const { request } = connection as { request?: RequestOrigin };
+          user = await opts.authService.authenticateWebSocketConnection(
+            connectionParams,
+            request,
+          );
         } catch (error) {
           // `warn`: the caller sent a bad token, the server is fine.
           opts.logger.warn(
             "Refusing WebSocket connection: @error",
             error instanceof Error ? error.message : error,
           );
-          return refuseConnection(connection, WS_CLOSE_REASON_BEARER_REJECTED);
+          // A bearer for another host, or for none: the client must mint
+          // another, not retry this one (F3g). Any other refusal closes with
+          // a reason of its own, not the `bearer-rejected` a pre-F3g host
+          // closes with, so the client does not take this host for one.
+          const reason =
+            error instanceof BearerRefusedError &&
+            (error.reason === WS_CLOSE_REASON_AUDIENCE_MISMATCH ||
+              error.reason === WS_CLOSE_REASON_AUDIENCE_MISSING)
+              ? error.reason
+              : WS_CLOSE_REASON_BEARER_REFUSED;
+          return refuseConnection(connection, reason);
         }
       }
 
@@ -1999,14 +2016,21 @@ export class GraphQLManager {
       request.headers.forEach((v, k) => {
         headers[k] = v;
       });
-      return Promise.resolve<Context>({
-        headers,
-        db: this.relationalDb,
-        ...this.getAdditionalContextFields(),
-        driveId,
-        user: authCtx?.user,
-        clients: this.#unboundClients,
-      });
+      // The door's verdict rides along, for the sub-requests the supergraph
+      // sends this host's own subgraphs for this request.
+      return Promise.resolve<Context>(
+        withContextAuth(
+          {
+            headers,
+            db: this.relationalDb,
+            ...this.getAdditionalContextFields(),
+            driveId,
+            user: authCtx?.user,
+            clients: this.#unboundClients,
+          },
+          authCtx,
+        ),
+      );
     };
   }
 

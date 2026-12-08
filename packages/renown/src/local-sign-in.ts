@@ -42,9 +42,10 @@ import { verifyAuthBearerToken } from "./utils.js";
  * The issuing side of sign-in by link (F3d), for the process that serves
  * Connect on this computer: credentials signed by the person's pseudonym for
  * a page's session key, and for the data-folder sessions the host declares
- * (the Studio agent), with their records in the store's data folder. The key
- * is unlocked once, with the password the page sends, and kept in this
- * process's memory only.
+ * (the Studio agent), with their records in the store's data folder; and,
+ * for a page signed in here, for a switchboard's host session key the page
+ * asked for (F3e part 2, `__ph/approve`). The key is unlocked once, with the
+ * password the page sends, and kept in this process's memory only.
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -232,14 +233,22 @@ export function createLocalSignInIssuer(o: {
     };
   }
 
-  /** The page session a bearer is of, when its credential was issued here. */
+  /**
+   * The page session a bearer is of, when its credential was issued here.
+   * With `audiences` (the endpoint's names), it must name one of them (F3g).
+   */
   async function pageOf(
     bearer: string,
+    audiences?: readonly string[],
   ): Promise<{ sessionDid: string } | LocalSignInRefusal> {
-    const verified = await verifyAuthBearerToken(bearer).catch(
-      () => false as const,
-    );
-    if (!verified) return refuse(401, "bad-bearer");
+    let reason: LocalSignInRefusal["reason"] = "bad-bearer";
+    const verified = await verifyAuthBearerToken(bearer, {
+      ...(audiences ? { audiences } : {}),
+      onRefused: (why) => {
+        reason = why;
+      },
+    }).catch(() => false as const);
+    if (!verified) return refuse(401, reason);
     // The bearer's signer: the page's session key.
     const { issuer } = verified as { issuer?: unknown };
     if (typeof issuer !== "string") return refuse(401, "bad-bearer");
@@ -281,21 +290,21 @@ export function createLocalSignInIssuer(o: {
         );
       }),
 
-    renew: ({ bearer, password }) =>
+    renew: ({ bearer, password, audiences }) =>
       serial(async () => {
-        const page = await pageOf(bearer);
+        const page = await pageOf(bearer, audiences);
         if (isRefusal(page)) return page;
         return asPseudonym(password, (identity) =>
           issuePage(identity, page.sessionDid),
         );
       }),
 
-    unlock: ({ bearer, password, sessions }) =>
+    unlock: ({ bearer, password, sessions, audiences }) =>
       serial(async () => {
         if (sessions.some((label) => !declared.has(label))) {
           return refuse(403, "undeclared-session");
         }
-        const page = await pageOf(bearer);
+        const page = await pageOf(bearer, audiences);
         if (isRefusal(page)) return page;
         const result = await asPseudonym(password, async (identity) => ({
           ok: true as const,
@@ -314,6 +323,27 @@ export function createLocalSignInIssuer(o: {
           return [];
         }
         return declaredSessions(identity, declared);
+      }),
+
+    // F3e part 2: a switchboard's host session key, for a page signed in
+    // here. Nothing is recorded in this store: the switchboard records the
+    // credential when it approves its grant.
+    hostSessionCredential: ({ bearer, password, audiences, grant }) =>
+      serial(async () => {
+        const page = await pageOf(bearer, audiences);
+        if (isRefusal(page)) return page;
+        const read = await grant();
+        if (!read.ok) return read;
+        if (!SESSION_DID.test(read.sessionDid)) {
+          return refuse(400, "bad-session");
+        }
+        return asPseudonym(password, async (identity) => ({
+          ok: true as const,
+          credential: await identity.issueSessionCredential!(read.sessionDid, {
+            label: read.label,
+            expiresInDays: read.days,
+          }),
+        }));
       }),
   };
 }

@@ -141,6 +141,7 @@ describe("the browser pseudonym", () => {
         at: "http://sb.test",
         action: "enrol",
         host: "did:key:zHost",
+        origin: "sb.test",
         nonce: "n1",
         sessionDid: SESSION,
         credentialId: credential.id,

@@ -145,6 +145,8 @@ const MAX_ANSWERS = 10_000;
 const REAPPEAR_MS = 50;
 // How often a record's last use is written to `<id>.used`.
 const USED_NOTE_MS = 60 * 60_000;
+// How often a record that changes while it is checked is read again.
+const MAX_REREADS = 2;
 
 /** Renown's answers kept across restarts, in the shape hosts kept them before. */
 const ANSWERS_FILE = ".credentials.json";
@@ -349,9 +351,28 @@ export function createCredentialVerifier(
     }
   };
 
-  /** The record's verdict; undefined when there is no record or tombstone. */
+  /** What a record read says, now. */
+  const verdictOf = (record: SeenRecord): CredentialVerdict => {
+    if (record.check !== "ok") return { ok: false, reason: record.check };
+    if (Date.parse(record.expiresAt) <= now()) {
+      return { ok: false, reason: "expired" };
+    }
+    return {
+      ok: true,
+      via: "record",
+      label: record.label,
+      credentialId: record.credentialId,
+      expiresAt: record.expiresAt,
+    };
+  };
+
+  /**
+   * The record's verdict; undefined when there is no record or tombstone.
+   * `reread` counts the times the record changed while it was being checked.
+   */
   const fromRecord = async (
     claim: CredentialClaim,
+    reread = 0,
   ): Promise<CredentialVerdict | undefined> => {
     const id = credentialRecordId(claim);
     const file = credentialRecordFile(dataDir, id);
@@ -385,13 +406,19 @@ export function createCredentialVerifier(
         if (record.check === "bad-credential") {
           report(new Error(`Credential record ${file} does not verify`));
         }
+        // Changed or removed while its proof was checked (an eviction, say,
+        // which forgot it before this read was kept): kept now, a removal
+        // would later read as a withdrawal by hand. Read again instead.
+        if (stampOf(file) !== stamp) {
+          if (reread < MAX_REREADS) return fromRecord(claim, reread + 1);
+          // Changing all the time: this answer, for this request only.
+          return verdictOf(record);
+        }
         seen.set(id, record);
         startWatching();
       }
-      if (record.check !== "ok") return { ok: false, reason: record.check };
-      if (Date.parse(record.expiresAt) <= now()) {
-        return { ok: false, reason: "expired" };
-      }
+      const verdict = verdictOf(record);
+      if (!verdict.ok) return verdict;
       // Its last use, for an address that must make room (at most hourly).
       if (
         record.usedAt === undefined ||
@@ -408,13 +435,7 @@ export function createCredentialVerifier(
           report(error);
         }
       }
-      return {
-        ok: true,
-        via: "record",
-        label: record.label,
-        credentialId: record.credentialId,
-        expiresAt: record.expiresAt,
-      };
+      return verdict;
     }
     if (fs.existsSync(credentialWithdrawalFile(dataDir, id))) {
       return { ok: false, reason: "withdrawn-here" };

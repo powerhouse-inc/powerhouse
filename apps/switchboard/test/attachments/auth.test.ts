@@ -269,14 +269,16 @@ describe("requireAuth", () => {
     );
     const wrapped = requireAuth(service, vi.fn());
 
-    await wrapped(
-      makeReq({ headers: { authorization: "Bearer t" } }),
-      makeRes(),
-    );
+    const req = makeReq({ headers: { authorization: "Bearer t" } });
+    await wrapped(req, makeRes());
 
     expect(spy).toHaveBeenCalledTimes(1);
-    // Attachments take a host session token, as GraphQL does.
-    expect(spy).toHaveBeenCalledWith("Bearer t", { hostSessions: true });
+    // Attachments take a host session token, as GraphQL does, and read the
+    // host a bearer names from the request (F3g).
+    expect(spy).toHaveBeenCalledWith("Bearer t", {
+      hostSessions: true,
+      request: req,
+    });
   });
 
   it("runs a host session's request in its scope, where it administers nothing", async () => {
@@ -469,9 +471,13 @@ describe("requireAuth", () => {
     );
     const wrapped = requireAuth(service, vi.fn());
 
-    await wrapped(makeReq({ headers: {} }), makeRes());
+    const req = makeReq({ headers: {} });
+    await wrapped(req, makeRes());
 
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(undefined, { hostSessions: true });
+    expect(spy).toHaveBeenCalledWith(undefined, {
+      hostSessions: true,
+      request: req,
+    });
   });
 });

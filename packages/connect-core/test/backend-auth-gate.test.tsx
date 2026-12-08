@@ -121,6 +121,17 @@ describe("useBackendAuthGate", () => {
     render(<Probe />);
     expect(screen.getByRole("status").textContent).toBe("null");
   });
+
+  it("asks to open the server at its public URL, not to sign in, when the bearer named another name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      reason: "audience-mismatch",
+      at: "t",
+    });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("public-url");
+  });
 });
 
 describe("relistAppDrives", () => {
@@ -155,6 +166,57 @@ describe("BackendAuthGate", () => {
     expect(
       screen.getByRole("button", { name: /sign in with renown/i }),
     ).toBeTruthy();
+  });
+
+  it("says to open the server at its public URL, naming it, and offers no sign-in, for a wrong name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      publicUrl: "https://sb.example.com",
+      at: "t",
+    });
+    render(<BackendAuthGate mode="public-url" />);
+    const dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at its public URL");
+    expect(dialog).toContain("https://sb.example.com");
+    expect(dialog).toContain("PUBLIC_URL");
+    expect(dialog).toContain("(switchboard)");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("names PUBLIC_URL as the address only for a backend that has one: else the address it expects, or tells the operator", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      expected: "sb.lan:4001",
+      at: "t",
+    });
+    const { unmount } = render(<BackendAuthGate mode="public-url" />);
+    let dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at the address it expects");
+    expect(dialog).toContain("sb.lan:4001");
+    expect(dialog).not.toContain("PUBLIC_URL");
+    unmount();
+
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      at: "t2",
+    });
+    render(<BackendAuthGate mode="public-url" />);
+    dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at its own address");
+    // No name to open: what the operator does about a proxy in front.
+    expect(dialog).toContain("forward the address the page asked for");
+    expect(dialog).toContain("Host");
+    expect(dialog).toContain("set the server's PUBLIC_URL");
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("tells a signed-in caller the account is not allowed and offers to switch", () => {

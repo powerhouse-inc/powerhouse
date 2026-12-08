@@ -47,6 +47,12 @@ export function BackendAuthGate({
         localSignIn &&
         localSignIn.status !== "ended" ? (
           <LocalSignInPrompt state={localSignIn} />
+        ) : mode === "public-url" ? (
+          <WrongNameNotice
+            publicUrl={refusal?.publicUrl}
+            expected={refusal?.expected}
+            where={where}
+          />
         ) : mode === "login" && localSignIn?.status === "ended" ? (
           <>
             <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
@@ -105,6 +111,64 @@ export function BackendAuthGate({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * The page reached its backend under a name the backend takes no bearers
+ * for (`audience-mismatch`). It names `PUBLIC_URL` as the address to open
+ * only when the backend has one; else the name it said it takes. A backend
+ * with neither names nothing (what a request reached it under is a proxy's
+ * upstream as often as not), so the text says what its operator can do.
+ */
+function WrongNameNotice({
+  publicUrl,
+  expected,
+  where,
+}: {
+  publicUrl: string | undefined;
+  expected: string | undefined;
+  where: string;
+}) {
+  const [title, body] = publicUrl
+    ? [
+        "Open this server at its public URL",
+        <>
+          This server{where} takes sign-ins only for its public URL,{" "}
+          <code className="break-all">{publicUrl}</code> (its{" "}
+          <code>PUBLIC_URL</code>), and this page reached it under another name.
+          Open the app there: signing in again here does not help.
+        </>,
+      ]
+    : expected
+      ? [
+          "Open this server at the address it expects",
+          <>
+            This server{where} takes sign-ins only for{" "}
+            <code className="break-all">{expected}</code>, and this page reached
+            it under another name. Open the app at that address: signing in
+            again here does not help.
+          </>,
+        ]
+      : [
+          "Open this server at its own address",
+          <>
+            This server{where} takes sign-ins only for the address it is reached
+            at, and this page reached it under another name: signing in again
+            here does not help. Open the app at the server&apos;s own address.
+            If a proxy is in front of it, its operator must have the proxy
+            forward the address the page asked for (the <code>Host</code>{" "}
+            header), or set the server&apos;s <code>PUBLIC_URL</code> to the
+            address its users open.
+          </>,
+        ];
+  return (
+    <>
+      <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
+        {title}
+      </h1>
+      <p className="text-sm text-core-muted">{body}</p>
+    </>
   );
 }
 

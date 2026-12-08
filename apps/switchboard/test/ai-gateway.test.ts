@@ -132,7 +132,10 @@ async function bearerFor(address: string): Promise<string> {
   const crypto = await new RenownCryptoBuilder()
     .withKeyPairStorage(new MemoryKeyStorage())
     .build();
-  return crypto.getBearerToken(address);
+  // It names the switchboard it is sent to (F3g).
+  return crypto.getBearerToken(address, {
+    aud: `127.0.0.1:${switchboard!.port}`,
+  });
 }
 
 type Caller = typeof ADMIN | typeof USER | "anonymous";

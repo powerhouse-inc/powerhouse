@@ -1,5 +1,33 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — access tokens in Connect's settings
+
+Connect's **Settings, Access Tokens** lists, makes and withdraws your access tokens (host session tokens) at a switchboard Connect is configured for, where that switchboard issues them. A new token runs the switchboard's device grant (`client_id=connect`), shows what you allow, and is approved in place: by this browser's pseudonym, by the server that serves the page for a page signed in by link (`ph dev`, `ph vetra`), or on the switchboard's own page with Renown. The token is shown once, with a `curl` example.
+
+✨ **New:** the server that serves Connect on your computer answers `POST __ph/approve { hostUrl, userCode }` with the page's bearer, as `__ph/renew` does: it reads the grant from the switchboard, approves only for a switchboard the served config names and only a code Connect asked for, and signs the session's credential with your pseudonym. reactor-browser exports the page's side (`discoverAccessTokenHosts`, `createAccessTokenService`, `useAccessTokens`), and `connectConfigSwitchboards` (`@powerhousedao/shared/host-tokens`) names the switchboards a Connect config is set up for.
+
+⚠️ **Changed (6.4 dev channel):** `LocalSignInIssuer` (`@powerhousedao/shared/clis/local-sign-in`) has a new method, `hostSessionCredential`; an issuer of your own must add it. A settings tab's `enabled` may read the router's store: Connect's settings read the tabs again when the store changes.
+
+✅ **What to try:** `ph vetra`, open Connect by its sign-in link, Settings, Access Tokens, New token. Then `curl` the token against the switchboard's `/graphql`, withdraw it in the tab, and the next request answers 401.
+
+---
+
+## 🚀 **Unreleased** — a bearer names the host it is for
+
+A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it goes to, and the claim `phAud` marks it. A host refuses a bearer that names another host (`audience-mismatch`) or, marked, none (`audience-missing`), and says why in `WWW-Authenticate`, the body's `reason` and the GraphQL error's `extensions.reason`; an enrolment signs the host's `origin`, and a host refuses one signed for another. So a host you send a bearer or an enrolment to cannot use it at another host. A host knows its name from `PUBLIC_URL`: set it on any host reached over a network or through a proxy. Without `PUBLIC_URL`, Switchboard takes `PH_SWITCHBOARD_PUBLIC_URL` (its attachment service's URL) as the name bearers and enrolments must give, and nothing more. What else `PUBLIC_URL` turns on stays keyed on `PUBLIC_URL` alone, as before: host sessions for a network host (the OAuth issuer with its client registration, device and code grants and `/mcp` sign-in challenge, which without it answer over loopback only), the origin of webhook URLs, and `X-Forwarded-For` for the credential and OAuth routes' limits. So a switchboard that sets only `PH_SWITCHBOARD_PUBLIC_URL` binds bearers to that name and opens nothing new; set `PUBLIC_URL` to issue host sessions on a network. A host without `PUBLIC_URL` says at boot what it runs without, at `warn` when it listens beyond loopback. A host that answers under more names (`www` and the apex, a second domain) lists them in `PUBLIC_URL_ALIASES`, comma-separated origins. Renown's switchboard is a host too: the SDK's profile writes and login withdrawals name it, with the same one retry for a Renown older than this.
+
+⚠️ **Breaking (6.4 dev channel):** an enrolment without `origin` is refused. Clients on 6.4.0-next.6 or older cannot enrol at a host of this release: vetra-cli must bump with next.7. It runs the other way too: a host on 6.4.0-next.6 or older refuses an enrolment from a client of this release as signed by someone else, and the client now says the host may be older and must be updated. `ph access-token` needs `--audience <url>` (or `--no-audience`, for a host older than 6.4).
+
+⚠️ **Breaking (no compile-time sign):** a custom `BearerTokenProvider` must pass `target.aud` on (`(target) => renown.getBearerToken({ expiresIn, aud: target?.aud })`, or `session.bearer({ aud: target?.aud })`). Its parameter is optional, so a provider that takes none still type-checks, and a bare `renown.getBearerToken({ expiresIn })` names no host: every 6.4 host refuses it (`audience-missing`). The GraphQL client, its subscriptions and `fetchWithBearer` warn once in the console when they see such a bearer for a target that named a host.
+
+✅ **Compatible:** a 6.3 client's bearer (no marker, no `aud`) is accepted as before. A host older than this refuses any `aud`; a 6.4 client then sends the request once more without it, with a bearer that lives a minute at most. A client that keeps such a bearer for a while (`ph keyframes` following a run, a command forwarded to clint) mints a new one shortly before it ends. The package registry and every 6.4 host refuse that bearer, also when a host verifies without a request (`AuthService.verifyBearer(header)`).
+
+⚠️ **Changed:** with `PUBLIC_URL` set, a host takes a loopback name (`localhost`, `127.0.0.1`, `[::1]`) only at its own port, and only from a request that names no proxy: a proxy or tunnel on the host's computer must add `X-Forwarded-For`, or its callers count as local. A WebSocket whose bearer is refused for anything but the host it names closes `bearer-refused`, no longer `bearer-rejected` (a pre-6.4 host's answer, on which a client retries without `aud`); a client older than this reads `bearer-refused` as a passing close and uses up its few default reconnects. Connect opened under a name its backend takes no bearers for says where to open it instead of asking to sign in again: an `audience-mismatch` refusal now names what the host takes (`publicUrl`, its `PUBLIC_URL`, else `expected`, its `PH_SWITCHBOARD_PUBLIC_URL`; a host with neither names nothing, so no proxy's upstream or cluster service name is handed out), and Connect names `PUBLIC_URL` only for a backend that has one, else tells the operator that a proxy in front must forward the host or the server set `PUBLIC_URL`. A `PUBLIC_URL_ALIASES` entry with a wildcard or a path, or one that does not parse as an origin, stops the boot, naming it.
+
+✅ **What to try:** `TOKEN=$(ph access-token --audience other.example)`, then send it to your switchboard (`curl -i -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql`): it answers 401 with `error_description="audience-mismatch"`. With `--audience http://localhost:4001` it is taken.
+
+---
+
 ## 🚀 **Unreleased** — the Powerhouse docs ship with ph-cli, and AGENTS.md points at them
 
 ### ✨ Docs that match the installed version

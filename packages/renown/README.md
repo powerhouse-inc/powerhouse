@@ -56,8 +56,12 @@ const unsub2 = renown.on("status", (status) => { ... });
 // Logout
 await renown.logout();
 
-// Bearer tokens for API auth
-const token = await renown.getBearerToken({ expiresIn: 3600 });
+// Bearer tokens for API auth: a bearer names the host it is sent to (`aud`),
+// and a 6.4 host refuses one that names none.
+const token = await renown.getBearerToken({
+  expiresIn: 3600,
+  aud: "https://switchboard.example.com",
+});
 const verified = await renown.verifyBearerToken(token);
 ```
 
@@ -89,7 +93,28 @@ const { networkId, chainId, address } = parsePkhDid("did:pkh:eip155:1:0x...");
 
 // Verify a bearer token
 const result = await verifyAuthBearerToken(jwt); // false | AuthVerifiedCredential
+
+// A host verifies with its audience set: the authorities it answers to
+const forUs = await verifyAuthBearerToken(jwt, {
+  audiences: ["sb.example.com"],
+  onRefused: (reason) => console.warn(reason), // "audience-mismatch", ...
+});
 ```
+
+Every bearer carries the claim `phAud`. A bearer sent to a host names it in
+`aud`: the authority of the URL it goes to (`bearerAudienceOf(url)`). With an
+audience set, a bearer that names another host is refused
+(`audience-mismatch`), and a marked one without `aud` too
+(`audience-missing`); a bearer with neither (a 6.3 client's) passes as
+before. A pre-F3g host refuses any `aud`; `bearerAudiences` keeps which hosts
+answered so (a 401 that names no reason), and a client sends them their next
+bearers without `aud` (`aud: false`). Such a bearer lives a minute at most
+(`NAMELESS_BEARER_MAX_SECONDS`), whatever `expiresIn` asks: a host that only
+pretends to be old gets it too. `verifyAuthCredential(token, { audiences })`
+refuses it, as the package registry does; `verifyRenownSession` still takes
+one. A client that keeps a bearer for more than one request reads when it
+ends (`bearerExpiresAt(token)`, from `@renown/sdk/bearer-audience`) and mints
+a new one shortly before, never sending one past its life.
 
 ## Wallet adapters (in-page sign-in)
 

@@ -80,6 +80,16 @@ const rows: Array<[string, Record<string, string>, ReactorApiConfig]> = [
     },
     { server: { publicUrl: "c.example" } },
   ],
+  [
+    "PUBLIC_URL_ALIASES, comma-separated",
+    { PUBLIC_URL_ALIASES: " https://www.a.example, ,a.example:8443 " },
+    {
+      server: {
+        publicUrlAliases: ["https://www.a.example", "a.example:8443"],
+      },
+    },
+  ],
+  ["blank PUBLIC_URL_ALIASES is unset", { PUBLIC_URL_ALIASES: " , " }, {}],
   ["AUTH_ENABLED=true", { AUTH_ENABLED: "true" }, { auth: { enabled: true } }],
   [
     "AUTH_ENABLED is exact",

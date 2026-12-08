@@ -583,7 +583,10 @@ describe("/mcp", () => {
     expect((await form("/oauth/revoke", { token })).status).toBe(200);
     const after = await mcpCall("getDrives", {}, token);
     expect(after.status).toBe(401);
-    expect(after.challenge).toBe(`${MCP_CHALLENGE}, error="invalid_token"`);
+    // The challenge names why the token was refused (F3g).
+    expect(after.challenge).toBe(
+      `${MCP_CHALLENGE}, error="invalid_token", error_description="withdrawn"`,
+    );
   }, 60_000);
 });
 

@@ -102,7 +102,10 @@ describe("resolveIdentity: true, enabled: false (identity without enforcement)",
       await service.authenticateRequest(makeRequest(BEARER)),
     );
 
-    expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("token-abc");
+    expect(mockVerifyAuthBearerToken).toHaveBeenCalledWith("token-abc", {
+      audiences: [],
+      onRefused: expect.any(Function),
+    });
     expect(result.user?.address).toBe("0xuser");
   });
 

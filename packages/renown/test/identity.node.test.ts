@@ -18,6 +18,7 @@ import {
 import { carriedCredentialOf } from "../src/carried-credential.js";
 import { createSignatureVerifier } from "../src/crypto/signer.js";
 import { verifyAuthBearerToken } from "../src/utils.js";
+import { bearerAudiences } from "../src/bearer-audience.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,6 +40,7 @@ import {
   checkLoginAt,
   consoleApprovalUrl,
   envSessionKey,
+  keyFileDid,
   LoginExpiredError,
   logoutHome,
   openSession,
@@ -113,6 +115,14 @@ function walletCredential(sessionDid: string) {
 }
 
 /** Renown's discovery, then the switchboard's answer to the withdraw. */
+/** A bearer's claims (`Bearer ` or not), read without verifying it. */
+function claimsOf(bearer: string): { aud?: unknown } {
+  const jwt = bearer.replace(/^Bearer /, "");
+  return JSON.parse(
+    Buffer.from(jwt.split(".")[1]!, "base64url").toString("utf8"),
+  ) as { aud?: unknown };
+}
+
 function stubRenown(answer: () => Response) {
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
@@ -256,9 +266,64 @@ describe("withdrawLogin and logoutHome", () => {
     expect(body.variables.credentialId).toBe("urn:uuid:login-1");
     const headers = revoke.headers as Record<string, string>;
     expect(headers.Authorization).toMatch(/^Bearer ey/);
+    // It names Renown's switchboard, as a bearer to any host does (F3g).
+    expect(claimsOf(headers.Authorization!).aud).toBe("switchboard.test");
     expect(result.removed).toHaveLength(2);
     expect(fs.existsSync(loginPaths(env).keypair)).toBe(false);
     expect(fs.existsSync(loginPaths(env).file)).toBe(false);
+  });
+
+  it("withdraw once more without aud at a pre-F3g Renown, and never after a named refusal", async () => {
+    await writeLogin();
+    const auds: unknown[] = [];
+    // A pre-F3g switchboard refuses any `aud` with a 401 that names no reason.
+    const calls = stubRenown(() => {
+      const revoke = calls.at(-1)!.init!;
+      const { aud } = claimsOf(
+        (revoke.headers as Record<string, string>).Authorization!,
+      );
+      auds.push(aud);
+      return aud === undefined
+        ? Response.json({ data: { renown_revokeCredential: true } })
+        : Response.json({ error: "Verification failed" }, { status: 401 });
+    });
+    try {
+      expect(await withdrawLogin({ renownUrl: RENOWN, env })).toEqual({
+        status: "withdrawn",
+      });
+      expect(auds).toEqual(["switchboard.test", undefined]);
+    } finally {
+      bearerAudiences.clear();
+    }
+    // An F3g Renown that names why gets no second bearer.
+    await writeLogin();
+    auds.length = 0;
+    const named = stubRenown(() => {
+      auds.push(
+        claimsOf(
+          (named.at(-1)!.init!.headers as Record<string, string>)
+            .Authorization!,
+        ).aud,
+      );
+      return Response.json(
+        {
+          errors: [
+            {
+              message: "This bearer is for another host",
+              extensions: {
+                code: "UNAUTHENTICATED",
+                reason: "audience-mismatch",
+              },
+            },
+          ],
+        },
+        { status: 401 },
+      );
+    });
+    expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
+      status: "refused",
+    });
+    expect(auds).toEqual(["switchboard.test"]);
   });
 
   it("send the wallet to Renown's page when the bearer is refused", async () => {
@@ -325,7 +390,17 @@ describe("withdrawLogin and logoutHome", () => {
     expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
       status: "unavailable",
       reason: "Document not found",
+      // Renown's answer all the same: its read model can be asked.
+      answered: true,
     });
+    // A server error is no answer.
+    stubRenown(() => new Response("bad gateway", { status: 502 }));
+    const failed = await withdrawLogin({ renownUrl: RENOWN, env });
+    expect(failed).toMatchObject({
+      status: "unavailable",
+      reason: "Switchboard request failed: 502",
+    });
+    expect(failed).not.toHaveProperty("answered");
     // An older renown-package: its fallback's exact text.
     const calls: string[] = [];
     vi.stubGlobal("fetch", (input: string | URL, init?: RequestInit) => {
@@ -386,6 +461,7 @@ describe("withdrawLogin and logoutHome", () => {
     const bearer = (revoke.headers as Record<string, string>).Authorization;
     const verified = await verifyAuthBearerToken(
       bearer.replace(/^Bearer /, ""),
+      { audiences: ["switchboard.test"] },
     );
     expect(verified && verified.issuer).toBe(did);
     // No key file is made for it.
@@ -471,7 +547,28 @@ describe("withdrawLogin and logoutHome", () => {
     expect(await withdrawLogin({ renownUrl: RENOWN, env })).toMatchObject({
       status: "unavailable",
       reason: `${RENOWN} offers no withdraw`,
+      answered: true,
     });
+    // Nothing answered at all: no read model to ask either.
+    vi.stubGlobal("fetch", () =>
+      Promise.reject(new TypeError("no network in this test")),
+    );
+    const unreached = await withdrawLogin({ renownUrl: RENOWN, env });
+    expect(unreached).toMatchObject({
+      status: "unavailable",
+      reason: `${RENOWN} did not answer`,
+    });
+    expect(unreached).not.toHaveProperty("answered");
+  });
+
+  it("read the did of a key file without making a key", async () => {
+    const { paths, did } = await writeLogin();
+    expect(await keyFileDid(paths.keypair)).toBe(did);
+    const missing = path.join(root, "nowhere", ".keypair.json");
+    expect(await keyFileDid(missing)).toBeUndefined();
+    expect(fs.existsSync(missing)).toBe(false);
+    fs.writeFileSync(paths.keypair, "not a key");
+    expect(await keyFileDid(paths.keypair)).toBeUndefined();
   });
 });
 
@@ -613,6 +710,22 @@ describe("openSession", () => {
       ),
     ).toBe(service.address);
     expect(posted[0]!.request.sessionDid).toBe(remote.signer.app.key);
+    // The enrolment names the host as it was reached (F3g).
+    expect(posted[0]!.request.origin).toBe("host.test");
+    // Its bearers name that host unless told otherwise.
+    const named = await verifyAuthBearerToken(await remote.bearer(), {
+      audiences: ["host.test"],
+    });
+    expect(named && named.payload.aud).toBe("host.test");
+    // One it is asked for goes as given: a host matches a URL by its
+    // authority, and a verifier that matches exactly gets its own URL.
+    const other = await verifyAuthBearerToken(
+      await remote.bearer({ aud: "https://Other.test:443/graphql" }),
+      { audiences: ["other.test"] },
+    );
+    expect(other && other.payload.aud).toBe("https://Other.test:443/graphql");
+    const none = await remote.bearer({ aud: false });
+    expect(await verifyAuthBearerToken(none)).not.toBe(false);
   });
 
   it("opens a home session with no store: the home folder's pseudonym, nothing written elsewhere", async () => {

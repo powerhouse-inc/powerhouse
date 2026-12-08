@@ -149,9 +149,11 @@ describe("discoverMcpTools", () => {
       globalThis.fetch = realFetch;
     }
     expect(sent).toEqual(["Bearer agent-token", null]);
+    // It names the host the request goes to (F3g).
     expect(asked[0]).toEqual({
       url: "http://localhost:4001/mcp",
       serviceId: "reactor-project",
+      aud: "localhost:4001",
     });
   });
 

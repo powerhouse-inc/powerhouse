@@ -703,26 +703,29 @@ Token Details:
   - Subject (sub): Your CLI's DID
   - Credential Subject: Chain ID, network ID, and address (if authenticated)
   - Expiration (exp): Based on --expiry option
-  - Audience (aud): If --audience is specified
+  - Audience (aud): the host --audience names, its URL or host[:port]. It is
+    required: a 6.4 host takes a token only when it names that host (F3g).
+    --no-audience mints one that names none, for a host older than 6.4
+  - The claim phAud, which says the token names its host when it has an aud
 
 Output:
 - Token information (DID, address, expiry) is printed to stderr
 - The token itself is printed to stdout for easy piping/copying
 
 This allows you to use the command in scripts:
-  TOKEN=$(ph access-token)
+  TOKEN=$(ph access-token --audience http://localhost:4001)
   curl -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql
 
 Usage with APIs:
   Generate token and use with curl
-  TOKEN=$(ph access-token --expiry 1d)
+  TOKEN=$(ph access-token --expiry 1d --audience http://localhost:4001)
   curl -X POST http://localhost:4001/graphql \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer $TOKEN" \
     -d '{"query": "{ drives { id name } }"}'
 
   Export as environment variable
-  export PH_ACCESS_TOKEN=$(ph access-token)
+  export PH_ACCESS_TOKEN=$(ph access-token --audience http://localhost:4001)
 
 Notes:
   - Tokens are self-signed using your CLI's private key
@@ -736,11 +739,15 @@ Token expiry duration. Supports: "7d" (days), "24h" (hours), "3600" or "3600s" (
 **usage:** `--expiry <str>`<br>
 **default**: `7d`
 #### Audience <br>
-Target audience URL for the token<br><br>
+The host the token is for (its aud): its URL or host[:port]. Required, unless --no-audience: a 6.4 host refuses a token that names another host, or none<br><br>
 **usage:** `--audience <str>`<br>
 
 
 ### flags
+#### No Audience <br>
+Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it<br><br>
+**usage:** `--no-audience`<br>
+**default**: `false`
 #### Debug <br>
 Log arguments passed to this command<br><br>
 **usage:** `--debug`<br>
@@ -913,7 +920,7 @@ Convert only the legacy document model in this directory of the document models 
 **usage:** `--document-model <str>`<br>
 
 #### Renown Url <br>
-The Renown the logins from before 6.4 were made at, which withdraws them. Defaults to https://www.renown.id, where `ph login` logged in before 6.4; no environment variable sets it, so a 6.4 setting for the current Renown never sends the withdraws elsewhere.<br><br>
+The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to https://www.renown.id, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of https://www.renown.id, https://renown-staging.vetra.io and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it.<br><br>
 **usage:** `--renown-url <str>`<br>
 
 

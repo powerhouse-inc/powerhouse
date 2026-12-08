@@ -25,9 +25,13 @@ import {
 } from "./instance.js";
 import { instanceKey, instanceRunDir } from "./instance-key.js";
 import { killTree } from "./kill-tree.js";
-import { writeOwnerOnlyFile } from "./owner-only.js";
 import { descendantPids, killSurvivors } from "./process-tree.js";
-import { isPidAlive, listRunRecords, recordKeyOf } from "./run-record.js";
+import {
+  isPidAlive,
+  listRunRecords,
+  recordKeyOf,
+  writeSecretRecord,
+} from "./run-record.js";
 import { runRecordSchema, type RunRecord } from "./run-record-schema.js";
 import { requestStop, STOP_ON_STDIN_ENV } from "./stop-channel.js";
 import {
@@ -1127,7 +1131,11 @@ export async function startSupervisor(
     control: channel.record,
   };
   try {
-    writeOwnerOnlyFile(recordFile, `${JSON.stringify(record, null, 2)}\n`);
+    // It holds the control channel's token: the user's alone, or not written.
+    writeSecretRecord(recordFile, `${JSON.stringify(record, null, 2)}\n`, {
+      holds: "the supervisor's control token",
+      who: "the supervisor",
+    });
   } catch (error) {
     process.off("exit", onExit);
     removeOwn();

@@ -22,7 +22,11 @@ import { SYNC_REMOTES_CHANGED_EVENT } from "@powerhousedao/reactor-browser/rpc";
 import {
   addPHEventHandlers,
   addRemoteDrive,
+  bearerTargetOf,
+  createAccessTokenService,
   createBrowserIdentity,
+  discoverAccessTokenHosts,
+  setAccessTokens,
   createLocalSignIn,
   createSwitchboardDirectory,
   credentialRefusalHandler,
@@ -102,7 +106,10 @@ import {
 } from "@powerhousedao/connect-core/runtime";
 import { placementIdb } from "../utils/placement-idb.js";
 import { setDrivePlacements } from "./drive-placements.js";
-import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
+import {
+  connectConfigSwitchboards,
+  switchboardOfDrive,
+} from "@powerhousedao/shared/host-tokens";
 import { getSharedDeps, pageSharedImports } from "../shared-deps.js";
 import { isPackagedConnectDist } from "../utils/build-info.js";
 import {
@@ -461,8 +468,14 @@ export async function createReactor(
   const placementsResolved = resolveSwitchboardDrives(
     placements?.drives ?? [],
     (url) =>
-      fetchDriveInfo(url, async () =>
-        renown.user ? renown.getBearerToken({ expiresIn: 10 }) : undefined,
+      fetchDriveInfo(url, async (target) =>
+        renown.user
+          ? renown.getBearerToken({
+              expiresIn: 10,
+              // It names the switchboard it goes to (F3g).
+              ...(target?.aud ? { aud: target.aud } : {}),
+            })
+          : undefined,
       ),
     {
       findServed: async (drive) => {
@@ -698,10 +711,12 @@ export async function createReactor(
     phGlobalConfig.defaultDrivesUrl,
   );
   if (switchboardOrigin) {
-    const attachmentJwtHandler = async (_url: string) => {
+    const attachmentJwtHandler = async (url: string) => {
       if (!renown.user) return undefined;
-      // aud omitted: server rejects aud-bearing tokens. Re-enable once both sides support it.
-      return renown.getBearerToken({ expiresIn: 10 });
+      // It names the switchboard it goes to (F3g), unless that one answered
+      // the tab's other requests as pre-F3g.
+      const aud = bearerTargetOf(url)?.aud;
+      return renown.getBearerToken({ expiresIn: 10, ...(aud ? { aud } : {}) });
     };
     const attachmentServiceAt = (remoteUrl: string) =>
       createRemoteAttachmentService({
@@ -724,6 +739,34 @@ export async function createReactor(
   setDocumentCache(documentCache);
   setRenown(renown);
   setFeatures(features);
+
+  // Access tokens (F3e part 2): the settings tab shows once a switchboard
+  // this Connect is configured for is found to issue them. In the
+  // background: a switchboard that does not answer must not hold the boot.
+  // The desktop shell signs its page in with its own key.
+  if (!desktopShell()) {
+    void discoverAccessTokenHosts(
+      connectConfigSwitchboards(runtimeConfig.connect, window.location.origin),
+    )
+      .then((hosts) => {
+        if (hosts.length === 0) return;
+        setAccessTokens(
+          createAccessTokenService({
+            renown,
+            hosts,
+            localEndpoint: signInEndpoint,
+            browserCredential: (grant) => browserIdentity.credentialFor(grant),
+            ensureSignedIn: () => browserIdentity.ensure(),
+          }),
+        );
+      })
+      .catch((error: unknown) =>
+        logger.warn(
+          "Could not ask the switchboards for access tokens: @error",
+          error,
+        ),
+      );
+  }
 
   // Add default/remote drives in the background so the app renders immediately.
   // They are tracked before the drives are set, so a waiting route sees them pending.

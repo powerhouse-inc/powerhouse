@@ -485,8 +485,15 @@ type SessionRow = {
   state?: string;
 };
 
-/** A person's own bearer at `url`: the `ph-cli` session, made known there. */
-async function ownBearer(url: string, io: TokenIo): Promise<string> {
+/**
+ * A person's own bearer at `url`: the `ph-cli` session, made known there.
+ * It names `url`'s host (F3g), unless `aud` is false (a pre-F3g host's retry).
+ */
+async function ownBearer(
+  url: string,
+  io: TokenIo,
+  aud?: false,
+): Promise<string> {
   const { openSession } = await import("@renown/sdk/identity");
   const session = await openSession({
     dataDir: identityDataDir(process.cwd(), io.env),
@@ -496,13 +503,41 @@ async function ownBearer(url: string, io: TokenIo): Promise<string> {
     target: { url },
     env: io.env,
   });
-  return session.bearer({ expiresIn: 600 });
+  return session.bearer({ expiresIn: 600, ...(aud === false ? { aud } : {}) });
+}
+
+/**
+ * A call to `url`'s `path` bearing the person's own bearer, once more without
+ * aud when a pre-F3g host refuses one that names it (a 401 naming no reason).
+ */
+async function callAsOwner(
+  url: string,
+  path: string,
+  io: TokenIo,
+  init: RequestInit = {},
+): Promise<{ status: number; body: OAuthBody }> {
+  const send = async (aud?: false) =>
+    call(`${url}${path}`, {
+      ...init,
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        authorization: `Bearer ${await ownBearer(url, io, aud)}`,
+      },
+    });
+  const answer = await send();
+  const { isPreAudienceRefusal } = await import("@renown/sdk/bearer-audience");
+  const reason =
+    typeof answer.body.reason === "string" ? answer.body.reason : undefined;
+  return isPreAudienceRefusal({
+    status: answer.status,
+    ...(reason ? { reason } : {}),
+  })
+    ? send(false)
+    : answer;
 }
 
 async function hostSessions(url: string, io: TokenIo): Promise<SessionRow[]> {
-  const listed = await call(`${url}/oauth/sessions`, {
-    headers: { authorization: `Bearer ${await ownBearer(url, io)}` },
-  });
+  const listed = await callAsOwner(url, "/oauth/sessions", io);
   if (listed.status !== 200) {
     throw new TokenError(
       `${url} listed no sessions: ${why(listed.body, listed.status)}`,
@@ -662,12 +697,11 @@ async function findSession(
       label: row.label,
       where: ` --url ${url}`,
       withdraw: async () => {
-        const done = await call(
-          `${url}/oauth/sessions/${encodeURIComponent(row.id)}/withdraw`,
-          {
-            method: "POST",
-            headers: { authorization: `Bearer ${await ownBearer(url, io)}` },
-          },
+        const done = await callAsOwner(
+          url,
+          `/oauth/sessions/${encodeURIComponent(row.id)}/withdraw`,
+          io,
+          { method: "POST" },
         );
         if (done.status !== 200) {
           throw new TokenError(

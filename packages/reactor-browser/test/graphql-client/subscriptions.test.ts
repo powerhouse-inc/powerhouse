@@ -8,11 +8,14 @@ import { DocumentChangeType as GqlDocumentChangeType } from "../../src/graphql/g
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
 import {
   isAuthRefusalClose,
+  makeAuthConnection,
   makeAuthConnectionParams,
   startDocumentChangesSubscription,
   subscriptionsUrlFromGraphqlUrl,
   type DocumentChangesEventPayload,
 } from "../../src/graphql-client/subscriptions.js";
+import type { BearerTarget } from "../../src/graphql-client/auth.js";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
 
 /**
  * A stand-in for the `graphql-ws` client, recording every socket the code under
@@ -187,6 +190,90 @@ describe("makeAuthConnectionParams", () => {
 
     await expect(params()).resolves.toEqual({ authorization: "Bearer first" });
     await expect(params()).resolves.toEqual({ authorization: "Bearer second" });
+  });
+});
+
+describe("makeAuthConnection (F3g)", () => {
+  const socketUrl = "ws://sb.f3g.test:4001/graphql/subscriptions";
+  afterEach(() => bearerAudiences.clear());
+
+  it("asks for a bearer naming the socket's host", async () => {
+    const provider = vi.fn((target?: BearerTarget) =>
+      Promise.resolve(target?.aud ? "named" : "unnamed"),
+    );
+    const auth = makeAuthConnection(provider, socketUrl);
+    await expect(auth.connectionParams()).resolves.toEqual({
+      authorization: "Bearer named",
+    });
+    expect(provider).toHaveBeenCalledWith({
+      url: socketUrl,
+      aud: "sb.f3g.test:4001",
+    });
+  });
+
+  it("connects once more without aud to a pre-F3g host, never on audience-mismatch", async () => {
+    const auth = makeAuthConnection(
+      (target) => Promise.resolve(target?.aud ? "named" : "unnamed"),
+      socketUrl,
+    );
+    await auth.connectionParams();
+    expect(
+      auth.retriesWithoutAudience({ code: 4403, reason: "audience-mismatch" }),
+    ).toBe(false);
+    expect(
+      isAuthRefusalClose({ code: 4403, reason: "audience-mismatch" }),
+    ).toBe(true);
+    // A pre-F3g host closes `bearer-rejected` for any aud.
+    expect(
+      auth.retriesWithoutAudience({ code: 4403, reason: "bearer-rejected" }),
+    ).toBe(true);
+    await expect(auth.connectionParams()).resolves.toEqual({
+      authorization: "Bearer unnamed",
+    });
+    // Refused again without aud: the host's own answer.
+    expect(
+      auth.retriesWithoutAudience({ code: 4403, reason: "bearer-rejected" }),
+    ).toBe(false);
+  });
+
+  it("takes an F3g host's refusal of a bad bearer or credential for what it is: no retry without aud", async () => {
+    const auth = makeAuthConnection(
+      (target) => Promise.resolve(target?.aud ? "named" : "unnamed"),
+      socketUrl,
+    );
+    await auth.connectionParams();
+    const refused = { code: 4403, reason: "bearer-refused" };
+    expect(isAuthRefusalClose(refused)).toBe(true);
+    expect(auth.retriesWithoutAudience(refused)).toBe(false);
+    // The host is not taken for a pre-F3g one: its next bearer names it.
+    await expect(auth.connectionParams()).resolves.toEqual({
+      authorization: "Bearer named",
+    });
+  });
+
+  it("warns once about a provider that ignores its target, as the HTTP client does", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const part = (value: unknown) =>
+        btoa(JSON.stringify(value))
+          .replace(/\+/g, "-")
+          .replace(/\//g, "_")
+          .replace(/=+$/, "");
+      // A 6.4 bearer (marked) that names no host, whatever it was asked.
+      const unnamed = `${part({ alg: "ES256" })}.${part({ phAud: 1 })}.sig`;
+      const auth = makeAuthConnection(
+        () => Promise.resolve(unnamed),
+        socketUrl,
+      );
+      await auth.connectionParams();
+      await auth.connectionParams();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain(
+        `names no host (no aud) for ${socketUrl}`,
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 

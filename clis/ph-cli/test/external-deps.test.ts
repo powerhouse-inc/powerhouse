@@ -276,4 +276,24 @@ describe("findRequiredFile with nft", () => {
       undefined,
     );
   });
+  // A linked workspace package resolves outside node_modules, where nft took
+  // a system file its code names (pieces-framework's /usr/bin/chromium) for
+  // an asset and read it as a module. No such paths on Windows.
+  it.skipIf(process.platform === "win32")(
+    "traces no system file that code outside node_modules names",
+    async () => {
+      const entry = join(root, "linked-workspace", "index.js");
+      write(
+        entry,
+        'const fs = require("fs");\nmodule.exports = () => fs.existsSync("/bin/sh") || fs.existsSync("/usr/bin/env");\n',
+      );
+      const trace = await traceFiles(entry);
+      expect([...trace.fileList]).toContain(realpathSync(entry));
+      expect(
+        [...trace.fileList].filter((file) =>
+          /^\/(?:s?bin|usr\/(?:local\/)?s?bin|proc|sys|dev)\//.test(file),
+        ),
+      ).toEqual([]);
+    },
+  );
 });

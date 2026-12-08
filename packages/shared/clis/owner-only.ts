@@ -38,9 +38,37 @@ const userSid = () => currentUser().sid;
 const userName = () => currentUser().name;
 
 /**
+ * Windows: gives `target` one entry, the user's, and nothing it inherits;
+ * `inherit` makes the entry pass to what is created in a folder.
+ */
+function restrictToUser(target: string, inherit: boolean): boolean {
+  try {
+    run("icacls.exe", [
+      target,
+      "/inheritance:r",
+      "/grant:r",
+      `*${userSid()}:${inherit ? "(OI)(CI)F" : "F"}`,
+    ]);
+    // A new file can also hold explicit entries, from the creating process's
+    // default access list (SYSTEM and Administrators on an elevated runner).
+    const user = userName().toLowerCase();
+    const others = fileAccessList(target)
+      .map((entry) => /^(.+?):\(/.exec(entry)?.[1])
+      .filter(
+        (name): name is string =>
+          name !== undefined && name.toLowerCase() !== user,
+      );
+    if (others.length > 0) run("icacls.exe", [target, "/remove:g", ...others]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Makes an existing file the user's alone. Returns false when that could
- * not be done (Windows without its tools): the file keeps the access its
- * folder gives.
+ * not be done (Windows without its tools, a file system without modes): the
+ * file keeps the access its folder gives.
  */
 export function restrictFileToOwner(file: string): boolean {
   if (process.platform !== "win32") {
@@ -52,22 +80,7 @@ export function restrictFileToOwner(file: string): boolean {
       return false;
     }
   }
-  try {
-    run("icacls.exe", [file, "/inheritance:r", "/grant:r", `*${userSid()}:F`]);
-    // A new file can also hold explicit entries, from the creating process's
-    // default access list (SYSTEM and Administrators on an elevated runner).
-    const user = userName().toLowerCase();
-    const others = fileAccessList(file)
-      .map((entry) => /^(.+?):\(/.exec(entry)?.[1])
-      .filter(
-        (name): name is string =>
-          name !== undefined && name.toLowerCase() !== user,
-      );
-    if (others.length > 0) run("icacls.exe", [file, "/remove:g", ...others]);
-    return true;
-  } catch {
-    return false;
-  }
+  return restrictToUser(file, false);
 }
 
 /** The secret was not written: its file could not be made the user's alone. */
@@ -92,7 +105,8 @@ export type OwnerOnlyOptions = {
 /**
  * Creates `file` (it must not exist: a link planted in its place makes this
  * throw instead of writing through it), restricts it while it is empty, then
- * writes `text` through the handle that created it.
+ * writes `text` through the handle that created it. A file it created and
+ * could not finish is removed.
  */
 function createRestricted(
   file: string,
@@ -101,11 +115,15 @@ function createRestricted(
 ): boolean {
   const fd = fs.openSync(file, "wx", 0o600);
   let restricted = false;
+  let written = false;
   try {
     restricted = restrictFileToOwner(file);
-    if (restricted || !o.onlyIfRestricted) fs.writeSync(fd, text);
+    // writeFileSync writes until all of it is written; writeSync may not.
+    if (restricted || !o.onlyIfRestricted) fs.writeFileSync(fd, text);
+    written = true;
   } finally {
     fs.closeSync(fd);
+    if (!written) fs.rmSync(file, { force: true });
   }
   if (!restricted && o.onlyIfRestricted) {
     fs.rmSync(file, { force: true });
@@ -114,36 +132,74 @@ function createRestricted(
   return restricted;
 }
 
-/** A file beside `file` that is the user's alone before it holds `text`. */
-function ownerOnlyDraft(file: string, text: string, o: OwnerOnlyOptions) {
-  const draft = `${file}.${process.pid}.tmp`;
-  // A draft a crashed run of this pid left; created afresh below.
-  fs.rmSync(draft, { force: true });
+/**
+ * Windows: a folder beside `file`, `<file>.<pid>.d`, restricted to the user
+ * while it is empty, its entry inherited by what is created in it. A draft
+ * made there is the user's from its creation: a file takes its folder's
+ * rules, and a handle another user opened on a draft before `icacls` ran on
+ * it would keep its access. Undefined when it cannot be made or restricted.
+ */
+function ownerOnlyFolder(file: string): string | undefined {
+  const folder = `${file}.${process.pid}.d`;
   try {
-    return { draft, restricted: createRestricted(draft, text, o) };
+    // One a crashed run of this pid left.
+    fs.rmSync(folder, { recursive: true, force: true });
+    fs.mkdirSync(folder);
+  } catch {
+    return undefined;
+  }
+  if (restrictToUser(folder, true)) return folder;
+  fs.rmSync(folder, { recursive: true, force: true });
+  return undefined;
+}
+
+/**
+ * A draft of `file` that is the user's alone before it holds `text`: in an
+ * {@link ownerOnlyFolder} on Windows, else (or when that folder cannot be
+ * made) beside `file`. `dispose` removes whatever is left of it.
+ */
+function ownerOnlyDraft(file: string, text: string, o: OwnerOnlyOptions) {
+  const folder =
+    process.platform === "win32" ? ownerOnlyFolder(file) : undefined;
+  // Named apart from what listings of `file`'s folder read (`*.json`).
+  const draft = folder
+    ? path.join(folder, "draft")
+    : `${file}.${process.pid}.tmp`;
+  const dispose = () =>
+    fs.rmSync(folder ?? draft, { recursive: true, force: true });
+  // A draft a crashed run of this pid left; created afresh below.
+  if (!folder) fs.rmSync(draft, { force: true });
+  try {
+    return { draft, restricted: createRestricted(draft, text, o), dispose };
   } catch (error) {
+    dispose();
     if (error instanceof NotOwnerOnlyError) throw new NotOwnerOnlyError(file);
     throw error;
   }
 }
 
 /**
- * Writes `text` to `file` through a file beside it that is the user's alone
- * before it holds the text, so `file` is never seen empty or open to others.
- * Returns what {@link restrictFileToOwner} did.
+ * Writes `text` to `file` through a draft that is the user's alone before it
+ * holds the text, so `file` is never seen empty or open to others. Returns
+ * what {@link restrictFileToOwner} did. Nothing of the draft is left, whatever
+ * fails.
  */
 export function writeOwnerOnlyFile(
   file: string,
   text: string,
   o: OwnerOnlyOptions = {},
 ): boolean {
-  const { draft, restricted } = ownerOnlyDraft(file, text, o);
+  const { draft, restricted, dispose } = ownerOnlyDraft(file, text, o);
   try {
-    fs.renameSync(draft, file);
-  } catch {
-    // A reader holds the old one open (Windows).
-    fs.rmSync(file, { force: true });
-    fs.renameSync(draft, file);
+    try {
+      fs.renameSync(draft, file);
+    } catch {
+      // A reader holds the old one open (Windows).
+      fs.rmSync(file, { force: true });
+      fs.renameSync(draft, file);
+    }
+  } finally {
+    dispose();
   }
   return restricted;
 }
@@ -160,7 +216,7 @@ export function createOwnerOnlyFile(
   text: string,
   o: OwnerOnlyOptions = {},
 ): { created: boolean; restricted: boolean } {
-  const { draft, restricted } = ownerOnlyDraft(file, text, o);
+  const { draft, restricted, dispose } = ownerOnlyDraft(file, text, o);
   try {
     fs.linkSync(draft, file);
     return { created: true, restricted };
@@ -178,7 +234,7 @@ export function createOwnerOnlyFile(
       throw opening;
     }
   } finally {
-    fs.rmSync(draft, { force: true });
+    dispose();
   }
 }
 

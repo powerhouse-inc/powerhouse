@@ -1,4 +1,5 @@
 import { migrateArgs } from "@powerhousedao/shared/clis/args";
+import { LEGACY_RENOWN_URL } from "@powerhousedao/shared/clis/constants";
 import { command } from "cmd-ts";
 
 /**
@@ -8,6 +9,16 @@ import { command } from "cmd-ts";
  */
 const IDENTITY_STEP_DONE_ENV = "PH_MIGRATE_IDENTITY_DONE";
 
+/** An http: or https: URL, as `--renown-url` takes. */
+function isHttpUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const migrate = command({
   name: "migrate",
   args: migrateArgs,
@@ -16,6 +27,12 @@ export const migrate = command({
   handler: async (args) => {
     if (args.debug) {
       console.log(args);
+    }
+    if (args.renownUrl !== undefined && !isHttpUrl(args.renownUrl)) {
+      console.error(
+        `--renown-url takes the http: or https: URL of a Renown, such as ${LEGACY_RENOWN_URL}; "${args.renownUrl}" is none.`,
+      );
+      process.exit(1);
     }
     const models = args.documentModels || args.documentModel.length > 0;
     const subgraphs = args.subgraphs || args.subgraph.length > 0;
@@ -40,11 +57,9 @@ export const migrate = command({
       const [
         { findNodeProjectRoot, isPowerhouseProject },
         { migrateIdentity },
-        { LEGACY_RENOWN_URL },
       ] = await Promise.all([
         import("../utils.js"),
         import("../services/migrate-identity.js"),
-        import("@powerhousedao/shared/clis/constants"),
       ]);
       const projectDir =
         findNodeProjectRoot(process.cwd(), isPowerhouseProject) ?? undefined;

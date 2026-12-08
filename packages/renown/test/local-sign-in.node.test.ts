@@ -160,6 +160,33 @@ describe("createLocalSignInIssuer", () => {
     issued(await issuer.signIn({ sessionDid: other.did }));
   });
 
+  it("renews for a bearer that names the endpoint, given its names (F3g)", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const crypto = await new RenownCryptoBuilder()
+      .withKeyPairStorage(new MemoryKeyStorage())
+      .build();
+    const first = issued(await issuer.signIn({ sessionDid: crypto.did }));
+    const credential = first.credential as PowerhouseVerifiableCredential;
+    const bearer = (aud?: string) =>
+      crypto.getBearerToken(credential.issuer.ethereumAddress, {
+        expiresIn: 600,
+        credential,
+        ...(aud ? { aud } : {}),
+      });
+    const audiences = ["localhost:3000"];
+    expect(
+      await issuer.renew({ bearer: await bearer("localhost:4000"), audiences }),
+    ).toEqual({ ok: false, status: 401, reason: "audience-mismatch" });
+    expect(await issuer.renew({ bearer: await bearer(), audiences })).toEqual({
+      ok: false,
+      status: 401,
+      reason: "audience-missing",
+    });
+    issued(
+      await issuer.renew({ bearer: await bearer("localhost:3000"), audiences }),
+    );
+  });
+
   it("renews for a bearer that carries a credential it issued, and nothing else", async () => {
     const issuer = createLocalSignInIssuer({ dataDir, env });
     const tab = await page();
@@ -309,5 +336,123 @@ describe("createLocalSignInIssuer", () => {
     expect(readSessionFile(agentFile())!.credential!.id).not.toBe(
       before.credential!.id,
     );
+  });
+});
+
+describe("a host session's credential for a signed-in page (F3e part 2)", () => {
+  // Base58 only: a did:key the endpoint takes.
+  const HOST_KEY = "did:key:zDnaeHostSessionKeyFromTheSwitchboardForTheTest1";
+
+  it("signs the switchboard's session key under the grant's label and days, recording nothing here", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const tab = await page();
+    const first = issued(await issuer.signIn({ sessionDid: tab.did }));
+    const asked: string[] = [];
+    const result = await issuer.hostSessionCredential({
+      bearer: await tab.bearer(first),
+      grant: () => {
+        asked.push("grant");
+        return Promise.resolve({
+          ok: true,
+          sessionDid: HOST_KEY,
+          label: "billing script",
+          days: 7,
+        });
+      },
+    });
+    expect(asked).toEqual(["grant"]);
+    expect(result).toMatchObject({ ok: true });
+    const credential = (result as { credential: unknown })
+      .credential as PowerhouseVerifiableCredential;
+    const person = readActiveIdentity({ dataDir, env })!;
+    expect(credential.credentialSubject).toEqual({
+      id: HOST_KEY,
+      app: "billing script",
+    });
+    expect(credential.issuer.ethereumAddress).toBe(person.address);
+    expect(await verifyCredentialSignature(credential)).toBe(true);
+    const lifetime = Date.parse(credential.expirationDate!) - Date.now();
+    expect(lifetime).toBeGreaterThan(6.9 * DAY);
+    expect(lifetime).toBeLessThanOrEqual(7 * DAY);
+    // The switchboard records it when it approves; this store keeps the page's only.
+    expect(listCredentialRecords({ dataDir })).toMatchObject([
+      { sessionDid: tab.did, label: "connect" },
+    ]);
+  });
+
+  it("asks the switchboard nothing for a page not signed in here, and hands back what the endpoint refused", async () => {
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const asked: string[] = [];
+    const grant = () => {
+      asked.push("grant");
+      return Promise.resolve({
+        ok: false as const,
+        status: 403 as const,
+        reason: "unconfigured-host" as const,
+        error: "not configured",
+      });
+    };
+    const stranger = await page();
+    const elsewhere = createLocalSignInIssuer({
+      dataDir: path.join(root, "elsewhere"),
+      env: { PH_IDENTITY_HOME: path.join(root, "home-2") },
+    });
+    const foreign = issued(
+      await elsewhere.signIn({ sessionDid: stranger.did }),
+    );
+    expect(
+      await issuer.hostSessionCredential({
+        bearer: await stranger.bearer(foreign),
+        grant,
+      }),
+    ).toEqual({ ok: false, status: 401, reason: "not-issued-here" });
+    expect(
+      await issuer.hostSessionCredential({ bearer: "not a jwt", grant }),
+    ).toEqual({ ok: false, status: 401, reason: "bad-bearer" });
+    expect(asked).toEqual([]);
+
+    const tab = await page();
+    const first = issued(await issuer.signIn({ sessionDid: tab.did }));
+    expect(
+      await issuer.hostSessionCredential({
+        bearer: await tab.bearer(first),
+        grant,
+      }),
+    ).toEqual({
+      ok: false,
+      status: 403,
+      reason: "unconfigured-host",
+      error: "not configured",
+    });
+    expect(asked).toEqual(["grant"]);
+  });
+
+  it("asks a locked key's password again in a new process", async () => {
+    const before = await locked();
+    const tab = await page();
+    const first = issued(
+      await before.signIn({ sessionDid: tab.did, password: "pw" }),
+    );
+    const grant = () =>
+      Promise.resolve({
+        ok: true as const,
+        sessionDid: HOST_KEY,
+        label: "billing script",
+        days: 1,
+      });
+    // The server restarted: the key is locked again.
+    const issuer = createLocalSignInIssuer({ dataDir, env });
+    const bearer = await tab.bearer(first);
+    expect(await issuer.hostSessionCredential({ bearer, grant })).toEqual({
+      ok: false,
+      status: 423,
+      reason: "password-required",
+    });
+    expect(
+      await issuer.hostSessionCredential({ bearer, grant, password: "no" }),
+    ).toEqual({ ok: false, status: 401, reason: "wrong-password" });
+    expect(
+      await issuer.hostSessionCredential({ bearer, grant, password: "pw" }),
+    ).toMatchObject({ ok: true });
   });
 });

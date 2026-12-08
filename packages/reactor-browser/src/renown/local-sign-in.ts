@@ -1,4 +1,8 @@
-import type { IRenown, PowerhouseVerifiableCredential } from "@renown/sdk";
+import {
+  bearerAudienceOf,
+  type IRenown,
+  type PowerhouseVerifiableCredential,
+} from "@renown/sdk";
 import { logger } from "document-model";
 import { setLocalSignIn } from "../hooks/local-sign-in.js";
 import {
@@ -309,11 +313,27 @@ export function createLocalSignIn(o: LocalSignInOptions): LocalSignIn {
       await drop("expired");
       return;
     }
-    const bearer = await renown.getBearerToken({ expiresIn: 60 });
-    const answer = await renewLocalSignIn(o, {
-      bearer,
-      ...(password === undefined ? {} : { password }),
-    });
+    // The bearer names the server it goes to (F3g).
+    const aud = bearerAudienceOf(routeUrl(o, ROUTES.renew));
+    const renewWith = async (named: boolean) =>
+      renewLocalSignIn(o, {
+        bearer: await renown.getBearerToken({
+          expiresIn: 60,
+          ...(named && aud ? { aud } : { aud: false }),
+        }),
+        ...(password === undefined ? {} : { password }),
+      });
+    let answer = await renewWith(true);
+    // A server older than F3g cannot read a bearer that names it: once more
+    // without.
+    if (
+      aud &&
+      answer?.ok === false &&
+      answer.status === 401 &&
+      answer.reason === "bad-bearer"
+    ) {
+      answer = await renewWith(false);
+    }
     // The server is not running: the credential holds until it ends.
     if (!answer) return;
     if (answer.ok) return adopt(answer);
