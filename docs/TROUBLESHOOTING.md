@@ -28,4 +28,5 @@ Repo traps that cost maintainers time. Each entry: symptom, cause, fix.
 ## Release/deploy
 
 - **A new public package publishes without `dist/`.** `pnpm pack` honours the root `.gitignore`, which ignores `dist`. Give every non-private package a `files` allowlist (or an `.npmignore`, as `apps/switchboard` has).
+- **Release Branch red every night on `fatal: tag 'vX' already exists`.** An earlier run published to npm and pushed the tag, but its `chore(release)` commit never reached the branch, so each run computes the same version again. Find the run that first failed and the commit the tag points to (`git show vX`), then merge that commit into the branch. Merge it rather than cherry-pick it, so the tag stays in the branch's history and the next changelog starts from it.
 - **Academy deploy red or timing out.** Pushes to `cr.vetra.io` vary widely in speed (`deploy-academy.yml` allows 40 minutes). Read the build step's first error before blaming the registry; an MDX error can hide behind it. The image pins `node:24` because Node 25+ dropped corepack.
