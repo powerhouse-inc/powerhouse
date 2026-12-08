@@ -1,4 +1,3 @@
-import { AgentV1 } from "document-models/agent-module";
 import { AppModule as AppModuleV1 } from "document-models/app-module/v1";
 import { AudienceSheet as AudienceSheetV1 } from "document-models/audience-sheet/v1";
 import { BrandSheet as BrandSheetV1 } from "document-models/brand-sheet/v1";
@@ -9,6 +8,7 @@ import { ProcessorModule as ProcessorModuleV1 } from "document-models/processor-
 import { SubgraphModule as SubgraphModuleV1 } from "document-models/subgraph-module/v1";
 import { VetraPackage as VetraPackageV1 } from "document-models/vetra-package/v1";
 import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-models/work-breakdown-structure/v1";
+import * as codeFirstSource0 from "./agent-module/index.js";
 
 /**
  * WARNING: DO NOT EDIT
@@ -16,7 +16,6 @@ import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-mod
  */
 
 export const documentModels = [
-  AgentV1,
   AppModuleV1,
   AudienceSheetV1,
   BrandSheetV1,
@@ -27,4 +26,5 @@ export const documentModels = [
   SubgraphModuleV1,
   VetraPackageV1,
   WorkBreakdownStructureV1,
+  codeFirstSource0.Agent,
 ] as const;

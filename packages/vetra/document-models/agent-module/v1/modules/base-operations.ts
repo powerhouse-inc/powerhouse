@@ -31,6 +31,10 @@ const InvalidOrderError = {
   code: "INVALID_ORDER",
   description: "The order does not list each existing item exactly once.",
 };
+const DuplicateSubAgentDocumentError = {
+  code: "DUPLICATE_SUB_AGENT_DOCUMENT",
+  description: "Another sub-agent reference already points at the document.",
+};
 
 /** Whether `order` lists each of `ids` exactly once. */
 function isPermutation(order: readonly string[], ids: readonly string[]) {
@@ -51,6 +55,11 @@ function inOrder<T extends { readonly id: string }>(
 
 function isBlank(value: string) {
   return value.trim() === "";
+}
+
+/** Whether `value` is a count of at least one; null and undefined mean the default. */
+function isCount(value: number | null | undefined) {
+  return value == null || value >= 1;
 }
 
 export const agentBaseOperations = agentModel.module("baseOperations", {
@@ -123,7 +132,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
 
     setAgentRole: global({
       description:
-        "Set the role: MAIN for a package's main agent, SUB for an agent another agent delegates to.",
+        "Set the role: MAIN for a package's main agent, SUB for an agent another agent delegates to. Only a main agent delegates, so SUB clears the sub-agent references.",
       input: ph.input({
         fields: {
           role: ph.ref(AgentRole, { required: true }),
@@ -131,6 +140,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
       }),
       reduce(state, input) {
         state.role = input.role;
+        if (input.role === "SUB") state.subAgents = [];
       },
     }),
 
@@ -297,7 +307,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
         fields: {
           id: ph.OID({ required: true }),
           key: ph.String({ required: true }),
-          agentDocumentId: ph.String({ required: true }),
+          agentDocumentId: ph.PHID({ required: true }),
         },
       }),
       errors: {
@@ -307,6 +317,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
         },
         DuplicateSubAgentKeyError,
         InvalidSubAgentKeyError,
+        DuplicateSubAgentDocumentError,
       },
       reduce(state, input, { errors }) {
         if (state.subAgents.some((ref) => ref.id === input.id)) {
@@ -324,6 +335,15 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
             `A sub-agent already uses the key "${input.key}".`,
           );
         }
+        if (
+          state.subAgents.some(
+            (ref) => ref.agentDocumentId === input.agentDocumentId,
+          )
+        ) {
+          throw new errors.DuplicateSubAgentDocumentError(
+            `A sub-agent reference already points at document "${input.agentDocumentId}".`,
+          );
+        }
         state.subAgents.push({
           id: input.id,
           key: input.key,
@@ -339,13 +359,14 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
         fields: {
           id: ph.OID({ required: true }),
           key: ph.String(),
-          agentDocumentId: ph.String(),
+          agentDocumentId: ph.PHID(),
         },
       }),
       errors: {
         SubAgentNotFoundError,
         DuplicateSubAgentKeyError,
         InvalidSubAgentKeyError,
+        DuplicateSubAgentDocumentError,
       },
       reduce(state, input, { errors }) {
         const ref = state.subAgents.find((r) => r.id === input.id);
@@ -354,23 +375,32 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
             `No sub-agent reference has id "${input.id}".`,
           );
         }
+        // Every check comes before the first assignment, so a refused
+        // operation leaves the reference as it was.
+        const others = state.subAgents.filter((other) => other.id !== input.id);
         if (input.key != null) {
           if (isBlank(input.key)) {
             throw new errors.InvalidSubAgentKeyError(
               "A sub-agent key cannot be empty.",
             );
           }
-          if (
-            state.subAgents.some(
-              (other) => other.id !== input.id && other.key === input.key,
-            )
-          ) {
+          if (others.some((other) => other.key === input.key)) {
             throw new errors.DuplicateSubAgentKeyError(
               `A sub-agent already uses the key "${input.key}".`,
             );
           }
-          ref.key = input.key;
         }
+        if (
+          input.agentDocumentId != null &&
+          others.some(
+            (other) => other.agentDocumentId === input.agentDocumentId,
+          )
+        ) {
+          throw new errors.DuplicateSubAgentDocumentError(
+            `A sub-agent reference already points at document "${input.agentDocumentId}".`,
+          );
+        }
+        if (input.key != null) ref.key = input.key;
         if (input.agentDocumentId != null) {
           ref.agentDocumentId = input.agentDocumentId;
         }
@@ -424,7 +454,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
 
     setMemory: global({
       description:
-        "Replace the memory settings. An omitted option means the framework default.",
+        "Replace the memory settings. An omitted option means the framework default; lastMessages, when given, is at least 1.",
       input: ph.input({
         fields: {
           enabled: ph.Boolean({ required: true }),
@@ -433,7 +463,18 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           workingMemory: ph.Boolean(),
         },
       }),
-      reduce(state, input) {
+      errors: {
+        InvalidMemoryOptionError: {
+          code: "INVALID_MEMORY_OPTION",
+          description: "lastMessages is below 1.",
+        },
+      },
+      reduce(state, input, { errors }) {
+        if (!isCount(input.lastMessages)) {
+          throw new errors.InvalidMemoryOptionError(
+            `lastMessages must be at least 1, not ${input.lastMessages}. Omit it for the framework default.`,
+          );
+        }
         state.memory = {
           enabled: input.enabled,
           lastMessages: input.lastMessages ?? null,
@@ -457,13 +498,24 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
 
     setMaxSteps: global({
       description:
-        "Set the most tool steps one run may take. Omit it for the framework default.",
+        "Set the most tool steps one run may take, at least 1. Omit it for the framework default.",
       input: ph.input({
         fields: {
           maxSteps: ph.Int(),
         },
       }),
-      reduce(state, input) {
+      errors: {
+        InvalidMaxStepsError: {
+          code: "INVALID_MAX_STEPS",
+          description: "maxSteps is below 1.",
+        },
+      },
+      reduce(state, input, { errors }) {
+        if (!isCount(input.maxSteps)) {
+          throw new errors.InvalidMaxStepsError(
+            `maxSteps must be at least 1, not ${input.maxSteps}. Omit it for the framework default.`,
+          );
+        }
         state.maxSteps = input.maxSteps ?? null;
       },
     }),

@@ -3,7 +3,6 @@
  * This file is auto-generated and updated by codegen
  */
 import type { UpgradeManifest } from "document-model";
-import { agentUpgradeManifest } from "document-models/agent-module";
 import { appModuleUpgradeManifest } from "document-models/app-module/upgrades";
 import { audienceSheetUpgradeManifest } from "document-models/audience-sheet/upgrades";
 import { brandSheetUpgradeManifest } from "document-models/brand-sheet/upgrades";
@@ -14,9 +13,9 @@ import { processorModuleUpgradeManifest } from "document-models/processor-module
 import { subgraphModuleUpgradeManifest } from "document-models/subgraph-module/upgrades";
 import { vetraPackageUpgradeManifest } from "document-models/vetra-package/upgrades";
 import { workBreakdownStructureUpgradeManifest } from "document-models/work-breakdown-structure/upgrades";
+import * as codeFirstSource0 from "./agent-module/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
-  agentUpgradeManifest,
   appModuleUpgradeManifest,
   audienceSheetUpgradeManifest,
   brandSheetUpgradeManifest,
@@ -27,4 +26,5 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
   subgraphModuleUpgradeManifest,
   vetraPackageUpgradeManifest,
   workBreakdownStructureUpgradeManifest,
+  codeFirstSource0.agentUpgradeManifest,
 ];

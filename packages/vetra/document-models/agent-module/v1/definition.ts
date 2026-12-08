@@ -65,7 +65,7 @@ export const SubAgentRef = ph.object("SubAgentRef", {
       description:
         "The key the main agent delegates by; unique within the list. Becomes the tool `agent-<key>`.",
     }),
-    agentDocumentId: ph.String({
+    agentDocumentId: ph.PHID({
       required: true,
       description:
         "The id of the sub-agent's `powerhouse/agent` document in the same drive.",
@@ -82,7 +82,7 @@ export const AgentMemory = ph.object("AgentMemory", {
     }),
     lastMessages: ph.Int({
       description:
-        "How many recent messages the agent is given back. Null means the framework default.",
+        "How many recent messages the agent is given back, at least 1. Null means the framework default.",
     }),
     semanticRecall: ph.Boolean({
       description:
@@ -119,7 +119,8 @@ export const AgentState = ph.object("AgentState", {
     }),
     role: ph.ref(AgentRole, {
       required: true,
-      description: "MAIN or SUB.",
+      description:
+        "MAIN or SUB. Only a main agent delegates, so setting SUB clears `subAgents`.",
     }),
     model: ph.ref(AgentModel, {
       required: true,
@@ -156,7 +157,7 @@ export const AgentState = ph.object("AgentState", {
     }),
     maxSteps: ph.Int({
       description:
-        "The most tool steps one run may take. Null means the framework default.",
+        "The most tool steps one run may take, at least 1. Null means the framework default.",
     }),
     status: ph.ref(StatusType, {
       required: true,

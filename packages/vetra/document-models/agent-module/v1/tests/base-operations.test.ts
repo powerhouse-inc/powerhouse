@@ -73,6 +73,17 @@ describe("Agent v1 identity", () => {
       actions.setAgentRole({ role: "LEAD" as unknown as "SUB" }),
     ).toThrow();
   });
+
+  it("clears the sub-agent references when the role becomes SUB, and keeps them for MAIN", () => {
+    const main = apply(
+      subAgent("r", "researcher"),
+      actions.setAgentRole({ role: "MAIN" }),
+    );
+    expect(main.state.global.subAgents).toHaveLength(1);
+    const sub = reducer(main, actions.setAgentRole({ role: "SUB" }));
+    expect(sub.state.global).toMatchObject({ role: "SUB", subAgents: [] });
+    expect(lastError(sub).message).toBeUndefined();
+  });
 });
 
 describe("Agent v1 model", () => {
@@ -295,10 +306,34 @@ describe("Agent v1 sub-agents", () => {
       subAgent("r"),
       actions.updateSubAgent({ id: "r", key: "research" }),
       actions.updateSubAgent({ id: "r", agentDocumentId: "doc-2" }),
+      actions.updateSubAgent({ id: "r", agentDocumentId: "doc-2" }),
     );
+    expect(lastError(document).message).toBeUndefined();
     expect(document.state.global.subAgents).toStrictEqual([
       { id: "r", key: "research", agentDocumentId: "doc-2" },
     ]);
+  });
+
+  it("refuses a document another reference already holds, on add and on update", () => {
+    const base = apply(subAgent("r", "researcher"), subAgent("w", "writer"));
+    for (const action of [
+      actions.addSubAgent({ id: "x", key: "again", agentDocumentId: "doc-r" }),
+      actions.updateSubAgent({ id: "w", agentDocumentId: "doc-r" }),
+      actions.updateSubAgent({
+        id: "w",
+        key: "author",
+        agentDocumentId: "doc-r",
+      }),
+    ]) {
+      const document = reducer(base, action);
+      expect(lastError(document)).toEqual({
+        message: 'A sub-agent reference already points at document "doc-r".',
+        code: "DUPLICATE_SUB_AGENT_DOCUMENT",
+      });
+      expect(document.state.global.subAgents).toEqual(
+        base.state.global.subAgents,
+      );
+    }
   });
 
   it("refuses to update, remove or order an unknown reference", () => {
@@ -383,6 +418,45 @@ describe("Agent v1 run settings", () => {
     expect(() =>
       actions.setMaxSteps({ maxSteps: "many" as unknown as number }),
     ).toThrow();
+  });
+
+  it.each([0, -5])("refuses a step limit of %i", (maxSteps) => {
+    const document = apply(
+      actions.setMaxSteps({ maxSteps: 30 }),
+      actions.setMaxSteps({ maxSteps }),
+    );
+    expect(lastError(document)).toEqual({
+      message: `maxSteps must be at least 1, not ${maxSteps}. Omit it for the framework default.`,
+      code: "INVALID_MAX_STEPS",
+    });
+    expect(document.state.global.maxSteps).toBe(30);
+  });
+
+  it.each([0, -1])("refuses a last-messages count of %i", (lastMessages) => {
+    const document = apply(
+      actions.setMemory({ enabled: true, lastMessages: 10 }),
+      actions.setMemory({ enabled: true, lastMessages }),
+    );
+    expect(lastError(document)).toEqual({
+      message: `lastMessages must be at least 1, not ${lastMessages}. Omit it for the framework default.`,
+      code: "INVALID_MEMORY_OPTION",
+    });
+    expect(document.state.global.memory.lastMessages).toBe(10);
+  });
+
+  it("accepts a step limit and a last-messages count of 1", () => {
+    const document = apply(
+      actions.setMaxSteps({ maxSteps: 1 }),
+      actions.setMemory({ enabled: true, lastMessages: 1 }),
+    );
+    expect(document.operations.global.map((op) => op.error)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(document.state.global).toMatchObject({
+      maxSteps: 1,
+      memory: { lastMessages: 1 },
+    });
   });
 });
 

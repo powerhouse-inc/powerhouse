@@ -23,7 +23,7 @@ commands learn the type in a later `vetra-cli` release; until then you fill the 
 | --- | --- |
 | Name | The display name. Later the profile file name. |
 | Agent id | The id, `^[a-z][a-z0-9-]*$`. Derived from the name until you set it. See [The agent id rule](#the-agent-id-rule). |
-| Role | **Main agent** or **Sub-agent**. |
+| Role | **Main agent** or **Sub-agent**. Only a main agent delegates, so switching to **Sub-agent** clears the sub-agents list. |
 | Description | What the agent is for. Optional for a main agent, required for a sub-agent: a main agent delegates to a sub-agent by its description. |
 | Image | The avatar the chat shows, a URL or a data URI. No upload. |
 | Model | The model id (empty means the host's model for the role), the provider (`openrouter`, or the host's setting) and the name of the environment variable that holds the API key. |
@@ -31,9 +31,9 @@ commands learn the type in a later `vetra-cli` release; until then you fill the 
 | Tool patterns | Globs over command ids and MCP tool names. Empty means the host's default: every tool for a main agent, none for a sub-agent. |
 | Skills | Skill ids by name. Intent only until the host filters skills per agent. |
 | Sub-agents | Main agent only. References to the drive's sub-agent documents, each under a key. See [Sub-agents are documents](#sub-agents-are-documents). |
-| Memory | On or off, with the last-messages count, semantic recall and working memory; each option left at **Default** means the framework default. |
+| Memory | On or off, with the last-messages count (at least 1), semantic recall and working memory; each option left at **Default** means the framework default. |
 | Workspace | Main agent only. Whether the agent gets a workspace with file tools. |
-| Max steps | The most tool steps one run may take. Empty means the framework default. |
+| Max steps | The most tool steps one run may take, at least 1. Empty means the framework default. |
 | Status | **Draft** or **Confirmed**. |
 
 Each field saves with its own operation: text when you leave the field or press Enter, a list as a

@@ -52,6 +52,15 @@ describe("a reactor with vetra's document models", () => {
         .buildModule();
       const { client } = module;
 
+      // Studio's addAgentWritableDocument reads the module from the client,
+      // its version and its utils, before it creates a document.
+      const served = await client.getDocumentModelModule("powerhouse/agent");
+      expect(served.documentModel.global.id).toBe("powerhouse/agent");
+      expect(served.version).toBe(1);
+      const blank = served.utils.createDocument();
+      expect(blank.header.documentType).toBe("powerhouse/agent");
+      expect(Agent.utils.isDocumentOfType(blank)).toBe(true);
+
       const drive = withSignaturePolicy(
         driveDocumentModelModule.utils.createDocument(),
         "legacy",

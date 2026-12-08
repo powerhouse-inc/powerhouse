@@ -76,6 +76,10 @@ describe("Agent v1", () => {
       "SetMaxSteps",
       "SetAgentStatus",
     ]);
+    // A sub-agent reference names another document, so its id is a PHID.
+    expect(specification.state.global.schema).toMatch(
+      /agentDocumentId:\s*PHID!/,
+    );
     expect(
       Object.keys(Agent.actions).filter((key) => key.endsWith("AgentStatus")),
     ).toEqual(["setAgentStatus"]);
