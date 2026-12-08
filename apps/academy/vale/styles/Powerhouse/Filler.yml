@@ -1,0 +1,11 @@
+extends: existence
+message: "Remove '%s': the authoring guide bans promotional and filler words."
+level: error
+ignorecase: true
+tokens:
+  - powerful
+  - seamless(?:ly)?
+  - simply
+  - easy
+  - easily
+  - it(?:'s| is) worth (?:noting|mentioning)

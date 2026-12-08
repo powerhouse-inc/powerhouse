@@ -1,0 +1,434 @@
+{
+  "coverage": {
+    "full": 37,
+    "partial": 79,
+    "excluded": 18
+  },
+  "preludes": {
+    "02-document-models/05-operation-errors.md": "snippets/model-actions.ts",
+    "02-document-models/06-test-a-document-model.md": "snippets/model-actions.ts",
+    "03-documents-and-drives/07-sync-drives.md": "snippets/sync-drives.ts",
+    "03-documents-and-drives/08-import-and-export.md": "snippets/import-and-export.ts",
+    "04-editors/02-read-and-change-the-document.md": "snippets/read-and-change-the-document.ts",
+    "04-editors/06-components-and-styling.md": "snippets/components-and-styling.ts",
+    "05-drive-apps/02-build-the-drive-app.md": "snippets/build-the-drive-app.ts",
+    "06-subgraphs/04-authorization.md": "snippets/authorization.ts",
+    "06-subgraphs/05-serve-processor-data.md": "snippets/serve-processor-data.ts",
+    "06-subgraphs/06-add-http-routes-and-webhooks.md": "snippets/processor-factory.ts",
+    "07-processors/02-create-a-processor.md": "snippets/processor-factory.ts",
+    "07-processors/03-relational-processors.md": "snippets/relational-processors.ts",
+    "07-processors/05-filter-operations.md": "snippets/filter-operations.ts",
+    "08-connect/03-load-data-and-navigate.md": "snippets/load-data-and-navigate.ts",
+    "09-attachments/02-add-an-attachment-field.md": "snippets/add-an-attachment-field.ts",
+    "09-attachments/04-read-attachments-on-the-server.md": "snippets/read-attachments-on-the-server.ts"
+  },
+  "fences": {
+    "01-get-started/04-run-the-project.md": {
+      "bcfb9eb70830": {
+        "mode": "partial"
+      }
+    },
+    "02-document-models/03-define-the-state.md": {
+      "9f9eba05f774": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      }
+    },
+    "02-document-models/04-add-operations.md": {
+      "28e113bc4851": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      },
+      "a02dcc37581a": {
+        "mode": "project-specific"
+      },
+      "e29c9d261cef": {
+        "mode": "project-specific"
+      }
+    },
+    "02-document-models/05-operation-errors.md": {
+      "eb5e12429aed": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      },
+      "9e70f28136ef": {
+        "mode": "partial"
+      },
+      "7d151688fe03": {
+        "mode": "partial"
+      }
+    },
+    "02-document-models/06-test-a-document-model.md": {
+      "197f813a7865": {
+        "mode": "excluded",
+        "reason": "ends with an object member of the module's operations: it parses only inside that object"
+      },
+      "67c4ca064506": {
+        "mode": "project-specific"
+      },
+      "089220e7cac2": {
+        "mode": "project-specific"
+      },
+      "017d95822587": {
+        "mode": "partial"
+      },
+      "7d151688fe03": {
+        "mode": "partial"
+      }
+    },
+    "02-document-models/07-add-a-version.md": {
+      "df1308614712": {
+        "mode": "project-specific"
+      },
+      "b9a160c684b0": {
+        "mode": "project-specific"
+      },
+      "96e7012b74fe": {
+        "mode": "project-specific"
+      }
+    },
+    "02-document-models/08-use-a-document-model-in-code.md": {
+      "075fc9e65e0e": {
+        "mode": "project-specific"
+      }
+    },
+    "03-documents-and-drives/02-reactor-client-reference.md": {
+      "68c295eae35d": {
+        "mode": "partial"
+      }
+    },
+    "03-documents-and-drives/03-manage-drive-nodes.md": {
+      "1a007d3dc82d": {
+        "mode": "partial"
+      },
+      "1717af7d201d": {
+        "mode": "partial"
+      },
+      "a74bbcb62b4a": {
+        "mode": "partial"
+      }
+    },
+    "03-documents-and-drives/04-relate-documents.md": {
+      "c4088a638f06": {
+        "mode": "partial"
+      },
+      "c5e5dedac32c": {
+        "mode": "partial"
+      }
+    },
+    "03-documents-and-drives/05-delete-a-document.md": {
+      "1bf88f8487a4": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      }
+    },
+    "03-documents-and-drives/06-undo-and-redo.md": {
+      "26af3327f9a1": {
+        "mode": "partial"
+      },
+      "790103fb13b7": {
+        "mode": "project-specific"
+      }
+    },
+    "03-documents-and-drives/07-sync-drives.md": {
+      "30c420c818c3": {
+        "mode": "partial"
+      }
+    },
+    "03-documents-and-drives/08-import-and-export.md": {
+      "fe696046f226": {
+        "mode": "partial"
+      },
+      "ea8f5dff83e3": {
+        "mode": "partial"
+      },
+      "0fc66cf1c496": {
+        "mode": "partial"
+      },
+      "511a72daa6d2": {
+        "mode": "project-specific"
+      }
+    },
+    "04-editors/02-read-and-change-the-document.md": {
+      "6064a83a4e9d": {
+        "mode": "project-specific",
+        "ignore": [2339],
+        "reason": "the model comes from the project's document-models, so isDocumentOfType can't narrow the document to the model's state"
+      },
+      "f8a16cbeacfe": {
+        "mode": "project-specific"
+      },
+      "b19ac2fa0b9e": {
+        "mode": "partial"
+      },
+      "0209381905eb": {
+        "mode": "project-specific"
+      },
+      "083ee602efed": {
+        "mode": "project-specific"
+      }
+    },
+    "04-editors/03-show-rejected-actions.md": {
+      "9763ec06e38e": {
+        "mode": "project-specific"
+      }
+    },
+    "04-editors/05-accept-file-drops.md": {
+      "0ed2417c60a7": {
+        "mode": "project-specific"
+      }
+    },
+    "04-editors/06-components-and-styling.md": {
+      "481ce65ca8bc": {
+        "mode": "partial"
+      }
+    },
+    "05-drive-apps/02-build-the-drive-app.md": {
+      "d286c7033a1e": {
+        "mode": "project-specific"
+      },
+      "8e4d34afcedc": {
+        "mode": "partial"
+      }
+    },
+    "06-subgraphs/02-define-the-schema.md": {
+      "271ed6c81a2b": {
+        "mode": "project-specific",
+        "ignore": [2339],
+        "reason": "the model comes from the project's document-models, so isDocumentOfType can't narrow the document to the model's state"
+      }
+    },
+    "06-subgraphs/03-read-and-write-documents.md": {
+      "f4a681b2abad": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "a5b061c0e6bf": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "3fda1f520739": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "37a02eb9cc49": {
+        "mode": "partial"
+      },
+      "c45771ba7a84": {
+        "mode": "project-specific"
+      }
+    },
+    "06-subgraphs/04-authorization.md": {
+      "73aa407ad6d0": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "14ff06cdb365": {
+        "mode": "partial"
+      },
+      "b550055d8ef9": {
+        "mode": "partial"
+      }
+    },
+    "06-subgraphs/05-serve-processor-data.md": {
+      "cedcbbabf2e9": {
+        "mode": "project-specific"
+      },
+      "2d1c99e86eb8": {
+        "mode": "partial"
+      }
+    },
+    "06-subgraphs/06-add-http-routes-and-webhooks.md": {
+      "ac62e35478eb": {
+        "mode": "excluded",
+        "reason": "class members: they parse only inside their class"
+      },
+      "367d62f17160": {
+        "mode": "excluded",
+        "reason": "class members: they parse only inside their class"
+      },
+      "88011d027482": {
+        "mode": "partial"
+      },
+      "dccc6341af52": {
+        "mode": "partial"
+      }
+    },
+    "07-processors/02-create-a-processor.md": {
+      "22e2d0028ed2": {
+        "mode": "partial"
+      },
+      "96aeb801219d": {
+        "mode": "partial"
+      }
+    },
+    "07-processors/03-relational-processors.md": {
+      "3eaa634f455b": {
+        "mode": "excluded",
+        "reason": "class members: they parse only inside their class"
+      },
+      "540414dfc801": {
+        "mode": "project-specific",
+        "ignore": [2345],
+        "reason": "the processor class comes from the project, so the query builder has no table types"
+      },
+      "ddc19e9d6bc0": {
+        "mode": "partial"
+      }
+    },
+    "07-processors/04-analytics-processors.md": {
+      "f77e9c57ae17": {
+        "mode": "project-specific"
+      }
+    },
+    "07-processors/05-filter-operations.md": {
+      "9180a7159920": {
+        "mode": "partial"
+      },
+      "920cf05b7aa7": {
+        "mode": "partial"
+      }
+    },
+    "07-processors/06-test-a-processor.md": {
+      "324bae1a87bc": {
+        "mode": "project-specific"
+      },
+      "f8be8ea8105d": {
+        "mode": "partial"
+      }
+    },
+    "07-processors/07-read-processor-data-in-the-browser.md": {
+      "40690ff5b7a8": {
+        "mode": "project-specific",
+        "ignore": [2345],
+        "reason": "the processor class comes from the project, so the query builder has no table types"
+      },
+      "e056ed9945f4": {
+        "mode": "project-specific"
+      },
+      "98cbafacfbad": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/02-add-a-page.md": {
+      "7356c5e1a706": {
+        "mode": "project-specific"
+      },
+      "d22da4b7dcc5": {
+        "mode": "project-specific"
+      },
+      "a1589838414c": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/03-load-data-and-navigate.md": {
+      "1a23e1ed99da": {
+        "mode": "partial"
+      },
+      "fe949f0d7ec6": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/04-list-documents-of-a-type.md": {
+      "a465f9d004fb": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/06-change-the-layout.md": {
+      "eca38455f8c2": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/07-modals.md": {
+      "86508b5c4825": {
+        "mode": "project-specific"
+      },
+      "77ae110e285c": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/11-override-connect-routes.md": {
+      "213e36e06d5e": {
+        "mode": "project-specific"
+      },
+      "66e37fe94f3f": {
+        "mode": "project-specific"
+      },
+      "c766be309148": {
+        "mode": "project-specific"
+      }
+    },
+    "08-connect/13-offer-routes-from-a-package.md": {
+      "84bc7e56c7f3": {
+        "mode": "partial"
+      }
+    },
+    "08-connect/15-use-your-own-vite-config.md": {
+      "11df111f2291": {
+        "mode": "excluded",
+        "reason": "a bare object literal: it parses only as an expression"
+      }
+    },
+    "09-attachments/02-add-an-attachment-field.md": {
+      "8dbbf9a74614": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      },
+      "6a6be41520f8": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      },
+      "243a51c720c9": {
+        "mode": "partial"
+      },
+      "0bd5c3b90711": {
+        "mode": "project-specific"
+      }
+    },
+    "09-attachments/03-upload-and-show-attachments.md": {
+      "cb56ad282a74": {
+        "mode": "project-specific"
+      }
+    },
+    "09-attachments/04-read-attachments-on-the-server.md": {
+      "b685290f2ed0": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "962f43174eae": {
+        "mode": "excluded",
+        "reason": "class members: they parse only inside their class"
+      },
+      "db940ffb62d9": {
+        "mode": "partial"
+      },
+      "75389dc0d8be": {
+        "mode": "partial"
+      }
+    },
+    "10-workflows/06-add-actions-and-triggers.md": {
+      "96be7096c9df": {
+        "mode": "project-specific"
+      },
+      "26d6c8f107f0": {
+        "mode": "project-specific"
+      }
+    },
+    "10-workflows/07-connections-and-secrets.md": {
+      "c717ba16fda6": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
+      }
+    },
+    "10-workflows/09-test-a-piece.md": {
+      "9fccd1e544db": {
+        "mode": "project-specific"
+      }
+    },
+    "13-legacy-and-migration/02-legacy-document-models.md": {
+      "9636ffc74f25": {
+        "mode": "partial"
+      }
+    }
+  }
+}
