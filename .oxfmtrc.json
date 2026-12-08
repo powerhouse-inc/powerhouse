@@ -16,6 +16,7 @@
     "test/codegen/data/",
     "**/powerhouse.config.json",
     "**/powerhouse.manifest.json",
+    "clis/*/COMMANDS.json",
     "tools/doc-harness/catalog/",
     "packages/reactor-workflow/test/upstream/",
     "tools/doc-harness/prompts/schemas/",

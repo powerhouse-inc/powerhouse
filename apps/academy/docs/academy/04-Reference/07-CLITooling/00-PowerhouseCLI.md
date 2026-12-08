@@ -243,77 +243,53 @@ Use your local `powerhouse` monorepo dependencies the current project.
 
 ### ph-cli Commands
 
-- [Run](#run)
-- [Host Check](#host-check)
-- [Host Export](#host-export)
+- [Init](#init)
 - [Generate](#generate)
-- [All](#all)
-- [Document Model](#document-model)
-- [Editor](#editor)
-- [App](#app)
-- [Processor](#processor)
-- [Subgraph](#subgraph)
-- [Piece](#piece)
-- [Piece Action](#piece-action)
-- [Piece Trigger](#piece-trigger)
-- [Migration File](#migration-file)
-- [Connect Routes](#connect-routes)
-- [Hosts](#hosts)
+- [Generate All](#generate-all)
+- [Generate Document Model](#generate-document-model)
+- [Generate Editor](#generate-editor)
+- [Generate App](#generate-app)
+- [Generate Processor](#generate-processor)
+- [Generate Subgraph](#generate-subgraph)
+- [Generate Piece](#generate-piece)
+- [Generate Piece Action](#generate-piece-action)
+- [Generate Piece Trigger](#generate-piece-trigger)
+- [Generate Migration File](#generate-migration-file)
+- [Generate Connect Routes](#generate-connect-routes)
+- [Generate Desktop Shell](#generate-desktop-shell)
+- [Generate Hosts](#generate-hosts)
 - [Vetra](#vetra)
-- [Build](#build)
 - [Connect](#connect)
 - [Connect Studio](#connect-studio)
 - [Connect Build](#connect-build)
 - [Connect Preview](#connect-preview)
+- [Connect Config](#connect-config)
+- [Build](#build)
+- [Publish](#publish)
+- [Unpublish](#unpublish)
 - [Access Token](#access-token)
+- [Registry Login](#registry-login)
 - [Inspect](#inspect)
 - [Keyframes](#keyframes)
 - [List](#list)
 - [Mcp](#mcp)
 - [Migrate](#migrate)
+- [Model](#model)
 - [Model Check](#model-check)
 - [Model Inspect](#model-inspect)
 - [Switchboard](#switchboard)
 - [Login](#login)
+- [Logout](#logout)
 - [Install](#install)
 - [Uninstall](#uninstall)
+- [Run](#run)
+- [Host](#host)
+- [Host Check](#host-check)
+- [Host Export](#host-export)
 
 
-## Run
-Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts.
-
-
-
----
-
-## Parameters
-
-### Arguments
-**Host *[required]*** - Folder name under hosts/ (e.g. vetra, connect). - Usage: `<host>`
-
-**Verb** - Runner verb (default: run; e.g. dev, build, serve). - Usage: `[verb]`
-
-**Runner Arguments *[required]*** - Arguments for the host's runner (e.g. --port 4001); they win over the host file. - Usage: `[...runner arguments]`
-
-
-
-
-### Flags
-**Debug** - Print resolved host/runner/verb before dispatch. - Usage: `--debug`
-
-**Stop** - Stop the project's running instance of this host instead of starting one: it shuts down as on Ctrl-C, and the command returns when it has. - Usage: `--stop`
-
-**Help** - show help - Usage: `--help, -h`
-
-
-
-
-### Options
-**Explain** - Explain a resolved aspect instead of running: `--explain drives` prints the merged drive plan with provenance; `--explain outputs` prints what each host produces, the output tokens it reads and the start order they imply. - Usage: `--explain <str>`
-
-
-## Host Check
-Check a host the way `ph run` would, without starting it: every load, validation, resolution and boot issue, grouped by host file. Exits 1 on any issue. `--env <file>` checks against that file alone.
+## Init
+Initialize a new project
 
 
 
@@ -322,52 +298,55 @@ Check a host the way `ph run` would, without starting it: every load, validation
 ## Parameters
 
 ### Arguments
-**Host *[required]*** - the host to check (a directory under hosts/) - Usage: `<host>`
+**Name** - The name of your project. A new directory will be created in your current directory with this name. - Usage: `[name]`
 
 
 
 
 ### Options
-**Env** - check against this env file alone instead of the project .env and the process env - Usage: `--env <str>`
+**Name** - The name of your project. A new directory will be created in your current directory with this name. - Usage: `--name, -n <str>`
 
-**Verb** - the verb to check at (default: run) - Usage: `--verb <str>`
+**Package Manager** - Package manager that installs the project: `npm`, `pnpm`, `yarn` or `bun`. Defaults to the one that launched ph (npx, pnpm dlx, bunx), else the one that installed ph (unless npm), else bun, then pnpm 10.14 or later if installed, else npm. - Usage: `--package-manager, -p <value>`
 
+**Tag** - Specify the release tag to use for your project. Can be one of: "latest", "staging", "dev", "rc", or "next". - Usage: `--tag, -t <value>`
 
+**Version** - Specify the exact semver release version to use for your project. - Usage: `--version, -v <str>`
 
+**Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
 
-### Flags
-**Help** - show help - Usage: `--help, -h`
-
-
-## Host Export
-Print a host as declared, with every member a compound names, as JSON (tokens unresolved). `--out` writes it to a file instead.
-
-
-
----
-
-## Parameters
-
-### Arguments
-**Host *[required]*** - the host to export (a directory under hosts/) - Usage: `<host>`
-
-
-
-
-### Options
-**Out** - write the JSON to this file instead of stdout - Usage: `--out <str>`
+**Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
 
 
 
 ### Flags
+**Npm** - Use 'npm' as package manager - Usage: `--npm`
+
+**Pnpm** - Use 'pnpm' as package manager - Usage: `--pnpm`
+
+**Yarn** - Use 'yarn' as package manager - Usage: `--yarn`
+
+**Bun** - Use 'bun' as package manager - Usage: `--bun`
+
+**Dev** - Use the `dev` release tag. - Usage: `--dev, -d`
+
+**Staging** - Use the `staging` release tag. - Usage: `--staging, -s`
+
+**Rc** - Use the `rc` release tag. - Usage: `--rc`
+
+**Next** - Use the `next` release tag. - Usage: `--next`
+
+**Uniform Runners** - Deprecated: no longer needed, `ph init` always scaffolds the hosts/ folder. Accepted with a warning; will be removed in a future release. - Usage: `--uniform-runners`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
 **Help** - show help - Usage: `--help, -h`
 
 
 ## Generate
 The generate command creates code for Powerhouse modules. It helps you create new code from scratch, or to re-generate existing code in your project.
 
-## All
+## Generate All
 Re-generate all modules in the current project
 
 
@@ -378,7 +357,7 @@ Re-generate all modules in the current project
 **Help** - show help - Usage: `--help, -h`
 
 
-## Document Model
+## Generate Document Model
 Generate a document model
 
 
@@ -403,7 +382,7 @@ Generate a document model
 **Help** - show help - Usage: `--help, -h`
 
 
-## Editor
+## Generate Editor
 Generate a document editor
 
 
@@ -430,7 +409,7 @@ Generate a document editor
 **Help** - show help - Usage: `--help, -h`
 
 
-## App
+## Generate App
 Generate a drive app
 
 
@@ -460,7 +439,7 @@ Generate a drive app
 **Help** - show help - Usage: `--help, -h`
 
 
-## Processor
+## Generate Processor
 Generate a processor
 
 
@@ -496,7 +475,7 @@ Generate a processor
 **Help** - show help - Usage: `--help, -h`
 
 
-## Subgraph
+## Generate Subgraph
 Generate a subgraph
 
 
@@ -523,7 +502,7 @@ Generate a subgraph
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece
+## Generate Piece
 Generate a piece: a connector whose actions and triggers a workflow can call
 
 
@@ -563,7 +542,7 @@ Generate a piece: a connector whose actions and triggers a workflow can call
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece Action
+## Generate Piece Action
 Generate an action inside an existing piece
 
 
@@ -600,7 +579,7 @@ Generate an action inside an existing piece
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece Trigger
+## Generate Piece Trigger
 Generate a trigger inside an existing piece
 
 
@@ -636,7 +615,7 @@ Generate a trigger inside an existing piece
 **Help** - show help - Usage: `--help, -h`
 
 
-## Migration File
+## Generate Migration File
 Generate a migration file
 
 
@@ -657,7 +636,7 @@ Generate a migration file
 **Help** - show help - Usage: `--help, -h`
 
 
-## Connect Routes
+## Generate Connect Routes
 Generate .ph/connect-routes.gen.ts, the route tree hosts/connect/routes/ type-checks against, and fail if a route the package offers imports @powerhousedao/connect
 
 
@@ -668,7 +647,28 @@ Generate .ph/connect-routes.gen.ts, the route tree hosts/connect/routes/ type-ch
 **Help** - show help - Usage: `--help, -h`
 
 
-## Hosts
+## Generate Desktop Shell
+Scaffold a builder-owned desktop identity (hosts/desktop/app.json + icon). `ph run desktop dev|build` then projects it into a native Tauri shell — no Rust.
+
+
+
+### Options
+**Name** - Product name (window title + macOS app name). Default: the project's package name. - Usage: `--name, -n <str>`
+
+**Identifier** - Reverse-DNS app identifier, e.g. com.acme.app. Default: inc.powerhouse.desktop.&lt;project&gt;. - Usage: `--identifier, -i <str>`
+
+
+
+
+### Flags
+**Force** - Overwrite an existing app.json (protects edits by default). - Usage: `--force, -f`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Generate Hosts
 Generate hosts/&lt;name&gt;/outputs.js + outputs.d.ts (typed $output token trees) for every host whose runner declares outputs, and refresh hosts/types.d.ts. Rerun after changing a producer's runner or declared drives: a stale outputs.js fails the load.
 
 
@@ -801,48 +801,6 @@ by itself when powerhouse.config.json changes.
 **Https** - Use https - Usage: `--https`
 
 **Dev** - enable development mode to load local packages - Usage: `--dev`
-
-**Help** - show help - Usage: `--help, -h`
-
-
-## Build
-
-Build a Powerhouse package for publishing: a browser bundle and a node bundle of its
-document models, scalars, editors, subgraphs and processors, type declarations, and its
-stylesheet.
-
-Pieces under pieces/ are built too, each into its own self-contained module under
-dist/node/pieces/&lt;name&gt;, with a descriptor.json and package.json written beside it and
-the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an
-entry in pieces/index.ts that declares version fails the build. A package that ships only
-pieces is an ordinary package: it carries the same boilerplate, and every step above runs
-for it too.
-
-tsc runs first. If it reports type errors the build asks whether to go ahead, and stops
-where it can't ask. --ignore-type-errors builds without asking; a package built that way
-can load and still fail at runtime, so don't publish it.
-
-
-
-### Options
-**Out Dir** - Where to output the bundled code - Usage: `--out-dir <str>`
-
-**Default:** `dist`
-
-
-
-
-### Flags
-**No Shared Deps** - Bundle the shared dependency set instead of externalizing it (default: externalize) - Usage: `--no-shared-deps`
-
-**Default:** `false`
-**Ignore Type Errors** - Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime - Usage: `--ignore-type-errors`
-
-**Default:** `false`
-**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies - Usage: `--release`
-
-**Default:** `false`
-**Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
 
@@ -1090,6 +1048,235 @@ NOTE: You must run `ph connect build` first
 **Help** - show help - Usage: `--help, -h`
 
 
+## Connect Config
+Read or update Connect's runtime configuration (powerhouse.config.json).
+
+Modes (mutually exclusive — positional, --get, --json, and field flags cannot be combined):
+  ph connect config                       List the effective connect.* block (defaults &lt; source).
+  ph connect config &lt;key&gt;                 Get the value at the dotted path (e.g. ph connect config connect.renown.url).
+  ph connect config --get &lt;dotted.path&gt;   Same as positional &lt;key&gt; (kept for backward compat).
+  ph connect config &lt;key&gt; &lt;value&gt;         Set a single field and dual-write to source + dist (positional).
+  ph connect config --&lt;field&gt; &lt;value&gt;     Set a single field via per-field flag (e.g. --renown-url `https://renown.id`).
+  ph connect config --json '\{"renown":\{"url":"…"\}\}'
+                                          Bulk-set multiple fields and dual-write. The payload is the connect.*
+                                          block without the "connect" wrapper; unknown keys are rejected.
+
+Writes go to:
+  - &lt;project&gt;/powerhouse.config.json (source — picked up by the next build)
+  - &lt;dist-dir&gt;/powerhouse.config.json (if it exists — the currently-served SPA picks it up on refresh)
+
+
+
+
+### Options
+**Get** - Dotted path inside connect.* (e.g. "connect.renown.url") to read the effective value. Mutually exclusive with the set modes. Equivalent to `ph connect config <key>` (positional). - Usage: `--get <str>`
+
+**Dist Dir** - Path to the directory containing the dist powerhouse.config.json. Defaults to the PH_CONNECT_OUTDIR env or `.ph/connect-build/dist/`. - Usage: `--dist-dir <str>`
+
+**Json** - Inline JSON override for the runtime connect.* block, without the "connect" wrapper, e.g. '\{"app":\{"workflowsEnabled":true\},"renown":\{"url":"..."\}\}'. A top-level packageRegistryUrl is also accepted. Validated against the runtime schema (unknown keys fail); deep-merged on top of source powerhouse.config.json. Individual --flag values beat --json on collision. - Usage: `--json <str>`
+
+**Renown Url** - Override connect.renown.url. - Usage: `--renown-url <str>`
+
+**Renown Network Id** - Override connect.renown.networkId. - Usage: `--renown-network-id <str>`
+
+**Renown Chain Id** - Override connect.renown.chainId. - Usage: `--renown-chain-id <number>`
+
+**Renown Namespace** - Renown localStorage namespace; share it across Connects to share login. - Usage: `--renown-namespace <str>`
+
+**Renown Switchboard Url** - Override connect.renown.switchboardUrl. When set, enables in-page Renown sign-in. - Usage: `--renown-switchboard-url <str>`
+
+**Allow Add Drive** - Override connect.drives.allowAddDrive (top-level add-drive toggle). - Usage: `--allow-add-drive <value>`
+
+**External Packages** - Override connect.packages.externalEnabled. - Usage: `--external-packages <value>`
+
+**Workflows** - Override connect.app.workflowsEnabled (load the @powerhousedao/workflow package: workflow + connection documents, their editors and Workflow Studio). - Usage: `--workflows <value>`
+
+**Remote Drives Enabled** - Override connect.drives.sections.remote.enabled (the unified cloud+public section). - Usage: `--remote-drives-enabled <value>`
+
+**Remote Drives Allow Add** - Override connect.drives.sections.remote.allowAdd. - Usage: `--remote-drives-allow-add <value>`
+
+**Remote Drives Allow Delete** - Override connect.drives.sections.remote.allowDelete. - Usage: `--remote-drives-allow-delete <value>`
+
+**Local Drives Enabled** - Override connect.drives.sections.local.enabled. - Usage: `--local-drives-enabled <value>`
+
+**Local Drives Allow Add** - Override connect.drives.sections.local.allowAdd. - Usage: `--local-drives-allow-add <value>`
+
+**Local Drives Allow Delete** - Override connect.drives.sections.local.allowDelete. - Usage: `--local-drives-allow-delete <value>`
+
+**Packages Registry** - Override the top-level packageRegistryUrl. - Usage: `--packages-registry <str>`
+
+**App Name** - Override connect.branding.appName. - Usage: `--app-name <str>`
+
+**Home Background** - Override connect.home.background (the generic plugin's home screen). URL or path to an image, pinned bottom-right; pass an empty string ("") to reset to the bundled gradient. - Usage: `--home-background <str>`
+
+**Sentry Dsn** - Override connect.sentry.dsn (Sentry DSN URL). Pass an empty string ("") to set null and disable Sentry. - Usage: `--sentry-dsn <str>`
+
+**Sentry Env** - Override connect.sentry.env (Sentry environment label). - Usage: `--sentry-env <str>`
+
+**Sentry Tracing Enabled** - Override connect.sentry.tracing (Sentry performance tracing). - Usage: `--sentry-tracing-enabled <value>`
+
+**Base** - Base path for the app - Usage: `--base <str>`
+
+**Log Level** - Log level for the application - Usage: `--log-level <value>`
+
+**Environment:** `PH_CONNECT_LOG_LEVEL`
+**Default:** `info`
+**Default Drives Url** - Comma-separated drive URLs to use as Connect's default drives. - Usage: `--default-drives-url <str>`
+
+**Drive Preserve Strategy** - The preservation strategy to use on default drives - Usage: `--drive-preserve-strategy <value>`
+
+**Default:** `preserve-by-url-and-detach`
+
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Key** - Dotted path inside the runtime config (e.g. connect.renown.url). Pair with &lt;value&gt; to set; pass alone to `ph connect config` to read. - Usage: `[key]`
+
+**Value** - Value to set at &lt;key&gt;. Coerced against the runtime schema (string, bool, number, enum). Arrays and objects require --json instead. - Usage: `[value]`
+
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Build
+
+Build a Powerhouse package for publishing: a browser bundle and a node bundle of its
+document models, scalars, editors, subgraphs and processors, type declarations, and its
+stylesheet.
+
+Pieces under pieces/ are built too, each into its own self-contained module under
+dist/node/pieces/&lt;name&gt;, with a descriptor.json and package.json written beside it and
+the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an
+entry in pieces/index.ts that declares version fails the build. A package that ships only
+pieces is an ordinary package: it carries the same boilerplate, and every step above runs
+for it too.
+
+tsc runs first. If it reports type errors the build asks whether to go ahead, and stops
+where it can't ask. --ignore-type-errors builds without asking; a package built that way
+can load and still fail at runtime, so don't publish it.
+
+
+
+### Options
+**Out Dir** - Where to output the bundled code - Usage: `--out-dir <str>`
+
+**Default:** `dist`
+
+
+
+
+### Flags
+**No Shared Deps** - Bundle the shared dependency set instead of externalizing it (default: externalize) - Usage: `--no-shared-deps`
+
+**Default:** `false`
+**Ignore Type Errors** - Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime - Usage: `--ignore-type-errors`
+
+**Default:** `false`
+**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies - Usage: `--release`
+
+**Default:** `false`
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Publish
+
+Publish a package to the Powerhouse registry. This is a thin wrapper around npm publish
+that automatically sets the registry URL.
+
+**What it does:**
+- 0. With a release approval from ph build --release (experimental), checks that it matches
+   the package and warns when it does not. --require-approval exits 1 instead; it forwards
+   only --tag, --access, --otp, --dry-run, --provenance, --json and --loglevel to npm,
+   refuses npm configuration in the environment that selects another package
+   (npm_config_workspace, npm_config_workspaces, npm_config_include_workspace_root),
+   packs the package once, checks that tarball, and publishes that tarball with
+   --ignore-scripts, so a file changed after the check is not published
+- 1. Resolves the registry URL (--registry flag &gt; PH_REGISTRY_URL env &gt; powerhouse.config.json &gt; default)
+- 2. Checks authentication with the registry via npm whoami
+- 3. Forwards all additional arguments to npm publish
+  
+
+
+
+### Options
+**Registry** - Registry URL to publish to (overrides config and environment) - Usage: `--registry <str>`
+
+
+
+
+### Flags
+**Require Approval** - Experimental: publish only when the release approval that ph build --release wrote matches this package; otherwise exit 1 before contacting the registry. Forwards only --tag, --access, --otp, --dry-run, --provenance, --json and --loglevel to npm, refuses npm configuration in the environment that selects another package (npm_config_workspace, npm_config_workspaces, npm_config_include_workspace_root), and publishes with --ignore-scripts so lifecycle scripts cannot change the files it checked - Usage: `--require-approval`
+
+**Default:** `false`
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Npm Args *[required]*** - Extra arguments forwarded to npm publish (e.g. --tag dev) - Usage: `[...npm-args]`
+
+
+## Unpublish
+
+Unpublish a package from the Powerhouse registry. This is a thin wrapper around
+npm unpublish that automatically targets the Powerhouse registry and never
+reaches npmjs.org.
+
+Forms:
+  ph unpublish                     # unpublish &lt;name&gt;@&lt;version&gt; from cwd's package.json
+  ph unpublish &lt;name&gt;              # unpublish the whole package (all versions)
+  ph unpublish &lt;name&gt;@&lt;version&gt;    # unpublish a single version
+
+Flags:
+  --registry &lt;url&gt;                 # override registry URL
+  --yes, -y                        # skip the confirmation prompt
+  
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Package Spec** - Package to unpublish: `<name>` (whole package) or `<name>@<version>` (single version). If omitted, uses the current project's `name@version` from package.json. - Usage: `[package-spec]`
+
+**Npm Args *[required]*** - Extra arguments forwarded to npm unpublish - Usage: `[...npm-args]`
+
+
+
+
+### Options
+**Registry** - Registry URL to unpublish from (overrides config and environment) - Usage: `--registry <str>`
+
+
+
+
+### Flags
+**Yes** - Skip the confirmation prompt - Usage: `--yes, -y`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
 ## Access Token
 
 The access-token command generates a bearer token for API authentication. This token
@@ -1146,6 +1333,40 @@ Notes:
 
 **Default:** `7d`
 **Audience** - Target audience URL for the token - Usage: `--audience <str>`
+
+
+
+
+### Flags
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Registry Login
+
+Log in to a Powerhouse registry using your Renown identity. Mints a longer-lived
+bearer token (default 30 days) bound to the registry's audience and writes the
+token into ~/.npmrc so raw 'npm publish' / 'npm install' work without further
+setup.
+
+Prerequisites:
+  Run 'ph login' first to establish a Renown identity.
+
+Usage:
+  ph registry-login                          # uses powerhouse.config.json / PH_REGISTRY_URL
+  ph registry-login --registry `https://registry.vetra.io`
+  ph registry-login --expiry 7d
+  
+
+
+
+### Options
+**Registry** - Registry URL to log in to (overrides PH_REGISTRY_URL and powerhouse.config.json) - Usage: `--registry <str>`
+
+**Expiry** - Token expiry — formats: '7d' (days), '24h' (hours), '3600' (seconds). - Usage: `--expiry <str>`
+
+**Default:** `30d`
 
 
 
@@ -1337,6 +1558,9 @@ Run migrations. --document-models and --subgraphs convert legacy document models
 
 **Help** - show help - Usage: `--help, -h`
 
+
+## Model
+Check or inspect this package's document models (experimental): `check`, `inspect`.
 
 ## Model Check
 Check this package's document models through one set of checks:
@@ -1543,6 +1767,16 @@ the CLI to act on behalf of your Ethereum identity for authenticated operations.
 **Help** - show help - Usage: `--help, -h`
 
 
+## Logout
+
+The logout command removes an existing session created with 'ph login'
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
 ## Install
 
 The install command adds Powerhouse dependencies to your project.
@@ -1637,5 +1871,93 @@ removal of packages, updates configuration files, and ensures proper cleanup.
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
+**Help** - show help - Usage: `--help, -h`
+
+
+## Run
+Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - Folder name under hosts/ (e.g. vetra, connect). - Usage: `<host>`
+
+**Verb** - Runner verb (default: run; e.g. dev, build, serve). - Usage: `[verb]`
+
+**Runner Arguments *[required]*** - Arguments for the host's runner (e.g. --port 4001); they win over the host file. - Usage: `[...runner arguments]`
+
+
+
+
+### Flags
+**Debug** - Print resolved host/runner/verb before dispatch. - Usage: `--debug`
+
+**Stop** - Stop the project's running instance of this host instead of starting one: it shuts down as on Ctrl-C, and the command returns when it has. - Usage: `--stop`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+### Options
+**Explain** - Explain a resolved aspect instead of running: `--explain drives` prints the merged drive plan with provenance; `--explain outputs` prints what each host produces, the output tokens it reads and the start order they imply. - Usage: `--explain <str>`
+
+
+## Host
+Inspect the project's hosts/: `check`, `export`.
+
+## Host Check
+Check a host the way `ph run` would, without starting it: every load, validation, resolution and boot issue, grouped by host file. Exits 1 on any issue. `--env <file>` checks against that file alone.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - the host to check (a directory under hosts/) - Usage: `<host>`
+
+
+
+
+### Options
+**Env** - check against this env file alone instead of the project .env and the process env - Usage: `--env <str>`
+
+**Verb** - the verb to check at (default: run) - Usage: `--verb <str>`
+
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Host Export
+Print a host as declared, with every member a compound names, as JSON (tokens unresolved). `--out` writes it to a file instead.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - the host to export (a directory under hosts/) - Usage: `<host>`
+
+
+
+
+### Options
+**Out** - write the JSON to this file instead of stdout - Usage: `--out <str>`
+
+
+
+
+### Flags
 **Help** - show help - Usage: `--help, -h`
 {/* AUTO-GENERATED-CLI-COMMANDS-END */}
