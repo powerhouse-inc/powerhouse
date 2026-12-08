@@ -751,25 +751,18 @@ describe("the code", () => {
     ] as const) {
       const { clientId, codeVerifier, code } = await approvedCode();
       const grant = readDeviceGrant(dataDir, grantIdOf(code))!;
-      const fields = {
+      const right = {
         grant_type: "authorization_code",
         code,
         client_id: clientId,
         redirect_uri: REDIRECT,
         code_verifier: codeVerifier,
-        ...wrong,
       };
-      const refused = await exchange(fields);
+      const refused = await exchange({ ...right, ...wrong });
       expect(refused.status, JSON.stringify(wrong)).toBe(400);
       expect(((await refused.json()) as { error: string }).error).toBe(error);
       // Spent: the right request after it gets nothing.
-      const after = await exchange({
-        ...fields,
-        client_id: clientId,
-        redirect_uri: REDIRECT,
-        code_verifier: codeVerifier,
-        resource: undefined,
-      });
+      const after = await exchange(right);
       expect(after.status).toBe(400);
       // And its session, approved but never issued a token, is withdrawn.
       expect(readHostSession({ dataDir, id: grant.sessionId })).toBeUndefined();
