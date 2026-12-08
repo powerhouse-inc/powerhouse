@@ -1,11 +1,11 @@
 ---
 title: Create a document model
-description: Plan a document model, scaffold it with `ph generate document-model --name`, and replace the example state, operations and tests. Read it when a project needs a new document type.
+description: Plan a document model, scaffold it with `ph generate document-model --name`, and replace the example state, operations, and tests. Read it when a project needs a new document type.
 ---
 
 # Create a document model
 
-`ph generate document-model --name <Name>` writes a working document model with one example module, and an editor for it. You then replace the example with the model's own state, operations and tests.
+`ph generate document-model --name <Name>` writes a working document model with one example module, and an editor for it. You then replace the example with the model's own state, operations, and tests.
 
 ## Plan the model
 
@@ -15,7 +15,7 @@ Decide these before you run the command:
 - **Type id.** The document type stored in every document, written `<organization>/<type>`, such as `acme/invoice`. The scaffold sets it to `<package>/<kebab-name>`, where `<package>` is the `name` in `package.json` without `@` and with `/` replaced by `-`. The package `@acme/things` gives `acme-things/invoice`.
 - **Extension.** The file extension of exported documents. The scaffold sets `.<kebab-name>`. You can set a shorter one, such as `.inv`.
 - **State.** The fields of the global state and their initial values, and whether the model needs a local scope. See [Define the state](03-define-the-state.md).
-- **Modules.** Groups of related operations, each operation with its input and its errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
+- **Modules.** Groups of related operations. Each operation has an input and errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
 
 In an interactive session, a coding agent presents this plan and waits for approval before it creates files. Without a user, it states the plan and continues.
 

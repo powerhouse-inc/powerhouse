@@ -38,7 +38,7 @@ The ports differ per project. Open `connectUrl` in a browser to use Vetra Studio
 
 When the project has legacy document models or legacy subgraphs, Vetra logs one warning that names them. See [Legacy code](../13-legacy-and-migration/01-legacy-code.md).
 
-## Pass options to ph vetra
+## Pass options to `ph vetra`
 
 `ph vetra` hands its options to the `vetra` host, which passes each one to the Switchboard or the Vetra Studio that takes it. The options for this run win over `powerhouse.config.json` and the host files:
 
@@ -141,9 +141,9 @@ const inspector: ConnectDevPlugin<Plugin> = {
 export default inspector;
 ```
 
-`inspectorVitePlugin` stands for your own Vite plugin. Put the module in a package the project depends on, and list it in `runner.devPlugins` as `{ module: "<package>" }`. `ph` resolves the module from the project's dependencies, as it resolves runner modules. When a plugin you list fails to load, the dev server doesn't start.
+`inspectorVitePlugin` stands for your own Vite plugin. Put the module in a package the project depends on, and list it in `runner.devPlugins` as `{ module: "<package>" }`. `ph` resolves the module from the project's dependencies, as it resolves runner modules. When a plugin you list fails to load, Connect's dev server doesn't start.
 
-## Keep AGENTS.md current
+## Keep `AGENTS.md` current
 
 The Powerhouse block of `AGENTS.md`, between the `powerhouse:begin` and `powerhouse:end` markers, points coding agents at the docs installed with `@powerhousedao/ph-cli`. `ph vetra` and `ph run vetra` rewrite the block when the installed Powerhouse version changes its text, and print `Updated the Powerhouse block in AGENTS.md to match the installed ph-cli.` Text outside the markers stays as it is. Commit the change with your work.
 

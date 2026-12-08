@@ -5,7 +5,7 @@ description: Find and read documents, their operations, their relationships and 
 
 # Read documents over GraphQL
 
-The reactor subgraph at `/graphql/r` reads and writes documents of every document model. This page covers reads. To create and change documents, see [Write documents over GraphQL](06-write-documents-over-graphql.md). It is also part of the supergraph at `/graphql`. Send each request as a `POST` with a JSON body of `query` and `variables`. See [Switchboard endpoints](01-switchboard-endpoints.md).
+The reactor subgraph at `/graphql/r` reads and writes documents of every document model. To create and change documents, see [Write documents over GraphQL](06-write-documents-over-graphql.md). It is also part of the supergraph at `/graphql`. Send each request as a `POST` with a JSON body of `query` and `variables`. See [Switchboard endpoints](01-switchboard-endpoints.md).
 
 A document field takes the document's id or its slug, in an argument such as `idOrSlug` or `documentIdOrSlug`. Each field checks the caller with Switchboard's authorization policy. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
 

@@ -1,6 +1,6 @@
 ---
 title: Load data and navigate in a route
-description: Load data in a route's `loader`, read the open drive and document, type search params with `validateSearch`, and link with the router or by target. Read it when a Connect page needs data, search params or links.
+description: Load data in a route's `loader`, read the open drive and document, type search params with `validateSearch`, and link with the router or by target. Read it when a Connect page needs data, search params, or links.
 ---
 
 # Load data and navigate in a route
@@ -51,7 +51,7 @@ function DocumentSummary() {
 - Connect starts the reactor before it renders the router, so `reactorClient` is set. The check satisfies the type.
 - For live data, read it in the component with `useDrives`, `useDocument` or `useDocumentById`.
 - `store.drives` holds the drives that have arrived. On a deep link to a remote drive, it can miss drives while `arrivals.isPending()` is `true`.
-- `useDocument`, `useDocumentById`, `useDocumentsByIds` and `useDocumentsOfType` suspend until their documents load. Put a `<Suspense>` boundary around the component that calls them, or give the route a `pendingComponent`. Otherwise the nearest boundary above shows its fallback, which can be the whole layout.
+- `useDocument`, `useDocumentById`, `useDocumentsByIds`, and `useDocumentsOfType` suspend until their documents load. Put a `<Suspense>` boundary around the component that calls them, or give the route a `pendingComponent`. Otherwise the nearest ancestor boundary shows its fallback, which can be the whole layout.
 
 To list every document of one type, see [List documents of one type across drives](04-list-documents-of-a-type.md).
 

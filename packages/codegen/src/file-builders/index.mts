@@ -2,6 +2,7 @@ export * from "./app.js";
 export * from "./boilerplate/agent-files.js";
 export * from "./boilerplate/generated-project-files.js";
 export * from "./boilerplate/package.json.js";
+export * from "./clis/command-list.js";
 export * from "./clis/generate-cli-docs.js";
 export * from "./document-editor.js";
 export * from "./document-model/document-model.js";

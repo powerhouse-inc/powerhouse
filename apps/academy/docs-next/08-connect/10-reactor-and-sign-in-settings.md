@@ -5,7 +5,7 @@ description: Connect's reactor feature flags, creation signature policy, stored 
 
 # Reactor and sign-in settings
 
-Connect runs a reactor in the browser, on the main thread or in a shared worker. The `connect.reactor` block of `powerhouse.config.json` configures it, and `connect.renown` configures sign-in. How to set a value is in [Connect runtime config](09-runtime-config.md).
+Connect runs a reactor in the browser, either on the main thread or in a shared worker. The `connect.reactor` block of `powerhouse.config.json` configures it, and `connect.renown` configures sign-in. How to set a value is in [Connect runtime config](09-runtime-config.md).
 
 `connect.instance.reactorWorker` puts the reactor in a shared worker. Unlike the settings on this page, it has a URL override: `?reactorWorker=false` or `?reactorWorker=true`. Connect stores the override in `localStorage` under `ph:reactorWorker`, so it stays after a reload until you pass the other value. With the shared worker on, the inspector's **Worker** tab shows the running worker's **Enforcement flags**. To open the inspector, open **Settings**, then **About**, and select **Open Inspector**.
 
@@ -43,7 +43,7 @@ Connect runs a reactor in the browser, on the main thread or in a shared worker.
 
 ## Open documents a build can't run
 
-A reactor refuses to boot when the browser's store holds documents created at a protocol version the build doesn't run, for example after a rollback to an older Connect. Connect then shows **Connect cannot open this browser's documents**, with the versions and the document count.
+A reactor refuses to boot when the browser's store holds documents created at a protocol version the build doesn't run, for example after a rollback to an older Connect. Connect then shows **Connect cannot open this browser's documents**. The message names the versions and gives the document count.
 
 To boot anyway, set `connect.reactor.unsupportedStoredDocuments` to `"read-only"`. The default is `"refuse"`. With `"read-only"`, the reactor boots, logs a warning, and refuses every write into those documents and every operation received for them. The rest of the store works as before. Connect has no button for this. Set it in `powerhouse.config.json` or `PH_CONNECT_CONFIG_JSON`, then click **Reload** on the boot screen. Other tabs can stay open: a worker that refused to boot builds again when the next tab connects. The other way forward is to serve a Connect build that runs those versions.
 

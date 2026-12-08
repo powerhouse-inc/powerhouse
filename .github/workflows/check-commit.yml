@@ -154,15 +154,19 @@ jobs:
 
       # reactor-browser runs half its suite in a real chromium (vitest browser
       # mode). Keyed on the shard's packages so the split can be rebalanced freely.
+      # The browser only, no `--with-deps`: the runner image ships the libraries
+      # Chrome needs, and the apt step `--with-deps` adds took 12 to 13 minutes
+      # on a slow Ubuntu mirror about one run in ten (seconds otherwise).
       - name: Install playwright chromium
         if: contains(steps.shard.outputs.selectors, '@powerhousedao/reactor-browser...')
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
         working-directory: ./packages/reactor-browser
 
-      # The monitor's builder layout tests measure the page in chromium.
+      # The monitor's builder layout tests measure the page in chromium. The
+      # browser only, as above.
       - name: Install playwright chromium for the monitor
         if: contains(steps.shard.outputs.selectors, '@powerhousedao/reactor-monitor-app...')
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
         working-directory: ./apps/reactor-monitor
 
       # The engine's piece suites fetch Activepieces bundles from npm. Keyed on

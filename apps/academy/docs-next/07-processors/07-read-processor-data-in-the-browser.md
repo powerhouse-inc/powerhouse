@@ -44,7 +44,7 @@ export function useOpenItems(driveId: string, documentId: string) {
 
 ## Pass values to the query
 
-The hook keeps the first callback it receives until the parameters change. It compares the parameters by value, so a new object with the same values changes nothing. Pass every value the query needs in the parameters, as `documentId` above. A value the callback reads from the component instead stays at its value on the first render.
+The hook keeps the first callback it receives until the parameters change. It compares the parameters by value, so a new object with the same values changes nothing. Pass every value the query needs in the parameters, as the preceding example passes `documentId`. A value the callback reads from the component instead stays at its value on the first render.
 
 The drive's id is the hook's first argument. A new drive id runs the query again.
 

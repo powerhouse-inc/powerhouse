@@ -5,9 +5,9 @@ description: Receive document changes with `documentChanges` and job updates wit
 
 # Subscribe to changes
 
-The reactor subgraph has two subscriptions. `documentChanges` sends an event when a document is created, deleted, changed or moved. `jobChanges` sends each status of one job. A client receives them over WebSocket or over server-sent events.
+The reactor subgraph has two subscriptions. `documentChanges` sends an event when a document is created, deleted, changed, or moved. `jobChanges` sends each status of one job. A client receives them over WebSocket or over server-sent events.
 
-## documentChanges
+## `documentChanges`
 
 ```graphql
 subscription InvoiceChanges {
@@ -33,12 +33,12 @@ subscription InvoiceChanges {
 
 `search` narrows the events:
 
-- `type` keeps the events that touch a document of that type.
+- `type` keeps the events about a document of that type.
 - `parentId` keeps the events whose `context.parentId` is that id, such as a document added to a drive.
 
 Without `search`, you get every event the authorization policy lets you read.
 
-## jobChanges
+## `jobChanges`
 
 After `executeAsync`, follow the job by its id:
 

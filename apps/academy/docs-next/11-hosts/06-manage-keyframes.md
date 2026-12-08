@@ -59,7 +59,7 @@ The steps:
    ph keyframes preview --token <token>
    ```
 
-   The report lists the keyframes, what a clean-up would remove, and the totals by reason, by document type and for the largest streams.
+   The report lists the keyframes, what a clean-up would remove, and the totals by reason, by document type, and for the largest streams.
 
 2. Run the clean-up. It removes the keyframes past each type's `keep`, and every keyframe of a deleted document:
 

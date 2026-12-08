@@ -32,7 +32,7 @@ function run(args, env = {}, entry = script) {
 
 for (const [suite, weights, total] of [
   ["test:ci", "scripts/test-weights.json", 3],
-  ["test:ci:platform", "scripts/test-weights.windows.json", 2],
+  ["test:ci:platform", "scripts/test-weights.windows.json", 4],
 ]) {
   test(`${suite}: every package runs exactly once and is built with its dependencies`, () => {
     const env = { TEST_SHARD_SCRIPT: suite, TEST_SHARD_WEIGHTS: weights };

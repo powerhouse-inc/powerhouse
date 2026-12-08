@@ -1,6 +1,6 @@
 ---
 title: Switchboard environment variables
-description: Reference of the environment variables a project owner sets on Switchboard, for its server, storage, features, packages, protocol, authentication, attachments, privacy and monitoring, with their values and defaults. Read it to configure a deployed Switchboard.
+description: Reference of the environment variables a project owner sets on Switchboard, with their values and defaults, for its server, storage, features, packages, protocol, authentication, attachments, privacy, and monitoring. Read it to configure a deployed Switchboard.
 ---
 
 # Switchboard environment variables
@@ -16,7 +16,7 @@ A boolean variable is on only when its value is `true`, unless its row says othe
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `PORT` | `3000` in the Docker image | The port the Docker image's entrypoint passes to `ph switchboard --port`. `ph run switchboard` takes its port from the host file or `--port` instead. |
-| `BASE_PATH` | `/` | A route prefix for GraphQL, the explorer, package routes and webhooks. |
+| `BASE_PATH` | `/` | A route prefix for GraphQL, the explorer, package routes, and webhooks. |
 | `PUBLIC_URL` | unset | The origin in webhook URLs. A bare domain gets `https://`. Without it, `RENDER_EXTERNAL_URL`, then `HEROKU_APP_DEFAULT_DOMAIN_NAME`. |
 | `PH_SWITCHBOARD_PUBLIC_URL` | `http(s)://localhost:<port>` | The public URL of the attachment service. |
 | `LOG_LEVEL` | `info` | `verbose`, `debug`, `info`, `warn` or `error`. |
@@ -29,15 +29,15 @@ See [Choose Switchboard's storage](04-choose-switchboard-storage.md).
 | --- | --- | --- |
 | `PH_REACTOR_DATABASE_URL` | `.ph/reactor-storage` | The reactor store, which holds documents: a Postgres URL or a PGlite folder. |
 | `DATABASE_URL` | `.ph/read-storage` | The read model store: a Postgres URL or a PGlite folder. |
-| `PH_SWITCHBOARD_DATABASE_URL` | unset | Both stores, where the two variables above are unset. |
-| `PH_USER_DATA_DIR` | the project root | The root of the `.ph` folder: stores, keys and run records. |
+| `PH_SWITCHBOARD_DATABASE_URL` | unset | Both stores, where the two preceding variables are unset. |
+| `PH_USER_DATA_DIR` | the project root | The root of the `.ph` folder: stores, keys, and run records. |
 | `PH_KEYFRAMES` | unset | Keyframe rules as JSON. They replace `reactor.keyframes` whole. See [Manage keyframes](06-manage-keyframes.md). |
 
 ## Features
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MCP_ENABLED` | on | `false` removes `reactor-mcp` at `/mcp`, even when the host lists the mcp plugin. |
+| `MCP_ENABLED` | on | `false` removes `reactor-mcp` at `/mcp`, even when the host lists the `mcp` plugin. |
 | `PH_WORKFLOWS_ENABLED` | off | `true` or `1` runs workflows on a Switchboard without a host file. `false` or `0` turns them off on any Switchboard. See [Turn on workflows](../10-workflows/02-turn-on-workflows.md). |
 | `DOCUMENT_MODEL_SUBGRAPHS_ENABLED` | on | `false` removes the subgraph Switchboard generates for each document model. |
 | `INSPECTION_ENABLED` | on | `false` removes the inspection subgraph. |

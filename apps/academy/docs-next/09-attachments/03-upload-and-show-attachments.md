@@ -1,11 +1,11 @@
 ---
 title: Upload and show attachments
-description: Upload a file from an editor with `useAttachmentUpload`, show upload progress, preview an attachment with `useAttachmentPreview`, and download one with `useAttachments`. Read it when an editor or a drive app uploads, shows or downloads files.
+description: Upload a file from an editor with `useAttachmentUpload`, show upload progress, preview an attachment with `useAttachmentPreview`, and download one with `useAttachments`. Read it when an editor or a drive app uploads, shows, or downloads files.
 ---
 
 # Upload and show attachments
 
-The attachment hooks of `@powerhousedao/reactor-browser` hash, upload, preview and download files in Connect. The examples use the `attachFile` operation and the `files` list from [Add an attachment field](02-add-an-attachment-field.md).
+The attachment hooks of `@powerhousedao/reactor-browser` hash, upload, preview, and download files in Connect. The examples use the `attachFile` operation and the `files` list from [Add an attachment field](02-add-an-attachment-field.md).
 
 ## Check that Connect can store files
 

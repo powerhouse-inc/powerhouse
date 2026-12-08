@@ -7,7 +7,7 @@ description: Load a package's document models into a running Switchboard with th
 
 The `packages` subgraph at `/graphql/packages` loads the document models of a published package into a running Switchboard. Switchboard then serves the new document types, and adds their subgraphs shortly after, with no restart.
 
-Switchboard serves the subgraph when it has a package registry: `PH_REGISTRY_URL`, or else `packageRegistryUrl` in `powerhouse.config.json`, which `ph init` sets to `https://registry.vetra.io`. See [powerhouse.config.json reference](../01-get-started/09-powerhouse-config.md).
+Switchboard serves the subgraph when it has a package registry: `PH_REGISTRY_URL`, or else `packageRegistryUrl` in `powerhouse.config.json`, which `ph init` sets to `https://registry.vetra.io`. See [`powerhouse.config.json` reference](../01-get-started/09-powerhouse-config.md).
 
 ## Install a package
 

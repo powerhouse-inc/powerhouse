@@ -5,7 +5,7 @@ description: Build the Switchboard image from the `Dockerfile` that `ph init` wr
 
 # Deploy Switchboard with Docker
 
-The project's `Dockerfile` builds two images from a published package: `connect` and `switchboard`. This page covers `switchboard`. For the `connect` image, see [Connect runtime config](../08-connect/09-runtime-config.md).
+The project's `Dockerfile` builds two images from a published package: `connect` and `switchboard`. For the `connect` image, see [Connect runtime config](../08-connect/09-runtime-config.md).
 
 ## What the image runs
 

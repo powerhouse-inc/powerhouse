@@ -7,7 +7,7 @@ description: Create a Powerhouse project with `ph init` or copy one with `ph ini
 
 `ph init <name>` creates a folder with a new Powerhouse project, installs its dependencies, and commits the files to a new Git repository.
 
-## Install ph
+## Install `ph`
 
 `ph` is the command of the `ph-cmd` package. Install it globally:
 
@@ -19,9 +19,9 @@ With pnpm, run `pnpm add -g ph-cmd`. Inside a project, `ph` runs the `ph-cli` th
 
 To create a project without a global install, run `npx ph-cmd init <name>`.
 
-## Update ph itself
+## Update `ph` itself
 
-`ph self-update` updates the global `ph-cmd` with the package manager that installed it: npm, pnpm, Bun or Yarn 1.
+`ph self-update` updates the global `ph-cmd` with the package manager that installed it: npm, pnpm, Bun, or Yarn 1.
 
 ```bash
 ph self-update
@@ -37,7 +37,7 @@ Once a day, `ph` checks the registry and prints `A new version of ph-cmd is avai
 
 ## Create the project
 
-1. Go to the folder that will hold the project.
+1. Go to the folder where you want the project.
 2. Run `ph init` with the project name:
 
    ```bash
@@ -56,12 +56,12 @@ The last line of its output reads `Successfully created project "my-project"`. I
 
 Without a name, `ph init` asks for one.
 
-## Choose the package manager, version and drive
+## Choose the package manager, version, and drive
 
 | Option | Effect |
 | --- | --- |
 | `--pnpm`, `--npm`, `--yarn`, `--bun` | Install with this package manager. Without one, `ph init` detects one, starting with the package manager that launched `ph`. |
-| `--package-manager <pm>`, `-p <pm>` | The same choice as one option: `npm`, `pnpm`, `yarn` or `bun`. Pass it or one of the flags above, not both. |
+| `--package-manager <pm>`, `-p <pm>` | The same choice as one option: `npm`, `pnpm`, `yarn`, or `bun`. Pass it or one of the preceding flags, not both. |
 | `--version <semver>` | Use this exact Powerhouse version. |
 | `--tag <tag>` | Use the release tag `latest`, `staging`, `dev`, `rc` or `next`. The default is `latest`. |
 | `--dev`, `--staging`, `--rc`, `--next` | Short forms of `--tag`. |
@@ -105,7 +105,7 @@ The install never reaches the network, so every package in the lockfile must alr
 | `test`, `test:watch`, `test:coverage` | `vitest` | Runs the tests. See [Check your work](07-check-your-work.md). |
 | `check-circular-imports` | `npx dpdm -T ./index.ts` | Lists circular imports. |
 
-## Run ph without a global install
+## Run `ph` without a global install
 
 These docs write commands as `ph <command>`. Without a global `ph`, run the project's own `ph-cli` from the project root, with the package manager that installed the project. These are the commands `ph` itself runs in a project:
 

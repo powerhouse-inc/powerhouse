@@ -89,7 +89,7 @@ These rules run when the declaration's file is imported, so `ph model check` rep
 | `initialValue` is plain JSON data that the root's schema accepts. | `PH-DM-INITIAL-VALUE-INVALID` |
 | A model declares `global`. | `PH-DM-DECLARATION-INVALID` |
 | A model declares no scope other than `global` and `local`. | `PH-DM-SCOPE-UNSUPPORTED` |
-| State references objects, interfaces, enums and unions. Inputs reference inputs and enums. | `PH-DM-TYPE-POSITION-INVALID` |
+| State references objects, interfaces, enums, and unions. Inputs reference inputs and enums. | `PH-DM-TYPE-POSITION-INVALID` |
 | A state field has no `defaultValue`. | `PH-DM-DEFAULT-UNSUPPORTED` |
 | An input does not contain itself through required fields. | `PH-DM-INPUT-CYCLE` |
 | A named operation input is named `<Operation>Input`. | `PH-DM-DECLARATION-INVALID` |

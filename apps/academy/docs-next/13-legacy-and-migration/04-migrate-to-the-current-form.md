@@ -61,7 +61,7 @@ A state or input type named like a scalar, such as `Address`, stops the conversi
 | `v<n>/src/reducers/<module>.ts` | `v<n>/modules/<module>.ts`: the module's operations, with each reducer body kept. |
 | | `v<n>/version.ts`: the version and its modules. |
 | `v<n>/index.ts` | Exports every name the version's generated code exported, from the files below. |
-| | `v<n>/schema.ts`: the types and zod schemas. `v<n>/names.ts`: the model, its reducer, actions, utils, creators, guards and factories. |
+| | `v<n>/schema.ts`: the types and Zod schemas. `v<n>/names.ts`: the model, its reducer, actions, `utils`, creators, guards, and factories. |
 | Other files under `v<n>/src/` | Moved into `v<n>/`. |
 | `v<n>/src/index.ts` | `v<n>/custom.ts`. |
 | `v<n>/hooks.ts` | Kept. |

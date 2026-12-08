@@ -1,6 +1,6 @@
 ---
 title: Create a processor
-description: Scaffold a relational or analytics processor with `ph generate processor`, see the files it writes and which are yours, set a record's `startFrom`, `replayState` and `id`, use the host module, and change later where it runs, its document types, its name or its type. Read it when a project needs a read model or analytics built from documents.
+description: Scaffold a relational or analytics processor with `ph generate processor`, see the files it writes and which are yours, set a record's `startFrom`, `replayState`, and `id`, use the host module, and change later where it runs, its document types, its name, or its type. Read it when a project needs a read model or analytics built from documents.
 ---
 
 # Create a processor
@@ -37,7 +37,7 @@ A relational processor gets these files:
 | Path | Contents | Owner |
 | --- | --- | --- |
 | `processors/todo-index/processor.ts` | The `TodoIndex` class and its `onOperations`. | You |
-| `processors/todo-index/factory.ts` | `todoIndexFactoryBuilder`: opens the drive's namespace, sets the filter, builds the processor and runs the migration. | You |
+| `processors/todo-index/factory.ts` | `todoIndexFactoryBuilder`: opens the drive's namespace, sets the filter, builds the processor, and runs the migration. | You |
 | `processors/todo-index/migrations.ts` | `up` and `down`, which create and drop the tables. | You |
 | `processors/todo-index/schema.ts` | The table types. `ph generate migration-file` rewrites it. | You |
 | `processors/todo-index/processor.test.ts` | A starter test. Codegen writes it only with a new `processor.ts`. | You |

@@ -66,7 +66,7 @@ Set `PH_ATTACHMENT_STORAGE=s3` and the bucket's variables:
 
 ## Limit the lifetime of download URLs
 
-`ATTACHMENT_DOWNLOAD_TARGET_MAX_TTL_SECONDS` is the lifetime of a download URL, on both storages. A request that asks for a shorter lifetime gets it, and a longer one gets this value. The default is `300`. A value above `604800`, 7 days, counts as `604800`. Switchboard ignores a value that isn't a positive integer, logs a warning, and keeps the default. Anyone who holds a URL can read the file until it expires.
+`ATTACHMENT_DOWNLOAD_TARGET_MAX_TTL_SECONDS` is the lifetime of a download URL, with either kind of storage. A request that asks for a shorter lifetime gets it, and a longer one gets this value. The default is `300`. A value greater than `604800`, 7 days, counts as `604800`. Switchboard ignores a value that isn't a positive integer, logs a warning, and keeps the default. Anyone who holds a URL can read the file until it expires.
 
 ## Decide reads by the document's policy
 

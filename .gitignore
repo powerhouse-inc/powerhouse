@@ -22,6 +22,8 @@ storybook-static
 # TanStack Router's scratch dir (route-tree generation)
 .tanstack/
 CLAUDE.md
+# Claude Code reads CLAUDE.md, not AGENTS.md; this one imports the Academy's AGENTS.md.
+!apps/academy/CLAUDE.md
 .claude/*
 !.claude/commands/
 !.claude/commands/**
