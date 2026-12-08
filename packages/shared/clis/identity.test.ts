@@ -2,17 +2,22 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_RENOWN_URL } from "../constants.js";
 import {
   addressOfKey,
+  canonicalRenownUrl,
   changePseudonymPassword,
   checksumAddress,
   dataPseudonymFile,
   decryptKeyV3,
   encryptKeyV3,
   ensurePseudonym,
+  findLoginPaths,
   homePseudonymFile,
   type KdfParams,
+  listLogins,
   loginPaths,
+  loginPathsAt,
   parsePrivateKey,
   parsePseudonymFile,
   PasswordRequiredError,
@@ -21,6 +26,10 @@ import {
   readLogin,
   readLoginFile,
   readPseudonym,
+  renownFolderName,
+  projectRenownUrl,
+  sameRenown,
+  selectedRenown,
   unlockPseudonym,
   type V3Keystore,
   WrongPasswordError,
@@ -411,5 +420,163 @@ describe("changePseudonymPassword", () => {
     });
     expect(result.created).toBe(true);
     expect(readPseudonym({ dataDir: dir("new"), env })?.encrypted).toBe(true);
+  });
+});
+
+describe("logins per Renown", () => {
+  const A = "https://renown.acme.example";
+  const B = "https://renown.beta.example";
+  const ADA = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+  const BOB = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359";
+  const CY = "0xdbF03B407c01E7cD3CBea99509d93f8DDDC8C6FB";
+  const later = () => new Date(Date.now() + 60_000).toISOString();
+
+  /** A login as `ph login` leaves it: the user, and the Renown when recorded. */
+  function writeLoginAt(
+    files: { file: string },
+    o: { address: string; renownUrl?: string },
+  ) {
+    fs.mkdirSync(path.dirname(files.file), { recursive: true });
+    fs.writeFileSync(
+      files.file,
+      JSON.stringify({
+        ...(o.renownUrl ? { renownUrl: o.renownUrl } : {}),
+        user: {
+          address: o.address.toLowerCase(),
+          chainId: 1,
+          did: `did:pkh:eip155:1:${o.address.toLowerCase()}`,
+          credential: { id: `urn:uuid:${o.address}`, expirationDate: later() },
+        },
+      }),
+    );
+  }
+
+  it("spells one Renown one way", () => {
+    expect(canonicalRenownUrl("HTTPS://Renown.Acme.Example:443/")).toBe(A);
+    expect(canonicalRenownUrl("http://LOCALHOST:80/")).toBe("http://localhost");
+    expect(sameRenown("http://localhost:3000", "http://localhost:3000/")).toBe(
+      true,
+    );
+    expect(sameRenown(A, B)).toBe(false);
+    expect(renownFolderName("http://127.0.0.1:6691")).toBe("127.0.0.1_6691");
+    expect(renownFolderName("https://Renown.Acme.Example/")).toBe(
+      "renown.acme.example",
+    );
+  });
+
+  it("refuses a host that would leave the folder", () => {
+    for (const bad of [
+      "https://../x",
+      "https://a\u0007b",
+      "ftp://renown.acme.example",
+      "not a url",
+    ]) {
+      expect(() => canonicalRenownUrl(bad), bad).toThrow(/Not a Renown URL/);
+    }
+  });
+
+  it("writes the default Renown's login where every ph reads it, others in a folder", () => {
+    expect(loginPathsAt(DEFAULT_RENOWN_URL, env)).toEqual(loginPaths(env));
+    expect(loginPathsAt(`${A}/`, env).dir).toBe(
+      path.join(env.PH_IDENTITY_HOME!, "renown", "renown.acme.example"),
+    );
+  });
+
+  it("finds a login made before this change in the top-level slot", () => {
+    writeLoginAt(loginPaths(env), { address: ADA, renownUrl: A });
+    expect(findLoginPaths(`${A}/`, env)?.file).toBe(loginPaths(env).file);
+    expect(findLoginPaths(DEFAULT_RENOWN_URL, env)).toBeUndefined();
+    // Nothing recorded: the slot is the default Renown's, as it was.
+    writeLoginAt(loginPaths(env), { address: ADA });
+    expect(findLoginPaths(A, env)).toBeUndefined();
+    expect(findLoginPaths(DEFAULT_RENOWN_URL, env)?.file).toBe(
+      loginPaths(env).file,
+    );
+  });
+
+  it("lists every login", () => {
+    writeLoginAt(loginPaths(env), {
+      address: ADA,
+      renownUrl: DEFAULT_RENOWN_URL,
+    });
+    writeLoginAt(loginPathsAt(B, env), { address: CY, renownUrl: `${B}/` });
+    writeLoginAt(loginPathsAt(A, env), { address: BOB, renownUrl: A });
+    expect(
+      listLogins(env).map((login) => [login.renownUrl, login.address]),
+    ).toEqual([
+      [canonicalRenownUrl(DEFAULT_RENOWN_URL), ADA],
+      [A, BOB],
+      [B, CY],
+    ]);
+  });
+
+  it("picks the selected Renown's login and never another", () => {
+    writeLoginAt(loginPaths(env), {
+      address: ADA,
+      renownUrl: DEFAULT_RENOWN_URL,
+    });
+    writeLoginAt(loginPathsAt(A, env), { address: BOB, renownUrl: A });
+    expect(readLogin(env, Date.now(), { renownUrl: A })?.address).toBe(BOB);
+    expect(readLogin(env, Date.now(), { renownUrl: B })).toBeUndefined();
+  });
+
+  it("keeps one login working with nothing selected, and picks the default among several", () => {
+    writeLoginAt(loginPathsAt(A, env), { address: BOB, renownUrl: A });
+    expect(readLogin(env)?.address).toBe(BOB);
+    writeLoginAt(loginPaths(env), {
+      address: ADA,
+      renownUrl: DEFAULT_RENOWN_URL,
+    });
+    expect(readLogin(env)?.address).toBe(ADA);
+    fs.rmSync(loginPaths(env).file);
+    writeLoginAt(loginPathsAt(B, env), { address: CY, renownUrl: B });
+    expect(readLogin(env)).toBeUndefined();
+  });
+
+  it("takes the project's Renown over PH_CONNECT_RENOWN_URL", () => {
+    const project = dir("project");
+    fs.writeFileSync(
+      path.join(project, "powerhouse.config.json"),
+      JSON.stringify({ auth: { admins: [], renown: { url: `${A}/` } } }),
+    );
+    const withVar = { ...env, PH_CONNECT_RENOWN_URL: B };
+    expect(selectedRenown({ projectDir: project }, withVar)).toEqual({
+      url: A,
+      source: "project",
+    });
+    expect(selectedRenown({}, withVar)).toEqual({ url: B, source: "env" });
+    expect(
+      selectedRenown({ renownUrl: A, projectDir: project }, withVar),
+    ).toEqual({ url: A, source: "argument" });
+    expect(selectedRenown(undefined, env)).toEqual({
+      url: undefined,
+      source: "none",
+    });
+  });
+
+  it("does not take the global ~/.ph project for a project", () => {
+    vi.spyOn(os, "homedir").mockReturnValue(root);
+    const global = dir(".ph");
+    fs.writeFileSync(
+      path.join(global, "powerhouse.config.json"),
+      JSON.stringify({ auth: { admins: [], renown: { url: A } } }),
+    );
+    expect(projectRenownUrl(global)).toBeUndefined();
+    expect(selectedRenown({ projectDir: global }, env).source).toBe("none");
+  });
+
+  it("is the selected Renown's login for the active identity", () => {
+    writeLoginAt(loginPaths(env), {
+      address: ADA,
+      renownUrl: DEFAULT_RENOWN_URL,
+    });
+    writeLoginAt(loginPathsAt(A, env), { address: BOB, renownUrl: A });
+    expect(
+      readActiveIdentity({ dataDir: dir("s"), env, renownUrl: A }),
+    ).toMatchObject({ kind: "renown", address: BOB });
+    expect(readActiveIdentity({ dataDir: dir("t"), env })).toMatchObject({
+      kind: "renown",
+      address: ADA,
+    });
   });
 });
