@@ -30,6 +30,11 @@ export {
   ViteTypeScriptSourceImportAdapter,
 } from "./definition-source-importer.js";
 export {
+  readLegacyDocumentModels,
+  type ReadLegacyDocumentModel,
+  type ReadLegacyModel,
+} from "./legacy-document-models.js";
+export {
   readProjectDefinitions,
   type ProjectModules,
 } from "./project-definitions.js";

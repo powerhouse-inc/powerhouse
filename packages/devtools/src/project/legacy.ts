@@ -80,20 +80,38 @@ function subgraphLegacy(subgraph: ProjectSubgraph): Legacy | undefined {
   }
 }
 
+function legacyDocumentModel(
+  model: Extract<ProjectDocumentModel, { authoring: "legacy" }>,
+): Legacy {
+  const title = "Legacy document model";
+  switch (model.legacyLayout) {
+    case "stored":
+    case "generated":
+      return {
+        title,
+        note: CONVERT_NOTE,
+        offer: commandOffer("--document-model", model.folder, (command) =>
+          documentModelPrompt({
+            folder: model.folder,
+            type: model.documentType,
+            command,
+          }),
+        ),
+      };
+    case "hand-written":
+      return {
+        title,
+        note: `ph migrate cannot convert this model, because it has no ${directoryName(model.folder)}.json and no generated code. Write it with defineDocumentModel, keeping its document type, state and operations, or upgrade the package it comes from.`,
+        offer: { kind: "none" },
+      };
+    default:
+      return model.legacyLayout satisfies never;
+  }
+}
+
 export function legacyOf(entry: ModuleOfAnyKind): Legacy | undefined {
   if (entry.kind === "document-model" && entry.module.authoring === "legacy") {
-    const model = entry.module;
-    return {
-      title: "Legacy document model",
-      note: CONVERT_NOTE,
-      offer: commandOffer("--document-model", model.folder, (command) =>
-        documentModelPrompt({
-          folder: model.folder,
-          type: model.documentType,
-          command,
-        }),
-      ),
-    };
+    return legacyDocumentModel(entry.module);
   }
   if (entry.kind === "subgraph") return subgraphLegacy(entry.module);
   return undefined;

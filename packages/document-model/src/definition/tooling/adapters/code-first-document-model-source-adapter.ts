@@ -31,6 +31,12 @@ const MODULE_KEYS =
 const REPAIR =
   "Export the module materialize returned, or family.at(version), without replacing its members.";
 
+/** The wording `ph migrate` uses when it refuses a hand-written legacy model. */
+const LEGACY_MESSAGE =
+  "This module is a legacy document model with no <name>.json and no generated code, such as one written by hand, so it has no definition to check.";
+const LEGACY_REPAIR =
+  "Write the model with defineDocumentModel, keeping its document type, state and operations. If it comes from a package, upgrade that package instead.";
+
 function sourceOf(
   source: DefinitionSource,
   exportPath: readonly string[],
@@ -144,10 +150,10 @@ function artifact(
     return invalid(
       collector,
       [...path, "definition"],
-      "This module carries no structured definition, so it was not made by materialize.",
+      LEGACY_MESSAGE,
       "the definition materialize attaches",
       "undefined",
-      "Export the module materialize returned.",
+      LEGACY_REPAIR,
     );
   }
   const shape = checkDocumentModelDefinitionShape(module.definition, [

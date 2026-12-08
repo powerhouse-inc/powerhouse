@@ -661,6 +661,54 @@ describe("Build › Document models › a legacy document model", () => {
     );
   });
 
+  it("offers the command for a model read from its generated code", async () => {
+    server.snapshot = snapshot({
+      documentModels: {
+        ok: true,
+        items: [
+          {
+            ...INVOICE,
+            authoring: "legacy",
+            legacyLayout: "generated",
+            source: "document-models/invoice/v1/gen/document-model.ts",
+          },
+        ],
+      },
+    });
+    await open();
+    expect(text("ph-legacy-tag")).toBe("Legacy document model");
+    expect(within(notice()).getByTestId("ph-command").textContent).toContain(
+      "ph migrate --document-model invoice",
+    );
+    expect(screen.getAllByTestId("ph-legacy-way")).toHaveLength(2);
+    expect(screen.queryByTestId("ph-legacy-prompt")).toBeNull();
+  });
+
+  it("shows a notice with no command and no prompt for a hand-written model", async () => {
+    server.snapshot = snapshot({
+      documentModels: {
+        ok: true,
+        items: [
+          {
+            ...INVOICE,
+            authoring: "legacy",
+            legacyLayout: "hand-written",
+            source: "document-models/invoice/index.ts",
+          },
+        ],
+      },
+    });
+    await open();
+    expect(text("ph-legacy-tag")).toBe("Legacy document model");
+    expect(text("ph-legacy-note")).toBe(
+      "ph migrate cannot convert this model, because it has no invoice.json and no generated code. Write it with defineDocumentModel, keeping its document type, state and operations, or upgrade the package it comes from.",
+    );
+    expect(within(notice()).queryByTestId("ph-command")).toBeNull();
+    expect(screen.queryByTestId("ph-legacy-way")).toBeNull();
+    expect(screen.queryByTestId("ph-legacy-prompt")).toBeNull();
+    expect(screen.queryByTestId("ph-legacy-copy-prompt")).toBeNull();
+  });
+
   it("says nothing about legacy for a model that is not", async () => {
     server.snapshot = snapshot({
       documentModels: {

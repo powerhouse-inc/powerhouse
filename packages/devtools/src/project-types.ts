@@ -65,7 +65,16 @@ export type ProjectModuleKind =
  */
 export type ProjectAuthoring = "current" | "legacy";
 
-export type ProjectDocumentModel = {
+/**
+ * How a legacy document model is laid out in its folder.
+ * `stored`: `<name>.json`. `generated`: generated code without `<name>.json`.
+ * `hand-written`: an entry module whose model `defineDocumentModel` did not
+ * make. Matches `LegacyDocumentModelLayout` in `document-model/tooling`.
+ */
+export type ProjectLegacyLayout = "stored" | "generated" | "hand-written";
+
+/** A document model as the list shows it. */
+export type ProjectDocumentModelSummary = {
   documentType: string;
   name: string;
   extension: string;
@@ -73,8 +82,7 @@ export type ProjectDocumentModel = {
   author: string;
   /** The author's website as the model states it. Null when it states none. */
   authorWebsite: string | null;
-  authoring: ProjectAuthoring;
-  /** The specification file or the entry module. */
+  /** The specification file, the generated file or the entry module. */
   source: string;
   folder: string;
   /** Ascending. */
@@ -82,6 +90,12 @@ export type ProjectDocumentModel = {
   /** Counts of the latest version. */
   modules: number;
   operations: number;
+} & (
+  | { authoring: "current" }
+  | { authoring: "legacy"; legacyLayout: ProjectLegacyLayout }
+);
+
+export type ProjectDocumentModel = ProjectDocumentModelSummary & {
   checks: ProjectCheck[];
 };
 

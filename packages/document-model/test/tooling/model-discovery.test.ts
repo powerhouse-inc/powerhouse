@@ -211,7 +211,7 @@ describe("document model discovery", () => {
   });
 
   it("reports generated schema-first code without its stored file, and keeps checking the rest", async () => {
-    const { report } = await loadFixture("mixed", {
+    const { project, report } = await loadFixture("mixed", {
       files: {
         "document-models/orphan/v1/gen/types.ts": "export {};\n",
         "document-models/orphan/index.ts":
@@ -228,6 +228,14 @@ describe("document model discovery", () => {
     ).toEqual([
       ["PH-PKG-STORED-SPEC-MISSING", "warning", "./document-models/orphan"],
     ]);
+    expect(report.diagnostics[0].repair).toBe(
+      "Run ph migrate --document-model orphan to convert it, or restore orphan.json from version control or export it again from the document model editor.",
+    );
+    expect(project.legacyDocumentModels).toContainEqual({
+      directory: "./document-models/orphan",
+      layout: "generated",
+      documentTypes: [],
+    });
     expect(report.definitions.map(({ key }) => key)).toEqual([
       "example/ledger",
       "example/wallet",
