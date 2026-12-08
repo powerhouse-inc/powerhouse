@@ -802,6 +802,8 @@ type SessionSource = {
   credential: PowerhouseVerifiableCredential;
   /** Issues the credential again (a pseudonym); unset for a Renown session. */
   reissue?: () => Promise<PowerhouseVerifiableCredential>;
+  /** The Renown that holds the credential, when the login recorded it. */
+  renownUrl?: string;
 };
 
 /** The session a pseudonym signs with: its key file, its credential renewed. */
@@ -882,14 +884,20 @@ async function renownSession(
     keyPair: home.keyPair,
     did: home.did,
     credential: home.user.credential,
+    ...(login.renownUrl ? { renownUrl: login.renownUrl } : {}),
   };
 }
 
-/** Writes `credential`'s record in `dataDir`, unless it holds it already. */
+/**
+ * Writes `credential`'s record in `dataDir`, unless it holds it already.
+ * `renownUrl` names the Renown that holds the credential, when known: the
+ * host's refresh asks it.
+ */
 function recordIn(
   dataDir: string,
   credential: PowerhouseVerifiableCredential,
   writtenBy: string,
+  renownUrl?: string,
 ): void {
   const binding = {
     address: credential.issuer.ethereumAddress,
@@ -906,6 +914,7 @@ function recordIn(
     credential: credential as CredentialLike,
     source: "cli",
     writtenBy,
+    ...(renownUrl ? { renownUrl } : {}),
   });
 }
 
@@ -1063,7 +1072,7 @@ export async function openSession(o: {
   const enrol = async (target: SessionTarget) => {
     if (target.dataDir) {
       try {
-        recordIn(target.dataDir, credential, o.label);
+        recordIn(target.dataDir, credential, o.label, source.renownUrl);
       } catch (error) {
         // Withdrawn there before: only a credential issued since lifts it.
         if (!(error instanceof CredentialWithdrawnError)) throw error;
@@ -1081,7 +1090,7 @@ export async function openSession(o: {
         }
         if (!source.reissue) throw error;
         credential = await source.reissue();
-        recordIn(target.dataDir, credential, o.label);
+        recordIn(target.dataDir, credential, o.label, source.renownUrl);
       }
       return;
     }
@@ -1316,8 +1325,14 @@ export async function pollSessionApproval(o: {
     ...session,
     credential: credential as CredentialLike,
   });
+  // The console polled holds the credential: the host's refresh asks there.
   if (o.target?.dataDir) {
-    recordIn(o.target.dataDir, credential, session.label);
+    recordIn(
+      o.target.dataDir,
+      credential,
+      session.label,
+      o.renownUrl ?? DEFAULT_RENOWN_URL,
+    );
   }
   return { status: "ready", address, credential };
 }

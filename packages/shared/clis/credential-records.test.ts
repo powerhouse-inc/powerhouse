@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   credentialBindingOf,
+  credentialRecordCheckedFile,
   credentialRecordFile,
   credentialRecordId,
   credentialRecordsDir,
@@ -15,9 +16,11 @@ import {
   evictCredentialRecords,
   listCredentialRecords,
   listCredentialWithdrawals,
+  noteCredentialRecordChecked,
   noteCredentialRecordUsed,
   pruneCredentialRecords,
   readCredentialRecord,
+  readCredentialRecordLastChecked,
   readCredentialRecordLastUsed,
   readCredentialWithdrawal,
   writeCredentialRecord,
@@ -138,6 +141,48 @@ describe("credential records", () => {
       expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     }
     expect(listCredentialRecords({ dataDir }).map((r) => r.id)).toEqual([id]);
+  });
+
+  it("keeps the Renown a record's writer named, and the last check beside it", () => {
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential: credential(),
+      source: "cli",
+      renownUrl: "https://renown.example",
+    });
+    expect(readCredentialRecord({ dataDir, id })?.renownUrl).toBe(
+      "https://renown.example",
+    );
+    // A record written without one names none.
+    const other = writeCredentialRecord({
+      dataDir,
+      credential: credential({ session: "did:key:zOther" }),
+      source: "enrolled",
+    });
+    expect(readCredentialRecord({ dataDir, id: other.id })).not.toHaveProperty(
+      "renownUrl",
+    );
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBeUndefined();
+    const at = new Date("2026-12-01T10:00:00.000Z");
+    noteCredentialRecordChecked({ dataDir, id, at });
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBe(
+      at.toISOString(),
+    );
+    expect(credentialRecordCheckedFile(dataDir, id)).toBe(
+      path.join(credentialRecordsDir(dataDir), `${id}.checked`),
+    );
+    // A new credential for the binding starts unchecked.
+    writeCredentialRecord({
+      dataDir,
+      credential: credential(),
+      source: "cli",
+    });
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBeUndefined();
+    noteCredentialRecordChecked({ dataDir, id, at });
+    // A withdrawal takes the note with the record.
+    withdrawCredentialRecords({ dataDir, ids: [id], by: "renown" });
+    expect(fs.existsSync(credentialRecordCheckedFile(dataDir, id))).toBe(false);
+    expect(() => credentialRecordCheckedFile(dataDir, "../x")).toThrow();
   });
 
   it("withdraws: the tombstone is written before the record goes", () => {
