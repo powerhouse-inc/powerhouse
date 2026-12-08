@@ -622,11 +622,13 @@ export function mountOAuthRoutes(
     // Before the key can sign: what it signs is a host session's for good.
     markHostSessionKey(dataDir, approved);
     try {
+      // Renown's console signed it: Renown holds it, and the host's refresh asks there.
       writeCredentialRecord({
         dataDir,
         credential: credential as CredentialLike,
         source: "host-session",
         writtenBy: "oauth",
+        ...(through === "renown" ? { renownUrl: options.renownUrl } : {}),
       });
     } catch (error) {
       if (error instanceof CredentialWithdrawnError) {

@@ -56,6 +56,21 @@ export type CredentialRecord<C extends CredentialLike = CredentialLike> = {
   source: CredentialRecordSource;
   createdAt: string;
   writtenBy?: string;
+  /**
+   * The Renown that holds the credential, when the writer knew it (a login
+   * that records its Renown, a host session Renown's console approved): the
+   * host's background refresh asks that Renown whether it is still held. A
+   * record without one (a pseudonym's, a login from before 6.4.0-next.7) is
+   * asked at the host's own Renown and the legacy one.
+   */
+  renownUrl?: string;
+  /**
+   * `false`: no Renown holds the credential, the pseudonym signed it itself,
+   * so the refresh never asks a Renown about it. Absent: not known (a login
+   * from before 6.4.0-next.7, a record written before this field), or
+   * `renownUrl` says which Renown holds it.
+   */
+  renownHeld?: boolean;
   credential: C;
 };
 
@@ -232,6 +247,10 @@ export function writeCredentialRecord(o: {
   credential: CredentialLike;
   source: CredentialRecordSource;
   writtenBy?: string;
+  /** The Renown that holds the credential; see {@link CredentialRecord.renownUrl}. */
+  renownUrl?: string;
+  /** `false`: no Renown holds it; see {@link CredentialRecord.renownHeld}. */
+  renownHeld?: boolean;
   now?: Date;
 }): { id: string; file: string; restricted: boolean } {
   const binding = credentialBindingOf(o.credential);
@@ -261,10 +280,14 @@ export function writeCredentialRecord(o: {
     source: o.source,
     createdAt: (o.now ?? new Date()).toISOString(),
     ...(o.writtenBy ? { writtenBy: o.writtenBy } : {}),
+    ...(o.renownUrl ? { renownUrl: o.renownUrl } : {}),
+    ...(o.renownHeld === false && !o.renownUrl ? { renownHeld: false } : {}),
     credential: o.credential,
   };
   const file = credentialRecordFile(o.dataDir, id);
   const restricted = writePrivate(file, record);
+  // A new credential's record starts unchecked: the note was the old one's.
+  fs.rmSync(credentialRecordCheckedFile(o.dataDir, id), { force: true });
   if (withdrawal) {
     fs.rmSync(credentialWithdrawalFile(o.dataDir, id), { force: true });
   }
@@ -378,12 +401,83 @@ export function noteCredentialRecordUsed(o: {
   );
 }
 
-/** A record's file and its last-use note. */
+// ------------------------------------------------------------ last check
+
+/**
+ * `<id>.checked` beside a record: when a host's background refresh last had
+ * Renown's answer about the credential, and what it was: held (the time
+ * alone), or `absent` at every Renown asked, with how many passes in a row
+ * said so (`<time> absent <n>`), which paces the next ask. A file of its own,
+ * as `<id>.used` is, so the note never rewrites the record.
+ */
+export function credentialRecordCheckedFile(
+  dataDir: string,
+  id: string,
+): string {
+  if (!RECORD_ID.test(id)) throw new Error(`"${id}" is no record id.`);
+  return path.join(credentialRecordsDir(dataDir), `${id}.checked`);
+}
+
+/** The last check noted: when, and how many passes in a row no Renown held it (0: held). */
+export type CredentialRecordCheck = { at: string; absent: number };
+
+/** The record's last check; undefined when never noted (or unreadable). */
+export function readCredentialRecordCheck(o: {
+  dataDir: string;
+  id: string;
+}): CredentialRecordCheck | undefined {
+  if (!RECORD_ID.test(o.id)) return undefined;
+  let text: string;
+  try {
+    text = fs
+      .readFileSync(credentialRecordCheckedFile(o.dataDir, o.id), "utf8")
+      .trim();
+  } catch {
+    return undefined;
+  }
+  const [at, word, count] = text.split(/\s+/);
+  if (!at || !Number.isFinite(Date.parse(at))) return undefined;
+  const absent = word === "absent" ? Number(count ?? "1") : 0;
+  return {
+    at,
+    absent: Number.isInteger(absent) && absent > 0 ? absent : 0,
+  };
+}
+
+/** When the record was last checked; undefined when never. */
+export function readCredentialRecordLastChecked(o: {
+  dataDir: string;
+  id: string;
+}): string | undefined {
+  return readCredentialRecordCheck(o)?.at;
+}
+
+/**
+ * Notes Renown's answer about the record at `at`: held (no `absent`), or
+ * absent at every Renown asked for the `absent`-th pass in a row.
+ */
+export function noteCredentialRecordChecked(o: {
+  dataDir: string;
+  id: string;
+  at: Date;
+  absent?: number;
+}): void {
+  fs.writeFileSync(
+    credentialRecordCheckedFile(o.dataDir, o.id),
+    o.absent && o.absent > 0
+      ? `${o.at.toISOString()} absent ${o.absent}`
+      : o.at.toISOString(),
+  );
+}
+
+/** A record's file, its last-use note and its last-check note. */
 function removeRecord(dataDir: string, id: string): void {
   fs.rmSync(credentialRecordFile(dataDir, id), { force: true });
-  fs.rmSync(path.join(credentialRecordsDir(dataDir), `${id}.used`), {
-    force: true,
-  });
+  for (const note of ["used", "checked"]) {
+    fs.rmSync(path.join(credentialRecordsDir(dataDir), `${id}.${note}`), {
+      force: true,
+    });
+  }
 }
 
 /**

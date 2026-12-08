@@ -1,6 +1,8 @@
 import {
   credentialRecordFile,
   credentialWithdrawalFile,
+  readCredentialRecordCheck,
+  readCredentialRecordLastChecked,
   readCredentialRecordLastUsed,
   readCredentialWithdrawal,
   writeCredentialRecord,
@@ -603,11 +605,11 @@ describe("createCredentialVerifier: a recorded credential Renown signed", () => 
     expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
     expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(false);
     expect(heard).toEqual([SESSION]);
-    // From now on, and without Renown, it is withdrawn here.
+    // From now on, and without Renown, it is withdrawn here, by Renown's word.
     fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
     expect(await v.check(claim())).toEqual({
       ok: false,
-      reason: "withdrawn-here",
+      reason: "withdrawn-at-renown",
     });
   });
 
@@ -698,6 +700,419 @@ describe("createCredentialVerifier: a recorded credential Renown signed", () => 
     fetchSpy.mockImplementation(reply(404, {}));
     expect((await verifier().check(claim())).ok).toBe(true);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("createCredentialVerifier: the refresh of records", () => {
+  const OWN = "https://own.test";
+  const ISSUER = "https://issuer.test";
+  const LEGACY = "https://www.renown.id";
+
+  // A signed credential as the `renownCredentials` read model serves it.
+  const rowOf = (c: PowerhouseVerifiableCredential, revoked = false) => ({
+    documentId: `doc-${c.id}`,
+    credentialId: c.id,
+    context: c["@context"],
+    type: c.type,
+    issuerId: c.issuer.id,
+    issuerEthereumAddress: c.issuer.ethereumAddress,
+    issuanceDate: c.issuanceDate,
+    expirationDate: c.expirationDate,
+    credentialSubjectId: c.credentialSubject.id,
+    credentialSubjectApp: c.credentialSubject.app,
+    credentialStatusId: null,
+    credentialStatusType: null,
+    credentialSchemaId: c.credentialSchema.id,
+    credentialSchemaType: c.credentialSchema.type,
+    proofVerificationMethod: c.proof.verificationMethod,
+    proofEthereumAddress: c.proof.ethereumAddress,
+    proofCreated: c.proof.created,
+    proofPurpose: c.proof.proofPurpose,
+    proofType: c.proof.type,
+    proofValue: c.proof.proofValue,
+    proofEip712Domain: JSON.stringify(c.proof.eip712.domain),
+    proofEip712PrimaryType: c.proof.eip712.primaryType,
+    revoked,
+  });
+
+  type Renown =
+    | { rows: ReturnType<typeof rowOf>[] }
+    | { restOnly: true }
+    | { down: true }
+    | { hangs: true };
+
+  // Renowns by origin, over fetch: discovery, then the read model (or none).
+  const renowns = (byOrigin: Record<string, Renown>) => {
+    const asked: string[] = [];
+    fetchSpy.mockImplementation((input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      asked.push(url.href);
+      const renown = byOrigin[url.origin] as Renown | undefined;
+      if (!renown || "down" in renown) {
+        return Promise.reject(new TypeError("fetch failed"));
+      }
+      if ("hangs" in renown) return new Promise<Response>(() => {});
+      if (url.pathname === "/api/switchboard") {
+        return Promise.resolve(
+          "restOnly" in renown
+            ? new Response("not found", { status: 404 })
+            : Response.json({ endpoint: `${url.origin}/graphql` }),
+        );
+      }
+      if (url.pathname === "/graphql" && "rows" in renown) {
+        const { variables } = JSON.parse(init?.body as string) as {
+          variables: { input: { includeRevoked?: boolean } };
+        };
+        const rows = variables.input.includeRevoked
+          ? renown.rows
+          : renown.rows.filter((row) => !row.revoked);
+        return Promise.resolve(
+          Response.json({ data: { renownCredentials: rows } }),
+        );
+      }
+      // REST: whatever it says is no evidence; the refresh never asks it.
+      return Promise.resolve(Response.json({ credential: null }));
+    });
+    return asked;
+  };
+
+  it("withdraws a record its Renown's read model revoked; the door refuses it from the next request", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    const asked = renowns({
+      [ISSUER]: { rows: [rowOf(credential, true)] },
+      [OWN]: { rows: [rowOf(credential)] },
+    });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    const heard: string[] = [];
+    v.onWithdrawn((c) => heard.push(c.sessionDid));
+    expect(await v.check(claim())).toMatchObject({ ok: true, via: "record" });
+
+    const outcome = await v.refresh();
+    expect(outcome).toMatchObject({ asked: 1, held: 0, absent: 0 });
+    expect(outcome.withdrawn).toEqual([
+      {
+        id,
+        address: person.address.toLowerCase(),
+        label: "agent X",
+        renownUrl: ISSUER,
+      },
+    ]);
+    expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
+    expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(false);
+    expect(heard).toEqual([SESSION]);
+    // Its Renown alone was asked, through its read model.
+    expect(asked.every((url) => url.startsWith(ISSUER))).toBe(true);
+    expect(asked.some((url) => url.includes("/api/auth/credential"))).toBe(
+      false,
+    );
+    // The door, with Renown out of reach: withdrawn, by Renown's word.
+    fetchSpy.mockRejectedValue(new TypeError("fetch failed"));
+    expect(await v.check(claim(), credential)).toEqual({
+      ok: false,
+      reason: "withdrawn-at-renown",
+    });
+  });
+
+  it("notes when its Renown last held a record, and asks again after the interval", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [rowOf(credential)] } });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBe(
+      new Date(clock).toISOString(),
+    );
+    const calls = fetchSpy.mock.calls.length;
+    // Within the interval it is not asked again; a minute on, it is.
+    clock += 30_000;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    expect(fetchSpy.mock.calls.length).toBe(calls);
+    clock += 31_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBe(
+      new Date(clock).toISOString(),
+    );
+    expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(true);
+    // The note seeds the order after a restart: not due yet.
+    expect(
+      await verifier({
+        renownUrl: OWN,
+        watch: false,
+        now: () => clock,
+      }).refresh(),
+    ).toMatchObject({ asked: 0 });
+  });
+
+  it("leaves a record as it is while its Renown cannot be reached, and the door admits it", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { down: true } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toMatchObject({ asked: 1, unanswered: 1 });
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBeUndefined();
+    expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(true);
+    expect(await v.check(claim())).toMatchObject({ ok: true, via: "record" });
+  });
+
+  it("takes no evidence from a Renown without a read model", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    const asked = renowns({ [ISSUER]: { restOnly: true } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toMatchObject({ asked: 1, unanswered: 1 });
+    expect(asked.some((url) => url.includes("/api/auth/credential"))).toBe(
+      false,
+    );
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+    expect(await v.check(claim())).toMatchObject({ ok: true, via: "record" });
+  });
+
+  it("never delays a request: the door answers from the record while the refresh hangs", async () => {
+    const credential = await issue();
+    writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { hangs: true } });
+    const v = verifier({ renownUrl: OWN, watch: false, timeoutMs: 2_000 });
+    const pending = v.refresh();
+    // A second call joins the pass under way rather than starting another.
+    expect(v.refresh()).toBe(pending);
+    const started = Date.now();
+    expect(await v.check(claim(), credential)).toMatchObject({
+      ok: true,
+      via: "record",
+    });
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks a record naming no Renown at the host's own and the legacy one, the longest unasked first, at most `limit` a pass", async () => {
+    const first = await issue({ session: "did:key:zFirst" });
+    const second = await issue({ session: "did:key:zSecond" });
+    // Logins from before their Renown was recorded: `cli`, naming none.
+    const a = writeCredentialRecord({
+      dataDir,
+      credential: first,
+      source: "cli",
+      now: new Date("2026-12-01T00:00:00.000Z"),
+    });
+    const b = writeCredentialRecord({
+      dataDir,
+      credential: second,
+      source: "cli",
+      now: new Date("2026-12-02T00:00:00.000Z"),
+    });
+    // The host's own Renown never held either; the legacy one revoked the second.
+    const asked = renowns({
+      [OWN]: { rows: [] },
+      [LEGACY]: { rows: [rowOf(second, true)] },
+    });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh({ limit: 1 })).toMatchObject({
+      asked: 1,
+      absent: 1,
+      withdrawn: [],
+    });
+    expect(asked.some((url) => url.startsWith(OWN))).toBe(true);
+    expect(asked.some((url) => url.startsWith(LEGACY))).toBe(true);
+    const outcome = await v.refresh({ limit: 1 });
+    expect(outcome.withdrawn.map((w) => w.id)).toEqual([b.id]);
+    expect(outcome.withdrawn[0]?.renownUrl).toBe(LEGACY);
+    expect(fs.existsSync(credentialRecordFile(dataDir, a.id))).toBe(true);
+    // Both asked within the interval: nothing is due.
+    expect(await v.refresh({ limit: 1 })).toMatchObject({ asked: 0 });
+  });
+
+  it("asks no Renown about a record no Renown can hold", async () => {
+    const record = async (
+      session: string,
+      o: Partial<Parameters<typeof writeCredentialRecord>[0]>,
+    ) =>
+      writeCredentialRecord({
+        dataDir,
+        credential: await issue({ session }),
+        source: "cli",
+        ...o,
+      });
+    // A pseudonym's own, so marked; a page's; the desktop's; an enrolled
+    // one; a host session's naming no Renown.
+    await record("did:key:zPseudonym", { renownHeld: false });
+    await record("did:key:zPage", { source: "browser" });
+    await record("did:key:zDesktop", { source: "desktop" });
+    await record("did:key:zEnrolled", { source: "enrolled" });
+    await record("did:key:zSession", { source: "host-session" });
+    // A real pseudonym's session credential, written as openSession does.
+    const identity = await resolveActiveIdentity({
+      dataDir,
+      interactive: false,
+      create: true,
+      env: { PH_IDENTITY_HOME: path.join(dataDir, "home") },
+    });
+    writeCredentialRecord({
+      dataDir,
+      credential: await identity!.issueSessionCredential!("did:key:zAgent", {
+        label: "agent",
+        expiresInDays: 30,
+      }),
+      source: "cli",
+      renownHeld: false,
+    });
+    const asked = renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [] } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toEqual({
+      asked: 0,
+      held: 0,
+      withdrawn: [],
+      absent: 0,
+      unanswered: 0,
+    });
+    expect(asked).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // A host session's naming its Renown is asked there, like any other.
+    const { id } = await record("did:key:zRenownSession", {
+      source: "host-session",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [] } });
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(1);
+  });
+
+  it("backs off a record naming no Renown that no Renown holds: ten intervals, doubling, a day at most", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+    });
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [] } });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    const minute = 60_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: new Date(clock).toISOString(),
+      absent: 1,
+    });
+    // Not next pass, nor for ten intervals; then once more.
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 8 * minute + 59_000;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(2);
+    // Doubled: twenty intervals now. A restart reads the note the same.
+    clock += 19 * minute;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    expect(
+      await verifier({
+        renownUrl: OWN,
+        watch: false,
+        now: () => clock,
+      }).refresh(),
+    ).toMatchObject({ asked: 0 });
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(3);
+    // Eight more such answers would pass a day: the wait caps there.
+    for (let i = 0; i < 8; i++) {
+      clock += 24 * 3_600_000;
+      expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    }
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(11);
+    clock += 24 * 3_600_000 - 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1 });
+    // Held after all (the legacy Renown): the interval is back.
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [rowOf(credential)] } });
+    clock += 24 * 3_600_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: new Date(clock).toISOString(),
+      absent: 0,
+    });
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    // Revoked there: withdrawn here, whatever the pace was.
+    renowns({
+      [OWN]: { rows: [] },
+      [LEGACY]: { rows: [rowOf(credential, true)] },
+    });
+    clock += minute;
+    expect((await v.refresh()).withdrawn.map((w) => w.id)).toEqual([id]);
+    expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
+  });
+
+  it("keeps the interval for a record naming its Renown, absent there or not", async () => {
+    const credential = await issue();
+    writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [] } });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    clock += 61_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+  });
+
+  it("asks a Renown that gave no answer once a pass, and skips expired records", async () => {
+    const live = await issue({ session: "did:key:zLive" });
+    const other = await issue({ session: "did:key:zOther" });
+    writeCredentialRecord({
+      dataDir,
+      credential: live,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    writeCredentialRecord({
+      dataDir,
+      credential: other,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    writeCredentialRecord({
+      dataDir,
+      credential: await issue({ session: "did:key:zOld", days: -1 }),
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    const asked = renowns({ [ISSUER]: { down: true } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toMatchObject({ asked: 2, unanswered: 2 });
+    // One discovery attempt: the second record found its Renown down already.
+    expect(asked).toHaveLength(1);
   });
 });
 

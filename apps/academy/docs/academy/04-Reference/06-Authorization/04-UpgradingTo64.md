@@ -163,7 +163,7 @@ this computer (`PH_OPERATOR=os-user`, which `ph run`, `ph dev` and
 
 | Setting | Since 6.4 |
 | --- | --- |
-| `RENOWN_SOURCE`, `auth.renown.source` | a host checks a credential's record in its data folder, then Renown |
+| `RENOWN_SOURCE`, `auth.renown.source` | a host checks a credential's record in its data folder, then Renown; a record answers until it ends or is withdrawn, and the host re-checks its records at their Renown in the background about every minute (`PH_CREDENTIAL_REFRESH_INTERVAL`), so a withdrawal at Renown reaches it at the next check |
 | `auth.offlineCredentials` | Renown's answers are always kept; `REFUSE_UNSEEN_CREDENTIALS_OFFLINE` refuses an unseen credential while Renown cannot be reached |
 | `RESOLVE_CALLER_IDENTITY`, `auth.resolveIdentity` | a bearer is always verified when one is sent |
 | `identity.storagePath` | the switchboard signs as its instance key only, never as a login |

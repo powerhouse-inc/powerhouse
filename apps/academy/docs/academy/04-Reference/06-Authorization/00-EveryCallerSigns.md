@@ -151,7 +151,15 @@ there, the variable set or not, since the wallet approved that session's key
 for that store. The key itself is never written; the process does write its session's
 key file in the identity home (`<home>/<address>/sessions/<label>.json`).
 `openSession` above signs with it and enrols its session's credential at the
-host by a request the key signs.
+host by a request the key signs. The host keeps a record of the credential in
+its data folder (`.ph/credentials/`) and answers later requests from it, with
+no call to Renown at the door; in the background it re-checks each record at
+the Renown that holds the credential about every minute
+(`PH_CREDENTIAL_REFRESH_INTERVAL`, `0` turns it off), so a withdrawal at Renown
+reaches the host at the next check, and the credential is refused from the
+request after it. A request is never delayed because Renown is slow or down:
+the record decides until the check says otherwise. A pseudonym's credential is
+held at no Renown, so only a withdrawal at the host ends it.
 
 A host keeps at most 50 enrolled credentials per address. A CI job whose
 container starts with a fresh identity home makes a new session key on every

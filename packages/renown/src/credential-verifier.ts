@@ -3,16 +3,25 @@ import {
   credentialRecordId,
   credentialRecordsDir,
   credentialWithdrawalFile,
+  listCredentialRecords,
+  noteCredentialRecordChecked,
   noteCredentialRecordUsed,
   parsePkhIssuer,
+  readCredentialRecordCheck,
+  readCredentialWithdrawal,
   withdrawCredentialRecords,
   writeCredentialWithdrawal,
   type CredentialRecord,
 } from "@powerhousedao/shared/clis/credential-records";
+import { sameRenown } from "@powerhousedao/shared/clis/identity";
 import {
   warnNotOwnerOnly,
   writeOwnerOnlyFile,
 } from "@powerhousedao/shared/clis/owner-only";
+import {
+  DEFAULT_RENOWN_URL,
+  LEGACY_RENOWN_URL,
+} from "@powerhousedao/shared/constants";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -20,8 +29,11 @@ import {
   verifyDelegationProof,
   type DelegationCredentialCheck,
 } from "./credential.js";
-import { resolveSwitchboardEndpoint } from "./discovery.js";
-import type { SwitchboardRequestFn } from "./switchboard.js";
+import {
+  discoverSwitchboard,
+  resolveSwitchboardEndpoint,
+} from "./discovery.js";
+import type { SwitchboardRequestFn, SwitchboardSource } from "./switchboard.js";
 import type { PowerhouseVerifiableCredential } from "./types.js";
 
 /**
@@ -33,6 +45,13 @@ import type { PowerhouseVerifiableCredential } from "./types.js";
  * `refuseUnseenOffline`; Renown is asked again for that credential after a
  * minute, not at every check. A credential past its date is refused on every
  * path.
+ *
+ * A host accepts on the evidence it holds and never waits for evidence at
+ * the door: a record answers at once, for as long as it is there. What
+ * reaches the records from Renown is the refresh (`refresh`), which a host
+ * runs in the background: it asks the Renown that holds each recorded
+ * credential whether it still does, and withdraws here (the tombstone a
+ * withdrawal writes, `by: "renown"`) what Renown withdrew or expired.
  */
 
 /** What a bearer claims: an address, on a chain, delegating to a session key. */
@@ -98,12 +117,63 @@ export interface CredentialCheckOptions {
   atRenown?: boolean;
 }
 
+export interface CredentialRefreshOptions {
+  /** At most this many records are asked about in one pass. 100. */
+  limit?: number;
+  /** A record asked about within this long is not asked again. 60 s. */
+  intervalMs?: number;
+}
+
+/** What one pass of the refresh did. */
+export interface CredentialRefreshOutcome {
+  /** Records asked about. */
+  asked: number;
+  /** Records a Renown's read model still holds: their check time is noted. */
+  held: number;
+  /** Records withdrawn here, a Renown's read model having withdrawn or expired them. */
+  withdrawn: {
+    id: string;
+    address: string;
+    label: string;
+    renownUrl: string;
+  }[];
+  /** Records no Renown asked holds: nothing to withdraw, nothing noted. */
+  absent: number;
+  /** Records with no answer: a Renown unreachable, without a read model, or in error. */
+  unanswered: number;
+}
+
 export interface CredentialVerifier {
   check(
     claim: CredentialClaim,
     carried?: PowerhouseVerifiableCredential,
     options?: CredentialCheckOptions,
   ): Promise<CredentialVerdict>;
+  /**
+   * One pass of the background refresh of the records: the live records a
+   * Renown holds or may hold, asked about longest ago (never first), at most
+   * `limit`, each at the Renown its record names, or, for a record naming
+   * none, at the host's own Renown and the legacy one. A record no Renown can
+   * hold is never asked about: a pseudonym's (`renownHeld: false`), a page's
+   * or the desktop's (`source` `browser`, `desktop`), an enrolled one (only a
+   * key the caller holds can enrol, so a pseudonym's) and a host session's
+   * naming no Renown (a pseudonym approved it, or its door asks Renown
+   * itself). Only a switchboard read model's word counts: "active" notes the
+   * record's check (`<id>.checked`); "revoked" or "expired" withdraws the
+   * record here, as a withdrawal does, and the door refuses the credential
+   * from the next request (`withdrawn-at-renown`); "absent" from one Renown
+   * leaves the next to answer, and absent from every one noted with the count
+   * of such passes in a row, after which a record naming no Renown is asked
+   * again only after ten intervals, doubling each time, a day at most, until
+   * a Renown holds it (a record naming its Renown keeps the interval); no
+   * answer, a Renown without a read model (REST only) or an error leaves the
+   * record as it is, to be asked again next time, and that Renown is not
+   * asked again in this pass. Never a gate: no request waits on it. A pass
+   * already running is joined, not doubled.
+   */
+  refresh(
+    options?: CredentialRefreshOptions,
+  ): Promise<CredentialRefreshOutcome>;
   /** Called with the claim of each record found removed; returns an unsubscribe. */
   onWithdrawn(listener: (claim: CredentialClaim) => void): () => void;
   /** Drops Renown's answers for `address` (narrowed when given); returns how many. */
@@ -147,6 +217,14 @@ const REAPPEAR_MS = 50;
 const USED_NOTE_MS = 60 * 60_000;
 // How often a record that changes while it is checked is read again.
 const MAX_REREADS = 2;
+// The refresh: records asked about per pass (Renown is one service for every
+// host: a pass is small), and how long one answer holds.
+const DEFAULT_REFRESH_LIMIT = 25;
+const DEFAULT_REFRESH_INTERVAL_MS = 60_000;
+// A record naming no Renown that no Renown asked holds is asked again after
+// this many intervals, doubling with each such answer, a day at most.
+const ABSENT_BACKOFF_INTERVALS = 10;
+const ABSENT_BACKOFF_MAX_MS = 24 * 3_600_000;
 
 /** Renown's answers kept across restarts, in the shape hosts kept them before. */
 const ANSWERS_FILE = ".credentials.json";
@@ -292,8 +370,10 @@ export function createCredentialVerifier(
   // A record this host verified is gone: a withdrawal, kept as a tombstone.
   const withdrawnByHand = (id: string, record: SeenRecord) => {
     seen.delete(id);
-    // Its last-use note goes with it.
-    fs.rmSync(path.join(recordsDir, `${id}.used`), { force: true });
+    // Its notes go with it.
+    for (const note of ["used", "checked"]) {
+      fs.rmSync(path.join(recordsDir, `${id}.${note}`), { force: true });
+    }
     if (record.check === "ok") {
       try {
         writeCredentialWithdrawal({
@@ -383,7 +463,7 @@ export function createCredentialVerifier(
       stamp = stampOf(file);
       if (!stamp) {
         if (seen.get(id) === known) withdrawnByHand(id, known);
-        return { ok: false, reason: "withdrawn-here" };
+        return withdrawnVerdict(id);
       }
     }
     if (stamp) {
@@ -438,10 +518,19 @@ export function createCredentialVerifier(
       return verdict;
     }
     if (fs.existsSync(credentialWithdrawalFile(dataDir, id))) {
-      return { ok: false, reason: "withdrawn-here" };
+      return withdrawnVerdict(id);
     }
     return undefined;
   };
+
+  /** Withdrawn, as its tombstone says who did: Renown's word, or a hand here. */
+  const withdrawnVerdict = (id: string): CredentialVerdict => ({
+    ok: false,
+    reason:
+      readCredentialWithdrawal({ dataDir, id })?.by === "renown"
+        ? "withdrawn-at-renown"
+        : "withdrawn-here",
+  });
 
   // --- Renown ----------------------------------------------------------
 
@@ -663,6 +752,229 @@ export function createCredentialVerifier(
     }
   };
 
+  // --- the refresh of records ------------------------------------------
+
+  // When each record was last asked about here, and how many passes in a row
+  // no Renown held it, seeded from its `.checked` note the first time: the
+  // longest ago goes first, so a record whose Renown did not answer waits its
+  // turn behind the rest.
+  type Asked = { at: number; absent: number };
+  const lastAsked = new Map<string, Asked>();
+  // Where each Renown's read model is, by its URL; undefined is REST only.
+  const readModels = new Map<string, { source?: string; at: number }>();
+  let refreshing: Promise<CredentialRefreshOutcome> | undefined;
+
+  const ownRenownUrl = options.renownUrl ?? DEFAULT_RENOWN_URL;
+
+  /**
+   * The read model of the Renown at `url`: the host's own in process or as
+   * configured; else the switchboard its discovery names, remembered.
+   * `undefined` when it has none (REST only, which is no evidence); `null`
+   * when it did not answer at all.
+   */
+  const readModelAt = async (
+    url: string,
+  ): Promise<SwitchboardSource | undefined | null> => {
+    if (sameRenown(url, ownRenownUrl)) {
+      const local = await options.inProcessRenown?.();
+      if (local) return local;
+      if (options.switchboardUrl) return options.switchboardUrl;
+    }
+    const held = readModels.get(url);
+    if (held && (held.source || now() - held.at < REDISCOVER_MS)) {
+      return held.source;
+    }
+    const found = await discoverSwitchboard({ baseUrl: url, timeoutMs });
+    if (!found.answered) return null;
+    keepBounded(readModels, url, {
+      ...(found.endpoint ? { source: found.endpoint } : {}),
+      at: now(),
+    });
+    return found.endpoint;
+  };
+
+  const lastAskedOf = (id: string): Asked => {
+    const asked = lastAsked.get(id);
+    if (asked) return asked;
+    const noted = readCredentialRecordCheck({ dataDir, id });
+    const at = Date.parse(noted?.at ?? "");
+    // Never (at 0): remembered as such, so the note is not looked for every pass.
+    const seeded: Asked = Number.isNaN(at)
+      ? { at: 0, absent: 0 }
+      : { at, absent: noted?.absent ?? 0 };
+    lastAsked.set(id, seeded);
+    return seeded;
+  };
+
+  /**
+   * Whether no Renown can hold the record's credential, so none is asked: a
+   * pseudonym's (so marked), a page's or the desktop's own, an enrolled one
+   * (enrolment is signed by a key the caller holds: a pseudonym's), or a
+   * host session's that names no Renown (approved by a pseudonym, or its door
+   * asks Renown itself). A `cli` record naming no Renown may be a login's
+   * from before its Renown was recorded: that one is asked.
+   */
+  const neverAtRenown = (record: CredentialRecord): boolean =>
+    !record.renownUrl &&
+    (record.renownHeld === false || record.source !== "cli");
+
+  /** How long after its last ask a record is asked again. */
+  const waitOf = (record: CredentialRecord, asked: Asked, interval: number) =>
+    record.renownUrl || asked.absent === 0
+      ? interval
+      : Math.min(
+          interval * ABSENT_BACKOFF_INTERVALS * 2 ** (asked.absent - 1),
+          ABSENT_BACKOFF_MAX_MS,
+        );
+
+  const claimOf = (record: CredentialRecord): CredentialClaim => ({
+    address: record.address,
+    chainId: record.chainId,
+    networkId: parsePkhIssuer(record.credential.issuer.id)?.networkId ?? "",
+    sessionDid: record.sessionDid,
+  });
+
+  // Renown's read model withdrew or expired it: so it is here, from now on.
+  const withdrawnByRenown = (record: CredentialRecord): boolean => {
+    try {
+      withdrawCredentialRecords({ dataDir, ids: [record.id], by: "renown" });
+    } catch (error) {
+      report(error);
+      return false;
+    }
+    seen.delete(record.id);
+    lastAsked.delete(record.id);
+    notify(claimOf(record));
+    return true;
+  };
+
+  const refreshOnce = async (
+    o: CredentialRefreshOptions,
+  ): Promise<CredentialRefreshOutcome> => {
+    const limit = o.limit ?? DEFAULT_REFRESH_LIMIT;
+    const interval = o.intervalMs ?? DEFAULT_REFRESH_INTERVAL_MS;
+    const outcome: CredentialRefreshOutcome = {
+      asked: 0,
+      held: 0,
+      withdrawn: [],
+      absent: 0,
+      unanswered: 0,
+    };
+    const at = now();
+    const records = listCredentialRecords({ dataDir });
+    const ids = new Set(records.map((record) => record.id));
+    for (const id of lastAsked.keys()) {
+      if (!ids.has(id)) lastAsked.delete(id);
+    }
+    const due = records
+      .filter(
+        (record) =>
+          Date.parse(record.credential.expirationDate ?? "") > at &&
+          !neverAtRenown(record),
+      )
+      .map((record) => ({ record, asked: lastAskedOf(record.id) }))
+      .filter(
+        ({ record, asked }) =>
+          asked.at === 0 || at - asked.at >= waitOf(record, asked, interval),
+      )
+      .sort((a, b) => a.asked.at - b.asked.at)
+      .slice(0, limit);
+    // A Renown that gave no answer is not asked again in this pass.
+    const down = new Set<string>();
+    for (const { record, asked } of due) {
+      if (!fs.existsSync(credentialRecordFile(dataDir, record.id))) continue;
+      keepBounded(lastAsked, record.id, { at: now(), absent: asked.absent });
+      outcome.asked++;
+      const renowns = record.renownUrl
+        ? [record.renownUrl]
+        : [ownRenownUrl, LEGACY_RENOWN_URL].filter(
+            (url, index, all) =>
+              all.findIndex((other) => sameRenown(other, url)) === index,
+          );
+      let heard: "held" | "withdrawn" | "absent" | "none" = "none";
+      for (const renownUrl of renowns) {
+        if (down.has(renownUrl)) continue;
+        let check: DelegationCredentialCheck;
+        try {
+          const source = await readModelAt(renownUrl);
+          if (source === null) {
+            down.add(renownUrl);
+            continue;
+          }
+          // REST only: what it does not serve is no evidence of a withdrawal.
+          if (source === undefined) continue;
+          check = await checkDelegationCredential({
+            address: record.address,
+            chainId: record.chainId,
+            appDid: record.sessionDid,
+            timeoutMs,
+            ...(record.credential.expirationDate
+              ? { expirationDate: record.credential.expirationDate }
+              : {}),
+            ...(typeof source === "string"
+              ? { switchboardUrl: source }
+              : { switchboardRequest: source }),
+          });
+        } catch (error) {
+          report(error);
+          check = { status: "unknown" };
+        }
+        if (check.status === "unknown") {
+          down.add(renownUrl);
+          continue;
+        }
+        if (check.status === "active") {
+          heard = "held";
+          break;
+        }
+        if (check.status === "revoked" || check.status === "expired") {
+          if (!withdrawnByRenown(record)) continue;
+          heard = "withdrawn";
+          outcome.withdrawn.push({
+            id: record.id,
+            address: record.address,
+            label: record.label,
+            renownUrl,
+          });
+          break;
+        }
+        // Absent: this Renown never held it; another may.
+        heard = "absent";
+      }
+      // Renown's answer, noted: held resets the count of passes no Renown
+      // held it, absent everywhere raises it, which paces the next ask.
+      const note = (absent: number) => {
+        lastAsked.set(record.id, { at: now(), absent });
+        try {
+          noteCredentialRecordChecked({
+            dataDir,
+            id: record.id,
+            at: new Date(now()),
+            ...(absent > 0 ? { absent } : {}),
+          });
+        } catch (error) {
+          report(error);
+        }
+      };
+      switch (heard) {
+        case "held":
+          outcome.held++;
+          note(0);
+          break;
+        case "withdrawn":
+          break;
+        case "absent":
+          outcome.absent++;
+          note(asked.absent + 1);
+          break;
+        case "none":
+          outcome.unanswered++;
+          break;
+      }
+    }
+    return outcome;
+  };
+
   return {
     async check(claim, carried, o = {}) {
       if (carried) {
@@ -688,6 +1000,13 @@ export function createCredentialVerifier(
       seen.delete(id);
       notify(claim);
       return { ok: false, reason: "withdrawn-at-renown" };
+    },
+
+    refresh(o = {}) {
+      refreshing ??= refreshOnce(o).finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
     },
 
     onWithdrawn(listener) {

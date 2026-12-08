@@ -6,6 +6,7 @@ import {
   noteCredentialRecordUsed,
   readCredentialRecord,
   readCredentialWithdrawal,
+  withdrawCredentialRecords,
   writeCredentialRecord,
   type CredentialBinding,
 } from "@powerhousedao/shared/clis/credential-records";
@@ -179,6 +180,53 @@ describe("the door, auth off", () => {
     });
     const refused = await door(false, true).verifyBearer(`Bearer ${bearer}`);
     expect((refused as Response).status).toBe(401);
+  });
+
+  it("refuses a credential the refresh found withdrawn at Renown, naming Renown", async () => {
+    const session = await newKey();
+    const credential = await credentialFor(PERSON, session.did);
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: "https://renown.example",
+    });
+    const service = door(true);
+    const bearer = await session.getBearerToken(PERSON.address, {
+      expiresIn: 60,
+      aud: DOOR_HOST,
+      credential,
+    });
+    expect(await service.verifyBearer(`Bearer ${bearer}`)).toMatchObject({
+      user: { via: "record" },
+    });
+    // The tombstone the background refresh writes: Renown's word, kept here.
+    withdrawCredentialRecords({ dataDir, ids: [id], by: "renown" });
+    const refused = await service.verifyBearer(`Bearer ${bearer}`);
+    expect(refused).toBeInstanceOf(Response);
+    expect((refused as Response).status).toBe(401);
+    expect(await (refused as Response).json()).toMatchObject({
+      reason: "withdrawn-at-renown",
+    });
+    // One withdrawn here by hand says so.
+    const other = await newKey();
+    const theirs = await credentialFor(PERSON, other.did);
+    const record = writeCredentialRecord({
+      dataDir,
+      credential: theirs,
+      source: "cli",
+    });
+    withdrawCredentialRecords({ dataDir, ids: [record.id], by: "command" });
+    const byHand = await service.verifyBearer(
+      `Bearer ${await other.getBearerToken(PERSON.address, {
+        expiresIn: 60,
+        aud: DOOR_HOST,
+        credential: theirs,
+      })}`,
+    );
+    expect(await (byHand as Response).json()).toMatchObject({
+      reason: "withdrawn-here",
+    });
   });
 
   it("drops a connection's credential when its record goes", async () => {

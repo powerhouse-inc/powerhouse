@@ -157,6 +157,21 @@ const rows: Array<[string, Record<string, string>, ReactorApiConfig]> = [
     { WS_CREDENTIAL_RECHECK_INTERVAL_MS: "250" },
     { auth: { wsRecheckMs: 250 } },
   ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL in milliseconds",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "30000" },
+    { auth: { credentialRefreshMs: 30_000 } },
+  ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL as a duration",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "5m" },
+    { auth: { credentialRefreshMs: 300_000 } },
+  ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL=0 turns the refresh off",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
+    { auth: { credentialRefreshMs: 0 } },
+  ],
   ["ACCESS=open", { ACCESS: "open" }, { auth: { access: { mode: "open" } } }],
   [
     "ACCESS=licensed with the gate",
@@ -243,6 +258,9 @@ describe("reactorApiConfigFromEnv", () => {
     ["CREDENTIAL_VERIFICATION_CACHE_TTL_MS", "-1", {}],
     ["WS_CREDENTIAL_RECHECK_INTERVAL_MS", "often", {}],
     ["WS_CREDENTIAL_RECHECK_INTERVAL_MS", " ", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "soon", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "-1", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "2d", {}],
     ["ACCESS_GATE_GRACE_MS", "a day", {}],
     ["ACCESS_GATE_GRACE_MS", "-1", {}],
     ["ACCESS_GATE_GRACE_MS", "1.5", {}],
