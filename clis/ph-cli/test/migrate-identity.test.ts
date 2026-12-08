@@ -745,6 +745,67 @@ describe("ph migrate's identity step", () => {
       );
     });
 
+    it("asks the project's own Renown (auth.renown.url, connect.renown.url) and withdraws a login held only there", async () => {
+      legacyLogin();
+      const PROJECT_RENOWN = "https://renown.project.test";
+      const CONNECT_RENOWN = "https://renown.connect.test";
+      write(
+        path.join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: `${PROJECT_RENOWN}/` } },
+          connect: { renown: { url: CONNECT_RENOWN } },
+        }),
+      );
+      // A dry run names them among the Renowns it would ask, once each.
+      expect(await run(true)).toBe(0);
+      expect(out.join("\n")).toContain(
+        `If ${RENOWN} never held it, would ask the other Renowns it may have been made at: ${PROJECT_RENOWN} (the project's Renown, auth.renown.url in powerhouse.config.json), ${CONNECT_RENOWN} (connect.renown.url in powerhouse.config.json), ${LEGACY} (where \`ph login\` logged in before 6.4), ${STAGING} (6.4's default Renown).`,
+      );
+
+      // Made at the project's Renown: asked first among the others, it holds
+      // it, so it is withdrawn there and not deleted as held nowhere.
+      out = [];
+      answers = [{ status: "not-found" }, { status: "withdrawn" }];
+      checks = ["active"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([PROJECT_RENOWN]);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([
+        RENOWN,
+        PROJECT_RENOWN,
+      ]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(tombstoneOf(INSTANCE_DID)).toMatchObject({ by: "command" });
+      const text = out.join("\n");
+      expect(text).toContain(
+        `The project's Renown login of ada (${PERSON}) was never held at ${RENOWN}, but ${PROJECT_RENOWN} (the project's Renown, auth.renown.url in powerhouse.config.json) holds it: withdrawing it there.`,
+      );
+      expect(text).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at ${PROJECT_RENOWN}; kept its credential as a tombstone`,
+      );
+    });
+
+    it("counts one Renown spelled two ways once", async () => {
+      legacyLogin();
+      write(
+        path.join(project, "powerhouse.config.json"),
+        JSON.stringify({ auth: { renown: { url: `${LEGACY}/` } } }),
+      );
+      answers = [{ status: "not-found" }];
+      checks = ["absent", "absent"];
+      expect(
+        await run(false, {
+          env: {
+            PH_IDENTITY_HOME: path.join(root, "home"),
+            PH_CONNECT_RENOWN_URL: `${STAGING}/`,
+          },
+        }),
+      ).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([LEGACY, STAGING]);
+      expect(out.join("\n")).toContain(
+        `${LEGACY} (the project's Renown, auth.renown.url in powerhouse.config.json; where \`ph login\` logged in before 6.4) never held it, ${STAGING} (6.4's default Renown; PH_CONNECT_RENOWN_URL, where 6.3's \`ph login\` logged in) never held it`,
+      );
+    });
+
     it("keeps a login that names no credential when another known Renown holds it", async () => {
       const stored = JSON.parse(login(INSTANCE_DID)) as {
         user: { credential: { id?: string } };

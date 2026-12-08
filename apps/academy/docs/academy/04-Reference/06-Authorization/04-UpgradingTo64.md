@@ -70,6 +70,8 @@ Renown answers that it never held a login, that is no proof the login is gone,
 and the step asks the read models of the other Renowns the login may have
 been made at, each once:
 
+- the project's own Renown: `auth.renown.url` in `powerhouse.config.json`
+  (which selects the login since 6.4), and Connect's `connect.renown.url`;
 - `https://www.renown.id`, where `ph login` logged in before 6.4;
 - `https://renown-staging.vetra.io`, 6.4's default Renown;
 - `PH_CONNECT_RENOWN_URL`, from the environment of `ph migrate` and from the

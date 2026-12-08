@@ -4,9 +4,12 @@ import {
   type CredentialLike,
 } from "@powerhousedao/shared/clis/credential-records";
 import {
+  canonicalRenownUrl,
   identityDataDir,
   identityHome,
+  projectRenownUrl,
   readLoginFile,
+  sameRenown,
   shortAddress,
 } from "@powerhousedao/shared/clis/identity";
 import {
@@ -234,14 +237,23 @@ function sayRenown(step: Step): void {
 /** A Renown a login may have been made at, and why the step asks it. */
 type KnownRenown = { url: string; why: string };
 
-/** A Renown's URL without its trailing slashes; undefined unless http(s). */
+/** A Renown's URL spelled one way (`canonicalRenownUrl`); undefined unless http(s). */
 function renownUrlOf(url: string): string | undefined {
   try {
-    const parsed = new URL(url.trim());
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-      return undefined;
-    }
-    return parsed.href.replace(/\/+$/, "");
+    return canonicalRenownUrl(url);
+  } catch {
+    return undefined;
+  }
+}
+
+/** `connect.renown.url` of the project's powerhouse.config.json: Connect's Renown. */
+function connectRenownUrl(projectDir: string): string | undefined {
+  try {
+    const config = JSON.parse(
+      fs.readFileSync(path.join(projectDir, "powerhouse.config.json"), "utf8"),
+    ) as { connect?: { renown?: { url?: unknown } } };
+    const url = config.connect?.renown?.url;
+    return typeof url === "string" && url.trim() ? url : undefined;
   } catch {
     return undefined;
   }
@@ -249,17 +261,28 @@ function renownUrlOf(url: string): string | undefined {
 
 /**
  * The Renowns other than the one asked first that a login from before 6.4
- * may have been made at, each once: where `ph login` logged in by default,
- * 6.4's default, and PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there
- * when it was set) from the environment and from the project's `.env`, which
- * is read, never loaded.
+ * may have been made at, each once: the project's own (`auth.renown.url`,
+ * which selects its login since 6.4, and Connect's `connect.renown.url`),
+ * where `ph login` logged in by default, 6.4's default, and
+ * PH_CONNECT_RENOWN_URL (6.3's `ph login` logged in there when it was set)
+ * from the environment and from the project's `.env`, which is read, never
+ * loaded. Two spellings of one Renown count once (`sameRenown`).
  */
 function otherRenowns(step: Step): KnownRenown[] {
+  const project = step.projectDir;
   const fromEnvFile =
-    step.projectDir === undefined
+    project === undefined
       ? undefined
-      : envValue(path.join(step.projectDir, ".env"), "PH_CONNECT_RENOWN_URL");
+      : envValue(path.join(project, ".env"), "PH_CONNECT_RENOWN_URL");
   const candidates: [string | undefined, string][] = [
+    [
+      project === undefined ? undefined : projectRenownUrl(project),
+      "the project's Renown, auth.renown.url in powerhouse.config.json",
+    ],
+    [
+      project === undefined ? undefined : connectRenownUrl(project),
+      "connect.renown.url in powerhouse.config.json",
+    ],
     [LEGACY_RENOWN_URL, "where `ph login` logged in before 6.4"],
     [DEFAULT_RENOWN_URL, "6.4's default Renown"],
     [
@@ -272,11 +295,10 @@ function otherRenowns(step: Step): KnownRenown[] {
       "--renown-url",
     ],
   ];
-  const asked = renownUrlOf(step.renownUrl);
   const known = new Map<string, string[]>();
   for (const [url, why] of candidates) {
     const at = url === undefined ? undefined : renownUrlOf(url);
-    if (at === undefined || at === asked) continue;
+    if (at === undefined || sameRenown(at, step.renownUrl)) continue;
     known.set(at, [...(known.get(at) ?? []), why]);
   }
   return [...known].map(([url, whys]) => ({ url, why: whys.join("; ") }));
