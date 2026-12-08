@@ -263,6 +263,7 @@ export function EditableText({
   variant = "field",
   width = "w-full",
   className = "",
+  listId,
 }: {
   value: string | null | undefined;
   placeholder: string;
@@ -273,6 +274,8 @@ export function EditableText({
   /** Tailwind width class — fixed or percentage. Defaults to full width. */
   width?: string;
   className?: string;
+  /** The id of a `<datalist>` that suggests values (single-line only). */
+  listId?: string;
 }) {
   const [draft, setDraft] = useState(value ?? "");
   // eslint-disable-next-line react-hooks-extra/set-state-in-effect
@@ -310,6 +313,7 @@ export function EditableText({
       type="text"
       value={draft}
       placeholder={placeholder}
+      list={listId}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {

@@ -112,6 +112,11 @@
       "id": "work-breakdown-structure-editor",
       "name": "Work Breakdown Structure Editor",
       "documentTypes": ["powerhouse/work-breakdown-structure"]
+    },
+    {
+      "id": "agent-editor",
+      "name": "Agent",
+      "documentTypes": ["powerhouse/agent"]
     }
   ],
   "processors": [
