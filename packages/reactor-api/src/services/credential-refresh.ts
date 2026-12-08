@@ -10,8 +10,8 @@ import type { ILogger } from "document-model";
  * so what reaches the records from Renown is this, not the door. Each pass
  * asks the verifier to re-check the recorded credentials asked about longest
  * ago at the Renown that holds them (`CredentialVerifier.refresh`); a
- * credential Renown withdrew or expired gets the tombstone a withdrawal
- * writes, and the door refuses it from the next request. No request is ever
+ * credential Renown's read model lists as revoked gets the tombstone a
+ * withdrawal writes, and the door refuses it from the next request. No request is ever
  * delayed or refused because a pass has not run or Renown is unreachable:
  * the pass runs on its own timer, off every request's path.
  *

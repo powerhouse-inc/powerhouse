@@ -1,6 +1,7 @@
 import {
   credentialRecordFile,
   credentialWithdrawalFile,
+  readCredentialRecord,
   readCredentialRecordCheck,
   readCredentialRecordLastChecked,
   readCredentialRecordLastUsed,
@@ -816,6 +817,137 @@ describe("createCredentialVerifier: the refresh of records", () => {
     expect(await v.check(claim(), credential)).toEqual({
       ok: false,
       reason: "withdrawn-at-renown",
+    });
+  });
+
+  it("takes the read model's word about the record's own credential alone, by its id", async () => {
+    // Two credentials of one session key: the record holds the second.
+    const first = await issue();
+    const second = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential: second,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    // The first revoked, the second active: held, in one query.
+    let asked = renowns({
+      [ISSUER]: { rows: [rowOf(first, true), rowOf(second)] },
+    });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(asked.filter((url) => url.endsWith("/graphql"))).toHaveLength(1);
+    // The first revoked, the second not listed at all (not indexed yet, a
+    // rebuild): no word about the record, so absent, and the record kept.
+    asked = renowns({ [ISSUER]: { rows: [rowOf(first, true)] } });
+    clock += 61_000;
+    expect(await v.refresh()).toMatchObject({
+      asked: 1,
+      held: 0,
+      absent: 1,
+      withdrawn: [],
+    });
+    expect(asked.filter((url) => url.endsWith("/graphql"))).toHaveLength(1);
+    expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(true);
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(1);
+    expect(await v.check(claim(), second)).toMatchObject({
+      ok: true,
+      via: "record",
+    });
+    // The second's own row revoked, a newer credential of the key active:
+    // withdrawn, whatever the newer one says.
+    const third = await issue();
+    renowns({
+      [ISSUER]: {
+        rows: [rowOf(first, true), rowOf(second, true), rowOf(third)],
+      },
+    });
+    clock += 61_000;
+    const outcome = await v.refresh();
+    expect(outcome.withdrawn.map((w) => w.id)).toEqual([id]);
+    expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
+    expect(await v.check(claim(), second)).toEqual({
+      ok: false,
+      reason: "withdrawn-at-renown",
+    });
+  });
+
+  it("reads an expired credential of the same key as no word about the record's", async () => {
+    // The key's earlier credential ran out, never revoked; the record holds
+    // a later one the read model does not list.
+    const old = await issue({ days: -1 });
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [rowOf(old)] } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toMatchObject({
+      asked: 1,
+      held: 0,
+      absent: 1,
+      withdrawn: [],
+    });
+    expect(fs.existsSync(credentialRecordFile(dataDir, id))).toBe(true);
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+    // Absent, for the back-off's count.
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(1);
+    expect(await v.check(claim())).toMatchObject({ ok: true, via: "record" });
+  });
+
+  it("leaves a record replaced while Renown was asked about its old credential", async () => {
+    const old = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential: old,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    const fresh = await issue();
+    renowns({ [ISSUER]: { rows: [rowOf(old, true), rowOf(fresh)] } });
+    // By the time the read model has answered, a new login replaced the record.
+    const answering = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await answering(input, init);
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.endsWith("/graphql")) {
+        writeCredentialRecord({
+          dataDir,
+          credential: fresh,
+          source: "cli",
+          renownUrl: ISSUER,
+        });
+      }
+      return response;
+    });
+    const debug: string[] = [];
+    const v = verifier({
+      renownUrl: OWN,
+      watch: false,
+      onDebug: (message) => debug.push(message),
+    });
+    expect(await v.refresh()).toEqual({
+      asked: 1,
+      held: 0,
+      withdrawn: [],
+      absent: 0,
+      unanswered: 0,
+    });
+    expect(readCredentialRecord({ dataDir, id })?.credential.id).toBe(fresh.id);
+    expect(readCredentialWithdrawal({ dataDir, id })).toBeUndefined();
+    expect(debug).toHaveLength(1);
+    expect(debug[0]).toContain("replaced");
+    expect(debug[0]).toContain(old.id);
+    // The record there now is asked about in its own turn, next pass: held.
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(await v.check(claim(), fresh)).toMatchObject({
+      ok: true,
+      via: "record",
     });
   });
 

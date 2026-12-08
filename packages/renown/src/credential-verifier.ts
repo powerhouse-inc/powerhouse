@@ -7,6 +7,7 @@ import {
   noteCredentialRecordChecked,
   noteCredentialRecordUsed,
   parsePkhIssuer,
+  readCredentialRecord,
   readCredentialRecordCheck,
   readCredentialWithdrawal,
   withdrawCredentialRecords,
@@ -26,8 +27,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   checkDelegationCredential,
+  checkRecordedCredential,
   verifyDelegationProof,
   type DelegationCredentialCheck,
+  type RecordedCredentialStatus,
 } from "./credential.js";
 import {
   discoverSwitchboard,
@@ -51,7 +54,10 @@ import type { PowerhouseVerifiableCredential } from "./types.js";
  * reaches the records from Renown is the refresh (`refresh`), which a host
  * runs in the background: it asks the Renown that holds each recorded
  * credential whether it still does, and withdraws here (the tombstone a
- * withdrawal writes, `by: "renown"`) what Renown withdrew or expired.
+ * withdrawal writes, `by: "renown"`) the credential Renown's read model
+ * lists, by its id, as revoked. Nothing else is evidence about a record: not
+ * the rows of the key's other credentials, not a read model that does not
+ * list it (a lag, a rebuild), not a Renown that does not answer.
  */
 
 /** What a bearer claims: an address, on a chain, delegating to a session key. */
@@ -103,6 +109,8 @@ export interface CredentialVerifierOptions {
   now?: () => number;
   /** Notified of what a check could not do (a record file it cannot write). */
   onError?: (error: unknown) => void;
+  /** Told what the refresh passed over (a record replaced while it was asked about). */
+  onDebug?: (message: string) => void;
 }
 
 export interface CredentialCheckOptions {
@@ -130,7 +138,7 @@ export interface CredentialRefreshOutcome {
   asked: number;
   /** Records a Renown's read model still holds: their check time is noted. */
   held: number;
-  /** Records withdrawn here, a Renown's read model having withdrawn or expired them. */
+  /** Records withdrawn here, a Renown's read model listing their credential as revoked. */
   withdrawn: {
     id: string;
     address: string;
@@ -158,18 +166,23 @@ export interface CredentialVerifier {
    * or the desktop's (`source` `browser`, `desktop`), an enrolled one (only a
    * key the caller holds can enrol, so a pseudonym's) and a host session's
    * naming no Renown (a pseudonym approved it, or its door asks Renown
-   * itself). Only a switchboard read model's word counts: "active" notes the
-   * record's check (`<id>.checked`); "revoked" or "expired" withdraws the
-   * record here, as a withdrawal does, and the door refuses the credential
-   * from the next request (`withdrawn-at-renown`); "absent" from one Renown
-   * leaves the next to answer, and absent from every one noted with the count
-   * of such passes in a row, after which a record naming no Renown is asked
-   * again only after ten intervals, doubling each time, a day at most, until
-   * a Renown holds it (a record naming its Renown keeps the interval); no
-   * answer, a Renown without a read model (REST only) or an error leaves the
-   * record as it is, to be asked again next time, and that Renown is not
-   * asked again in this pass. Never a gate: no request waits on it. A pass
-   * already running is joined, not doubled.
+   * itself). Only a switchboard read model's word about the record's own
+   * credential, by its id, counts (one query a Renown): listed and not
+   * revoked notes the record's check (`<id>.checked`); listed as revoked
+   * withdraws the record here, as a withdrawal does (the record read again
+   * first: one replaced meanwhile is left alone), and the door refuses the
+   * credential from the next request (`withdrawn-at-renown`); not listed
+   * ("absent", whatever the key's other credentials' rows say) from one
+   * Renown leaves the next to answer, and absent from every one is noted with
+   * the count of such passes in a row, after which a record naming no Renown
+   * is asked again only after ten intervals, doubling each time, a day at
+   * most, until a Renown holds it (a record naming its Renown keeps the
+   * interval); no answer, a Renown without a read model (REST only) or an
+   * error leaves the record as it is, to be asked again next time, and that
+   * Renown is not asked again in this pass. The record's own expiry is the
+   * door's to refuse: only records whose expiry is ahead are asked. Never a
+   * gate: no request waits on it. A pass already running is joined, not
+   * doubled.
    */
   refresh(
     options?: CredentialRefreshOptions,
@@ -834,18 +847,36 @@ export function createCredentialVerifier(
     sessionDid: record.sessionDid,
   });
 
-  // Renown's read model withdrew or expired it: so it is here, from now on.
-  const withdrawnByRenown = (record: CredentialRecord): boolean => {
+  /**
+   * Renown's read model lists the record's credential as revoked: so it is
+   * here, from now on. The record is read again first: the answer is about
+   * the credential asked about, and a record replaced since the pass listed
+   * it (a new login for the same key) holds another, which it says nothing
+   * of. `replaced` leaves that record alone (asked about in its own turn);
+   * `unwritten`, the tombstone could not be written.
+   */
+  const withdrawnByRenown = (
+    record: CredentialRecord,
+  ): "withdrawn" | "replaced" | "unwritten" => {
+    const current = readCredentialRecord({ dataDir, id: record.id });
+    if (current?.credential.id !== record.credential.id) {
+      options.onDebug?.(
+        `Credential record ${record.id.slice(0, 8)} of ${record.address} was ${
+          current ? "replaced" : "removed"
+        } while Renown was asked about credential ${record.credential.id}: left as it is`,
+      );
+      return "replaced";
+    }
     try {
       withdrawCredentialRecords({ dataDir, ids: [record.id], by: "renown" });
     } catch (error) {
       report(error);
-      return false;
+      return "unwritten";
     }
     seen.delete(record.id);
     lastAsked.delete(record.id);
     notify(claimOf(record));
-    return true;
+    return "withdrawn";
   };
 
   const refreshOnce = async (
@@ -891,10 +922,10 @@ export function createCredentialVerifier(
             (url, index, all) =>
               all.findIndex((other) => sameRenown(other, url)) === index,
           );
-      let heard: "held" | "withdrawn" | "absent" | "none" = "none";
+      let heard: "held" | "withdrawn" | "absent" | "replaced" | "none" = "none";
       for (const renownUrl of renowns) {
         if (down.has(renownUrl)) continue;
-        let check: DelegationCredentialCheck;
+        let status: RecordedCredentialStatus;
         try {
           const source = await readModelAt(renownUrl);
           if (source === null) {
@@ -903,32 +934,34 @@ export function createCredentialVerifier(
           }
           // REST only: what it does not serve is no evidence of a withdrawal.
           if (source === undefined) continue;
-          check = await checkDelegationCredential({
+          // The record's own credential, by its id: one query.
+          status = await checkRecordedCredential({
+            credentialId: record.credential.id,
             address: record.address,
             chainId: record.chainId,
             appDid: record.sessionDid,
+            source,
             timeoutMs,
-            ...(record.credential.expirationDate
-              ? { expirationDate: record.credential.expirationDate }
-              : {}),
-            ...(typeof source === "string"
-              ? { switchboardUrl: source }
-              : { switchboardRequest: source }),
           });
         } catch (error) {
           report(error);
-          check = { status: "unknown" };
+          status = "unknown";
         }
-        if (check.status === "unknown") {
+        if (status === "unknown") {
           down.add(renownUrl);
           continue;
         }
-        if (check.status === "active") {
+        if (status === "active") {
           heard = "held";
           break;
         }
-        if (check.status === "revoked" || check.status === "expired") {
-          if (!withdrawnByRenown(record)) continue;
+        if (status === "revoked") {
+          const withdrawn = withdrawnByRenown(record);
+          if (withdrawn === "unwritten") continue;
+          if (withdrawn === "replaced") {
+            heard = "replaced";
+            break;
+          }
           heard = "withdrawn";
           outcome.withdrawn.push({
             id: record.id,
@@ -938,7 +971,7 @@ export function createCredentialVerifier(
           });
           break;
         }
-        // Absent: this Renown never held it; another may.
+        // Absent: this Renown does not list it; another may.
         heard = "absent";
       }
       // Renown's answer, noted: held resets the count of passes no Renown
@@ -966,6 +999,11 @@ export function createCredentialVerifier(
         case "absent":
           outcome.absent++;
           note(asked.absent + 1);
+          break;
+        case "replaced":
+          // The answer was about a credential the record no longer holds:
+          // the record there now is asked about in its own turn, first.
+          lastAsked.delete(record.id);
           break;
         case "none":
           outcome.unanswered++;

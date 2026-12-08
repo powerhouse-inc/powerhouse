@@ -1102,6 +1102,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
         : {}),
       onError: (error) =>
         logger.warn("Credential check: @error", String(error)),
+      onDebug: (message) => logger.debug(message),
     });
     credentialVerifier = verifier;
     verifyCredential = (params) =>
