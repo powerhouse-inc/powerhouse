@@ -32,6 +32,9 @@ export default defineConfig({
       PH_IDENTITY_HOME: path.join(os.tmpdir(), "ph-cli-test-identities"),
       // A runner asked to open a sign-in link opens none in a test.
       BROWSER: "none",
+      // A switchboard a test starts re-checks no credential record at a real
+      // Renown in the background. A test about the refresh sets its own value.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0",
     },
     // A file's first test pays for loading the runners, which takes longer
     // than the default on Windows.

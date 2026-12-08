@@ -189,11 +189,16 @@ record no Renown can hold is never asked about: a pseudonym's (`renownHeld:
 false`, which `openSession` writes for one), a page's or the desktop's
 (`source` `browser`, `desktop`), an enrolled one (only a key the caller holds
 can enrol) and a host session's naming no Renown (a pseudonym approved it, or
-its door asks Renown itself). "active" notes `<id>.checked` beside the record;
-"revoked" or "expired" writes the tombstone a withdrawal writes (`by:
-"renown"`) and removes the record, so the door refuses the credential from
-the next request as `withdrawn-at-renown` and the auth service drops what
-held it; "absent" from one Renown leaves the next to answer, and absent from
+its door asks Renown itself). The read model is asked about the record's own
+credential, by its id, in one query; rows for the key's other credentials are
+no evidence about it. Listed and not revoked ("active") notes `<id>.checked`
+beside the record; listed as revoked writes the tombstone a withdrawal writes
+(`by: "renown"`) and removes the record (read again right before, so a record
+replaced while Renown was asked is left alone), so the door refuses the
+credential from the next request as `withdrawn-at-renown` and the auth service
+drops what held it; the record's own expiry is the door's to refuse, and the
+pass asks only records whose expiry is ahead; not listed ("absent") at one
+Renown leaves the next to answer, and absent from
 every one is noted with the count of such passes in a row (`<time> absent
 <n>`), after which a record naming no Renown is asked again only after ten
 intervals, doubling each time, a day at most, until a Renown holds it (a

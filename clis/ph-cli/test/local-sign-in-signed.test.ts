@@ -67,6 +67,9 @@ beforeAll(async () => {
         storagePath: path.join(root, "switchboard", ".renown.json"),
       },
       protocol: { createSignaturePolicy: "legacy" },
+      // In process, the env is not read: no credential record re-checked at
+      // a real Renown in the background.
+      auth: { credentialRefreshMs: 0 },
     },
     { signalHandlers: false, fatalErrorShutdown: false },
   );

@@ -254,7 +254,8 @@ type Options = {
     wsRecheckMs?: number;
     /** How often the records in `credentials/` are re-checked at their
      *  Renown in the background (`PH_CREDENTIAL_REFRESH_INTERVAL`): a
-     *  minute by default, `0` turns it off. Never a gate: no request waits. */
+     *  minute by default, `0` turns it off, else at least 10 s and at most
+     *  24 h (clamped, with a warning). Never a gate: no request waits. */
     credentialRefreshMs?: number;
     /** No longer read (warned when on): no caller becomes the owner; the
      *  operator runs the instance (`operator`), or is in `admins`. */
@@ -1102,6 +1103,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
         : {}),
       onError: (error) =>
         logger.warn("Credential check: @error", String(error)),
+      onDebug: (message) => logger.debug(message),
     });
     credentialVerifier = verifier;
     verifyCredential = (params) =>
@@ -1154,9 +1156,10 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
         intervalMs,
         logger: logger.child(["credential-refresh"]),
       });
+      // The interval within its bounds, as the service clamped it.
       logger.info(
         "Recorded credentials are re-checked at their Renown every @interval.",
-        describeInterval(intervalMs),
+        describeInterval(credentialRefresh.intervalMs),
       );
     } else {
       logger.info(

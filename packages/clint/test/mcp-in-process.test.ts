@@ -47,6 +47,9 @@ beforeAll(async () => {
       packages: { disableLocal: true, list: [] },
       identity: { keypairPath: path.join(root, "identity.json") },
       protocol: { createSignaturePolicy: "legacy" },
+      // In process, the env is not read: no credential record re-checked at
+      // a real Renown in the background.
+      auth: { credentialRefreshMs: 0 },
     },
     { logger: quietLogger(), signalHandlers: false, fatalErrorShutdown: false },
   );

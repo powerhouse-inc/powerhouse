@@ -155,7 +155,8 @@ host by a request the key signs. The host keeps a record of the credential in
 its data folder (`.ph/credentials/`) and answers later requests from it, with
 no call to Renown at the door; in the background it re-checks each record at
 the Renown that holds the credential about every minute
-(`PH_CREDENTIAL_REFRESH_INTERVAL`, `0` turns it off), so a withdrawal at Renown
+(`PH_CREDENTIAL_REFRESH_INTERVAL`, `0` turns it off) for up to 25 records a
+pass; more records are covered over several passes. So a withdrawal at Renown
 reaches the host at the next check, and the credential is refused from the
 request after it. A request is never delayed because Renown is slow or down:
 the record decides until the check says otherwise. A pseudonym's credential is

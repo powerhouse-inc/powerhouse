@@ -26,6 +26,8 @@ const ENV: Record<string, string> = {
   PH_PRIVACY_DEPLOYMENT_SECRET: SECRET,
   PH_PRIVACY_INTERVAL_MS: "50",
   PH_PGLITE_IN_MEMORY: "1",
+  // No credential record re-checked at a real Renown in the background.
+  PH_CREDENTIAL_REFRESH_INTERVAL: "0",
 };
 
 export type PrivacySwitchboard = {

@@ -442,6 +442,9 @@ export type SwitchboardRequestFn = (
 /** Where a SwitchboardClient reads from: an HTTP endpoint or a local executor. */
 export type SwitchboardSource = string | SwitchboardRequestFn;
 
+/** One issued credential as the read model lists it: its id, and whether revoked there. */
+export type IssuedCredentialStatus = { id: string; revoked: boolean };
+
 /**
  * A credential as the renown-package's credential document takes it: the
  * input of `renown_issueCredential`, and of its document's INIT action.
@@ -605,13 +608,13 @@ export class SwitchboardClient {
     return mostRecent ? reshapeCredential(mostRecent) : undefined;
   }
 
-  // Every credential (address, chainId) issued to `appDid`, revoked and expired
-  // included: that the address once delegated to the key does not change.
-  async getIssuedCredentials(params: {
+  // The read model's rows for every credential (address, chainId) issued to
+  // `appDid`, revoked and expired included, the binding re-checked.
+  async #issuedRows(params: {
     address: string;
     chainId: number;
     appDid: string;
-  }): Promise<PowerhouseVerifiableCredential[]> {
+  }): Promise<ReadRenownCredential[]> {
     const { address, chainId, appDid } = params;
     const { renownCredentials } = await this.#request<{
       renownCredentials: ReadRenownCredential[];
@@ -623,10 +626,20 @@ export class SwitchboardClient {
         includeRevoked: true,
       },
     });
+    return renownCredentials.filter((row) =>
+      issuedTo(row, address, chainId, appDid),
+    );
+  }
 
+  // Every credential (address, chainId) issued to `appDid`, revoked and expired
+  // included: that the address once delegated to the key does not change.
+  async getIssuedCredentials(params: {
+    address: string;
+    chainId: number;
+    appDid: string;
+  }): Promise<PowerhouseVerifiableCredential[]> {
     const credentials: PowerhouseVerifiableCredential[] = [];
-    for (const row of renownCredentials) {
-      if (!issuedTo(row, address, chainId, appDid)) continue;
+    for (const row of await this.#issuedRows(params)) {
       try {
         credentials.push(reshapeCredential(row));
       } catch {
@@ -634,6 +647,25 @@ export class SwitchboardClient {
       }
     }
     return credentials;
+  }
+
+  /**
+   * Of every credential (address, chainId) issued to `appDid`, revoked and
+   * expired included, its id and whether the read model revoked it. For a
+   * caller holding one of them this says of that credential alone: a row with
+   * its id, not revoked, means it is held; revoked, withdrawn; no row with its
+   * id, that this read model never held it (or has not indexed it yet), what
+   * the rows for the key's other credentials say notwithstanding.
+   */
+  async getIssuedCredentialStatuses(params: {
+    address: string;
+    chainId: number;
+    appDid: string;
+  }): Promise<IssuedCredentialStatus[]> {
+    return (await this.#issuedRows(params)).map((row) => ({
+      id: row.credentialId,
+      revoked: row.revoked,
+    }));
   }
 
   // Look up a Renown profile by ethereum address via the `renownUsers` query.

@@ -145,6 +145,9 @@ export default defineConfig({
       url: CONNECT_URL,
       stderr: "pipe",
       stdout: "pipe",
+      // Over the process env: the host's switchboard re-checks no credential
+      // record at a real Renown in the background.
+      env: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
       reuseExistingServer: !process.env.CI,
       ...(process.env.PH_COVERAGE_BROWSER_DIR
         ? { gracefulShutdown: { signal: "SIGTERM" as const, timeout: 10000 } }

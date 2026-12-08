@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CredentialRefresh,
   DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS,
+  MAX_CREDENTIAL_REFRESH_INTERVAL_MS,
+  MIN_CREDENTIAL_REFRESH_INTERVAL_MS,
+  credentialRefreshDelayMs,
   parseCredentialRefreshInterval,
   resolveCredentialRefreshIntervalMs,
 } from "../src/services/credential-refresh.js";
@@ -89,24 +92,75 @@ describe("CredentialRefresh", () => {
     );
     const service = new CredentialRefresh({
       verifier: { refresh },
-      intervalMs: 1_000,
+      intervalMs: 10_000,
       logger: makeLogger(),
       random: () => 0,
     });
     service.start();
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(refresh).toHaveBeenCalledTimes(1);
     // A pass that takes three intervals: no timer fires meanwhile.
-    await vi.advanceTimersByTimeAsync(3_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(service.runOnce()).toBe(service.runOnce());
     finish!(quiet());
     // The pass ends, the timer is armed again: a whole interval from now.
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(9_999);
     expect(refresh).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(refresh).toHaveBeenCalledTimes(2);
     service.dispose();
+  });
+
+  it("keeps its interval within the bounds, warning once, and 0 off", async () => {
+    vi.useFakeTimers();
+    const logger = makeLogger();
+    const refresh = vi.fn().mockResolvedValue(quiet());
+    const short = new CredentialRefresh({
+      verifier: { refresh },
+      intervalMs: 5,
+      logger,
+      random: () => 0,
+    });
+    expect(short.intervalMs).toBe(MIN_CREDENTIAL_REFRESH_INTERVAL_MS);
+    expect(logger.lines).toEqual([
+      "warn The credential refresh interval 5 ms is below the least, 10 s: the records are re-checked every 10 s.",
+    ]);
+    short.start();
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(refresh).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(refresh).toHaveBeenCalledWith({ intervalMs: 10_000 });
+    short.dispose();
+    const long = new CredentialRefresh({
+      verifier: { refresh },
+      intervalMs: 48 * 3_600_000,
+      logger,
+    });
+    expect(long.intervalMs).toBe(MAX_CREDENTIAL_REFRESH_INTERVAL_MS);
+    expect(logger.lines).toHaveLength(2);
+    expect(logger.lines[1]).toContain("172800000 ms is above the most, 24 h");
+    const off = new CredentialRefresh({
+      verifier: { refresh },
+      intervalMs: 0,
+      logger,
+    });
+    expect(off.intervalMs).toBe(0);
+    const within = new CredentialRefresh({
+      verifier: { refresh },
+      intervalMs: 60_000,
+      logger,
+    });
+    expect(within.intervalMs).toBe(60_000);
+    expect(logger.lines).toHaveLength(2);
+  });
+
+  it("never asks a timer for more than it can wait", () => {
+    expect(credentialRefreshDelayMs(60_000, () => 0.5)).toBe(63_000);
+    expect(credentialRefreshDelayMs(600 * 3_600_000, () => 0.99)).toBe(
+      2 ** 31 - 1,
+    );
+    expect(credentialRefreshDelayMs(2 ** 31 - 1, () => 0)).toBe(2 ** 31 - 1);
   });
 
   it("logs each credential Renown withdrew, and a pass that failed, without stopping", async () => {
@@ -153,9 +207,53 @@ describe("PH_CREDENTIAL_REFRESH_INTERVAL", () => {
     expect(parseCredentialRefreshInterval("1.5m")).toBe(90_000);
     expect(parseCredentialRefreshInterval("250ms")).toBe(250);
     expect(parseCredentialRefreshInterval("0")).toBe(0);
+    expect(parseCredentialRefreshInterval("0.0")).toBe(0);
+    // Not 0: above it, however little, is a value to clamp, not off.
+    expect(parseCredentialRefreshInterval("0.4")).toBe(1);
     for (const bad of ["", " ", "soon", "-1", "2d", "1m30s"]) {
       expect(parseCredentialRefreshInterval(bad)).toBeUndefined();
     }
+  });
+
+  it("clamps the knob to [10 s, 24 h] with one warning naming the value and the bound", () => {
+    const logger = makeLogger();
+    // The bounds themselves, and 0, pass without a word.
+    expect(resolveCredentialRefreshIntervalMs("10s", logger)).toBe(10_000);
+    expect(resolveCredentialRefreshIntervalMs("24h", logger)).toBe(
+      24 * 3_600_000,
+    );
+    expect(resolveCredentialRefreshIntervalMs("0", logger)).toBe(0);
+    expect(logger.lines).toEqual([]);
+    // A bare number below 10 s: milliseconds, as documented, with the hint.
+    expect(resolveCredentialRefreshIntervalMs("60", logger)).toBe(10_000);
+    expect(logger.lines).toEqual([
+      'warn The credential refresh interval PH_CREDENTIAL_REFRESH_INTERVAL="60" (60 ms) is below the least, 10 s: the records are re-checked every 10 s. A bare number is milliseconds; write `60s` for seconds.',
+    ]);
+    // 0.4 is not 0: clamped to 10 s, with the warning.
+    expect(resolveCredentialRefreshIntervalMs("0.4", logger)).toBe(10_000);
+    expect(logger.lines).toHaveLength(2);
+    expect(logger.lines[1]).toContain('PH_CREDENTIAL_REFRESH_INTERVAL="0.4"');
+    expect(logger.lines[1]).toContain("write `60s`");
+    // A duration below 10 s: no hint about bare numbers.
+    expect(resolveCredentialRefreshIntervalMs("5s", logger)).toBe(10_000);
+    expect(logger.lines).toHaveLength(3);
+    expect(logger.lines[2]).toContain(
+      '"5s" (5000 ms) is below the least, 10 s',
+    );
+    expect(logger.lines[2]).not.toContain("bare");
+    // Above 24 h: clamped to the most.
+    expect(resolveCredentialRefreshIntervalMs("48h", logger)).toBe(
+      24 * 3_600_000,
+    );
+    expect(logger.lines).toHaveLength(4);
+    expect(logger.lines[3]).toBe(
+      'warn The credential refresh interval PH_CREDENTIAL_REFRESH_INTERVAL="48h" (172800000 ms) is above the most, 24 h: the records are re-checked every 24 h.',
+    );
+    // ~600 h, which would overflow a timer: the clamp lands well below.
+    expect(resolveCredentialRefreshIntervalMs("600h", logger)).toBe(
+      24 * 3_600_000,
+    );
+    expect(logger.lines).toHaveLength(5);
   });
 
   it("falls back to a minute, with a warning, on what it cannot read", () => {

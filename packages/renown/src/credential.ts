@@ -461,6 +461,58 @@ export async function checkDelegationCredential(
   }
 }
 
+/**
+ * What a Renown's read model says of one credential a caller holds, by its
+ * id. `active`: a row with that id, not revoked. `revoked`: that row is.
+ * `absent`: no row with that id, whatever rows the key's other credentials
+ * have there, active, revoked or expired (a read model that never held this
+ * one, or has not indexed it yet). `unknown`: no answer. The credential's own
+ * expiry is the caller's to check.
+ */
+export type RecordedCredentialStatus =
+  | "active"
+  | "revoked"
+  | "absent"
+  | "unknown";
+
+export interface CheckRecordedCredentialOptions {
+  /** The held credential's id. */
+  credentialId: string;
+  address: string;
+  chainId: number;
+  appDid: string;
+  /** The read model: its GraphQL endpoint, or an in-process reader. */
+  source: SwitchboardSource;
+  /** How long the read model has to answer. Defaults to 5 seconds. */
+  timeoutMs?: number;
+}
+
+/**
+ * Asks a Renown's read model about one credential, by its id, in one query:
+ * the refresh's question of a record (never the door's). Rows for other
+ * credentials of the same key are no evidence about this one. Never throws.
+ */
+export async function checkRecordedCredential(
+  options: CheckRecordedCredentialOptions,
+): Promise<RecordedCredentialStatus> {
+  const { credentialId, address, chainId, appDid } = options;
+  try {
+    const client = new SwitchboardClient(options.source, {
+      timeoutMs: options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS,
+    });
+    const issued = await client.getIssuedCredentialStatuses({
+      address,
+      chainId,
+      appDid,
+    });
+    const own = issued.find((row) => row.id === credentialId);
+    if (!own) return "absent";
+    return own.revoked ? "revoked" : "active";
+  } catch {
+    return "unknown";
+  }
+}
+
 export interface VerifiedAuthCredential {
   address: string;
   chainId: number;

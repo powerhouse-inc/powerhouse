@@ -127,6 +127,8 @@ export async function ensureServers(): Promise<ChildProcess[]> {
           PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES: "127.0.0.1/32",
           // Overrides the .env registry, so a release cannot change the catalog.
           PH_REGISTRY_URL: "",
+          // No credential record re-checked at a real Renown in the background.
+          PH_CREDENTIAL_REFRESH_INTERVAL: "0",
         },
       ),
     );
