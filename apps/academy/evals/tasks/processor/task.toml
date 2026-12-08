@@ -1,0 +1,19 @@
+# No environment_mode: the verifier runs in the agent's container and grades
+# the project the agent left in /app/project.
+
+[metadata]
+# Docs page IDs the task exercises. `pnpm verify` checks that they exist.
+pages = [
+  "processors/create-a-processor",
+  "processors/relational-processors",
+  "processors/test-a-processor",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0
