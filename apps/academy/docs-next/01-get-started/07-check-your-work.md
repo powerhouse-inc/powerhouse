@@ -23,7 +23,7 @@ To format the files, run `npm run format`. `npm run format:check` reports files 
 
 ## Keep reducer coverage at 95%
 
-`npm run test:coverage` fails when the reducers are below 95% on lines, branches, functions or statements. `vitest.config.ts` sets the threshold and measures these files:
+`npm run test:coverage` fails when the reducers are below 95% on lines, branches, functions, or statements. `vitest.config.ts` sets the threshold and measures these files:
 
 - `document-models/**/v*/modules/**`, the modules of a document model declared with `defineDocumentModel`
 - `document-models/**/src/reducers/**`, the reducers of a legacy document model
@@ -46,7 +46,7 @@ To raise the coverage, add tests in `document-models/<name>/v<n>/tests/`. Don't 
 
 ## Inspect document models
 
-`ph model inspect` describes the project's document models without checking them, and writes nothing. For each document model it prints its digest and compatibility, and for each version the source, scopes, scalars and operations.
+`ph model inspect` describes the project's document models without checking them, and writes nothing. For each document model it prints its digest and compatibility, and for each version the source, scopes, scalars, and operations.
 
 To describe one version, pass `<documentType>@<version>`:
 

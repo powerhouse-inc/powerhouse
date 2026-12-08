@@ -5,7 +5,7 @@ description: What document models, documents, actions, operations, drives, edito
 
 # Concepts
 
-A Powerhouse project is a package of document models and the code around them: editors, drive apps, subgraphs and processors. Documents change only through actions, which a reactor applies and stores as operations. Connect shows the documents, Switchboard serves them over GraphQL and `reactor-mcp`, and Vetra runs both while you develop.
+A Powerhouse project is a package of document models and the code around them: editors, drive apps, subgraphs, and processors. Documents change only through actions, which a reactor applies and stores as operations. Connect shows the documents, Switchboard serves them over GraphQL and `reactor-mcp`, and Vetra runs both while you develop.
 
 ## How the parts fit
 
@@ -22,9 +22,9 @@ A Powerhouse project is a package of document models and the code around them: e
 ## Documents and changes
 
 - **Document model**: a document type. It declares the state schema, the operations grouped in modules, and a reducer for each operation. You declare one with `defineDocumentModel` in `document-models/<name>/`. Its type id has the form `<organization>/<name>`, such as `acme/invoice`. See [How document models work](../02-document-models/01-how-document-models-work.md).
-- **Document**: the data of one document model's type, with an id, a header and a state. It changes only through actions. See [Work with documents](05-work-with-documents.md).
+- **Document**: the data of one document model's type, with an id, a header, and a state. It changes only through actions. See [Work with documents](05-work-with-documents.md).
 - **Scope**: a part of a document's state. `global` state is shared with everyone who can open the document. `local` state is private to each user. See [Define the state](../02-document-models/03-define-the-state.md).
-- **Action**: a request to change a document. It has a type, such as `ADD_LINE_ITEM`, an input and a scope. Editors, subgraphs and the `reactor-mcp` tool `addActions` dispatch actions.
+- **Action**: a request to change a document. It has a type, such as `ADD_LINE_ITEM`, an input, and a scope. Editors, subgraphs, and the `reactor-mcp` tool `addActions` dispatch actions.
 - **Operation**: an action the reactor applied, stored with its index and timestamp in the document's history. An action its reducer rejects is still stored, as an operation that changes nothing. See [Operation errors](../02-document-models/05-operation-errors.md).
 - **Reducer**: the function that applies an action to the state. Reducers are pure and synchronous, so ids, dates and random values come from the action input. See [Add operations](../02-document-models/04-add-operations.md).
 - **Module**: a named group of related operations in a document model, in `document-models/<name>/v<n>/modules/`.
@@ -40,7 +40,7 @@ A Powerhouse project is a package of document models and the code around them: e
 ## Code you write
 
 - **Editor**: a React component that shows a document and dispatches actions to change it. `ph generate document-model --name` writes one with each new document model. See [Create an editor](../04-editors/01-create-an-editor.md).
-- **Drive app**: the view Connect shows for a drive, with its folders and documents. See [Create a drive app](../05-drive-apps/01-create-a-drive-app.md).
+- **Drive app**: the view Connect shows for a drive: its own listing, forms, and tools around the open document. See [Create a drive app](../05-drive-apps/01-create-a-drive-app.md).
 - **Subgraph**: a GraphQL schema and its resolvers, which Switchboard serves. You write one as a class that extends `Subgraph`. See [Create a subgraph](../06-subgraphs/01-create-a-subgraph.md).
 - **Processor**: code that receives the operations of documents and builds data from them. A relational processor writes to database tables. An analytics processor writes analytics data. See [How processors work](../07-processors/01-how-processors-work.md).
 
@@ -53,7 +53,7 @@ A Powerhouse project is a package of document models and the code around them: e
 - **Vetra**: the local development environment that `ph vetra` starts: a Switchboard and Vetra Studio, both loading the project's code. See [Run the project](04-run-the-project.md).
 - **Vetra Studio**: the Connect that Vetra runs. Its Vetra drive holds source documents, from which Vetra can write code. See [Vetra Studio](06-vetra-studio.md).
 - **Host**: an application the project runs, declared in `hosts/<host>/host.js`: `vetra`, `connect`, `switchboard` and others. `ph run <host>` starts one. See [How hosts work](../11-hosts/01-how-hosts-work.md).
-- **Workflow**: a `powerhouse/workflow` document whose steps Switchboard runs when its trigger fires, such as a document change, a schedule or a webhook. Each step calls an action of a piece. See [How workflows work](../10-workflows/01-how-workflows-work.md).
+- **Workflow**: a `powerhouse/workflow` document whose steps Switchboard runs when its trigger fires, such as a document change, a schedule, or a webhook. Each step calls an action of a piece. See [How workflows work](../10-workflows/01-how-workflows-work.md).
 
 ## Agents
 

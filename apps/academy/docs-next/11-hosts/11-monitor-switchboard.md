@@ -37,7 +37,7 @@ Switchboard starts `ReactorInstrumentation` from `@powerhousedao/opentelemetry-i
 | Prefix | Covers |
 | --- | --- |
 | `reactor.queue.*` | Jobs enqueued, dequeued, completed and failed, and the queue's depth. |
-| `reactor.executor.*` | Job duration, active jobs and the operations jobs produce. |
+| `reactor.executor.*` | Job duration, active jobs, and the operations jobs produce. |
 | `reactor.job.*` | The duration of a job from `PENDING` to `READ_READY` or `FAILED`. |
 | `reactor.readmodel.*` | How long the read models take to index a job. |
 | `reactor.eventbus.*` | Events emitted, by type. |

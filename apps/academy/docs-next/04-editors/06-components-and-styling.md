@@ -90,14 +90,14 @@ To show a toast, see [Show toasts](09-show-toasts.md).
 | `scalars`, `scalars/<name>` | `scalars/index.ts`, `scalars/<name>/index.ts` |
 | `subgraphs`, `subgraphs/<name>` | `subgraphs/index.ts`, `subgraphs/<name>/index.ts` |
 
-Don't add an `@/*` alias to `tsconfig.json`. Import with the aliases above or with relative paths.
+Don't add an `@/*` alias to `tsconfig.json`. Import with the preceding aliases or with relative paths.
 
 ## Styles
 
 - Style with Tailwind classes. The project's `style.css` imports Tailwind and Connect's styles, so the design system's tokens work as classes, such as `bg-background`, `text-foreground` and `text-muted-foreground`.
 - The semantic tokens change with Connect's dark mode. Prefer them to fixed colors.
 - The `ph-default-styles` class gives the elements inside it default styles: `h1`, `h2`, `h3`, paragraphs, `small`, text inputs, `textarea`, `select`, checkboxes, radios, buttons, links, lists, labels and `hr`. The generated `editor.tsx` uses it. The styles are in `@layer base`, so a utility class on an element wins.
-- Put the package's own CSS rules and tokens in `style.css` at the project root. `ph build` ships them in the package's stylesheet, so they apply in every Connect that loads the package.
+- Put the package's own CSS rules and tokens in `style.css` at the project root. `ph build` ships them in the package's style sheet, so they apply in every Connect that loads the package.
 - To theme this project's Connect, edit `hosts/connect/style.css`, not `style.css`. See [Theme and brand Connect](../08-connect/08-styles-and-branding.md).
 - A `<style>` tag in a component also works. Scope its selectors to the editor's own elements.
 

@@ -1,6 +1,6 @@
 ---
 title: Run Switchboard on its own
-description: Start the project's Switchboard without Connect with `ph run switchboard`, in production or dev mode, and set its port, public URL, base path, HTTPS, MCP, document model subgraphs and package loading. Read it to serve the project's GraphQL API from a server, or to test Switchboard without Vetra.
+description: Start the project's Switchboard without Connect with `ph run switchboard`, in production or dev mode, and set its port, public URL, base path, HTTPS, MCP, document model subgraphs, and package loading. Read it to serve the project's GraphQL API from a server, or to test Switchboard without Vetra.
 ---
 
 # Run Switchboard on its own
@@ -47,7 +47,7 @@ Switchboard binds every network interface. To bind one address, set `config.swit
 
 | Setting | Effect |
 | --- | --- |
-| `BASE_PATH`, or `config.switchboard.server.basePath` | A route prefix for GraphQL, the explorer, package routes and webhooks. Default `/`. |
+| `BASE_PATH`, or `config.switchboard.server.basePath` | A route prefix for GraphQL, the explorer, package routes, and webhooks. Default `/`. |
 | `PUBLIC_URL`, or `config.switchboard.server.publicUrl` | The origin Switchboard puts in webhook URLs. A bare domain gets `https://`. |
 | `PH_SWITCHBOARD_PUBLIC_URL` | The public URL of the attachment service. Without it, `http(s)://localhost:<port>`. |
 
@@ -66,7 +66,7 @@ For one run, pass `--https`, or `--https-key-file <path>` and `--https-cert-file
 
 | Variable | Effect |
 | --- | --- |
-| `MCP_ENABLED=false` | No `reactor-mcp` at `/mcp`, even with the mcp plugin listed. |
+| `MCP_ENABLED=false` | No `reactor-mcp` at `/mcp`, even when the host lists the `mcp` plugin. |
 | `DOCUMENT_MODEL_SUBGRAPHS_ENABLED=false` | No generated subgraph per document model. See [Document model subgraphs](../12-switchboard-api/03-document-model-subgraphs.md). |
 | `INSPECTION_ENABLED=false` | No inspection subgraph. |
 

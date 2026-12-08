@@ -5,7 +5,7 @@ description: Link one document to another with a typed relationship, change or m
 
 # Relate documents
 
-A relationship is a directed link from a source document to a target document, with a type and optional metadata. The reactor stores it as an operation in the source document's `document` scope, and the `document-indexer` read model keeps the graph of all links. Use relationships for links such as an invoice that references a contract.
+A relationship is a directed link from a source document to a target document. It has a type and optional metadata. The reactor stores it as an operation in the source document's `document` scope, and the `document-indexer` read model keeps the graph of all links. Use relationships for links such as an invoice that references a contract.
 
 Drives use the type `"child"` for the link from a drive to each of its files. A cascading delete follows `"child"` links. Pick another type for your own links, such as `"references"`, unless the target belongs to the source the way a file belongs to its drive.
 

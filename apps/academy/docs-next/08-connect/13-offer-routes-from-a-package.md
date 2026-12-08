@@ -11,17 +11,17 @@ A package's `hosts/connect/routes/` adds routes to every Connect that loads the 
 
 A package offers every route file in its `hosts/connect/routes/` except `_app.tsx` and the files that override Connect's `_app/` routes. Those two apply to the package's own host only. A child of an override joins the route with that id in the Connect that loads the package.
 
-`staticData.nav` and `staticData.settings` list offered routes as they list a project's own routes. The package's stylesheet styles its routes, as it styles its editors. See [Theme and brand Connect](08-styles-and-branding.md).
+`staticData.nav` and `staticData.settings` list offered routes as they list a project's own routes. The package's style sheet styles its routes, as it styles its editors. See [Theme and brand Connect](08-styles-and-branding.md).
 
 ## How Connect loads them
 
 - `ph build` builds the routes as the package export `./connect-routes`, `dist/browser/connect-routes.js`, in the same build as the rest of the package. It sets `connectRoutes: true` in the package's manifest.
 - A module that an editor and a route both import, such as a store or a React context, is one chunk, so they share its state.
-- Connect loads the routes when it loads a package with the flag. It removes them when the package is removed, replaced or reinstalled.
+- Connect loads the routes when it loads a package with the flag. It removes them when the package is removed, replaced, or reinstalled.
 - The routes join the loading Connect's routes by id: `/_app`, `/_app/settings`, `/_app/d/$driveSlug` and the others. Connect skips a route at an id it already serves and logs a warning.
 - A deep link or a reload on a package's page waits up to 10 seconds for the package's routes to load before Connect shows its 404 page.
 - Removing a package while one of its pages is open takes Connect to its home page first.
-- Packages installed with `ph install --local`, `provider: "local"`, register in a production build through the page's import map, as on the dev server.
+- Packages installed with `ph install --local`, `provider: "local"`, register in a production build through the page's import map, as they do on Connect's dev server.
 - The project's own Connect doesn't load its package's routes this way. Its host build already has them.
 
 ## Imports in an offered route
@@ -32,7 +32,7 @@ Connect shares `@powerhousedao/connect-core`, `@tanstack/react-router` and `@pow
 | --- | --- |
 | `ContentOutlet`, `useDriveRouteData`, `useDriveRouteIds`, `ModalDialog`, `useNavRoutes`, `useSidebarMode` | `@powerhousedao/connect-core/router` |
 | `SidebarItem` and other design-system parts | `@powerhousedao/design-system/connect` |
-| Hooks, navigation and actions | `@powerhousedao/reactor-browser` |
+| Hooks, navigation, and actions | `@powerhousedao/reactor-browser` |
 | Document models and editor components | The package's own code, such as `document-models/<name>` |
 
 - `ph build` fails, naming the file, when an offered route imports `@powerhousedao/connect` or reaches a module that does. `npm run tsc` and `npm run lint` fail on it too. The rest of the package gets a warning, because its build would bundle its own copy of the Connect modules it uses, apart from Connect's state.

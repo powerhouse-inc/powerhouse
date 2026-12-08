@@ -35,7 +35,7 @@ Every string in a step's config can hold `{{ }}` expressions, including strings 
 
 The rules:
 
-- A field that is one expression and nothing else takes the raw value. `{{steps.count.output.total}}` passes a number. In other text, each expression becomes text: `null` as an empty string, an object or array as JSON.
+- A field that is one expression and nothing else takes the raw value. `{{steps.count.output.total}}` passes a number. In other text, each expression becomes text. `null` becomes an empty string, and an object or an array becomes JSON.
 - Brackets read keys that aren't plain names, and array items: `{{steps.fetch.output.headers["content-type"]}}`, `{{steps.list.output.items[0]}}`.
 - A path that names nothing fails the step with `Unresolved reference {{steps.x.output.y}}`. A `?` at the end makes a missing value `null`: `{{steps.x.output.y?}}`.
 - `||` takes the first term that isn't `null` or `""`: `{{steps.lookup.output.name || trigger.payload.name || 'unknown'}}`.
@@ -73,7 +73,7 @@ To build a workflow from code or with a coding agent, create a `powerhouse/workf
 6. `PUBLISH_WORKFLOW` with `publishedAt`.
 7. `SET_WORKFLOW_STATUS` with `status: "ENABLED"`. Before the first publish, it fails with `Publish the workflow before enabling it`.
 
-Ask the reactor for block names and versions instead of writing them from memory: the `pieceActions`, `pieceTriggers` and `blockDescriptor` queries return them. See [Workflow runtime API](10-workflow-runtime-api.md). [Work with documents through reactor-mcp](../01-get-started/05-work-with-documents.md) shows how a coding agent creates a document and dispatches actions.
+Ask the reactor for block names and versions instead of writing them from memory: the `pieceActions`, `pieceTriggers`, and `blockDescriptor` queries return them. See [Workflow runtime API](10-workflow-runtime-api.md). [Work with documents through `reactor-mcp`](../01-get-started/05-work-with-documents.md) shows how a coding agent creates a document and dispatches actions.
 
 The document doesn't record whether a step is complete. Studio checks the required fields before it publishes, and code that writes the document must check them itself. At run time, a step that misses a required field fails with a `PropsValidationError` that names each field. Studio also writes each field's default value into `config` when it adds a step. Code that adds steps should do the same, with the defaults from `blockDescriptor`.
 

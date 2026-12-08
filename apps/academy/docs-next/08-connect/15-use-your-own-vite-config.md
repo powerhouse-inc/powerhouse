@@ -27,7 +27,7 @@ description: Start Connect's dev server from a project `vite.config.ts` built on
 3. Put your plugins and settings in the object that `mergeConfig` lays over the base.
 4. Add a script to `package.json`, such as `"connect:vite": "vite"`, and run it with the project's package manager.
 
-The dev server serves the project's `index.html` and `main.tsx`, which `ph init` writes, with Connect's routes, styles and packages.
+Vite then serves the project's `index.html` and `main.tsx`, which `ph init` writes, with Connect's routes, styles, and packages.
 
 ## Options
 
@@ -50,8 +50,8 @@ The `ph` dev servers load the DevTools dock. A dev server of your own loads it o
 }
 ```
 
-Import `devtoolsVitePlugin` from `@powerhousedao/devtools/server`. The plugin applies to the dev server only.
+Import `devtoolsVitePlugin` from `@powerhousedao/devtools/server`. The plugin runs only in Vite's dev server, not in a build.
 
-## Build with ph connect build
+## Build with `ph connect build`
 
-Keep `ph connect build` for a production build. Before it builds the app, it builds the reactor's shared worker and the shared dependencies into the output folder. A plain `vite build` of this config skips both steps.
+Keep `ph connect build` for a production build. Before it builds Connect, it builds the reactor's shared worker and the shared dependencies into the output folder. A plain `vite build` of this config skips both steps.

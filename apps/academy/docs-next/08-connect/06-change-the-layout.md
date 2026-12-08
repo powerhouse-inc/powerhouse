@@ -11,7 +11,7 @@ A project's `hosts/connect/routes/_app.tsx` replaces Connect's `_app` layout. Co
 
 To keep Connect's layout, render `AppLayout` from `@powerhousedao/connect/generic`:
 
-- `header` and `footer` add a bar above or below the page.
+- `header` and `footer` add a bar at the top or bottom of the page.
 - `sidebar` replaces the sidebar. Pass `ConnectSidebar`, Connect's sidebar, to keep it. Its `extraItems` go after the drives and the nav links.
 
 ```tsx
@@ -151,9 +151,9 @@ export const Route = createFileRoute("/_app")({
 ```
 
 - Without a `pendingComponent` on `_app`, the loading screen shows core's spinner.
-- The render runs at build time, in Node, with no drives. Components on the path to `/` must not touch `window` while they render. During the render, `useDrives()` returns `undefined`, so show nothing for data that isn't there yet.
-- Vetra Studio renders the screen too, at start and when a route changes. When the render fails, Vetra Studio shows the error over the page and in its log, because `ph connect build` fails on it.
+- The render runs at build time, in Node, with no drives. Components on the path to `/` must not use `window` while they render. During the render, `useDrives()` returns `undefined`, so show nothing for data that isn't there yet.
+- Vetra Studio also renders the screen at start and when a route changes. When the render fails, Vetra Studio shows the error over the page and in its log, because `ph connect build` fails on it.
 - On a deep link the screen is the same, with no item marked current. The page appears once Connect routes.
-- Tailwind builds the screen's inline CSS from the project's `style.css` and the host's stylesheet, for the classes in the screen's markup only, without third-party CSS. The full stylesheet loads without blocking the first paint.
+- Tailwind builds the screen's inline CSS from the project's `style.css` and the host's style sheet, for the classes in the screen's markup only, without third-party CSS. The full style sheet loads without blocking the first paint.
 - `staticData.nav` items are links the layout renders, so they appear on the loading screen. Drives arrive later, so render the drive items after the static items to avoid a layout shift.
 - Connect's own loading image is `connect.branding.loader`. See [Theme and brand Connect](08-styles-and-branding.md).

@@ -78,7 +78,7 @@ for (const item of state.global.items) {
 ```
 
 - `context.resultingState` is a JSON string of the document's state after the operation, with a key per scope. A replay can leave it out, so check for it. See [How processors work](01-how-processors-work.md#replays).
-- The same operation can arrive twice. Upsert, as above, or insert with `.onConflict((oc) => oc.doNothing())`.
+- The same operation can arrive twice. Upsert, as the preceding example does, or insert with `.onConflict((oc) => oc.doNothing())`.
 - This example adds and updates rows. To remove an item's row when the item leaves the list, delete the document's rows that aren't in the new state.
 
 ## Choose the namespace

@@ -44,7 +44,7 @@ export const invoiceLineItems = invoiceModel.module("line-items", {
 - `global({ ... })` declares an operation on the global state. `local({ ... })` declares one on the local state: `operations: ({ global, local }) => ({ ... })`.
 - `input` is a `ph.input({ fields })`. Fields follow the rules in [Define the state](03-define-the-state.md). Through `ph.ref`, an input can use a `ph.enum` or a named `ph.input`. It cannot use a `ph.object`, so mirror a state object in a `ph.input` of its own.
 - `errors` declares the errors the reducer can throw. See [Operation errors](05-operation-errors.md).
-- `reduce(state, input, context)` changes `state`, the scope's state, in place and returns nothing.
+- `reduce(state, input, context)` changes the scope's state, `state`, in place. It returns nothing.
 
 ## Name the operation
 

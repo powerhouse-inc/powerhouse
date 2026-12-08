@@ -1,6 +1,6 @@
 ---
 title: How processors work
-description: What a processor receives and when, how a factory makes one processor per drive, the difference between relational and analytics processors, where processors run, where a new processor starts, and what replays, clears and errors do. Read it before you design a processor or a query over its data.
+description: What a processor receives and when, how a factory makes one processor per drive, the difference between relational and analytics processors, where processors run, where a new processor starts, and what replays, clears, and errors do. Read it before you design a processor or a query over its data.
 ---
 
 # How processors work
@@ -64,7 +64,7 @@ The host makes a processor for each drive, but no filter field names a drive. Ev
 | Writes | Rows in tables you define, with Kysely. | Numeric series by metric and dimension. |
 | Storage | One namespace per drive in the relational database. | The host's analytics store. |
 | Read by | A subgraph, or an editor in Connect. | The core `analytics` subgraph. |
-| Use it for | Lists, indexes and lookups across documents. | Totals and time series. |
+| Use it for | Lists, indexes, and lookups across documents. | Totals and time series. |
 
 See [Build a relational processor](03-relational-processors.md) and [Build an analytics processor](04-analytics-processors.md).
 
@@ -90,7 +90,7 @@ Operations before that starting point never reach the processor, a rerun include
 
 ## Replays
 
-A replay delivers operations the host reads back from its operation index: a processor's first catch-up, the catch-up after a restart, a retry and a rerun. A live delivery carries `context.resultingState`. On a replay it depends on the record's `replayState`:
+A replay delivers operations the host reads back from its operation index: a processor's first catch-up, the catch-up after a restart, a retry, and a rerun. A live delivery carries `context.resultingState`. On a replay it depends on the record's `replayState`:
 
 | `replayState` | A replay delivers |
 | --- | --- |
