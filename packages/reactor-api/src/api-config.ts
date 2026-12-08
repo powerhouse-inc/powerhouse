@@ -5,6 +5,10 @@ import {
 import { childLogger, type ILogger } from "document-model";
 import type { GatewayAdapterType } from "./graphql/gateway/factory.js";
 import { resolveWsCredentialRecheckIntervalMs } from "./graphql/ws-credential-monitor.js";
+import {
+  parseCredentialRefreshInterval,
+  resolveCredentialRefreshIntervalMs,
+} from "./services/credential-refresh.js";
 import { DEFAULT_PERMISSION_CACHE_TTL_MS } from "./services/permission-cache.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -50,6 +54,9 @@ export type ReactorApiConfig = {
     skipCredentialVerification?: boolean;
     credentialCacheTtlMs?: number;
     wsRecheckMs?: number;
+    /** How often recorded credentials are re-checked at their Renown in the
+     *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); `0` turns it off. */
+    credentialRefreshMs?: number;
     /** No longer read (warned when on): no caller becomes the owner. */
     ownerClaim?: boolean;
     /** Who operates the host besides `admins`, as its launcher says
@@ -158,6 +165,14 @@ export function reactorApiConfigFromEnv(
               env.WS_CREDENTIAL_RECHECK_INTERVAL_MS,
               (raw) => resolveWsCredentialRecheckIntervalMs(raw, logger),
               isWsRecheckMs,
+            ),
+      credentialRefreshMs:
+        env.PH_CREDENTIAL_REFRESH_INTERVAL === undefined
+          ? undefined
+          : validOrUnset(
+              env.PH_CREDENTIAL_REFRESH_INTERVAL,
+              (raw) => resolveCredentialRefreshIntervalMs(raw, logger),
+              (raw) => parseCredentialRefreshInterval(raw) !== undefined,
             ),
       access: pruned({
         mode: env.ACCESS?.trim().toLowerCase() || undefined,

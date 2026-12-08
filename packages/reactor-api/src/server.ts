@@ -88,6 +88,10 @@ import {
 } from "./http/oauth-metadata.js";
 import { mountOAuthRoutes } from "./http/oauth-routes.js";
 import { runAsCaller } from "./services/host-session-scope.js";
+import {
+  CredentialRefresh,
+  DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS,
+} from "./services/credential-refresh.js";
 import { HostSessions } from "./services/host-sessions.js";
 import {
   identityKeyBesideLogin,
@@ -248,6 +252,10 @@ type Options = {
     skipCredentialVerification?: boolean;
     credentialCacheTtlMs?: number;
     wsRecheckMs?: number;
+    /** How often the records in `credentials/` are re-checked at their
+     *  Renown in the background (`PH_CREDENTIAL_REFRESH_INTERVAL`): a
+     *  minute by default, `0` turns it off. Never a gate: no request waits. */
+    credentialRefreshMs?: number;
     /** No longer read (warned when on): no caller becomes the owner; the
      *  operator runs the instance (`operator`), or is in `admins`. */
     ownerClaim?: boolean;
@@ -817,6 +825,16 @@ function boundPortOf(httpServer: http.Server): number {
   return address.port;
 }
 
+/** An interval as the boot line says it: `45 s`, `1 minute`, `5 minutes`, `2 hours`. */
+function describeInterval(ms: number): string {
+  const unit = (count: number, name: string) =>
+    `${count} ${name}${count === 1 ? "" : "s"}`;
+  if (ms % 3_600_000 === 0) return unit(ms / 3_600_000, "hour");
+  if (ms % 60_000 === 0) return unit(ms / 60_000, "minute");
+  if (ms % 1_000 === 0) return `${ms / 1_000} s`;
+  return `${ms} ms`;
+}
+
 /** Per-server settings resolved once from options. */
 type ServerSettings = {
   basePath: string;
@@ -1125,6 +1143,27 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
       "auth.hostSessions is on, but this host checks credentials with its own verifier: host session tokens are refused.",
     );
   }
+  // The records re-checked at their Renown in the background: never a gate.
+  let credentialRefresh: CredentialRefresh | undefined;
+  if (credentialVerifier) {
+    const intervalMs =
+      optionAuth.credentialRefreshMs ?? DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS;
+    if (intervalMs > 0) {
+      credentialRefresh = new CredentialRefresh({
+        verifier: credentialVerifier,
+        intervalMs,
+        logger: logger.child(["credential-refresh"]),
+      });
+      logger.info(
+        "Recorded credentials are re-checked at their Renown every @interval.",
+        describeInterval(intervalMs),
+      );
+    } else {
+      logger.info(
+        "Recorded credentials are not re-checked at their Renown (PH_CREDENTIAL_REFRESH_INTERVAL=0): a withdrawal there reaches this host only through a withdrawal here.",
+      );
+    }
+  }
   let accessGate: AccessGate | undefined;
   if (licensed && optionAuth.access?.gateUrl && optionAuth.access.gateToken) {
     accessGate = createVetraAccessGate({
@@ -1249,7 +1288,10 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const dbClosers: Array<() => Promise<void>> = [];
   if (credentialVerifier) {
     const verifier = credentialVerifier;
+    // Off every request's path: the first pass is an interval away.
+    credentialRefresh?.start();
     dbClosers.push(() => {
+      credentialRefresh?.dispose();
       verifier.close();
       hostSessions?.close();
       return Promise.resolve();

@@ -204,6 +204,9 @@ const authSchema = z.object({
   /** Unset: 0 with a "self" renown source, else the AuthService default. */
   credentialCacheTtlMs: nonNegative.optional(),
   wsRecheckMs: nonNegative.optional(),
+  /** How often recorded credentials are re-checked at their Renown in the
+   *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); unset is a minute, 0 off. */
+  credentialRefreshMs: nonNegative.optional(),
   /** No longer read (warned when on): the operator runs the instance. */
   ownerClaim: z.boolean().default(false),
   /** No longer read (warned when on): Renown's answers are always kept. */
