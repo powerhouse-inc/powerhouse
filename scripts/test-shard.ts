@@ -36,6 +36,9 @@ const EXTRA_BUILD_DEPS: Record<string, string[]> = {
     "@powerhousedao/connect",
     "@powerhousedao/versioned-documents",
   ],
+  // mcp-signed.test.ts names packages/vetra as a package of the project's
+  // config; `ph mcp` and the switchboard load its models from its dist.
+  "@powerhousedao/ph-cli": ["@powerhousedao/vetra"],
   // The controller e2e spawns real switchboards through ph-cli's dist, and
   // serves Connect's dist.
   "@powerhousedao/reactor-monitor-app": [
@@ -48,9 +51,6 @@ const EXTRA_BUILD_DEPS: Record<string, string[]> = {
     "@powerhousedao/ph-run",
     "@powerhousedao/clint-common",
   ],
-  // mcp-signed hands `ph mcp` packages/vetra by path as a config package: the
-  // plain-Node child loads it from its dist, and ph-cli does not depend on it.
-  "@powerhousedao/ph-cli": ["@powerhousedao/vetra"],
 };
 
 // Read from the script so a package added there lands in a shard automatically.

@@ -69,6 +69,8 @@ for (const [suite, weights, total] of [
         assert.ok(selectors.has("@powerhousedao/connect..."));
         assert.ok(selectors.has("@powerhousedao/versioned-documents..."));
       }
+      // mcp-signed.test.ts loads packages/vetra's built models as a package
+      // of the project's config.
       if (packages.includes("@powerhousedao/ph-cli")) {
         assert.ok(selectors.has("@powerhousedao/vetra..."));
       }
