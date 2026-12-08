@@ -784,6 +784,84 @@ describe("ph migrate's identity step", () => {
       );
     });
 
+    it("asks the Renown a login file records alone, and names no other", async () => {
+      const RECORDED = "https://renown.recorded.test";
+      const stored = JSON.parse(login(INSTANCE_DID)) as Record<string, unknown>;
+      stored.renownUrl = `${RECORDED}/`;
+      const recordedLogin = () => {
+        write(path.join(ph, ".renown.json"), JSON.stringify(stored));
+        write(path.join(ph, ".keypair.json"), '{"instance":"key"}');
+      };
+      recordedLogin();
+
+      // A dry run names the recorded Renown, not --renown-url's or the others.
+      expect(await run(true)).toBe(0);
+      let text = out.join("\n");
+      expect(text).toContain(
+        `  Would ask Renown at ${RECORDED} (recorded in .ph/.renown.json as the Renown it was made at).`,
+      );
+      expect(text).toContain(
+        `Would withdraw the project's Renown login of ada (${PERSON}) at ${RECORDED} with a bearer of .ph/.keypair.json`,
+      );
+      expect(text).not.toContain("would ask the other Renowns");
+      expect(text).not.toContain(RENOWN);
+
+      // Withdrawn there, with no other Renown asked.
+      out = [];
+      expect(await run(false)).toBe(0);
+      expect(withdrawn.map((w) => w.renownUrl)).toEqual([RECORDED]);
+      expect(checked).toEqual([]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      text = out.join("\n");
+      expect(text).toContain(`  Asking Renown at ${RECORDED} (recorded in`);
+      expect(text).toContain(
+        `Withdrew the project's Renown login of ada (${PERSON}) at ${RECORDED}; kept its credential as a tombstone`,
+      );
+      expect(text).not.toContain(RENOWN);
+
+      // "Not found" there: its own read model settles it, the others are not
+      // asked, and the lines name no Renown that was not.
+      recordedLogin();
+      out = [];
+      withdrawn = [];
+      answers = [{ status: "not-found" }];
+      checks = ["revoked"];
+      expect(await run(false)).toBe(0);
+      expect(checked.map((c) => c.renownUrl)).toEqual([RECORDED]);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      text = out.join("\n");
+      expect(text).toContain(
+        `${RECORDED} withdrew the project's Renown login of ada (${PERSON}) already, so there was nothing to withdraw; kept its credential as a tombstone`,
+      );
+      for (const other of [RENOWN, LEGACY, STAGING]) {
+        expect(text).not.toContain(other);
+      }
+
+      // Absent from its read model too: gone, with the same silence.
+      recordedLogin();
+      out = [];
+      answers = [{ status: "not-found" }];
+      checks = ["absent"];
+      expect(await run(false)).toBe(0);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain(
+        `The project's Renown login of ada (${PERSON}) is held no more at ${RECORDED}, where it was made, so there was nothing to withdraw`,
+      );
+
+      // Its read model still holds it: the files stay, the wallet is named.
+      recordedLogin();
+      out = [];
+      answers = [{ status: "not-found" }];
+      checks = ["active"];
+      expect(await run(false)).toBe(1);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+      text = out.join("\n");
+      expect(text).toContain(
+        `Could not withdraw the project's Renown login of ada (${PERSON}): ${RECORDED} answers that it holds no such credential, yet its read model holds it.`,
+      );
+      expect(text).toContain(`Withdraw it with your wallet at ${RECORDED}/me`);
+    });
+
     it("counts one Renown spelled two ways once", async () => {
       legacyLogin();
       write(
