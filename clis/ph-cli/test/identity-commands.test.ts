@@ -582,6 +582,53 @@ describe("logins per Renown", () => {
     ).toBe(true);
   });
 
+  it("ph whoami says which login administers this project's hosts when that is another", async () => {
+    await login(RENOWN);
+    await login(OTHER, BOB);
+    // No auth.renown.url: `ph` uses PH_CONNECT_RENOWN_URL's login, a host the
+    // login at RENOWN_URL, the Renown it checks credentials at.
+    const project = path.join(root, "project");
+    fs.mkdirSync(project, { recursive: true });
+    const config = path.join(project, "powerhouse.config.json");
+    fs.writeFileSync(config, "{}");
+    vi.stubEnv("PH_CONNECT_RENOWN_URL", OTHER);
+    vi.stubEnv("RENOWN_URL", RENOWN);
+    vi.spyOn(process, "cwd").mockReturnValue(project);
+
+    await runWhoami({}, print);
+
+    expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
+    expect(lines).toContain(
+      `This project's hosts (ph dev, ph run) are administered by your login at ${RENOWN} (0x5aAe...eAed), the Renown they check credentials at (RENOWN_URL): not the login above.`,
+    );
+
+    // With auth.renown.url both are the same login: nothing to say.
+    lines = [];
+    fs.writeFileSync(
+      config,
+      JSON.stringify({ auth: { admins: [], renown: { url: OTHER } } }),
+    );
+    await runWhoami({}, print);
+    expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
+    expect(lines.some((l) => l.startsWith("This project's hosts"))).toBe(false);
+
+    // The host's Renown holds no login of yours: whoami says so, and what to run.
+    lines = [];
+    fs.writeFileSync(config, "{}");
+    vi.stubEnv("RENOWN_URL", undefined);
+    await runWhoami({}, print);
+    expect(lines[0]).toBe("Logged in with Renown as 0xfB69...d359");
+    expect(lines).toContain(
+      `This project's hosts (ph dev, ph run) count no login of yours as an administrator: they check credentials at ${DEFAULT_RENOWN_URL} (the default Renown), where you are not logged in. Run: ph login --renown-url ${DEFAULT_RENOWN_URL}`,
+    );
+
+    // Outside a project nothing is said of hosts.
+    lines = [];
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    await runWhoami({}, print);
+    expect(lines.some((l) => l.startsWith("This project's hosts"))).toBe(false);
+  });
+
   it("ph logout with two logins and no choice refuses", async () => {
     await login(RENOWN);
     await login(OTHER, BOB);

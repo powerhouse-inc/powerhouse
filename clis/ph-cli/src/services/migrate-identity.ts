@@ -1140,7 +1140,8 @@ function unsignedWrites(step: Step): void {
   }
 }
 
-function envValue(file: string, name: string): string | undefined {
+/** The value `name` has in the env file `file` (read, never loaded); undefined when unset or unreadable. */
+export function envValue(file: string, name: string): string | undefined {
   try {
     const text = fs.readFileSync(file, "utf8");
     const match = new RegExp(

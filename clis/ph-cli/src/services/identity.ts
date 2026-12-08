@@ -1,13 +1,16 @@
 import {
   addressOfKey,
   askPassword,
+  canonicalRenownUrl,
   changePseudonymPassword,
   generatePrivateKey,
   identityDataDir,
   type IdentityInfo,
   IDENTITY_KEY_ENV,
+  isGlobalProject,
   listLogins,
   type LoginInfo,
+  projectRenownUrl,
   pseudonymLabel,
   readActiveIdentity,
   readLogin,
@@ -26,7 +29,12 @@ import type { LoginFiles, WithdrawResult } from "@renown/sdk/identity";
 import type { DelegationCredentialStatus } from "@renown/sdk/node";
 import fs from "node:fs";
 import path from "node:path";
-import { goneWords, knownRenowns, whereHeld } from "./migrate-identity.js";
+import {
+  envValue,
+  goneWords,
+  knownRenowns,
+  whereHeld,
+} from "./migrate-identity.js";
 
 /**
  * `ph whoami`, `ph logout` and `ph identity`: who acts here, the Renown login
@@ -150,6 +158,63 @@ export function notLoggedInLines(
   ];
 }
 
+/**
+ * The Renown a host of the project checks credentials at, which decides whose
+ * login administers it (reactor-api's operator set reads the OS user's login
+ * there): `auth.renown.url`, else `RENOWN_URL` (the environment, then the
+ * project's `.env`, which the host loads), else the default.
+ */
+function hostRenown(
+  projectDir: string,
+  env: NodeJS.ProcessEnv,
+): { url: string; from: string } {
+  const configured = projectRenownUrl(projectDir);
+  if (configured) return { url: configured, from: "auth.renown.url" };
+  const candidates: [string | undefined, string][] = [
+    [env.RENOWN_URL, "RENOWN_URL"],
+    [
+      envValue(path.join(projectDir, ".env"), "RENOWN_URL"),
+      "RENOWN_URL in .env",
+    ],
+  ];
+  for (const [value, from] of candidates) {
+    if (!value?.trim()) continue;
+    try {
+      return { url: canonicalRenownUrl(value), from };
+    } catch {
+      // An unusable value names no Renown.
+    }
+  }
+  return { url: DEFAULT_RENOWN_URL, from: "the default Renown" };
+}
+
+/**
+ * `ph whoami` in a project: which login administers the project's hosts (the
+ * one at the Renown they check credentials at), when that is not the login
+ * `shown`, the one `ph` commands use here. Undefined outside a project, and
+ * when both are the same login (or there is neither).
+ */
+export function hostLoginLine(
+  projectDir: string,
+  shown: LoginInfo | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (
+    isGlobalProject(projectDir) ||
+    !fs.existsSync(path.join(projectDir, "powerhouse.config.json"))
+  ) {
+    return undefined;
+  }
+  const host = hostRenown(projectDir, env);
+  const login = readLogin(env, undefined, { renownUrl: host.url });
+  if (login?.file === shown?.file) return undefined;
+  const hosts = "This project's hosts (ph dev, ph run)";
+  if (login) {
+    return `${hosts} are administered by your login at ${host.url} (${login.label}), the Renown they check credentials at (${host.from})${shown ? ": not the login above" : ""}.`;
+  }
+  return `${hosts} count no login of yours as an administrator: they check credentials at ${host.url} (${host.from}), where you are not logged in. Run: ph login --renown-url ${host.url}`;
+}
+
 /** Where the choice of Renown came from, as `ph whoami` names it. */
 function sourceName(selected: SelectedRenown, env: NodeJS.ProcessEnv): string {
   switch (selected.source) {
@@ -229,6 +294,10 @@ export async function runWhoami(
     );
     if (also) print(also);
   }
+  // A host of this project counts the login at its own Renown, which may be
+  // another than the one `ph` uses here.
+  const hostLine = hostLoginLine(projectDir, login, env);
+  if (hostLine) print(hostLine);
   const fromEnv = env.PH_CONNECT_RENOWN_URL?.trim();
   if (
     selected.source === "project" &&
