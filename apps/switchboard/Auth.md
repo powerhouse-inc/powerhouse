@@ -481,12 +481,16 @@ The credential records in the data folder (`.ph/credentials/`) answer at the
 door without a call to Renown. In the background the host re-checks them at
 the Renown that holds each credential every `PH_CREDENTIAL_REFRESH_INTERVAL`
 (milliseconds, or a duration such as `30s`, `5m`, `1h`; default a minute; `0`
-turns the refresh off), at most 100 records a pass, the longest unasked first.
+turns the refresh off), at most 25 records a pass, the longest unasked first.
+A record no Renown can hold (a pseudonym's, a page's, the desktop's, an
+enrolled one, a host session's a pseudonym approved) is never asked about.
 Only a switchboard read model's word counts: a credential it revoked or that
 expired there is withdrawn here (the tombstone a withdrawal writes), and the
 door refuses it from the next request with the reason `withdrawn-at-renown`; a
 Renown that does not answer, or has no read model, leaves the record as it is
-until the next pass. No request waits on the refresh. The boot says
+until the next pass; a record naming no Renown that no Renown holds is asked
+again after ten intervals, doubling each time, a day at most. No request waits
+on the refresh. The boot says
 `Recorded credentials are re-checked at their Renown every <interval>.`
 
 A package built against an older `reactor-api` sees `this.credentials` as

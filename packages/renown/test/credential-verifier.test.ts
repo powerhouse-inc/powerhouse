@@ -1,6 +1,7 @@
 import {
   credentialRecordFile,
   credentialWithdrawalFile,
+  readCredentialRecordCheck,
   readCredentialRecordLastChecked,
   readCredentialRecordLastUsed,
   readCredentialWithdrawal,
@@ -914,16 +915,17 @@ describe("createCredentialVerifier: the refresh of records", () => {
   it("asks a record naming no Renown at the host's own and the legacy one, the longest unasked first, at most `limit` a pass", async () => {
     const first = await issue({ session: "did:key:zFirst" });
     const second = await issue({ session: "did:key:zSecond" });
+    // Logins from before their Renown was recorded: `cli`, naming none.
     const a = writeCredentialRecord({
       dataDir,
       credential: first,
-      source: "enrolled",
+      source: "cli",
       now: new Date("2026-12-01T00:00:00.000Z"),
     });
     const b = writeCredentialRecord({
       dataDir,
       credential: second,
-      source: "enrolled",
+      source: "cli",
       now: new Date("2026-12-02T00:00:00.000Z"),
     });
     // The host's own Renown never held either; the legacy one revoked the second.
@@ -945,6 +947,144 @@ describe("createCredentialVerifier: the refresh of records", () => {
     expect(fs.existsSync(credentialRecordFile(dataDir, a.id))).toBe(true);
     // Both asked within the interval: nothing is due.
     expect(await v.refresh({ limit: 1 })).toMatchObject({ asked: 0 });
+  });
+
+  it("asks no Renown about a record no Renown can hold", async () => {
+    const record = async (
+      session: string,
+      o: Partial<Parameters<typeof writeCredentialRecord>[0]>,
+    ) =>
+      writeCredentialRecord({
+        dataDir,
+        credential: await issue({ session }),
+        source: "cli",
+        ...o,
+      });
+    // A pseudonym's own, so marked; a page's; the desktop's; an enrolled
+    // one; a host session's naming no Renown.
+    await record("did:key:zPseudonym", { renownHeld: false });
+    await record("did:key:zPage", { source: "browser" });
+    await record("did:key:zDesktop", { source: "desktop" });
+    await record("did:key:zEnrolled", { source: "enrolled" });
+    await record("did:key:zSession", { source: "host-session" });
+    // A real pseudonym's session credential, written as openSession does.
+    const identity = await resolveActiveIdentity({
+      dataDir,
+      interactive: false,
+      create: true,
+      env: { PH_IDENTITY_HOME: path.join(dataDir, "home") },
+    });
+    writeCredentialRecord({
+      dataDir,
+      credential: await identity!.issueSessionCredential!("did:key:zAgent", {
+        label: "agent",
+        expiresInDays: 30,
+      }),
+      source: "cli",
+      renownHeld: false,
+    });
+    const asked = renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [] } });
+    const v = verifier({ renownUrl: OWN, watch: false });
+    expect(await v.refresh()).toEqual({
+      asked: 0,
+      held: 0,
+      withdrawn: [],
+      absent: 0,
+      unanswered: 0,
+    });
+    expect(asked).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    // A host session's naming its Renown is asked there, like any other.
+    const { id } = await record("did:key:zRenownSession", {
+      source: "host-session",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [] } });
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(1);
+  });
+
+  it("backs off a record naming no Renown that no Renown holds: ten intervals, doubling, a day at most", async () => {
+    const credential = await issue();
+    const { id } = writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+    });
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [] } });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    const minute = 60_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: new Date(clock).toISOString(),
+      absent: 1,
+    });
+    // Not next pass, nor for ten intervals; then once more.
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 8 * minute + 59_000;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(2);
+    // Doubled: twenty intervals now. A restart reads the note the same.
+    clock += 19 * minute;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    expect(
+      await verifier({
+        renownUrl: OWN,
+        watch: false,
+        now: () => clock,
+      }).refresh(),
+    ).toMatchObject({ asked: 0 });
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(3);
+    // Eight more such answers would pass a day: the wait caps there.
+    for (let i = 0; i < 8; i++) {
+      clock += 24 * 3_600_000;
+      expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    }
+    expect(readCredentialRecordCheck({ dataDir, id })?.absent).toBe(11);
+    clock += 24 * 3_600_000 - 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 0 });
+    clock += 1_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1 });
+    // Held after all (the legacy Renown): the interval is back.
+    renowns({ [OWN]: { rows: [] }, [LEGACY]: { rows: [rowOf(credential)] } });
+    clock += 24 * 3_600_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: new Date(clock).toISOString(),
+      absent: 0,
+    });
+    clock += minute;
+    expect(await v.refresh()).toMatchObject({ asked: 1, held: 1 });
+    // Revoked there: withdrawn here, whatever the pace was.
+    renowns({
+      [OWN]: { rows: [] },
+      [LEGACY]: { rows: [rowOf(credential, true)] },
+    });
+    clock += minute;
+    expect((await v.refresh()).withdrawn.map((w) => w.id)).toEqual([id]);
+    expect(readCredentialWithdrawal({ dataDir, id })?.by).toBe("renown");
+  });
+
+  it("keeps the interval for a record naming its Renown, absent there or not", async () => {
+    const credential = await issue();
+    writeCredentialRecord({
+      dataDir,
+      credential,
+      source: "cli",
+      renownUrl: ISSUER,
+    });
+    renowns({ [ISSUER]: { rows: [] } });
+    let clock = Date.now();
+    const v = verifier({ renownUrl: OWN, watch: false, now: () => clock });
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
+    clock += 61_000;
+    expect(await v.refresh()).toMatchObject({ asked: 1, absent: 1 });
   });
 
   it("asks a Renown that gave no answer once a pass, and skips expired records", async () => {

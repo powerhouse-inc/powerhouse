@@ -20,6 +20,7 @@ import {
   noteCredentialRecordUsed,
   pruneCredentialRecords,
   readCredentialRecord,
+  readCredentialRecordCheck,
   readCredentialRecordLastChecked,
   readCredentialRecordLastUsed,
   readCredentialWithdrawal,
@@ -168,8 +169,34 @@ describe("credential records", () => {
     expect(readCredentialRecordLastChecked({ dataDir, id })).toBe(
       at.toISOString(),
     );
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: at.toISOString(),
+      absent: 0,
+    });
+    // Absent at every Renown asked, for the third pass in a row.
+    noteCredentialRecordChecked({ dataDir, id, at, absent: 3 });
+    expect(readCredentialRecordCheck({ dataDir, id })).toEqual({
+      at: at.toISOString(),
+      absent: 3,
+    });
+    expect(readCredentialRecordLastChecked({ dataDir, id })).toBe(
+      at.toISOString(),
+    );
     expect(credentialRecordCheckedFile(dataDir, id)).toBe(
       path.join(credentialRecordsDir(dataDir), `${id}.checked`),
+    );
+    // A pseudonym's record says no Renown holds it; one naming its Renown does not.
+    const own = writeCredentialRecord({
+      dataDir,
+      credential: credential({ session: "did:key:zOwn" }),
+      source: "cli",
+      renownHeld: false,
+    });
+    expect(readCredentialRecord({ dataDir, id: own.id })?.renownHeld).toBe(
+      false,
+    );
+    expect(readCredentialRecord({ dataDir, id })).not.toHaveProperty(
+      "renownHeld",
     );
     // A new credential for the binding starts unchecked.
     writeCredentialRecord({
