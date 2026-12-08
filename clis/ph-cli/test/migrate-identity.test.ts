@@ -862,6 +862,42 @@ describe("ph migrate's identity step", () => {
       expect(text).toContain(`Withdraw it with your wallet at ${RECORDED}/me`);
     });
 
+    it("keeps a login that records a Renown URL it cannot read, asking no Renown", async () => {
+      const stored = JSON.parse(login(INSTANCE_DID)) as Record<string, unknown>;
+      stored.renownUrl = "ftp://renown.recorded.test";
+      write(path.join(ph, ".renown.json"), JSON.stringify(stored));
+      write(path.join(ph, ".keypair.json"), '{"instance":"key"}');
+
+      // A dry run and a run alike: a finding, nothing asked anywhere, exit 0.
+      for (const dryRun of [true, false]) {
+        out = [];
+        expect(await run(dryRun)).toBe(0);
+        expect(withdrawn).toEqual([]);
+        expect(checked).toEqual([]);
+        expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(true);
+        const text = out.join("\n");
+        expect(text).toContain(
+          `Kept .ph/.renown.json: the project's Renown login of ada (${PERSON}) records a Renown URL this version cannot read: ftp://renown.recorded.test. Withdraw it with your wallet at that Renown's /me page, then delete .ph/.renown.json.`,
+        );
+        expect(text).not.toContain("Renown at");
+        for (const other of [RENOWN, LEGACY, STAGING]) {
+          expect(text).not.toContain(other);
+        }
+      }
+
+      // Expired, nothing is asked anyway: deleted as before.
+      const expired = JSON.parse(login(INSTANCE_DID, -1)) as Record<
+        string,
+        unknown
+      >;
+      expired.renownUrl = "ftp://renown.recorded.test";
+      write(path.join(ph, ".renown.json"), JSON.stringify(expired));
+      out = [];
+      expect(await run(false)).toBe(0);
+      expect(fs.existsSync(path.join(ph, ".renown.json"))).toBe(false);
+      expect(out.join("\n")).toContain("nothing to withdraw");
+    });
+
     it("counts one Renown spelled two ways once", async () => {
       legacyLogin();
       write(

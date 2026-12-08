@@ -56,7 +56,8 @@ import path from "node:path";
  * does not answer keeps the files as a finding. Only when each says it holds
  * it no more, or never did, is the item done. A login file that records the
  * Renown it was made at (6.4 writes it) is asked there alone: no other Renown
- * holds it, and the report names only Renowns asked. Otherwise the item's files
+ * holds it, and the report names only Renowns asked; one that records a URL
+ * this version cannot read is kept as a finding. Otherwise the item's files
  * stay, the step says why and where to withdraw by hand (after which a run
  * finishes it, or the files may be deleted), and exits 1; the other items go
  * on.
@@ -725,10 +726,19 @@ async function withdrawLegacyLogin(
   );
   const what = `${o.what.charAt(0).toUpperCase()}${o.what.slice(1)}`;
   // A 6.4 login file records the Renown it was made at: that one alone holds
-  // it. A file from before (or one recording no usable URL) may be any known
-  // Renown's.
+  // it. A file from before may be any known Renown's. One recording a URL
+  // this version cannot read names a Renown it cannot ask, and no other
+  // Renown holds the login: the files stay, said as a finding.
   const recorded =
     login.renownUrl === undefined ? undefined : renownUrlOf(login.renownUrl);
+  if (login.renownUrl !== undefined && recorded === undefined && !expired) {
+    step.findings++;
+    say(
+      step,
+      `Kept ${removed}: ${o.what} of ${who} records a Renown URL this version cannot read: ${login.renownUrl}. Withdraw it with your wallet at that Renown's /me page, then delete ${removed}.`,
+    );
+    return;
+  }
   const item: Item = {
     what: o.what,
     files: o.files,
