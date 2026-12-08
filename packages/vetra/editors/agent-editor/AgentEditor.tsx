@@ -25,12 +25,9 @@ import {
 export function AgentEditor({
   document,
   dispatch,
-  knownModelIds,
 }: {
   document: DocumentOf<typeof Agent>;
   dispatch: DocumentDispatch<ActionOf<typeof Agent>>;
-  /** The model ids the host knows, suggested for the model id field. */
-  knownModelIds?: readonly string[];
 }) {
   const state = document.state.global;
   const readOnly = state.status === "CONFIRMED";
@@ -41,7 +38,7 @@ export function AgentEditor({
   return (
     <div className="flex flex-col gap-8 text-foreground">
       <IdentitySection {...section} />
-      <ModelSection {...section} knownModelIds={knownModelIds} />
+      <ModelSection {...section} />
       <InstructionsSection {...section} />
       <ToolsSection {...section} />
       {state.role === "MAIN" && (

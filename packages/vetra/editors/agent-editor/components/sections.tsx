@@ -156,6 +156,7 @@ export function IdentitySection({ state, dispatch, readOnly }: SectionProps) {
     }
   };
 
+  // Every commit attempt clears the message, the restored original included.
   const commitId = (agentId: string) => {
     if (!AGENT_ID_PATTERN.test(agentId)) {
       setIdError(
@@ -164,7 +165,7 @@ export function IdentitySection({ state, dispatch, readOnly }: SectionProps) {
       return;
     }
     setIdError(undefined);
-    dispatch(actions.setAgentId({ agentId }));
+    if (agentId !== state.agentId) dispatch(actions.setAgentId({ agentId }));
   };
 
   return (
@@ -173,6 +174,7 @@ export function IdentitySection({ state, dispatch, readOnly }: SectionProps) {
         <EditableText
           value={state.name}
           placeholder="Agent name"
+          label="Agent name"
           required
           variant="plain"
           onCommit={commitName}
@@ -185,6 +187,7 @@ export function IdentitySection({ state, dispatch, readOnly }: SectionProps) {
                 value={state.agentId}
                 placeholder="agent-id"
                 required
+                commitUnchanged
                 onCommit={commitId}
                 className="font-mono text-sm"
               />
@@ -254,13 +257,8 @@ export function IdentitySection({ state, dispatch, readOnly }: SectionProps) {
 
 const PROVIDERS = ["openrouter"];
 
-/** 2. Model: id (with the host's known ids), provider, API-key variable. */
-export function ModelSection({
-  state,
-  dispatch,
-  readOnly,
-  knownModelIds = [],
-}: SectionProps & { knownModelIds?: readonly string[] }) {
+/** 2. Model: id, provider, API-key variable. */
+export function ModelSection({ state, dispatch, readOnly }: SectionProps) {
   const model = state.model;
   const commit = (patch: Partial<AgentState["model"]>) => {
     const next = { ...model, ...patch };
@@ -294,16 +292,10 @@ export function ModelSection({
             <EditableText
               value={model.id}
               placeholder="Host setting"
-              listId="agent-model-ids"
               onCommit={(id) => commit({ id })}
               className="font-mono text-sm"
             />
           </Field>
-          <datalist id="agent-model-ids">
-            {knownModelIds.map((id) => (
-              <option key={id} value={id} />
-            ))}
-          </datalist>
           <Field label="Provider">
             <Select
               value={model.provider ?? ""}
@@ -436,6 +428,7 @@ export function ToolsSection({ state, dispatch, readOnly }: SectionProps) {
           <ChipList
             items={state.toolPatterns}
             placeholder="spec-* or an MCP tool name"
+            label="Tool patterns"
             onChange={(toolPatterns) =>
               dispatch(actions.setToolPatterns({ toolPatterns }))
             }
@@ -452,6 +445,7 @@ export function ToolsSection({ state, dispatch, readOnly }: SectionProps) {
           <ChipList
             items={state.skills}
             placeholder="skill id"
+            label="Skills"
             onChange={(skills) => dispatch(actions.setSkills({ skills }))}
           />
           {state.skills.length === 0 && (
@@ -498,6 +492,7 @@ export function SubAgentsSection({
     );
   };
 
+  // Every commit attempt clears the message, the restored original included.
   const commitKey = (id: string, key: string) => {
     if (refs.some((ref) => ref.id !== id && ref.key === key)) {
       setKeyErrors((errors) => ({
@@ -507,6 +502,7 @@ export function SubAgentsSection({
       return;
     }
     setKeyErrors(({ [id]: _, ...rest }) => rest);
+    if (refs.some((ref) => ref.id === id && ref.key === key)) return;
     dispatch(actions.updateSubAgent({ id, key }));
   };
 
@@ -580,31 +576,30 @@ export function SubAgentsSection({
                       Open
                     </LinkButton>
                   )}
-                  <Editable
-                    disabled={readOnly}
-                    className="flex items-center gap-1"
-                  >
-                    <IconButton
-                      label={`Move sub-agent ${index + 1} up`}
-                      disabled={index === 0}
-                      onClick={() => move(index, index - 1)}
-                    >
-                      ↑
-                    </IconButton>
-                    <IconButton
-                      label={`Move sub-agent ${index + 1} down`}
-                      disabled={index === refs.length - 1}
-                      onClick={() => move(index, index + 1)}
-                    >
-                      ↓
-                    </IconButton>
-                    <RemoveButton
-                      label={`Remove sub-agent ${index + 1}`}
-                      onClick={() =>
-                        dispatch(actions.removeSubAgent({ id: ref.id }))
-                      }
-                    />
-                  </Editable>
+                  {!readOnly && (
+                    <div className="flex items-center gap-1">
+                      <IconButton
+                        label={`Move sub-agent ${index + 1} up`}
+                        disabled={index === 0}
+                        onClick={() => move(index, index - 1)}
+                      >
+                        ↑
+                      </IconButton>
+                      <IconButton
+                        label={`Move sub-agent ${index + 1} down`}
+                        disabled={index === refs.length - 1}
+                        onClick={() => move(index, index + 1)}
+                      >
+                        ↓
+                      </IconButton>
+                      <RemoveButton
+                        label={`Remove sub-agent ${index + 1}`}
+                        onClick={() =>
+                          dispatch(actions.removeSubAgent({ id: ref.id }))
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               <Editable disabled={readOnly} className="flex items-end gap-3">
@@ -614,6 +609,7 @@ export function SubAgentsSection({
                       value={ref.key}
                       placeholder="key"
                       required
+                      commitUnchanged
                       onCommit={(key) => commitKey(ref.id, key)}
                       className="font-mono text-sm"
                     />
@@ -682,15 +678,26 @@ export function RunSection({ state, dispatch, readOnly }: SectionProps) {
         </label>
         {memory.enabled && (
           <div className="grid gap-3 pl-6 sm:grid-cols-3">
-            <Field label="Last messages">
-              <EditableNumber
-                value={memory.lastMessages}
-                placeholder="Default"
-                min={0}
-                onCommit={(lastMessages) => commitMemory({ lastMessages })}
-                className="w-full"
-              />
-            </Field>
+            <div className="flex items-end gap-3">
+              <div className="flex-1">
+                <Field label="Last messages">
+                  <EditableNumber
+                    value={memory.lastMessages}
+                    placeholder="Default"
+                    min={1}
+                    onCommit={(lastMessages) => commitMemory({ lastMessages })}
+                    className="w-full"
+                  />
+                </Field>
+              </div>
+              {memory.lastMessages != null && (
+                <LinkButton
+                  onClick={() => commitMemory({ lastMessages: null })}
+                >
+                  Use the default
+                </LinkButton>
+              )}
+            </div>
             <Field label="Semantic recall">
               <Select<TriState>
                 value={toTri(memory.semanticRecall)}
@@ -714,16 +721,24 @@ export function RunSection({ state, dispatch, readOnly }: SectionProps) {
           </div>
         )}
         {state.role === "MAIN" && (
-          <label className="flex items-center gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={state.workspace}
-              onChange={(e) =>
-                dispatch(actions.setWorkspace({ workspace: e.target.checked }))
-              }
-            />
-            Workspace with file tools
-          </label>
+          <div>
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={state.workspace}
+                onChange={(e) =>
+                  dispatch(
+                    actions.setWorkspace({ workspace: e.target.checked }),
+                  )
+                }
+              />
+              Workspace with file tools
+            </label>
+            <Hint>
+              Off by default; Vetra's own agent has one, so an agent that reads
+              or writes files needs it.
+            </Hint>
+          </div>
         )}
         <div className="flex items-end gap-3">
           <div className="w-40">

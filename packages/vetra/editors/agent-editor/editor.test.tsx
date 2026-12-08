@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { GlobalStateOf } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +99,37 @@ describe("Agent editor", () => {
       expect(
         screen.getByText("Derived from the name until you set it."),
       ).toBeInTheDocument();
+    });
+
+    it("treats an id equal to the derived one as derived, so a new name replaces it", async () => {
+      const user = userEvent.setup();
+      const { dispatch } = renderEditor({ name: "Old", agentId: "old" });
+      expect(
+        screen.getByText("Derived from the name until you set it."),
+      ).toBeInTheDocument();
+      const name = screen.getByLabelText("Agent name");
+      await user.clear(name);
+      await user.type(name, "New name{Enter}");
+      expect(dispatch).toHaveBeenCalledTimes(2);
+      expect(dispatch).toHaveBeenCalledWith(
+        action("SET_AGENT_NAME", { name: "New name" }),
+      );
+      expect(dispatch).toHaveBeenCalledWith(
+        action("SET_AGENT_ID", { agentId: "new-name" }),
+      );
+    });
+
+    it("clears the agent id message once the original id is restored", async () => {
+      const user = userEvent.setup();
+      const { dispatch } = renderEditor({ name: "x", agentId: "custom" });
+      const id = screen.getByLabelText("Agent id");
+      await user.clear(id);
+      await user.type(id, "Not Valid{Enter}");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      await user.clear(id);
+      await user.type(id, "custom{Enter}");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(dispatch).not.toHaveBeenCalled();
     });
 
     it("keeps an agent id that was set by hand when the name changes", async () => {
@@ -204,6 +235,21 @@ describe("Agent editor", () => {
       const provider = screen.getByLabelText("Provider") as HTMLSelectElement;
       expect(provider.value).toBe("anthropic");
     });
+
+    it("dispatches nothing for an unchanged model block", async () => {
+      const user = userEvent.setup();
+      const { dispatch } = renderEditor({
+        model: { id: "x", provider: "openrouter", apiKeyEnv: "KEY" },
+      });
+      await user.selectOptions(screen.getByLabelText("Provider"), "openrouter");
+      await user.click(screen.getByLabelText("Model id"));
+      await user.tab();
+      await user.click(screen.getByLabelText("API key variable"));
+      await user.tab();
+      expect(dispatch).not.toHaveBeenCalled();
+      // The model id is free text; no datalist is wired to it.
+      expect(screen.getByLabelText("Model id")).not.toHaveAttribute("list");
+    });
   });
 
   describe("instructions", () => {
@@ -282,8 +328,12 @@ describe("Agent editor", () => {
       expect(
         screen.queryByText("All tools: the host's default for a main agent."),
       ).toBeNull();
+      expect(screen.getByLabelText("Skills")).toHaveAttribute(
+        "placeholder",
+        "skill id",
+      );
       await user.type(
-        screen.getByPlaceholderText("spec-* or an MCP tool name"),
+        screen.getByLabelText("Tool patterns"),
         "reactor-*{Enter}",
       );
       expect(dispatch).toHaveBeenLastCalledWith(
@@ -364,6 +414,48 @@ describe("Agent editor", () => {
       );
     });
 
+    it("clears the key message once the original key is restored", async () => {
+      vi.mocked(useSubAgentCandidates).mockReturnValue([researcher, writer]);
+      const user = userEvent.setup();
+      const { dispatch } = renderEditor({
+        subAgents: [
+          { id: "r1", key: "researcher", agentDocumentId: "doc-researcher" },
+          { id: "w1", key: "writer", agentDocumentId: "doc-writer" },
+        ],
+      });
+      const key = screen.getByDisplayValue("writer");
+      await user.clear(key);
+      await user.type(key, "researcher{Enter}");
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      await user.clear(key);
+      await user.type(key, "writer{Enter}");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByText("agent-writer")).toBeInTheDocument();
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("hides the picker, Remove and Move once confirmed, and keeps Open", async () => {
+      vi.mocked(useSubAgentCandidates).mockReturnValue([researcher, writer]);
+      const user = userEvent.setup();
+      renderEditor({
+        ...complete,
+        status: "CONFIRMED",
+        subAgents: [
+          { id: "r1", key: "researcher", agentDocumentId: "doc-researcher" },
+        ],
+      });
+      expect(screen.queryByLabelText("Add a sub-agent")).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Remove sub-agent 1" }),
+      ).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: "Move sub-agent 1 up" }),
+      ).toBeNull();
+      expect(screen.getByDisplayValue("researcher")).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Open" }));
+      expect(openNode).toHaveBeenCalledWith("doc-researcher");
+    });
+
     it("marks a reference whose document is not in the drive", () => {
       vi.mocked(useSubAgentCandidates).mockReturnValue([]);
       renderEditor({
@@ -406,7 +498,7 @@ describe("Agent editor", () => {
       );
     });
 
-    it("shows the memory options when memory is on, and resets the step limit", async () => {
+    it("shows the memory options when memory is on, and resets the step limit and the message count", async () => {
       const user = userEvent.setup();
       const { dispatch } = renderEditor({
         memory: {
@@ -426,8 +518,41 @@ describe("Agent editor", () => {
           workingMemory: false,
         }),
       );
-      await user.click(screen.getByRole("button", { name: "Use the default" }));
+      // Last messages first, max steps second, in the order of the form.
+      const defaults = screen.getAllByRole("button", {
+        name: "Use the default",
+      });
+      expect(defaults).toHaveLength(2);
+      await user.click(defaults[0]);
+      expect(dispatch).toHaveBeenLastCalledWith(
+        action("SET_MEMORY", { enabled: true, workingMemory: false }),
+      );
+      await user.click(defaults[1]);
       expect(dispatch).toHaveBeenLastCalledWith(action("SET_MAX_STEPS", {}));
+    });
+
+    it("offers no Use the default while the message count is the default", () => {
+      renderEditor({
+        memory: {
+          enabled: true,
+          lastMessages: null,
+          semanticRecall: null,
+          workingMemory: null,
+        },
+      });
+      expect(
+        screen.queryByRole("button", { name: "Use the default" }),
+      ).toBeNull();
+      expect(screen.getByLabelText("Last messages")).toHaveAttribute(
+        "min",
+        "1",
+      );
+    });
+
+    it("hides Workspace for a sub-agent", () => {
+      renderEditor({ role: "SUB" });
+      expect(screen.queryByLabelText("Workspace with file tools")).toBeNull();
+      expect(screen.getByLabelText("Max steps")).toBeInTheDocument();
     });
   });
 
@@ -442,13 +567,22 @@ describe("Agent editor", () => {
       );
     });
 
-    it("confirms a complete agent", async () => {
+    it("confirms a complete agent, and shows the reducer's refusal if there is one", async () => {
       const user = userEvent.setup();
       const { dispatch } = renderEditor(complete);
       await user.click(screen.getByRole("button", { name: "Confirm" }));
       expect(dispatch).toHaveBeenCalledWith(
         action("SET_AGENT_STATUS", { status: "CONFIRMED" }),
         expect.any(Function),
+      );
+      expect(screen.queryByRole("alert")).toBeNull();
+      const [, onErrors] = dispatch.mock.calls[0] as [
+        unknown,
+        (errors: Error[]) => void,
+      ];
+      act(() => onErrors([new Error("The agent is missing a name.")]));
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The agent is missing a name.",
       );
     });
 
