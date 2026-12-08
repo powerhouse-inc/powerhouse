@@ -1,6 +1,7 @@
 import {
   ensurePseudonym,
   findLoginPaths,
+  folderPathsAt,
   type IdentityInfo,
   type LoginSelection,
   loginPaths,
@@ -87,7 +88,7 @@ export class LoginExpiredError extends Error {
  * reads it. Its session key is the file's only: PH_RENOWN_PRIVATE_KEY names an
  * instance's key, never the login's.
  */
-export function homeLoginRenown(
+export async function homeLoginRenown(
   opts: {
     appName?: string;
     /** The Renown whose login to open (`--renown-url`); see `readLogin`. */
@@ -132,23 +133,31 @@ function homeLoginFiles(
   if (target) {
     const found = findLoginPaths(target, env);
     if (found) return { files: found, baseUrl: target };
-    if (opts.prepareLogin && sameRenown(target, DEFAULT_RENOWN_URL)) {
-      vacateTopLevelSlot(env);
+    if (opts.prepareLogin) {
+      if (sameRenown(target, DEFAULT_RENOWN_URL)) vacateTopLevelSlot(env);
+      return { files: loginPathsAt(target, env), baseUrl: target };
     }
-    return { files: loginPathsAt(target, env), baseUrl: target };
+    return { files: filesWithoutLogin(target, env), baseUrl: target };
   }
   const login = readLogin(env, undefined, {});
-  return {
-    files: login
-      ? { file: login.file, keypair: login.keypairFile }
-      : loginPaths(env),
-  };
+  if (login) return { files: { file: login.file, keypair: login.keypairFile } };
+  return { files: filesWithoutLogin(DEFAULT_RENOWN_URL, env) };
+}
+
+/**
+ * Files for `renownUrl` that hold no login: where `ph login` would write it,
+ * unless another Renown's login is there (a login left in the top-level
+ * slot), then the folder named for it. Opening them gives no user.
+ */
+function filesWithoutLogin(renownUrl: string, env: Env): LoginFiles {
+  const at = loginPathsAt(renownUrl, env);
+  return readLoginFile(at) ? folderPathsAt(renownUrl, env) : at;
 }
 
 /**
  * Moves a login at another Renown out of the top-level slot into its own
  * folder, so the default Renown's login can be written where every `ph`
- * version reads it. Leaves it when that Renown has a login of its own.
+ * version reads it. Refuses when that Renown has a login of its own.
  */
 function vacateTopLevelSlot(env: Env): void {
   const top = loginPaths(env);
@@ -157,7 +166,11 @@ function vacateTopLevelSlot(env: Env): void {
     return;
   }
   const to = loginPathsAt(slot.renownUrl, env);
-  if (readLoginFile(to)) return;
+  if (readLoginFile(to)) {
+    throw new Error(
+      `The login in ${top.file} is at ${slot.renownUrl}, which has another login in ${to.file}. Run ph logout --renown-url ${slot.renownUrl} first, then log in again.`,
+    );
+  }
   fs.mkdirSync(to.dir, { recursive: true, mode: 0o700 });
   for (const [from, dest] of [
     [top.file, to.file],

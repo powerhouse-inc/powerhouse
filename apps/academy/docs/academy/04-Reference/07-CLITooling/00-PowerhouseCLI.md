@@ -66,6 +66,8 @@ Initialize a new project
 
 **Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
 
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
+
 **Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
 
@@ -183,6 +185,8 @@ Initialize a new global project
 **Version** - Specify the exact semver release version to use for your project. - Usage: `--version, -v <str>`
 
 **Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
+
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
 
 **Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
@@ -840,7 +844,7 @@ can be used to authenticate requests to Powerhouse APIs like reactor-api (Switch
 Prerequisites:
   You must have a cryptographic identity. Run 'ph login' first to:
   - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (stored in ~/.ph/identities/renown/.renown.json)
+  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:
@@ -1248,16 +1252,16 @@ the CLI to act on behalf of your Ethereum identity for authenticated operations.
 - 1. Generates or loads a cryptographic identity (DID) for the CLI
 - 2. Opens your browser to the Renown authentication page
 - 3. You authorize the CLI's DID to act on behalf of your Ethereum address
-- 4. Stores the login in your home folder (~/.ph/identities/renown), for every project
+- 4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:
+   the Renown named with --renown-url, else the project's (auth.renown.url), else
+   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.
   
 
 
 
 ### Options
-**Renown Url** - Renown server URL. - Usage: `--renown-url <str>`
+**Renown Url** - The Renown to log in at. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else `https://renown-staging.vetra.io`. - Usage: `--renown-url <str>`
 
-**Environment:** `PH_CONNECT_RENOWN_URL`
-**Default:** `https://renown-staging.vetra.io`
 **Timeout** - Authentication timeout in seconds. - Usage: `--timeout <number>`
 
 **Default:** `300`
@@ -1299,10 +1303,7 @@ address. Reads files only; `--check` also asks Renown whether the login is still
 
 
 ### Options
-**Renown Url** - Renown server URL. - Usage: `--renown-url <str>`
-
-**Environment:** `PH_CONNECT_RENOWN_URL`
-**Default:** `https://renown-staging.vetra.io`
+**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
 
 
 ## Logout
@@ -1313,15 +1314,14 @@ its key included. Your pseudonym acts again.
 
 
 ### Options
-**Renown Url** - Renown server URL. - Usage: `--renown-url <str>`
-
-**Environment:** `PH_CONNECT_RENOWN_URL`
-**Default:** `https://renown-staging.vetra.io`
+**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
 
 
 
 
 ### Flags
+**All** - Log out at every Renown - Usage: `--all`
+
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`

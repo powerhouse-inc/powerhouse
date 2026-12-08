@@ -8,6 +8,7 @@ import {
   selectedRenown,
 } from "@powerhousedao/shared/clis/identity";
 import { fileAccessList } from "@powerhousedao/shared/clis/owner-only";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -356,5 +357,35 @@ describe("logins per Renown", () => {
       `Not logged in at ${OTHER}. Run: ph login --renown-url ${OTHER}`,
       `Also logged in at: ${RENOWN}`,
     ]);
+  });
+
+  it("never mints from another Renown's login left in the top-level slot", async () => {
+    // A login at OTHER that an older ph left where every ph reads.
+    const slot = loginPaths();
+    fs.mkdirSync(path.dirname(slot.file), { recursive: true });
+    fs.writeFileSync(
+      slot.file,
+      JSON.stringify({
+        renownUrl: OTHER,
+        user: {
+          address: BOB,
+          chainId: 1,
+          networkId: "eip155",
+          did: `did:pkh:eip155:1:${BOB.toLowerCase()}`,
+          credential: {
+            id: "urn:uuid:slot",
+            expirationDate: new Date(Date.now() + 86_400_000).toISOString(),
+          },
+        },
+      }),
+    );
+    vi.spyOn(process, "cwd").mockReturnValue(projectAt(DEFAULT_RENOWN_URL));
+    noRenown();
+    vi.resetModules();
+    const { requireRenownLogin } = await import("../src/services/auth.js");
+
+    await expect(requireRenownLogin()).rejects.toThrow(
+      `Not logged in at ${DEFAULT_RENOWN_URL}.`,
+    );
   });
 });

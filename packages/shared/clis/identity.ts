@@ -540,6 +540,17 @@ export function loginPathsAt(
   env: Env = process.env,
 ): { dir: string; keypair: string; file: string } {
   if (sameRenown(renownUrl, DEFAULT_RENOWN_URL)) return loginPaths(env);
+  return folderPathsAt(renownUrl, env);
+}
+
+/**
+ * The folder named for `renownUrl`, whichever Renown is the default: where a
+ * login at www.renown.id made today is, once www.renown.id is the default.
+ */
+export function folderPathsAt(
+  renownUrl: string,
+  env: Env = process.env,
+): { dir: string; keypair: string; file: string } {
   const dir = path.join(
     identityHome(env),
     "renown",
@@ -553,19 +564,19 @@ export function loginPathsAt(
 }
 
 /**
- * Where the login at `renownUrl` is: its folder, else the top-level slot when
- * that records this Renown, or records none and this is the default Renown.
+ * Where the login at `renownUrl` is: the folder named for it when that holds
+ * its login (the default Renown's included, as `listLogins` lists it), else
+ * the top-level slot when that records this Renown, or records none and this
+ * is the default Renown. Never files that hold another Renown's login.
  */
 export function findLoginPaths(
   renownUrl: string,
   env: Env = process.env,
 ): { dir: string; keypair: string; file: string } | undefined {
-  const at = loginPathsAt(renownUrl, env);
+  const folder = folderPathsAt(renownUrl, env);
+  const own = readLoginFile(folder);
+  if (own?.renownUrl && sameRenown(own.renownUrl, renownUrl)) return folder;
   const top = loginPaths(env);
-  if (at.file !== top.file) {
-    const own = readLoginFile(at);
-    if (own?.renownUrl && sameRenown(own.renownUrl, renownUrl)) return at;
-  }
   const slot = readLoginFile(top);
   if (!slot) return undefined;
   const issuer = slot.renownUrl ?? DEFAULT_RENOWN_URL;
@@ -630,6 +641,22 @@ export function listLogins(
   ];
 }
 
+/**
+ * Whether `dir` is the global `~/.ph` project (`ph setup-globals`), compared
+ * by real path: ph-cmd runs commands there, and a symlinked home folder
+ * gives the child its real path.
+ */
+export function isGlobalProject(dir: string): boolean {
+  const real = (p: string) => {
+    try {
+      return fs.realpathSync(p);
+    } catch {
+      return path.resolve(p);
+    }
+  };
+  return real(dir) === real(path.join(os.homedir(), ".ph"));
+}
+
 /** What a caller knows about which Renown it acts for. */
 export type LoginSelection = { renownUrl?: string; projectDir?: string };
 
@@ -644,9 +671,7 @@ export type SelectedRenown = {
  * command outside a project runs in.
  */
 export function projectRenownUrl(projectDir: string): string | undefined {
-  if (path.resolve(projectDir) === path.join(os.homedir(), ".ph")) {
-    return undefined;
-  }
+  if (isGlobalProject(projectDir)) return undefined;
   const config = readJson<{ auth?: { renown?: { url?: unknown } } }>(
     path.join(projectDir, "powerhouse.config.json"),
   );

@@ -695,7 +695,7 @@ This command:
 Prerequisites:
   You must have a cryptographic identity. Run 'ph login' first to:
   - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (stored in ~/.ph/identities/renown/.renown.json)
+  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:
@@ -1147,13 +1147,15 @@ This command:
 1. Generates or loads a cryptographic identity (DID) for the CLI
 2. Opens your browser to the Renown authentication page
 3. You authorize the CLI's DID to act on behalf of your Ethereum address
-4. Stores the login in your home folder (~/.ph/identities/renown), for every project
+4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:
+   the Renown named with --renown-url, else the project's (auth.renown.url), else
+   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.
   
 ### options
 #### Renown Url <br>
-Renown server URL.<br><br>
+The Renown to log in at. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else https://renown-staging.vetra.io.<br><br>
 **usage:** `--renown-url <str>`<br>
-**env**: `PH_CONNECT_RENOWN_URL`<br>**default**: `https://renown-staging.vetra.io`
+
 #### Timeout <br>
 Authentication timeout in seconds.<br><br>
 **usage:** `--timeout <number>`<br>
@@ -1207,9 +1209,9 @@ show help<br><br>
 
 ### options
 #### Renown Url <br>
-Renown server URL.<br><br>
+The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (https://renown-staging.vetra.io among several).<br><br>
 **usage:** `--renown-url <str>`<br>
-**env**: `PH_CONNECT_RENOWN_URL`<br>**default**: `https://renown-staging.vetra.io`
+
 
 ## Logout
 
@@ -1217,11 +1219,15 @@ The logout command withdraws your Renown login at Renown and deletes it from thi
 its key included. Your pseudonym acts again.
 ### options
 #### Renown Url <br>
-Renown server URL.<br><br>
+The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (https://renown-staging.vetra.io among several).<br><br>
 **usage:** `--renown-url <str>`<br>
-**env**: `PH_CONNECT_RENOWN_URL`<br>**default**: `https://renown-staging.vetra.io`
+
 
 ### flags
+#### All <br>
+Log out at every Renown<br><br>
+**usage:** `--all`<br>
+
 #### Debug <br>
 Log arguments passed to this command<br><br>
 **usage:** `--debug`<br>

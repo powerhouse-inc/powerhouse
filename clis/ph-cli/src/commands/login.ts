@@ -11,7 +11,9 @@ This command:
 1. Generates or loads a cryptographic identity (DID) for the CLI
 2. Opens your browser to the Renown authentication page
 3. You authorize the CLI's DID to act on behalf of your Ethereum address
-4. Stores the login in your home folder (~/.ph/identities/renown), for every project
+4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:
+   the Renown named with --renown-url, else the project's (auth.renown.url), else
+   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.
   `,
   args: loginArgs,
   handler: async (args) => {

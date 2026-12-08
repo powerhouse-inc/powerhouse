@@ -16,7 +16,7 @@ This command:
 Prerequisites:
   You must have a cryptographic identity. Run 'ph login' first to:
   - Generate a keypair (stored in ~/.ph/identities/renown/.keypair.json)
-  - Optionally link your Ethereum address (stored in ~/.ph/identities/renown/.renown.json)
+  - Optionally link your Ethereum address (the login of the project's Renown, kept in ~/.ph/identities/renown)
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:

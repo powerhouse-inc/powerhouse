@@ -101,4 +101,18 @@ describe("ph init --renown", () => {
       projectRenownForInit({ projectPath: path.join(root, ".ph"), env }),
     ).toEqual({});
   });
+
+  it("knows the global ~/.ph project through a symlinked home", () => {
+    const real = path.join(root, "real-home");
+    fs.mkdirSync(path.join(real, ".ph"), { recursive: true });
+    const link = path.join(root, "link-home");
+    fs.symlinkSync(real, link);
+    vi.mocked(os.homedir).mockReturnValue(link);
+    loggedInAt(A);
+    loggedInAt(B);
+    // ph-cmd runs setup-globals in ~/.ph; the child's cwd is the real path.
+    expect(
+      projectRenownForInit({ projectPath: path.join(real, ".ph"), env }),
+    ).toEqual({});
+  });
 });

@@ -39,6 +39,10 @@ Specify the exact semver release version to use for your project.<br><br>
 Remote drive identifier.<br><br>
 **usage:** `--remote-drive, -r <str>`<br>
 
+#### Renown <br>
+The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.<br><br>
+**usage:** `--renown <str>`<br>
+
 #### Clone <br>
 Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).<br><br>
 **usage:** `--clone <str>`<br>
@@ -188,6 +192,10 @@ Specify the exact semver release version to use for your project.<br><br>
 #### Remote Drive <br>
 Remote drive identifier.<br><br>
 **usage:** `--remote-drive, -r <str>`<br>
+
+#### Renown <br>
+The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.<br><br>
+**usage:** `--renown <str>`<br>
 
 #### Clone <br>
 Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).<br><br>

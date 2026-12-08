@@ -1,11 +1,10 @@
 import {
   canonicalRenownUrl,
+  isGlobalProject,
   listLogins,
   sameRenown,
 } from "@powerhousedao/shared/clis/identity";
 import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
-import os from "node:os";
-import path from "node:path";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -22,9 +21,7 @@ export function projectRenownForInit(o: {
   now?: number;
 }): { renownUrl?: string; notice?: string } {
   // The global ~/.ph project (`ph setup-globals`) is no project of a Renown.
-  if (path.resolve(o.projectPath) === path.join(os.homedir(), ".ph")) {
-    return {};
-  }
+  if (isGlobalProject(o.projectPath)) return {};
   const logins = listLogins(o.env, o.now).filter((login) => !login.expired);
   if (o.renown) {
     const renownUrl = canonicalRenownUrl(o.renown);

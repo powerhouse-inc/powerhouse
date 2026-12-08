@@ -10,6 +10,7 @@ import {
   loginPaths,
   loginPathsAt,
   readActiveIdentity,
+  renownFolderName,
   readLogin,
   readLoginFile,
 } from "@powerhousedao/shared/clis/identity";
@@ -1304,5 +1305,61 @@ describe("logins per Renown", () => {
     );
     expect(fs.existsSync(loginPathsAt(A, env).dir)).toBe(false);
     expect(readLogin(env, undefined, {})?.address).toBe(ADDRESS);
+  });
+
+  it("never opens a login at another Renown from the top-level slot", async () => {
+    await writeLogin(undefined, A);
+    noNetwork();
+
+    const selectedDefault = await homeLoginRenown({
+      env: { ...env, PH_CONNECT_RENOWN_URL: DEFAULT_RENOWN_URL },
+    });
+    expect(selectedDefault.user).toBeUndefined();
+    const namedDefault = await homeLoginRenown({
+      env,
+      baseUrl: DEFAULT_RENOWN_URL,
+    });
+    expect(namedDefault.user).toBeUndefined();
+    // Several logins, none of them the default's: none is opened.
+    const B = "https://renown.beta.test";
+    storeUser(loginPathsAt(B, env).file, B, BOB);
+    const unselected = await homeLoginRenown({ env });
+    expect(unselected.user).toBeUndefined();
+    // And A's login is where it was.
+    expect(readLoginFile(loginPaths(env))?.renownUrl).toBe(A);
+  });
+
+  it("refuses a login at the default while the slot's Renown has a login of its own", async () => {
+    await writeLogin(undefined, A);
+    storeUser(loginPathsAt(A, env).file, A, BOB);
+    noNetwork();
+
+    await expect(
+      homeLoginRenown({
+        env,
+        baseUrl: DEFAULT_RENOWN_URL,
+        prepareLogin: true,
+      }),
+    ).rejects.toThrow(/ph logout --renown-url/);
+  });
+
+  it("logs out the default Renown's login kept in a folder named for it", async () => {
+    const dir = path.join(
+      env.PH_IDENTITY_HOME!,
+      "renown",
+      renownFolderName(DEFAULT_RENOWN_URL),
+    );
+    storeUser(path.join(dir, ".renown.json"), DEFAULT_RENOWN_URL);
+    stubRenown(() =>
+      Response.json({ data: { renownRevokeOwnCredential: true } }),
+    );
+
+    const { removed } = await logoutHome({
+      renownUrl: DEFAULT_RENOWN_URL,
+      env,
+    });
+
+    expect(removed).toContain(path.join(dir, ".renown.json"));
+    expect(listLogins(env)).toEqual([]);
   });
 });

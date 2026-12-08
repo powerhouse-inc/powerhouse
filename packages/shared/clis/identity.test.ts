@@ -579,4 +579,41 @@ describe("logins per Renown", () => {
       address: ADA,
     });
   });
+
+  it("finds the default Renown's login in a folder named for it", () => {
+    const dir = path.join(
+      env.PH_IDENTITY_HOME!,
+      "renown",
+      renownFolderName(DEFAULT_RENOWN_URL),
+    );
+    const file = path.join(dir, ".renown.json");
+    writeLoginAt({ file }, { address: BOB, renownUrl: DEFAULT_RENOWN_URL });
+    expect(findLoginPaths(DEFAULT_RENOWN_URL, env)?.file).toBe(file);
+    expect(
+      readLogin(env, Date.now(), { renownUrl: DEFAULT_RENOWN_URL })?.address,
+    ).toBe(BOB);
+    // With one in the top-level slot too, the folder wins, as listLogins says.
+    writeLoginAt(loginPaths(env), {
+      address: ADA,
+      renownUrl: DEFAULT_RENOWN_URL,
+    });
+    expect(
+      readLogin(env, Date.now(), { renownUrl: DEFAULT_RENOWN_URL })?.address,
+    ).toBe(BOB);
+    expect(listLogins(env).map((login) => login.address)).toEqual([BOB]);
+  });
+
+  it("does not take the global ~/.ph project through a symlinked home", () => {
+    const real = dir("real-home");
+    const link = path.join(root, "link-home");
+    fs.symlinkSync(real, link);
+    vi.spyOn(os, "homedir").mockReturnValue(link);
+    fs.mkdirSync(path.join(real, ".ph"));
+    fs.writeFileSync(
+      path.join(real, ".ph", "powerhouse.config.json"),
+      JSON.stringify({ auth: { admins: [], renown: { url: A } } }),
+    );
+    // ph-cmd runs commands in ~/.ph; the child's cwd is the real path.
+    expect(projectRenownUrl(path.join(real, ".ph"))).toBeUndefined();
+  });
 });
