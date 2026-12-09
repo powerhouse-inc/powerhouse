@@ -13,6 +13,7 @@ import {
   detectFeatures,
   generateAgent,
   generateAllAgents,
+  modelGeneration,
 } from "../../src/codegen/index.js";
 import {
   createPackage,
@@ -281,10 +282,23 @@ describe("ph generate agent", () => {
     await inProject(dir, (project) =>
       generateAgent({ name: "helper", role: "sub", parent: "main" }, project),
     );
-    // A factory written by hand, and one that is gone.
+    // Two factories written by hand (one with its own profile entry already),
+    // and one that is gone.
     writeFileSync(
       join(dir, "agents", "extra.agent.ts"),
       'import { Agent } from "@mastra/core/agent";\nexport const createExtraAgent = () =>\n  new Agent({ id: "extra", name: "Extra Hand", instructions: "x", model: "m/x" });\n',
+    );
+    writeFileSync(
+      join(dir, "agents", "ready.agent.ts"),
+      'import { Agent } from "@mastra/core/agent";\nexport const createReadyAgent = () =>\n  new Agent({ id: "ready", name: "Ready", instructions: "x", model: "m/x" });\n',
+    );
+    const own = [
+      ...profiles(dir),
+      { name: "ready", sections: ["AgentBase.md"], skills: [] },
+    ];
+    writeFileSync(
+      join(dir, "agents", "profiles.json"),
+      `${JSON.stringify(own, null, 2)}\n`,
     );
     rmSync(join(dir, "agents", "helper.agent.ts"));
 
@@ -304,23 +318,49 @@ describe("ph generate agent", () => {
         id: "main",
         name: "Main",
       },
+      {
+        file: "agents/ready.agent.ts",
+        kebabName: "ready",
+        id: "ready",
+        name: "Ready",
+      },
     ]);
-    // Profiles are merged, never removed: helper's entry is the user's.
+    // Profiles are merged, never removed: helper's entry is the user's, and
+    // so is ready's (its sections untouched).
+    expect(profiles(dir)).toEqual([
+      ...own,
+      { name: "extra", sections: ["extra.md"], skills: [] },
+    ]);
+    // A stub instruction only for the agent that had no entry.
+    expect(read(dir, "agents/agent-profiles/extra.md")).toContain(
+      "# Extra Hand",
+    );
+    expect(existsSync(join(dir, "agents/agent-profiles/ready.md"))).toBe(false);
+    // The manifest follows the disk: helper pruned, extra and ready added.
+    expect(manifestAgents(dir)).toEqual([
+      { id: "main", name: "Main" },
+      { id: "extra", name: "Extra Hand" },
+      { id: "ready", name: "Ready" },
+    ]);
+  });
+
+  it("ph generate all syncs the agents too", async () => {
+    const dir = await agentPackage();
+    await inProject(dir, (project) => generateAgent({ name: "main" }, project));
+    await inProject(dir, (project) =>
+      generateAgent({ name: "helper", role: "sub", parent: "main" }, project),
+    );
+    rmSync(join(dir, "agents", "helper.agent.ts"));
+
+    await inProject(dir, (project) => modelGeneration.generateAll(project));
+
+    expect(manifestAgents(dir)).toEqual([{ id: "main", name: "Main" }]);
     expect(profiles(dir).map((profile) => profile.name)).toEqual([
       "booksAgent",
       "main",
       "helper",
-      "extra",
     ]);
-    expect(read(dir, "agents/agent-profiles/extra.md")).toContain(
-      "# Extra Hand",
-    );
-    // The manifest follows the disk: helper pruned, extra added.
-    expect(manifestAgents(dir)).toEqual([
-      { id: "main", name: "Main" },
-      { id: "extra", name: "Extra Hand" },
-    ]);
-  });
+  }, 60_000);
 
   it("--all on a project without agents changes nothing", async () => {
     const dir = await agentPackage();

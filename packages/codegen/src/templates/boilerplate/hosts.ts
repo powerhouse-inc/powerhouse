@@ -577,7 +577,9 @@ here: \`<name>.agent.ts\` (its factory), \`agent.ts\` (the assembly the Cli
 loads), \`agent-profiles/<name>.md\` and a profiles.json entry, plus
 \`cli/index.ts\` and \`hosts/agent/host.js\` once. \`--role sub --parent <name>\`
 adds a sub-agent to a main agent; \`--all\` re-syncs profiles.json and the
-manifest from the \`*.agent.ts\` files. \`ph run agent\` runs the Cli.
+manifest from the \`*.agent.ts\` files. Then \`pnpm build\` (the Cli), \`ph run
+agent build\` (the profiles and skills) and \`ph run agent\` beside a running
+switchboard.
 `;
 
   const agentsProfiles = `[

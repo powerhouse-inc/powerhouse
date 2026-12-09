@@ -29,10 +29,10 @@ export async function createMainAgent(
     name: "Main",
     description: "The @acme/books agent.",
     instructions: m.getAgentInstructions("main"),
-    // PH_AGENT_MODEL overrides the model id; the key is read from ANTHROPIC_API_KEY.
+    // PH_AGENT_MODEL overrides the model id; the key is read from OPENROUTER_API_KEY.
     model: mastraModelConfig(
-      process.env.PH_AGENT_MODEL ?? "anthropic/claude-sonnet-4.6",
-      process.env.ANTHROPIC_API_KEY,
+      process.env.PH_AGENT_MODEL ?? "openrouter/anthropic/claude-sonnet-4.6",
+      process.env.OPENROUTER_API_KEY,
     ),
     // The Cli's commands and the MCP tools of its services.
     tools: async () => m.getTools({ MCPClient }),

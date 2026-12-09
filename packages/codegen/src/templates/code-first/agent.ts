@@ -86,6 +86,7 @@ export const agentCliTemplate = (v: AgentProjectTemplateArgs) =>
  * writes this file once and never regenerates it.
  */
 import { type AgentProfileConfig, defineCli } from "${CLINT_PACKAGE}";
+import { fileURLToPath } from "node:url";
 import profiles from "../agents/profiles.json" with { type: "json" };
 import pkg from "../package.json" with { type: "json" };
 
@@ -102,7 +103,12 @@ export const cli = defineCli({
   version: pkg.version,
   description: ${quote(`The ${v.packageName} agent.`)},
   commands: [],
-  prompts: { artifacts: ["dist/skills/skills"], agents },
+  prompts: {
+    // Absolute, from the built file (dist/node/cli/index.mjs): clint resolves
+    // a relative artifact path against the process's cwd.
+    artifacts: [fileURLToPath(new URL("../../skills/skills", import.meta.url))],
+    agents,
+  },
 });
 
 // Loaded on demand: a run that needs no agent loads no Mastra.

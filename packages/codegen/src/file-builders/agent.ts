@@ -46,10 +46,11 @@ const AGENT_ASSEMBLY_FILE = `${AGENTS_DIR}/agent.ts`;
 const PROFILES_FILE = `${AGENTS_DIR}/profiles.json`;
 const PROFILES_DIR = `${AGENTS_DIR}/agent-profiles`;
 
-/** The stub's model: Mastra's router reads the key from this variable. */
+/** The stub's model, OpenRouter like every other host in the repo: a router id
+ * whose provider's key the named variable holds. `PH_AGENT_MODEL` overrides it. */
 const STUB_MODEL = {
-  id: "anthropic/claude-sonnet-4.6",
-  apiKeyEnv: "ANTHROPIC_API_KEY",
+  id: "openrouter/anthropic/claude-sonnet-4.6",
+  apiKeyEnv: "OPENROUTER_API_KEY",
 };
 
 export type GenerateAgentArgs = {
@@ -460,11 +461,14 @@ export async function generateAllAgents(
       ...identity,
       name: agent.name,
     };
-    await mergeProfile(projectDir, agentProfileEntry(v));
-    writeTextOnce(
-      path.join(projectDir, profileFile(agent.kebabName)),
-      agentProfileTemplate(v),
-    );
+    // A stub instruction only for an agent that had no profile entry: an
+    // entry the user wrote names its own sections.
+    if (await mergeProfile(projectDir, agentProfileEntry(v))) {
+      writeTextOnce(
+        path.join(projectDir, profileFile(agent.kebabName)),
+        agentProfileTemplate(v),
+      );
+    }
   }
   await createOrUpdateManifest(
     { agents: agents.map(({ id, name }) => ({ id, name })) },
