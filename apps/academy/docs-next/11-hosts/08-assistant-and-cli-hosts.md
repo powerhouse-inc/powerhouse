@@ -106,10 +106,12 @@ The command writes, for `--name main`:
 
 The agent id is the kebab-case name and must match `^[a-z][a-z0-9-]*$`. `--role sub` writes a sub-agent without memory or workspace of its own; `--parent main` adds it to `agents/main.agent.ts` under its `agents` record, by key, or tells you what to paste when the record isn't there. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file.
 
-The factory reads the model from `PH_AGENT_MODEL` (`anthropic/claude-sonnet-4.6` by default) and the key from `ANTHROPIC_API_KEY`. Then:
+The factory reads the model from `PH_AGENT_MODEL` (`openrouter/anthropic/claude-sonnet-4.6` by default, an OpenRouter router id like the assistant host's) and the key from `OPENROUTER_API_KEY`. Then:
 
 ```bash
 pnpm build
 ph run agent build
 ph run agent
 ```
+
+`pnpm build` bundles `agents/profiles.json` into the Cli, while `ph run agent build` reads it from the source tree: after you add a profile or an agent, run `pnpm build` again before `ph run agent`, or the Cli doesn't know the new id.
