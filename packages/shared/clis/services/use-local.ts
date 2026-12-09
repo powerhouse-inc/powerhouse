@@ -9,6 +9,7 @@ import {
   CLIS_DEPENDENCIES,
 } from "../../constants.js";
 import { directoryExists, logVersionUpdate, runCmd } from "../index.mjs";
+import { syncLinkedRouterTypes } from "./linked-router-types.js";
 export async function runUseLocal(monorepoPath: string, skipInstall?: boolean) {
   const monorepoDirExists = await directoryExists(monorepoPath);
 
@@ -91,6 +92,9 @@ export async function runUseLocal(monorepoPath: string, skipInstall?: boolean) {
     console.log(`Installing linked dependencies with \`pnpm\`\n`);
     runCmd(`pnpm install`);
   }
+
+  // After the install: the shim re-exports the installed router's entry.
+  syncLinkedRouterTypes(process.cwd(), packageJson);
 }
 
 // The monorepo's release globs; a package's directory needn't match its name
