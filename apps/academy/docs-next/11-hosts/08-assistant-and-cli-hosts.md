@@ -1,6 +1,6 @@
 ---
 title: The assistant and cli hosts
-description: "Two scaffolded hosts: `assistant`, an OpenAI-compatible agent API attached to the project's running Switchboard, with its model, API key, port and prompt sources in `agents/`; and `cli`, which runs Switchboard and Connect together with Connect as a client. Read it to run either one or to configure the agent."
+description: "Two scaffolded hosts: `assistant`, an OpenAI-compatible agent API attached to the project's running Switchboard, with its model, API key, port and prompt sources in `agents/`; and `cli`, which runs Switchboard and Connect together with Connect as a client. Plus `agent`, the host `ph generate agent` writes, which runs the project's own Cli in the terminal. Read it to run any of them or to configure the agent."
 ---
 
 # The assistant and cli hosts
@@ -86,3 +86,30 @@ The standalone `connect` host stays as it is: it runs its own reactor in the bro
 At `run`, both members start at `run`: Switchboard serves the project's build in `dist/`, so run `ph build` first, and Connect starts its studio server. To build both, run `ph run cli build`. To see the start order, run `ph run cli --explain outputs`.
 
 See [Compound hosts](09-compound-hosts.md) for how a compound host names and changes its members.
+
+## The agent host
+
+`ph generate agent --name <name>` writes a third kind of host, `hosts/agent/host.js`, together with the project's Cli. The host runs `@powerhousedao/clint/cli-runner`: `ph run agent` runs the package's `./cli` export in the terminal, attached to the running Switchboard like the assistant host, and `ph run agent build` compiles `agents/` into `dist/skills/`.
+
+The command writes, for `--name main`:
+
+| Path | Written | Holds |
+| --- | --- | --- |
+| `agents/main.agent.ts` | Always; an agent that exists is refused | The agent's factory: `createMainAgent(ctx, m, { memory, workspace })` builds the Mastra `Agent` with its id, model, tools and `agents` record. The spec-driven generator rewrites it from the Agent document. |
+| `agents/agent-profiles/main.md` | Once | The agent's instructions, compiled by `ph run agent build`. |
+| `agents/profiles.json` | Merged by name | The one profile list: `{ "name": "main", "sections": ["main.md"], "skills": [] }`. |
+| `agents/agent.ts` | Once | The assembly the Cli loads: helpers, memory and the main agent, wrapped as the Cli's agent. Hand code goes here. |
+| `cli/index.ts` | Once | `defineCli` with `prompts.agents` read from `profiles.json`, and `configureAgent` loading `agents/agent.ts`. |
+| `hosts/agent/host.js` | Once | The host above. |
+| `powerhouse.manifest.json` | Always | The `agents` list, `[{ id, name }]`. |
+| `package.json` | When new | `@powerhousedao/clint` and the Mastra peers, installed unless `--skip-install`. |
+
+The agent id is the kebab-case name and must match `^[a-z][a-z0-9-]*$`. `--role sub` writes a sub-agent without memory or workspace of its own; `--parent main` adds it to `agents/main.agent.ts` under its `agents` record, by key, or tells you what to paste when the record isn't there. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file.
+
+The factory reads the model from `PH_AGENT_MODEL` (`anthropic/claude-sonnet-4.6` by default) and the key from `ANTHROPIC_API_KEY`. Then:
+
+```bash
+pnpm build
+ph run agent build
+ph run agent
+```
