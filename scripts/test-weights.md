@@ -64,6 +64,6 @@ fields:
 }
 ```
 
-Windows samples use workflow `Check Windows` and job `check-windows (shard N/2)`.
+Windows samples use workflow `Check Windows` and job `check-windows (shard N/4)`.
 Package paths resolve through the current checkout's `package.json` names.
 Use a fresh snapshot after changing suite concurrency or the runner environment.

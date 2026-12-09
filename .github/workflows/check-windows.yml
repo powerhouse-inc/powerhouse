@@ -33,10 +33,11 @@ permissions:
   contents: read
 
 jobs:
-  # The platform suites split two ways: reactor-api and switchboard are about
-  # half the Windows test time, and one runner's CPUs are the limit.
+  # The platform suites split four ways: one runner's CPUs are the limit, and
+  # reactor-api alone (~900 s) is about a quarter of the Windows test time, so
+  # more shards would not finish sooner. Two shards ran ~24 min of tests each.
   check-windows:
-    name: check-windows (shard ${{ matrix.shard }}/2)
+    name: check-windows (shard ${{ matrix.shard }}/4)
     runs-on: windows-latest
     env:
       CI: true
@@ -48,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -94,7 +95,7 @@ jobs:
         run: pnpm rebuild --recursive
 
       - name: Run platform-sensitive tests
-        run: node scripts/test-shard.ts ${{ matrix.shard }} 2
+        run: node scripts/test-shard.ts ${{ matrix.shard }} 4
 
       - name: Smoke test the built CLI
         run: node clis/ph-cli/dist/cli.mjs --version
