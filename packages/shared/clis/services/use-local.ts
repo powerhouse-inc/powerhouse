@@ -93,7 +93,7 @@ export async function runUseLocal(monorepoPath: string, skipInstall?: boolean) {
     runCmd(`pnpm install`);
   }
 
-  // After the install: the shim re-exports the installed router's entry.
+  // After the install: the mapping names the installed router's types.
   syncLinkedRouterTypes(process.cwd(), packageJson);
 }
 

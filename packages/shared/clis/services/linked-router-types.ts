@@ -6,6 +6,9 @@ const ROUTER = "@tanstack/react-router";
 const ROUTER_DIR = `./node_modules/${ROUTER}/`;
 const MARKER =
   "// ph use-local: linked Connect routes share the project's router types.";
+const OPTION = "allowImportingTsExtensions";
+const OPTION_MARKER =
+  "// ph use-local: TypeScript 5 and 6 need this to read the router mapping.";
 
 const PRINT_WIDTH = 80;
 
@@ -50,24 +53,46 @@ function hasLinkedPowerhouseDependency(manifest: Manifest) {
  * they would load a `.d.ts` named directly, and a `.js` would hide the types
  * from TypeScript. Only a mapping to such a `.ts` in the router's folder is ph
  * use-local's; any other is the project's and is never changed.
+ *
+ * TypeScript 5 and 6, which editors bundle, fail with "Debug Failure" on a
+ * bare import resolved through a `.ts` path unless `allowImportingTsExtensions`
+ * is set, so the mapping comes with that option, under its own marker. It is
+ * added only where the file sets `noEmit` or `emitDeclarationOnly`, which the
+ * option requires.
+ *
+ * Advisory: a failure is a warning, never an error of the calling command.
  */
 export function syncLinkedRouterTypes(projectDir: string, manifest: Manifest) {
+  try {
+    syncTsconfig(projectDir, manifest);
+  } catch (error) {
+    console.warn(
+      `⚠ tsconfig.json was not updated for ${ROUTER}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+function syncTsconfig(projectDir: string, manifest: Manifest) {
   const file = path.join(projectDir, "tsconfig.json");
   if (!existsSync(file)) return;
-  const text = readFileSync(file, "utf8");
-  let paths: JsoncObject | undefined;
+  const original = readFileSync(file, "utf8");
+  let options: JsoncObject | undefined;
   try {
-    paths = pathsOf(text);
+    options = optionsOf(original);
   } catch {
     console.warn(`⚠ tsconfig.json could not be read; ${ROUTER} is not mapped.`);
     return;
   }
+  const paths = objectMember(options, "paths");
   const existing = paths && member(paths, ROUTER);
   const ownTarget = existing && ownTargetOf(projectDir, existing);
   if (existing && !ownTarget) return;
+  let text = original;
   if (!hasLinkedPowerhouseDependency(manifest)) {
-    if (paths && existing) {
-      writeFileSync(file, withoutMember(text, paths, existing));
+    if (paths && existing) text = withoutMember(text, paths, existing, MARKER);
+    text = withoutOwnOption(text);
+    if (text !== original) {
+      writeFileSync(file, text);
       console.log(
         `Removed the ${ROUTER} mapping ph use-local added to tsconfig.json.`,
       );
@@ -75,39 +100,71 @@ export function syncLinkedRouterTypes(projectDir: string, manifest: Manifest) {
     return;
   }
   const target = routerTarget(projectDir);
-  if (!target) {
+  if (target === undefined || target === SHIPS_TYPESCRIPT) {
     if (!existing) {
       console.warn(
-        `⚠ ${ROUTER} is not installed, so tsconfig.json does not map it. Run ph use-local again after installing.`,
+        target === SHIPS_TYPESCRIPT
+          ? `⚠ ${ROUTER} ships its entry as TypeScript, so tsconfig.json does not map it. A linked Connect's routes may not type-check.`
+          : `⚠ ${ROUTER} is not installed, so tsconfig.json does not map it. Run ph use-local again after installing.`,
       );
     }
     return;
   }
-  if (target === ownTarget) return;
-  if (!paths) {
-    // Paths written here would replace those of an extended config.
-    console.warn(
-      `⚠ tsconfig.json has no compilerOptions.paths. Add "${ROUTER}": ["${target}"] to its paths so a linked Connect's routes type-check.`,
-    );
-    return;
+  if (target !== ownTarget) {
+    if (!paths) {
+      // Paths written here would replace those of an extended config.
+      console.warn(
+        `⚠ tsconfig.json has no compilerOptions.paths. Add "${ROUTER}": ["${target}"] to its paths so a linked Connect's routes type-check.`,
+      );
+      return;
+    }
+    if (existing) text = withoutMember(text, paths, existing, MARKER);
+    const next = objectMember(optionsOf(text), "paths")!;
+    text = withMember(text, next, routerEntry(target), MARKER);
   }
-  let next = text;
-  if (existing) {
-    next = withoutMember(text, paths, existing);
-    paths = pathsOf(next)!;
-  }
-  writeFileSync(file, withMember(next, paths, target));
+  text = withOwnOption(text);
+  if (text === original) return;
+  writeFileSync(file, text);
   console.log(`Mapped ${ROUTER} to the project's copy in tsconfig.json.`);
 }
 
-/** `compilerOptions.paths` of a tsconfig.json, if it is an object. */
-function pathsOf(text: string) {
+/** `compilerOptions` of a tsconfig.json, if it is an object. */
+function optionsOf(text: string) {
   const root = scanJsonc(text);
-  const options =
-    root.kind === "object" ? member(root, "compilerOptions")?.value : undefined;
-  const paths =
-    options?.kind === "object" ? member(options, "paths")?.value : undefined;
-  return paths?.kind === "object" ? paths : undefined;
+  return objectMember(
+    root.kind === "object" ? root : undefined,
+    "compilerOptions",
+  );
+}
+
+function objectMember(object: JsoncObject | undefined, key: string) {
+  const value = object && member(object, key)?.value;
+  return value?.kind === "object" ? value : undefined;
+}
+
+/** Adds `allowImportingTsExtensions` under its marker, unless the project set
+ * it itself or the file sets neither `noEmit` nor `emitDeclarationOnly`
+ * (TypeScript rejects the option then, TS5096). */
+function withOwnOption(text: string) {
+  const options = optionsOf(text)!;
+  if (member(options, OPTION)) return text;
+  const isTrue = (key: string) => {
+    const value = member(options, key)?.value;
+    return (
+      value?.kind === "other" && text.slice(value.start, value.end) === "true"
+    );
+  };
+  if (!isTrue("noEmit") && !isTrue("emitDeclarationOnly")) return text;
+  return withMember(text, options, () => `"${OPTION}": true`, OPTION_MARKER);
+}
+
+/** Removes `allowImportingTsExtensions` when its marker shows it is ours. */
+function withoutOwnOption(text: string) {
+  const options = optionsOf(text);
+  const option = options && member(options, OPTION);
+  return option && markerOf(text, options, option, OPTION_MARKER) >= 0
+    ? withoutMember(text, options, option, OPTION_MARKER)
+    : text;
 }
 
 /** The member's target when it is ph use-local's: one `.ts` in the router's
@@ -132,8 +189,11 @@ type RouterManifest = {
   exports?: { "."?: { import?: { types?: unknown }; types?: unknown } };
 };
 
+const SHIPS_TYPESCRIPT = Symbol("ships TypeScript");
+
 /** The mapping's target: the installed router's ESM entry with a `.ts`
- * extension. Undefined unless its `.d.ts` exists and the `.ts` does not. */
+ * extension. Undefined unless its `.d.ts` exists; SHIPS_TYPESCRIPT when the
+ * `.ts` exists too. */
 function routerTarget(projectDir: string) {
   const dir = path.join(projectDir, "node_modules", ROUTER);
   let manifest: RouterManifest;
@@ -153,18 +213,35 @@ function routerTarget(projectDir: string) {
   ].find((t): t is string => typeof t === "string" && t.endsWith(".d.ts"));
   if (!types || !existsSync(path.join(dir, types))) return undefined;
   const entry = types.slice(0, -".d.ts".length).replace(/^\.\//, "");
-  if (existsSync(path.join(dir, `${entry}.ts`))) return undefined;
+  if (existsSync(path.join(dir, `${entry}.ts`))) return SHIPS_TYPESCRIPT;
   return `${ROUTER_DIR}${entry}.ts`;
 }
 
-/** Where the marker comment sits between the previous member and `entry`;
- * -1 when it is not there. */
-function markerOf(text: string, paths: JsoncObject, entry: JsoncMember) {
-  const index = paths.members.indexOf(entry);
-  const previous = index > 0 ? paths.members[index - 1] : undefined;
-  const gapStart = previous ? (previous.comma ?? previous.end) : paths.start;
-  const marker = text.lastIndexOf(MARKER, entry.start);
-  return marker > gapStart ? marker : -1;
+/** The router's mapping, as oxfmt lays it out at the template's print width. */
+const routerEntry =
+  (target: string): Entry =>
+  (indent, trailingComma, eol) => {
+    const key = `${JSON.stringify(ROUTER)}: [`;
+    const oneLine = `${key}${JSON.stringify(target)}]`;
+    return indent.length + oneLine.length + (trailingComma ? 1 : 0) <=
+      PRINT_WIDTH
+      ? oneLine
+      : `${key}${eol}${indent}  ${JSON.stringify(target)}${eol}${indent}]`;
+  };
+
+/** Where `marker` sits between the previous member and `entry`; -1 when it
+ * is not there. */
+function markerOf(
+  text: string,
+  object: JsoncObject,
+  entry: JsoncMember,
+  marker: string,
+) {
+  const index = object.members.indexOf(entry);
+  const previous = index > 0 ? object.members[index - 1] : undefined;
+  const gapStart = previous ? (previous.comma ?? previous.end) : object.start;
+  const at = text.lastIndexOf(marker, entry.start);
+  return at > gapStart ? at : -1;
 }
 
 const lineStart = (text: string, pos: number) =>
@@ -203,42 +280,48 @@ function endOfLine(text: string, pos: number) {
     : pos;
 }
 
-function withMember(text: string, paths: JsoncObject, target: string) {
+type Entry = (indent: string, trailingComma: boolean, eol: string) => string;
+
+/** `object` with `entry` after its last member, under `marker`. */
+function withMember(
+  text: string,
+  object: JsoncObject,
+  entryOf: Entry,
+  marker: string,
+) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const last = paths.members.at(-1);
-  const outer = indentOf(text, paths.start);
+  const last = object.members.at(-1);
+  const outer = indentOf(text, object.start);
   const indent = last ? indentOf(text, last.start) : `${outer}  `;
-  // As oxfmt lays it out at the template's print width.
-  const key = `${JSON.stringify(ROUTER)}: [`;
-  const oneLine = `${key}${JSON.stringify(target)}]`;
-  const entry =
-    indent.length + oneLine.length + (last?.comma === undefined ? 0 : 1) <=
-    PRINT_WIDTH
-      ? oneLine
-      : `${key}${eol}${indent}  ${JSON.stringify(target)}${eol}${indent}]`;
+  const trailing = last?.comma !== undefined;
+  const entry = entryOf(indent, trailing, eol);
   if (!last) {
-    const open = paths.start + 1;
-    const close = paths.end - 1;
-    const block = `${eol}${indent}${MARKER}${eol}${indent}${entry}`;
+    const open = object.start + 1;
+    const close = object.end - 1;
+    const block = `${eol}${indent}${marker}${eol}${indent}${entry}`;
     return text.slice(open, close).trim()
       ? text.slice(0, open) + block + text.slice(open)
       : `${text.slice(0, open)}${block}${eol}${outer}${text.slice(close)}`;
   }
-  const trailing = last.comma !== undefined;
   const at = endOfLine(text, trailing ? last.comma! + 1 : last.end);
-  const block = `${eol}${indent}${MARKER}${eol}${indent}${entry}${trailing ? "," : ""}`;
+  const block = `${eol}${indent}${marker}${eol}${indent}${entry}${trailing ? "," : ""}`;
   const withEntry = text.slice(0, at) + block + text.slice(at);
   if (trailing) return withEntry;
-  // After the previous path's block comments, as oxfmt places it.
+  // After the previous member's block comments, as oxfmt places it.
   const comma = Math.min(afterBlockComments(text, last.end), at);
   const end = text.slice(last.end, comma).trimEnd().length + last.end;
   return `${withEntry.slice(0, end)},${withEntry.slice(end)}`;
 }
 
-function withoutMember(text: string, paths: JsoncObject, entry: JsoncMember) {
-  const index = paths.members.indexOf(entry);
-  const previous = index > 0 ? paths.members[index - 1] : undefined;
-  const marker = markerOf(text, paths, entry);
+function withoutMember(
+  text: string,
+  object: JsoncObject,
+  entry: JsoncMember,
+  markerText: string,
+) {
+  const index = object.members.indexOf(entry);
+  const previous = index > 0 ? object.members[index - 1] : undefined;
+  const marker = markerOf(text, object, entry, markerText);
   let start = marker >= 0 ? marker : entry.start;
   if (blankBefore(text, start)) start = lineStart(text, start);
   let end = entry.comma !== undefined ? entry.comma + 1 : entry.end;
@@ -250,12 +333,12 @@ function withoutMember(text: string, paths: JsoncObject, entry: JsoncMember) {
     else if (lineEnd === text.length) end = lineEnd;
   }
   const rest =
-    text.slice(paths.start + 1, start) + text.slice(end, paths.end - 1);
+    text.slice(object.start + 1, start) + text.slice(end, object.end - 1);
   if (!rest.trim()) {
     // Nothing else in the object: back to `{}`, as oxfmt writes it.
-    return text.slice(0, paths.start + 1) + text.slice(paths.end - 1);
+    return text.slice(0, object.start + 1) + text.slice(object.end - 1);
   }
-  const isLast = index === paths.members.length - 1;
+  const isLast = index === object.members.length - 1;
   if (isLast && entry.comma === undefined && previous?.comma !== undefined) {
     // The previous member's separator would be left as a trailing comma.
     return (
