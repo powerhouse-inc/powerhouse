@@ -1322,6 +1322,115 @@ describe("defineCli", () => {
       expect(cap.errors.some((e) => e.includes("boom"))).toBe(true);
     });
 
+    describe("positional operands that start with -", () => {
+      // A base64url document id: one in 64 starts with `-`.
+      const ID = "-h3LRkUqlCG6Mh5w6K72TzGCSM0RzNkx6u4e1Y5H1i0";
+      let received: Record<string, unknown>[] = [];
+      const showCli = defineCli({
+        name: "show-cli",
+        version: "0.0.1",
+        description: "Positional ids",
+        commands: [
+          defineCommand({
+            id: "show",
+            description: "Show a document",
+            inputSchema: z.object({
+              id: z.string().describe("The document's id"),
+              flag: z.boolean().default(false).describe("A switch"),
+            }),
+            positional: ["id"],
+            execute: async (input) => {
+              received.push(input);
+              return `shown ${input.id}`;
+            },
+          }),
+        ],
+      });
+
+      async function show(args: string[]) {
+        received = [];
+        const cap = capture();
+        await showCli.run(["node", "x", ...args], cap.options);
+        return { cap, received };
+      }
+
+      it("takes an id that starts with - as the positional", async () => {
+        const { cap, received } = await show(["show", ID]);
+        expect({ errors: cap.errors, exitCode: cap.exitCode }).toEqual({
+          errors: [],
+          exitCode: undefined,
+        });
+        expect(cap.output).toEqual([`shown ${ID}`]);
+        expect(received).toEqual([{ id: ID, flag: false }]);
+      });
+
+      it("keeps a boolean flag before or after such an operand", async () => {
+        for (const args of [
+          ["show", "-abc", "--flag"],
+          ["show", "--flag", "-abc"],
+        ]) {
+          const { cap, received } = await show(args);
+          expect({ args, errors: cap.errors, exitCode: cap.exitCode }).toEqual({
+            args,
+            errors: [],
+            exitCode: undefined,
+          });
+          expect(received).toEqual([{ id: "-abc", flag: true }]);
+        }
+      });
+
+      it("takes an explicit -- as before", async () => {
+        const { cap, received } = await show(["show", "--", "-abc"]);
+        expect(cap.errors).toEqual([]);
+        expect(received).toEqual([{ id: "-abc", flag: false }]);
+      });
+
+      it("still refuses an unknown option", async () => {
+        const { cap, received } = await show(["show", "--unknown"]);
+        expect(cap.exitCode).toBe(1);
+        expect(cap.errors.join("\n")).toContain("unknown option '--unknown'");
+        expect(received).toEqual([]);
+      });
+
+      it("reads the operand as the shell's parser does", async () => {
+        const { received } = await show(["show", "-abc"]);
+        expect(showCli.parseArgs("show", ["-abc"])).toEqual(received[0]);
+        expect(received[0]).toEqual({ id: "-abc", flag: false });
+      });
+
+      it("leaves the built-in config command and its short flags alone", async () => {
+        const workdir = await mkdtemp(join(tmpdir(), "clint-config-flags-"));
+        try {
+          const configCli = defineCli({
+            name: "tasks",
+            version: "0.0.1",
+            description: "Config short flags",
+            configSchema: z.object({
+              mode: z.string().default("dev").describe("The mode"),
+            }),
+            commands: [],
+          });
+          const read = capture();
+          await configCli.run(["node", "x", "config", "-n", "mode"], {
+            ...read.options,
+            workdir,
+          });
+          expect(read.errors).toEqual([]);
+          expect(read.output.join("")).toContain("dev");
+
+          const list = capture();
+          await configCli.run(["node", "x", "config", "-l"], {
+            ...list.options,
+            workdir,
+          });
+          expect(list.errors).toEqual([]);
+          expect(list.output.join("")).toContain("mode");
+        } finally {
+          await rm(workdir, { recursive: true, force: true });
+        }
+      });
+    });
+
     it("handles optional string options via Commander", async () => {
       const optCli = defineCli({
         name: "opt",

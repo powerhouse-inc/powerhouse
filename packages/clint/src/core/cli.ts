@@ -487,6 +487,67 @@ export function defineCli<
     return result;
   }
 
+  /**
+   * One-shot argv for Commander: the operands of a command that declares
+   * `positional` moved behind an explicit `--` when one of them starts with
+   * `-`.
+   *
+   * A document id is the base64url of a hash, so one in 64 starts with `-`
+   * (`-h3LRk…`). The shell's parser (`parseArgs`) takes every word that does
+   * not start with `--` as a positional and so accepts such an id; Commander
+   * reads `-h3LRk…` after the command name as short options and refuses it
+   * as unknown. One-shot must agree with the shell: the words after the
+   * command name are read the way `parseArgs` reads them (`--key` alone for a
+   * boolean field, `--key value` for any other field, `-h`/`--help`, and what
+   * follows an explicit `--` untouched), the other words are the operands in
+   * order, and when one of them starts with `-` Commander gets
+   * `[...options, "--", ...operands]`. Without such an operand argv passes as
+   * it came, so a mistyped `--option` is still refused (`allowUnknownOption()`
+   * would drop it). An id that starts with `--` stays the caller's to pass
+   * behind `--`, in the shell as here. The built-in `config` command reads
+   * short flags (`-n`, `-w`, …) and declares no positional: it is left alone.
+   */
+  function operandsBehindOptions(argv: string[], commandAt: number): string[] {
+    const cmd = commandMap.get(argv[commandAt] ?? "");
+    if (!cmd?.positional?.length) return argv;
+    if (cmd.id === "config" && options.configSchema) return argv;
+
+    const words = argv.slice(commandAt + 1);
+    const takesValue = new Set(
+      getSchemaFields(cmd.inputSchema)
+        .filter((f) => f.baseType !== "boolean")
+        .map((f) => f.key),
+    );
+    const flags: string[] = [];
+    const operands: string[] = [];
+    let rest: string[] = [];
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i]!;
+      if (word === "--") {
+        rest = words.slice(i + 1);
+        break;
+      }
+      if (word === "-h" || word === "--help") {
+        flags.push(word);
+      } else if (word.startsWith("--")) {
+        flags.push(word);
+        if (takesValue.has(word.slice(2)) && i + 1 < words.length) {
+          flags.push(words[++i]!);
+        }
+      } else {
+        operands.push(word);
+      }
+    }
+    if (!operands.some((word) => word.startsWith("-"))) return argv;
+    return [
+      ...argv.slice(0, commandAt + 1),
+      ...flags,
+      "--",
+      ...operands,
+      ...rest,
+    ];
+  }
+
   function generateHelp(): string {
     const desc = resolveValue(options.description, {
       workdir: activeWorkdir,
@@ -1867,7 +1928,9 @@ export function defineCli<
         },
       );
       try {
-        await program.parseAsync(argv);
+        await program.parseAsync(
+          isSubcommand ? operandsBehindOptions(argv, 2 + subcommandIdx) : argv,
+        );
       } catch (err: any) {
         // A failed command still stops what it started.
         try {
