@@ -264,6 +264,7 @@ Use your local `powerhouse` monorepo dependencies the current project.
 - [Migration File](#migration-file)
 - [Connect Routes](#connect-routes)
 - [Hosts](#hosts)
+- [Agent](#agent)
 - [Build](#build)
 - [Connect](#connect)
 - [Connect Config](#connect-config)
@@ -685,6 +686,32 @@ Generate hosts/&lt;name&gt;/outputs.js + outputs.d.ts (typed $output token trees
 
 
 ### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Agent
+Generate an agent for the project's Cli: its factory agents/&lt;name&gt;.agent.ts, its profile, and once the Cli (cli/index.ts, agents/agent.ts) and the agent host (hosts/agent/host.js). `ph run agent` runs it.
+
+
+
+### Options
+**Name** - Create an agent with this name. Its kebab-case form is the agent id (^[a-z][a-z0-9-]*$) and the file name; an agent that exists is refused - Usage: `--name, -n <str>`
+
+**Role** - main (default): the agent the Cli runs, with memory. sub: a sub-agent another agent delegates to, without memory or workspace of its own - Usage: `--role <value>`
+
+**Default:** `main`
+**Parent** - With --role sub: the main agent to add the sub-agent to, in the `agents` record of agents/&lt;parent&gt;.agent.ts - Usage: `--parent <str>`
+
+
+
+
+### Flags
+**All** - Re-sync agents/profiles.json and the manifest from the agents/*.agent.ts files; rewrites no agent file - Usage: `--all, -a`
+
+**Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
 **Help** - show help - Usage: `--help, -h`
 
 

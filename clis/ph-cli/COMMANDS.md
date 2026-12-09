@@ -19,6 +19,7 @@ The Powerhouse CLI (ph-cli) is a command-line interface tool that provides essen
 - [Migration File](#migration-file)
 - [Connect Routes](#connect-routes)
 - [Hosts](#hosts)
+- [Agent](#agent)
 - [Build](#build)
 - [Connect](#connect)
 - [Connect Config](#connect-config)
@@ -488,6 +489,40 @@ show help<br><br>
 ## Hosts
 Generate hosts/<name>/outputs.js + outputs.d.ts (typed $output token trees) for every host whose runner declares outputs, and refresh hosts/types.d.ts. Rerun after changing a producer's runner or declared drives: a stale outputs.js fails the load.
 ### flags
+#### Help <br>
+show help<br><br>
+**usage:** `--help, -h`<br>
+
+
+## Agent
+Generate an agent for the project's Cli: its factory agents/<name>.agent.ts, its profile, and once the Cli (cli/index.ts, agents/agent.ts) and the agent host (hosts/agent/host.js). `ph run agent` runs it.
+### options
+#### Name <br>
+Create an agent with this name. Its kebab-case form is the agent id (^[a-z][a-z0-9-]*$) and the file name; an agent that exists is refused<br><br>
+**usage:** `--name, -n <str>`<br>
+
+#### Role <br>
+main (default): the agent the Cli runs, with memory. sub: a sub-agent another agent delegates to, without memory or workspace of its own<br><br>
+**usage:** `--role <value>`<br>
+**default**: `main`
+#### Parent <br>
+With --role sub: the main agent to add the sub-agent to, in the `agents` record of agents/<parent>.agent.ts<br><br>
+**usage:** `--parent <str>`<br>
+
+
+### flags
+#### All <br>
+Re-sync agents/profiles.json and the manifest from the agents/*.agent.ts files; rewrites no agent file<br><br>
+**usage:** `--all, -a`<br>
+
+#### Skip Install <br>
+Don't install the dependencies the command adds to package.json<br><br>
+**usage:** `--skip-install`<br>
+
+#### Debug <br>
+Log arguments passed to this command<br><br>
+**usage:** `--debug`<br>
+
 #### Help <br>
 show help<br><br>
 **usage:** `--help, -h`<br>

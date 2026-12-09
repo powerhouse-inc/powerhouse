@@ -2,6 +2,7 @@ import { writeCliDocsMarkdownFile } from "@powerhousedao/codegen/file-builders";
 import { accessToken } from "../src/commands/access-token.js";
 import { build as buildCmd } from "../src/commands/build.js";
 import { config as connectConfig, connect } from "../src/commands/connect.js";
+import { generateAgentCmd } from "../src/commands/generate-agent.js";
 import { generateAllCmd } from "../src/commands/generate-all.js";
 import { generateAppCmd } from "../src/commands/generate-app.js";
 import { generateConnectRoutesCmd } from "../src/commands/generate-connect-routes.js";
@@ -64,6 +65,7 @@ const commands = [
   { name: "migration-file", command: generateMigrationFileCmd },
   { name: "connect-routes", command: generateConnectRoutesCmd },
   { name: "hosts", command: generateHostsCmd },
+  { name: "agent", command: generateAgentCmd },
   { name: "build", command: buildCmd },
   { name: "connect", command: connect },
   { name: "connect config", command: connectConfig },

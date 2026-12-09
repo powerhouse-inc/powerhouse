@@ -5,6 +5,7 @@ import type {
   config as connectConfigCmd,
   connect,
 } from "./commands/connect.js";
+import type { generateAgentCmd } from "./commands/generate-agent.js";
 import type { generateAppCmd } from "./commands/generate-app.js";
 import type { generateDocumentModelCmd } from "./commands/generate-document-model.js";
 import type { generateEditorCmd } from "./commands/generate-editor.js";
@@ -38,6 +39,7 @@ export type GenerateProcessorArgs = ParsedCmdResult<
   typeof generateProcessorCmd
 >;
 export type GenerateSubgraphArgs = ParsedCmdResult<typeof generateSubgraphCmd>;
+export type GenerateAgentArgs = ParsedCmdResult<typeof generateAgentCmd>;
 export type GenerateMigrationFileArgs = ParsedCmdResult<
   typeof generateMigrationFileCmd
 >;
