@@ -165,7 +165,7 @@ describe("ph generate agent", () => {
       "  wrote hosts/agent/host.js",
       "  wrote agents/profiles.json",
       "  wrote powerhouse.manifest.json",
-      "Build with `ph build`, then run it with `ph run agent` beside a running switchboard.",
+      "Then `pnpm build`, `ph run agent build` (compiles the profiles), and `ph run agent` beside a running switchboard.",
       expect.stringMatching(
         /^Added to package.json: @powerhousedao\/clint \(peer .*\), @mastra\/core \(peer \^\d+\.\d+\.\d+, dev \d+\.\d+\.\d+\), @mastra\/memory .*, @mastra\/libsql .*, @mastra\/mcp .*$/,
       ),
@@ -215,6 +215,22 @@ describe("ph generate agent", () => {
       "  wrote agents/main.agent.ts",
       "  kept hosts/agent/host.js",
     ]);
+  });
+
+  it("keeps a hand-written cli/index.ts and says what to add to it", async () => {
+    mkdirSync(join(root, "cli"));
+    writeFileSync(join(root, "cli", "index.ts"), "export const cli = 1;\n");
+
+    await startGenerateAgent(args({ name: "main" }), root);
+
+    expect(read("cli/index.ts")).toBe("export const cli = 1;\n");
+    expect(logged).toEqual(
+      expect.arrayContaining([
+        "  kept cli/index.ts",
+        '  cli/index.ts was kept: add "main" to the Cli\'s `prompts.agents` (or to agents/profiles.json, if the Cli reads it).',
+      ]),
+    );
+    expect(logged).not.toContain("  wrote cli/index.ts");
   });
 
   it("--parent without --role sub is refused", async () => {

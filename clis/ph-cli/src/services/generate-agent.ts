@@ -39,8 +39,20 @@ export async function startGenerateAgent(
       ...kept.map((file) => `  kept ${file}`),
     );
     if (role === "main") {
+      // A Cli or an assembly that was already there is the user's: the new
+      // factory is not wired into it, so say what to add.
+      if (kept.includes("cli/index.ts")) {
+        report.push(
+          `  cli/index.ts was kept: add "${names.agentId}" to the Cli's \`prompts.agents\` (or to agents/profiles.json, if the Cli reads it).`,
+        );
+      }
+      if (kept.includes("agents/agent.ts")) {
+        report.push(
+          `  agents/agent.ts was kept: import \`create${names.pascalName}Agent\` from \`./${names.kebabName}.agent.js\` there and build the agent with it.`,
+        );
+      }
       report.push(
-        "Build with `ph build`, then run it with `ph run agent` beside a running switchboard.",
+        "Then `pnpm build`, `ph run agent build` (compiles the profiles), and `ph run agent` beside a running switchboard.",
       );
     }
   } else {
