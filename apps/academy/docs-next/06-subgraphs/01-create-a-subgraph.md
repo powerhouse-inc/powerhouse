@@ -15,13 +15,15 @@ Switchboard refuses a subgraph whose name another subgraph holds. `ph generate s
 
 - A core subgraph: `analytics`, `system`, `r`, `inspection`, `inspection-admin` or `auth`.
 - The subgraph of a document model that every Switchboard loads: `document-drive`, `document-model`, `reactor-drive` or `reactor-group`.
-- The subgraph of a document model in the project: the model's name in kebab case, such as `todo-list` for a `TodoList` model.
+- The subgraph of a [legacy document model](../13-legacy-and-migration/02-legacy-document-models.md) in the project, one with a `document-models/<name>/<name>.json` file.
 
 The error names the holder and suggests a free name:
 
 ```text
 Subgraph name "todo-list" is taken by a document model subgraph, so the server would refuse this one. Choose another name, such as "todo-list-api".
 ```
+
+The command doesn't check the names of the project's document models declared with `defineDocumentModel`. A document model's subgraph has the model's name in kebab case, such as `todo-list` for a `TodoList` model. After you generate the subgraph, run `ph model check`. It reports `PH-SG-NAME-RESERVED` for a subgraph that has the name of a built-in subgraph or of a document model's subgraph.
 
 ## Generate the subgraph
 

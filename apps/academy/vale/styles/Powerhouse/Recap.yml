@@ -1,0 +1,7 @@
+extends: existence
+message: "Remove the '%s' section. Pages end on the last fact or step, with no summary or recap."
+level: error
+scope: heading
+ignorecase: true
+tokens:
+  - "^(?:summary|recap|conclusion|in summary|wrap-?up|wrapping up)$"

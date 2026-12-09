@@ -1,6 +1,7 @@
 import type {
   ProjectDocumentModel,
   ProjectDocumentModelDetail,
+  ProjectSnapshot,
 } from "../../api.js";
 import { FileQuestion, FileWarning } from "lucide-react";
 import { EmptyState } from "../../components/empty-state.js";
@@ -20,6 +21,7 @@ import {
   parseModelFocus,
   type ModelSelection,
 } from "../../project/focus.js";
+import { KindDiagnostics } from "../../project/diagnostics.js";
 import { MODULE_KINDS } from "../../project/kinds.js";
 import { ChecksTag } from "../../project/checks.js";
 import { legacyOf } from "../../project/legacy.js";
@@ -41,33 +43,44 @@ export function ModelsPage({ focus }: PanelProps) {
   return (
     <div data-testid="ph-models-page" className="min-w-0">
       <WithProject>
-        {(snapshot) => {
-          const section = snapshot.documentModels;
-          if (!section.ok) {
-            return (
-              <SectionError kind="document-model" message={section.message} />
-            );
-          }
-          const selection = parseModelFocus(
-            focus,
-            section.items.map((candidate) => candidate.documentType),
-          );
-          const model =
-            section.items.find(
-              (candidate) => candidate.documentType === selection?.documentType,
-            ) ?? section.items[0];
-          if (!model) return <EmptyKind kind="document-model" />;
-          return (
-            <Model
-              key={model.documentType}
-              models={section.items}
-              model={model}
-              selection={selection ?? { documentType: model.documentType }}
-            />
-          );
-        }}
+        {(snapshot) => (
+          <>
+            <KindDiagnostics kind="document-model" className="mb-3" />
+            <Models snapshot={snapshot} focus={focus} />
+          </>
+        )}
       </WithProject>
     </div>
+  );
+}
+
+function Models({
+  snapshot,
+  focus,
+}: {
+  snapshot: ProjectSnapshot;
+  focus: PanelProps["focus"];
+}) {
+  const section = snapshot.documentModels;
+  if (!section.ok) {
+    return <SectionError kind="document-model" message={section.message} />;
+  }
+  const selection = parseModelFocus(
+    focus,
+    section.items.map((candidate) => candidate.documentType),
+  );
+  const model =
+    section.items.find(
+      (candidate) => candidate.documentType === selection?.documentType,
+    ) ?? section.items[0];
+  if (!model) return <EmptyKind kind="document-model" />;
+  return (
+    <Model
+      key={model.documentType}
+      models={section.items}
+      model={model}
+      selection={selection ?? { documentType: model.documentType }}
+    />
   );
 }
 

@@ -5,11 +5,11 @@ description: Add files and folders to a drive, and move, copy, rename, remove an
 
 # Manage drive nodes
 
-A drive is a document whose state lists nodes: file nodes, each the entry of one document, and folder nodes. The reactor also links each file's document to the drive with a `"child"` relationship. The `drives` member of the reactor client keeps the node list, the relationships and the documents in step. Use it instead of dispatching drive actions yourself.
+A drive is a document whose state lists file nodes and folder nodes. Each file node is the entry of one document. The reactor also links each file's document to the drive with a `"child"` relationship. The `drives` member of the reactor client keeps the node list, the relationships, and the documents in step. Use it instead of dispatching drive actions yourself.
 
 - `write.drives` returns a write handle for each change. See [Reactor client reference](02-reactor-client-reference.md#write-handles).
 - `read.drives` reads nodes.
-- On the full client, `client.drives` has the same methods, waits for each change to finish, and returns the result: the new document, folder node or updated drive.
+- On the full client, `client.drives` has the same methods, waits for each change to finish, and returns the result: the new document, the folder node, or the updated drive.
 
 In a drive app, use the hooks on [Build the drive app](../05-drive-apps/02-build-the-drive-app.md). They call these methods and keep Connect's view of the drive current.
 

@@ -26,11 +26,11 @@ A plugin that the host lists is on. See [Hosts and Connect plugins](../08-connec
    Workflow runtime started
    ```
 
-3. In Connect, open the **Workflows** drive. It opens in Workflow Studio, which lists the workflows, the connections and the runs.
+3. In Connect, open the **Workflows** drive. It opens in Workflow Studio, which lists the workflows, the connections, and the runs.
 
 When Switchboard stops at start with `Workflows are enabled but @powerhousedao/workflow could not be loaded`, it couldn't import the package. Install the project's dependencies again.
 
-## Change the Workflows drive
+## Change the `Workflows` drive
 
 The switchboard plugin entry takes a `drive` setting. Without one, the plugin serves a drive with the slug `workflows` and the name `Workflows`:
 

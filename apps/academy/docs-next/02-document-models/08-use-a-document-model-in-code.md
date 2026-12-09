@@ -1,6 +1,6 @@
 ---
 title: Use a document model in code
-description: What a document model's `index.ts` and the `document-models/` barrels export, the members of each version, the types to use, and how editors, tests, subgraphs, processors and other packages import a model. Read it when code outside the model needs its actions, reducer or types.
+description: What a document model's `index.ts` and the `document-models/` barrels export, the members of each version, the types to use, and how editors, tests, subgraphs, processors, and other packages import a model. Read it when code outside the model needs its actions, reducer, or types.
 ---
 
 # Use a document model in code
@@ -12,7 +12,7 @@ Import a document model from its entry, `document-models/<name>/index.ts`. The e
 | Export | Value |
 | --- | --- |
 | `Invoice` | The latest version. |
-| `InvoiceV1`, `InvoiceV2`, ... | One module per version. |
+| `InvoiceV1`, `InvoiceV2`, and so on | One module per version. |
 | `invoiceUpgradeManifest` | The model's upgrade manifest: its versions and transitions. |
 
 The model exports no React hooks and no TypeScript types for its state. Derive the types from a version with the helpers below.
@@ -36,7 +36,7 @@ Import these types from `document-model` and pass `typeof` a version:
 
 | Type | Gives |
 | --- | --- |
-| `DocumentOf<typeof Invoice>` | The document: header, state and operations. |
+| `DocumentOf<typeof Invoice>` | The document: header, state, and operations. |
 | `ActionOf<typeof Invoice>` | Any action the version's creators return. |
 | `GlobalStateOf<typeof Invoice>` | The global state. |
 | `LocalStateOf<typeof Invoice>` | The local state. |

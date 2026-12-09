@@ -90,18 +90,10 @@
     "vite": "catalog:"
   },
   "devDependencies": {
-    "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
     "@types/npm-registry-fetch": "^8.0.9",
     "@types/pg": "catalog:",
     "copyfiles": "catalog:",
-    "github-slugger": "^2.0.0",
-    "mdast-util-from-markdown": "^2.0.3",
-    "mdast-util-gfm": "^3.1.0",
-    "mdast-util-mdx": "^3.0.0",
-    "mdast-util-to-string": "^4.0.0",
-    "micromark-extension-gfm": "^3.0.0",
-    "micromark-extension-mdxjs": "^3.0.0",
     "write-package": "catalog:",
     "yaml": "^2.9.0",
     "zod": "catalog:",

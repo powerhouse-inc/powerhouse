@@ -174,11 +174,11 @@ describe("mutation failure messages", () => {
   }
 
   it.each([
-    ["code-first", ledgerModel(), "Action AddEntry not found"],
+    ["code-first", ledgerModel(), "Action ADD_ENTRY not found"],
     [
       "code-first served stored",
       asStored(ledgerModel()),
-      "Action AddEntry not found",
+      "Action ADD_ENTRY not found",
     ],
   ])("names a missing %s action creator", async (_name, module, message) => {
     const host = hostFor(withoutCreator(module));

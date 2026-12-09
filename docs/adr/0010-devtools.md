@@ -317,9 +317,11 @@ in 6.3.
 
 ### 11. Pages
 
-Project › Overview shows `GET info`. The Build section has Document models, Editors, Drive Apps,
-Subgraphs and Processors. The registry is a static list in the package (`src/registry.tsx`); the panel API
-that lets a project add its own waits for 6.4.
+Project › Overview shows `GET info`, and from `GET project` the package's description, category and
+publisher as `powerhouse.manifest.json` states them, with a warning for each one Connect shows
+without and for each manifest entry whose module has no code. The Build section has Document models,
+Editors, Drive Apps, Subgraphs and Processors. The registry is a static list in the package
+(`src/registry.tsx`); the panel API that lets a project add its own waits for 6.4.
 
 ### 12. Build reads the project's code, and only reads it
 
@@ -337,7 +339,7 @@ Four routes carry the data. Their types are in `packages/devtools/src/api.ts`.
 
 | Route | Answers |
 | --- | --- |
-| `GET project` | `ProjectSnapshot`: every document model, editor, drive app, subgraph and processor, each with its checks, and the diagnostics that belong to no one module |
+| `GET project` | `ProjectSnapshot`: every document model, editor, drive app, subgraph and processor, each with its checks, the manifest's metadata and its entries without code, and the diagnostics that belong to no one module |
 | `GET project/document-models/<type>` | `ProjectDocumentModelDetail`: every version's state, modules, and operations with input schema, errors and examples |
 | `GET project/files` | `ProjectFileList`: the files of each editor, drive app, subgraph and processor |
 | `GET project/files/<path>` | `ProjectFileText`: the text of one file, up to 256 KiB |

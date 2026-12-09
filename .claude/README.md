@@ -10,6 +10,7 @@ Project-scoped agents, commands, skills and hooks for this monorepo.
 - `bench-analyst` - reads unprocessed records and files DEFECT/GAP/HARNESS tasks at UNVERIFIED in `TASKS.jsonl`. Phase 1 of `/bench-loop`.
 - `bench-verifier` - reruns a task's repro and sets it VERIFIED, REFUTED or back to UNVERIFIED. Phase 2 of `/bench-loop`.
 - `bench-fixer` - fixes one VERIFIED task and shows the cited benchmark moved. Body of `/bench-fix`. Never commits.
+- `docs-next-writer`, `docs-next-verifier` - draft and fact-check `apps/academy/docs-next` pages. Generated from `apps/academy/agents/` by `pnpm agents:sync`; edit those files, not these.
 
 ## Commands (`commands/`)
 
@@ -22,8 +23,9 @@ Project-scoped agents, commands, skills and hooks for this monorepo.
 - `/doc-clarity <section>` - review prose clarity and scope. Suggestions only.
 - `/doc-capture <section|path> [url]` - refresh a UI walkthrough from a live Playwright capture.
 - `/doc-status` - which academy sections have gap reports and open findings.
+- `/docs-next-write <task>`, `/docs-next-verify <page or section>`, `/docs-next-gaps <section>` - the docs-next writer, verifier and gap search. Generated from `apps/academy/agents/`; see `apps/academy/AGENTS.md`.
 
-Doc sections are the ids in `test/ph-lora/ph-lora-mapping.json`. Run order per
+The `/doc-*` sections are the ids in `test/ph-lora/ph-lora-mapping.json`. Run order per
 section: review, fix, voice, clarity. Background: `test/ph-lora/initial-strategy.md`.
 
 ## Skills (`skills/`)

@@ -38,7 +38,7 @@ The names around an operation derive from its key. The key `addLineItem` gives t
 
 ## Versions keep old documents working
 
-A version is a complete declaration: state, modules and reducers. A document records the version it was created with. Hosts reduce it with that version's reducers until something upgrades the document.
+A version is a complete declaration: state, modules, and reducers. A document records the version it was created with. Hosts reduce it with that version's reducers until something upgrades the document.
 
 A change that existing documents cannot follow, such as a renamed field or a removed operation, therefore goes into a new version. The new version comes with an upgrade transition that converts a document from the version before. [Add a version](07-add-a-version.md) gives the steps.
 
@@ -48,7 +48,7 @@ A change that existing documents cannot follow, such as a renamed field or a rem
 
 | File | Holds |
 | --- | --- |
-| `v1/definition.ts` | `defineDocumentModel`: id, name, extension, author, state types and initial values. It exports `invoiceModel`. |
+| `v1/definition.ts` | `defineDocumentModel`: id, name, extension, author, state types, and initial values. It exports `invoiceModel`. |
 | `v1/modules/<module>.ts` | One module, declared with `invoiceModel.module(...)`. |
 | `v1/index.ts` | The version: `invoiceModel.version({ modules: [...] })`, exported as `invoiceV1`. |
 | `v1/tests/*.test.ts` | The version's tests. |
@@ -67,4 +67,4 @@ Codegen also maintains files that list every model of the project. Each one star
 
 `defineDocumentModel`, `module()`, `version()` and the `ph` builders check the declaration when its file is imported. A broken declaration throws a `DefinitionError` that lists each problem with a code, such as `PH-DM-STATE-ROOT-INVALID`, and a repair. `tsc` cannot see these errors. `ph model check` loads every model in the project and reports them. [State schema reference](09-state-schema-reference.md) lists the rules.
 
-A model directory that holds a `<name>.json` file and a `gen/` folder is a legacy document model. [Legacy code](../13-legacy-and-migration/01-legacy-code.md) explains how to work on it.
+A model directory that holds a `<name>.json` file or a `gen/` folder is a legacy document model. [Legacy code](../13-legacy-and-migration/01-legacy-code.md) explains how to work on it.

@@ -10,12 +10,14 @@ import {
 } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, posix, relative } from "node:path";
+import { Node, Project } from "ts-morph";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   migrateDocumentModel,
   regenerateDocumentModelBarrels,
   type DocumentModelMigration,
 } from "../../src/codegen/index.js";
+import { formatFileText } from "../../src/utils/format-with-prettier.js";
 import {
   boardModel,
   generateStoredModel,
@@ -57,6 +59,98 @@ function write(path: string, text: string) {
   mkdirSync(dirname(join(dir, path)), { recursive: true });
   writeFileSync(join(dir, path), text);
 }
+
+/**
+ * The import cycles among the package's files that load when `entry` loads,
+ * each as the path from the first file on the cycle back to it. Type-only
+ * imports load nothing.
+ */
+function loadTimeCycles(entry: string): string[][] {
+  const project = new Project({ skipFileDependencyResolution: true });
+  const resolveFrom = (from: string, specifier: string) => {
+    const base = specifier.startsWith(".")
+      ? posix.join(posix.dirname(from), specifier)
+      : specifier.startsWith("document-models/")
+        ? specifier
+        : undefined;
+    if (base === undefined) return undefined;
+    const stem = base.replace(/\.js$/, "");
+    return [`${stem}.ts`, `${stem}/index.ts`].find((path) =>
+      existsSync(join(dir, path)),
+    );
+  };
+  const cycles: string[][] = [];
+  const stack: string[] = [];
+  const done = new Set<string>();
+  const visit = (path: string) => {
+    stack.push(path);
+    const file = project.createSourceFile(path, read(dir, path), {
+      overwrite: true,
+    });
+    for (const declaration of [
+      ...file.getImportDeclarations(),
+      ...file.getExportDeclarations(),
+    ]) {
+      if (declaration.isTypeOnly()) continue;
+      const named = Node.isImportDeclaration(declaration)
+        ? declaration.getDefaultImport() === undefined &&
+          declaration.getNamespaceImport() === undefined
+          ? declaration.getNamedImports()
+          : []
+        : declaration.getNamedExports();
+      if (named.length > 0 && named.every((binding) => binding.isTypeOnly())) {
+        continue;
+      }
+      const specifier = declaration.getModuleSpecifierValue();
+      const target =
+        specifier === undefined ? undefined : resolveFrom(path, specifier);
+      if (target === undefined || done.has(target)) continue;
+      const open = stack.indexOf(target);
+      if (open >= 0) cycles.push([...stack.slice(open), target]);
+      else visit(target);
+    }
+    stack.pop();
+    done.add(path);
+  };
+  visit(entry);
+  return cycles;
+}
+
+/** The names each entry exports, and whether each is a value or only a type. */
+function exportSurface(
+  entries: readonly string[],
+): Map<string, Map<string, "value" | "type">> {
+  const project = new Project({
+    tsConfigFilePath: join(dir, "tsconfig.json"),
+    skipAddingFilesFromTsConfig: true,
+  });
+  return new Map(
+    entries.map((entry) => {
+      const file = project.addSourceFileAtPath(join(dir, entry));
+      return [
+        entry,
+        new Map(
+          [...file.getExportedDeclarations()].map(([name, declarations]) => [
+            name,
+            declarations.every(
+              (declaration) =>
+                Node.isTypeAliasDeclaration(declaration) ||
+                Node.isInterfaceDeclaration(declaration),
+            )
+              ? ("type" as const)
+              : ("value" as const),
+          ]),
+        ),
+      ] as const;
+    }),
+  );
+}
+
+/** The module names a file's import and export declarations name. */
+const moduleSpecifiers = (text: string) =>
+  [...text.matchAll(/(?:\bfrom|^import)\s*["']([^"']+)["']/gm)].map(
+    (match) => match[1],
+  );
 
 /** The package's sources, by project-relative path, as ph migrate reads them. */
 function sources(): Map<string, string> {
@@ -270,6 +364,42 @@ describe("migrateDocumentModel", () => {
       reason: "whose behavior cannot be preserved",
     });
     expect(sources()).toEqual(before);
+  });
+
+  it.each([
+    ["keeps a stored module name as the module's key", "Entries", "Entries"],
+    [
+      "declares a stored module name that cannot be a key under its camelCase",
+      "entries!",
+      "entries",
+    ],
+  ])("%s", async (_, storedName, key) => {
+    await implementLedger(dir);
+    editSpecification((specification) => {
+      specification.modules[0].name = storedName;
+    });
+    const migration = await migrate();
+    apply(migration);
+    const moduleNames = (documentModel: unknown) =>
+      (
+        documentModel as {
+          specifications: { modules: { name: string }[] }[];
+        }
+      ).specifications[0].modules.map((module) => module.name);
+    const { LedgerV1 } = (await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    )) as { LedgerV1: { documentModel: { global: unknown } } };
+    expect(moduleNames(LedgerV1.documentModel.global)).toEqual([key]);
+    const version = await importSource(
+      dir,
+      "./document-models/ledger/v1/index.ts",
+    );
+    expect(moduleNames(version.documentModel)).toEqual([storedName]);
+    const renamed =
+      migration.kind === "converted" &&
+      migration.notes.some((note) => note.includes(`${storedName} → ${key}`));
+    expect(renamed).toBe(storedName !== key);
   });
 
   it("selects the imported operations binding rather than a preceding helper object", async () => {
@@ -486,12 +616,15 @@ describe("migrateDocumentModel", () => {
     ).toBe("[Q1]");
   }, 120_000);
 
-  it("writes the code-first scaffold's layout and keeps each reducer's behaviour and the generated names", async () => {
+  it("writes the converted layout without a compat folder and keeps each reducer's behaviour and the generated names", async () => {
     await implementLedger(dir);
     const generated = await Promise.all(
       [1, 2].map(async (version) =>
         Object.keys(await importSource(dir, `./${model(version)}/index.ts`)),
       ),
+    );
+    const generatedRoot = Object.keys(
+      await importSource(dir, "./document-models/ledger/index.ts"),
     );
     apply(await migrate());
     expect(await regenerateDocumentModelBarrels(dir)).toEqual(
@@ -502,7 +635,7 @@ describe("migrateDocumentModel", () => {
     );
     expect(read(dir, "document-models/index.ts")).not.toContain("module.js");
 
-    // The layout code-first scaffolding writes, plus the kept custom code.
+    expect(existsSync(join(dir, "document-models/ledger/compat"))).toBe(false);
     for (const version of [1, 2]) {
       for (const gone of [
         "gen",
@@ -515,28 +648,75 @@ describe("migrateDocumentModel", () => {
       }
       for (const file of [
         "definition.ts",
+        "version.ts",
         "index.ts",
+        "schema.ts",
+        "names.ts",
+        "custom.ts",
         "modules/entries.ts",
         "rules.ts",
         "utils.ts",
       ]) {
         expect(existsSync(join(dir, model(version), file))).toBe(true);
       }
-      expect(read(dir, `${model(version)}/index.ts`)).toContain(
+      expect(read(dir, `${model(version)}/version.ts`)).toContain(
         `export const ledgerV${version} = ledgerModel.version({`,
+      );
+      const index = read(dir, `${model(version)}/index.ts`);
+      for (const file of ["schema", "names", "custom"]) {
+        expect(index).toContain(`export * from "./${file}.js";`);
+      }
+      // src/index.ts moves to custom.ts.
+      expect(read(dir, `${model(version)}/custom.ts`)).toContain(
+        'export * from "./utils.js";',
+      );
+      expect(read(dir, `${model(version)}/names.ts`)).toContain(
+        'from "../family.js"',
+      );
+      // schema.ts reads the definition and nothing the model loads.
+      expect(
+        moduleSpecifiers(read(dir, `${model(version)}/schema.ts`)),
+      ).toEqual(expect.arrayContaining(["./definition.js"]));
+      for (const specifier of moduleSpecifiers(
+        read(dir, `${model(version)}/schema.ts`),
+      )) {
+        expect(["document-model", "zod", "./definition.js"]).toContain(
+          specifier,
+        );
+      }
+      // Every operation input is declared in the definition.
+      const definition = read(dir, `${model(version)}/definition.ts`);
+      for (const input of ["AddEntryInput", "SetTitleInput"]) {
+        expect(definition).toContain(
+          `export const ${input} = ph.input("${input}", {`,
+        );
+      }
+      expect(read(dir, `${model(version)}/modules/entries.ts`)).not.toContain(
+        "ph.input(",
       );
     }
     for (const gone of [
       "ledger.json",
-      "family.ts",
       "upgrades/upgrade-manifest.ts",
       "upgrades/versions.ts",
     ]) {
       expect(existsSync(join(dir, "document-models/ledger", gone))).toBe(false);
     }
-    expect(read(dir, "document-models/ledger/index.ts")).toContain(
+    const family = read(dir, "document-models/ledger/family.ts");
+    for (const version of [1, 2]) {
+      expect(family).toContain(
+        `import { ledgerV${version} } from "./v${version}/version.js";`,
+      );
+    }
+    expect(family).toContain(
       "export const ledgerUpgradeManifest = family.upgradeManifest;",
     );
+    const root = read(dir, "document-models/ledger/index.ts");
+    expect(root).toContain(
+      'export { Ledger, ledgerUpgradeManifest, LedgerV1, LedgerV2 } from "./family.js";',
+    );
+    expect(root).toContain('export { v2 } from "./upgrades/v2.js";');
+    expect(root).toContain('export * from "./v2/index.js";');
     expect(read(dir, "document-models/ledger/upgrades/index.ts")).toContain(
       "upgrades: { v2 },",
     );
@@ -564,28 +744,27 @@ describe("migrateDocumentModel", () => {
     expect(module).toContain('import { trimmed } from "../rules.js";');
     expect(module).toContain('code: "DUPLICATE_ENTRY"');
 
-    // A test under src/ keeps running, and a lazy import names the compat barrel.
+    // A test under src/ keeps running, and a lazy import of the generated
+    // barrel names the version's index.ts.
     expect(read(dir, `${model(2)}/tests/rules.test.ts`)).toContain(
       'from "../rules.js"',
     );
     expect(read(dir, "editors/ledger/lazy.ts")).toContain(
-      'import("../../document-models/ledger/compat/v2/index.js")',
+      'import("../../document-models/ledger/v2/index.js")',
     );
-    // A reducer can use a schema at runtime: schema.ts reads the module's
-    // inputs only when the schema is asked for.
+    // A reducer reads the input schema from schema.ts and the input from the
+    // definition, neither of which loads the module.
     const entries = read(dir, `${model(1)}/modules/entries.ts`);
-    expect(entries).toContain('from "../../compat/v1/schema.js"');
     expect(entries).toContain(
-      'export const AddEntryInput = ph.input("AddEntryInput", {',
+      'import { AddEntryInputSchema } from "../schema.js";',
+    );
+    expect(entries).toContain(
+      'import { AddEntryInput, ledgerModel, SetTitleInput } from "../definition.js";',
     );
     expect(entries).toContain("input: AddEntryInput,");
-    expect(read(dir, `${model(1)}/definition.ts`)).not.toContain("ph.input(");
-    expect(read(dir, "document-models/ledger/compat/v1/schema.ts")).toContain(
-      'import * as ledgerEntriesInputs from "../../v1/modules/entries.js";',
-    );
 
     // graphql-codegen named the SDL type ACMECursor AcmeCursor.
-    const barrel = `${read(dir, "document-models/ledger/compat/v2/index.ts")}${read(dir, "document-models/ledger/compat/v2/schema.ts")}`;
+    const names = `${read(dir, `${model(2)}/schema.ts`)}${read(dir, `${model(2)}/names.ts`)}`;
     for (const name of [
       "export type AcmeCursor",
       "export function AcmeCursorSchema",
@@ -595,52 +774,45 @@ describe("migrateDocumentModel", () => {
       "export const ledgerDocumentType",
       "export interface LedgerEntriesOperations",
       "export const { supportedVersions, latestVersion }",
-      'export * from "./custom.js";',
-      'export * from "./schema.js";',
+      "export const isDefinedNonNullAny",
+      "export const definedNonNullAnySchema",
     ]) {
-      expect(barrel).toContain(name);
+      expect(names).toContain(name);
     }
 
-    // The consumer's imports now name the compatibility barrel.
+    // A consumer of a removed generated file now names the files that
+    // declare its names; one of the model's index.ts is left as it is.
     const summary = read(dir, "editors/ledger/summary.ts");
     expect(summary).toContain(
-      'from "../../document-models/ledger/compat/v2/index.js"',
+      'import { addEntry } from "../../document-models/ledger/v2/names.js";',
     );
     expect(summary).toContain(
-      'from "../../document-models/ledger/compat/v2/schema.js"',
+      'from "../../document-models/ledger/v2/schema.js"',
     );
     expect(summary).toContain(
-      'from "../../document-models/ledger/compat/v2/index.js"',
+      'import { isLedgerDocument } from "document-models/ledger";',
     );
 
     typeCheck(dir);
 
-    // compat keeps every runtime name the generated barrel exported, except
-    // graphql-codegen's zod helpers, which it keeps only for a file that imports one.
-    const helpers = new Set(["isDefinedNonNullAny", "definedNonNullAnySchema"]);
-    for (const version of [1, 2]) {
-      const compat = await importSource(
-        dir,
-        `./document-models/ledger/compat/v${version}/index.ts`,
-      );
-      expect(Object.keys(compat)).toEqual(
-        expect.arrayContaining(
-          generated[version - 1].filter((name) => !helpers.has(name)),
+    const operationNames = (model: unknown) =>
+      (
+        model as {
+          specifications: { modules: { operations: { name: string }[] }[] }[];
+        }
+      ).specifications.flatMap((specification) =>
+        specification.modules.flatMap((module) =>
+          module.operations.map((operation) => operation.name),
         ),
       );
-      // compat's document model keeps the operation names the schema-first
-      // specification stored, which code may read as action types.
-      const operationNames = (model: unknown) =>
-        (
-          model as {
-            specifications: { modules: { operations: { name: string }[] }[] }[];
-          }
-        ).specifications.flatMap((specification) =>
-          specification.modules.flatMap((module) =>
-            module.operations.map((operation) => operation.name),
-          ),
-        );
-      expect(operationNames(compat.documentModel)).toEqual(
+    for (const version of [1, 2]) {
+      const names = await importSource(dir, `./${model(version)}/index.ts`);
+      expect(Object.keys(names)).toEqual(
+        expect.arrayContaining(generated[version - 1]),
+      );
+      // The version's document model keeps the operation names the stored
+      // specification held, here one that is not its action type.
+      expect(operationNames(names.documentModel)).toEqual(
         expect.arrayContaining(["addEntry", "SET_TITLE"]),
       );
     }
@@ -649,21 +821,26 @@ describe("migrateDocumentModel", () => {
       dir,
       "./document-models/ledger/index.ts",
     );
-    expect(Object.keys(namespace).sort()).toEqual([
-      "Ledger",
-      "LedgerV1",
-      "LedgerV2",
-      "ledgerUpgradeManifest",
-    ]);
+    expect(Object.keys(namespace)).toEqual(
+      expect.arrayContaining([
+        ...generatedRoot,
+        "Ledger",
+        "LedgerV1",
+        "LedgerV2",
+        "ledgerUpgradeManifest",
+      ]),
+    );
+    // The model's Ledger is the family's, not the version's re-export.
+    expect(namespace.Ledger).toBe(namespace.LedgerV2);
     const { reducer, actions, utils } = namespace.LedgerV2 as Module;
     expect(utils.fileExtension).toBe("");
-    // The model itself stores the code-first names.
+    // The model itself stores each operation under its action type.
     expect(
-      JSON.stringify(
+      operationNames(
         (namespace.LedgerV2 as { documentModel: { global: unknown } })
           .documentModel.global,
       ),
-    ).toContain('"name":"SetTitle"');
+    ).toEqual(expect.arrayContaining(["ADD_ENTRY", "SET_TITLE"]));
     let document = reducer(
       utils.createDocument(),
       actions.addEntry({ id: "e1", amount: 5, note: "rent" }),
@@ -728,18 +905,238 @@ describe("migrateDocumentModel", () => {
     typeCheck(dir);
   }, 240_000);
 
-  it("refuses a model file that reads a value of the module from the compat barrel", async () => {
+  it("refuses a reducer helper that reads a value of the model from the version's index.ts", async () => {
     await implementLedger(dir);
-    const path = `${model(2)}/src/reducers/entries.ts`;
     write(
-      path,
-      `import { actions } from "document-models/ledger/v2";\n${read(dir, path)}\nexport const creators = actions;\n`,
+      `${model(2)}/src/creators.ts`,
+      'import { actions } from "document-models/ledger/v2";\n\nexport const creators = () => actions;\n',
     );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { creators } from "../creators.js";\n${read(dir, reducer)}\nexport const used = creators;\n`,
+    );
+    const file = `${model(2)}/creators.ts`;
     expectRefusal(await migrate(), {
-      file: `${model(2)}/modules/entries.ts`,
-      reason: "uses actions from ../../compat/v2/index.js when it runs",
+      file,
+      line: 1,
+      reason: `${file} uses actions from ./names.js when it runs. The converted model loads ${file}, and ./names.js now reads the model, so the import would be a cycle: ${file} → ${model(2)}/names.ts → document-models/ledger/family.ts → ${model(2)}/version.ts → ${model(2)}/modules/entries.ts → ${file}.`,
+      repair: "Import actions only as a type",
     });
   }, 120_000);
+
+  it("converts a reducer helper that uses a declared type's and an input's zod schema without an import cycle", async () => {
+    await implementLedger(dir);
+    write(
+      `${model(2)}/src/validate.ts`,
+      'import { AddEntryInputSchema, LedgerEntrySchema } from "../gen/schema/zod.js";\n\nexport const validInput = (input: unknown) => AddEntryInputSchema().safeParse(input).success;\nexport const validEntry = (entry: unknown) => LedgerEntrySchema().safeParse(entry).success;\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    editFile(
+      reducer,
+      'import { trimmed } from "../rules.js";',
+      'import { trimmed } from "../rules.js";\nimport { validEntry, validInput } from "../validate.js";',
+    );
+    editFile(
+      reducer,
+      "assertNew(state.entries, input.id);",
+      'assertNew(state.entries, input.id);\n    if (!validInput(input)) throw new Error("invalid input");',
+    );
+    editFile(
+      reducer,
+      "note: input.note ?? null });",
+      'note: input.note ?? null });\n    if (!validEntry(state.entries.at(-1))) throw new Error("invalid entry");',
+    );
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    expect(moduleSpecifiers(read(dir, `${model(2)}/validate.ts`))).toEqual([
+      "./schema.js",
+    ]);
+    for (const version of [1, 2]) {
+      for (const specifier of moduleSpecifiers(
+        read(dir, `${model(version)}/schema.ts`),
+      )) {
+        expect(["document-model", "zod", "./definition.js"]).toContain(
+          specifier,
+        );
+      }
+    }
+    expect(loadTimeCycles("document-models/ledger/index.ts")).toEqual([]);
+    typeCheck(dir);
+    const namespace = await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    );
+    const { reducer: reduce, actions, utils } = namespace.Ledger as Module;
+    const document = reduce(
+      utils.createDocument(),
+      actions.addEntry({ id: "e1", amount: 5, note: "rent" }),
+    );
+    expect(document.operations.global.at(-1)?.error).toBeUndefined();
+    expect(document.state.global.entries).toEqual([
+      { id: "e1", amount: 5, note: "rent" },
+    ]);
+  }, 240_000);
+
+  it("converts a reducer helper that calls an input's zod schema when it loads", async () => {
+    await implementLedger(dir);
+    write(
+      `${model(2)}/src/titles.ts`,
+      'import { SetTitleInputSchema } from "../gen/schema/zod.js";\n\nconst S = SetTitleInputSchema();\n\nexport const parsedTitle = (input: unknown) => S.parse(input).title;\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    editFile(
+      reducer,
+      'import { trimmed } from "../rules.js";',
+      'import { trimmed } from "../rules.js";\nimport { parsedTitle } from "../titles.js";',
+    );
+    editFile(
+      reducer,
+      "ledger.title = trimmed(_input.title);",
+      "ledger.title = trimmed(parsedTitle(_input));",
+    );
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    expect(read(dir, `${model(2)}/titles.ts`)).toContain(
+      'import { SetTitleInputSchema } from "./schema.js";',
+    );
+    expect(loadTimeCycles("document-models/ledger/index.ts")).toEqual([]);
+    typeCheck(dir);
+    const namespace = await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    );
+    const { reducer: reduce, actions, utils } = namespace.Ledger as Module;
+    expect(
+      reduce(utils.createDocument(), actions.setTitle({ title: " Q1 " })).state
+        .global.title,
+    ).toBe("Q1");
+  }, 240_000);
+
+  it("converts a model whose name appears in a join() argument and an object literal, with a note for each", async () => {
+    await implementLedger(dir);
+    const paths = "scripts/paths.ts";
+    const text =
+      'import { join } from "node:path";\n\nexport const generated = join("..", "document-models/ledger/v2/gen/document-model.ts");\nexport const aliases = {\n  ledger: "../document-models/ledger/v2/gen/index.ts",\n};\nexport const spec = join("..", "document-models/ledger/ledger.json");\n';
+    write(paths, text);
+    const migration = await migrate();
+    expect(migration.kind === "converted" && migration.notes).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining(
+          `${paths}:3 names document-models/ledger/v2/gen/document-model.ts as a string. The migration replaces ${model(2)}/gen/document-model.ts, so check what the string is used for.`,
+        ),
+        `${paths}:5 names ../document-models/ledger/v2/gen/index.ts as a string. The migration replaces ${model(2)}/gen/index.ts, so check what the string is used for. The names it exported now come from ${model(2)}/index.ts.`,
+        `${paths}:7 names document-models/ledger/ledger.json as a string. The migration replaces document-models/ledger/ledger.json, so check what the string is used for. The model's definition.ts declares the model instead.`,
+      ]),
+    );
+    apply(migration);
+    expect(read(dir, paths)).toBe(text);
+  }, 120_000);
+
+  it("refuses an import() through a module reference whose mapping the migration cannot rewrite, and notes a plain string", async () => {
+    await implementLedger(dir);
+    const file = "editors/ledger/self-lazy.ts";
+    const specifier = "@acme/things/ledger-generated";
+    const reference = (kind: "dynamic-import" | "other", line: number) => ({
+      file,
+      specifier,
+      targets: [`${model(2)}/gen/index.ts`],
+      uses: [{ kind, line }],
+    });
+    const migrateWith = (kind: "dynamic-import" | "other", line: number) =>
+      migrateDocumentModel({
+        documentModelsDir: "document-models",
+        dirName: "ledger",
+        files: sources(),
+        moduleReferences: [reference(kind, line)],
+      });
+    write(file, `export const load = () =>\n  import("${specifier}");\n`);
+    expectRefusal(await migrateWith("dynamic-import", 2), {
+      file,
+      line: 2,
+      reason: `The import() of "${specifier}" resolves to ${model(2)}/gen/index.ts, which the migration replaces, through a mapping it cannot rewrite`,
+      repair:
+        "Import the names from the model's index.ts or its v<N>/index.ts, which keep exporting them",
+    });
+
+    const text = `export const entry = "${specifier}";\n`;
+    write(file, text);
+    const migration = await migrateWith("other", 1);
+    expect(migration.kind === "converted" && migration.notes).toContain(
+      `${file}:1 names ${specifier} as a string. The migration replaces ${model(2)}/gen/index.ts, so check what the string is used for. The names it exported now come from ${model(2)}/index.ts.`,
+    );
+    apply(migration);
+    expect(read(dir, file)).toBe(text);
+  }, 120_000);
+
+  it("refuses a default import of the stored specification beside imports of the generated code, as spec tooling writes it", async () => {
+    await implementLedger(dir);
+    const specs = "codegen/specs.ts";
+    write(
+      specs,
+      'import ledgerSpec from "../document-models/ledger/ledger.json" with { type: "json" };\nimport { reducer } from "../document-models/ledger/v2/gen/index.js";\n\nexport const specs = [{ spec: ledgerSpec, reducer }];\n',
+    );
+    const migration = await migrate();
+    expectRefusal(migration, {
+      file: specs,
+      line: 1,
+      reason: `${specs} imports ../document-models/ledger/ledger.json, the stored specification of the model, which the migration removes. The model's definition.ts declares the model instead.`,
+      repair:
+        "Read the specification from the documentModel the model's index.ts exports, which holds the same specification (ph model inspect prints it), then migrate again.",
+    });
+    expect(
+      migration.kind === "refused" &&
+        migration.refusals.filter((refusal) => refusal.file === specs),
+    ).toHaveLength(1);
+
+    // The repair: read the documentModel the model's index.ts exports.
+    write(
+      specs,
+      'import { documentModel } from "../document-models/ledger/index.js";\nimport { reducer } from "../document-models/ledger/v2/gen/index.js";\n\nexport const specs = [{ spec: documentModel, reducer }];\n',
+    );
+    apply(await migrate());
+    expect(read(dir, specs)).toBe(
+      'import { documentModel } from "../document-models/ledger/index.js";\nimport { reducer } from "../document-models/ledger/v2/names.js";\n\nexport const specs = [{ spec: documentModel, reducer }];\n',
+    );
+  }, 120_000);
+
+  it("keeps every name the model's index.ts and each version's index.ts exported, with values still values", async () => {
+    await implementLedger(dir);
+    const entries = [
+      "document-models/ledger/index.ts",
+      `${model(1)}/index.ts`,
+      `${model(2)}/index.ts`,
+      "document-models/ledger/upgrades/index.ts",
+    ];
+    const before = exportSurface(entries);
+    for (const entry of entries.slice(0, 3)) {
+      expect(before.get(entry)!.size).toBeGreaterThan(20);
+    }
+    const legacyModel = (await importSource(dir, `./${model(2)}/index.ts`))
+      .documentModel as Record<string, unknown>;
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    const after = exportSurface(entries);
+    for (const entry of entries) {
+      const kept = after.get(entry)!;
+      const lost = [...before.get(entry)!].filter(
+        ([name, kind]) =>
+          !kept.has(name) || (kind === "value" && kept.get(name) !== "value"),
+      );
+      expect(lost, entry).toEqual([]);
+      const loaded = await importSource(dir, `./${entry}`);
+      const values = [...before.get(entry)!]
+        .filter(([, kind]) => kind === "value")
+        .map(([name]) => name);
+      expect(Object.keys(loaded)).toEqual(expect.arrayContaining(values));
+    }
+    // The stored specification keeps its shape, without the base state.
+    const converted = (await importSource(dir, `./${model(2)}/index.ts`))
+      .documentModel as Record<string, unknown>;
+    expect(Object.keys(converted).sort()).toEqual(
+      Object.keys(legacyModel).sort(),
+    );
+  }, 240_000);
 
   it("refuses custom utils that replace a generated one", async () => {
     await implementLedger(dir);
@@ -890,18 +1287,18 @@ describe("migrateDocumentModel", () => {
       line: 1,
     },
   ])(
-    "refuses load-time code through $shape",
+    "refuses an earlier version's load-time code through $shape",
     async ({ utils, at, line }) => {
       await implementLedger(dir);
-      write(`${model(2)}/src/utils.ts`, utils);
+      write(`${model(1)}/src/utils.ts`, utils);
       write("lib/setup.ts", "globalThis.ready = true;\n");
       const setup = "export const ready = true;\nglobalThis.ready = ready;\n";
       write("scalars/setup.ts", setup);
       write("document-models/ledger/shared/setup.ts", setup);
-      write(`${model(2)}/setup.ts`, setup);
+      write(`${model(1)}/setup.ts`, setup);
       write("document-models/ledger/setup.ts", setup);
       write("document-models/ledger/upgrades/setup.ts", setup);
-      const file = posix.normalize(`${model(2)}/${at}`);
+      const file = posix.normalize(`${model(1)}/${at}`);
       expectRefusal(await migrate(), {
         file,
         line,
@@ -914,22 +1311,60 @@ describe("migrateDocumentModel", () => {
   it("refuses load-time code a reducer imports only as a type", async () => {
     await implementLedger(dir);
     write(
-      `${model(2)}/src/setup.ts`,
+      `${model(1)}/src/setup.ts`,
       "export type Marker = number;\nglobalThis.ready = true;\n",
     );
-    write(`${model(2)}/src/utils.ts`, 'import "./setup.js";\n');
+    write(`${model(1)}/src/utils.ts`, 'import "./setup.js";\n');
     // A compiler drops this import, so the reducer does not load setup.ts.
-    const reducer = `${model(2)}/src/reducers/entries.ts`;
     write(
-      reducer,
-      `import { Marker } from "../setup.js";\nexport type Seen = Marker;\n${read(dir, reducer)}`,
+      REDUCER,
+      `import { Marker } from "../setup.js";\nexport type Seen = Marker;\n${read(dir, REDUCER)}`,
     );
     expectRefusal(await migrate(), {
-      file: `${model(2)}/src/setup.ts`,
+      file: `${model(1)}/src/setup.ts`,
       line: 2,
-      reason: `${model(2)}/src/setup.ts runs code when it loads`,
+      reason: `${model(1)}/src/setup.ts runs code when it loads`,
     });
   }, 120_000);
+
+  it("converts the latest version's load-time code, which still runs when the model's index.ts loads", async () => {
+    await implementLedger(dir);
+    write(
+      `${model(2)}/src/marks.ts`,
+      'declare global {\n  var ledgerMarks: string[] | undefined;\n}\nexport const marks: string[] = (globalThis.ledgerMarks ??= []);\nmarks.push("loaded");\n',
+    );
+    write(
+      `${model(2)}/src/utils.ts`,
+      'import { marks } from "./marks.js";\n\nexport const markCount = () => marks.length;\n',
+    );
+    const migration = await migrate();
+    apply(migration);
+    await regenerateDocumentModelBarrels(dir);
+    expect(read(dir, `${model(2)}/marks.ts`)).toContain(
+      'marks.push("loaded");',
+    );
+    typeCheck(dir);
+    try {
+      Reflect.deleteProperty(globalThis, "ledgerMarks");
+      const namespace = await importSource(
+        dir,
+        "./document-models/ledger/index.ts",
+      );
+      expect((globalThis as { ledgerMarks?: string[] }).ledgerMarks).toEqual([
+        "loaded",
+      ]);
+      expect((namespace.utils as { markCount: () => number }).markCount()).toBe(
+        1,
+      );
+      const { reducer, actions, utils } = namespace.Ledger as Module;
+      expect(
+        reducer(utils.createDocument(), actions.setTitle({ title: " Q1 " }))
+          .state.global.title,
+      ).toBe("Q1");
+    } finally {
+      Reflect.deleteProperty(globalThis, "ledgerMarks");
+    }
+  }, 240_000);
 
   it("converts custom utils that only declare", async () => {
     await implementLedger(dir);
@@ -944,27 +1379,26 @@ describe("migrateDocumentModel", () => {
     expect(utils).toContain('new Set(["a"])');
   }, 120_000);
 
-  it("refuses custom code the model would stop running when it loads", async () => {
+  it("refuses an earlier version's custom code the model would stop running when it loads", async () => {
     await implementLedger(dir);
     write(
-      `${model(2)}/src/utils.ts`,
+      `${model(1)}/src/utils.ts`,
       'import { marks } from "./marks.js";\n\nexport const describeEntry = () => marks.length;\n',
     );
     write(
-      `${model(2)}/src/marks.ts`,
+      `${model(1)}/src/marks.ts`,
       'export const marks: string[] = [];\nmarks.push("loaded");\n',
     );
     expectRefusal(await migrate(), {
-      file: `${model(2)}/src/marks.ts`,
+      file: `${model(1)}/src/marks.ts`,
       line: 2,
-      reason: `${model(2)}/src/marks.ts runs code when it loads`,
+      reason: `${model(1)}/src/marks.ts runs code when it loads`,
     });
 
     // A reducer loads it too, so it still runs when the model loads.
-    const reducer = `${model(2)}/src/reducers/entries.ts`;
-    write(reducer, `import "../marks.js";\n${read(dir, reducer)}`);
+    write(REDUCER, `import "../marks.js";\n${read(dir, REDUCER)}`);
     apply(await migrate());
-    expect(read(dir, `${model(2)}/marks.ts`)).toContain(
+    expect(read(dir, `${model(1)}/marks.ts`)).toContain(
       'marks.push("loaded");',
     );
   }, 120_000);
@@ -1032,12 +1466,12 @@ describe("migrateDocumentModel", () => {
     const definition = read(dir, `${model(2)}/definition.ts`);
     expect(definition).toContain('ph.object("LedgerAddress"');
     expect(definition).not.toContain('"Address"');
-    expect(read(dir, "document-models/ledger/compat/v2/schema.ts")).toContain(
+    expect(read(dir, `${model(2)}/schema.ts`)).toContain(
       "export type Address = Mutable<SourceOf<typeof declared.LedgerAddress>>;",
     );
   }, 120_000);
 
-  it("rewrites imports that name the model through the package's own name", async () => {
+  it("leaves imports that name the model's entries through the package's own name", async () => {
     await implementLedger(dir);
     const tsconfig = JSON.parse(read(dir, "tsconfig.json")) as {
       compilerOptions: { paths: Record<string, string[]> };
@@ -1046,21 +1480,48 @@ describe("migrateDocumentModel", () => {
       "./document-models/*/index.ts",
     ];
     writeFileSync(join(dir, "tsconfig.json"), JSON.stringify(tsconfig));
-    write(
-      "editors/ledger/self.ts",
-      'import { isLedgerDocument } from "@acme/things/document-models/ledger";\nimport type { LedgerPHState } from "@acme/things/document-models/ledger/v2";\n\nexport const isLedger = isLedgerDocument;\nexport type State = LedgerPHState;\n',
-    );
+    const self =
+      'import { isLedgerDocument } from "@acme/things/document-models/ledger";\nimport type { LedgerPHState } from "@acme/things/document-models/ledger/v2";\n\nexport const isLedger = isLedgerDocument;\nexport type State = LedgerPHState;\n';
+    write("editors/ledger/self.ts", self);
     apply(await migrate());
     await regenerateDocumentModelBarrels(dir);
-    const self = read(dir, "editors/ledger/self.ts");
-    expect(self).toContain(
-      'import { isLedgerDocument } from "../../document-models/ledger/compat/v2/index.js";',
-    );
-    expect(self).toContain(
-      'import type { LedgerPHState } from "../../document-models/ledger/compat/v2/index.js";',
-    );
+    expect(read(dir, "editors/ledger/self.ts")).toBe(self);
     typeCheck(dir);
   }, 240_000);
+
+  it("formats a file whose imports it rewrites only when the project had it formatted", async () => {
+    await implementLedger(dir);
+    const importsGenerated = (from: string) =>
+      formatFileText(
+        "file.ts",
+        `import { addEntry, AddEntryInputSchema, type AcmeCursor, type LedgerEntry, type LedgerTag } from "${from}";\n\nexport const used = [addEntry, AddEntryInputSchema] as const;\nexport type Used = AcmeCursor | LedgerEntry | LedgerTag;\n`,
+      );
+    const moved = await importsGenerated("../../gen/index.js");
+    const kept = await importsGenerated(
+      "../../document-models/ledger/v2/gen/index.js",
+    );
+    write(`${model(2)}/src/tests/moved.test.ts`, moved);
+    write("editors/ledger/kept.ts", kept);
+    // Formatted some other way: the rewrite must not reformat it.
+    const ownStyle = kept.replaceAll(";\n", "\n");
+    write("editors/ledger/own-style.ts", ownStyle);
+    expect(moved).toContain("\n} from");
+    apply(await migrate());
+
+    for (const path of [
+      `${model(2)}/tests/moved.test.ts`,
+      "editors/ledger/kept.ts",
+    ]) {
+      const text = read(dir, path);
+      expect(text).not.toContain("/gen/");
+      expect(text).toBe(await formatFileText("file.ts", text));
+    }
+    const rewritten = read(dir, "editors/ledger/own-style.ts");
+    expect(rewritten).not.toContain("/gen/");
+    const body = (text: string) => text.slice(text.indexOf("export"));
+    expect(body(rewritten)).toBe(body(ownStyle));
+    expect(body(ownStyle)).not.toContain(";");
+  });
 
   it("rewrites JavaScript consumers and refuses to replace a file the project wrote", async () => {
     await implementLedger(dir);
@@ -1108,12 +1569,6 @@ describe("migrateDocumentModel", () => {
     write(
       "scripts/helper.mjs",
       `export { answer } from "../${model(2)}/src/helper.mjs";\n`,
-    );
-    // require reads a percent sign as part of the file name.
-    write(`${model(2)}/src/odd%20name.cjs`, "module.exports = 1;\n");
-    write(
-      "scripts/odd.mjs",
-      `import { createRequire } from "node:module";\nexport const odd = createRequire(import.meta.url)("../${model(2)}/src/odd%20name.cjs");\n`,
     );
     // ".." names the directory's index like "../".
     write(
@@ -1176,28 +1631,23 @@ describe("migrateDocumentModel", () => {
       reason: `scripts/percent.mjs imports ../${model(2)}/src/%6cabel.mjs, which the migration moves or replaces, through a percent-encoded path`,
     });
     rmSync(join(dir, "scripts/percent.mjs"));
-    expectRefusal(await migrate(), {
-      file: "scripts/odd.mjs",
-      reason: `scripts/odd.mjs names ../${model(2)}/src/odd%20name.cjs`,
-    });
-    rmSync(join(dir, "scripts/odd.mjs"));
     apply(await migrate());
     expect(read(dir, "scripts/consumer.mjs")).toBe(
-      'export { addEntry } from "../document-models/ledger/compat/v2/index.js";\n',
+      'export { addEntry } from "../document-models/ledger/v2/names.js";\n',
     );
     expect(read(dir, "scripts/tool.mjs")).toBe(
-      tool("../document-models/ledger/compat/v2/index.js"),
+      tool("../document-models/ledger/v2/names.js"),
     );
     expect(read(dir, `${model(2)}/labeller.mjs`)).toBe(labeller);
     // Written without an extension, so rewritten without one.
     expect(read(dir, "scripts/slash.ts")).toBe(
-      'export { addEntry } from "../document-models/ledger/compat/v2/index";\n',
+      'export { addEntry } from "../document-models/ledger/v2/names";\n',
     );
     expect(read(dir, "scripts/lazy.ts")).toBe(
-      'export const load = () =>\n  Promise.resolve(import("../document-models/ledger/compat/v2/index.js"));\n',
+      'export const load = () =>\n  Promise.resolve(import("../document-models/ledger/v2/index.js"));\n',
     );
     expect(read(dir, "scripts/types.ts")).toContain(
-      'import("../document-models/ledger/compat/v2/schema.js").LedgerEntry',
+      'import("../document-models/ledger/v2/schema.js").LedgerEntry',
     );
     expect(read(dir, `${model(2)}/label.mjs`)).toBe(
       'export const label = "entry";\n',
@@ -1211,8 +1661,9 @@ describe("migrateDocumentModel", () => {
     expect(read(dir, `${model(2)}/tests/fixture.ts`)).toBe(
       'export const fixture = "../label.mjs";\n',
     );
+    // A test in the model that names the version's index.ts keeps it.
     expect(read(dir, `${model(2)}/tests/bare-dots.ts`)).toBe(
-      'export const load = () => import("../../compat/v2/index");\n',
+      'export const load = () => import("..");\n',
     );
     expect(read(dir, "scripts/helper.mjs")).toBe(
       `export { answer } from "../${model(2)}/helper.mjs";\n`,
@@ -1224,11 +1675,11 @@ describe("migrateDocumentModel", () => {
       'export const isLocal = (path: string) => path.startsWith("./");\n',
     );
     expect(read(dir, "scripts/escaped.ts")).toBe(
-      'export const load = () =>\n  import("../document-models/ledger/compat/v2/index.js");\n',
+      'export const load = () => import("../document-models/ledger/v2/index.js");\n',
     );
   }, 240_000);
 
-  it("points a mock of the model at the file that now provides the names it replaces", async () => {
+  it("leaves a mock of the model's index.ts and points a mock of a generated file at the file that now provides its names", async () => {
     await implementLedger(dir);
     const spread = (target: string) =>
       `import { vi } from "vitest";\n\nvi.mock("${target}", async (original) => ({\n  ...(await original<object>()),\n  addEntry: () => null,\n}));\n`;
@@ -1270,7 +1721,9 @@ describe("migrateDocumentModel", () => {
     write("editors/ledger/aliased.test.ts", aliased("document-models/ledger"));
     // The same mock in a JavaScript test.
     write("editors/ledger/aliased.test.mjs", aliased("document-models/ledger"));
-    const refused = {
+    // Mocks the migration once refused to move; the model's index.ts keeps
+    // its names, so they stay as written.
+    const untouched = {
       "editors/ledger/family.test.ts":
         'import { vi } from "vitest";\n\nvi.mock("document-models/ledger", async (original) => ({\n  ...(await original<object>()),\n  addEntry: () => null,\n  Ledger: {},\n}));\n',
       "editors/ledger/whole.test.ts":
@@ -1301,7 +1754,7 @@ describe("migrateDocumentModel", () => {
       "editors/ledger/foreign.test.ts":
         'import { vi } from "vitest";\n\nvi.mock("document-models/ledger", async () => ({\n  ...(await vi.importActual("./fake.js")),\n  addEntry: () => null,\n}));\n',
     };
-    // Each mock is safe alone, but they would all move to compat/v2, and a
+    // Each mock is safe alone, but both would move to v2/names.ts, and a
     // test shares its setup files' mocks.
     const colliding = "editors/ledger/colliding.test.ts";
     write(
@@ -1313,24 +1766,8 @@ describe("migrateDocumentModel", () => {
       setup,
       'import { vi } from "vitest";\n\nvi.mock("../../document-models/ledger/v2/gen/index.js", async (original) => ({\n  ...(await original<object>()),\n  addEntry: () => null,\n}));\n',
     );
-    // An unmock clears the mock of the file it names, which is now compat/v2.
-    const unmock = "editors/ledger/unmock.test.ts";
-    write(
-      unmock,
-      'import { vi } from "vitest";\n\nvi.unmock("../../document-models/ledger/v2/gen/creators.js");\n',
-    );
-    const typedUnmock = "editors/ledger/typed-unmock.test.ts";
-    write(
-      typedUnmock,
-      'import { vi } from "vitest";\n\nvi.unmock(import("../../document-models/ledger/v2/gen/creators.js"));\n',
-    );
-    const vitestUnmock = "editors/ledger/vitest-unmock.test.ts";
-    write(
-      vitestUnmock,
-      'import { vitest } from "vitest";\n\nvitest.unmock(import("../../document-models/ledger/v2/gen/creators.js"));\n',
-    );
     // A string naming a removed file that the migration does not follow as a
-    // module name is refused, wherever it is.
+    // module name is refused when a call that loads or mocks a module takes it.
     const namespace = "editors/ledger/namespace.test.ts";
     write(
       namespace,
@@ -1403,38 +1840,38 @@ describe("migrateDocumentModel", () => {
       wrapped,
       'import { vi } from "vitest";\n\nvi.mock((import("../../document-models/ledger/v2/gen/creators.js")!) as never, () => ({\n  addEntry: () => null,\n}));\n',
     );
-    // One generated file's names now share compat/v2 with the others'.
+    // One generated file's names now share v2/names.ts with the others'.
     const generated = "editors/ledger/creators.test.ts";
     write(
       generated,
       'import { vi } from "vitest";\n\nvi.mock("../../document-models/ledger/v2/gen/creators.js", function () {\n  return { addEntry: () => null };\n});\n',
     );
-    for (const [path, text] of Object.entries(refused)) write(path, text);
+    for (const [path, text] of Object.entries(untouched)) write(path, text);
     const migration = await migrate();
-    for (const file of Object.keys(refused)) {
-      expectRefusal(migration, {
-        file,
-        line: 3,
-        reason: `${file} mocks document-models/ledger, which the migration replaces`,
-        repair: "Write the factory as async (importOriginal) =>",
-      });
+    const refusedFiles =
+      migration.kind === "refused"
+        ? migration.refusals.map((refusal) => refusal.file)
+        : [];
+    // The model's index.ts keeps every name, so a mock of it stays as written.
+    for (const file of [
+      ...Object.keys(untouched),
+      "editors/ledger/spread.test.ts",
+      "editors/ledger/actual.test.ts",
+      "editors/ledger/stored.test.ts",
+      "editors/ledger/es-module.test.ts",
+      "editors/ledger/twice.test.ts",
+      "editors/ledger/typed.test.ts",
+      "editors/ledger/template.test.ts",
+      "editors/ledger/vitest-actual.test.ts",
+      "editors/ledger/aliased.test.ts",
+      "editors/ledger/aliased.test.mjs",
+    ]) {
+      expect(refusedFiles).not.toContain(file);
     }
 
     for (const [file, verb, module] of [
       [colliding, "mocks", "../../document-models/ledger/v2/gen/creators.js"],
       [setup, "mocks", "../../document-models/ledger/v2/gen/index.js"],
-      [unmock, "unmocks", "../../document-models/ledger/v2/gen/creators.js"],
-      [
-        typedUnmock,
-        "unmocks",
-        "../../document-models/ledger/v2/gen/creators.js",
-      ],
-      [
-        vitestUnmock,
-        "unmocks",
-        "../../document-models/ledger/v2/gen/creators.js",
-      ],
-      ["editors/ledger/spread.test.ts", "mocks", "document-models/ledger"],
     ] as const) {
       expectRefusal(migration, {
         file,
@@ -1446,7 +1883,6 @@ describe("migrateDocumentModel", () => {
     for (const [file, line] of [
       [namespace, 3],
       [localAlias, 4],
-      [held, 3],
       [later, 3],
     ] as const) {
       expectRefusal(migration, {
@@ -1456,27 +1892,11 @@ describe("migrateDocumentModel", () => {
         repair: "Name the module directly",
       });
     }
-    expectRefusal(migration, {
-      file: movedHeld,
-      line: 3,
-      reason: `${movedHeld} names ../../gen/creators.js in a string the migration does not follow as a module name`,
-      repair: "Name the module directly",
-    });
-    expectRefusal(migration, {
-      file: dotsCall,
-      line: 3,
-      reason: `${dotsCall} names ./ in a string the migration does not follow as a module name`,
-    });
-    expectRefusal(migration, {
-      file: heldDir,
-      line: 1,
-      reason: `${heldDir} names ./ in a string the migration does not follow as a module name`,
-    });
-    expectRefusal(migration, {
-      file: movedKept,
-      line: 3,
-      reason: `${movedKept} names ../../../../../editors/ledger/spread.test.js in a string the migration does not follow as a module name`,
-    });
+    // A string outside a call that loads or mocks a module gets a note, and
+    // "./" in the model names its index.ts, which keeps its names.
+    for (const file of [held, movedHeld, movedKept, heldDir, dotsCall]) {
+      expect(refusedFiles).not.toContain(file);
+    }
     for (const file of [wrapped, spaced, vitestWhole, aliasedWhole, awaited]) {
       expectRefusal(migration, {
         file,
@@ -1491,61 +1911,100 @@ describe("migrateDocumentModel", () => {
     });
 
     for (const path of [
-      ...Object.keys(refused),
       generated,
       colliding,
       setup,
-      unmock,
-      typedUnmock,
-      vitestUnmock,
       vitestWhole,
       aliasedWhole,
       namespace,
       localAlias,
-      held,
       later,
-      movedHeld,
-      movedKept,
-      heldDir,
-      dotsCall,
       awaited,
       spaced,
       wrapped,
     ]) {
       rmSync(join(dir, path));
     }
-    apply(await migrate());
-    expect(read(dir, "editors/ledger/spread.test.ts")).toBe(
-      spread("../../document-models/ledger/compat/v2/index.js"),
+    // Alone, a mock of a removed generated file moves to the file that
+    // declares the names it replaces.
+    const generatedSpread = "editors/ledger/generated-spread.test.ts";
+    write(
+      generatedSpread,
+      spread("../../document-models/ledger/v2/gen/index.js"),
     );
-    expect(read(dir, "editors/ledger/actual.test.ts")).toBe(
-      actual("../../document-models/ledger/compat/v2/index.js"),
+    const before = sources();
+    const converted = await migrate();
+    expect(converted.kind === "converted" && converted.notes).toEqual(
+      expect.arrayContaining([
+        `${held}:3 names ../../document-models/ledger/v2/gen/creators.js as a string. The migration replaces ${model(2)}/gen/creators.ts, so check what the string is used for. The names it exported now come from ${model(2)}/names.ts.`,
+        expect.stringContaining(
+          `${movedHeld}:3 names ../../gen/creators.js as a string.`,
+        ),
+        `${movedKept}:3 names ../../../../../editors/ledger/spread.test.js as a string, which named editors/ledger/spread.test.ts from where the file was. The migration moves the file to ${model(2)}/tests/kept.test.ts, so check what the string is used for.`,
+      ]),
     );
-    expect(read(dir, "editors/ledger/stored.test.ts")).toBe(
-      stored("../../document-models/ledger/compat/v2/index.js"),
+    expect(
+      converted.kind === "converted" &&
+        converted.notes.filter(
+          (note) => note.startsWith(heldDir) || note.startsWith(dotsCall),
+        ),
+    ).toEqual([]);
+    apply(converted);
+    expect(read(dir, generatedSpread)).toBe(
+      spread("../../document-models/ledger/v2/names.js"),
     );
-    expect(read(dir, "editors/ledger/es-module.test.ts")).toBe(
-      esModule("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/twice.test.ts")).toBe(
-      twice("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/typed.test.ts")).toBe(
-      typed("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/template.test.ts")).toBe(
-      template("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/vitest-actual.test.ts")).toBe(
-      vitestActual("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/aliased.test.ts")).toBe(
-      aliased("../../document-models/ledger/compat/v2/index.js"),
-    );
-    expect(read(dir, "editors/ledger/aliased.test.mjs")).toBe(
-      aliased("../../document-models/ledger/compat/v2/index.js"),
-    );
+    for (const path of [
+      ...Object.keys(untouched),
+      "editors/ledger/spread.test.ts",
+      "editors/ledger/actual.test.ts",
+      "editors/ledger/stored.test.ts",
+      "editors/ledger/es-module.test.ts",
+      "editors/ledger/twice.test.ts",
+      "editors/ledger/typed.test.ts",
+      "editors/ledger/template.test.ts",
+      "editors/ledger/vitest-actual.test.ts",
+      "editors/ledger/aliased.test.ts",
+      "editors/ledger/aliased.test.mjs",
+      held,
+      heldDir,
+      dotsCall,
+    ]) {
+      expect(read(dir, path)).toBe(before.get(path));
+    }
   }, 240_000);
+
+  it("refuses a string that a require from createRequire loads, naming a file the migration moves", async () => {
+    await implementLedger(dir);
+    // require reads a percent sign as part of the file name.
+    write(`${model(2)}/src/odd%20name.cjs`, "module.exports = 1;\n");
+    write(
+      "scripts/odd.mjs",
+      `import { createRequire } from "node:module";\nexport const odd = createRequire(import.meta.url)("../${model(2)}/src/odd%20name.cjs");\n`,
+    );
+    expectRefusal(await migrate(), {
+      file: "scripts/odd.mjs",
+      line: 2,
+      reason: `scripts/odd.mjs names ../${model(2)}/src/odd%20name.cjs in a string the migration does not follow as a module name`,
+    });
+  }, 120_000);
+
+  it("points an unmock of a generated file at the file its mock moves to", async () => {
+    await implementLedger(dir);
+    const creators = "../../document-models/ledger/v2/gen/creators.js";
+    const files = {
+      "editors/ledger/setup.ts": `import { vi } from "vitest";\n\nvi.mock("${creators}", async (original) => ({\n  ...(await original<object>()),\n  addEntry: () => null,\n}));\n`,
+      "editors/ledger/unmock.test.ts": `import { vi } from "vitest";\n\nvi.unmock("${creators}");\n`,
+      "editors/ledger/typed-unmock.test.ts": `import { vi } from "vitest";\n\nvi.unmock(import("${creators}"));\n`,
+      "editors/ledger/vitest-unmock.test.ts": `import { vitest } from "vitest";\n\nvitest.unmock(import("${creators}"));\n`,
+    };
+    for (const [path, text] of Object.entries(files)) write(path, text);
+    apply(await migrate());
+    const targets = Object.keys(files).map(
+      (path) => /"(\.\.\/[^"]+)"/.exec(read(dir, path))?.[1],
+    );
+    expect(targets[0]).not.toBe(creators);
+    expect(new Set(targets)).toEqual(new Set([targets[0]]));
+  }, 120_000);
 
   it("refuses a CommonJS consumer of a generated file it replaces", async () => {
     await implementLedger(dir);
@@ -1577,7 +2036,9 @@ describe("migrateDocumentModel", () => {
       file: "scripts/spec.ts",
       line: 1,
       reason:
-        "imports default from ../document-models/ledger/ledger.json, which the migration removes",
+        "scripts/spec.ts imports ../document-models/ledger/ledger.json, the stored specification of the model, which the migration removes.",
+      repair:
+        "Read the specification from the documentModel the model's index.ts exports",
     });
   }, 120_000);
 
@@ -1653,52 +2114,41 @@ export const boardViewOperations: BoardViewOperations = {
       'deprecated: "Archive instead"',
       '"BoardAudit"',
       '"BoardLocalState"',
+      'name: ph.String({ required: true, defaultValue: "untitled" })',
+      'status: ph.ref(BoardStatus, { defaultValue: "OPEN" })',
     ]) {
       expect(definition).toContain(text);
     }
-    // A module declares the inputs only its operations use; the enum they
-    // name stays in the definition.
-    expect(definition).not.toContain('ph.input("RenameInput"');
-    const board = read(dir, `${version}/modules/board.ts`);
-    expect(board).toContain(
-      'export const RenameInput = ph.input("RenameInput", {',
-    );
-    expect(board).toContain('defaultValue: "untitled"');
-    expect(board).toContain("input: RenameInput,");
-    expect(board).toContain(
-      'status: ph.ref(BoardStatus2, { defaultValue: "OPEN" })',
-    );
-    // An input two modules use, or whose name the reducer code uses, stays.
-    for (const name of ["BoardTagInput", "ToggleInput"]) {
+    // The definition declares every input, including one two modules use.
+    for (const name of [
+      "RenameInput",
+      "AddItemInput",
+      "BoardTagInput",
+      "ToggleInput",
+    ]) {
       expect(definition).toContain(`export const ${name} = ph.input(`);
     }
-    expect(board).toContain("tag: ph.ref(BoardTagInput)");
-    // The module imports what it names from the definition, under another
-    // name when its reducer code already uses one.
+    const board = read(dir, `${version}/modules/board.ts`);
+    expect(board).not.toContain("ph.input(");
+    expect(board).toContain("input: RenameInput,");
+    // The reducer code's own BoardStatus stays; the module no longer names
+    // the definition's.
     expect(board).toContain(
-      'import {\n  boardModel,\n  BoardStatus as BoardStatus2,\n  BoardTagInput,\n} from "../definition.js";',
+      'import { AddItemInput, boardModel, RenameInput } from "../definition.js";',
     );
+    expect(board).toContain('const BoardStatus = { open: "OPEN" } as const;');
     const view = read(dir, `${version}/modules/view.ts`);
-    // The reducer code imports the ToggleInput type from compat.
+    // The reducer code imports the ToggleInput type from schema.ts, so the
+    // module takes the input under another name.
     expect(view).toContain(
       'import { boardModel, ToggleInput as ToggleInput2 } from "../definition.js";',
     );
+    expect(view).toContain('import type { ToggleInput } from "../schema.js";');
     expect(view).toContain("input: ToggleInput2,");
     typeCheck(dir);
 
-    const compat = await importSource(
-      dir,
-      "./document-models/board/compat/v1/index.ts",
-    );
-    expect(Object.keys(compat)).toEqual(
-      expect.arrayContaining(
-        generated.filter(
-          (name) =>
-            name !== "isDefinedNonNullAny" &&
-            name !== "definedNonNullAnySchema",
-        ),
-      ),
-    );
+    const names = await importSource(dir, `./${version}/index.ts`);
+    expect(Object.keys(names)).toEqual(expect.arrayContaining(generated));
 
     const namespace = await importSource(
       dir,
@@ -1759,7 +2209,38 @@ const globalState = (
 };
 
 describe("migrateDocumentModel refusals", () => {
-  it.each([
+  it.each<{
+    case: string;
+    change: () => void;
+    file: string;
+    reason: string;
+    repair?: string;
+  }>([
+    {
+      case: "a document-scope operation",
+      change: () =>
+        editSpecification((specification) => {
+          (specification.modules[0].operations[1] as { scope: string }).scope =
+            "document";
+        }),
+      file: SPEC,
+      reason:
+        'The operation SET_TITLE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new SET_TITLE action to the global scope.',
+      repair:
+        "Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.",
+    },
+    {
+      case: "an operation with a scope that is not one",
+      change: () =>
+        editSpecification((specification) => {
+          (specification.modules[0].operations[1] as { scope: string }).scope =
+            "foo";
+        }),
+      file: SPEC,
+      reason:
+        'The operation SET_TITLE of version 1 has the scope "foo", which is not a scope.',
+      repair: "Set the operation's scope to global or local",
+    },
     {
       case: "a specification that is not JSON",
       change: () => write(SPEC, "{"),
@@ -2238,10 +2719,37 @@ describe("migrateDocumentModel refusals", () => {
     },
   ])(
     "refuses $case",
-    async ({ change, file, reason }) => {
+    async ({ change, file, reason, repair }) => {
       await implementLedger(dir);
       change();
-      expectRefusal(await migrate(), { file, reason });
+      expectRefusal(await migrate(), { file, reason, repair });
+    },
+    120_000,
+  );
+
+  it.each([
+    ["an empty", ""],
+    ["an absent", undefined],
+    ["a null", null],
+  ])(
+    "converts %s scope as global",
+    async (_case, scope) => {
+      await implementLedger(dir);
+      editSpecification((specification) => {
+        (specification.modules[0].operations[1] as { scope: unknown }).scope =
+          scope;
+      });
+      const migration = await migrate();
+      if (migration.kind !== "converted") {
+        throw new Error(
+          migration.refusals.map(({ reason }) => reason).join("; "),
+        );
+      }
+      expect(
+        migration.files.find(
+          ({ path }) => path === `${model(1)}/modules/entries.ts`,
+        )?.after,
+      ).toMatch(/setTitle: scopes\.global\(/);
     },
     120_000,
   );

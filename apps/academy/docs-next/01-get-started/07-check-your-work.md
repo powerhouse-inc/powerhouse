@@ -5,7 +5,7 @@ description: The commands that type-check, lint and test a Powerhouse project, t
 
 # Check your work
 
-After a change, run the type check, the linter and the tests from the project root. After a change to a document model, also run `ph model check`.
+After a change, run the type check, the linter and the tests from the project root. After a change to a document model or a subgraph, also run `ph model check`.
 
 ## Run the checks
 
@@ -15,7 +15,7 @@ After a change, run the type check, the linter and the tests from the project ro
 | `npm run lint:fix` | Lint rules, with type information. Fixes what it can. | After every change. |
 | `npm run test` | Every test, with Vitest. | After every change. |
 | `npm run test:coverage` | Every test, and the coverage of the reducers. | After a reducer change. |
-| `ph model check` | Every document model in the project. | After a document model change. |
+| `ph model check` | Every document model in the project, and the project's `Subgraph` classes. | After a document model or subgraph change. |
 
 `npm run tsc`, `npm run lint` and `npm run lint:fix` first run `ph-cli generate connect-routes`, which writes `.ph/connect-routes.gen.ts`, so Connect routes type-check against the current route tree. `npm run lint` lints without fixing.
 
@@ -23,7 +23,7 @@ To format the files, run `npm run format`. `npm run format:check` reports files 
 
 ## Keep reducer coverage at 95%
 
-`npm run test:coverage` fails when the reducers are below 95% on lines, branches, functions or statements. `vitest.config.ts` sets the threshold and measures these files:
+`npm run test:coverage` fails when the reducers are below 95% on lines, branches, functions, or statements. `vitest.config.ts` sets the threshold and measures these files:
 
 - `document-models/**/v*/modules/**`, the modules of a document model declared with `defineDocumentModel`
 - `document-models/**/src/reducers/**`, the reducers of a legacy document model
@@ -34,17 +34,19 @@ To raise the coverage, add tests in `document-models/<name>/v<n>/tests/`. Don't 
 
 `ph model check` reads every document model in the project and checks it. It writes nothing. `tsc` can't run these checks, because a document model is built when its module runs.
 
+`ph model check` also loads the project's `Subgraph` classes and checks them. See [Define a subgraph's schema](../06-subgraphs/02-define-the-schema.md#report-errors).
+
 | Exit code | Meaning |
 | --- | --- |
 | `0` | The document models are valid, or the project has none. |
-| `1` | At least one document model is invalid. |
+| `1` | At least one document model or subgraph is invalid. |
 | `2` | The check couldn't run, for example because a module failed to load. |
 
 `ph model check --json` prints one JSON report and nothing else. The command is experimental: its output can change in any release.
 
 ## Inspect document models
 
-`ph model inspect` describes the project's document models without checking them, and writes nothing. For each document model it prints its digest and compatibility, and for each version the source, scopes, scalars and operations.
+`ph model inspect` describes the project's document models without checking them, and writes nothing. For each document model it prints its digest and compatibility, and for each version the source, scopes, scalars, and operations.
 
 To describe one version, pass `<documentType>@<version>`:
 

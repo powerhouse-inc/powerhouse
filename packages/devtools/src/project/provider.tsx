@@ -16,6 +16,7 @@ import {
   type DevtoolsApiResult,
 } from "../api-client.js";
 import type {
+  ProjectDiagnostic,
   ProjectFileList,
   ProjectDocumentModelDetail,
   ProjectFileText,
@@ -285,20 +286,54 @@ export function useProjectModules(
   );
 }
 
-/** How many modules of the kind have a check that did not pass. */
+const NO_DIAGNOSTICS: ProjectDiagnostic[] = [];
+
+/** Errors first, then by file, so the findings about one folder sit together. */
+const byWeight = (a: ProjectDiagnostic, b: ProjectDiagnostic) =>
+  a.severity === b.severity
+    ? (a.file ?? "").localeCompare(b.file ?? "")
+    : a.severity === "error"
+      ? -1
+      : 1;
+
+/** The findings no module's checks carry, of one kind or of all, errors
+ * first. Empty until the project has been read. */
+export function useProjectDiagnostics(
+  kind?: ProjectModuleKind,
+): ProjectDiagnostic[] {
+  const view = useProject();
+  const all = view.state === "ready" ? view.snapshot.diagnostics : undefined;
+  return useMemo(
+    () =>
+      all
+        ? all
+            .filter(
+              (diagnostic) => kind === undefined || diagnostic.kind === kind,
+            )
+            .sort(byWeight)
+        : NO_DIAGNOSTICS,
+    [all, kind],
+  );
+}
+
+/** How many modules of the kind have a check that did not pass, and how
+ * many of the kind's findings no module carries. */
 export function useModuleKindBadge(kind: ProjectModuleKind): Badge | undefined {
   const section = useProjectModules(kind);
+  const diagnostics = useProjectDiagnostics(kind);
   return useMemo(() => {
-    if (!section?.ok) return undefined;
-    const states = section.items
-      .map(({ module }) => worstCheck(module.checks))
-      .filter((state) => state === "warn" || state === "fail");
-    if (states.length === 0) return undefined;
-    return {
-      count: states.length,
-      tone: states.includes("fail") ? "error" : "warn",
-    };
-  }, [section]);
+    const states = section?.ok
+      ? section.items
+          .map(({ module }) => worstCheck(module.checks))
+          .filter((state) => state === "warn" || state === "fail")
+      : [];
+    const count = states.length + diagnostics.length;
+    if (count === 0) return undefined;
+    const failing =
+      states.includes("fail") ||
+      diagnostics.some(({ severity }) => severity === "error");
+    return { count, tone: failing ? "error" : "warn" };
+  }, [section, diagnostics]);
 }
 
 function useCached<T>(

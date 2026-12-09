@@ -54,13 +54,13 @@ describe("getDocumentModelSchema on a code-first model", () => {
     version: 1,
     modules: [
       {
-        name: "Entries",
-        operations: ["SetTitle", "AddAmount", "SetNote"],
+        name: "entries",
+        operations: ["SET_TITLE", "ADD_AMOUNT", "SET_NOTE"],
       },
     ],
   };
 
-  it("summarizes stored operation names, as main does", async () => {
+  it("summarizes operations by action type, as for a schema-first model", async () => {
     expect(
       await call(getDocumentModelSchemaTool, { type: "test/ledger" }),
     ).toEqual({ type: "test/ledger", model });
@@ -79,7 +79,7 @@ describe("getDocumentModelSchema on a code-first model", () => {
     });
   });
 
-  it("lists compact actions by stored name, as main does", async () => {
+  it("lists compact actions by action type, as for a schema-first model", async () => {
     expect(
       await call(getDocumentModelSchemaTool, {
         type: "test/ledger",
@@ -93,17 +93,17 @@ describe("getDocumentModelSchema on a code-first model", () => {
         version: 1,
         actions: [
           {
-            type: "SetTitle",
+            type: "SET_TITLE",
             scope: "global",
             input: "input SetTitleInput { title: String! }",
           },
           {
-            type: "AddAmount",
+            type: "ADD_AMOUNT",
             scope: "global",
             input: "input AddAmountInput { amount: Int! }",
           },
           {
-            type: "SetNote",
+            type: "SET_NOTE",
             scope: "local",
             input: "input SetNoteInput { note: String }",
           },
@@ -112,31 +112,28 @@ describe("getDocumentModelSchema on a code-first model", () => {
     });
   });
 
-  it.each(["AddAmount", "ADD_AMOUNT"])(
-    "slices one operation requested as %s, with its errors",
-    async (operation) => {
-      expect(
-        await call(getDocumentModelSchemaTool, {
-          type: "test/ledger",
-          operation,
-        }),
-      ).toEqual({
+  it("slices one operation requested by its action type, with its errors", async () => {
+    expect(
+      await call(getDocumentModelSchemaTool, {
         type: "test/ledger",
-        operation: {
-          name: "AddAmount",
-          module: "Entries",
-          scope: "global",
-          schema: "input AddAmountInput {\n  amount: Int!\n}\n",
-          errors: [
-            {
-              name: "NegativeAmount",
-              description: "Amounts are added, never subtracted.",
-            },
-          ],
-        },
-      });
-    },
-  );
+        operation: "ADD_AMOUNT",
+      }),
+    ).toEqual({
+      type: "test/ledger",
+      operation: {
+        name: "ADD_AMOUNT",
+        module: "entries",
+        scope: "global",
+        schema: "input AddAmountInput {\n  amount: Int!\n}\n",
+        errors: [
+          {
+            name: "NegativeAmount",
+            description: "Amounts are added, never subtracted.",
+          },
+        ],
+      },
+    });
+  });
 
   it("applies code-first action types through addActions", async () => {
     const { documentId } = (await call(createDocumentTool, {

@@ -15,14 +15,18 @@ export type {
   ProjectDiagnostic,
   ProjectDocumentModel,
   ProjectDocumentModelDetail,
+  ProjectDocumentModelSummary,
   ProjectDocumentModelVersion,
   ProjectEditor,
   ProjectFile,
   ProjectFileList,
   ProjectFileText,
+  ProjectLegacyLayout,
+  ProjectManifestEntry,
   ProjectModuleFiles,
   ProjectModuleKind,
   ProjectOperation,
+  ProjectPackageManifest,
   ProjectProcessor,
   ProjectSection,
   ProjectSnapshot,
@@ -30,6 +34,10 @@ export type {
   ProjectSubgraph,
   ProjectReader,
 } from "./project-types.js";
+export type {
+  SubgraphAuthoring,
+  SubgraphLegacyKind,
+} from "./subgraph-authoring.js";
 
 export type DevtoolsApiErrorCode =
   | "bad_host"

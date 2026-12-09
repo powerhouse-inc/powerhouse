@@ -35,7 +35,7 @@ export function DriveExplorer({ children }: EditorProps) {
 }
 ```
 
-## Read the drive, folders and nodes
+## Read the drive, folders, and nodes
 
 A node is a folder or a file in the drive. These hooks read the drive app's drive:
 

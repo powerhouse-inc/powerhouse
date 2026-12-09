@@ -61,8 +61,7 @@ ph migrate 6.3.0 --dry-run
 
 The dry run prints a diff for every file it would add, change or delete and
 writes nothing. It ends with the number of files and the steps it did not
-preview: installing the dependencies, syncing the agent skills, and
-re-generating the code of your document models, editors, apps, processors and
+preview: installing the dependencies and re-generating the code of your document models, editors, apps, processors and
 subgraphs.
 
 Leave out the version to stay on the release channel your project already

@@ -1,0 +1,32 @@
+import { defineDocumentModel, ph } from "document-model";
+
+export const ReadingListBook = ph.object("ReadingListBook", {
+  fields: {
+    title: ph.String({ required: true }),
+    author: ph.String({ required: true }),
+  },
+});
+
+export const readingListModel = defineDocumentModel({
+  id: "project/reading-list",
+  name: "Reading List",
+  description: "Books to read.",
+  extension: ".reading-list",
+  version: 1,
+  author: {
+    name: "project",
+    website: null,
+  },
+  scopes: {
+    global: {
+      schema: ph.object("ReadingListState", {
+        fields: {
+          books: ph.list(ph.ref(ReadingListBook, { required: true }), {
+            required: true,
+          }),
+        },
+      }),
+      initialValue: { books: [] },
+    },
+  },
+});

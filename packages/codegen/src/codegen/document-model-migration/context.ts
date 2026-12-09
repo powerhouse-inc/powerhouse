@@ -1,4 +1,5 @@
 /** The result types of a document-model migration, its refusals, and what each version's conversion reads. */
+import { camelCase } from "change-case";
 import type { Project } from "ts-morph";
 import { Node, type SourceFile } from "ts-morph";
 import { directEvalCall, importMetaRead } from "../migration-ast.js";
@@ -30,12 +31,31 @@ export type DocumentModelMigrationFile = {
   readonly after: string | null;
 };
 
+/**
+ * @experimental How a file uses a string that may name a module: in an
+ * import or export declaration, an `import()`, a `require`, a test runner's
+ * mock, or anything else, such as a path passed to `join` or a value in an
+ * object.
+ */
+export type DocumentModelMigrationReferenceKind =
+  | "import"
+  | "export"
+  | "dynamic-import"
+  | "require"
+  | "mock"
+  | "other";
+
 /** @experimental A host-resolved static module reference, using project-relative paths. */
 export type DocumentModelMigrationReference = {
   readonly file: string;
   readonly specifier: string;
   /** Existing targets under every static condition, including files outside the source inventory. */
   readonly targets: readonly string[];
+  /** Each use of the string in `file`. Without it, every use counts as an import. */
+  readonly uses?: readonly {
+    readonly kind: DocumentModelMigrationReferenceKind;
+    readonly line: number;
+  }[];
 };
 
 /** @experimental The outcome of converting one schema-first document model. */
@@ -146,6 +166,15 @@ export function exportedNames(file: SourceFile): Map<string, Node> {
   );
 }
 
+/**
+ * The key a stored module is declared under. A code-first model stores a
+ * module under its key, so the key is the stored name where that name can be
+ * a key, and its camelCase otherwise.
+ */
+export function moduleKey(name: string): string {
+  return /^[A-Za-z][\w-]*$/.test(name) ? name : camelCase(name);
+}
+
 export type ModulePlan = {
   readonly stored: StoredModule;
   readonly key: string;
@@ -173,8 +202,6 @@ export type VersionContext = {
   readonly renamed: ReadonlyMap<string, string>;
   /** Error classes some code uses outside a reducer that declares them. */
   readonly errorsNeeded: Set<string>;
-  /** Input types declared in the one module whose operations use them. */
-  readonly inputHomes: Map<string, ModulePlan>;
   readonly notes: string[];
 };
 

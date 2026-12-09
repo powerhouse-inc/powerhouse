@@ -92,7 +92,7 @@ query {
    }
    ```
 
-   `deadline` is an optional ISO 8601 timestamp. `allowLarge` names documents above `maxPurgeOperations` that you accept to purge anyway: a purge is one transaction, and the read models wait for it.
+   `deadline` is an optional ISO 8601 timestamp. `allowLarge` names documents with more operations than `maxPurgeOperations` that you accept to purge anyway: a purge is one transaction, and the read models wait for it.
 
 4. Follow it with `erasureRequest(requestId: "...")`. Each item moves from `waiting` to `purging`, `purged` and `erased`, or to `failed`. The request is `complete` when every item is `erased`.
 

@@ -53,6 +53,7 @@ export const use = command({
       logVersionUpdate,
       parsePackageVersion,
       runCmd,
+      syncLinkedRouterTypes,
     } = await import("@powerhousedao/shared/clis");
     handleMutuallyExclusiveOptions({ tag, version }, "versioning strategy");
 
@@ -149,6 +150,7 @@ export const use = command({
     }
 
     await writePackage(packageJson);
+    syncLinkedRouterTypes(process.cwd(), packageJson);
 
     console.log(
       chalk.green(

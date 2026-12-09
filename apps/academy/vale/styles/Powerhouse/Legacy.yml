@@ -1,0 +1,6 @@
+extends: existence
+message: "Say 'legacy document model' or 'legacy subgraph', not bare '%s'. The 'Legacy and migration' section and its 'Legacy code' page are exempt."
+level: error
+ignorecase: true
+tokens:
+  - 'legacy(?! (?:document models?|subgraphs?|code|and migration)\b)'

@@ -1,13 +1,13 @@
 ---
-title: The assistant and cli hosts
+title: The `assistant` and `cli` hosts
 description: "Two scaffolded hosts: `assistant`, an OpenAI-compatible agent API attached to the project's running Switchboard, with its model, API key, port and prompt sources in `agents/`; and `cli`, which runs Switchboard and Connect together with Connect as a client. Plus `agent`, the host `ph generate agent` writes, which runs the project's own Cli in the terminal. Read it to run any of them or to configure the agent."
 ---
 
-# The assistant and cli hosts
+# The `assistant` and `cli` hosts
 
 `ph init` writes two hosts beside `connect`, `switchboard`, `vetra` and `desktop`. The `assistant` host serves an agent over the project's documents. The `cli` host runs Switchboard and Connect as one stack.
 
-## The assistant host
+## The `assistant` host
 
 `hosts/assistant/host.js` runs `@powerhousedao/clint/mastra-runner`. It serves an OpenAI-compatible chat API, and its agent works on the documents of a Switchboard that already runs. It never starts one.
 
@@ -73,7 +73,7 @@ It prints the number of skills and profiles it compiled.
 remote: { url: "https://switchboard.example.com/d/powerhouse" },
 ```
 
-## The cli host
+## The `cli` host
 
 `hosts/cli/host.js` is a compound host: `ph run cli` starts the `switchboard` host, then the `connect` host, as one stack.
 

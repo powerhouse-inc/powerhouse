@@ -7,7 +7,7 @@ concurrency:
 on:
   workflow_dispatch:
   push:
-    branches: ["main"]
+    branches: ["main", "next/**"]
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -19,7 +19,7 @@ on:
   pull_request:
     # ci/** lets a change to this workflow be exercised by a pull request
     # stacked on its branch before it reaches main.
-    branches: ["main", "ci/**"]
+    branches: ["main", "next/**", "ci/**"]
     types: [opened, reopened, synchronize]
     paths-ignore:
       - "**/*.md"

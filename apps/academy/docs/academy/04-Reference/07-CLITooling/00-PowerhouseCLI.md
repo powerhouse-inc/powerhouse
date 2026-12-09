@@ -247,53 +247,63 @@ Use your local `powerhouse` monorepo dependencies the current project.
 
 ### ph-cli Commands
 
-- [Run](#run)
-- [Host Check](#host-check)
-- [Host Export](#host-export)
-- [Vetra](#vetra)
+- [Init](#init)
 - [Generate](#generate)
-- [All](#all)
-- [Document Model](#document-model)
-- [Editor](#editor)
-- [App](#app)
-- [Processor](#processor)
-- [Subgraph](#subgraph)
-- [Piece](#piece)
-- [Piece Action](#piece-action)
-- [Piece Trigger](#piece-trigger)
-- [Migration File](#migration-file)
-- [Connect Routes](#connect-routes)
-- [Hosts](#hosts)
-- [Agent](#agent)
-- [Build](#build)
+- [Generate All](#generate-all)
+- [Generate Document Model](#generate-document-model)
+- [Generate Editor](#generate-editor)
+- [Generate App](#generate-app)
+- [Generate Processor](#generate-processor)
+- [Generate Subgraph](#generate-subgraph)
+- [Generate Piece](#generate-piece)
+- [Generate Piece Action](#generate-piece-action)
+- [Generate Piece Trigger](#generate-piece-trigger)
+- [Generate Migration File](#generate-migration-file)
+- [Generate Connect Routes](#generate-connect-routes)
+- [Generate Desktop Shell](#generate-desktop-shell)
+- [Generate Hosts](#generate-hosts)
+- [Generate Agent](#generate-agent)
 - [Connect](#connect)
 - [Connect Config](#connect-config)
+- [Build](#build)
+- [Publish](#publish)
+- [Unpublish](#unpublish)
 - [Access Token](#access-token)
+- [Registry Login](#registry-login)
 - [Inspect](#inspect)
 - [Keyframes](#keyframes)
 - [List](#list)
 - [Mcp](#mcp)
 - [Migrate](#migrate)
+- [Model](#model)
 - [Model Check](#model-check)
 - [Model Inspect](#model-inspect)
 - [Mutate](#mutate)
 - [Login](#login)
-- [Whoami](#whoami)
 - [Logout](#logout)
+- [Whoami](#whoami)
+- [Identity](#identity)
 - [Identity Password](#identity-password)
 - [Identity New](#identity-new)
+- [Credentials](#credentials)
 - [Credentials List](#credentials-list)
 - [Credentials Withdraw](#credentials-withdraw)
+- [Token](#token)
 - [Token Create](#token-create)
 - [Token Approve](#token-approve)
 - [Token List](#token-list)
 - [Token Withdraw](#token-withdraw)
 - [Install](#install)
 - [Uninstall](#uninstall)
+- [Run](#run)
+- [Host](#host)
+- [Host Check](#host-check)
+- [Host Export](#host-export)
+- [Vetra](#vetra)
 
 
-## Run
-Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts. `ph run <package>/<host>` runs a host that an installed package supplies.
+## Init
+Initialize a new project
 
 
 
@@ -302,106 +312,57 @@ Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's 
 ## Parameters
 
 ### Arguments
-**Host *[required]*** - Folder name under hosts/ (e.g. dev, connect), or `<package>/<host>` for one in an installed package's hosts/ (e.g. `@acme/tools/studio`). - Usage: `<host>`
-
-**Verb** - Runner verb (default: run; e.g. dev, build, serve). - Usage: `[verb]`
-
-**Runner Arguments *[required]*** - Arguments for the host's runner (e.g. --port 4001); they win over the host file. - Usage: `[...runner arguments]`
-
-
-
-
-### Flags
-**Debug** - Print resolved host/runner/verb before dispatch. - Usage: `--debug`
-
-**Stop** - Stop the project's running instance of this host instead of starting one: it shuts down as on Ctrl-C, and the command returns when it has. - Usage: `--stop`
-
-**Help** - show help - Usage: `--help, -h`
+**Name** - The name of your project. A new directory will be created in your current directory with this name. - Usage: `[name]`
 
 
 
 
 ### Options
-**Explain** - Explain a resolved aspect instead of running: `--explain drives` prints the merged drive plan with provenance; `--explain outputs` prints what each host produces, the output tokens it reads and the start order they imply. - Usage: `--explain <str>`
+**Name** - The name of your project. A new directory will be created in your current directory with this name. - Usage: `--name, -n <str>`
 
+**Package Manager** - Package manager that installs the project: `npm`, `pnpm`, `yarn` or `bun`. Defaults to the one that launched ph (npx, pnpm dlx, bunx), else the one that installed ph (unless npm), else bun, then pnpm 10.14 or later if installed, else npm. - Usage: `--package-manager, -p <value>`
 
-## Host Check
-Check a host the way `ph run` would, without starting it: every load, validation, resolution and boot issue, grouped by host file. Exits 1 on any issue. `--env <file>` checks against that file alone.
+**Tag** - Specify the release tag to use for your project. Can be one of: "latest", "staging", "dev", "rc", or "next". - Usage: `--tag, -t <value>`
 
+**Version** - Specify the exact semver release version to use for your project. - Usage: `--version, -v <str>`
 
+**Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
 
----
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
 
-## Parameters
-
-### Arguments
-**Host *[required]*** - the host to check (a directory under hosts/) - Usage: `<host>`
-
-
-
-
-### Options
-**Env** - check against this env file alone instead of the project .env and the process env - Usage: `--env <str>`
-
-**Verb** - the verb to check at (default: run) - Usage: `--verb <str>`
+**Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
 
 
 
 ### Flags
-**Help** - show help - Usage: `--help, -h`
+**Npm** - Use 'npm' as package manager - Usage: `--npm`
 
+**Pnpm** - Use 'pnpm' as package manager - Usage: `--pnpm`
 
-## Host Export
-Print a host as declared, with every member a compound names, as JSON (tokens unresolved). `--out` writes it to a file instead.
+**Yarn** - Use 'yarn' as package manager - Usage: `--yarn`
 
+**Bun** - Use 'bun' as package manager - Usage: `--bun`
 
+**Dev** - Use the `dev` release tag. - Usage: `--dev, -d`
 
----
+**Staging** - Use the `staging` release tag. - Usage: `--staging, -s`
 
-## Parameters
+**Rc** - Use the `rc` release tag. - Usage: `--rc`
 
-### Arguments
-**Host *[required]*** - the host to export (a directory under hosts/) - Usage: `<host>`
+**Next** - Use the `next` release tag. - Usage: `--next`
 
+**Uniform Runners** - Deprecated: no longer needed, `ph init` always scaffolds the hosts/ folder. Accepted with a warning; will be removed in a future release. - Usage: `--uniform-runners`
 
+**Debug** - Log arguments passed to this command - Usage: `--debug`
 
-
-### Options
-**Out** - write the JSON to this file instead of stdout - Usage: `--out <str>`
-
-
-
-
-### Flags
-**Help** - show help - Usage: `--help, -h`
-
-
-## Vetra
-Open Vetra Studio: `ph vetra [verb]` is `ph run @powerhousedao/vetra-cli/studio [verb]`, the studio host of the @powerhousedao/vetra-cli package. A project without the package gets it first: `ph vetra` installs it as a devDependency, at this ph-cli's version, with the project's package manager. The runner arguments, --stop and --explain work as for `ph run`. The dev mode that `ph vetra` started before 6.4 (the project's hosts/vetra) is `ph dev`.
-
-
-
----
-
-## Parameters
-
-### Arguments
-**Verb** - Verb of the studio host (default: the host's own). - Usage: `[verb]`
-
-**Runner Arguments *[required]*** - Arguments for the studio host's runner, as `ph run` takes them. - Usage: `[...runner arguments]`
-
-
-
-
-### Flags
 **Help** - show help - Usage: `--help, -h`
 
 
 ## Generate
 The generate command creates code for Powerhouse modules. It helps you create new code from scratch, or to re-generate existing code in your project.
 
-## All
+## Generate All
 Re-generate all modules in the current project
 
 
@@ -410,7 +371,7 @@ Re-generate all modules in the current project
 **Help** - show help - Usage: `--help, -h`
 
 
-## Document Model
+## Generate Document Model
 Generate a document model
 
 
@@ -431,7 +392,7 @@ Generate a document model
 **Help** - show help - Usage: `--help, -h`
 
 
-## Editor
+## Generate Editor
 Generate a document editor
 
 
@@ -454,7 +415,7 @@ Generate a document editor
 **Help** - show help - Usage: `--help, -h`
 
 
-## App
+## Generate App
 Generate a drive app
 
 
@@ -480,7 +441,7 @@ Generate a drive app
 **Help** - show help - Usage: `--help, -h`
 
 
-## Processor
+## Generate Processor
 Generate a processor
 
 
@@ -512,7 +473,7 @@ Generate a processor
 **Help** - show help - Usage: `--help, -h`
 
 
-## Subgraph
+## Generate Subgraph
 Generate a subgraph
 
 
@@ -535,7 +496,7 @@ Generate a subgraph
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece
+## Generate Piece
 Generate a piece: a connector whose actions and triggers a workflow can call
 
 
@@ -575,7 +536,7 @@ Generate a piece: a connector whose actions and triggers a workflow can call
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece Action
+## Generate Piece Action
 Generate an action inside an existing piece
 
 
@@ -612,7 +573,7 @@ Generate an action inside an existing piece
 **Help** - show help - Usage: `--help, -h`
 
 
-## Piece Trigger
+## Generate Piece Trigger
 Generate a trigger inside an existing piece
 
 
@@ -648,7 +609,7 @@ Generate a trigger inside an existing piece
 **Help** - show help - Usage: `--help, -h`
 
 
-## Migration File
+## Generate Migration File
 Generate a migration file
 
 
@@ -669,7 +630,7 @@ Generate a migration file
 **Help** - show help - Usage: `--help, -h`
 
 
-## Connect Routes
+## Generate Connect Routes
 Generate .ph/connect-routes.gen.ts, the route tree hosts/connect/routes/ type-checks against, and fail if a route the package offers imports @powerhousedao/connect
 
 
@@ -680,7 +641,28 @@ Generate .ph/connect-routes.gen.ts, the route tree hosts/connect/routes/ type-ch
 **Help** - show help - Usage: `--help, -h`
 
 
-## Hosts
+## Generate Desktop Shell
+Scaffold a builder-owned desktop identity (hosts/desktop/app.json + icon). `ph run desktop dev|build` then projects it into a native Tauri shell — no Rust.
+
+
+
+### Options
+**Name** - Product name (window title + macOS app name). Default: the project's package name. - Usage: `--name, -n <str>`
+
+**Identifier** - Reverse-DNS app identifier, e.g. com.acme.app. Default: inc.powerhouse.desktop.&lt;project&gt;. - Usage: `--identifier, -i <str>`
+
+
+
+
+### Flags
+**Force** - Overwrite an existing app.json (protects edits by default). - Usage: `--force, -f`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Generate Hosts
 Generate hosts/&lt;name&gt;/outputs.js + outputs.d.ts (typed $output token trees) for every host whose runner declares outputs, and refresh hosts/types.d.ts. Rerun after changing a producer's runner or declared drives: a stale outputs.js fails the load.
 
 
@@ -689,7 +671,7 @@ Generate hosts/&lt;name&gt;/outputs.js + outputs.d.ts (typed $output token trees
 **Help** - show help - Usage: `--help, -h`
 
 
-## Agent
+## Generate Agent
 Generate an agent for the project's Cli: its factory agents/&lt;name&gt;.agent.ts, its profile, and once the Cli (cli/index.ts, agents/agent.ts) and the agent host (hosts/agent/host.js). `ph run agent` runs it.
 
 
@@ -710,48 +692,6 @@ Generate an agent for the project's Cli: its factory agents/&lt;name&gt;.agent.t
 
 **Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Help** - show help - Usage: `--help, -h`
-
-
-## Build
-
-Build a Powerhouse package for publishing: a browser bundle and a node bundle of its
-document models, scalars, editors, subgraphs and processors, type declarations, and its
-stylesheet.
-
-Pieces under pieces/ are built too, each into its own self-contained module under
-dist/node/pieces/&lt;name&gt;, with a descriptor.json and package.json written beside it and
-the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an
-entry in pieces/index.ts that declares version fails the build. A package that ships only
-pieces is an ordinary package: it carries the same boilerplate, and every step above runs
-for it too.
-
-tsc runs first. If it reports type errors the build asks whether to go ahead, and stops
-where it can't ask. --ignore-type-errors builds without asking; a package built that way
-can load and still fail at runtime, so don't publish it.
-
-
-
-### Options
-**Out Dir** - Where to output the bundled code - Usage: `--out-dir <str>`
-
-**Default:** `dist`
-
-
-
-
-### Flags
-**No Shared Deps** - Bundle the shared dependency set instead of externalizing it (default: externalize) - Usage: `--no-shared-deps`
-
-**Default:** `false`
-**Ignore Type Errors** - Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime - Usage: `--ignore-type-errors`
-
-**Default:** `false`
-**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies; also refuse a package with a Cli that does not declare @powerhousedao/clint - Usage: `--release`
-
-**Default:** `false`
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
@@ -858,6 +798,137 @@ Writes go to:
 **Help** - show help - Usage: `--help, -h`
 
 
+## Build
+
+Build a Powerhouse package for publishing: a browser bundle and a node bundle of its
+document models, scalars, editors, subgraphs and processors, type declarations, and its
+stylesheet.
+
+Pieces under pieces/ are built too, each into its own self-contained module under
+dist/node/pieces/&lt;name&gt;, with a descriptor.json and package.json written beside it and
+the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an
+entry in pieces/index.ts that declares version fails the build. A package that ships only
+pieces is an ordinary package: it carries the same boilerplate, and every step above runs
+for it too.
+
+tsc runs first. If it reports type errors the build asks whether to go ahead, and stops
+where it can't ask. --ignore-type-errors builds without asking; a package built that way
+can load and still fail at runtime, so don't publish it.
+
+
+
+### Options
+**Out Dir** - Where to output the bundled code - Usage: `--out-dir <str>`
+
+**Default:** `dist`
+
+
+
+
+### Flags
+**No Shared Deps** - Bundle the shared dependency set instead of externalizing it (default: externalize) - Usage: `--no-shared-deps`
+
+**Default:** `false`
+**Ignore Type Errors** - Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime - Usage: `--ignore-type-errors`
+
+**Default:** `false`
+**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies; also refuse a package with a Cli that does not declare @powerhousedao/clint - Usage: `--release`
+
+**Default:** `false`
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Publish
+
+Publish a package to the Powerhouse registry. This is a thin wrapper around npm publish
+that automatically sets the registry URL.
+
+**What it does:**
+- 0. With a release approval from ph build --release (experimental), checks that it matches
+   the package and warns when it does not. --require-approval exits 1 instead; it forwards
+   only --tag, --access, --otp, --dry-run, --provenance, --json and --loglevel to npm,
+   refuses npm configuration in the environment that selects another package
+   (npm_config_workspace, npm_config_workspaces, npm_config_include_workspace_root),
+   packs the package once, checks that tarball, and publishes that tarball with
+   --ignore-scripts, so a file changed after the check is not published
+- 1. Resolves the registry URL (--registry flag &gt; PH_REGISTRY_URL env &gt; powerhouse.config.json &gt; default)
+- 2. Checks authentication with the registry via npm whoami
+- 3. Forwards all additional arguments to npm publish
+  
+
+
+
+### Options
+**Registry** - Registry URL to publish to (overrides config and environment) - Usage: `--registry <str>`
+
+
+
+
+### Flags
+**Require Approval** - Experimental: publish only when the release approval that ph build --release wrote matches this package; otherwise exit 1 before contacting the registry. Forwards only --tag, --access, --otp, --dry-run, --provenance, --json and --loglevel to npm, refuses npm configuration in the environment that selects another package (npm_config_workspace, npm_config_workspaces, npm_config_include_workspace_root), and publishes with --ignore-scripts so lifecycle scripts cannot change the files it checked - Usage: `--require-approval`
+
+**Default:** `false`
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Npm Args *[required]*** - Extra arguments forwarded to npm publish (e.g. --tag dev) - Usage: `[...npm-args]`
+
+
+## Unpublish
+
+Unpublish a package from the Powerhouse registry. This is a thin wrapper around
+npm unpublish that automatically targets the Powerhouse registry and never
+reaches npmjs.org.
+
+Forms:
+  ph unpublish                     # unpublish &lt;name&gt;@&lt;version&gt; from cwd's package.json
+  ph unpublish &lt;name&gt;              # unpublish the whole package (all versions)
+  ph unpublish &lt;name&gt;@&lt;version&gt;    # unpublish a single version
+
+Flags:
+  --registry &lt;url&gt;                 # override registry URL
+  --yes, -y                        # skip the confirmation prompt
+  
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Package Spec** - Package to unpublish: `<name>` (whole package) or `<name>@<version>` (single version). If omitted, uses the current project's `name@version` from package.json. - Usage: `[package-spec]`
+
+**Npm Args *[required]*** - Extra arguments forwarded to npm unpublish - Usage: `[...npm-args]`
+
+
+
+
+### Options
+**Registry** - Registry URL to unpublish from (overrides config and environment) - Usage: `--registry <str>`
+
+
+
+
+### Flags
+**Yes** - Skip the confirmation prompt - Usage: `--yes, -y`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
 ## Access Token
 
 The access-token command generates a bearer token for API authentication. This token
@@ -926,6 +997,40 @@ Notes:
 **No Audience** - Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it - Usage: `--no-audience`
 
 **Default:** `false`
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Registry Login
+
+Log in to a Powerhouse registry using your Renown identity. Mints a longer-lived
+bearer token (default 30 days) bound to the registry's audience and writes the
+token into ~/.npmrc so raw 'npm publish' / 'npm install' work without further
+setup.
+
+Prerequisites:
+  Run 'ph login' first to establish a Renown identity.
+
+Usage:
+  ph registry-login                          # uses powerhouse.config.json / PH_REGISTRY_URL
+  ph registry-login --registry `https://registry.vetra.io`
+  ph registry-login --expiry 7d
+  
+
+
+
+### Options
+**Registry** - Registry URL to log in to (overrides PH_REGISTRY_URL and powerhouse.config.json) - Usage: `--registry <str>`
+
+**Expiry** - Token expiry — formats: '7d' (days), '24h' (hours), '3600' (seconds). - Usage: `--expiry <str>`
+
+**Default:** `30d`
+
+
+
+
+### Flags
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
@@ -1104,7 +1209,7 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 
 **Strict Resolvers** - With --subgraphs or --subgraph: leave the resolver calls tsc rejects without a cast, so the project does not compile until each resolver's types agree with the schema. They are listed either way. - Usage: `--strict-resolvers`
 
-**Document Models** - Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition and reducers. A model without &lt;name&gt;.json is read from its latest v&lt;N&gt;/gen/document-model.ts. The model gets the layout ph generate document-model --name writes: index.ts, upgrades/index.ts, and per version definition.ts, index.ts and modules/; the custom code of src/ moves into the version's directory. The generated code, src/ and &lt;name&gt;.json are removed. The names the generated code exported stay available from compat/v&lt;N&gt;/index.ts, imports of removed files are rewritten to it, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies. - Usage: `--document-models`
+**Document Models** - Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without &lt;name&gt;.json is read from its latest v&lt;N&gt;/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and &lt;name&gt;.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies. - Usage: `--document-models`
 
 **Rename Conflicting Types** - With --document-models or --document-model: rename a model type that has the name of a scalar, such as Address, by prefixing the model's name (InvoiceAddress), instead of refusing the model. The GraphQL type name changes; the TypeScript name the model's compat exports keeps the old name. - Usage: `--rename-conflicting-types`
 
@@ -1116,6 +1221,9 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 
 **Help** - show help - Usage: `--help, -h`
 
+
+## Model
+Check or inspect this package's document models (experimental): `check`, `inspect`.
 
 ## Model Check
 Check this package's document models through one set of checks:
@@ -1315,6 +1423,29 @@ the CLI to act on behalf of your Ethereum identity for authenticated operations.
 **Help** - show help - Usage: `--help, -h`
 
 
+## Logout
+
+The logout command withdraws your Renown login at Renown and deletes it from this computer,
+its key included. Your pseudonym acts again.
+
+
+
+### Options
+**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
+
+
+
+
+### Flags
+**All** - Log out at every Renown - Usage: `--all`
+
+**Force** - Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page) - Usage: `--force`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
 ## Whoami
 
 Show who acts here: your Renown login when you are logged in (`ph login`), else your
@@ -1340,28 +1471,8 @@ address. Reads files only; `--check` also asks Renown whether the login is still
 **Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
 
 
-## Logout
-
-The logout command withdraws your Renown login at Renown and deletes it from this computer,
-its key included. Your pseudonym acts again.
-
-
-
-### Options
-**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
-
-
-
-
-### Flags
-**All** - Log out at every Renown - Usage: `--all`
-
-**Force** - Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page) - Usage: `--force`
-
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Help** - show help - Usage: `--help, -h`
-
+## Identity
+Your pseudonym and identities for services: `password`, `new`.
 
 ## Identity Password
 Set, change or remove the password of your pseudonym, in the home folder and in every store it was copied into. Makes the pseudonym when there is none.
@@ -1396,6 +1507,9 @@ Make an identity for a service: a new Ethereum key, printed as `PH_IDENTITY_KEY=
 
 **Help** - show help - Usage: `--help, -h`
 
+
+## Credentials
+The credentials this store's host accepts: `list`, `withdraw`.
 
 ## Credentials List
 
@@ -1452,6 +1566,9 @@ credential from its next request, and the withdrawal holds after a restart.
 ### Options
 **Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
 
+
+## Token
+Host session tokens for tools that sign nothing themselves: `create`, `approve`, `list`, `withdraw`.
 
 ## Token Create
 
@@ -1676,5 +1793,114 @@ removal of packages, updates configuration files, and ensures proper cleanup.
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
+**Help** - show help - Usage: `--help, -h`
+
+
+## Run
+Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts. `ph run <package>/<host>` runs a host that an installed package supplies.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - Folder name under hosts/ (e.g. dev, connect), or `<package>/<host>` for one in an installed package's hosts/ (e.g. `@acme/tools/studio`). - Usage: `<host>`
+
+**Verb** - Runner verb (default: run; e.g. dev, build, serve). - Usage: `[verb]`
+
+**Runner Arguments *[required]*** - Arguments for the host's runner (e.g. --port 4001); they win over the host file. - Usage: `[...runner arguments]`
+
+
+
+
+### Flags
+**Debug** - Print resolved host/runner/verb before dispatch. - Usage: `--debug`
+
+**Stop** - Stop the project's running instance of this host instead of starting one: it shuts down as on Ctrl-C, and the command returns when it has. - Usage: `--stop`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+### Options
+**Explain** - Explain a resolved aspect instead of running: `--explain drives` prints the merged drive plan with provenance; `--explain outputs` prints what each host produces, the output tokens it reads and the start order they imply. - Usage: `--explain <str>`
+
+
+## Host
+Inspect the project's hosts/: `check`, `export`.
+
+## Host Check
+Check a host the way `ph run` would, without starting it: every load, validation, resolution and boot issue, grouped by host file. Exits 1 on any issue. `--env <file>` checks against that file alone.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - the host to check (a directory under hosts/) - Usage: `<host>`
+
+
+
+
+### Options
+**Env** - check against this env file alone instead of the project .env and the process env - Usage: `--env <str>`
+
+**Verb** - the verb to check at (default: run) - Usage: `--verb <str>`
+
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Host Export
+Print a host as declared, with every member a compound names, as JSON (tokens unresolved). `--out` writes it to a file instead.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Host *[required]*** - the host to export (a directory under hosts/) - Usage: `<host>`
+
+
+
+
+### Options
+**Out** - write the JSON to this file instead of stdout - Usage: `--out <str>`
+
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Vetra
+Open Vetra Studio: `ph vetra [verb]` is `ph run @powerhousedao/vetra-cli/studio [verb]`, the studio host of the @powerhousedao/vetra-cli package. A project without the package gets it first: `ph vetra` installs it as a devDependency, at this ph-cli's version, with the project's package manager. The runner arguments, --stop and --explain work as for `ph run`. The dev mode that `ph vetra` started before 6.4 (the project's hosts/vetra) is `ph dev`.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Verb** - Verb of the studio host (default: the host's own). - Usage: `[verb]`
+
+**Runner Arguments *[required]*** - Arguments for the studio host's runner, as `ph run` takes them. - Usage: `[...runner arguments]`
+
+
+
+
+### Flags
 **Help** - show help - Usage: `--help, -h`
 {/* AUTO-GENERATED-CLI-COMMANDS-END */}

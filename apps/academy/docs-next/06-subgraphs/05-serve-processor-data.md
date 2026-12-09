@@ -64,7 +64,7 @@ export class TodoSearchSubgraph extends Subgraph {
 
 ## Keep rows to what the caller may read
 
-The query builder doesn't check document permissions. A row from a document the caller may not open is served like any other row. The example above filters the rows in two calls:
+The query builder doesn't check document permissions. A row from a document the caller may not open is served like any other row. The preceding example filters the rows in two calls:
 
 1. `subgraph.indexAccess(request, driveId)` returns the caller's filter for that drive. It matches no row when the caller may not read the drive.
 2. `applyReadableFilter(query, column, filter)` adds the filter to the query. `column` is the column that holds the document id.
@@ -75,7 +75,7 @@ Call `indexAccess` once per resolver, and apply its filter to every query the re
 
 Switchboard runs one instance of the processor per drive, and every instance receives the operations of the documents in every drive. So the tables of one drive's namespace hold rows for documents of all drives. A query with only `driveId` returns them all.
 
-To keep the documents of one drive, read the drive and keep the rows whose document is a file node in it. Import `DocumentDriveDocument` as a type from `@powerhousedao/shared/document-drive`. Then build the query in the resolver above like this:
+To keep the documents of one drive, read the drive and keep the rows whose document is a file node in it. Import `DocumentDriveDocument` as a type from `@powerhousedao/shared/document-drive`. Then build the query in the preceding resolver like this:
 
 ```ts
 const drive = await subgraph.assertCanRead(args.driveId, request);

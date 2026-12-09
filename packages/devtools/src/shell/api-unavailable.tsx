@@ -24,16 +24,20 @@ function ReloadButton() {
 export function ApiUnavailable({
   code,
   message,
+  compact,
   ...data
 }: {
   code: DevtoolsApiFailureCode;
   message: string;
+  /** For a pane beside other content, not a whole page. */
+  compact?: boolean;
 } & DataAttributes) {
   const reason = <span data-slot="api-message">{message}</span>;
   if (code === "bad_token") {
     return (
       <EmptyState
         {...data}
+        compact={compact}
         data-code={code}
         icon={RotateCw}
         tone="warn"
@@ -55,6 +59,7 @@ export function ApiUnavailable({
     return (
       <EmptyState
         {...data}
+        compact={compact}
         data-code={code}
         icon={Unplug}
         role="alert"
@@ -70,6 +75,7 @@ export function ApiUnavailable({
     return (
       <EmptyState
         {...data}
+        compact={compact}
         data-code={code}
         icon={Unplug}
         tone="warn"
@@ -86,6 +92,7 @@ export function ApiUnavailable({
     return (
       <EmptyState
         {...data}
+        compact={compact}
         data-code={code}
         icon={Unplug}
         tone="warn"
@@ -101,6 +108,7 @@ export function ApiUnavailable({
   return (
     <EmptyState
       {...data}
+      compact={compact}
       data-code={code}
       icon={FileQuestion}
       tone="error"

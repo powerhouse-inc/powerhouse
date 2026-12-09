@@ -9,6 +9,10 @@ import {
 import { getOrCreateDirectory } from "utils";
 import { instanceNameLiteral } from "./schema-first/subgraph-name.js";
 import {
+  legacySubgraphContent,
+  type SubgraphDirContent,
+} from "./subgraph-dir-content.js";
+import {
   codeFirstClasses,
   projectSourceText,
   type SubgraphStyle,
@@ -98,14 +102,18 @@ export function readSubgraphClass(
 }
 
 /**
- * The subgraph name of `subgraphs/<dirName>/` and its style.
+ * The subgraph name of `subgraphs/<dirName>/`, its style, and what it holds.
  *
- * The `style` property is experimental.
+ * The `style` and `content` properties are experimental.
  */
 export function getSubgraphMetadata(
   project: Project,
   dirName: string,
-): { subgraphName: string | undefined; style: SubgraphStyle } {
+): {
+  subgraphName: string | undefined;
+  style: SubgraphStyle;
+  content: SubgraphDirContent;
+} {
   const { directory: subgraphDir } = getOrCreateDirectory(
     project,
     join("subgraphs", dirName),
@@ -113,11 +121,27 @@ export function getSubgraphMetadata(
   project.addSourceFileAtPathIfExists(join(subgraphDir.getPath(), "index.ts"));
   const sourceFile = subgraphDir.getSourceFile("index.ts");
   if (sourceFile === undefined)
-    return { subgraphName: undefined, style: "schema-first" };
+    return {
+      subgraphName: undefined,
+      style: "schema-first",
+      content: { kind: "helpers" },
+    };
+  const subgraphsDir = subgraphDir.getParentOrThrow().getPath();
   const { style, subgraphName } = readSubgraphClass(
     project,
     sourceFile,
-    subgraphDir.getParentOrThrow().getPath(),
+    subgraphsDir,
   );
-  return { subgraphName, style };
+  return {
+    subgraphName,
+    style,
+    content:
+      style === "code-first"
+        ? { kind: "class" }
+        : legacySubgraphContent(
+            subgraphsDir,
+            dirName,
+            projectSourceText(project),
+          ),
+  };
 }

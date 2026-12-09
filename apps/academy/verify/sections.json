@@ -1,0 +1,276 @@
+{
+  "sections": {
+    "01-get-started": {
+      "sources": [
+        "clis/ph-cmd/src/**",
+        "clis/ph-cli/src/**",
+        "packages/shared/clis/**",
+        "packages/config/src/**",
+        "packages/codegen/src/create-lib/**",
+        "packages/codegen/src/templates/boilerplate/**",
+        "packages/codegen/src/codegen/migrate-powerhouse-config.ts",
+        "packages/codegen/src/codegen/migrate-superseded-config.ts",
+        "packages/reactor-mcp/src/**",
+        "packages/vetra/codegen/**",
+        "packages/vetra-studio/src/**",
+        "packages/powerhouse-vetra-packages/document-models/**",
+        "packages/builder-tools/*.ts",
+        "packages/devtools/src/**",
+        "packages/registry/src/**"
+      ],
+      "commands": [
+        "ph-cmd",
+        "ph-cli init",
+        "ph-cli vetra",
+        "ph-cli generate",
+        "ph-cli generate all",
+        "ph-cli build",
+        "ph-cli publish",
+        "ph-cli unpublish",
+        "ph-cli access-token",
+        "ph-cli registry-login",
+        "ph-cli login",
+        "ph-cli logout",
+        "ph-cli install",
+        "ph-cli uninstall",
+        "ph-cli list",
+        "ph-cli inspect",
+        "ph-cli mcp"
+      ]
+    },
+    "02-document-models": {
+      "sources": [
+        "packages/document-model/src/**",
+        "packages/document-model/*.ts",
+        "packages/shared/document-model/**",
+        "packages/codegen/src/codegen/model-generation*.ts",
+        "packages/codegen/src/codegen/document-model-generation.ts",
+        "packages/codegen/src/codegen/project-scalars.ts",
+        "packages/codegen/src/templates/code-first/**",
+        "packages/codegen/src/templates/document-model/**",
+        "clis/ph-cli/src/services/generate-document-model.ts",
+        "clis/ph-cli/src/services/generate-migration-file.ts",
+        "clis/ph-cli/src/services/model/**",
+        "packages/reactor-group/document-models/**"
+      ],
+      "commands": [
+        "ph-cli generate document-model",
+        "ph-cli generate migration-file",
+        "ph-cli model"
+      ]
+    },
+    "03-documents-and-drives": {
+      "sources": [
+        "packages/reactor/src/**",
+        "packages/reactor-drive/src/**",
+        "packages/reactor-router/src/**",
+        "packages/reactor-hypercore/src/**",
+        "packages/shared/document-drive/**",
+        "packages/shared/registry/**",
+        "packages/reactor-browser/src/rpc/**"
+      ],
+      "commands": []
+    },
+    "04-editors": {
+      "sources": [
+        "packages/reactor-browser/src/**",
+        "packages/design-system/src/**",
+        "packages/common/*.ts",
+        "packages/common/utils/**",
+        "packages/renown/src/**",
+        "packages/codegen/src/templates/document-editor/**",
+        "clis/ph-cli/src/services/generate-editor.ts"
+      ],
+      "commands": ["ph-cli generate editor"]
+    },
+    "05-drive-apps": {
+      "sources": [
+        "packages/codegen/src/templates/app/**",
+        "clis/ph-cli/src/services/generate-app.ts",
+        "packages/reactor-browser/src/hooks/**",
+        "packages/common/drive-analytics/**"
+      ],
+      "commands": ["ph-cli generate app"]
+    },
+    "06-subgraphs": {
+      "sources": [
+        "packages/reactor-api/src/graphql/**",
+        "packages/reactor-api/src/http/**",
+        "packages/codegen/src/templates/subgraphs/**",
+        "packages/codegen/src/codegen/subgraph-generation.ts",
+        "clis/ph-cli/src/services/generate-subgraph.ts",
+        "clis/ph-cli/src/services/subgraph-*.ts"
+      ],
+      "commands": ["ph-cli generate subgraph"]
+    },
+    "07-processors": {
+      "sources": [
+        "packages/reactor/src/processors/**",
+        "packages/shared/processors/**",
+        "packages/shared/analytics/**",
+        "packages/analytics-engine/core/src/**",
+        "packages/analytics-engine/browser/src/**",
+        "packages/analytics-engine/graphql/src/**",
+        "packages/analytics-engine/knex/src/**",
+        "packages/analytics-engine/pg/src/**",
+        "packages/reactor-browser/src/relational/**",
+        "packages/reactor-browser/src/analytics/**",
+        "packages/codegen/src/templates/processors/**",
+        "clis/ph-cli/src/services/generate-processor.ts"
+      ],
+      "commands": ["ph-cli generate processor"]
+    },
+    "08-connect": {
+      "sources": [
+        "apps/connect/src/**",
+        "packages/connect-core/src/**",
+        "packages/shared/connect/**",
+        "packages/builder-tools/connect-utils/**",
+        "packages/reactor-browser/src/routing/**",
+        "clis/ph-cli/src/commands/connect.ts",
+        "clis/ph-cli/src/commands/generate-connect-routes.ts",
+        "clis/ph-cli/src/services/connect-*.ts",
+        "clis/ph-cli/src/runners/connect.ts",
+        "clis/ph-cli/src/utils/precompress.ts",
+        "clis/ph-cli/src/utils/cli-connect-override.ts",
+        "clis/ph-cli/src/utils/connect-config-validation.ts",
+        "clis/ph-cli/src/utils/resolve-connect-dirs.ts",
+        "clis/ph-cli/src/utils/sync-connect-routes.ts",
+        "clis/ph-cli/src/utils/offered-routes-*.ts",
+        "clis/ph-run/src/runners/connect*.ts",
+        "clis/ph-run/src/runners/host-deprecations.ts",
+        "packages/codegen/src/codegen/migrate-powerhouse-config.ts",
+        "packages/codegen/src/codegen/migrate-superseded-config.ts"
+      ],
+      "commands": ["ph-cli connect", "ph-cli generate connect-routes"]
+    },
+    "09-attachments": {
+      "sources": ["packages/reactor-attachments/src/**"],
+      "commands": []
+    },
+    "10-workflows": {
+      "sources": [
+        "packages/workflow/ai/**",
+        "packages/workflow/pieces/**",
+        "packages/workflow/reactor/**",
+        "packages/workflow/document-models/**",
+        "packages/reactor-workflow/src/**",
+        "packages/pieces-framework/src/**",
+        "packages/codegen/src/templates/pieces/**",
+        "clis/ph-cli/src/services/generate-piece*.ts"
+      ],
+      "commands": [
+        "ph-cli generate piece",
+        "ph-cli generate piece-action",
+        "ph-cli generate piece-trigger"
+      ]
+    },
+    "11-hosts": {
+      "sources": [
+        "packages/host-core/src/**",
+        "clis/ph-run/src/**",
+        "apps/switchboard/src/**",
+        "packages/desktop/src/**",
+        "packages/reactor-privacy/src/**",
+        "packages/opentelemetry-instrumentation-reactor/src/**",
+        "packages/portle/src/**",
+        "packages/codegen/src/codegen/generate-hosts.ts",
+        "packages/codegen/src/codegen/migrate-hosts.ts",
+        "clis/ph-cli/src/commands/host.ts",
+        "clis/ph-cli/src/commands/run.ts",
+        "clis/ph-cli/src/commands/switchboard.ts",
+        "clis/ph-cli/src/commands/keyframes.ts",
+        "clis/ph-cli/src/services/host/**",
+        "clis/ph-cli/src/services/run/**",
+        "clis/ph-cli/src/services/keyframes.ts",
+        "clis/ph-cli/src/services/switchboard-*.ts",
+        "clis/ph-cli/src/services/generate-hosts.ts",
+        "clis/ph-cli/src/services/generate-desktop-shell.ts",
+        "clis/ph-cli/src/runners/switchboard.ts"
+      ],
+      "commands": [
+        "ph-cli run",
+        "ph-cli host",
+        "ph-cli switchboard",
+        "ph-cli keyframes",
+        "ph-cli generate hosts",
+        "ph-cli generate desktop-shell"
+      ]
+    },
+    "12-switchboard-api": {
+      "sources": ["packages/reactor-api/src/**", "apps/switchboard/src/**"],
+      "commands": []
+    },
+    "13-legacy-and-migration": {
+      "sources": [
+        "packages/codegen/src/codegen/migrate*.ts",
+        "packages/codegen/src/codegen/document-model-migration*",
+        "packages/codegen/src/codegen/document-model-migration/**",
+        "packages/codegen/src/codegen/subgraph-migration*",
+        "packages/codegen/src/codegen/subgraph-migration/**",
+        "packages/codegen/src/codegen/schema-first/**",
+        "clis/ph-cli/src/services/migrate*.ts"
+      ],
+      "commands": ["ph-cli migrate"]
+    }
+  },
+  "excluded": {
+    "apps/reactor-monitor": "A lab bench for reactor developers. Projects don't use it.",
+    "packages/reactor-monitor": "The reactor-monitor app's server APIs.",
+    "packages/analytics-engine": "A private folder package; its published members are mapped one by one.",
+    "packages/analytics-engine/benchmarks": "Benchmarks of the analytics engine.",
+    "packages/analytics-engine/compat": "A private compatibility test package.",
+    "packages/clint": "Internal CLI tooling, not part of a project.",
+    "scripts/dark-mode": "Repository script.",
+    "scripts/profiling": "Repository script.",
+    "scripts/release": "Repository release script.",
+    "tools/coverage-baseline": "Repository tooling.",
+    "tools/doc-harness": "Repository tooling.",
+    "packages/reactor/bench/host": "Reactor benchmark host.",
+    "test/codegen": "Test project.",
+    "test/e2e-utils": "Test helpers.",
+    "test/lb-loadtest": "Load test.",
+    "test/package-e2e": "Test project.",
+    "test/recipes-e2e": "Test project.",
+    "test/registry-e2e": "Test project.",
+    "test/switchboard": "Test project.",
+    "test/test-client": "Load test client.",
+    "test/test-connect": "Load test client.",
+    "test/test-consumer-project": "Test project.",
+    "test/test-fusion": "Test project.",
+    "test/test-sync-queue": "Test project.",
+    "test/versioned-documents": "Test project.",
+    "test/vetra-e2e": "Test project.",
+    "test/workflow-piece-e2e": "Test project."
+  },
+  "ignoredEnv": {
+    "NODE_ENV": "Set by the toolchain, not by the reader.",
+    "CI": "Set by CI services.",
+    "HOME": "Operating system variable.",
+    "PATH": "Operating system variable.",
+    "DEV": "Vite's `import.meta.env.DEV`.",
+    "PROD": "Vite's `import.meta.env.PROD`.",
+    "MODE": "Vite's `import.meta.env.MODE`.",
+    "BASE_URL": "Vite's `import.meta.env.BASE_URL`.",
+    "SSR": "Vite's `import.meta.env.SSR`.",
+    "PATHEXT": "Operating system variable.",
+    "USERPROFILE": "Operating system variable.",
+    "NODE_OPTIONS": "Node.js variable the CLI passes on.",
+    "NODE_PATH": "Node.js variable the CLI passes on.",
+    "NODE_TLS_REJECT_UNAUTHORIZED": "Node.js variable.",
+    "VITEST": "Set by Vitest.",
+    "GITHUB_REF_NAME": "Set by GitHub Actions.",
+    "GITHUB_REF_TYPE": "Set by GitHub Actions.",
+    "GIT_AUTHOR_NAME": "Git variable.",
+    "GIT_AUTHOR_EMAIL": "Git variable.",
+    "DOCKER_REGISTRY": "A variable inside the scaffolded GitHub workflow, not one the reader sets.",
+    "GHCR_REGISTRY": "A variable inside the scaffolded GitHub workflow, not one the reader sets.",
+    "NODE_VERSION": "A variable inside the scaffolded GitHub workflow, not one the reader sets.",
+    "PNPM_VERSION": "A variable inside the scaffolded GitHub workflow, not one the reader sets."
+  },
+  "ignoredFlags": {
+    "--help": "Every command has it.",
+    "-h": "Every command has it.",
+    "--debug": "Every command has it; the generated command references list it."
+  }
+}

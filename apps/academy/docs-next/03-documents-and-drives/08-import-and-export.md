@@ -5,7 +5,7 @@ description: Download a document as a `.phd` file, download a folder or drive as
 
 # Import and export documents
 
-A document file is a zip that holds the document's header, initial state, current state and operations. Its name ends in `.<extension>.phd`, where `<extension>` is the model's file extension, such as `invoice.phd` for a model with the extension `invoice`. Importing a file replays its operations, so the document arrives with its full history.
+A document file is a zip that holds the document's header, initial state, current state, and operations. Its name ends in `.<extension>.phd`, where `<extension>` is the model's file extension, such as `invoice.phd` for a model with the extension `invoice`. Importing a file replays its operations, so the document arrives with its full history.
 
 The browser functions on this page come from `@powerhousedao/reactor-browser` and run in Connect. The file functions come from `document-model`.
 

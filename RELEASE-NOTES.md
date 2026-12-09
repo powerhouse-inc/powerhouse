@@ -58,6 +58,18 @@ A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it
 
 ---
 
+## 🚀 **Unreleased** — Powerhouse no longer installs agent skills
+
+### 🧹 The docs replace the skills
+
+`ph init` no longer copies the skills `powerhouse-document-models`, `powerhouse-editors`, `powerhouse-processors-subgraphs` and `customize-connect` into a project. `@powerhousedao/codegen` and `@powerhousedao/connect` don't ship them any more. Coding agents read the docs installed with `@powerhousedao/ph-cli` instead.
+
+No `ph` command adds, changes or removes skills now. `ph migrate`, `ph install --local` and `ph uninstall` used to copy skills from installed packages into `.agents/skills/` and `.claude/skills/`, and to remove them when a package went. They leave both folders alone, so the skills in them are yours. `ph migrate` also drops the `skills` list from `.agents/powerhouse-managed.json`.
+
+✅ **What to do:** if your project has those four skills in `.agents/skills/` or `.claude/skills/`, delete them and commit. They are no longer updated, and they can contradict the docs.
+
+---
+
 ## 🚀 **Unreleased** — the Powerhouse docs ship with ph-cli, and AGENTS.md points at them
 
 ### ✨ Docs that match the installed version

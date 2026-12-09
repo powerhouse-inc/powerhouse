@@ -1,6 +1,6 @@
 ---
 title: Reactor client reference
-description: The reads and writes of the reactor client, the write handle, jobs and subscriptions, and where subgraphs, processors and editors get a client. Read it to look up a method before you call it.
+description: The reads and writes of the reactor client, the write handle, jobs and subscriptions, and where subgraphs, processors, and editors get a client. Read it to look up a method before you call it.
 ---
 
 # Reactor client reference
@@ -73,7 +73,7 @@ Each write resolves when the reactor accepts its job and returns a `WriteHandle`
 | `describe(identifier, branch?, signal?)` | The id, type, slug, branch and revision per scope, as the write path sees them. |
 | `evaluateActions(identifier, branch, candidates, subject?, signal?)` | Whether the subject may run each candidate action, without running it. |
 
-Undo, redo, relationships, deletes and drive writes are on their own pages: [Undo and redo](06-undo-and-redo.md), [Relate documents](04-relate-documents.md), [Delete a document](05-delete-a-document.md) and [Manage drive nodes](03-manage-drive-nodes.md).
+[Undo and redo](06-undo-and-redo.md), [Relate documents](04-relate-documents.md), [Delete a document](05-delete-a-document.md), and [Manage drive nodes](03-manage-drive-nodes.md) cover undo, redo, relationships, deletes, and drive writes.
 
 ## Write handles
 

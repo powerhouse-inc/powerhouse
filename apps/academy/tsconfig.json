@@ -1,11 +1,16 @@
 {
-  // This file is not used in compilation. It is here just for a nice editor experience.
+  // Docusaurus compiles without it. `pnpm typecheck` and the editor use it.
   "extends": "@docusaurus/tsconfig",
   "compilerOptions": {
     // tsgo rejects baseUrl, so unset the inherited one and root @site/* here.
     "baseUrl": null,
     "paths": {
       "@site/*": ["./*"]
-    }
-  }
+    },
+    // verify/ runs on Node 24, under type stripping, which needs the .ts extensions.
+    "lib": ["ES2023", "DOM"],
+    "allowImportingTsExtensions": true
+  },
+  // Harbor task files type-check only inside a generated project.
+  "exclude": ["node_modules", "build", "evals/tasks", "verify/snippets"]
 }

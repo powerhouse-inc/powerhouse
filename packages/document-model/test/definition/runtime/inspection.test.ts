@@ -268,8 +268,8 @@ describe("inspectDocumentModelDefinition", () => {
 describe("operationsByActionType", () => {
   it("names each code-first operation's stored name and creator by action type", () => {
     expect([...operationsByActionType(TaskFamily.at(1))]).toStrictEqual([
-      ["ADD_TASK", { storedName: "AddTask", creatorKey: "addTask" }],
-      ["SET_TITLE", { storedName: "SetTitle", creatorKey: "setTitle" }],
+      ["ADD_TASK", { storedName: "ADD_TASK", creatorKey: "addTask" }],
+      ["SET_TITLE", { storedName: "SET_TITLE", creatorKey: "setTitle" }],
     ]);
   });
 

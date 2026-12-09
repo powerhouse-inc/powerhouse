@@ -11,8 +11,8 @@ import {
   type StateRootDescriptor,
 } from "../compiler/compile.js";
 import {
-  deriveDocumentModelModuleNames,
   deriveDocumentModelNames,
+  deriveModuleTypeName,
   deriveOperationErrorClassName,
 } from "../compiler/naming.js";
 import { isTypeDescriptor } from "../dsl/descriptor-registry.js";
@@ -527,13 +527,13 @@ function normalizeModuleKey(
     });
     return undefined;
   }
-  const storedName = deriveDocumentModelModuleNames("", moduleKey).storedName;
-  if (!isAuthoredSchemaName(storedName)) {
+  const typeName = deriveModuleTypeName(moduleKey);
+  if (!isAuthoredSchemaName(typeName)) {
     collector.add({
       code: "PH-DM-DECLARATION-INVALID",
       path,
-      message: `Module key ${JSON.stringify(moduleKey)} derives the invalid stored name ${JSON.stringify(storedName)}.`,
-      expected: "a key whose derived stored name is a GraphQL name",
+      message: `Module key ${JSON.stringify(moduleKey)} derives the invalid type name ${JSON.stringify(typeName)}.`,
+      expected: "a key whose PascalCase spelling is a GraphQL name",
       received: moduleKey,
       repair: "Use a module key such as lineItems or line-items.",
     });

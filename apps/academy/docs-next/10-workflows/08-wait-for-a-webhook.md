@@ -62,7 +62,7 @@ When a sync request is refused because the workflow is parked or already running
 The core `waitForWebhook` action answers the held request, then pauses the run until someone calls its resume URL:
 
 1. Add `waitForWebhook` after a `webhook` trigger in `sync` mode.
-2. Set its response as for `stop`. The runtime adds the resume URL in the `x-resume-webhook-url` header. For a JSON object body, it also adds a `resumeUrl` field, unless you turn off **Add resumeUrl to the body**.
+2. Set its response as for `stop`. The runtime adds the resume URL in the `x-resume-webhook-url` header. For a JSON object body, it also adds a `resumeUrl` field, unless you turn off **Add `resumeUrl` to the body**.
 3. Optional: set **Expires after** and **Expiry unit**. Past that time, the run ends.
 
 The caller resumes the run with a `POST` to the resume URL. To wait for the run's next answer, it posts to the resume URL followed by `/sync`. A `GET` on the resume URL never resumes the run: it shows a confirmation page. The step's output is the resuming request's `body`, `headers` and `queryParams`.

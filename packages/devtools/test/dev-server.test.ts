@@ -17,7 +17,7 @@ import {
 const projectRoot = mkdtempSync(join(tmpdir(), "ph-devtools-server-"));
 writeFileSync(
   join(projectRoot, "package.json"),
-  JSON.stringify({ name: "my-project", version: "1.2.3" }),
+  JSON.stringify({ name: "my-project", version: "1.2.3", license: "MIT" }),
 );
 afterAll(() => rmSync(projectRoot, { recursive: true, force: true }));
 
@@ -31,7 +31,7 @@ const RUN: DevtoolsRun = {
 
 /** What the API answers for `RUN` on a server at `APP_URL`. */
 const STACK: DevStackInfo = {
-  project: { name: "my-project", version: "1.2.3" },
+  project: { name: "my-project", version: "1.2.3", license: "MIT" },
   ph: { version: "6.3.0" },
   app: { url: APP_URL },
   switchboard: { url: "http://localhost:4001/graphql" },
@@ -236,7 +236,7 @@ describe("DevTools for a server that is not Vite's", () => {
     const get = await listen(handler);
 
     expect(await (await get("/__ph/devtools/api/info", token)).json()).toEqual({
-      project: { name: "my-project", version: "1.2.3" },
+      project: { name: "my-project", version: "1.2.3", license: "MIT" },
       ph: { version: "unknown" },
       app: { url: null },
       switchboard: { url: null },

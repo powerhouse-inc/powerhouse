@@ -1,0 +1,6 @@
+extends: existence
+message: "Don't use em dashes. Split the sentence, or use a colon, a comma, or parentheses."
+level: error
+nonword: true
+tokens:
+  - "—"

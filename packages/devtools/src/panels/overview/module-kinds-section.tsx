@@ -4,7 +4,12 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import type { ProjectModuleKind, ProjectSection } from "../../api.js";
+import type {
+  ProjectManifestEntry,
+  ProjectModuleKind,
+  ProjectSection,
+  ProjectSnapshot,
+} from "../../api.js";
 import { Skeleton } from "../../components/loading.js";
 import { Section } from "../../components/section.js";
 import { Tag } from "../../components/status.js";
@@ -19,7 +24,7 @@ import {
 import { worstCheck } from "../../project/checks.js";
 import { countLegacy } from "../../project/legacy.js";
 import { LegacyIcon, legacyCountLabel } from "../../project/legacy-notice.js";
-import { useProject } from "../../project/provider.js";
+import { useProject, useProjectDiagnostics } from "../../project/provider.js";
 import { panelById } from "../../shell/location.js";
 import { useShell } from "../../shell/state.js";
 
@@ -32,10 +37,13 @@ type KindHealth =
       failing: number;
       warning: number;
       legacy: number;
+      /** Manifest entries of this kind whose module has no code. */
+      withoutCode: ProjectManifestEntry[];
     };
 
 function kindHealth(
   section: ProjectSection<ProjectModule> | undefined,
+  withoutCode: ProjectManifestEntry[],
 ): KindHealth {
   if (!section) return { state: "loading" };
   if (!section.ok) return { state: "unreadable", message: section.message };
@@ -46,7 +54,24 @@ function kindHealth(
     count: section.items.length,
     failing: worst.filter((state) => state === "fail").length,
     warning: worst.filter((state) => state === "warn").length,
+    withoutCode,
   };
+}
+
+function withoutCodeOf(
+  snapshot: ProjectSnapshot,
+  kind: ProjectModuleKind,
+): ProjectManifestEntry[] {
+  const { manifest } = snapshot;
+  return manifest.state === "read"
+    ? manifest.withoutCode.filter((entry) => entry.kind === kind)
+    : [];
+}
+
+/** Up to five ids, then how many more. */
+function idList(ids: string[]): string {
+  const shown = ids.slice(0, 5).join(", ");
+  return ids.length > 5 ? `${shown} and ${ids.length - 5} more` : shown;
 }
 
 const SUMMARY_TONE: Record<"ok" | "warn" | "error" | "idle", string> = {
@@ -72,21 +97,36 @@ function healthSummary(health: KindHealth): {
         text: "Could not read",
         title: health.message,
       };
-    case "read":
-      if (health.count === 0) return { tone: "idle", text: "None yet" };
+    case "read": {
+      const listed = health.withoutCode.length;
+      const listedTitle = `powerhouse.manifest.json lists ${idList(
+        health.withoutCode.map(({ id }) => id),
+      )}, with no code in the project`;
+      if (health.count === 0 && listed === 0)
+        return { tone: "idle", text: "None yet" };
       if (health.failing > 0)
         return {
           tone: "error",
           icon: CircleX,
           text: `${health.failing} failing`,
+          ...(listed > 0 && { title: listedTitle }),
         };
       if (health.warning > 0)
         return {
           tone: "warn",
           icon: TriangleAlert,
-          text: plural(health.warning, "warning"),
+          text: plural(health.warning + listed, "warning"),
+          ...(listed > 0 && { title: listedTitle }),
+        };
+      if (listed > 0)
+        return {
+          tone: "warn",
+          icon: TriangleAlert,
+          text: `Manifest lists ${listed} more`,
+          title: listedTitle,
         };
       return { tone: "ok", icon: CircleCheck, text: "All checks pass" };
+    }
   }
 }
 
@@ -101,6 +141,11 @@ function ModuleTile({
   const panel = panelById(registry, MODULE_KINDS[kind].panel);
   const summary = healthSummary(health);
   const SummaryIcon = summary.icon;
+  const problems = useProjectDiagnostics(kind);
+  const problemTone = problems.some(({ severity }) => severity === "error")
+    ? "error"
+    : "warn";
+  const ProblemIcon = problemTone === "error" ? CircleX : TriangleAlert;
   return (
     <button
       type="button"
@@ -113,7 +158,7 @@ function ModuleTile({
         <panel.icon className="size-3.5 shrink-0" />
         <span className="truncate">{panel.title}</span>
       </span>
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span
           data-testid="ph-overview-module-count"
           className="text-xl leading-tight font-medium tabular-nums"
@@ -134,6 +179,19 @@ function ModuleTile({
           >
             <LegacyIcon aria-hidden className="size-3" />
             {health.legacy} legacy
+          </Tag>
+        )}
+        {problems.length > 0 && (
+          <Tag
+            tone={problemTone}
+            data-testid="ph-overview-module-problems"
+            title={[
+              `${plural(problems.length, "project problem")}:`,
+              ...problems.map(({ message }) => message),
+            ].join("\n")}
+          >
+            <ProblemIcon aria-hidden className="size-3" />
+            {plural(problems.length, "problem")}
           </Tag>
         )}
       </span>
@@ -157,10 +215,19 @@ export function ModuleKindsSection() {
   const snapshot = view.state === "ready" ? view.snapshot : undefined;
   const healths = MODULE_KIND_ORDER.map(
     (kind) =>
-      [kind, kindHealth(snapshot && projectModules(snapshot, kind))] as const,
+      [
+        kind,
+        kindHealth(
+          snapshot && projectModules(snapshot, kind),
+          snapshot ? withoutCodeOf(snapshot, kind) : [],
+        ),
+      ] as const,
   );
   const read = healths.flatMap(([, h]) => (h.state === "read" ? [h] : []));
-  const warning = read.reduce((n, h) => n + h.warning, 0);
+  const warning = read.reduce(
+    (n, h) => n + h.warning + h.withoutCode.length,
+    0,
+  );
   const failing = read.reduce((n, h) => n + h.failing, 0);
   const total = read.reduce((n, h) => n + h.count, 0);
   return (

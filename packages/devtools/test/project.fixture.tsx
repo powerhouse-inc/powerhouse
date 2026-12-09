@@ -11,6 +11,7 @@ import type {
   ProjectEditor,
   ProjectFile,
   ProjectFileText,
+  ProjectPackageManifest,
   ProjectProcessor,
   ProjectSnapshot,
   ProjectSubgraph,
@@ -53,6 +54,7 @@ export const INVOICE: ProjectDocumentModel = {
   author: "Acme",
   authorWebsite: "https://acme.dev",
   authoring: "legacy",
+  legacyLayout: "stored",
   source: "document-models/invoice/invoice.json",
   folder: "document-models/invoice",
   versions: [1],
@@ -69,6 +71,7 @@ export const CUSTOMER: ProjectDocumentModel = {
   author: "Acme",
   authorWebsite: null,
   authoring: "legacy",
+  legacyLayout: "stored",
   source: "document-models/customer/customer.json",
   folder: "document-models/customer",
   versions: [1],
@@ -136,6 +139,7 @@ export const INVOICE_STATS: ProjectSubgraph = {
   name: "invoice-stats",
   folder: "subgraphs/invoice-stats",
   authoring: "legacy",
+  legacyKind: "class",
   schema: { source: SUBGRAPH_SDL, file: "subgraphs/invoice-stats/schema.ts" },
   queries: ["invoiceStats.example(driveId: String!): String"],
   mutations: [],
@@ -154,6 +158,16 @@ export const INVOICE_TOTALS: ProjectProcessor = {
   ],
 };
 
+/** The playground's manifest: every field set, every entry with code. */
+export const MANIFEST: Extract<ProjectPackageManifest, { state: "read" }> = {
+  state: "read",
+  name: "test-package",
+  description: "Invoices and customers.",
+  category: "Finance",
+  publisher: { name: "Acme", url: "https://acme.dev" },
+  withoutCode: [],
+};
+
 /** The playground project: two models, an editor, a drive app, a subgraph and
  * a processor, all in step. */
 export function snapshot(
@@ -167,13 +181,15 @@ export function snapshot(
     apps: { ok: true, items: [BILLING] },
     subgraphs: { ok: true, items: [INVOICE_STATS] },
     processors: { ok: true, items: [INVOICE_TOTALS] },
+    manifest: MANIFEST,
     diagnostics: [],
     ...parts,
   };
 }
 
+/** The Invoice model's detail. It keeps the model's legacy layout. */
 export function invoiceDetail(
-  parts: Partial<ProjectDocumentModelDetail> = {},
+  parts: Partial<Omit<ProjectDocumentModelDetail, "authoring">> = {},
 ): ProjectDocumentModelDetail {
   return {
     ...INVOICE,

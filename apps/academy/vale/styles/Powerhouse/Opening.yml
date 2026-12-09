@@ -1,0 +1,13 @@
+extends: script
+message: "Start with the answer, not 'This page covers'. Say what the page does or what is true."
+level: error
+# Only the first paragraph after the title: elsewhere, "This section covers" can be the right words.
+# Go regexps have no lookahead, so the lines before the title may not open a fence.
+scope: raw
+script: |
+  text := import("text")
+  matches := []
+  found := text.re_find(`\A(?:[ \t]*(?:[^\x60~ \t\r\n][^\r\n]*)?\r?\n)*?# [^\r\n]*\r?\n\s*(This (?:page|section|guide|article|document) (?:describes|explains|covers|shows|documents|walks you through|is about))`, scope, 1)
+  if found != undefined {
+    matches = append(matches, {begin: found[0][1].begin, end: found[0][1].end})
+  }

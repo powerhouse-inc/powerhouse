@@ -78,14 +78,21 @@ export function deriveDocumentModelNames(
   };
 }
 
+/** The PascalCase spelling of a module key, which its type names start from. */
+export function deriveModuleTypeName(moduleKey: string): string {
+  return pascalCase(moduleKey);
+}
+
+// A stored module keeps the key its author wrote, as a schema-first module
+// keeps its name.
 export function deriveDocumentModelModuleNames(
   modelName: string,
   moduleKey: string,
   overrides: Partial<DocumentModelModuleNames> = {},
 ): DocumentModelModuleNames {
-  const modulePascal = pascalCase(moduleKey);
+  const modulePascal = deriveModuleTypeName(moduleKey);
   return {
-    storedName: overrides.storedName ?? modulePascal,
+    storedName: overrides.storedName ?? moduleKey,
     operationsInterfaceName:
       overrides.operationsInterfaceName ??
       `${pascalCase(modelName)}${modulePascal}Operations`,
@@ -95,6 +102,8 @@ export function deriveDocumentModelModuleNames(
   };
 }
 
+// A stored operation is named by its action type, as in a schema-first
+// model, so code that reads the stored name as the action type holds for both.
 export function deriveDocumentModelOperationNames(
   operationKey: string,
   overrides: Partial<DocumentModelOperationNames> = {},
@@ -102,7 +111,7 @@ export function deriveDocumentModelOperationNames(
   const operationPascal = pascalCase(operationKey);
   const actionType = overrides.actionType ?? constantCase(operationKey);
   return {
-    storedName: overrides.storedName ?? operationPascal,
+    storedName: overrides.storedName ?? actionType,
     actionType,
     inputTypeName: overrides.inputTypeName ?? `${operationPascal}Input`,
     creatorKey: overrides.creatorKey ?? camelCase(constantCase(operationKey)),

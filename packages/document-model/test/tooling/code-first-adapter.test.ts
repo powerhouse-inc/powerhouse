@@ -50,15 +50,29 @@ describe("adaptCodeFirstDocumentModelSource", () => {
 
   it("refuses a module that materialize did not make", () => {
     const { definition: _definition, ...schemaFirstShaped } = TaskV1;
-    expect(
-      summary(adaptCodeFirstDocumentModelSource(schemaFirstShaped, source)),
-    ).toEqual({
+    const result = adaptCodeFirstDocumentModelSource(schemaFirstShaped, source);
+    expect(summary(result)).toEqual({
       artifacts: [],
       upgradeManifest: null,
       diagnostics: [
         { code: "PH-DM-DECLARATION-INVALID", path: ["definition"] },
       ],
     });
+    expect(
+      result.diagnostics.map(({ severity, message, repair }) => ({
+        severity,
+        message,
+        repair,
+      })),
+    ).toEqual([
+      {
+        severity: "error",
+        message:
+          "This module is a legacy document model with no <name>.json and no generated code, such as one written by hand, so it has no definition to check.",
+        repair:
+          "Write the model with defineDocumentModel, keeping its document type, state and operations. If it comes from a package, upgrade that package instead.",
+      },
+    ]);
   });
 
   it("reports a forged definition at the member the wire shape refuses", () => {
@@ -66,7 +80,11 @@ describe("adaptCodeFirstDocumentModelSource", () => {
       ...TaskV1,
       definition: { ...TaskV1.definition, formatVersion: 2 },
     };
-    expect(summary(adaptCodeFirstDocumentModelSource(forged, source))).toEqual({
+    const result = adaptCodeFirstDocumentModelSource(forged, source);
+    expect(result.diagnostics.map(({ repair }) => repair)).toEqual([
+      "Produce the definition with materialize or a document-model/tooling adapter; a hand-edited wire definition is not accepted.",
+    ]);
+    expect(summary(result)).toEqual({
       artifacts: [],
       upgradeManifest: null,
       diagnostics: [

@@ -186,6 +186,7 @@ describe("create resolvers return the document read as the caller", () => {
         get,
         create: vi.fn().mockResolvedValue(created),
         createEmpty: vi.fn().mockResolvedValue(created),
+        isDocumentIdTaken: vi.fn().mockResolvedValue(false),
         getDocumentModelModule: vi
           .fn()
           .mockResolvedValue(documentModelDocumentModelModule),
