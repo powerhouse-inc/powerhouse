@@ -427,9 +427,10 @@ jobs:
         with:
           bun-version: 1.4.2
 
-      # Only the suite and what it depends on, switchboard's bin included.
+      # Only the suite and what it depends on, switchboard's bin included, plus
+      # ph-cli: host-sessions.test.ts runs the built `ph-cli` as the person.
       - name: Install and build
-        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..."
+        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..." "@powerhousedao/ph-cli..."
 
       - name: Resolve Playwright version
         id: playwright-version
