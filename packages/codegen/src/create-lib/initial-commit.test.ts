@@ -52,7 +52,12 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(originalCwd);
-  process.env = { ...originalEnv };
+  // Restore in place: since Node 24.23 a child spawned without `env` inherits
+  // the real environment, not a plain object assigned to process.env.
+  for (const key of Object.keys(process.env)) {
+    if (!(key in originalEnv)) delete process.env[key];
+  }
+  Object.assign(process.env, originalEnv);
   rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
