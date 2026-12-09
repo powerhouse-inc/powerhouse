@@ -269,11 +269,16 @@ describe("cli-runner", () => {
     }
   }
 
-  async function exitCodeOf(run: Run, timeoutMs = 60_000) {
+  /**
+   * The child's exit code with its output beside it: asserted with
+   * `toMatchObject({ code })`, a wrong code shows what the child printed.
+   */
+  async function exitOf(run: Run, timeoutMs = 60_000) {
     const timeout = sleep(timeoutMs).then(() => {
       throw new Error(`still running after ${timeoutMs} ms:\n${run.output()}`);
     });
-    return Promise.race([run.exited, timeout]);
+    const code = await Promise.race([run.exited, timeout]);
+    return { code, output: run.output() };
   }
 
   beforeAll(async () => {
@@ -342,12 +347,12 @@ describe("cli-runner", () => {
 
   it("runs a one-shot command, prints and exits with the command's code", async () => {
     const hello = phRun(["cli", "--", "hello", "--name", "Ada"]);
-    expect(await exitCodeOf(hello)).toBe(0);
+    expect(await exitOf(hello)).toMatchObject({ code: 0 });
     expect(hello.output()).toContain("Hello, Ada!");
 
     // `run` spelled out: what follows the verb is the Cli's too.
     const failing = phRun(["cli", "run", "fail"]);
-    expect(await exitCodeOf(failing)).toBe(1);
+    expect(await exitOf(failing)).toMatchObject({ code: 1 });
     expect(failing.output()).toContain("intentional failure");
 
     // A one-shot leaves no run record behind.
@@ -356,10 +361,21 @@ describe("cli-runner", () => {
 
   it("reads a document through the remote switchboard, on the drive the address names", async () => {
     const read = phRun(["cli", "--", "read-doc", documentId]);
-    expect(await exitCodeOf(read)).toBe(0);
+    expect(await exitOf(read)).toMatchObject({ code: 0 });
     expect(read.output()).toContain(
       `read ${documentId} powerhouse/document-model (drive ${labId})`,
     );
+  }, 120_000);
+
+  it("takes a positional id that starts with - in a one-shot, as the shell does", async () => {
+    // A base64url id: one in 64 starts with `-`. Commander alone read it as
+    // short options; the command must reach the reactor with it instead.
+    const id = "-h3LRkUqlCG6Mh5w6K72TzGCSM0RzNkx6u4e1Y5H1i0";
+    const read = phRun(["cli", "--", "read-doc", id]);
+    const exit = await exitOf(read);
+    expect(exit.output).not.toContain("unknown option");
+    // No such document: the read itself fails, after the parser accepted it.
+    expect(exit).toMatchObject({ code: 1 });
   }, 120_000);
 
   it("answers over stdin in the streaming mode, and records the run while it is open", async () => {
@@ -374,7 +390,7 @@ describe("cli-runner", () => {
     await waitFor(shell, `read ${documentId} powerhouse/document-model`);
     shell.child.stdin?.write("/exit\n");
 
-    expect(await exitCodeOf(shell)).toBe(0);
+    expect(await exitOf(shell)).toMatchObject({ code: 0 });
     expect(readRunRecord(project, "cli")).toBeUndefined();
   }, 120_000);
 
@@ -388,7 +404,7 @@ describe("cli-runner", () => {
     // Ctrl+C, as the shell reads it in raw mode.
     shell.child.stdin?.write("\x03");
 
-    expect(await exitCodeOf(shell)).toBe(0);
+    expect(await exitOf(shell)).toMatchObject({ code: 0 });
     expect(readRunRecord(project, "cli")).toBeUndefined();
   }, 120_000);
 
@@ -404,14 +420,14 @@ describe("cli-runner", () => {
     shell.child.stdin?.write(`/read-doc ${documentId}\n`);
     await waitFor(shell, `read ${documentId} powerhouse/document-model`);
     shell.child.stdin?.write("/exit\n");
-    expect(await exitCodeOf(shell)).toBe(0);
+    expect(await exitOf(shell)).toMatchObject({ code: 0 });
 
     expect(shell.output()).not.toContain("embedded reactor created");
   }, 120_000);
 
   it("builds a remote config given as a function from the setup context", async () => {
     const read = phRun(["function-remote", "--", "read-doc", documentId]);
-    expect(await exitCodeOf(read)).toBe(0);
+    expect(await exitOf(read)).toMatchObject({ code: 0 });
     const drives = await switchboard.reactor.find({ type: DRIVE_TYPE });
     const desk = drives.results.find(
       (drive) => drive.header.name === `Desk ${path.basename(project)}`,
@@ -428,12 +444,12 @@ describe("cli-runner", () => {
     expect(readRunRecord(project, "serving")?.pid).toBe(serving.child.pid);
 
     const beside = phRun(["serving", "--", "hello", "--name", "Ada"]);
-    expect(await exitCodeOf(beside)).toBe(0);
+    expect(await exitOf(beside)).toMatchObject({ code: 0 });
     expect(beside.output()).toContain("Hello, Ada!");
 
     // A second start is the running instance: shown, and nothing starts.
     const second = phRun(["serving"]);
-    expect(await exitCodeOf(second)).toBe(0);
+    expect(await exitOf(second)).toMatchObject({ code: 0 });
     expect(second.output()).toContain(
       `serving is already running for this project (pid ${serving.child.pid},`,
     );
@@ -442,11 +458,11 @@ describe("cli-runner", () => {
     expect(readRunRecord(project, "serving")?.pid).toBe(serving.child.pid);
 
     const stop = phRun(["serving", "--stop"]);
-    expect(await exitCodeOf(stop)).toBe(0);
+    expect(await exitOf(stop)).toMatchObject({ code: 0 });
     expect(stop.output()).toContain(
       `Stopped serving (pid ${serving.child.pid})`,
     );
-    expect(await exitCodeOf(serving)).toBe(0);
+    expect(await exitOf(serving)).toMatchObject({ code: 0 });
     expect(readRunRecord(project, "serving")).toBeUndefined();
   }, 120_000);
 
@@ -463,17 +479,17 @@ describe("cli-runner", () => {
     expect(readRunRecord(project, "serving")).toBeUndefined();
 
     const second = phRun(["@fixture/tool-pack/serving"]);
-    expect(await exitCodeOf(second)).toBe(0);
+    expect(await exitOf(second)).toMatchObject({ code: 0 });
     expect(second.output()).toContain(
       `@fixture/tool-pack/serving is already running for this project (pid ${serving.child.pid},`,
     );
 
     const stop = phRun(["@fixture/tool-pack/serving", "--stop"]);
-    expect(await exitCodeOf(stop)).toBe(0);
+    expect(await exitOf(stop)).toMatchObject({ code: 0 });
     expect(stop.output()).toContain(
       `Stopped @fixture/tool-pack/serving (pid ${serving.child.pid})`,
     );
-    expect(await exitCodeOf(serving)).toBe(0);
+    expect(await exitOf(serving)).toMatchObject({ code: 0 });
     expect(
       readRunRecord(project, "@fixture/tool-pack/serving"),
     ).toBeUndefined();
@@ -484,7 +500,7 @@ describe("cli-runner", () => {
 
     it("refuses the shell, so stdin never becomes chat input", async () => {
       const shell = phRun(["cli", "--", "-i"], { env: supervised });
-      expect(await exitCodeOf(shell)).toBe(1);
+      expect(await exitOf(shell)).toMatchObject({ code: 1 });
       expect(shell.output()).toContain("PH_STOP_ON_STDIN=1");
       expect(shell.output()).not.toContain("fixture-cli shell");
     }, 120_000);
@@ -494,7 +510,7 @@ describe("cli-runner", () => {
       await waitFor(serving, "Serving");
       serving.child.stdin?.end();
 
-      expect(await exitCodeOf(serving, 30_000)).toBe(0);
+      expect(await exitOf(serving, 30_000)).toMatchObject({ code: 0 });
       expect(readRunRecord(project, "serving")).toBeUndefined();
     }, 120_000);
 
@@ -503,7 +519,7 @@ describe("cli-runner", () => {
       serving.child.stdin?.end();
 
       // The limit would end it with 143 after 15 s.
-      expect(await exitCodeOf(serving, 12_000)).toBe(0);
+      expect(await exitOf(serving, 12_000)).toMatchObject({ code: 0 });
       expect(serving.output()).toContain("Serving");
       expect(readRunRecord(project, "serving")).toBeUndefined();
     }, 120_000);
@@ -513,7 +529,7 @@ describe("cli-runner", () => {
       await waitFor(serving, "Serving");
       serving.child.stdin?.write("/hello --name Zed\n");
 
-      expect(await exitCodeOf(serving, 30_000)).toBe(0);
+      expect(await exitOf(serving, 30_000)).toMatchObject({ code: 0 });
       expect(serving.output()).not.toContain("Hello, Zed!");
       expect(readRunRecord(project, "serving")).toBeUndefined();
     }, 120_000);
@@ -669,7 +685,7 @@ describe("cli-runner", () => {
         "--documentId",
         noteId,
       ]);
-      expect(await exitCodeOf(oneShot)).toBe(0);
+      expect(await exitOf(oneShot)).toMatchObject({ code: 0 });
       expect(oneShot.output()).toContain("status: available");
     }, 120_000);
 

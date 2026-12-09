@@ -6,6 +6,8 @@ A sixth Specify kind: an **Agent** document (`powerhouse/agent`) describes one a
 
 ✨ **New:** `@powerhousedao/vetra` ships the model (`document-models/agent-module`, the package's first model declared with `defineDocumentModel`, beside its legacy document models) and the editor `agent-editor`. The Specify stage of the explorer gets the row **Agent**, filed under `specify/agents`, and Connect's generic drive hides the type from its create list like the other builder kinds. The Studio agent and the `spec-*` commands learn the type with the next `vetra-cli` release.
 
+🐛 **Fixed:** a `Cli` one-shot command (`ph run <host> -- read-doc <id>`) now takes an id that starts with `-` as its positional argument, as the Cli's shell already did; one base64url document id in 64 starts so, and the one-shot parser refused it as an unknown option.
+
 ✅ **What to try:** in Vetra Studio, open Specify, click **+**, pick **Agent**, fill it in, add a second Agent with the role Sub-agent, reference it from the first, and **Confirm** both.
 
 ---
