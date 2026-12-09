@@ -34,6 +34,9 @@ export { commandsToMastraTools } from "./tools.js";
 export { discoverMcpTools, disconnectAllMcp } from "./mcp.js";
 export type { McpBearer, McpInProcessTools, McpSigner } from "./mcp.js";
 export { MarkdownConversationLogger, loggedStream } from "./logging.js";
+// A generated agent factory (`ph generate agent`) builds its model config
+// with it, as the mastra-runner does.
+export { mastraModelConfig } from "../../runners/agent-provider.js";
 
 /** RequestContext key holding the chat thread id of an agent stream. */
 export const CLINT_THREAD_ID_KEY = "clint.threadId";
