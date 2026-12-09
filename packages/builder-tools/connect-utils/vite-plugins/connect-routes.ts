@@ -386,6 +386,7 @@ export function connectRoutesGeneratorConfig(
       });
       importConnectRoutesByPackage(generator, generatedRouteTree);
       followProjectRoutes(generator, inProjectRoutes);
+      renameTreePatiently(generator);
     },
   };
   // Only hosts/connect/routes/ is offered to other Connects; a host's own folder is not.
@@ -517,6 +518,42 @@ function importConnectRoutesByPackage(generator: unknown, treeFile: string) {
       `"${CONNECT_ROUTES_SPECIFIER}/$1"`,
     );
     return write({ ...opts, newContent });
+  };
+}
+
+type RenamingGenerator = {
+  fs: { rename: (from: string, to: string) => Promise<void> };
+};
+
+/** Windows refuses a rename onto a file another process holds open. */
+function isHeldOpen(error: unknown) {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "EPERM" || code === "EBUSY" || code === "EACCES";
+}
+
+const RENAME_PATIENCE_MS = 2000;
+
+// The generator writes the tree to a temporary file and renames it into place,
+// once. On Windows a scanner that still holds the tree just written, or the
+// router plugin's generator writing it too, fails that rename with EPERM; this
+// retries with backoff for about two seconds, as ph-cli's staging does.
+function renameTreePatiently(generator: unknown) {
+  const writer = generator as RenamingGenerator;
+  const rename = writer.fs.rename.bind(writer.fs);
+  writer.fs = {
+    ...writer.fs,
+    rename: async (from, to) => {
+      const deadline = Date.now() + RENAME_PATIENCE_MS;
+      for (let wait = 20; ; wait = Math.min(wait * 2, 400)) {
+        try {
+          await rename(from, to);
+          return;
+        } catch (error) {
+          if (!isHeldOpen(error) || Date.now() + wait > deadline) throw error;
+          await new Promise((resolve) => setTimeout(resolve, wait));
+        }
+      }
+    },
   };
 }
 
