@@ -110,7 +110,9 @@ describe("DEFAULT_RENOWN_URL", () => {
     "__fixtures__",
     "__snapshots__",
   ]);
-  const SKIPPED_PATHS = new Set(["apps/academy"]);
+  // COMMANDS.json is the CLI help, generated from the commands, which name
+  // other Renowns on purpose.
+  const SKIPPED_PATHS = new Set(["apps/academy", "clis/ph-cli/COMMANDS.json"]);
   const LARGEST_SCANNED_FILE = 2_000_000;
 
   /** Repo-relative path of every scanned file that spells an address. */
@@ -130,6 +132,7 @@ describe("DEFAULT_RENOWN_URL", () => {
           continue;
         }
         if (!entry.isFile() || !SCANNED_FILE.test(entry.name)) continue;
+        if (SKIPPED_PATHS.has(path)) continue;
         if (TEST_FILE.test(entry.name)) continue;
         const file = join(REPO_ROOT, path);
         if (statSync(file).size > LARGEST_SCANNED_FILE) continue;
