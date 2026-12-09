@@ -112,6 +112,60 @@ type Note = {
   specifications: { state: { global: { schema: string } } }[];
 };
 
+const NOTE_GENERATED = "document-models/note/v1/gen/document-model.ts";
+
+/** Moves the stored model into the code ph generate writes beside it, and deletes note.json. */
+function generatedOnly(created: FixtureProject, edit?: (note: Note) => void) {
+  const note = JSON.parse(created.read(NOTE_JSON)) as Note;
+  edit?.(note);
+  created.write(
+    NOTE_GENERATED,
+    `import type { DocumentModelGlobalState } from "document-model";\n\nexport const documentModel: DocumentModelGlobalState = ${JSON.stringify(note, null, 2)};\n`,
+  );
+  created.remove(NOTE_JSON);
+}
+
+/** A model module written by hand: the stored model and a reducer, with no definition. */
+function handWritten(created: FixtureProject, prelude = "") {
+  const note = JSON.parse(created.read(NOTE_JSON)) as Note & { id: string };
+  note.id = "fixture/hand";
+  note.name = "Hand";
+  created.write(
+    "document-models/hand/index.ts",
+    `${prelude}export const handDocumentModelModule = {
+  version: 1,
+  documentModel: { global: ${JSON.stringify(note)}, local: {} },
+  reducer: (document: unknown) => document,
+  actions: {},
+  utils: {},
+};
+`,
+  );
+}
+
+/** A model declared with defineDocumentModel, to export beside a hand-written one. */
+const DEFINED_MODEL = `import { defineDocumentModel, materialize, ph } from "document-model";
+
+export const Memo = materialize(
+  defineDocumentModel({
+    id: "fixture/memo",
+    name: "Memo",
+    description: "",
+    extension: ".memo",
+    version: 1,
+    author: { name: "Fixture", website: null },
+    scopes: {
+      global: {
+        schema: ph.object("MemoState", { fields: { text: ph.String() } }),
+        initialValue: { text: null },
+      },
+      local: { schema: null, initialValue: {} },
+    },
+  }).version({ modules: [] }),
+);
+
+`;
+
 /** Rewrites the fixture's stored model. */
 function editNote({ read, write }: FixtureProject, edit: (note: Note) => void) {
   const note = JSON.parse(read(NOTE_JSON)) as Note;
@@ -135,6 +189,7 @@ describe("the project snapshot", () => {
         author: "Fixture",
         authorWebsite: null,
         authoring: "legacy",
+        legacyLayout: "stored",
         source: NOTE_JSON,
         folder: "document-models/note",
         versions: [1],
@@ -234,11 +289,30 @@ describe("the project snapshot", () => {
     ]);
     expect(snapshot.diagnostics).toEqual([
       {
+        kind: "editor",
         severity: "warning",
         message:
           "editors/computed/module.ts does not declare its id, name and documentTypes as literals, so the editor is not listed.",
         file: "editors/computed/module.ts",
       },
+    ]);
+  });
+
+  it("reports a legacy model with only its generated code under document models", async () => {
+    const { root } = project({
+      "document-models/invoice/v1/gen/types.ts": "export {};\n",
+      "document-models/invoice/index.ts":
+        'throw new Error("generated index imported");\n',
+    });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      expect.objectContaining({
+        kind: "document-model",
+        severity: "warning",
+        code: "PH-PKG-STORED-SPEC-MISSING",
+        file: "document-models/invoice",
+      }),
     ]);
   });
 
@@ -285,6 +359,121 @@ describe("the project snapshot", () => {
     expect(check(items(snapshot.subgraphs)[0], "manifest")?.state).toBe("pass");
   });
 
+  type ManifestEntry = { id: string; name: string };
+  /** The fixture's manifest, as JSON to edit. */
+  const manifestOf = (created: FixtureProject) =>
+    JSON.parse(created.read("powerhouse.manifest.json")) as {
+      description: string;
+      publisher: { name: string; url: string };
+      editors: ManifestEntry[];
+      processors: ManifestEntry[];
+    };
+
+  it("reads the manifest's metadata, with an empty string as unset", async () => {
+    const { root } = project();
+    const { manifest } = await readerOf(root).snapshot();
+
+    expect(manifest).toEqual({
+      state: "read",
+      name: "project-reader-fixture",
+      description: null,
+      category: null,
+      publisher: { name: null, url: null },
+      withoutCode: [],
+    });
+  });
+
+  it("lists the manifest entries whose module has no code", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.description = "Notes.";
+    manifest.publisher = { name: "Acme", url: "https://acme.dev" };
+    manifest.editors.push({ id: "ghost-editor", name: "Ghost" });
+    manifest.processors.push({ id: "gone", name: "gone" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      state: "read",
+      description: "Notes.",
+      publisher: { name: "Acme", url: "https://acme.dev" },
+      withoutCode: [
+        { kind: "editor", id: "ghost-editor", name: "Ghost" },
+        { kind: "processor", id: "gone", name: "gone" },
+      ],
+    });
+  });
+
+  it("lists an id the manifest repeats once", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push(
+      { id: "ghost-editor", name: "Ghost" },
+      { id: "ghost-editor", name: "Ghost" },
+    );
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      withoutCode: [{ kind: "editor", id: "ghost-editor", name: "Ghost" }],
+    });
+  });
+
+  it("does not list a drive app that an older manifest lists under editors", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "notes-app", name: "Notes" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+
+    expect((await readerOf(created.root).snapshot()).manifest).toMatchObject({
+      withoutCode: [],
+    });
+  });
+
+  it("leaves out an entry the module's manifest check reports as its old id", async () => {
+    const created = project();
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "draft-editor-old", name: "Draft Editor" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(check(items(snapshot.editors)[0], "manifest")?.label).toBe(
+      "Listed in powerhouse.manifest.json with the id draft-editor-old",
+    );
+    expect(snapshot.manifest).toMatchObject({ withoutCode: [] });
+  });
+
+  it("lists no entry of a kind whose code could not be read", async () => {
+    const created = project({ "tsconfig.json": null });
+    const manifest = manifestOf(created);
+    manifest.editors.push({ id: "ghost-editor", name: "Ghost" });
+    created.write("powerhouse.manifest.json", JSON.stringify(manifest));
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(snapshot.editors.ok).toBe(false);
+    expect(snapshot.manifest).toMatchObject({ withoutCode: [] });
+  });
+
+  it.each([
+    ["missing", "no file", null],
+    ["invalid", "not JSON", "not json"],
+    ["invalid", "an array", "[]"],
+  ] as const)(
+    "says the manifest is %s when it is %s",
+    async (state, _what, text) => {
+      const { root } = project({ "powerhouse.manifest.json": text });
+
+      expect((await readerOf(root).snapshot()).manifest).toEqual({ state });
+    },
+  );
+
+  it("tells each module that an array is no manifest", async () => {
+    const { root } = project({ "powerhouse.manifest.json": "[]" });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(check(items(snapshot.editors)[0], "manifest")?.label).toBe(
+      "powerhouse.manifest.json is not a JSON object",
+    );
+  });
+
   it("warns about a document type that no model of the project has", async () => {
     const { root } = project();
     const snapshot = await readerOf(root).snapshot();
@@ -313,6 +502,7 @@ describe("the project snapshot", () => {
       name: "note-stats",
       folder: "subgraphs/note-stats",
       authoring: "legacy",
+      legacyKind: "class",
       queries: ["noteStats.count(driveId: String!): Int!", "version: String"],
       mutations: [
         "noteStats.reset(driveId: String!, hard: Boolean = false): Boolean",
@@ -348,17 +538,33 @@ describe("the project snapshot", () => {
     );
   });
 
-  it("reads a subgraph that is not a class as a legacy subgraph too", async () => {
+  it("reads what each subgraph directory holds, and lists no directory of helpers", async () => {
+    const reactorApi = '"@powerhousedao/reactor-api"';
     const { root } = project({
+      "subgraphs/typed/index.ts": `import { Subgraph } from ${reactorApi};\nexport class TypedSubgraph extends Subgraph {\n  static subgraphName = "typed";\n}\n`,
+      "subgraphs/indexed/index.ts": `import { defineIndexSubgraph } from ${reactorApi};\nexport const IndexedSubgraph = defineIndexSubgraph({});\n`,
       "subgraphs/plain/index.ts":
         'export const plain = {\n  name: "plain",\n  typeDefs: "type Query { ok: Boolean }",\n  resolvers: {},\n};\n',
+      "subgraphs/helpers/index.ts":
+        "export const shout = (text: string) => text.toUpperCase();\n",
     });
     const subgraphs = items((await readerOf(root).snapshot()).subgraphs);
 
-    expect(subgraphs.map(({ name, authoring }) => [name, authoring])).toEqual([
-      ["note-stats", "legacy"],
-      ["plain", "legacy"],
+    expect(
+      subgraphs.map(({ folder, ...module }) => [
+        folder,
+        module.authoring,
+        module.authoring === "legacy" ? module.legacyKind : undefined,
+      ]),
+    ).toEqual([
+      ["subgraphs/indexed", "legacy", "index-subgraph"],
+      ["subgraphs/note-stats", "legacy", "class"],
+      ["subgraphs/plain", "legacy", "plain-object"],
+      ["subgraphs/typed", "current", undefined],
     ]);
+    expect(subgraphs.find(({ name }) => name === "typed")).not.toHaveProperty(
+      "legacyKind",
+    );
   });
 
   it("reads a processor's type from its imports and its hosts from the factory lists", async () => {
@@ -429,6 +635,97 @@ describe("the project snapshot", () => {
     ]);
   });
 
+  it("lists a model whose <name>.json is gone, from its generated code", async () => {
+    const created = project();
+    generatedOnly(created);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [note] = items(snapshot.documentModels);
+
+    expect(note).toMatchObject({
+      documentType: "fixture/note",
+      authoring: "legacy",
+      legacyLayout: "generated",
+      source: NOTE_GENERATED,
+      folder: "document-models/note",
+      versions: [1],
+      modules: 2,
+      operations: 4,
+    });
+    expect(check(note, "definition")?.state).toBe("pass");
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
+  it("keeps the warning about generated code it cannot read a model from", async () => {
+    const created = project();
+    created.remove(NOTE_JSON);
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(items(snapshot.documentModels)).toEqual([]);
+    expect(snapshot.diagnostics).toMatchObject([
+      {
+        severity: "warning",
+        code: "PH-PKG-STORED-SPEC-MISSING",
+        file: "document-models/note",
+      },
+    ]);
+  });
+
+  it("lists a hand-written legacy document model with its error on the model", async () => {
+    const created = project();
+    handWritten(created);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [hand, note] = items(snapshot.documentModels);
+    const definition = check(hand, "definition");
+
+    expect(hand).toMatchObject({
+      documentType: "fixture/hand",
+      authoring: "legacy",
+      legacyLayout: "hand-written",
+      source: "document-models/hand/index.ts",
+      folder: "document-models/hand",
+    });
+    expect(note).toMatchObject({ legacyLayout: "stored" });
+    expect(definition?.state).toBe("fail");
+    expect(definition?.detail).toContain(
+      "a legacy document model with no <name>.json and no generated code",
+    );
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
+  it("keeps a hand-written model's error off a defineDocumentModel model in the same entry", async () => {
+    const created = project();
+    // The entry imports document-model, which a temp copy only finds through a link.
+    symlinkSync(
+      join(import.meta.dirname, "..", "node_modules"),
+      join(created.root, "node_modules"),
+      linkType,
+    );
+    handWritten(created, DEFINED_MODEL);
+    const snapshot = await readerOf(created.root).snapshot();
+    const [hand, memo] = items(snapshot.documentModels);
+
+    expect(hand).toMatchObject({
+      documentType: "fixture/hand",
+      authoring: "legacy",
+      legacyLayout: "hand-written",
+      folder: "document-models/hand",
+    });
+    expect(check(hand, "definition")).toMatchObject({
+      state: "fail",
+      label: "Definition has 1 error",
+    });
+    expect(check(hand, "definition")?.detail).toContain(
+      "a legacy document model with no <name>.json and no generated code",
+    );
+    expect(memo).toMatchObject({
+      documentType: "fixture/memo",
+      authoring: "current",
+      folder: "document-models/hand",
+    });
+    expect(check(memo, "definition")?.state).toBe("pass");
+    expect(snapshot.diagnostics).toEqual([]);
+  });
+
   it("fails a model's definition check with its first error", async () => {
     const created = project();
     editNote(created, (note) => {
@@ -492,6 +789,7 @@ describe("a section that cannot be read", () => {
     ).toEqual(["fixture/note"]);
     expect(snapshot.diagnostics).toMatchObject([
       {
+        kind: "document-model",
         severity: "error",
         file: "document-models/broken/broken.json",
         message: "The stored document model is not JSON.",
@@ -760,6 +1058,22 @@ describe("the reader", () => {
     });
   });
 
+  it("reads again when a model's generated code changes", async () => {
+    const created = project();
+    generatedOnly(created);
+    const reader = readerOf(created.root);
+    const before = await reader.snapshot();
+    const text = created.read(NOTE_GENERATED);
+    created.write(
+      NOTE_GENERATED,
+      text.replace('"name": "Note"', '"name": "Memo"'),
+    );
+    const after = await reader.snapshot();
+
+    expect(after.revision).not.toBe(before.revision);
+    expect(items(after.documentModels)[0].name).toBe("Memo");
+  });
+
   it("writes nothing to the project, not even a module directory it lacks", async () => {
     const { root } = project({ subgraphs: null, processors: null });
     const before = fingerprint(root);
@@ -791,11 +1105,49 @@ describe("duplicate ids", () => {
     ]);
     expect(snapshot.diagnostics).toEqual([
       {
+        kind: "editor",
         severity: "error",
         message:
           "editors/note-editor and editors/note-editor-copy both declare the editor id note-editor.",
         file: "editors/note-editor-copy/module.ts",
         repair: "Give editors/note-editor-copy its own editor id.",
+      },
+    ]);
+  });
+
+  it("files an app that repeats an editor's id under drive apps", async () => {
+    const { root } = project({
+      "editors/notes-app-copy/module.ts":
+        'export const Copy = { documentTypes: ["powerhouse/document-drive"], config: { id: "note-editor", name: "Copy" } };\n',
+    });
+    const snapshot = await readerOf(root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      expect.objectContaining({
+        kind: "app",
+        file: "editors/notes-app-copy/module.ts",
+      }),
+    ]);
+  });
+
+  it("reports two subgraph folders that declare one name under subgraphs", async () => {
+    const created = project();
+    for (const file of ["index.ts", "base.ts", "schema.ts"]) {
+      created.write(
+        `subgraphs/note-stats-copy/${file}`,
+        created.read(`subgraphs/note-stats/${file}`),
+      );
+    }
+    const snapshot = await readerOf(created.root).snapshot();
+
+    expect(snapshot.diagnostics).toEqual([
+      {
+        kind: "subgraph",
+        severity: "error",
+        message:
+          "subgraphs/note-stats and subgraphs/note-stats-copy both declare the subgraph name note-stats.",
+        file: "subgraphs/note-stats-copy/index.ts",
+        repair: "Give subgraphs/note-stats-copy its own subgraph name.",
       },
     ]);
   });
@@ -823,6 +1175,7 @@ describe("duplicate ids", () => {
     expect(detail?.specifications.map(({ version }) => version)).toEqual([1]);
     expect(detail?.folder).toBe("document-models/memo");
     expect(snapshot.diagnostics).toContainEqual({
+      kind: "document-model",
       severity: "error",
       message:
         "document-models/memo and document-models/note both declare the document type fixture/note. Only document-models/memo is read.",

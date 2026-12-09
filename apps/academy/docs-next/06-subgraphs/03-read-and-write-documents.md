@@ -27,7 +27,7 @@ See [Use a document model in code](../02-document-models/08-use-a-document-model
 
 | Call | Returns |
 | --- | --- |
-| `read.get(identifier)` | One document, by id or slug. |
+| `read.get(identifier)` | One document. `identifier` is its id or slug. |
 | `read.getMany(ids)` | Documents by id, in the order given. It throws when an id names no document. Slugs don't work here. |
 | `read.find({ parentId, type })` | The children of a document, such as the documents in a drive. `type` keeps the documents of one type. It returns one page, with `results`, and `next()` while more pages exist. |
 

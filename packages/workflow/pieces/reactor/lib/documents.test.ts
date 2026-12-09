@@ -94,19 +94,19 @@ describe("a code-first model's actions", () => {
       "an operation without an action type",
       {
         specifications: [
-          { version: 1, modules: [{ operations: [{ name: "SetTitle" }] }] },
+          { version: 1, modules: [{ operations: [{ name: "SET_TITLE" }] }] },
         ],
       },
     ],
   ])(
-    "fall back to the stored names for a definition with %s",
+    "are still offered from the stored model for a definition with %s",
     (_, definition) => {
       const invalid = {
         ...module,
         definition,
       } as unknown as DocumentModelModule;
       expect(describeModel(invalid).actions.map(({ type }) => type)).toEqual([
-        "SetTitle",
+        "SET_TITLE",
         "SET_NAME",
       ]);
     },

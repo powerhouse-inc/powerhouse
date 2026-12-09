@@ -7,7 +7,7 @@ description: Make a drive open in a drive app with `preferredEditor`, through Co
 
 A drive opens in the drive app that its `header.meta.preferredEditor` names. The value is the drive app's id, `config.id` in its `module.ts`.
 
-When the drive names no drive app, or one that no loaded package provides, Connect shows its Drive Explorer. The Create Drive dialog lists the Drive Explorer as **Drive Explorer App**. If a named drive app is still missing 3 seconds after the drive opens, Connect logs a warning in the browser console.
+When the drive names no drive app, or one that no loaded package provides, Connect shows its Drive Explorer. The Create Drive dialog lists the Drive Explorer as **Drive Explorer App**, and its id is `GenericDriveExplorer`. Each drive's card on Connect's home page shows the name of the drive's app, or **Drive Explorer App**. If a named drive app is still missing 3 seconds after the drive opens, Connect logs a warning in the browser console.
 
 ## Choose the drive app for a new drive in Connect
 

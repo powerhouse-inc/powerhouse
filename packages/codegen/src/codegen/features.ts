@@ -1,12 +1,13 @@
 import {
   ANALYTICS_ENGINE_CORE_PACKAGE,
+  buildPnpmLink,
   CLI_ENTRY,
   FEATURE_DEPENDENCIES,
   REACTOR_API_PACKAGE,
   RELATIONAL_DB_PROCESSOR_CLASS,
 } from "@powerhousedao/shared/clis";
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
-import { join } from "path";
+import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { type PackageJson, readPackage } from "read-pkg";
 import { writePackage } from "write-package";
 import { subgraphDirStyles } from "../utils/subgraph-style.js";
@@ -95,10 +96,53 @@ export function detectFeatures(projectDir: string): Feature[] {
   return features;
 }
 
+const LINK = "link:";
+
+function packageName(dir: string): string | undefined {
+  try {
+    const manifest = JSON.parse(
+      readFileSync(join(dir, "package.json"), "utf-8"),
+    ) as { name?: string };
+    return manifest.name;
+  } catch {
+    return undefined;
+  }
+}
+
+// `ph use-local` pins every Powerhouse package to a `link:` into one monorepo.
+// Finds that monorepo from the `document-model` link and returns the link for
+// another package in it, absolute or relative to the project as that one is;
+// undefined for a package the monorepo doesn't have.
+function monorepoLinker(
+  projectDir: string,
+  documentModelLink: string,
+): ((pkg: string) => string | undefined) | undefined {
+  const target = documentModelLink.slice(LINK.length);
+  const linked = resolve(projectDir, target);
+  const workspaceDir = (pkg: string, root: string) => {
+    const dir = resolve(buildPnpmLink(pkg, root).slice(LINK.length));
+    return packageName(dir) === pkg ? dir : undefined;
+  };
+  // Workspace packages sit at most three levels down (packages/analytics-engine/*).
+  let root = linked;
+  for (let depth = 0; depth < 3; depth++) {
+    root = dirname(root);
+    if (workspaceDir("document-model", root) !== linked) continue;
+    const monorepo = root;
+    return (pkg) => {
+      const dir = workspaceDir(pkg, monorepo);
+      if (dir === undefined) return undefined;
+      return LINK + (isAbsolute(target) ? dir : relative(projectDir, dir));
+    };
+  }
+  return undefined;
+}
+
 // Idempotently adds the peer + dev deps required by `features` to the
 // project's package.json. Reuses the existing `document-model` pin as the
 // version anchor for new workspace peers so generated entries stay in sync
-// with whatever migrate last wrote. Returns the packages it added or moved.
+// with whatever migrate last wrote; in a `ph use-local` project the dev pin
+// links into the same monorepo instead. Returns the packages it added or moved.
 export async function syncFeatureDependencies(
   features: readonly Feature[],
   projectDir: string,
@@ -108,14 +152,35 @@ export async function syncFeatureDependencies(
 
   const packageJson = await readPackage({ cwd: projectDir, normalize: false });
 
-  const pinVersion =
-    packageJson.peerDependencies?.["document-model"] ??
-    packageJson.devDependencies?.["document-model"];
+  const documentModelPeer = packageJson.peerDependencies?.["document-model"];
+  const documentModelDev = packageJson.devDependencies?.["document-model"];
+  const pinVersion = documentModelPeer ?? documentModelDev;
   if (!pinVersion) {
     throw new Error(
       "Cannot sync feature dependencies: project is missing `document-model` in peer/devDependencies. Run `ph migrate` first.",
     );
   }
+  const documentModelLink = [
+    documentModelDev,
+    packageJson.dependencies?.["document-model"],
+    packageJson.optionalDependencies?.["document-model"],
+  ].find((spec) => spec?.startsWith(LINK));
+  const link =
+    documentModelLink === undefined
+      ? undefined
+      : monorepoLinker(projectDir, documentModelLink);
+  // A package found in the linked monorepo gets the pins `ph use-local` writes:
+  // a link, and a peer that is never one. Any other keeps the version anchor.
+  const linkedPeer =
+    documentModelPeer && !documentModelPeer.startsWith(LINK)
+      ? documentModelPeer
+      : "*";
+  const pins = (pkg: string) => {
+    const dev = link?.(pkg);
+    return dev
+      ? { peer: linkedPeer, dev }
+      : { peer: pinVersion, dev: pinVersion };
+  };
 
   const peerDependencies = {
     ...(packageJson.peerDependencies ?? {}),
@@ -147,12 +212,13 @@ export async function syncFeatureDependencies(
   for (const feature of features) {
     const spec = FEATURE_DEPENDENCIES[feature];
     for (const pkg of spec.peerVersioned) {
+      const pin = pins(pkg);
       if (peerDependencies[pkg] === undefined) {
-        peerDependencies[pkg] = pinVersion;
+        peerDependencies[pkg] = pin.peer;
         added.push(pkg);
       }
       if (devDependencies[pkg] === undefined) {
-        devDependencies[pkg] = pinVersion;
+        devDependencies[pkg] = pin.dev;
       }
     }
     const peerExternal = spec.peerExternal as Record<
@@ -172,7 +238,7 @@ export async function syncFeatureDependencies(
     // inlines its package must not ask a consumer to supply it.
     for (const pkg of spec.devVersioned) {
       if (devDependencies[pkg] === undefined) {
-        devDependencies[pkg] = pinVersion;
+        devDependencies[pkg] = pins(pkg).dev;
         added.push(pkg);
       }
     }

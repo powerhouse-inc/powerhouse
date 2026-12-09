@@ -1,0 +1,575 @@
+/** Writing v<N>/schema.ts and v<N>/names.ts: the names the generated code exported, derived from the converted model. */
+import { camelCase, constantCase, pascalCase } from "change-case";
+import { Kind } from "graphql";
+import { Node, type SourceFile } from "ts-morph";
+import {
+  literal,
+  moduleKey,
+  type ModulePlan,
+  sourceFile,
+  type VersionContext,
+} from "./context.js";
+import { looseTypes, typeKinds } from "./definition.js";
+
+/** The members of DocumentModelUtils, which a module's utils must keep. */
+export const MODEL_UTILS = new Set([
+  "fileExtension",
+  "createState",
+  "createDocument",
+  "loadFromInput",
+  "saveToFileHandle",
+  "isStateOfType",
+  "assertIsStateOfType",
+  "isDocumentOfType",
+  "assertIsDocumentOfType",
+]);
+
+/** The text of `name`'s declaration in `file`, when it is a type alias there. */
+export function typeAliasText(file: SourceFile | undefined, name: string) {
+  const alias = file?.getTypeAlias(name);
+  if (alias === undefined) return undefined;
+  const text = alias.getText();
+  return alias.isExported() ? text : `export ${text}`;
+}
+
+/** schema.ts reads only the definition; names.ts reads the materialized model. */
+export type NamesHome = "schema" | "names";
+
+export type NamesFiles = {
+  readonly schema: string;
+  readonly names: string;
+  readonly provides: ReadonlyMap<string, NamesHome>;
+};
+
+/**
+ * The version's public names, as its generated barrel exported them,
+ * derived from the declarations of the converted model.
+ */
+export function namesFilesText(
+  context: VersionContext,
+  plans: readonly ModulePlan[],
+  legacyNames: ReadonlyMap<string, Node>,
+  keeps: {
+    /** Specifier of the module whose exports merge into utils. */
+    readonly customUtils: string | undefined;
+    /** The family manifest's name, for the latest version only. */
+    readonly latestManifest: string | undefined;
+  },
+): NamesFiles {
+  const { modelPascal: P, modelCamel, version, types, globalRoot } = context;
+  const kinds = typeKinds(types);
+  /** Where each name lives: schema.ts needs only the definition; names.ts reads the family. */
+  const provides = new Map<string, NamesHome>();
+  const lines: Record<NamesHome, string[]> = { schema: [], names: [] };
+  const typeOnly = new Set<string>();
+  const emit = (name: string, text: string, home: NamesHome = "names") => {
+    if (provides.has(name)) return;
+    provides.set(name, home);
+    if (/^export (?:type|interface) /.test(text)) typeOnly.add(name);
+    lines[home].push(text);
+  };
+  const module = `${P}V${version}`;
+  const operations = plans.flatMap((plan) =>
+    plan.stored.operations.map((operation) => {
+      const key = camelCase(operation.name);
+      return {
+        plan,
+        key,
+        pascal: pascalCase(key),
+        scope: operation.scope === "local" ? "local" : "global",
+      };
+    }),
+  );
+  const schemaTypes = context.input.files.has(
+    `${context.dir}/gen/schema/types.ts`,
+  )
+    ? sourceFile(
+        context.project,
+        context.input,
+        `${context.dir}/gen/schema/types.ts`,
+      )
+    : undefined;
+
+  emit(P, `export const ${P} = ${module};`);
+  emit("reducer", `export const reducer = ${P}.reducer;`);
+  emit("actions", `export const actions = ${P}.actions;`);
+  emit(
+    "utils",
+    keeps.customUtils !== undefined
+      ? `export const utils = { ...${P}.utils, ...customUtils };`
+      : `export const utils = ${P}.utils;`,
+  );
+  // The code-first model stores a module under its key and an operation
+  // under its action type. A stored name that differs from those is kept
+  // here for code that read it.
+  const storedNames = context.model.specifications.flatMap((specification) =>
+    specification.modules.flatMap((module) => [
+      ...(moduleKey(module.name) === module.name
+        ? []
+        : [
+            [
+              `module/${specification.version}/${moduleKey(module.name)}`,
+              module.name,
+            ] as const,
+          ]),
+      ...module.operations.flatMap((operation) => {
+        const actionType = constantCase(camelCase(operation.name));
+        return actionType === operation.name
+          ? []
+          : [
+              [
+                `operation/${specification.version}/${actionType}`,
+                operation.name,
+              ] as const,
+            ];
+      }),
+    ]),
+  );
+  emit(
+    "documentModel",
+    `/**
+ * The stored specification, as the generated code exported it: the model's
+ * documentModel.global without the base state that object also carries.
+ */
+const { id, name, author, extension, description, specifications } = ${P}.documentModel.global;
+${
+  storedNames.length === 0
+    ? "export const documentModel = { id, name, author, extension, description, specifications };"
+    : `/** The module and operation names the stored specification used, by version and by the name the definition uses. */
+const storedNames: Readonly<Record<string, string>> = ${literal(Object.fromEntries(storedNames))};
+
+/**
+ * Under the module and operation names the stored specification used, which
+ * code may read. ${P}.documentModel.global names a module by its key and an
+ * operation by its action type.
+ */
+export const documentModel = {
+  id,
+  name,
+  author,
+  extension,
+  description,
+  specifications: specifications.map((specification) => ({
+    ...specification,
+    modules: specification.modules.map((module) => ({
+      ...module,
+      name: storedNames[\`module/\${specification.version}/\${module.name}\`] ?? module.name,
+      operations: module.operations.map((operation) => ({
+        ...operation,
+        name: storedNames[\`operation/\${specification.version}/\${operation.name}\`] ?? operation.name,
+      })),
+    })),
+  })),
+};`
+}`,
+  );
+  if (keeps.latestManifest !== undefined) {
+    emit(
+      "supportedVersions",
+      `export const { supportedVersions, latestVersion } = ${keeps.latestManifest};`,
+    );
+    provides.set("latestVersion", "names");
+  }
+  emit(
+    `${modelCamel}DocumentType`,
+    `export const ${modelCamel}DocumentType = ${literal(context.model.id)};`,
+    "schema",
+  );
+  lines.schema.push(
+    "type Mutable<T> = T extends readonly (infer TItem)[]\n  ? Mutable<TItem>[]\n  : T extends object\n    ? { -readonly [K in keyof T]: Mutable<T[K]> }\n    : T;",
+  );
+  // graphql-codegen names a type in PascalCase per underscore-separated part,
+  // so the SDL type OSQCursor is the TypeScript type OsqCursor.
+  const originalNames = new Map(
+    [...context.renamed].map(([from, to]) => [to, from]),
+  );
+  const tsNames = new Map(
+    [...types.keys()].map((current) => {
+      const name = originalNames.get(current) ?? current;
+      const convention = name
+        .split("_")
+        .map((part) => (part === "" ? part : pascalCase(part)))
+        .join("_");
+      const tsName = legacyNames.has(name)
+        ? name
+        : legacyNames.has(convention)
+          ? convention
+          : name;
+      return [current, tsName] as const;
+    }),
+  );
+  const sdlNames = new Map([...tsNames].map(([sdl, ts]) => [ts, sdl]));
+  const loose = looseTypes(context);
+  for (const [name, tsName] of tsNames) {
+    // A recursive type's descriptor has no field types; its generated alias does.
+    const exact = loose.has(name)
+      ? typeAliasText(schemaTypes, tsName)
+      : undefined;
+    if (loose.has(name)) {
+      context.notes.push(
+        exact === undefined
+          ? `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so TypeScript sees its fields as any, in the reducers and in v${version}/schema.ts.`
+          : `Version ${version}: ${name} refers to a type declared after it, as a recursive type does, so the reducers see its fields as any; v${version}/schema.ts keeps its generated type.`,
+      );
+    }
+    emit(
+      tsName,
+      exact ??
+        (kinds.get(name) === "input"
+          ? `export type ${tsName} = InputOf<typeof declared.${name}>;`
+          : `export type ${tsName} = Mutable<SourceOf<typeof declared.${name}>>;`),
+      "schema",
+    );
+  }
+  emit(
+    `${P}GlobalState`,
+    `export type ${P}GlobalState = GlobalStateOf<typeof ${P}>;`,
+  );
+  emit(
+    `${P}LocalState`,
+    `export type ${P}LocalState = LocalStateOf<typeof ${P}>;`,
+  );
+  emit(
+    `${P}PHState`,
+    `export type ${P}PHState = PHBaseState & { global: ${P}GlobalState; local: ${P}LocalState };`,
+  );
+  emit(`${P}Document`, `export type ${P}Document = PHDocument<${P}PHState>;`);
+
+  if (operations.length > 0) {
+    emit(
+      "creators",
+      `export const { ${operations.map(({ key }) => key).join(", ")} } = ${P}.actions;`,
+    );
+    provides.delete("creators");
+    for (const { key } of operations) provides.set(key, "names");
+  }
+  for (const { key, pascal } of operations) {
+    emit(
+      `${pascal}Action`,
+      `export type ${pascal}Action = ReturnType<typeof ${key}>;`,
+    );
+  }
+  for (const plan of plans) {
+    const own = operations.filter((operation) => operation.plan === plan);
+    const union =
+      own.length === 0
+        ? "never"
+        : own.map(({ pascal }) => `${pascal}Action`).join(" | ");
+    emit(
+      `${P}${plan.pascal}Action`,
+      `export type ${P}${plan.pascal}Action = ${union};`,
+    );
+    emit(
+      `${P}${plan.pascal}Operations`,
+      `export interface ${P}${plan.pascal}Operations {\n${own
+        .map(
+          ({ key, pascal, scope }) =>
+            `  ${key}Operation: (state: ${P}${scope === "local" ? "Local" : "Global"}State, action: ${pascal}Action, dispatch?: SignalDispatch) => void;`,
+        )
+        .join("\n")}\n}`,
+    );
+    emit(
+      `${modelCamel}${plan.pascal}Actions`,
+      `export const ${modelCamel}${plan.pascal}Actions = { ${own.map(({ key }) => key).join(", ")} };`,
+    );
+  }
+  emit(
+    `${P}Action`,
+    `export type ${P}Action = ${plans.length === 0 ? "never" : plans.map((plan) => `${P}${plan.pascal}Action`).join(" | ")};`,
+  );
+
+  lines.names.push(
+    `// Assertion functions need an explicitly typed receiver.\nconst modelUtils: DocumentModelUtils<${P}PHState> = ${P}.utils;`,
+  );
+  const guards: [string, string][] = [
+    [
+      `is${P}Document`,
+      `export function is${P}Document(document: unknown): document is ${P}Document {\n  return modelUtils.isDocumentOfType(document);\n}`,
+    ],
+    [
+      `assertIs${P}Document`,
+      `export function assertIs${P}Document(document: unknown): asserts document is ${P}Document {\n  modelUtils.assertIsDocumentOfType(document);\n}`,
+    ],
+    [
+      `is${P}State`,
+      `export function is${P}State(state: unknown): state is ${P}PHState {\n  return modelUtils.isStateOfType(state);\n}`,
+    ],
+    [
+      `assertIs${P}State`,
+      `export function assertIs${P}State(state: unknown): asserts state is ${P}PHState {\n  modelUtils.assertIsStateOfType(state);\n}`,
+    ],
+  ];
+  for (const [name, text] of guards) emit(name, text);
+
+  const factories: [string, string][] = [
+    [
+      "initialGlobalState",
+      `export const initialGlobalState: ${P}GlobalState = ${P}.utils.createState().global;`,
+    ],
+    [
+      "initialLocalState",
+      `export const initialLocalState: ${P}LocalState = ${P}.utils.createState().local;`,
+    ],
+    [
+      "defaultGlobalState",
+      `export function defaultGlobalState(): ${P}GlobalState {\n  return ${P}.utils.createState().global;\n}`,
+    ],
+    [
+      "defaultLocalState",
+      `export function defaultLocalState(): ${P}LocalState {\n  return ${P}.utils.createState().local;\n}`,
+    ],
+    [
+      "defaultPHState",
+      `export function defaultPHState(): ${P}PHState {\n  return { ...defaultBaseState(), global: defaultGlobalState(), local: defaultLocalState() };\n}`,
+    ],
+    [
+      "createGlobalState",
+      `export function createGlobalState(state?: Partial<${P}GlobalState>): ${P}GlobalState {\n  return { ...defaultGlobalState(), ...(state || {}) };\n}`,
+    ],
+    [
+      "createLocalState",
+      // Without a declared local state the type is Record<string, never>,
+      // which the spread does not satisfy; with one, a cast fails lint.
+      `export function createLocalState(state?: Partial<${P}LocalState>): ${P}LocalState {\n  return { ...defaultLocalState(), ...(state || {}) }${context.localRoot === undefined ? ` as ${P}LocalState` : ""};\n}`,
+    ],
+    [
+      "createState",
+      `export function createState(baseState?: Partial<PHBaseState>, globalState?: Partial<${P}GlobalState>, localState?: Partial<${P}LocalState>): ${P}PHState {\n  return { ...createBaseState(baseState?.auth, baseState?.document), global: createGlobalState(globalState), local: createLocalState(localState) };\n}`,
+    ],
+    [
+      `create${P}Document`,
+      `export function create${P}Document(state?: Partial<{ auth?: Partial<PHAuthState>; document?: Partial<PHDocumentState>; global?: Partial<${P}GlobalState>; local?: Partial<${P}LocalState> }>): ${P}Document {\n  return ${P}.utils.createDocument(createState(createBaseState(state?.auth, { version: ${version}, ...state?.document }), state?.global, state?.local));\n}`,
+    ],
+  ];
+  for (const [name, text] of factories) emit(name, text);
+
+  for (const [name, node] of legacyNames) {
+    if (provides.has(name)) continue;
+    const tsBase = name.endsWith("Schema")
+      ? name.slice(0, -"Schema".length)
+      : undefined;
+    const base = tsBase === undefined ? undefined : sdlNames.get(tsBase);
+    if (base !== undefined) {
+      // The kind the generated helper had, which the validator is at runtime.
+      const kind = types.get(base)!.node.kind;
+      const valueType =
+        kind === Kind.ENUM_TYPE_DEFINITION
+          ? `z.ZodEnum<{ [K in ${tsBase}]: K }>`
+          : kind === Kind.UNION_TYPE_DEFINITION
+            ? `z.ZodType<${tsBase}>`
+            : `z.ZodObject<Properties<${tsBase}>>`;
+      emit(
+        name,
+        Node.isVariableDeclaration(node)
+          ? `export const ${name} = declared.${base}.validator as unknown as ${valueType};`
+          : `export function ${name}(): ${valueType} {\n  return declared.${base}.validator as unknown as ${valueType};\n}`,
+        "schema",
+      );
+      continue;
+    }
+    if (name === `${P}Controller`) {
+      emit(
+        name,
+        `export const ${P}Controller = PHDocumentController.forDocumentModel<${P}PHState, ${P}Action>(${P});`,
+      );
+      continue;
+    }
+    if (name === `${P}PHStateSchema`) {
+      emit(
+        name,
+        `export const ${P}PHStateSchema = BaseDocumentStateSchema.extend({ global: declared.${globalRoot}.validator });`,
+        "schema",
+      );
+      continue;
+    }
+    if (name === `${P}DocumentHeaderSchema`) {
+      emit(
+        name,
+        `export const ${P}DocumentHeaderSchema = BaseDocumentHeaderSchema.extend({ documentType: z.literal(${modelCamel}DocumentType) });`,
+        "schema",
+      );
+      continue;
+    }
+    if (name === `${P}DocumentSchema`) {
+      emit(
+        name,
+        `export const ${P}DocumentSchema = z.object({ header: ${P}DocumentHeaderSchema, state: ${P}PHStateSchema, initialState: ${P}PHStateSchema });`,
+        "schema",
+      );
+      continue;
+    }
+    if (name === "isDefinedNonNullAny" || name === "definedNonNullAnySchema") {
+      const helpers = sourceFile(
+        context.project,
+        context.input,
+        `${context.dir}/gen/schema/zod.ts`,
+      );
+      const statement = helpers
+        .getVariableDeclaration(name)
+        ?.getVariableStatement();
+      if (statement !== undefined) {
+        const alias = typeAliasText(helpers, "definedNonNullAny");
+        if (alias !== undefined) emit("definedNonNullAny", alias, "schema");
+        const text = statement.getText();
+        emit(name, statement.isExported() ? text : `export ${text}`, "schema");
+      }
+      continue;
+    }
+    const alias = typeAliasText(schemaTypes, name);
+    if (alias !== undefined) emit(name, alias, "schema");
+  }
+  // The document schemas reference one another; emit the ones they need.
+  if (provides.has(`${P}DocumentSchema`)) {
+    for (const needed of [`${P}PHStateSchema`, `${P}DocumentHeaderSchema`]) {
+      if (provides.has(needed)) continue;
+      if (needed.endsWith("PHStateSchema")) {
+        emit(
+          needed,
+          `const ${needed} = BaseDocumentStateSchema.extend({ global: declared.${globalRoot}.validator });`,
+          "schema",
+        );
+      } else {
+        emit(
+          needed,
+          `const ${needed} = BaseDocumentHeaderSchema.extend({ documentType: z.literal(${modelCamel}DocumentType) });`,
+          "schema",
+        );
+      }
+      provides.delete(needed);
+    }
+  }
+  const header = (what: string) => `/**
+ * Version ${version} of the ${context.model.name} document model, under the names
+ * its generated code exported, for the editors, processors and tests that
+ * use them. ${what}
+ * Written by ph migrate. New code can use ${P}V${version} and
+ * DocumentOf<typeof ${P}V${version}> from the model instead.
+ */`;
+  if (lines.schema.some((line) => line.includes("Properties<"))) {
+    lines.schema.push(
+      "type Properties<T> = Required<{ [K in keyof T]: z.ZodType<T[K]> }>;",
+    );
+  }
+  const schema = lines.schema.join("\n\n");
+  const names = lines.names.join("\n\n");
+  // A type of the definition, such as the local state's, is declared in schema.ts.
+  const fromSchema = [...provides]
+    .filter(
+      ([name, home]) =>
+        home === "schema" && new RegExp(`\\b${name}\\b`).test(names),
+    )
+    .map(([name]) => (typeOnly.has(name) ? `type ${name}` : name));
+  return {
+    schema: `${header("The types and schemas, which read only ./definition.ts.")}\n${namesImports(schema, [])}\n\n${schema}\n`,
+    names: `${header("The model and what reads it, from ../family.ts.")}\n${namesImports(
+      names,
+      [
+        `import { ${[module, keeps.latestManifest].filter(Boolean).join(", ")} } from "../family.js";`,
+        fromSchema.length > 0
+          ? `import { ${fromSchema.join(", ")} } from "./schema.js";`
+          : "",
+        keeps.customUtils !== undefined
+          ? `import * as customUtils from ${literal(keeps.customUtils)};`
+          : "",
+      ],
+    )}\n\n${names}\n`,
+    provides,
+  };
+}
+
+export const DOCUMENT_MODEL_VALUES = [
+  "BaseDocumentHeaderSchema",
+  "BaseDocumentStateSchema",
+  "PHDocumentController",
+  "createBaseState",
+  "defaultBaseState",
+];
+
+export const DOCUMENT_MODEL_TYPES = [
+  "DocumentModelModule",
+  "DocumentModelUtils",
+  "GlobalStateOf",
+  "InputOf",
+  "LocalStateOf",
+  "PHAuthState",
+  "PHBaseState",
+  "PHDocument",
+  "PHDocumentState",
+  "SignalDispatch",
+  "SourceOf",
+];
+
+/** The imports a names file's `text` uses. */
+function namesImports(text: string, extra: readonly string[]): string {
+  const uses = (name: string) => new RegExp(`\\b${name}\\b`).test(text);
+  const values = DOCUMENT_MODEL_VALUES.filter(uses);
+  const types = DOCUMENT_MODEL_TYPES.filter(uses);
+  const fromModel = [...values, ...types.map((name) => `type ${name}`)];
+  const declared = /\bdeclared\./.test(text)
+    ? /declared\.\w+\.validator/.test(text)
+      ? `import * as declared from "./definition.js";`
+      : `import type * as declared from "./definition.js";`
+    : "";
+  return [
+    fromModel.length > 0
+      ? `import { ${fromModel.join(", ")} } from "document-model";`
+      : "",
+    /\bz\./.test(text) ? `import { z } from "zod";` : "",
+    /(?<!\.)\bZodType</.test(text) ? `import type { ZodType } from "zod";` : "",
+    declared,
+    ...extra.filter((line) => line !== ""),
+  ]
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+/** The class declarations and error-code types of each generated error file. */
+export function errorsFileText(
+  context: VersionContext,
+  errorFiles: readonly string[],
+): { readonly text: string; readonly names: Set<string> } | undefined {
+  if (context.errorsNeeded.size === 0) return undefined;
+  const classes = new Map<string, string>();
+  const codes = new Set<string>();
+  for (const path of errorFiles) {
+    const file = sourceFile(context.project, context.input, path);
+    for (const declaration of file.getClasses()) {
+      const name = declaration.getName();
+      if (
+        name === undefined ||
+        classes.has(name) ||
+        !context.errorsNeeded.has(name)
+      ) {
+        continue;
+      }
+      const text = declaration.getText();
+      classes.set(name, declaration.isExported() ? text : `export ${text}`);
+    }
+    const alias = file.getTypeAlias("ErrorCode")?.getTypeNode();
+    if (alias !== undefined) {
+      for (const member of Node.isUnionTypeNode(alias)
+        ? alias.getTypeNodes()
+        : [alias]) {
+        codes.add(member.getText());
+      }
+    }
+  }
+  if (classes.size === 0) return undefined;
+  const text = `/**
+ * Error classes of version ${context.version} of ${context.model.name} that code outside
+ * the reducers declaring them throws or imports, kept from the generated
+ * code. A reducer throws the classes its operation's context passes in errors.
+ */
+export type ErrorCode = ${codes.size === 0 ? "string" : [...codes].join(" | ")};
+
+export interface ReducerError {
+  errorCode: ErrorCode;
+}
+
+${[...classes.values()].join("\n\n")}
+`;
+  return {
+    text,
+    names: new Set(["ErrorCode", "ReducerError", ...classes.keys()]),
+  };
+}

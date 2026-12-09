@@ -23,6 +23,8 @@ import {
   sourceFile,
   unwrapExpression,
 } from "./context.js";
+import { importBindings } from "../migration-ast.js";
+import { valueImportNames } from "../subgraph-migration/source-imports.js";
 
 /** A module name written as a string or a template literal without substitutions. */
 type ModuleLiteral = StringLiteral | NoSubstitutionTemplateLiteral;
@@ -151,71 +153,177 @@ function emittedExtension(path: string): string {
   return ".js";
 }
 
+/** An import that closes a cycle among the files the converted model loads. */
+export type ImportCycle = {
+  readonly file: string;
+  readonly line: number;
+  /** The binding the importer reads when it loads, or `*` for a re-export. */
+  readonly name: string;
+  readonly from: string;
+  /** The files of the cycle, starting and ending with `file`. */
+  readonly path: readonly string[];
+};
+
 /**
- * A value a file the model loads imports from a compatibility barrel: the
- * barrel reads the model's family when it loads, so that import is a cycle.
- * A name used only as a type is erased and is no cycle.
+ * The first cycle of load-time imports among the files `entry` loads that
+ * passes through `readers`, the files that read the materialized model. A
+ * cycle without one existed before, among the reducers and the project's
+ * own files, and is left alone. An import read only as a type is erased and
+ * loads nothing; `import()` loads only when called.
  */
-export function compatValueImport(
+export function importCycle(
   files: ReadonlyMap<string, string>,
   layout: ModelsLayout,
-  root: string,
-) {
-  const project = new Project({ useInMemoryFileSystem: true });
-  for (const [path, text] of files) {
-    const loaded =
-      CODE_FILE.test(path) &&
-      (/^v\d+\//.test(path.slice(root.length + 1)) ||
-        path.startsWith(`${root}/upgrades/`)) &&
-      !path.includes("/tests/");
-    if (!loaded) continue;
+  entry: string,
+  readers: ReadonlySet<string>,
+): ImportCycle | undefined {
+  const project = new Project({
+    useInMemoryFileSystem: true,
+    // The model may load JavaScript, as in rewriteImports.
+    compilerOptions: { allowJs: true },
+  });
+  type Edge = {
+    readonly to: string;
+    readonly line: number;
+    readonly name: string;
+    readonly from: string;
+  };
+  const edges = new Map<string, Edge[]>();
+  const queue = [entry];
+  for (let path = queue.pop(); path !== undefined; path = queue.pop()) {
+    if (edges.has(path)) continue;
+    const text = files.get(path);
+    if (text === undefined || !CODE_FILE.test(path)) continue;
     const file = project.createSourceFile(`/${path}`, text, {
       overwrite: true,
     });
+    const values = valueImportNames(file);
+    const out: Edge[] = [];
+    const add = (specifier: string | undefined, line: number, name: string) => {
+      if (specifier === undefined) return;
+      const to = resolveSpecifier(files, layout, path, specifier);
+      if (to === undefined) return;
+      out.push({ to, line, name, from: specifier });
+      queue.push(to);
+    };
     for (const declaration of file.getImportDeclarations()) {
       if (declaration.isTypeOnly()) continue;
-      const specifier = declaration.getModuleSpecifierValue();
-      const target = resolveSpecifier(files, layout, path, specifier);
+      const read = importBindings(declaration).find(
+        ({ local, isTypeOnly }) => !isTypeOnly && values.has(local.getText()),
+      );
+      // An import that binds nothing runs its module; one whose bindings are
+      // all read as types is erased.
+      if (declaration.getImportClause() !== undefined && read === undefined) {
+        continue;
+      }
+      add(
+        declaration.getModuleSpecifierValue(),
+        declaration.getStartLineNumber(),
+        read?.local.getText() ?? "*",
+      );
+    }
+    for (const declaration of file.getExportDeclarations()) {
+      if (declaration.isTypeOnly()) continue;
+      const named = declaration.getNamedExports();
       if (
-        target === undefined ||
-        !/\/compat\/v\d+\/(?:index|hooks)\.tsx?$/.test(target) ||
-        !target.startsWith(`${root}/`)
+        named.length > 0 &&
+        named.every((specifier) => specifier.isTypeOnly())
       ) {
         continue;
       }
-      const locals = [
-        ...declaration
-          .getNamedImports()
-          .filter((named) => !named.isTypeOnly())
-          .map((named) =>
-            (named.getAliasNode() ?? named.getNameNode()).getText(),
-          ),
-        declaration.getNamespaceImport()?.getText(),
-        declaration.getDefaultImport()?.getText(),
-      ].filter((name): name is string => name !== undefined);
-      for (const name of locals) {
-        const value = file
-          .getDescendantsOfKind(SyntaxKind.Identifier)
-          .find(
-            (identifier) =>
-              identifier.getText() === name &&
-              identifier.getFirstAncestorByKind(
-                SyntaxKind.ImportDeclaration,
-              ) === undefined &&
-              identifier.getFirstAncestor((node) => Node.isTypeNode(node)) ===
-                undefined &&
-              !isPropertyName(identifier),
-          );
-        if (value !== undefined) {
-          return {
-            file: path,
-            line: value.getStartLineNumber(),
-            name,
-            from: specifier,
-          };
-        }
+      add(
+        declaration.getModuleSpecifierValue(),
+        declaration.getStartLineNumber(),
+        named.find((specifier) => !specifier.isTypeOnly())?.getName() ?? "*",
+      );
+    }
+    edges.set(path, out);
+  }
+  // Tarjan's strongly connected components over the loaded files.
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const components: string[][] = [];
+  let counter = 0;
+  const connect = (node: string) => {
+    index.set(node, counter);
+    low.set(node, counter);
+    counter++;
+    stack.push(node);
+    onStack.add(node);
+    for (const { to } of edges.get(node) ?? []) {
+      if (!edges.has(to)) continue;
+      if (!index.has(to)) {
+        connect(to);
+        low.set(node, Math.min(low.get(node)!, low.get(to)!));
+      } else if (onStack.has(to)) {
+        low.set(node, Math.min(low.get(node)!, index.get(to)!));
       }
     }
+    if (low.get(node) === index.get(node)) {
+      const component: string[] = [];
+      let member: string;
+      do {
+        member = stack.pop()!;
+        onStack.delete(member);
+        component.push(member);
+      } while (member !== node);
+      components.push(component);
+    }
+  };
+  for (const node of [...edges.keys()].sort()) {
+    if (!index.has(node)) connect(node);
+  }
+  for (const component of components) {
+    const members = new Set(component);
+    const inside = (node: string) =>
+      (edges.get(node) ?? []).filter(({ to }) => members.has(to));
+    if (
+      !component.some((node) => readers.has(node)) ||
+      (component.length === 1 &&
+        !inside(component[0]).some(({ to }) => to === component[0]))
+    ) {
+      continue;
+    }
+    // Name the import that enters the readers from the model's own code,
+    // which is the one the project can change.
+    const sorted = [...component].sort();
+    const [importer, edge] =
+      sorted
+        .flatMap((node) =>
+          readers.has(node)
+            ? []
+            : inside(node)
+                .filter(({ to }) => readers.has(to))
+                .map((found) => [node, found] as const),
+        )
+        .at(0) ??
+      sorted.flatMap((node) =>
+        inside(node).map((found) => [node, found] as const),
+      )[0];
+    // The way back from the imported file to the importer.
+    const previous = new Map<string, string>([[edge.to, edge.to]]);
+    const walk = [edge.to];
+    for (let node = walk.shift(); node !== undefined; node = walk.shift()) {
+      if (node === importer) break;
+      for (const { to } of inside(node)) {
+        if (previous.has(to)) continue;
+        previous.set(to, node);
+        walk.push(to);
+      }
+    }
+    const back: string[] = [];
+    for (let node = importer; node !== edge.to; node = previous.get(node)!) {
+      back.unshift(node);
+    }
+    return {
+      file: importer,
+      line: edge.line,
+      name: edge.name,
+      from: edge.from,
+      path: [importer, edge.to, ...back],
+    };
   }
   return undefined;
 }
@@ -226,59 +334,6 @@ export const BARRELS = new Set([
   "document-models/document-models.ts",
   "document-models/upgrade-manifests.ts",
 ]);
-
-/**
- * Which names files outside the model's generated code import from it. A
- * namespace import or an `export *` of it counts as importing every name.
- */
-export function importedModelNames(
-  project: Project,
-  input: Input,
-  root: string,
-): (name: string) => boolean {
-  const names = new Set<string>();
-  let all = false;
-  const generated = (path: string) =>
-    /\/v\d+\/(?:gen\/|module\.ts$|actions\.ts$|utils\.ts$|index\.ts$)/.test(
-      path,
-    ) || path === `${root}/index.ts`;
-  for (const [path, text] of input.files) {
-    if (
-      !CODE_FILE.test(path) ||
-      (path.startsWith(`${root}/`) && generated(path))
-    ) {
-      continue;
-    }
-    if (!text.includes(input.dirName) && !path.startsWith(`${root}/`)) continue;
-    const file = sourceFile(project, input, path);
-    for (const declaration of [
-      ...file.getImportDeclarations(),
-      ...file.getExportDeclarations(),
-    ]) {
-      const specifier = declaration.getModuleSpecifierValue();
-      if (specifier === undefined) continue;
-      const target = resolveSpecifier(input.files, input, path, specifier);
-      if (
-        target === undefined ||
-        !target.startsWith(`${root}/`) ||
-        !generated(target)
-      ) {
-        continue;
-      }
-      if (Node.isImportDeclaration(declaration)) {
-        if (declaration.getNamespaceImport() !== undefined) all = true;
-        for (const named of declaration.getNamedImports())
-          names.add(named.getName());
-      } else if (declaration.getNamedExports().length === 0) {
-        all = true;
-      } else {
-        for (const named of declaration.getNamedExports())
-          names.add(named.getName());
-      }
-    }
-  }
-  return (name) => all || names.has(name);
-}
 
 /** Merges named imports of one specifier, as the rewrite can split a file's import in two. */
 export function mergeImports(file: SourceFile) {
@@ -327,14 +382,38 @@ export function wholeHome(
  */
 export type Removal =
   | { readonly kind: "moved"; readonly to: string }
-  | { readonly kind: "replaced"; readonly homes: ReadonlyMap<string, string> };
+  | {
+      readonly kind: "replaced";
+      readonly homes: ReadonlyMap<string, string>;
+      /**
+       * Present when the file that replaces this one still exports every name
+       * it exported: only the importers it holds move to the names' homes,
+       * and any other importer keeps its import.
+       */
+      readonly rewriteFor?: (importer: string) => boolean;
+    };
 
 export const replaced = (
   homes: ReadonlyMap<string, string> = new Map(),
+  rewriteFor?: (importer: string) => boolean,
 ): Removal => ({
   kind: "replaced",
   homes,
+  ...(rewriteFor === undefined ? {} : { rewriteFor }),
 });
+
+/** Whether `removal` changes what an import in `importer` names. */
+export function rewrites(
+  removal: Removal | undefined,
+  importer: string,
+): removal is Removal {
+  return (
+    removal !== undefined &&
+    (removal.kind === "moved" ||
+      removal.rewriteFor === undefined ||
+      removal.rewriteFor(importer))
+  );
+}
 
 export type Unresolved = {
   readonly file: string;
@@ -351,7 +430,7 @@ export type Unresolved = {
    * when it would change what other importers get, `collides` when another
    * mock or unmock in the package would move to the same file.
    */
-  readonly mocked?: "unsafe" | "collides";
+  readonly mocked?: "unsafe" | "collides" | "split";
   /** The colliding call is an unmock, not a mock. */
   readonly unmocks?: true;
   /**
@@ -368,18 +447,33 @@ export type Unresolved = {
   /** The specifier names the removed file through percent-encoding. */
   readonly encoded?: true;
   readonly sideEffect?: true;
+  /** The project file the specifier named before the migration. */
+  readonly target?: string;
+};
+
+/** A string that names a file the migration removes or moves, used for something other than loading it. */
+export type NamedString = {
+  readonly file: string;
+  readonly line: number;
+  readonly specifier: string;
+  /** The file the string named before the migration. */
+  readonly target: string;
+  /** Where the migration moves the file that holds the string, when it moves it. */
+  readonly movedTo?: string;
 };
 
 /**
  * Points every import and re-export of a deleted file at the file that now
- * provides each name. Returns the names nothing provides.
+ * provides each name. Returns the names nothing provides, and the strings
+ * that name a removed or moved file outside a place that loads a module.
  */
 export function rewriteImports(
   files: Map<string, string>,
   layout: ModelsLayout,
   universe: ReadonlyMap<string, string>,
   removals: ReadonlyMap<string, Removal>,
-): Unresolved[] {
+): { readonly unresolved: Unresolved[]; readonly strings: NamedString[] } {
+  const strings: NamedString[] = [];
   const project = new Project({
     useInMemoryFileSystem: true,
     manipulationSettings: { quoteKind: QuoteKind.Double },
@@ -429,7 +523,7 @@ export function rewriteImports(
       if (specifier === undefined) continue;
       const target = resolveSpecifier(universe, layout, path, specifier);
       const removal = target === undefined ? undefined : removals.get(target);
-      if (removal === undefined) continue;
+      if (!rewrites(removal, path)) continue;
       if (encoded(specifier)) {
         unresolved.push({
           file: path,
@@ -475,6 +569,7 @@ export function rewriteImports(
           line: declaration.getStartLineNumber(),
           name,
           from: specifier,
+          target,
         });
       const singleHome = () => wholeHome(homes);
       const respecify = (home: string) => specifierFor(path, home, specifier);
@@ -588,9 +683,23 @@ export function rewriteImports(
         !follows &&
         (before !== after ||
           [before, after].some(
-            (target) => target !== undefined && removals.has(target),
+            (target) =>
+              target !== undefined && rewrites(removals.get(target), path),
           ));
       if (!stale) continue;
+      // A string passed to a call that loads or mocks a module, however that
+      // call is reached, is a module name the migration cannot rewrite; any
+      // other string only mentions the path.
+      if (!loadsModule(literal)) {
+        strings.push({
+          file: origin,
+          line: literal.getStartLineNumber(),
+          specifier,
+          target: (before ?? after)!,
+          ...(origin === path ? {} : { movedTo: path }),
+        });
+        continue;
+      }
       unresolved.push({
         file: movedFrom.get(path) ?? path,
         line: literal.getStartLineNumber(),
@@ -603,7 +712,7 @@ export function rewriteImports(
       const target = resolveSpecifier(universe, layout, path, specifier);
       if (target === undefined) continue;
       const removal = removals.get(target);
-      if (removal === undefined) continue;
+      if (!rewrites(removal, path)) continue;
       // `import("…").Name` in a type; it is erased, so it loads nothing.
       const typeQuery = literal
         .getParentIfKind(SyntaxKind.LiteralType)
@@ -689,6 +798,29 @@ export function rewriteImports(
       files.set(path, file.getFullText());
     }
   }
+  // A mock and an unmock of one module must still name one module.
+  const byModule = new Map<string, MovedMock[]>();
+  for (const [home, mocks] of movedMocks) {
+    for (const mock of mocks) {
+      byModule.set(mock.mocked, [
+        ...(byModule.get(mock.mocked) ?? []),
+        { ...mock, home },
+      ]);
+    }
+  }
+  for (const mocks of byModule.values()) {
+    if (new Set(mocks.map(({ home }) => home)).size < 2) continue;
+    for (const { file, line, from, unmocks } of mocks) {
+      unresolved.push({
+        file,
+        line,
+        name: "*",
+        from,
+        mocked: "split",
+        ...(unmocks ? { unmocks: true as const } : {}),
+      });
+    }
+  }
   // A runner keeps one mock per module, so mocks of different modules moved
   // onto one file would leave only the last registered.
   for (const mocks of movedMocks.values()) {
@@ -704,10 +836,72 @@ export function rewriteImports(
       });
     }
   }
-  return unresolved;
+  return { unresolved, strings };
+}
+
+/** The names of calls whose first argument names a module to load or mock. */
+const LOADING_CALLS =
+  /^(?:import|require|mock|doMock|setMock|unmock|doUnmock|dontMock|importActual|importMock|requireActual|requireMock|createMockFromModule)$/;
+
+/**
+ * Whether `literal` is an argument of a call that loads or mocks a module,
+ * reached through any receiver (`testApi.vi.mock`, a local `v = vi`), through
+ * `.call` or `.apply`, or as the `import()` such a call takes.
+ */
+function loadsModule(literal: ModuleLiteral): boolean {
+  let node: Node = literal;
+  for (let parent = node.getParent(); parent !== undefined;) {
+    if (
+      Node.isParenthesizedExpression(parent) ||
+      Node.isAsExpression(parent) ||
+      Node.isAwaitExpression(parent) ||
+      Node.isSatisfiesExpression(parent) ||
+      Node.isNonNullExpression(parent)
+    ) {
+      node = parent;
+      parent = parent.getParent();
+      continue;
+    }
+    break;
+  }
+  const call = node.getParent();
+  if (!Node.isCallExpression(call) || !call.getArguments().includes(node)) {
+    return false;
+  }
+  const callee = unwrapExpression(call.getExpression());
+  // `createRequire(import.meta.url)("…")` loads its argument as require does.
+  if (
+    Node.isCallExpression(callee) &&
+    /(?:^|\.)createRequire$/.test(
+      unwrapExpression(callee.getExpression()).getText(),
+    )
+  ) {
+    return call.getArguments()[0] === node;
+  }
+  const last = (expression: Node): string | undefined =>
+    expression.getKind() === SyntaxKind.ImportKeyword
+      ? "import"
+      : Node.isIdentifier(expression)
+        ? expression.getText()
+        : Node.isPropertyAccessExpression(expression)
+          ? expression.getName()
+          : undefined;
+  const name = last(callee);
+  if (
+    (name === "call" || name === "apply") &&
+    Node.isPropertyAccessExpression(callee)
+  ) {
+    return LOADING_CALLS.test(
+      last(unwrapExpression(callee.getExpression())) ?? "",
+    );
+  }
+  if (name === "import") return true;
+  return LOADING_CALLS.test(name ?? "") && call.getArguments()[0] === node;
 }
 
 type MovedMock = {
+  /** The file the mock moves to, once grouped by module. */
+  readonly home?: string;
   readonly file: string;
   readonly line: number;
   readonly from: string;

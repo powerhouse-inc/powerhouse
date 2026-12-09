@@ -31,7 +31,13 @@ export const update = command({
       { default: chalk },
       { readPackage },
       { writePackage },
-      { getTagFromVersion, logVersionUpdate, parsePackageVersion, runCmd },
+      {
+        getTagFromVersion,
+        logVersionUpdate,
+        parsePackageVersion,
+        runCmd,
+        syncLinkedRouterTypes,
+      },
       { resolveRegistryUrl },
       { updateInstalledPackages },
     ] = await Promise.all([
@@ -112,6 +118,7 @@ export const update = command({
     }
 
     await writePackage(packageJson);
+    syncLinkedRouterTypes(process.cwd(), packageJson);
 
     console.log(chalk.green(`\n✅ Project updated successfully\n`));
 

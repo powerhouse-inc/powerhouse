@@ -9,7 +9,7 @@ import { cn } from "../../lib/cn.js";
 import { buttonVariants } from "../../ui/button.js";
 import { useReach, type Reach } from "./use-reach.js";
 
-const REACH_TAG: Record<Reach | "off", { tone: Tone; label: string }> = {
+export const REACH_TAG: Record<Reach | "off", { tone: Tone; label: string }> = {
   checking: { tone: "idle", label: "Checking" },
   up: { tone: "ok", label: "Listening" },
   down: { tone: "error", label: "Not answering" },

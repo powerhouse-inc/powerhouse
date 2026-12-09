@@ -5,7 +5,7 @@ description: Scaffold a drive app with `ph generate app`, see the files it write
 
 # Create a drive app
 
-A drive app is the view Connect shows for a drive: its own listing, forms and tools around the open document. It is an editor module for the `powerhouse/document-drive` document type. It lives in `editors/`, beside the project's editors.
+A drive app is the view Connect shows for a drive: its own listing, forms, and tools around the open document. It is an editor module for the `powerhouse/document-drive` document type. It lives in `editors/`, beside the project's editors.
 
 ## Generate the drive app
 

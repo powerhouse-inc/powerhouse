@@ -27,7 +27,14 @@
     "check:doc-snippets": "tsx ./scripts/check-doc-snippets.ts",
     "heroku-postbuild": "npm run build",
     "slides:preview": "pnpm dlx @marp-team/marp-cli@4.2.3 -s ./slides",
-    "slides:build": "pnpm dlx @marp-team/marp-cli@4.2.3 ./slides"
+    "slides:build": "pnpm dlx @marp-team/marp-cli@4.2.3 ./slides",
+    "verify": "vitest run",
+    "verify:structure": "vitest run structure",
+    "verify:prose": "vitest run prose vale",
+    "verify:snippets": "vitest run snippets",
+    "verify:report": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON verify/report.ts",
+    "vale:rules": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON verify/vale-rules.ts",
+    "agents:sync": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/agents-sync.ts"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.0",
@@ -42,14 +49,26 @@
     "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "cross-env": "10.1.0",
     "@docusaurus/module-type-aliases": "3.10.0",
     "@docusaurus/plugin-client-redirects": "3.10.0",
     "@docusaurus/tsconfig": "3.10.0",
     "@docusaurus/types": "3.10.0",
+    "@types/mdast": "4.0.4",
+    "@types/node": "24.19.4",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "tsx": "4.23.13"
+    "cross-env": "10.1.0",
+    "github-slugger": "2.0.0",
+    "mdast-util-from-markdown": "2.0.3",
+    "mdast-util-gfm": "3.1.0",
+    "mdast-util-mdx": "3.0.0",
+    "mdast-util-to-string": "4.0.0",
+    "micromark-extension-gfm": "3.0.0",
+    "micromark-extension-mdxjs": "3.0.0",
+    "tsx": "4.23.13",
+    "typescript": "6.0.3",
+    "vitest": "5.0.3",
+    "yaml": "2.9.1"
   },
   "browserslist": {
     "production": [

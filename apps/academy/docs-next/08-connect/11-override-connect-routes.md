@@ -9,7 +9,7 @@ Every page Connect shows is a file route in `node_modules/@powerhousedao/connect
 
 ## Override a route
 
-Each of Connect's route files exports `options`: everything but the component, which is the loader, search params, pending view and title. Every route option key is present, typed `undefined` where the route doesn't set it. An override spreads `options` and sets its own `component`:
+Each of Connect's route files exports `options`: everything but the component, which is the loader, search params, pending view, and title. Every route option key is present, typed `undefined` where the route doesn't set it. An override spreads `options` and sets its own `component`:
 
 ```tsx
 // hosts/connect/routes/_app/d/$driveSlug.tsx
@@ -33,7 +33,7 @@ function InventoryDrive() {
 
 | Path | File | What it renders |
 | --- | --- | --- |
-| Every page | `__root.tsx` | The page, the title and the loading shell. You can't override it. |
+| Every page | `__root.tsx` | The page, the title, and the loading shell. You can't override it. |
 | The layout | `_app.tsx` | The sidebar beside the content. A project's `_app.tsx` replaces it. See [Change the layout and the loading screen](06-change-the-layout.md). |
 | `/` | `_app/index.tsx` | Home: the drives. |
 | `/d/$driveSlug` | `_app/d/$driveSlug.tsx` | The drive: its drive app, or the sign-in gate, around the node route. |

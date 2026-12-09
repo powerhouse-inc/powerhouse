@@ -54,17 +54,21 @@ A state or input type named like a scalar, such as `Address`, stops the conversi
 | `<name>.json` | Removed. |
 | `v<n>/gen/`, `actions.ts`, `module.ts`, `utils.ts`, `schema.graphql` | Removed. |
 | `upgrades/upgrade-manifest.ts`, `upgrades/versions.ts` | Removed. `upgrades/index.ts` holds the manifest. |
-| `v<n>/index.ts`, `index.ts`, `upgrades/index.ts` | Rewritten in the layout `ph generate document-model --name` writes. |
-| | `v<n>/definition.ts`: the state and metadata, declared with `defineDocumentModel`. |
+| `index.ts` | Exports the family (each version, the latest one and the upgrade manifest), the `v<n>` upgrade transitions it exported, and every name the latest version exported. |
+| | `family.ts`: materializes every version. |
+| `upgrades/index.ts` | Rewritten in the layout `ph generate document-model --name` writes. |
+| | `v<n>/definition.ts`: the state, metadata and operation inputs, declared with `defineDocumentModel`. |
 | `v<n>/src/reducers/<module>.ts` | `v<n>/modules/<module>.ts`: the module's operations, with each reducer body kept. |
+| | `v<n>/version.ts`: the version and its modules. |
+| `v<n>/index.ts` | Exports every name the version's generated code exported, from the files below. |
+| | `v<n>/schema.ts`: the types and Zod schemas. `v<n>/names.ts`: the model, its reducer, actions, `utils`, creators, guards, and factories. |
 | Other files under `v<n>/src/` | Moved into `v<n>/`. |
-| `v<n>/hooks.ts` | `compat/v<n>/hooks.ts`. |
-| `v<n>/src/index.ts` | `compat/v<n>/custom.ts`. |
+| `v<n>/src/index.ts` | `v<n>/custom.ts`. |
+| `v<n>/hooks.ts` | Kept. |
 | | `v<n>/errors.ts`, when converted code still throws or imports a generated error class by name. |
-| | `compat/v<n>/index.ts` and `compat/v<n>/schema.ts`: the names the generated code exported. |
 | `upgrades/v<n>.ts` | Kept. |
 
-The converter rewrites the project's imports of removed files to `compat/v<n>/index.ts`, and regenerates the barrels in `document-models/`. [How document models work](../02-document-models/01-how-document-models-work.md) explains the new layout.
+Code that imports the model's `index.ts` or a `v<n>/index.ts` keeps working unchanged, because both still export every name they exported. The converter rewrites imports of the removed files to the file that now declares each name, and regenerates the barrels in `document-models/`. A string that names a removed file, such as a path passed to `join`, does not stop the conversion; the output lists each one as a note with its file and line, so you can check what it is used for. [How document models work](../02-document-models/01-how-document-models-work.md) explains the new layout.
 
 ## Convert subgraphs
 

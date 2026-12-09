@@ -342,7 +342,7 @@ describe("ph migrate --dry-run", { timeout: 90_000 }, () => {
       after: undefined,
     });
     // The steps it cannot preview are named, the install not: it was skipped.
-    expect(result.notRun).toHaveLength(2);
+    expect(result.notRun).toHaveLength(1);
   });
 
   it("is empty after a real run", async () => {

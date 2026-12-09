@@ -113,7 +113,8 @@ A model without local state leaves `scopes.local` out. Operations on the local s
 ## Shape the data
 
 - Make a collection a required list of required items: `ph.list(ph.ref(LineItem, { required: true }), { required: true })`, starting as `[]`.
-- Give each object in a list a required `id: ph.OID({ required: true })`. Use `ph.OID` for ids inside the document and `ph.PHID` for references to other documents.
+- Give each object in a list a required `id: ph.OID({ required: true })`. Use `ph.OID` for ids inside the document and `ph.PHID` for references to other documents, not `ph.ID`.
+- To show a referenced document's title or another of its fields, store a copy next to the `PHID`. A reducer can't read another document, so the action's input carries the value.
 - Use `ph.enum` for a status, with the first status in `initialValue`.
 - Use the array order as the list order. To reorder, add an operation such as `moveLineItem` instead of a `position` field.
 - Store a tree as a flat list with an optional `parentId: ph.OID()`.

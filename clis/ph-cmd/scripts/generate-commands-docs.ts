@@ -1,35 +1,31 @@
-import { writeCliDocsMarkdownFile } from "@powerhousedao/codegen/file-builders";
-import { init } from "../src/commands/init.js";
-import { ph } from "../src/commands/ph.js";
-import { selfUpdate } from "../src/commands/self-update.js";
-import { setupGlobals } from "../src/commands/setup-globals.js";
-import { update } from "../src/commands/update.js";
-import { useLocal } from "../src/commands/use-local.js";
-import { use } from "../src/commands/use.js";
+import {
+  cliCommandFiles,
+  listCliCommands,
+} from "@powerhousedao/codegen/file-builders";
+import * as cmdTs from "cmd-ts";
+import { readFileSync, writeFileSync } from "node:fs";
+import { ph, phCmdCommands } from "../src/commands/ph.js";
 
-const commands = [
-  { name: "init", command: init },
-  { name: "use", command: use },
-  { name: "update", command: update },
-  { name: "self-update", command: selfUpdate },
-  { name: "setup-globals", command: setupGlobals },
-  { name: "use-local", command: useLocal },
-];
+const packageDir = new URL("..", import.meta.url);
 
-const cliDescription = ph.description ?? "";
-const version =
-  process.env.WORKSPACE_VERSION ?? process.env.npm_package_version ?? "unknown";
-
-async function main() {
-  await writeCliDocsMarkdownFile({
-    filePath: "COMMANDS.md",
+/** ph-cmd's `COMMANDS.json` and `COMMANDS.md`, from its registered commands. */
+export async function commandFiles() {
+  const { version } = JSON.parse(
+    readFileSync(new URL("package.json", packageDir), "utf-8"),
+  ) as { version: string };
+  return cliCommandFiles({
+    cli: "ph-cmd",
+    bin: "ph",
+    commands: await listCliCommands(phCmdCommands, cmdTs),
     docsTitle: `PH-CMD CLI Commands (${version})`,
     docsIntroduction:
       "This document provides detailed information about the available commands in the PH-CMD CLI. The CLI is published as `ph-cmd` and is invoked with the `ph` command.",
-    cliDescription,
-    entries: commands,
+    cliDescription: ph.description ?? "",
   });
-  process.exit(0);
 }
 
-await main();
+if (import.meta.main) {
+  for (const [name, text] of Object.entries(await commandFiles())) {
+    writeFileSync(new URL(name, packageDir), text);
+  }
+}

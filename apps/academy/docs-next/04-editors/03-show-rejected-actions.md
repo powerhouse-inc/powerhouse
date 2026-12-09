@@ -5,7 +5,7 @@ description: Pass `dispatch` an `onErrors` and an `onSuccess` callback to learn 
 
 # Show rejected actions
 
-A dispatched action does not apply when its reducer throws or the document's policy denies the write. The reactor stores the action as an operation with the error, and the state stays the same. The editor learns about it only through the callbacks it passes to `dispatch`.
+A document rejects a dispatched action when its reducer throws or the document's policy denies the write. The reactor stores the action as an operation with the error. A denied write leaves the state as it was, and so does a reducer that throws on a base-reducer 3 document, the default for new documents. On a base-reducer 2 document, the changes a reducer made before it threw stay, so a reducer checks its rules before its first change. See [Operation errors](../02-document-models/05-operation-errors.md). The editor learns about a rejected action only through the callbacks it passes to `dispatch`.
 
 ## Show the error next to the input
 
@@ -63,6 +63,7 @@ The generated `editor.tsx` handles `setName` the same way. The messages come fro
 - If `onErrors` throws, `onSuccess` doesn't run.
 - When nothing lands, because there is no document or the write failed, only `onErrors` runs. It gets the error that stopped the dispatch.
 - When a reducer rejects one action of a batch, the other actions still apply.
+- The callbacks work with every reactor Connect runs: in the page, in a shared worker, or remote.
 
 ## Read the error's fields
 

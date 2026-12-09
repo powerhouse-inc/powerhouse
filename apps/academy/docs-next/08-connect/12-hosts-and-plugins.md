@@ -5,7 +5,7 @@ description: Run Connect as several hosts in `hosts/<name>/host.js` with their o
 
 # Hosts and Connect plugins
 
-A project runs Connect as one or more hosts. Each host is a `hosts/<name>/host.js` file that picks its routes folder, its config and its plugins. `ph init` writes `host.js` files for the built-in hosts, `connect`, `switchboard`, `vetra`, `desktop`, `assistant` and `cli`, and a `hosts/README.md` that describes their format. [How hosts work](../11-hosts/01-how-hosts-work.md) explains hosts of every kind, their runners and their verbs. This page covers the hosts that run Connect.
+A project runs Connect as one or more hosts. Each host is a `hosts/<name>/host.js` file that picks its routes folder, its config, and its plugins. `ph init` writes `host.js` files for the built-in hosts, `connect`, `switchboard`, `vetra`, `desktop`, `assistant`, and `cli`, and a `hosts/README.md` that describes their format. [How hosts work](../11-hosts/01-how-hosts-work.md) explains hosts of every kind, their runners, and their verbs.
 
 ## Give a host its own routes
 
@@ -26,7 +26,7 @@ export default {
 - The folder works like `hosts/connect/routes/`. Its `_app.tsx`, `_app/` routes and overrides apply to that host only.
 - `ph run lab dev` and `ph run lab build` write its route tree to `.ph/hosts/lab/routes.gen.ts`. `hosts/connect/routes/` keeps `.ph/connect-routes.gen.ts`.
 - `ph build` offers and type-checks `hosts/connect/routes/` only. Another host's folder reaches no other Connect.
-- The host's stylesheet is `hosts/lab/style.css`, beside its routes folder.
+- The host's style sheet is `hosts/lab/style.css`, beside its routes folder.
 
 ## Type-check a host's routes
 
@@ -63,7 +63,7 @@ ph run lab dev
 
 - `build` writes to the host's `runner.outDir`, `.ph/connect-build/dist` by default, as `ph connect build` does. `serve` serves the same folder. `dist/` is the package that `ph build` writes.
 - Each host's dev server keeps its own Vite cache, `node_modules/.vite-<host>`, so `ph vetra` and `ph run lab dev` can run side by side.
-- A project made before 6.3 may have no `host.js` files. Write one yourself, as above, or run `ph migrate`.
+- A project made before 6.3 may have no `host.js` files. Write one yourself, as in the preceding examples, or run `ph migrate`.
 
 Each command picks its port from one setting:
 
@@ -82,7 +82,7 @@ Each command picks its port from one setting:
 
 | Plugin | Keys it owns | Adds |
 | --- | --- | --- |
-| `@powerhousedao/connect/plugins/generic` | `drives.allowAddDrive`, `drives.sections`, `drives.icons`, `home.background` | Connect's sidebar, home page, drive views and settings tabs. |
+| `@powerhousedao/connect/plugins/generic` | `drives.allowAddDrive`, `drives.sections`, `drives.icons`, `home.background` | Connect's sidebar, home page, drive views, and settings tabs. |
 | `@powerhousedao/connect/plugins/sentry` | `sentry.dsn` | Error reports to Sentry. |
 | `@powerhousedao/connect/plugins/openpanel` | `openPanel.clientId`, `openPanel.trackUiEvents`, `openPanel.trackOperations` | OpenPanel analytics. |
 | `@powerhousedao/connect/plugins/assistant` | `ai.assistantEnabled` | The in-browser AI assistant. |

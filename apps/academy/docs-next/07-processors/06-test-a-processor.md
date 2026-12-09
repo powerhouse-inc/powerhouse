@@ -79,7 +79,7 @@ describe("TodoIndex", () => {
 });
 ```
 
-- `operationsWithContext` leaves `context.resultingState` unset. A processor that parses it needs the state added, as above. The example gives every operation the document's final state, as a replay with `replayState: "latest"` does.
+- `operationsWithContext` leaves `context.resultingState` unset. A processor that parses it needs the state added, as in the preceding example. The example gives every operation the document's final state, as a replay with `replayState: "latest"` does.
 - The operations arrive in timestamp order, on the `main` branch, with ordinals from 1.
 - Calling `onOperations` directly skips the filter. Test the filter on its own when it matters.
 

@@ -76,7 +76,6 @@ import {
   type AgentFileResult,
   writeAgentInstructionFiles,
 } from "./agent-files.js";
-import { CODEGEN_PACKAGE, codegenSkills, syncSkills } from "./agent-skills.js";
 import {
   type JsonObject,
   type MergedJsonArray,
@@ -444,9 +443,6 @@ export async function writeAiConfigFiles(
   projectDir = process.cwd(),
 ): Promise<AgentFileResult[]> {
   const results = await writeAgentInstructionFiles(projectDir);
-  results.push(
-    ...(await syncSkills(projectDir, codegenSkills(), CODEGEN_PACKAGE)),
-  );
   // .mcp.json / .cursor/mcp.json: committed files that may hold hand-added
   // servers; migrateReactorMcpEntries rewrites only the reactor-mcp entry.
   await seedUserOwnedFile(

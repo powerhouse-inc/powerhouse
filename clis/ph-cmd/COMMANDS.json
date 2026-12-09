@@ -1,0 +1,524 @@
+{
+  "cli": "ph-cmd",
+  "bin": "ph",
+  "commands": [
+    {
+      "path": "init",
+      "aliases": [],
+      "description": "Initialize a new project",
+      "arguments": [
+        {
+          "name": "name",
+          "usage": "[name]",
+          "description": "The name of your project. A new directory will be created in your current directory with this name.",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--name",
+          "short": "-n",
+          "value": "<str>",
+          "description": "The name of your project. A new directory will be created in your current directory with this name.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--package-manager",
+          "short": "-p",
+          "value": "<value>",
+          "description": "Package manager that installs the project: `npm`, `pnpm`, `yarn` or `bun`. Defaults to the one that launched ph (npx, pnpm dlx, bunx), else the one that installed ph (unless npm), else bun, then pnpm 10.14 or later if installed, else npm.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--tag",
+          "short": "-t",
+          "value": "<value>",
+          "description": "Specify the release tag to use for your project. Can be one of: \"latest\", \"staging\", \"dev\", \"rc\", or \"next\".",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--version",
+          "short": "-v",
+          "value": "<str>",
+          "description": "Specify the exact semver release version to use for your project.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--remote-drive",
+          "short": "-r",
+          "value": "<str>",
+          "description": "Remote drive identifier.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--renown",
+          "value": "<str>",
+          "description": "The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--clone",
+          "value": "<str>",
+          "description": "Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--npm",
+          "description": "Use 'npm' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--pnpm",
+          "description": "Use 'pnpm' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--yarn",
+          "description": "Use 'yarn' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--bun",
+          "description": "Use 'bun' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--dev",
+          "short": "-d",
+          "description": "Use the `dev` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--staging",
+          "short": "-s",
+          "description": "Use the `staging` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--rc",
+          "description": "Use the `rc` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--next",
+          "description": "Use the `next` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--uniform-runners",
+          "description": "Deprecated: no longer needed, `ph init` always scaffolds the hosts/ folder. Accepted with a warning; will be removed in a future release.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "use",
+      "aliases": [],
+      "description": "Specify the release version of Powerhouse dependencies to use.",
+      "arguments": [
+        {
+          "name": "tag",
+          "usage": "[tag]",
+          "description": "Specify the release tag to use for your project. Can be one of: \"latest\", \"staging\", \"dev\", \"rc\", or \"next\".",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--tag",
+          "short": "-t",
+          "value": "<value>",
+          "description": "Specify the release tag to use for your project. Can be one of: \"latest\", \"staging\", \"dev\", \"rc\", or \"next\".",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--version",
+          "short": "-v",
+          "value": "<str>",
+          "description": "Specify the exact semver release version to use for your project.",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--skip-install",
+          "short": "-s",
+          "description": "Skip running `install` with your package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "update",
+      "aliases": [],
+      "description": "Update your Powerhouse dependencies and installed packages to their latest versions",
+      "arguments": [],
+      "options": [],
+      "flags": [
+        {
+          "name": "--skip-install",
+          "short": "-s",
+          "description": "Skip running `install` with your package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--update-packages",
+          "description": "Auto-update installed packages (powerhouse.config.json) to their newest same-major version",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "self-update",
+      "aliases": [],
+      "description": "Update the globally installed ph to the newest version of its release stream",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--tag",
+          "short": "-t",
+          "value": "<str>",
+          "description": "dist-tag to install (defaults to the running build's stream; e.g. latest, dev, next)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "setup-globals",
+      "aliases": [],
+      "description": "Initialize a new global project",
+      "arguments": [
+        {
+          "name": "name",
+          "usage": "[name]",
+          "description": "The name of your project. A new directory will be created in your current directory with this name.",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--name",
+          "short": "-n",
+          "value": "<str>",
+          "description": "The name of your project. A new directory will be created in your current directory with this name.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--package-manager",
+          "short": "-p",
+          "value": "<value>",
+          "description": "Package manager that installs the project: `npm`, `pnpm`, `yarn` or `bun`. Defaults to the one that launched ph (npx, pnpm dlx, bunx), else the one that installed ph (unless npm), else bun, then pnpm 10.14 or later if installed, else npm.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--tag",
+          "short": "-t",
+          "value": "<value>",
+          "description": "Specify the release tag to use for your project. Can be one of: \"latest\", \"staging\", \"dev\", \"rc\", or \"next\".",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--version",
+          "short": "-v",
+          "value": "<str>",
+          "description": "Specify the exact semver release version to use for your project.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--remote-drive",
+          "short": "-r",
+          "value": "<str>",
+          "description": "Remote drive identifier.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--renown",
+          "value": "<str>",
+          "description": "The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--clone",
+          "value": "<str>",
+          "description": "Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--npm",
+          "description": "Use 'npm' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--pnpm",
+          "description": "Use 'pnpm' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--yarn",
+          "description": "Use 'yarn' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--bun",
+          "description": "Use 'bun' as package manager",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--dev",
+          "short": "-d",
+          "description": "Use the `dev` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--staging",
+          "short": "-s",
+          "description": "Use the `staging` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--rc",
+          "description": "Use the `rc` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--next",
+          "description": "Use the `next` release tag.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--uniform-runners",
+          "description": "Deprecated: no longer needed, `ph init` always scaffolds the hosts/ folder. Accepted with a warning; will be removed in a future release.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "use-local",
+      "aliases": [],
+      "description": "Use your local `powerhouse` monorepo dependencies the current project.",
+      "arguments": [
+        {
+          "name": "monorepo path",
+          "usage": "[monorepo path]",
+          "description": "Path to your local powerhouse monorepo relative to this project",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--path",
+          "short": "-p",
+          "value": "<str>",
+          "description": "Path to your local powerhouse monorepo relative to this project",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--skip-install",
+          "short": "-s",
+          "description": "Skip running `install` with `pnpm`",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    }
+  ]
+}

@@ -165,7 +165,11 @@ describe("getSubgraphMetadata", () => {
 
     expect(
       getSubgraphMetadata(buildTsMorphProject(root), "statements"),
-    ).toEqual({ subgraphName: "statements", style: "schema-first" });
+    ).toEqual({
+      subgraphName: "statements",
+      style: "schema-first",
+      content: { kind: "legacy-class" },
+    });
   });
 });
 

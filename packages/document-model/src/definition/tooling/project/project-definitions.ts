@@ -13,6 +13,10 @@ import { compareArtifacts, sortedUniqueDiagnostics } from "../report/status.js";
 import type { LoadedDefinitionProject } from "../report/types.js";
 import type { DefinitionSourceLoader } from "../definition-source-loader.js";
 import { readStoredDocumentModels } from "../schema-first/stored-models.js";
+import {
+  findLegacyDocumentModels,
+  type LegacyDocumentModel,
+} from "./legacy-document-models.js";
 import { findUnregisteredDefinitions } from "./unregistered-definitions.js";
 
 /**
@@ -23,6 +27,11 @@ import { findUnregisteredDefinitions } from "./unregistered-definitions.js";
 export type ProjectDefinitions = LoadedDefinitionProject & {
   /** Absolute. No report carries it. */
   readonly packageRoot: string;
+  /**
+   * The model directories that hold a legacy document model, in discovery's
+   * order. Empty for requested sources, which have no model directories.
+   */
+  readonly legacyDocumentModels: readonly LegacyDocumentModel[];
 };
 
 /** Code-first sources are authored in normalized coordinates, so they need no relocation. */
@@ -171,5 +180,11 @@ export async function loadProjectDefinitions(request: {
       ),
     ),
     unregistered: scan.unregistered,
+    legacyDocumentModels: findLegacyDocumentModels({
+      packageRoot,
+      directories: loaded.directories ?? [],
+      documentModels: loaded.documentModels,
+      artifacts,
+    }),
   };
 }

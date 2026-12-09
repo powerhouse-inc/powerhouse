@@ -11,6 +11,7 @@ import {
 } from "./module-list.js";
 import type { ModulePageKind, PageModule } from "./page-module.js";
 import { focusedModule, listedModuleTarget } from "../../project/focus.js";
+import { KindDiagnostics } from "../../project/diagnostics.js";
 import { projectModules } from "../../project/kinds.js";
 import {
   EmptyKind,
@@ -35,7 +36,13 @@ export function ModuleKindPage({
     >
       <WithProject noteClassName="px-2 pt-2 @md/frame:px-3">
         {(snapshot) => (
-          <Modules kind={kind} focus={focus} snapshot={snapshot} />
+          <>
+            <KindDiagnostics
+              kind={kind}
+              className="mx-2 mt-2 shrink-0 @md/frame:mx-3 @md/frame:mt-3"
+            />
+            <Modules kind={kind} focus={focus} snapshot={snapshot} />
+          </>
         )}
       </WithProject>
     </div>

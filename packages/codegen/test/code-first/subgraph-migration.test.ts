@@ -2464,6 +2464,23 @@ describe("a directory without a subgraph class", () => {
       kind: "no-subgraph-class",
     },
     {
+      case: "a plain object with typeDefs and resolvers",
+      files: {
+        "index.ts":
+          'export const row = { typeDefs: "type Query { a: Int }", resolvers: {} };\n',
+      },
+      kind: "no-subgraph-class",
+    },
+    {
+      case: "a re-exported class extending an aliased BaseSubgraph",
+      files: {
+        "index.ts": 'export * from "./row.js";\n',
+        "row.ts":
+          'import { BaseSubgraph as Base } from "@powerhousedao/reactor-api";\nexport class RowSubgraph extends Base {}\n',
+      },
+      kind: "refused",
+    },
+    {
       case: "a class re-exported from its directory",
       files: {
         "index.ts": 'export { RowSubgraph } from "./row.js";\n',

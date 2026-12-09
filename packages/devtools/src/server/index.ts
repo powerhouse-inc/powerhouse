@@ -26,6 +26,8 @@ export {
   type ProjectSnapshot,
   type ProjectStateScope,
   type ProjectSubgraph,
+  type SubgraphAuthoring,
+  type SubgraphLegacyKind,
 } from "../api.js";
 export {
   createDevtoolsApiHandler,

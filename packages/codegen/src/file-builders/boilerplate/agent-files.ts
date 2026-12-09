@@ -14,7 +14,7 @@ const CLAUDE_IMPORT = "@AGENTS.md";
 
 export const MANAGED_RECORD_PATH = ".agents/powerhouse-managed.json";
 
-/** The files migrate writes agent guidance to, besides skill folders. */
+/** The files migrate writes agent guidance to. */
 export const MANAGED_AGENT_FILES = [
   "AGENTS.md",
   "CLAUDE.md",
@@ -44,7 +44,7 @@ export const AGENTS_MD_REPLACED_NOTICE =
 export const CLAUDE_MD_REPLACED_NOTICE =
   "⚠ CLAUDE.md did not start with @AGENTS.md, so ph migrate replaced the whole file; `git diff CLAUDE.md` shows what was there. Copy your own notes below the @AGENTS.md line.";
 
-export type ManagedRecord = { files: string[]; skills: string[] };
+export type ManagedRecord = { files: string[] };
 
 export function readManagedRecord(
   projectDir: string,
@@ -54,7 +54,7 @@ export function readManagedRecord(
   if (text === undefined) return undefined;
   try {
     const record = JSON.parse(text) as Partial<ManagedRecord>;
-    return { files: record.files ?? [], skills: record.skills ?? [] };
+    return { files: record.files ?? [] };
   } catch {
     console.warn(
       `⚠ ${MANAGED_RECORD_PATH} could not be read; deleted agent files are written again.`,
@@ -235,10 +235,7 @@ export async function writeAgentInstructionFiles(
     ...(record?.files ?? []),
     ...files.map(([path]) => path),
   ]);
-  await writeManagedRecord(projectDir, {
-    files: [...written],
-    skills: record?.skills ?? [],
-  });
+  await writeManagedRecord(projectDir, { files: [...written] });
   return results;
 }
 

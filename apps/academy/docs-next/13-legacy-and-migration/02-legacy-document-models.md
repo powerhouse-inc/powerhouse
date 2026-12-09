@@ -20,6 +20,8 @@ To change the model, change both sources. To leave this form, see [Migrate to th
 | `v<n>/tests/` | You. Codegen adds a test only for an operation the file does not test yet. |
 | `upgrades/v<n>.ts` | You. Codegen writes it once, when version n appears. |
 
+An editor of a legacy document model can read its document with the generated `useSelected<Model>Document()` hook from `hooks.ts`. The hook reads the document of the nearest `EditorDocumentProvider`, else Connect's selected document, so the editor also works in a route that renders it. See [Render an editor or a drive app in a route](../08-connect/05-render-an-editor-in-a-route.md).
+
 ## Change the model
 
 Change the specification and the reducer every time:

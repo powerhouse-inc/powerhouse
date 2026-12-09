@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "customConditions": ["source"],
+    "target": "ESNext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force"
+  },
+  "files": [],
+  "references": [
+    { "path": "../../connect" },
+    { "path": "../../../packages/analytics-engine/core" },
+    { "path": "../../../packages/builder-tools" },
+    { "path": "../../../packages/connect-core" },
+    { "path": "../../../packages/design-system" },
+    { "path": "../../../packages/document-model" },
+    { "path": "../../../packages/host-core" },
+    { "path": "../../../packages/pieces-framework" },
+    { "path": "../../../packages/reactor" },
+    { "path": "../../../packages/reactor-api" },
+    { "path": "../../../packages/reactor-browser" },
+    { "path": "../../../packages/shared" }
+  ]
+}

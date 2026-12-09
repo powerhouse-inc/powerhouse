@@ -4,3 +4,5 @@
 packages/codegen/src/codegen/goldens/scalar-codegen/**/*.txt text eol=lf
 # Fixtures the ph-cli tests compare byte for byte or parse as captured output.
 clis/ph-cli/test/fixtures/** text eol=lf
+# The command lists are byte-exact generator output that tests compare.
+clis/*/COMMANDS.* text eol=lf

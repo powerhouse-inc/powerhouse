@@ -147,4 +147,4 @@ Write a few scenario tests first, each running many operations the way a user wo
 3. **The operator is wrong.** `||` where `??` belongs turns `0`, `false` and `""` into the fallback. Fix the operator and test with a falsy value.
 4. **Both sides are valid.** Vary the inputs of a scenario test to reach both.
 
-When no valid input reaches a branch, fix the type, the rule or the operator that created it. Don't write a test around it.
+When no valid input reaches a branch, fix the type, the rule, or the operator that created it. Don't write a test around it.

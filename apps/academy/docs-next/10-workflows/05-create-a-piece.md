@@ -58,7 +58,7 @@ Switchboard runs the built piece, not the source. Run `ph build` after each chan
 ph build
 ```
 
-`ph build` bundles each `pieces/<name>/index.ts` into `dist/node/pieces/<name>/index.mjs`, with its dependencies inside it. Two kinds stay outside: Node.js built-ins, and a package that needs a native addon or a WebAssembly module. The build lists such a package in the piece's `package.json` `dependencies`, and the host installs it before it loads the piece. Next to the bundle it writes `descriptor.json`, which describes the piece's auth, actions and triggers, and a `package.json`. It also lists the piece in `dist/powerhouse.manifest.json`, with its version.
+`ph build` bundles each `pieces/<name>/index.ts` into `dist/node/pieces/<name>/index.mjs`, with its dependencies inside it. Two kinds stay outside: built-in modules of Node.js, and a package that needs a native addon or a WebAssembly module. The build lists such a package in the piece's `package.json` `dependencies`, and the host installs it before it loads the piece. Next to the bundle it writes `descriptor.json`, which describes the piece's auth, actions, and triggers, and a `package.json`. It also lists the piece in `dist/powerhouse.manifest.json`, with its version.
 
 `ph build` runs `tsc` first. A piece with type errors can load and still fail in a run, so fix them before you publish.
 

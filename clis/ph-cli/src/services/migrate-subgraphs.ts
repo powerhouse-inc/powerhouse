@@ -11,7 +11,7 @@ import {
   type SubgraphMigration,
 } from "@powerhousedao/codegen";
 import {
-  subgraphDirStyles,
+  subgraphDirContents,
   uncachedDefinitionSourceRevision,
   ViteTypeScriptSourceImportAdapter,
 } from "@powerhousedao/codegen/utils";
@@ -74,33 +74,50 @@ export async function migrateSubgraphs(
   let typeBaseline: ProjectTypeCheck | undefined;
   const outsideReaders = subgraphReaders(projectDir);
   const ignored = ignoredByGit(projectDir);
-  const styles = new Map(
-    subgraphDirStyles(join(projectDir, "subgraphs")).map(
-      ({ dirName, style }) => [dirName, style] as const,
+  const contents = new Map(
+    subgraphDirContents(join(projectDir, "subgraphs")).map(
+      ({ dirName, content }) => [dirName, content] as const,
     ),
   );
   let failed = false;
   let schemaFirst = 0;
   let indexSubgraphs = 0;
   const named = options.dirs.length > 0;
-  const requested = named ? options.dirs : [...styles.keys()];
+  const requested = named ? options.dirs : [...contents.keys()];
   const converted: string[] = [];
   const importer = new ViteTypeScriptSourceImportAdapter();
   const revision = uncachedDefinitionSourceRevision();
   try {
     for (const dirName of requested) {
       const label = `subgraphs/${dirName}`;
-      const style = styles.get(dirName);
-      if (style === undefined) {
+      const content = contents.get(dirName);
+      if (content === undefined) {
         out(
           `${label}: not found. Name a directory of subgraphs/ that has an index.ts.\n`,
         );
         failed = true;
         continue;
       }
-      if (style === "code-first") {
-        out(`${label}: not a legacy subgraph; nothing to convert\n`);
-        continue;
+      switch (content.kind) {
+        case "class":
+          out(`${label}: not a legacy subgraph; nothing to convert\n`);
+          continue;
+        case "plain-object":
+        case "helpers":
+          if (named) break;
+          out(`${label}: no subgraph class, skipped\n`);
+          continue;
+        case "index-subgraph":
+          if (named) break;
+          out(
+            `${label}: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n`,
+          );
+          indexSubgraphs++;
+          continue;
+        case "legacy-class":
+          break;
+        default:
+          content satisfies never;
       }
       const originals = readDirectory(projectDir, dirName, ignored);
       let written: FileBackup | undefined;
@@ -116,17 +133,6 @@ export async function migrateSubgraphs(
           importedFromOutside: outsideReaders.imported,
           readWholeFromOutside: outsideReaders.readWhole,
         });
-        if (migration.kind === "no-subgraph-class" && !named) {
-          out(`${label}: no subgraph class, skipped\n`);
-          continue;
-        }
-        if (migration.kind === "index-subgraph" && !named) {
-          out(
-            `${label}: a legacy subgraph built with defineIndexSubgraph, which ph migrate cannot convert yet; skipped. The host serves it unchanged.\n`,
-          );
-          indexSubgraphs++;
-          continue;
-        }
         schemaFirst++;
         if (migration.kind !== "converted") {
           out(refusalText(label, migration));

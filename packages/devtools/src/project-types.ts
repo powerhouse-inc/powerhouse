@@ -3,10 +3,17 @@
  * answers it.
  */
 
+import type { SubgraphAuthoring } from "./subgraph-authoring.js";
+
 /** The project a dev server runs and where the parts of its stack answer.
  * A part the server does not know about is null. */
 export type DevStackInfo = {
-  project: { name: string | null; version: string | null };
+  /** From the project's `package.json`. */
+  project: {
+    name: string | null;
+    version: string | null;
+    license: string | null;
+  };
   /** The tool that runs the dev server, the `ph` CLI as a rule. */
   ph: { version: string };
   /** Where the app the dev server serves answers. */
@@ -58,7 +65,16 @@ export type ProjectModuleKind =
  */
 export type ProjectAuthoring = "current" | "legacy";
 
-export type ProjectDocumentModel = {
+/**
+ * How a legacy document model is laid out in its folder.
+ * `stored`: `<name>.json`. `generated`: generated code without `<name>.json`.
+ * `hand-written`: an entry module whose model `defineDocumentModel` did not
+ * make. Matches `LegacyDocumentModelLayout` in `document-model/tooling`.
+ */
+export type ProjectLegacyLayout = "stored" | "generated" | "hand-written";
+
+/** A document model as the list shows it. */
+export type ProjectDocumentModelSummary = {
   documentType: string;
   name: string;
   extension: string;
@@ -66,8 +82,7 @@ export type ProjectDocumentModel = {
   author: string;
   /** The author's website as the model states it. Null when it states none. */
   authorWebsite: string | null;
-  authoring: ProjectAuthoring;
-  /** The specification file or the entry module. */
+  /** The specification file, the generated file or the entry module. */
   source: string;
   folder: string;
   /** Ascending. */
@@ -75,6 +90,12 @@ export type ProjectDocumentModel = {
   /** Counts of the latest version. */
   modules: number;
   operations: number;
+} & (
+  | { authoring: "current" }
+  | { authoring: "legacy"; legacyLayout: ProjectLegacyLayout }
+);
+
+export type ProjectDocumentModel = ProjectDocumentModelSummary & {
   checks: ProjectCheck[];
 };
 
@@ -93,10 +114,9 @@ export type ProjectApp = ProjectEditor & {
   dragAndDrop: boolean | null;
 };
 
-export type ProjectSubgraph = {
+export type ProjectSubgraph = SubgraphAuthoring & {
   name: string;
   folder: string;
-  authoring: ProjectAuthoring;
   /** The SDL and the file it was read from. Null when no SDL can be read from
    * text: always so for a subgraph that is not legacy, whose schema exists
    * only when its module runs. */
@@ -118,6 +138,8 @@ export type ProjectProcessor = {
 };
 
 export type ProjectDiagnostic = {
+  /** The kind of module it is about: its page shows it. */
+  kind: ProjectModuleKind;
   severity: "error" | "warning";
   code?: string;
   message: string;
@@ -125,6 +147,30 @@ export type ProjectDiagnostic = {
   file?: string;
   repair?: string;
 };
+
+/** A manifest entry whose module has no code in the project. */
+export type ProjectManifestEntry = {
+  kind: ProjectModuleKind;
+  id: string;
+  name: string;
+};
+
+/**
+ * What `powerhouse.manifest.json` says about the package. Connect reads it
+ * for its package list and its drive app picker. A string the manifest
+ * leaves out or empty is null.
+ */
+export type ProjectPackageManifest =
+  | { state: "missing" | "invalid" }
+  | {
+      state: "read";
+      name: string | null;
+      description: string | null;
+      category: string | null;
+      publisher: { name: string | null; url: string | null };
+      /** Only for the module kinds whose code could be read. */
+      withoutCode: ProjectManifestEntry[];
+    };
 
 /** Every module in the project's code. */
 export type ProjectSnapshot = {
@@ -137,6 +183,7 @@ export type ProjectSnapshot = {
   apps: ProjectSection<ProjectApp>;
   subgraphs: ProjectSection<ProjectSubgraph>;
   processors: ProjectSection<ProjectProcessor>;
+  manifest: ProjectPackageManifest;
   /** What no one module's checks carry: findings of the document model
    * checks that are not an error of a listed model, and modules whose code
    * could not be read. A listed model's errors are in its `definition` check. */

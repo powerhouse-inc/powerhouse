@@ -1,0 +1,10 @@
+extends: existence
+message: "Link text names the target, such as the page title. Never 'here' or 'click here'."
+level: error
+# Link text, and prose for 'click here'. Code spans and code blocks are skipped.
+scope: [link, text]
+nonword: true
+ignorecase: true
+tokens:
+  - '^\s*(?:click\s+)?here\s*$'
+  - '\bclick here\b'

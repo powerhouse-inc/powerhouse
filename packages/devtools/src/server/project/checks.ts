@@ -2,6 +2,7 @@ import type {
   ProjectCheck,
   ProjectDiagnostic,
   ProjectModuleKind,
+  ProjectPackageManifest,
 } from "../../project-types.js";
 import type { Barrel } from "./barrels.js";
 import { readText } from "./project-fs.js";
@@ -17,9 +18,35 @@ const MANIFEST_SECTION = {
 
 type ManifestEntry = { id: string; name: string };
 
+type ManifestMetadata = Omit<
+  Extract<ProjectPackageManifest, { state: "read" }>,
+  "state" | "withoutCode"
+>;
+
 export type ProjectManifest =
   | { state: "missing" | "invalid" }
-  | { state: "read"; entries: (kind: ProjectModuleKind) => ManifestEntry[] };
+  | {
+      state: "read";
+      metadata: ManifestMetadata;
+      entries: (kind: ProjectModuleKind) => ManifestEntry[];
+    };
+
+/** A non-empty string, else null. */
+const textOf = (value: unknown): string | null =>
+  typeof value === "string" && value.trim() !== "" ? value : null;
+
+function metadataOf(manifest: Record<string, unknown>): ManifestMetadata {
+  const publisher =
+    typeof manifest.publisher === "object" && manifest.publisher !== null
+      ? (manifest.publisher as Record<string, unknown>)
+      : {};
+  return {
+    name: textOf(manifest.name),
+    description: textOf(manifest.description),
+    category: textOf(manifest.category),
+    publisher: { name: textOf(publisher.name), url: textOf(publisher.url) },
+  };
+}
 
 /** Reads `powerhouse.manifest.json` as plain JSON. Entries without a string id are dropped. */
 export function readManifest(root: string): ProjectManifest {
@@ -31,12 +58,17 @@ export function readManifest(root: string): ProjectManifest {
   } catch {
     return { state: "invalid" };
   }
-  if (typeof manifest !== "object" || manifest === null) {
+  if (
+    typeof manifest !== "object" ||
+    manifest === null ||
+    Array.isArray(manifest)
+  ) {
     return { state: "invalid" };
   }
   const sections = manifest as Record<string, unknown>;
   return {
     state: "read",
+    metadata: metadataOf(sections),
     entries: (kind) => {
       const section = sections[MANIFEST_SECTION[kind]];
       return (Array.isArray(section) ? section : []).flatMap(
@@ -52,6 +84,50 @@ export function readManifest(root: string): ProjectManifest {
       );
     },
   };
+}
+
+type CodeModule = { id: string; name?: string };
+
+/** An editor and a drive app are both editors: an older manifest lists apps
+ * under `editors`. */
+const SHARED_IDS: Partial<Record<ProjectModuleKind, ProjectModuleKind>> = {
+  editor: "app",
+  app: "editor",
+};
+
+/**
+ * The manifest's metadata, and its entries whose module has no code.
+ * `modules` names only the kinds whose code was read, so a kind that could
+ * not be read reports no entry. An entry that `manifestCheck` already reports
+ * as a module's old id is left out, so one problem is not counted twice.
+ */
+export function packageManifest(
+  manifest: ProjectManifest,
+  modules: Partial<Record<ProjectModuleKind, readonly CodeModule[]>>,
+): ProjectPackageManifest {
+  if (manifest.state !== "read") return { state: manifest.state };
+  const withoutCode = Object.entries(modules).flatMap(([key, inCode]) => {
+    const kind = key as ProjectModuleKind;
+    const entries = manifest.entries(kind);
+    const listed = new Set(entries.map(({ id }) => id));
+    const shared = SHARED_IDS[kind];
+    // An id listed twice is one module, so `seen` takes each id it reports.
+    const seen = new Set([
+      ...inCode.map(({ id }) => id),
+      ...(shared ? (modules[shared] ?? []).map(({ id }) => id) : []),
+    ]);
+    const renamedFrom = new Set(
+      inCode
+        .filter((module) => module.name !== undefined && !listed.has(module.id))
+        .map(({ name }) => name),
+    );
+    return entries.flatMap(({ id, name }) => {
+      if (seen.has(id) || renamedFrom.has(name)) return [];
+      seen.add(id);
+      return [{ kind, id, name }];
+    });
+  });
+  return { state: "read", ...manifest.metadata, withoutCode };
 }
 
 const GENERATE = {

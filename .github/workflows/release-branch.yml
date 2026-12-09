@@ -68,8 +68,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The ph-cli build copies docs-next into dist/docs without checking it, so a
+  # broken link or heading would ship in the release. This runs in its own job
+  # so the Academy's install never holds the release job's publish rights.
+  docs-next-structure:
+    name: Check docs-next structure
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.10.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Check docs-next structure
+        working-directory: apps/academy
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm verify:structure
+
   release:
     name: Release packages in monorepo
+    needs: docs-next-structure
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -389,9 +419,10 @@ jobs:
 
   notify-discord:
     name: Notify Discord on Failure
-    if: ${{ always() && (needs.release.result == 'failure' || needs.publish-docker.result == 'failure' || needs.test-package-managers.result == 'failure' || needs.determine-downstream-params.result == 'failure' || needs.trigger-downstream.result == 'failure') }}
+    if: ${{ always() && (needs.docs-next-structure.result == 'failure' || needs.release.result == 'failure' || needs.publish-docker.result == 'failure' || needs.test-package-managers.result == 'failure' || needs.determine-downstream-params.result == 'failure' || needs.trigger-downstream.result == 'failure') }}
     needs:
       [
+        docs-next-structure,
         release,
         publish-docker,
         test-package-managers,
@@ -413,6 +444,7 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_FAILURES }}
         run: |
           FAILURES=""
+          [ "${{ needs.docs-next-structure.result }}" = "failure" ] && FAILURES="${FAILURES}• docs-next-structure\n"
           [ "${{ needs.release.result }}" = "failure" ] && FAILURES="${FAILURES}• release\n"
           [ "${{ needs.publish-docker.result }}" = "failure" ] && FAILURES="${FAILURES}• publish-docker\n"
           [ "${{ needs.determine-downstream-params.result }}" = "failure" ] && FAILURES="${FAILURES}• determine-downstream-params\n"

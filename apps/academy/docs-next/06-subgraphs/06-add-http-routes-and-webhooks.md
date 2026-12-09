@@ -89,7 +89,7 @@ Pass options before the handler: `http.get(path, { auth: "public" }, handler)`. 
 A handler receives a Fetch `Request` and a context, and returns a `Response`. The context has:
 
 - `params`: the path's parameters, such as `id` for `todo-lists/:id`. A wildcard, `files/*rest`, joins the segments with `/`.
-- `user` and `authEnabled`: the caller, as above.
+- `user` and `authEnabled`: the caller, as the preceding section describes.
 - `rawBody`: the bytes received, with `body: "raw"` only.
 - `signal`: aborts when the client disconnects.
 - `transport`: `proto`, `host`, `prefix` and `baseUrl` of the request, as the client sent it.

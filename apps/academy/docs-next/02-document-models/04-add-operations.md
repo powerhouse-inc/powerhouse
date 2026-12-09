@@ -44,7 +44,7 @@ export const invoiceLineItems = invoiceModel.module("line-items", {
 - `global({ ... })` declares an operation on the global state. `local({ ... })` declares one on the local state: `operations: ({ global, local }) => ({ ... })`.
 - `input` is a `ph.input({ fields })`. Fields follow the rules in [Define the state](03-define-the-state.md). Through `ph.ref`, an input can use a `ph.enum` or a named `ph.input`. It cannot use a `ph.object`, so mirror a state object in a `ph.input` of its own.
 - `errors` declares the errors the reducer can throw. See [Operation errors](05-operation-errors.md).
-- `reduce(state, input, context)` changes `state`, the scope's state, in place and returns nothing.
+- `reduce(state, input, context)` changes the scope's state, `state`, in place. It returns nothing.
 
 ## Name the operation
 
@@ -58,6 +58,7 @@ The key is the operation's name in camelCase, and every other name derives from 
 
 - A key that camelCase would change, such as `add_line_item` or `AddLineItem`, fails when the file loads.
 - No two operations of a version can share a key, even in different modules.
+- Give each operation its own input. A named `ph.input` must be named `<Operation>Input`, so one that two operations use as their input fails with `PH-DM-DECLARATION-INVALID`. To share fields, reference the named `ph.input` from a field of each operation's input.
 - An action type that the platform reduces itself is refused: `SET_NAME`, `SET_PREFERRED_EDITOR`, `UNDO`, `REDO`, `RETRACT`, `CREATE_DOCUMENT`, `DELETE_DOCUMENT`, `UPGRADE_DOCUMENT`, `ADD_RELATIONSHIP`, `REMOVE_RELATIONSHIP`, `UPDATE_RELATIONSHIP` and `PURGE_DOCUMENT`.
 
 ## List the module in the version

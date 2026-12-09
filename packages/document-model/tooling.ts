@@ -50,6 +50,11 @@ export {
 } from "./src/definition/tooling/project/unregistered-definitions.js";
 export { unregisteredDefinitionDiagnostics } from "./src/definition/tooling/check/checks/unregistered-definitions.js";
 export {
+  findLegacyDocumentModels,
+  type LegacyDocumentModel,
+  type LegacyDocumentModelLayout,
+} from "./src/definition/tooling/project/legacy-document-models.js";
+export {
   loadProjectDefinitions,
   type ProjectDefinitions,
 } from "./src/definition/tooling/project/project-definitions.js";

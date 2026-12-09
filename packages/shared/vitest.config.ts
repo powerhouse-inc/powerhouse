@@ -32,6 +32,7 @@ export default defineConfig({
       "clis/build-pieces.test.ts",
       "clis/package-style.test.ts",
       "clis/services/use-local.test.ts",
+      "clis/services/linked-router-types.test.ts",
       "clis/source-config-schema.test.ts",
       "clis/definition-sources.test.ts",
       "clis/project-ports.test.ts",

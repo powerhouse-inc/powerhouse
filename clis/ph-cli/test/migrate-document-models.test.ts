@@ -3,7 +3,11 @@ import {
   loadDocumentModel,
 } from "@powerhousedao/codegen";
 import type * as Codegen from "@powerhousedao/codegen";
-import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
+import {
+  buildTsMorphProject,
+  formatFileText,
+  readProjectDefinitions,
+} from "@powerhousedao/codegen/utils";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -14,6 +18,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { parseCircular, parseDependencyTree } from "dpdm";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -225,7 +230,10 @@ describe("ph migrate --document-models", () => {
       for (const dryRun of [true, false]) {
         const result = await run(root, dryRun);
         expect(result.code).toBe(1);
-        expect(result.output).toContain("static module reference");
+        expect(result.output).toContain(
+          'consumer.ts:1: The re-export of "ph-fixture-model-project/document-models/notes/v1/gen/creators" resolves to ',
+        );
+        expect(result.output).toContain("through a mapping it cannot rewrite");
         expect(snapshot(root)).toEqual(before);
       }
     },
@@ -291,7 +299,10 @@ describe("ph migrate --document-models", () => {
       for (const dryRun of [true, false]) {
         const result = await run(root, dryRun);
         expect(result.code).toBe(1);
-        expect(result.output).toContain("static module reference");
+        expect(result.output).toContain(
+          `consumer.ts:1: The re-export of ${JSON.stringify(specifier)} resolves to `,
+        );
+        expect(result.output).toContain("through a mapping it cannot rewrite");
         expect(snapshot(root)).toEqual(before);
       }
     },
@@ -501,6 +512,40 @@ describe("ph migrate --document-models", () => {
     expect(snapshot(root, dirname(entry))).toEqual(before);
   }, 240_000);
 
+  it("refuses exactly the directories the project loader lists as hand-written", async () => {
+    const root = await notesProject();
+    const entry = join(root, "document-models/hand/index.ts");
+    mkdirSync(dirname(entry), { recursive: true });
+    writeFileSync(
+      entry,
+      `export const handDocumentModelModule = {
+  version: 1,
+  documentModel: {
+    global: { id: "acme/hand", name: "Hand", extension: "", description: "", author: { name: "", website: null }, specifications: [] },
+  },
+  reducer: (document: unknown) => document,
+  actions: {},
+  utils: {},
+};
+`,
+    );
+    const handWritten = await readProjectDefinitions(root, (project) =>
+      project.legacyDocumentModels.flatMap((model) =>
+        model.layout === "hand-written"
+          ? [{ directory: model.directory, documentTypes: model.documentTypes }]
+          : [],
+      ),
+    );
+    expect(handWritten).toEqual([
+      { directory: "./document-models/hand", documentTypes: ["acme/hand"] },
+    ]);
+    const { code, output } = await run(root, true, ["hand"]);
+    expect(code).toBe(1);
+    expect(output).toContain(
+      "It exports acme/hand, a legacy document model with no hand.json and no generated code",
+    );
+  }, 240_000);
+
   it("converts a named directory, named twice and with a trailing slash, beside a broken model it leaves alone", async () => {
     const root = await notesProject();
     const broken = join(root, "document-models/broken/broken.json");
@@ -657,11 +702,167 @@ describe("ph migrate --document-models", () => {
     const { code, output } = await run(root);
     expect(code, output).toBe(0);
     expect(readFileSync(join(root, "consumer.ts"), "utf8")).toBe(
-      'export { addNote } from "./document-models/notes/compat/v1/index.js";\n',
+      'export { addNote } from "./document-models/notes/v1/names.js";\n',
     );
     expect(readFileSync(join(root, copy), "utf8")).toBe(
       consumer("../../../document-models"),
     );
+  }, 240_000);
+
+  it("refuses a document-scope operation before writing, in the dry run too", async () => {
+    const root = await notesProject();
+    const stored = join(root, "document-models/notes/notes.json");
+    const json = JSON.parse(readFileSync(stored, "utf8")) as typeof NOTES;
+    json.specifications[0].modules[0].operations[0].scope = "document";
+    writeFileSync(stored, JSON.stringify(json, null, 2));
+    const before = snapshot(root, join(root, "document-models"));
+    for (const dryRun of [true, false]) {
+      const { code, output } = await run(root, dryRun);
+      expect(output).toContain(
+        `document-models/notes: not converted\n  document-models/notes/notes.json: The operation ADD_NOTE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new ADD_NOTE action to the global scope.\n    Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.`,
+      );
+      expect(code).toBe(1);
+    }
+    expect(snapshot(root, join(root, "document-models"))).toEqual(before);
+  }, 240_000);
+
+  it("converts a model whose project holds string literals that cannot name a file", async () => {
+    const root = await notesProject();
+    mkdirSync(join(root, "subgraphs"), { recursive: true });
+    writeFileSync(
+      join(root, "src-literals.ts"),
+      [
+        `export const LONG = ${JSON.stringify(`./${"x".repeat(300)}`)};`,
+        `export const SDL = ${JSON.stringify(`type Query { a: Int } # subgraphs/${"y".repeat(300)}`)};`,
+        `export const NUL = "./subgraphs/\\0";`,
+        "",
+      ].join("\n"),
+    );
+    for (const dryRun of [true, false]) {
+      const { code, output } = await run(root, dryRun);
+      expect(output).not.toContain("ENAMETOOLONG");
+      expect(output).toContain(
+        dryRun
+          ? "document-models/notes: would convert acme/notes"
+          : "document-models/notes: converted acme/notes",
+      );
+      expect(code).toBe(0);
+    }
+  }, 240_000);
+
+  it("converts custom code that reads the generated schemas when it loads, and writes no import cycle", async () => {
+    const root = await notesProject();
+    writeFileSync(
+      join(root, "document-models/notes/v1/src/helper.ts"),
+      `import { AddNoteInputSchema, NoteSchema } from "../gen/schema/zod.js";
+
+// Built when the module loads, before any reducer runs.
+const input = AddNoteInputSchema();
+
+export function checked(value: unknown): { id: string; text: string } {
+  const note = input.parse(value);
+  return NoteSchema().parse({ id: note.id, text: note.text.trim() });
+}
+`,
+    );
+    writeFileSync(
+      join(root, REDUCER),
+      `import type { NotesNotesOperations } from "../../gen/notes/operations.js";
+import { checked } from "../helper.js";
+
+export const notesNotesOperations: NotesNotesOperations = {
+  addNoteOperation(state, action) {
+    state.notes.push(checked(action.input));
+  },
+};
+`,
+    );
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(0);
+    expect(
+      readFileSync(join(root, "document-models/notes/v1/helper.ts"), "utf8"),
+    ).toContain(
+      'import { AddNoteInputSchema, NoteSchema } from "./schema.js";',
+    );
+    const tree = await parseDependencyTree("document-models/**/*.ts", {
+      context: root,
+      transform: true,
+      tsconfig: join(root, "tsconfig.json"),
+    });
+    expect(parseCircular(tree)).toEqual([]);
+    expect((await check(root, true)).code).toBe(0);
+  }, 240_000);
+
+  it("leaves a formatted test whose imports it rewrites formatted", async () => {
+    const root = await notesProject();
+    const path = "document-models/notes/v1/tests/schemas.test.ts";
+    const original = await formatFileText(
+      "schemas.test.ts",
+      `import { addNote, AddNoteInputSchema, NoteSchema, type AddNoteInput, type Note } from "../gen/index.js";
+
+export const used = [addNote, AddNoteInputSchema, NoteSchema] as const;
+export type Used = AddNoteInput | Note;
+`,
+    );
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), original);
+    const { code } = await run(root);
+    expect(code).toBe(0);
+    const migrated = readFileSync(join(root, path), "utf8");
+    expect(migrated).not.toContain("/gen/");
+    expect(migrated).toBe(await formatFileText("schemas.test.ts", migrated));
+  }, 240_000);
+
+  it("converts a model whose project names its files in strings, and notes each one", async () => {
+    const root = await notesProject();
+    writeFileSync(
+      join(root, "paths.ts"),
+      `import { join } from "node:path";
+
+export const entry = "document-models/notes/v1/index.ts";
+export const stored = join(".", "document-models/notes/notes.json");
+export const aliases = { notes: "document-models/notes/v1/gen/index.ts" };
+`,
+    );
+    for (const dryRun of [true, false]) {
+      const { code, output } = await run(root, dryRun);
+      expect(output).toContain(
+        "Note: paths.ts:4 names document-models/notes/notes.json as a string. The migration replaces document-models/notes/notes.json, so check what the string is used for. The model's definition.ts declares the model instead.",
+      );
+      expect(output).toContain(
+        "Note: paths.ts:5 names document-models/notes/v1/gen/index.ts as a string. The migration replaces document-models/notes/v1/gen/index.ts, so check what the string is used for. The names it exported now come from document-models/notes/v1/index.ts.",
+      );
+      // The version's index.ts keeps every name, so that string still holds.
+      expect(output).not.toContain("paths.ts:3");
+      expect(code).toBe(0);
+    }
+  }, 240_000);
+
+  it("refuses an import() through a mapping the conversion cannot rewrite, with its line", async () => {
+    const root = await notesProject();
+    const tsconfig = JSON.parse(
+      readFileSync(join(root, "tsconfig.json"), "utf8"),
+    ) as { compilerOptions: { paths: Record<string, string[]> } };
+    tsconfig.compilerOptions.paths["generated/*"] = [
+      "./document-models/notes/v1/gen/*",
+    ];
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify(tsconfig));
+    writeFileSync(
+      join(root, "lazy.ts"),
+      'export const load = () =>\n  import("generated/index.js");\n',
+    );
+    const before = snapshot(root, join(root, "document-models"));
+    for (const dryRun of [true, false]) {
+      const { code, output } = await run(root, dryRun);
+      expect(output).toContain(
+        `document-models/notes: not converted\n  lazy.ts:2: The import() of "generated/index.js" resolves to document-models/notes/v1/gen/index.ts, which the migration replaces, through a mapping it cannot rewrite, such as the package's own name or a tsconfig path.\n    Import the names from the model's index.ts or its v<N>/index.ts, which keep exporting them, or name the file with a relative path, then migrate again.`,
+      );
+      expect(code).toBe(1);
+    }
+    expect(snapshot(root, join(root, "document-models"))).toEqual(before);
   }, 240_000);
 
   it("restores every file when the converted model does not load", async () => {
@@ -737,6 +938,25 @@ describe("definitionDifferences", () => {
         compatibility: { identity: "derived-v1" },
       }),
     ).toEqual([]);
+  });
+
+  it("matches a module declared under its stored name with the stored definition's camelCase key", () => {
+    const withModuleKey = (key: string) => {
+      const value = definition(["HAPPY"]);
+      value.specifications[0].modules[0].key = key;
+      return value;
+    };
+    expect(
+      definitionDifferences(
+        withModuleKey("lineItems"),
+        withModuleKey("line_items"),
+      ),
+    ).toEqual([]);
+    expect(
+      definitionDifferences(withModuleKey("lineItems"), withModuleKey("items")),
+    ).toEqual([
+      'specifications[0].modules[0].key: stored "lineItems", converted "items"',
+    ]);
   });
 
   it("compares input defaults exactly", () => {

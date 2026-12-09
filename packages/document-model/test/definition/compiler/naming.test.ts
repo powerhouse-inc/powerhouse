@@ -29,7 +29,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "addLineItem",
       {
-        storedName: "AddLineItem",
+        storedName: "ADD_LINE_ITEM",
         actionType: "ADD_LINE_ITEM",
         inputTypeName: "AddLineItemInput",
         creatorKey: "addLineItem",
@@ -39,7 +39,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "parseHTTPResponse",
       {
-        storedName: "ParseHttpResponse",
+        storedName: "PARSE_HTTP_RESPONSE",
         actionType: "PARSE_HTTP_RESPONSE",
         inputTypeName: "ParseHttpResponseInput",
         creatorKey: "parseHttpResponse",
@@ -49,7 +49,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "SET_GROUP_NAME",
       {
-        storedName: "SetGroupName",
+        storedName: "SET_GROUP_NAME",
         actionType: "SET_GROUP_NAME",
         inputTypeName: "SetGroupNameInput",
         creatorKey: "setGroupName",
@@ -59,7 +59,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "_leading",
       {
-        storedName: "Leading",
+        storedName: "LEADING",
         actionType: "LEADING",
         inputTypeName: "LeadingInput",
         creatorKey: "leading",
@@ -69,7 +69,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "item2Count",
       {
-        storedName: "Item2Count",
+        storedName: "ITEM2_COUNT",
         actionType: "ITEM2_COUNT",
         inputTypeName: "Item2CountInput",
         creatorKey: "item2Count",
@@ -89,7 +89,7 @@ describe("deriveDocumentModelOperationNames", () => {
     [
       "A_B",
       {
-        storedName: "AB",
+        storedName: "A_B",
         actionType: "A_B",
         inputTypeName: "ABInput",
         creatorKey: "aB",
@@ -109,7 +109,7 @@ describe("deriveDocumentModelOperationNames", () => {
         creatorKey: "addItem",
       }),
     ).toStrictEqual({
-      storedName: "AddLineItem",
+      storedName: "ADD_ITEM",
       actionType: "ADD_ITEM",
       inputTypeName: "AddLineItemInput",
       creatorKey: "addItem",
@@ -132,7 +132,7 @@ describe("deriveDocumentModelModuleNames", () => {
       "Invoice",
       "lineItems",
       {
-        storedName: "LineItems",
+        storedName: "lineItems",
         operationsInterfaceName: "InvoiceLineItemsOperations",
         actionNamespaceName: "invoiceLineItemsActions",
       },
@@ -141,7 +141,7 @@ describe("deriveDocumentModelModuleNames", () => {
       "Vetra Package",
       "base_operations",
       {
-        storedName: "BaseOperations",
+        storedName: "base_operations",
         operationsInterfaceName: "VetraPackageBaseOperationsOperations",
         actionNamespaceName: "vetraPackageBaseOperationsActions",
       },
@@ -159,7 +159,7 @@ describe("deriveDocumentModelModuleNames", () => {
       "HTTPServer",
       "x",
       {
-        storedName: "X",
+        storedName: "x",
         operationsInterfaceName: "HttpServerXOperations",
         actionNamespaceName: "httpServerXActions",
       },
@@ -390,7 +390,7 @@ describe("checkDerivedNameCollisions", () => {
   it("keeps module and operation stored names in separate namespaces", () => {
     expect(
       checkDerivedNameCollisions([
-        moduleNames("Invoice", "update", ["update"]),
+        moduleNames("Invoice", "UPDATE", ["update"]),
       ]),
     ).toStrictEqual([]);
   });
@@ -425,7 +425,7 @@ describe("checkDerivedNameCollisions", () => {
       ],
     });
     expect(diagnostics[0].message).toBe(
-      'operation "lineItems.ADD_LINE_ITEM" derives actionType "ADD_LINE_ITEM", storedName "AddLineItem", inputTypeName "AddLineItemInput", creatorKey "addLineItem", reducerMethod "addLineItemOperation", already derived by operation "lineItems.addLineItem".',
+      'operation "lineItems.ADD_LINE_ITEM" derives actionType "ADD_LINE_ITEM", storedName "ADD_LINE_ITEM", inputTypeName "AddLineItemInput", creatorKey "addLineItem", reducerMethod "addLineItemOperation", already derived by operation "lineItems.addLineItem".',
     );
     expect(diagnostics[0].repair).toBe(
       'Rename operation "lineItems.ADD_LINE_ITEM" or operation "lineItems.addLineItem" so their derived names differ.',
@@ -455,7 +455,7 @@ describe("checkDerivedNameCollisions", () => {
       code: "PH-DM-DUPLICATE-NAME",
       path: ["modules", "line_items"],
       message:
-        'module "line_items" derives storedName "LineItems", operationsInterfaceName "InvoiceLineItemsOperations", actionNamespaceName "invoiceLineItemsActions", already derived by module "lineItems".',
+        'module "line_items" derives operationsInterfaceName "InvoiceLineItemsOperations", actionNamespaceName "invoiceLineItemsActions", already derived by module "lineItems".',
       related: [{ path: ["modules", "lineItems"] }],
     });
   });

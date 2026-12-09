@@ -5,7 +5,7 @@ description: Ask whether the user may run an action with `useCanExecute`, read `
 
 # Check permissions in an editor
 
-`useCanExecute` predicts whether the reactor will accept a set of actions on a document, so an editor can disable a control before the user clicks it. `useUserPermissions` reads Connect's allow list. Both come from `@powerhousedao/reactor-browser`.
+`useCanExecute` predicts whether the reactor accepts a set of actions on a document, so an editor can disable a control before the user clicks it. `useUserPermissions` reads Connect's allow list. Both come from `@powerhousedao/reactor-browser`.
 
 A check is a prediction. The write path decides when the action arrives, so keep handling rejected actions as [Show rejected actions](03-show-rejected-actions.md) describes.
 

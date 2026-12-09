@@ -134,7 +134,7 @@ describe("document block output trees", () => {
       [{ name: "title", type: "String!" }],
     ],
     [
-      "gives a code-first stored name no input; no action carries it",
+      "gives a type no code-first operation dispatches no input",
       "SetTitle",
       undefined,
     ],

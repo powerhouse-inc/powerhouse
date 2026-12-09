@@ -241,25 +241,25 @@ describe("projectDocumentModelGraphQL", () => {
       modules: [
         {
           key: "tasks",
-          name: "Tasks",
+          name: "tasks",
           operations: [
             {
               key: "addTask",
-              name: "AddTask",
+              name: "ADD_TASK",
               actionType: "ADD_TASK",
               creatorKey: "addTask",
               scope: "global",
             },
             {
               key: "clear",
-              name: "Clear",
+              name: "CLEAR",
               actionType: "CLEAR",
               creatorKey: "clear",
               scope: "global",
             },
             {
               key: "setDraft",
-              name: "SetDraft",
+              name: "SET_DRAFT",
               actionType: "SET_DRAFT",
               creatorKey: "setDraft",
               scope: "local",

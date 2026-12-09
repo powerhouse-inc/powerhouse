@@ -13,6 +13,7 @@ import {
   definitionCheck,
   documentTypesCheck,
   manifestCheck,
+  packageManifest,
   readManifest,
   registeredCheck,
 } from "./checks.js";
@@ -192,6 +193,24 @@ function readSnapshot(
         ],
       })),
     ),
+    manifest: packageManifest(manifest, {
+      ...(models.ok && {
+        "document-model": models.value.models.map(({ summary }) => ({
+          id: summary.documentType,
+          name: summary.name,
+        })),
+      }),
+      ...(editors.ok && {
+        editor: editors.value.editors,
+        app: editors.value.apps,
+      }),
+      ...(subgraphs.ok && {
+        subgraph: subgraphs.value.map(({ name }) => ({ id: kebabCase(name) })),
+      }),
+      ...(processors.ok && {
+        processor: processors.value.map(({ name }) => ({ id: name })),
+      }),
+    }),
     diagnostics: [
       ...(models.ok ? models.value.diagnostics : []),
       ...(editors.ok ? editors.value.diagnostics : []),
@@ -199,6 +218,7 @@ function readSnapshot(
         ? duplicateDiagnostics(
             "subgraph name",
             subgraphs.value.map(({ name, folder }) => ({
+              kind: "subgraph" as const,
               id: name,
               folder,
               file: `${folder}/index.ts`,

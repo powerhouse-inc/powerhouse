@@ -180,7 +180,7 @@ const context = defineDocumentModel({
   },
 });
 
-const node = context.module("node", {
+const node = context.module("Node", {
   description: "",
   operations: ({ global }) => ({
     addFile: global({
@@ -277,7 +277,7 @@ const node = context.module("node", {
   }),
 });
 
-const drive = context.module("drive", {
+const drive = context.module("Drive", {
   description: "",
   operations: ({ global, local }) => ({
     setDriveName: global({

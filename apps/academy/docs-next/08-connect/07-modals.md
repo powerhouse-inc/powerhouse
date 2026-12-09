@@ -9,7 +9,7 @@ Editors, drive apps and Connect open modals with `showPHModal(modal)` from `@pow
 
 ## Modals that live in the URL
 
-A routed modal lives in the URL as `?modal=<id>` plus its fields. A link opens it, `modalHref(modal)` returns that link's href, and a reload keeps the modal open. Opening and closing replace the current history entry, so Back leaves the page, not the modal.
+A routed modal lives in the URL as `?modal=<id>` plus its fields. A link opens it, `modalHref(modal)` returns that link's URL, and a reload keeps the modal open. Opening and closing replace the current history entry, so Back leaves the page, not the modal.
 
 | Modal | `?modal=` | View from |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ function NewTodoListLink() {
 }
 ```
 
-- The href follows the page's query params as they change.
+- The link's URL follows the page's query params as they change.
 - A confirmation, such as `deleteItem`, has no URL of its own. Open it with `showPHModal(modal)` from a button.
 - `createDocument` creates the document in the open drive and its open folder, then opens the new document in its drive, wherever the modal was opened. Outside a drive it asks which drive, preselects the only one, and offers to add a drive when there is none. To choose the drive yourself, give it `driveId`: `{ type: "createDocument", documentType: "powerhouse/todo", driveId }`.
 
@@ -52,7 +52,7 @@ function NewTodoListLink() {
 
 A route's `staticData.modals` replaces the host's view of a modal while the route matches. The deepest matched route wins. The view reads the modal with `usePHModal()`.
 
-`ModalDialog` opens the view as a modal, centered, with a backdrop. Escape and a click on the backdrop close it. A plain `<dialog open>` gets none of that. In `_app.tsx` and in overrides of Connect's routes, import `ModalDialog` from `@powerhousedao/connect/layout`. In a route a package offers, import it from `@powerhousedao/connect-core/router`.
+`ModalDialog` opens the view as a modal, centered, with a backdrop. Escape and a backdrop click close it. A plain `<dialog open>` gets none of that. In `_app.tsx` and in overrides of Connect's routes, import `ModalDialog` from `@powerhousedao/connect/layout`. In a route a package offers, import it from `@powerhousedao/connect-core/router`.
 
 ```tsx
 // hosts/connect/routes/_app.tsx
@@ -82,7 +82,7 @@ function CreateTodoList() {
 
 ## Frame every core modal
 
-A route's `staticData.modalFrame` lays out every core modal while the route matches, so one component restyles all of them. Each modal passes its title, content and buttons. `ModalDialog` keeps the dialog's behavior.
+A route's `staticData.modalFrame` lays out every core modal while the route matches, so one component restyles all of them. Each modal passes its title, content, and buttons. `ModalDialog` keeps the dialog's behavior.
 
 A frame applies only in a host whose composition leaves out the generic plugin. With the generic plugin, which a default Connect runs, the design system draws every modal.
 

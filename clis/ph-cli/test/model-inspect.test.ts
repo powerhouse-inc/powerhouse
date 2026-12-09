@@ -38,7 +38,7 @@ const LEDGER_LINES = [
   "    source ./document-models/ledger/index.ts#/Ledger",
   "    scopes global LedgerState, local none",
   "    scalars Currency (powerhouse.catalog#Currency), Iban (package#Iban)",
-  "    module Entries",
+  "    module entries",
   "      ADD_AMOUNT  global  input AddAmountInput  errors Overdrawn (OVERDRAWN)",
 ];
 

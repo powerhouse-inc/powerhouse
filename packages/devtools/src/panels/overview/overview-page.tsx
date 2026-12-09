@@ -1,8 +1,8 @@
 import { Sections } from "../../components/section.js";
 import { ApiUnavailable } from "../../shell/api-unavailable.js";
 import { useDevtoolsInfo } from "../../shell/use-info.js";
-import { AgentSection } from "./agent-section.js";
 import { ModuleKindsSection } from "./module-kinds-section.js";
+import { ProblemsNotice } from "./problems-notice.js";
 import { ProjectSection } from "./project-section.js";
 import { ServicesSection } from "./services-section.js";
 
@@ -24,12 +24,10 @@ export function OverviewPage() {
   return (
     <div data-testid="ph-overview" data-state={result.state} aria-busy={!info}>
       <Sections>
+        <ProblemsNotice />
         <ModuleKindsSection />
         <ServicesSection info={info} />
-        <div className="grid grid-cols-1 gap-x-8 gap-y-7 @3xl/main:grid-cols-2">
-          <ProjectSection info={info} />
-          <AgentSection mcpUrl={info?.mcp.url} />
-        </div>
+        <ProjectSection info={info} />
       </Sections>
     </div>
   );

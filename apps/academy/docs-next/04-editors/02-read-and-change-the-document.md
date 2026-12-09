@@ -33,7 +33,7 @@ export default function Editor({
 
 - `DocumentOf<typeof Todo>` is the document type. `document.state.global` has the model's state type.
 - `ActionOf<typeof Todo>` is the union of the actions that `Todo.actions` creates.
-- Render `<DocumentToolbar document={document} />` from `@powerhousedao/design-system/connect` first, at the top, with nothing beside it. It shows the document's name and controls such as undo, redo, download, revision history and close.
+- Render `<DocumentToolbar document={document} />` from `@powerhousedao/design-system/connect` first, at the top, with nothing beside it. It shows the document's name and controls such as undo, redo, download, revision history, and close. Without `document`, it shows the document of the nearest `EditorDocumentProvider`, else Connect's selected document.
 - The scaffold imports the model under the local name `documentModel`. These examples import it by its export name, `Todo`. Where the model appears only in types, import it with `import type`.
 
 ## Dispatch an action

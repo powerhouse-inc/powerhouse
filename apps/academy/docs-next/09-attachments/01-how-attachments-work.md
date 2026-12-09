@@ -1,6 +1,6 @@
 ---
 title: How attachments work
-description: Why a document stores an `attachment://` reference instead of a file's bytes, how an upload and a download run, who may read an attachment, and where Switchboard keeps the bytes. Read it before you add files, images or PDFs to a document model.
+description: Why a document stores an `attachment://` reference instead of a file's bytes, how an upload and a download run, who may read an attachment, and where Switchboard keeps the bytes. Read it before you add files, images, or PDFs to a document model.
 ---
 
 # How attachments work
@@ -21,7 +21,7 @@ Because the reference is the hash of the content, the same bytes always give the
 
 The client computes the reference before it sends any bytes. An editor does it in three steps:
 
-1. Hash the file. `preprocess` reads the whole file and returns the reference, the size and the upload options.
+1. Hash the file. `preprocess` reads the whole file and returns the reference, the size, and the upload options.
 2. Dispatch an action that carries the reference. The document has the attachment from this moment, and every peer sees it.
 3. Upload the bytes. The client reserves an upload for that hash and size, then sends the bytes. Switchboard checks them against the hash.
 
@@ -59,7 +59,7 @@ A download takes two requests. The client first asks Switchboard for a download 
 - With filesystem storage, the URL points at Switchboard and carries a signature that expires.
 - With S3 storage, the URL is a presigned URL of the bucket, and the bytes come from the bucket.
 
-Either URL lasts 300 seconds by default. [Store attachments](05-store-attachments.md) covers the storage, the signing secret and the lifetime.
+Either URL lasts 300 seconds by default. [Store attachments](05-store-attachments.md) covers the storage, the signing secret, and the lifetime.
 
 ## Where each part runs
 

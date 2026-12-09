@@ -50,7 +50,7 @@ throw new errors.LineItemNotFound(`No line item has id ${input.id}.`);
 
 - The message is optional. Without one, the message is the class name.
 - Throw a declared error, not `new Error(...)`. A declared error carries its code to callers.
-- Check every rule and throw before you change the state.
+- Check every rule and throw before you change the state. When a reducer throws, the operation records the error. On a base-reducer 3 document, the default for new documents, none of the reducer's changes apply. On a base-reducer 2 document, and in a test that calls `reducer` on `utils.createDocument()`, the changes it made before the throw stay. [Undo and redo](../03-documents-and-drives/06-undo-and-redo.md) explains the versions.
 
 Don't check types in the reducer. The action creator checks the input against the declared input before any reducer runs, and the reducer checks it again. Check business rules only: a missing entity, a duplicate id, a forbidden status change.
 
@@ -68,7 +68,7 @@ The operation stays in the document's history with these fields:
 
 - **Tests.** `reducer` does not throw. Read the recorded operation: `document.operations.global.at(-1)?.error`. See [Test a document model](06-test-a-document-model.md).
 - **Editors.** An editor learns of a rejected action through the callback it passes to `dispatch`. See [Show rejected actions](../04-editors/03-show-rejected-actions.md).
-- **reactor-mcp.** `addActions` returns a result for each action, with the error of an action its reducer rejected. The other actions of the batch still apply. When an input fails validation, `addActions` refuses the whole batch and applies nothing. See [Work with documents](../01-get-started/05-work-with-documents.md).
+- **`reactor-mcp`.** `addActions` returns a result for each action, with the error of an action its reducer rejected. The other actions of the batch still apply. When an input fails validation, `addActions` refuses the whole batch and applies nothing. See [Work with documents](../01-get-started/05-work-with-documents.md).
 
 ## Invalid input
 

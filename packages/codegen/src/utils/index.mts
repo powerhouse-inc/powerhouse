@@ -14,6 +14,11 @@ export {
   subgraphDirStyles,
   type SubgraphStyle,
 } from "./subgraph-style.js";
+export {
+  subgraphDirContent,
+  subgraphDirContents,
+  type SubgraphDirContent,
+} from "./subgraph-dir-content.js";
 export * from "./syntax-builders.js";
 export * from "./syntax-getters.js";
 export * from "./ts-morph-project.js";
@@ -24,6 +29,11 @@ export {
   uncachedDefinitionSourceRevision,
   ViteTypeScriptSourceImportAdapter,
 } from "./definition-source-importer.js";
+export {
+  readLegacyDocumentModels,
+  type ReadLegacyDocumentModel,
+  type ReadLegacyModel,
+} from "./legacy-document-models.js";
 export {
   readProjectDefinitions,
   type ProjectModules,

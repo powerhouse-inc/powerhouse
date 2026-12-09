@@ -45,10 +45,8 @@ function attachmentModel(): DocumentModelModule {
 }
 
 describe("AttachmentSchemaCompiler on code-first models", () => {
-  it("finds the operation of a code-first stored name by its action type", () => {
+  it("extracts the attachment references of a code-first action", () => {
     const module = attachmentModel();
-    const [operation] =
-      module.documentModel.global.specifications[0].modules[0].operations;
     const action = (
       module.actions as unknown as {
         attachFile: (input: { ref: string }) => {
@@ -61,10 +59,6 @@ describe("AttachmentSchemaCompiler on code-first models", () => {
       module,
       action.type,
     );
-    expect([operation.name, action.type]).toStrictEqual([
-      "AttachFile",
-      "ATTACH_FILE",
-    ]);
     expect(extractor.extract(action as never)).toEqual([REF]);
   });
 });

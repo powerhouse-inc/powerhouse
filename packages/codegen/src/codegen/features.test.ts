@@ -1,4 +1,5 @@
 import {
+  ANALYTICS_ENGINE_CORE_PACKAGE,
   CLI_ENTRY,
   CLINT_PACKAGE,
   FEATURE_DEPENDENCIES,
@@ -398,5 +399,262 @@ describe("relational db processor feature", () => {
     const manifest = readManifest(dir);
     expect(manifest.peerDependencies?.[KYSELY_PACKAGE]).toBe("^0.28");
     expect(manifest.devDependencies?.[KYSELY_PACKAGE]).toBe("0.28.16");
+  });
+});
+
+// A project `ph use-local` linked to a monorepo: every Powerhouse peer is "*"
+// and every dev pin a `link:` into the monorepo.
+describe("syncFeatureDependencies in a use-local project", () => {
+  function makeMonorepo(parent: string): string {
+    const root = join(parent, "monorepo");
+    for (const [dir, name] of [
+      ["packages/document-model", "document-model"],
+      ["packages/reactor-api", REACTOR_API_PACKAGE],
+      ["packages/analytics-engine/core", ANALYTICS_ENGINE_CORE_PACKAGE],
+      ["packages/pieces-framework", PIECES_FRAMEWORK_PACKAGE],
+    ]) {
+      mkdirSync(join(root, dir), { recursive: true });
+      writeFileSync(join(root, dir, "package.json"), JSON.stringify({ name }));
+    }
+    return root;
+  }
+
+  function makeLinkedProject(
+    documentModel: { peer?: string; dev: (root: string) => string },
+    overrides: Record<string, unknown> = {},
+  ) {
+    const parent = mkdtempSync(join(tmpdir(), "ph-features-linked-"));
+    created.push(parent);
+    const root = makeMonorepo(parent);
+    const dir = join(parent, "project");
+    mkdirSync(dir);
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify(
+        {
+          name: "test-project",
+          version: "1.0.0",
+          ...(documentModel.peer === undefined
+            ? {}
+            : { peerDependencies: { "document-model": documentModel.peer } }),
+          devDependencies: { "document-model": documentModel.dev(root) },
+          ...overrides,
+        },
+        null,
+        2,
+      ),
+    );
+    return { dir, root };
+  }
+
+  const absoluteLink = (root: string) =>
+    `link:${join(root, "packages/document-model")}`;
+
+  it("links a new subgraph peer into the same monorepo", async () => {
+    const { dir, root } = makeLinkedProject({ peer: "*", dev: absoluteLink });
+    await scaffoldSubgraph(dir, "Stock");
+
+    expect(await syncFeatureDependencies(detectFeatures(dir), dir)).toEqual([
+      REACTOR_API_PACKAGE,
+    ]);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      `link:${join(root, "packages/reactor-api")}`,
+    );
+  });
+
+  it("links analytics-engine-core to its nested directory", async () => {
+    const { dir, root } = makeLinkedProject({ peer: "*", dev: absoluteLink });
+    await scaffoldProcessor(dir, "analytics");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[ANALYTICS_ENGINE_CORE_PACKAGE]).toBe(
+      "*",
+    );
+    expect(manifest.devDependencies?.[ANALYTICS_ENGINE_CORE_PACKAGE]).toBe(
+      `link:${join(root, "packages/analytics-engine/core")}`,
+    );
+  });
+
+  it("keeps a relative link relative to the project", async () => {
+    const { dir } = makeLinkedProject({
+      peer: "*",
+      dev: () => `link:${join("..", "monorepo", "packages/document-model")}`,
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    expect(readManifest(dir).devDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      `link:${join("..", "monorepo", "packages/reactor-api")}`,
+    );
+  });
+
+  it("links a dev-only package without adding a peer", async () => {
+    const { dir, root } = makeLinkedProject({ peer: "*", dev: absoluteLink });
+    writePiece(dir, "my-piece");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.devDependencies?.[PIECES_FRAMEWORK_PACKAGE]).toBe(
+      `link:${join(root, "packages/pieces-framework")}`,
+    );
+    expect(manifest.peerDependencies).not.toHaveProperty(
+      PIECES_FRAMEWORK_PACKAGE,
+    );
+  });
+
+  it("leaves a third-party peer at its published range", async () => {
+    const { dir } = makeLinkedProject({ peer: "*", dev: absoluteLink });
+    await scaffoldProcessor(dir, "relationalDb");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[KYSELY_PACKAGE]).toBe("^0.28");
+    expect(manifest.devDependencies?.[KYSELY_PACKAGE]).toBe("0.28.16");
+  });
+
+  it("moves a linked runtime dependency to a peer and a dev link", async () => {
+    const { dir, root } = makeLinkedProject(
+      { peer: "*", dev: absoluteLink },
+      { dependencies: { [REACTOR_API_PACKAGE]: "link:/elsewhere" } },
+    );
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.dependencies).toBeUndefined();
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      `link:${join(root, "packages/reactor-api")}`,
+    );
+  });
+
+  it("keeps document-model's peer range when only its dev pin is linked", async () => {
+    const { dir, root } = makeLinkedProject({
+      peer: "^6.3.0-dev.1",
+      dev: absoluteLink,
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      "^6.3.0-dev.1",
+    );
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      `link:${join(root, "packages/reactor-api")}`,
+    );
+  });
+
+  it("never writes a link as a peer", async () => {
+    const { dir } = makeLinkedProject({ dev: absoluteLink });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    expect(readManifest(dir).peerDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+  });
+
+  it.each(["dependencies", "optionalDependencies"])(
+    "finds a link kept in %s",
+    async (field) => {
+      const { dir, root } = makeLinkedProject(
+        { peer: "*", dev: absoluteLink },
+        { devDependencies: {} },
+      );
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          ...readManifest(dir),
+          [field]: { "document-model": absoluteLink(root) },
+        }),
+      );
+      await scaffoldSubgraph(dir, "Stock");
+
+      await syncFeatureDependencies(detectFeatures(dir), dir);
+      expect(readManifest(dir).devDependencies?.[REACTOR_API_PACKAGE]).toBe(
+        `link:${join(root, "packages/reactor-api")}`,
+      );
+    },
+  );
+
+  it("does not copy a linked document-model peer", async () => {
+    const { dir } = makeLinkedProject({
+      peer: `link:${join(tmpdir(), "anywhere")}`,
+      dev: absoluteLink,
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    expect(readManifest(dir).peerDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+  });
+
+  it("keeps the version anchor when the linked monorepo is gone", async () => {
+    const gone = join(tmpdir(), "ph-features-missing-monorepo");
+    const { dir } = makeLinkedProject({
+      peer: "*",
+      dev: () => `link:${join(gone, "packages/document-model")}`,
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe("*");
+  });
+
+  it("keeps the version anchor for a package the monorepo lacks", async () => {
+    const { dir, root } = makeLinkedProject({
+      peer: "^6.3.0",
+      dev: absoluteLink,
+    });
+    rmSync(join(root, "packages/reactor-api"), { recursive: true });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe("^6.3.0");
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe("^6.3.0");
+  });
+
+  it("leaves the package.json untouched on a second run", async () => {
+    const { dir } = makeLinkedProject({ peer: "*", dev: absoluteLink });
+    await scaffoldSubgraph(dir, "Stock");
+    await scaffoldProcessor(dir, "analytics");
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const afterFirst = readFileSync(join(dir, "package.json"), "utf-8");
+
+    expect(await syncFeatureDependencies(detectFeatures(dir), dir)).toEqual([]);
+    expect(readFileSync(join(dir, "package.json"), "utf-8")).toBe(afterFirst);
+  });
+});
+
+describe("syncFeatureDependencies with non-registry specs", () => {
+  it("copies a workspace: pin as before", async () => {
+    const dir = makeProject({
+      peerDependencies: { "document-model": "workspace:*" },
+      devDependencies: { "document-model": "workspace:*" },
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe(
+      "workspace:*",
+    );
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe("workspace:*");
+  });
+
+  it("uses the peer range over a file: dev pin as before", async () => {
+    const dir = makeProject({
+      devDependencies: { "document-model": "file:../document-model" },
+    });
+    await scaffoldSubgraph(dir, "Stock");
+
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[REACTOR_API_PACKAGE]).toBe(PIN);
+    expect(manifest.devDependencies?.[REACTOR_API_PACKAGE]).toBe(PIN);
   });
 });

@@ -60,25 +60,25 @@ description: Declare an operation in a module, with its input, errors and reduce
 
 ## Terms
 
-Call each thing by one name.
+Call each thing by one name. Vale flags the phrases in the "Checked" column, and `pnpm vale:rules` generates the `Powerhouse.Terms` rule from that column only. List a phrase there only when it has no correct use in these pages. The other "Not" words also have a plain sense, such as "file", "schema", "the UI" of an editor, or "on the server", so they stay guidance.
 
-| Use | Not |
-| --- | --- |
-| document model | model type, doc model, schema |
-| document | file, instance (in prose) |
-| action, then operation | event, command. An action is what you dispatch; an operation is an applied action in the document's history. |
-| reducer | handler |
-| module | operation group |
-| scope (`global`, `local`) | namespace, layer |
-| drive | folder tree, workspace |
-| editor | document editor (after the first mention), viewer |
-| drive app | app (in prose), drive editor |
-| processor, relational processor, analytics processor | listener, indexer |
-| subgraph | GraphQL API, endpoint |
-| Connect, Switchboard, Vetra, Vetra Studio | the UI, the server, the dev server |
-| reactor | engine, backend |
-| `reactor-mcp` | the MCP, MCP server (after the first mention) |
-| coding agent | AI, assistant, LLM |
+| Use | Not | Checked |
+| --- | --- | --- |
+| document model | model type, doc model, schema | `model type`, `doc model` |
+| document | file, instance (in prose) | |
+| action, then operation | event, command. An action is what you dispatch; an operation is an applied action in the document's history. | |
+| reducer | handler | |
+| module | operation group | `operation group` |
+| scope (`global`, `local`) | namespace, layer | |
+| drive | folder tree, workspace | `folder tree` |
+| editor | document editor (after the first mention), viewer | |
+| drive app | app (in prose), drive editor | `drive editor` |
+| processor, relational processor, analytics processor | listener, indexer | |
+| subgraph | GraphQL API, endpoint | |
+| Connect, Switchboard, Vetra, Vetra Studio | the UI, the server, the dev server | `the dev server` |
+| reactor | engine, backend | |
+| `reactor-mcp` | the MCP, MCP server (after the first mention) | `the MCP` |
+| coding agent | AI, assistant, LLM | |
 
 ## Accuracy
 
@@ -97,3 +97,7 @@ Apply the deslop and technical-writing skills in strict mode. The rules that mat
 - Numbered lists for sequences. Bullets for sets. Tables for items compared on the same attributes.
 - Code in code font. UI labels in bold.
 - American spelling: "recognize", "behavior", "color".
+- Use serial commas: "drives, documents, and editors". Vale catches only some missing ones, so check each list you write or change.
+- Put punctuation outside quotation marks, unless it belongs to the quoted text.
+
+Vale checks every page with its spelling check, the Google developer style, and the Powerhouse rules in `apps/academy/vale/`. Where Google's word list disagrees with the terms table, the table wins. To check the pages, run `pnpm verify:prose` in `apps/academy`. To accept a new product or technical term, add it to `vale/styles/config/vocabularies/Powerhouse/accept.txt`.
