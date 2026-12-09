@@ -17,6 +17,7 @@ import {
   regenerateDocumentModelBarrels,
   type DocumentModelMigration,
 } from "../../src/codegen/index.js";
+import { formatFileText } from "../../src/utils/format-with-prettier.js";
 import {
   boardModel,
   generateStoredModel,
@@ -1476,6 +1477,40 @@ describe("migrateDocumentModel", () => {
     typeCheck(dir);
   }, 240_000);
 
+  it("formats a file whose imports it rewrites only when the project had it formatted", async () => {
+    await implementLedger(dir);
+    const importsGenerated = (from: string) =>
+      formatFileText(
+        "file.ts",
+        `import { addEntry, AddEntryInputSchema, type AcmeCursor, type LedgerEntry, type LedgerTag } from "${from}";\n\nexport const used = [addEntry, AddEntryInputSchema] as const;\nexport type Used = AcmeCursor | LedgerEntry | LedgerTag;\n`,
+      );
+    const moved = await importsGenerated("../../gen/index.js");
+    const kept = await importsGenerated(
+      "../../document-models/ledger/v2/gen/index.js",
+    );
+    write(`${model(2)}/src/tests/moved.test.ts`, moved);
+    write("editors/ledger/kept.ts", kept);
+    // Formatted some other way: the rewrite must not reformat it.
+    const ownStyle = kept.replaceAll(";\n", "\n");
+    write("editors/ledger/own-style.ts", ownStyle);
+    expect(moved).toContain("\n} from");
+    apply(await migrate());
+
+    for (const path of [
+      `${model(2)}/tests/moved.test.ts`,
+      "editors/ledger/kept.ts",
+    ]) {
+      const text = read(dir, path);
+      expect(text).not.toContain("/gen/");
+      expect(text).toBe(await formatFileText("file.ts", text));
+    }
+    const rewritten = read(dir, "editors/ledger/own-style.ts");
+    expect(rewritten).not.toContain("/gen/");
+    const body = (text: string) => text.slice(text.indexOf("export"));
+    expect(body(rewritten)).toBe(body(ownStyle));
+    expect(body(ownStyle)).not.toContain(";");
+  });
+
   it("rewrites JavaScript consumers and refuses to replace a file the project wrote", async () => {
     await implementLedger(dir);
     write(
@@ -1613,7 +1648,7 @@ describe("migrateDocumentModel", () => {
       'export const isLocal = (path: string) => path.startsWith("./");\n',
     );
     expect(read(dir, "scripts/escaped.ts")).toBe(
-      'export const load = () =>\n  import("../document-models/ledger/v2/index.js");\n',
+      'export const load = () => import("../document-models/ledger/v2/index.js");\n',
     );
   }, 240_000);
 

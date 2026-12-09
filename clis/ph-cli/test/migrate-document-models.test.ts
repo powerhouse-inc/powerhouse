@@ -5,6 +5,7 @@ import {
 import type * as Codegen from "@powerhousedao/codegen";
 import {
   buildTsMorphProject,
+  formatFileText,
   readProjectDefinitions,
 } from "@powerhousedao/codegen/utils";
 import {
@@ -761,6 +762,26 @@ export const notesNotesOperations: NotesNotesOperations = {
     });
     expect(parseCircular(tree)).toEqual([]);
     expect((await check(root, true)).code).toBe(0);
+  }, 240_000);
+
+  it("leaves a formatted test whose imports it rewrites formatted", async () => {
+    const root = await notesProject();
+    const path = "document-models/notes/v1/tests/schemas.test.ts";
+    const original = await formatFileText(
+      "schemas.test.ts",
+      `import { addNote, AddNoteInputSchema, NoteSchema, type AddNoteInput, type Note } from "../gen/index.js";
+
+export const used = [addNote, AddNoteInputSchema, NoteSchema] as const;
+export type Used = AddNoteInput | Note;
+`,
+    );
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), original);
+    const { code } = await run(root);
+    expect(code).toBe(0);
+    const migrated = readFileSync(join(root, path), "utf8");
+    expect(migrated).not.toContain("/gen/");
+    expect(migrated).toBe(await formatFileText("schemas.test.ts", migrated));
   }, 240_000);
 
   it("converts a model whose project names its files in strings, and notes each one", async () => {

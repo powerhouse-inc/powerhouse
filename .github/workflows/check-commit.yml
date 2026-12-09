@@ -59,8 +59,15 @@ jobs:
         run: bun install
         working-directory: releases
 
+      # The install's postinstall has already run update-ts-references, so
+      # `pnpm check-ts-references` here would always pass. Compare its output
+      # with the committed files instead.
       - name: Check tsconfig references
-        run: pnpm check-ts-references
+        run: |
+          if ! git diff --exit-code -- '*tsconfig*.json'; then
+            echo "::error::pnpm install rewrote the tsconfig files above. Run pnpm install and commit the result."
+            exit 1
+          fi
 
       - name: Build
         run: pnpm build

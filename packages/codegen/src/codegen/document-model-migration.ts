@@ -9,6 +9,7 @@ import {
   QuoteKind,
   type SourceFile,
   SyntaxKind,
+  ts,
 } from "ts-morph";
 import {
   codeFirstIndexTemplate,
@@ -16,6 +17,7 @@ import {
   codeFirstUpgradesTemplate,
   codeFirstVersionTemplate,
 } from "../templates/code-first/document-model.js";
+import type { FormatConfig } from "oxfmt";
 import { formatFileText } from "../utils/format-with-prettier.js";
 import {
   errorsFileText,
@@ -123,6 +125,27 @@ export async function migrateDocumentModel(options: {
       refusals: error.refusals,
     };
   }
+}
+
+/**
+ * The project's `.oxfmtrc.json`, which `oxfmt --check` reads, or undefined
+ * when it has none or it does not parse. oxfmt ignores the keys that are not
+ * format options.
+ */
+function formatOptionsOf(
+  files: ReadonlyMap<string, string>,
+): FormatConfig | undefined {
+  const text = files.get(".oxfmtrc.json");
+  if (text === undefined) return undefined;
+  // Like oxfmt, it allows comments and trailing commas.
+  const parsed = ts.parseConfigFileTextToJson(".oxfmtrc.json", text);
+  const config: unknown = parsed.config;
+  return parsed.error === undefined &&
+    typeof config === "object" &&
+    config !== null &&
+    !Array.isArray(config)
+    ? (config as FormatConfig)
+    : undefined;
 }
 
 /** The `name` of a package.json, which the package imports itself by. */
@@ -954,6 +977,37 @@ async function convert(
       `Import ${cycle.name} only as a type, or take what it gives from the model's own files (its definition, or a helper beside it), then migrate again.`,
     );
   }
+  /** The project's text of a kept file, or of a moved file at its old path. */
+  const sourceText = (path: string) => {
+    for (const [from, removal] of removals) {
+      if (removal.kind === "moved" && removal.to === path) {
+        return original.get(from);
+      }
+    }
+    return original.get(path);
+  };
+  const options = formatOptionsOf(original);
+  /**
+   * The files the migration writes are formatted with the project's oxfmt
+   * settings. A file whose imports it rewrote is formatted only when it was
+   * formatted before, so a file formatted some other way keeps its formatting.
+   */
+  const formatted = async (path: string, next: string) => {
+    const name = posix.basename(path);
+    if (written.has(path)) {
+      return formatFileText(
+        name,
+        withoutUnusedImports(project, path, next),
+        options,
+      );
+    }
+    const source = sourceText(path);
+    return CODE_FILE.test(path) &&
+      source !== undefined &&
+      (await formatFileText(name, source, options)) === source
+      ? formatFileText(name, next, options)
+      : next;
+  };
   const files: DocumentModelMigrationFile[] = [];
   for (const path of new Set([...original.keys(), ...after.keys()])) {
     const before = original.get(path) ?? null;
@@ -962,15 +1016,7 @@ async function convert(
     files.push({
       path,
       before,
-      // Only the files the migration writes are formatted; a file whose
-      // imports were rewritten keeps the project's formatting.
-      after:
-        next === null || !written.has(path)
-          ? next
-          : await formatFileText(
-              posix.basename(path),
-              withoutUnusedImports(project, path, next),
-            ),
+      after: next === null ? null : await formatted(path, next),
     });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
