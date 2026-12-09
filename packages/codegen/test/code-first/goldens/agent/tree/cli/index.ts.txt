@@ -1,0 +1,31 @@
+/**
+ * The @acme/books Cli: the package's `./cli` export, which `ph run
+ * agent` runs in the terminal and `ph build` builds from this file. Codegen
+ * writes this file once and never regenerates it.
+ */
+import { type AgentProfileConfig, defineCli } from "@powerhousedao/clint";
+import profiles from "../agents/profiles.json" with { type: "json" };
+import pkg from "../package.json" with { type: "json" };
+
+// agents/profiles.json is the one list of agent profiles, by agent id. `ph run
+// agent build` compiles each into dist/skills/agent-profiles/<id>.md, which
+// the agent factory's getAgentInstructions(<id>) reads.
+const agents: Record<string, AgentProfileConfig> = {};
+for (const profile of profiles) {
+  agents[profile.name] = { skills: [], ...profile };
+}
+
+export const cli = defineCli({
+  name: "books",
+  version: pkg.version,
+  description: "The @acme/books agent.",
+  commands: [],
+  prompts: { artifacts: ["dist/skills/skills"], agents },
+});
+
+// Loaded on demand: a run that needs no agent loads no Mastra.
+cli.configureAgent(async (ctx) =>
+  (await import("../agents/agent.js")).createAgent(ctx),
+);
+
+export default cli;

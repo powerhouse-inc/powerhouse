@@ -109,6 +109,12 @@ export const GRAPHQL_PACKAGE = "graphql";
 export const GRAPHQL_TAG_PACKAGE = "graphql-tag";
 export const PIECES_FRAMEWORK_PACKAGE = "@powerhousedao/pieces-framework";
 export const CLINT_PACKAGE = "@powerhousedao/clint";
+// The agent framework a generated agent (`ph generate agent`) imports; the
+// host's clint drives it, so a project names them as peers.
+export const MASTRA_CORE_PACKAGE = "@mastra/core";
+export const MASTRA_MEMORY_PACKAGE = "@mastra/memory";
+export const MASTRA_LIBSQL_PACKAGE = "@mastra/libsql";
+export const MASTRA_MCP_PACKAGE = "@mastra/mcp";
 export const KYSELY_PACKAGE = "kysely";
 export const RELATIONAL_DB_PROCESSOR_CLASS = "RelationalDbProcessor";
 
@@ -117,6 +123,12 @@ export const RELATIONAL_DB_PROCESSOR_CLASS = "RelationalDbProcessor";
 // its own build (buildCliBuildConfig), not an entry of the node build. Here,
 // not in build-config, so codegen detects a Cli by the file the build reads.
 export const CLI_ENTRY = "cli/index.ts";
+
+// Where a project's agents live and how an agent factory is named: `ph
+// generate agent` writes `agents/<kebab>.agent.ts`, and codegen detects the
+// agent feature by that suffix (the assembly file agents/agent.ts is not one).
+export const AGENTS_DIR = "agents";
+export const AGENT_FACTORY_SUFFIX = ".agent.ts";
 
 // External peerDependencies of every generated project.
 // `peer` is the consumer-facing range; `dev` is the exact build-tested pin.
@@ -167,6 +179,20 @@ export const FEATURE_DEPENDENCIES = {
   cli: {
     peerVersioned: [CLINT_PACKAGE],
     peerExternal: {},
+    devVersioned: [],
+  },
+  // An agent factory (agents/<name>.agent.ts) imports the Mastra framework
+  // that the host's clint drives: the Cli build leaves the declared packages
+  // external, so the project names them. `dev` mirrors the catalog pins
+  // (pnpm-workspace.yaml); `peer` is the matching caret range.
+  agent: {
+    peerVersioned: [],
+    peerExternal: {
+      [MASTRA_CORE_PACKAGE]: { peer: "^1.67.0", dev: "1.67.0" },
+      [MASTRA_MEMORY_PACKAGE]: { peer: "^1.30.0", dev: "1.30.0" },
+      [MASTRA_LIBSQL_PACKAGE]: { peer: "^1.23.0", dev: "1.23.0" },
+      [MASTRA_MCP_PACKAGE]: { peer: "^2.3.0", dev: "2.3.0" },
+    },
     devVersioned: [],
   },
 } as const satisfies Record<

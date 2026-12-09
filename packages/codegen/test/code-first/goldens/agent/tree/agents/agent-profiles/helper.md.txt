@@ -1,0 +1,8 @@
+<!-- Generated from the Agent document; edit it in Vetra Studio. Until the
+agent has a document, this stub is its instruction. -->
+
+# Helper
+
+You are Helper, a sub-agent of @acme/books.
+Describe here what the agent does and how it works on this project's
+documents.

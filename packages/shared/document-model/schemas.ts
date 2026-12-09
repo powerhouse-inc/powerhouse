@@ -911,6 +911,10 @@ export const ManifestSchema = z.object({
   // host that runs them. Optional like every other module list, so a package
   // that ships none says nothing.
   pieces: PieceModulesSchema,
+  // The agents the package's Cli runs (`ph generate agent`): `id` is the agent
+  // id, the Mastra id and the `prompts.agents` key; `name` its display name.
+  // Optional like the other lists, so a package without agents says nothing.
+  agents: PowerhouseModulesSchema,
   // Packages with native addons or WebAssembly modules the node build keeps
   // external, name -> version; written by `ph build` into the dist copy only.
   externalDependencies: z.record(z.string(), z.string()).optional(),

@@ -93,7 +93,8 @@ export async function pruneManifestSection(
     | "apps"
     | "processors"
     | "subgraphs"
-    | "pieces",
+    | "pieces"
+    | "agents",
   validIds: readonly string[],
 ): Promise<void> {
   const manifestPath = join(projectDir, "powerhouse.manifest.json");
@@ -146,6 +147,16 @@ export async function createOrUpdateManifest(
           pieces: makeUpdatedModulesList(
             existingManifest.pieces,
             manifestData.pieces,
+          ),
+        }
+      : {}),
+    // The same for the agents a Cli runs: only a project with one lists them.
+    ...(existingManifest.agents !== undefined ||
+    manifestData.agents !== undefined
+      ? {
+          agents: makeUpdatedModulesList(
+            existingManifest.agents,
+            manifestData.agents,
           ),
         }
       : {}),

@@ -571,6 +571,13 @@ Prompt sources for this project's agent hosts (compiled by
 - \`profiles.json\` — which profiles to build: [{ "name", "sections": [...] }]
 
 Output lands in \`dist/skills/\`.
+
+\`ph generate agent --name <name>\` writes an agent for this package's Cli
+here: \`<name>.agent.ts\` (its factory), \`agent.ts\` (the assembly the Cli
+loads), \`agent-profiles/<name>.md\` and a profiles.json entry, plus
+\`cli/index.ts\` and \`hosts/agent/host.js\` once. \`--role sub --parent <name>\`
+adds a sub-agent to a main agent; \`--all\` re-syncs profiles.json and the
+manifest from the \`*.agent.ts\` files. \`ph run agent\` runs the Cli.
 `;
 
   const agentsProfiles = `[

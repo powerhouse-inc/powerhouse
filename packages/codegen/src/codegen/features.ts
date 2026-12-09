@@ -1,4 +1,6 @@
 import {
+  AGENT_FACTORY_SUFFIX,
+  AGENTS_DIR,
   ANALYTICS_ENGINE_CORE_PACKAGE,
   CLI_ENTRY,
   FEATURE_DEPENDENCIES,
@@ -91,6 +93,16 @@ export function detectFeatures(projectDir: string): Feature[] {
   // The test `ph build`'s Cli pass makes, so detection and the build agree.
   if (existsSync(join(projectDir, CLI_ENTRY))) {
     features.push("cli");
+  }
+  // An agent factory (`ph generate agent` writes agents/<name>.agent.ts)
+  // imports the Mastra framework; the assembly file agents/agent.ts is not one.
+  const agentsDir = join(projectDir, AGENTS_DIR);
+  const agentsStat = statSync(agentsDir, { throwIfNoEntry: false });
+  if (
+    agentsStat?.isDirectory() &&
+    readdirSync(agentsDir).some((name) => name.endsWith(AGENT_FACTORY_SUFFIX))
+  ) {
+    features.push("agent");
   }
   return features;
 }

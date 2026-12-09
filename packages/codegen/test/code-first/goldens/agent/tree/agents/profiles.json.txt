@@ -1,0 +1,16 @@
+[
+  {
+    "name": "booksAgent",
+    "sections": ["AgentBase.md"]
+  },
+  {
+    "name": "main",
+    "sections": ["main.md"],
+    "skills": []
+  },
+  {
+    "name": "helper",
+    "sections": ["helper.md"],
+    "skills": []
+  }
+]
