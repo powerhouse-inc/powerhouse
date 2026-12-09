@@ -1,3 +1,17 @@
+## 6.3.0-dev.20 (2026-12-09)
+
+### 🚀 Features
+
+- **document-model,codegen,devtools:** one legacy document model detector ([0a409957ed](https://github.com/powerhouse-inc/powerhouse/commit/0a409957ed))
+- **academy:** check docs-next pages with pnpm verify in CI ([8b5acef89a](https://github.com/powerhouse-inc/powerhouse/commit/8b5acef89a))
+- **academy:** add Harbor evals for docs-next ([534cf0ad48](https://github.com/powerhouse-inc/powerhouse/commit/534cf0ad48))
+- **academy:** add docs-next writer, verifier and gap-search agents ([c6eba159b6](https://github.com/powerhouse-inc/powerhouse/commit/c6eba159b6))
+- **ph-cli,ph-cmd:** generate the command lists from the registered commands ([2e28ad1601](https://github.com/powerhouse-inc/powerhouse/commit/2e28ad1601))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.19 (2026-12-08)
 
 ### 🚀 Features
