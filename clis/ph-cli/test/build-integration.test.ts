@@ -8,6 +8,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -1012,6 +1013,8 @@ describe("runBuild on a package whose node code has a native dependency", () => 
   const dist = join(fixture, "dist");
   const NATIVE_A = { "native-a": "file:./vendor/native-a" };
   const WASM_A = { "wasm-a": "file:./vendor/wasm-a" };
+  // A folder beside the project, as a monorepo shares one.
+  const outside = join(fixtures, "native-node-shared");
 
   function write(file: string, content: string) {
     mkdirSync(join(fixture, file, ".."), { recursive: true });
@@ -1145,6 +1148,7 @@ describe("runBuild on a package whose node code has a native dependency", () => 
 
   afterAll(() => {
     rmSync(fixture, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   });
 
   it("keeps it external and lists it in the dist manifest at its installed version", async () => {
@@ -1275,5 +1279,249 @@ describe("runBuild on a package whose node code has a native dependency", () => 
       /editors\/index\.ts imports native-a, which needs the native addon node_modules\/\S*native_a\.node\. Native code cannot run in the browser/,
     );
     expect(existsSync(join(dist, "node"))).toBe(false);
+  }, 120_000);
+
+  // The bundler and the tracer report a symlinked folder by its real path.
+  function moveBehindLink(dir: string, realDir: string) {
+    renameSync(join(fixture, dir), join(fixture, realDir));
+    symlinkSync(join(fixture, realDir), join(fixture, dir), linkType);
+  }
+
+  // Its imports still resolve from the project's node_modules.
+  function moveOutBehindLink(dir: string) {
+    rmSync(outside, { recursive: true, force: true });
+    renameSync(join(fixture, dir), outside);
+    symlinkSync(outside, join(fixture, dir), linkType);
+    symlinkSync(
+      join(fixture, "node_modules"),
+      join(outside, "node_modules"),
+      linkType,
+    );
+  }
+
+  it("fails when a document model in a symlinked document-models folder imports a WebAssembly package", async () => {
+    setUp({ dependencies: { ...NATIVE_A, ...WASM_A } });
+    write(
+      "document-models/index.ts",
+      'import { init } from "wasm-a";\n\nexport const documentModels = [{ id: "fixture/widget", name: "Widget", init }];\n',
+    );
+    moveBehindLink("document-models", "models-src");
+    process.chdir(fixture);
+
+    await expect(runBuild(args)).rejects.toThrow(
+      /models-src\/index\.ts imports wasm-a, which needs the WebAssembly module \S*wasm_a_bg\.wasm\. Document models and scalars run in Connect and on every host/,
+    );
+  }, 120_000);
+
+  it("fails when a document model in a symlinked folder inside document-models imports a WebAssembly package", async () => {
+    setUp({ dependencies: { ...NATIVE_A, ...WASM_A } });
+    write(
+      "document-models/widget/index.ts",
+      'import { init } from "wasm-a";\n\nexport const widget = { init };\n',
+    );
+    write(
+      "document-models/index.ts",
+      'import { widget } from "./widget/index.js";\n\nexport const documentModels = [{ id: "fixture/widget", name: "Widget", widget }];\n',
+    );
+    moveBehindLink("document-models/widget", "shared-widget");
+    process.chdir(fixture);
+
+    await expect(runBuild(args)).rejects.toThrow(
+      /shared-widget\/index\.ts imports wasm-a, which needs the WebAssembly module \S*wasm_a_bg\.wasm\. Document models and scalars run in Connect and on every host/,
+    );
+  }, 120_000);
+
+  it("fails when a document model that the editors folder links to imports a WebAssembly package", async () => {
+    setUp({ dependencies: { ...NATIVE_A, ...WASM_A } });
+    write(
+      "document-models/index.ts",
+      'import { init } from "wasm-a";\n\nexport const documentModels = [{ id: "fixture/widget", name: "Widget", init }];\nexport const editors: unknown[] = [];\n',
+    );
+    rmSync(join(fixture, "editors"), { recursive: true });
+    symlinkSync(
+      join(fixture, "document-models"),
+      join(fixture, "editors"),
+      linkType,
+    );
+    process.chdir(fixture);
+
+    await expect(runBuild(args)).rejects.toThrow(
+      /document-models\/index\.ts imports wasm-a, which needs the WebAssembly module \S*wasm_a_bg\.wasm\. Document models and scalars run in Connect and on every host/,
+    );
+  }, 120_000);
+
+  it("fails when a document model imports a WebAssembly package through a link to document-models", async () => {
+    setUp({ dependencies: { ...NATIVE_A, ...WASM_A } });
+    write(
+      "document-models/index.ts",
+      'import { init } from "wasm-a";\n\nexport const documentModels = [{ id: "fixture/widget", name: "Widget", init }];\n',
+    );
+    symlinkSync(
+      join(fixture, "document-models"),
+      join(fixture, "models-alias"),
+      linkType,
+    );
+    write(
+      "index.ts",
+      [
+        'export { documentModels } from "./models-alias/index.js";',
+        'export { editors } from "./editors/index.js";',
+        'export { processorFactory } from "./processors/index.js";',
+        "",
+      ].join("\n"),
+    );
+    process.chdir(fixture);
+
+    await expect(runBuild(args)).rejects.toThrow(
+      /document-models\/index\.ts imports wasm-a, which needs the WebAssembly module \S*wasm_a_bg\.wasm\. Document models and scalars run in Connect and on every host/,
+    );
+  }, 120_000);
+
+  it("fails when a document model imports an editors file that imports a WebAssembly package, through a link", async () => {
+    setUp({ dependencies: { ...NATIVE_A, ...WASM_A } });
+    write(
+      "editors/shared/index.ts",
+      'import { init } from "wasm-a";\n\nexport const shared = init;\n',
+    );
+    write(
+      "document-models/index.ts",
+      'import { shared } from "./shared/index.js";\n\nexport const documentModels = [{ id: "fixture/widget", name: "Widget", shared }];\n',
+    );
+    symlinkSync(
+      join(fixture, "editors", "shared"),
+      join(fixture, "document-models", "shared"),
+      linkType,
+    );
+    process.chdir(fixture);
+
+    await expect(runBuild(args)).rejects.toThrow(
+      /editors\/shared\/index\.ts imports wasm-a, which needs the WebAssembly module \S*wasm_a_bg\.wasm\. Document models and scalars run in Connect and on every host/,
+    );
+  }, 120_000);
+
+  it("builds when only a subgraph imports a native package from a folder document-models links to as well", async () => {
+    setUp({ dependencies: NATIVE_A });
+    write(
+      "shared-src/server.ts",
+      'import { load } from "native-a";\n\nexport const server = load;\n',
+    );
+    write("shared-src/label.ts", 'export const label = "widget";\n');
+    write(
+      "document-models/index.ts",
+      'import { label } from "./shared/label.js";\n\nexport const documentModels = [{ id: "fixture/widget", name: label }];\n',
+    );
+    write(
+      "subgraphs/native/index.ts",
+      'import { server } from "../shared/server.js";\n\nexport const resolve = () => server();\n',
+    );
+    write("processors/switchboard.ts", "export const processors = [];\n");
+    for (const at of ["document-models/shared", "subgraphs/shared"]) {
+      symlinkSync(join(fixture, "shared-src"), join(fixture, at), linkType);
+    }
+    process.chdir(fixture);
+
+    await runBuild(args);
+
+    expect(
+      readJson<Manifest>(join(dist, "powerhouse.manifest.json"))
+        .externalDependencies,
+    ).toEqual({ "native-a": "3.1.4" });
+  }, 120_000);
+
+  it("keeps a native package external that a subgraph reaches through the folder editors links to", async () => {
+    setUp({ dependencies: NATIVE_A });
+    write("editors/index.ts", "export const editors: unknown[] = [];\n");
+    write(
+      "editors/server.ts",
+      'import { load } from "native-a";\n\nexport const server = load;\n',
+    );
+    write("processors/switchboard.ts", "export const processors = [];\n");
+    moveOutBehindLink("editors");
+    symlinkSync(outside, join(fixture, "subgraphs", "shared"), linkType);
+    write(
+      "subgraphs/native/index.ts",
+      'import { server } from "../shared/server.js";\n\nexport const resolve = () => server();\n',
+    );
+    process.chdir(fixture);
+
+    await runBuild(args);
+
+    expect(
+      readJson<Manifest>(join(dist, "powerhouse.manifest.json"))
+        .externalDependencies,
+    ).toEqual({ "native-a": "3.1.4" });
+  }, 120_000);
+
+  it("keeps a native package external that a subgraph imports from the folder editors links to by its own path", async () => {
+    setUp({ dependencies: NATIVE_A });
+    write("editors/index.ts", "export const editors: unknown[] = [];\n");
+    write(
+      "editors/server.ts",
+      'import { load } from "native-a";\n\nexport const server = load;\n',
+    );
+    write("processors/switchboard.ts", "export const processors = [];\n");
+    moveOutBehindLink("editors");
+    write(
+      "subgraphs/native/index.ts",
+      'import { server } from "../../../native-node-shared/server.js";\n\nexport const resolve = () => server();\n',
+    );
+    process.chdir(fixture);
+
+    // tsc refuses a file outside the project, so only with this flag.
+    await runBuild({ ...args, ignoreTypeErrors: true });
+
+    for (const code of bundles(join(dist, "node")).values()) {
+      expect(code).not.toContain("native_a.node");
+    }
+    expect(
+      readJson<Manifest>(join(dist, "powerhouse.manifest.json"))
+        .externalDependencies,
+    ).toEqual({ "native-a": "3.1.4" });
+  }, 120_000);
+
+  it("keeps a native package external that project code a node_modules link leads to imports", async () => {
+    setUp({ dependencies: NATIVE_A });
+    write(
+      "shared/util/server.ts",
+      'import { load } from "native-a";\n\nexport const server = load;\n',
+    );
+    write(
+      "subgraphs/native/index.ts",
+      'import { server } from "../../shared/util/server.js";\n\nexport const resolve = () => server();\n',
+    );
+    write("processors/switchboard.ts", "export const processors = [];\n");
+    symlinkSync(
+      join(fixture, "shared"),
+      join(fixture, "subgraphs", "node_modules"),
+      linkType,
+    );
+    process.chdir(fixture);
+
+    await runBuild(args);
+
+    for (const code of bundles(join(dist, "node")).values()) {
+      expect(code).not.toContain("native_a.node");
+    }
+    expect(
+      readJson<Manifest>(join(dist, "powerhouse.manifest.json"))
+        .externalDependencies,
+    ).toEqual({ "native-a": "3.1.4" });
+  }, 120_000);
+
+  it("keeps a native package in a symlinked node_modules folder external", async () => {
+    setUp({ dependencies: NATIVE_A });
+    moveBehindLink("node_modules", "deps");
+    process.chdir(fixture);
+
+    await runBuild(args);
+
+    for (const code of bundles(join(dist, "node")).values()) {
+      expect(code).not.toContain("native_a.node");
+    }
+    expect(
+      readJson<Manifest>(join(dist, "powerhouse.manifest.json"))
+        .externalDependencies,
+    ).toEqual({ "native-a": "3.1.4" });
+    expect(warnings).toEqual([]);
   }, 120_000);
 });

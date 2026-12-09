@@ -277,3 +277,62 @@ describe("findRequiredFile with nft", () => {
     );
   });
 });
+
+// A package whose own node_modules folder links to one of another name: nft
+// reports the real paths, which name no node_modules.
+describe("findRequiredFile through a symlinked node_modules folder", () => {
+  let linkedRoot: string;
+  const real = () => realpathSync(linkedRoot);
+
+  beforeAll(() => {
+    linkedRoot = mkdtempSync(join(tmpdir(), "ph-external-deps-linked-"));
+    const pkg = (
+      dir: string,
+      json: object,
+      files: Record<string, string | Buffer>,
+    ) => {
+      write(
+        join(dir, "package.json"),
+        JSON.stringify({ version: "1.0.0", main: "index.js", ...json }),
+      );
+      for (const [file, content] of Object.entries(files)) {
+        write(join(dir, file), content);
+      }
+    };
+    const wrapper = join(linkedRoot, "node_modules", "wrapper");
+    pkg(
+      wrapper,
+      { name: "wrapper", dependencies: { binding: "1.0.0" } },
+      { "index.js": 'module.exports = require("binding");\n' },
+    );
+    pkg(
+      join(linkedRoot, "wrapper-deps", "binding"),
+      { name: "binding" },
+      {
+        "index.js": 'module.exports = require("./binding.node");\n',
+        "binding.node": binary,
+      },
+    );
+    symlinkSync(
+      join(linkedRoot, "wrapper-deps"),
+      join(wrapper, "node_modules"),
+      linkType,
+    );
+  });
+
+  afterAll(() => {
+    rmSync(linkedRoot, { recursive: true, force: true });
+  });
+
+  it("follows dependencies to a binary behind the link", async () => {
+    const entry = join(real(), "node_modules", "wrapper", "index.js");
+    const trace = await traceFiles(entry);
+    expect([...trace.fileList]).toContain(
+      join(real(), "wrapper-deps", "binding", "binding.node"),
+    );
+    expect(await findRequiredFile(entry, traceFiles)).toEqual({
+      kind: "native",
+      file: join(real(), "wrapper-deps", "binding", "binding.node"),
+    });
+  });
+});
