@@ -328,7 +328,9 @@ export const documentModel = {
     ],
     [
       "createLocalState",
-      `export function createLocalState(state?: Partial<${P}LocalState>): ${P}LocalState {\n  return { ...defaultLocalState(), ...(state || {}) } as ${P}LocalState;\n}`,
+      // Without a declared local state the type is Record<string, never>,
+      // which the spread does not satisfy; with one, a cast fails lint.
+      `export function createLocalState(state?: Partial<${P}LocalState>): ${P}LocalState {\n  return { ...defaultLocalState(), ...(state || {}) }${context.localRoot === undefined ? ` as ${P}LocalState` : ""};\n}`,
     ],
     [
       "createState",

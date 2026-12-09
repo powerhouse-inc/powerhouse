@@ -2,7 +2,7 @@ import {
   externalDevDependencies,
   spawnAsync,
 } from "@powerhousedao/shared/clis";
-import { format as oxfmtFormat } from "oxfmt";
+import { format as oxfmtFormat, type FormatConfig } from "oxfmt";
 import type { SourceFile } from "ts-morph";
 
 const FORMAT_OPTIONS = { printWidth: 80 } as const;
@@ -40,9 +40,10 @@ export async function formatSafe(
 export async function formatFileText(
   fileName: string,
   sourceText: string,
+  options: FormatConfig = FORMAT_OPTIONS,
 ): Promise<string> {
   try {
-    const result = await oxfmtFormat(fileName, sourceText, FORMAT_OPTIONS);
+    const result = await oxfmtFormat(fileName, sourceText, options);
     if (result.errors.length > 0) {
       console.error(
         `[codegen] could not format ${fileName}:`,
