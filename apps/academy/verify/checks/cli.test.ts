@@ -188,7 +188,7 @@ describe("the CLI check", () => {
             "ph connect config --renown-url https://renown.id",
             "ph publish",
             "ph unpublish @acme/pkg@1.0.0 --yes",
-            "ph reactor --port=4001",
+            "ph run switchboard --port=4001",
             "ph install --local @acme/invoicing --allow-build esbuild",
             "npx ph-cmd init my-app --pnpm",
             "pnpm exec ph-cli mcp --start-timeout 300",
@@ -314,10 +314,12 @@ describe("the CLI check", () => {
     expect(findings(fence("ph publish --tag dev --otp 123456"))).toEqual([]);
   });
 
-  it("runs connect's default subcommand when none is named", () => {
-    expect(findings(fence("ph connect --port 3000"))).toEqual([]);
-    expect(findings(fence("ph connect --outDir build"))).toEqual([
-      "error 9: `ph connect studio` has no option --outDir",
+  it("asks for connect's subcommand when a flag follows it", () => {
+    expect(findings(fence("ph connect --port 3000"))).toEqual([
+      "error 9: `ph connect --port`: name one of its subcommands (config) before flags",
+    ]);
+    expect(findings(fence("ph connect config --outDir build"))).toEqual([
+      "error 9: `ph connect config` has no option --outDir",
     ]);
   });
 
@@ -385,9 +387,9 @@ describe("the CLI check", () => {
         fence(
           [
             "ph run connect --port 3001 --open",
-            "ph run vetra dev --switchboard-port 4001 --connect-port 3001",
-            "ph switchboard --port 4001",
-            "ph run vetra --stop",
+            "ph run dev --switchboard-port 4001 --connect-port 3001",
+            "ph run switchboard --port 4001",
+            "ph run dev --stop",
             "ph desktop dev",
           ].join("\n"),
         ),
@@ -397,7 +399,7 @@ describe("the CLI check", () => {
       findings(
         fence(
           [
-            "ph run vetra --port 4001",
+            "ph run dev --port 4001",
             "ph run connect --db-path ./db",
             "ph run lab --port 1",
             "ph vetra-x",
@@ -405,7 +407,7 @@ describe("the CLI check", () => {
         ),
       ),
     ).toEqual([
-      "error 9: `ph run vetra`: --port doesn't say which member it is for; use --switchboard-port or --connect-port",
+      "error 9: `ph run dev`: --port doesn't say which member it is for; use --switchboard-port or --connect-port",
       "error 10: `ph run connect`: hosts/connect accepts no --db-path",
       "warning 11: `ph run lab`: --port goes to the host's runner, and lab has no runner schema to check it against",
       "error 12: `ph vetra-x`: no such command",
@@ -414,7 +416,7 @@ describe("the CLI check", () => {
 
   it("records each command and flag with its resolution", () => {
     const { claims } = checkCli(
-      docsOf(fence("ph run vetra --connect-port 3001")),
+      docsOf(fence("ph run dev --connect-port 3001")),
     );
     expect(claims).toEqual([
       expect.objectContaining({

@@ -100,7 +100,7 @@ The command writes, for `--name main`:
 | `agents/profiles.json` | Merged by name | The one profile list: `{ "name": "main", "sections": ["main.md"], "skills": [] }`. |
 | `agents/agent.ts` | Once | The assembly the Cli loads: helpers, memory and the main agent, wrapped as the Cli's agent. Hand code goes here. |
 | `cli/index.ts` | Once | `defineCli` with `prompts.agents` read from `profiles.json`, and `configureAgent` loading `agents/agent.ts`. |
-| `hosts/agent/host.js` | Once | The host above. |
+| `hosts/agent/host.js` | Once | The host this section describes. |
 | `powerhouse.manifest.json` | Always | The `agents` list, `[{ id, name }]`. |
 | `package.json` | When new | `@powerhousedao/clint` and the Mastra peers, installed unless `--skip-install`. |
 
