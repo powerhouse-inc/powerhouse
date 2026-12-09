@@ -19,7 +19,7 @@ import {
   HOST_NAME_MESSAGE,
   hostNameSchema,
 } from "@powerhousedao/host-core/schema";
-import { memberProjectFiles } from "./member-files.js";
+import { memberPluginFiles, memberProjectFiles } from "./member-files.js";
 import { z } from "zod";
 import { APP_JSON_FILE, loadAppJson } from "./app-json.js";
 import { bundleBackend } from "./bundle-backend.js";
@@ -422,7 +422,7 @@ function projectVersion(projectRoot: string): string | undefined {
 
 /** Folds a stack that was just vendored, when the host asks for that. */
 async function bundleIfAsked(
-  staged: { stackDir: string; vendored: boolean },
+  staged: { stackDir: string; vendored: boolean; hostsLoad?: string[] },
   asked: boolean | undefined,
   ctx: RunnerContext,
 ): Promise<void> {
@@ -430,6 +430,7 @@ async function bundleIfAsked(
   if (!(asked ?? ctx.env.PH_DESKTOP_BUNDLE_BACKEND === "1")) return;
   await bundleBackend({
     stackDir: staged.stackDir,
+    hostsLoad: staged.hostsLoad,
     logger: (line) => console.log(line),
   });
 }
@@ -481,6 +482,7 @@ export async function build(
       phCliSpec: runnerOptions.phCliSpec ?? ctx.env.PH_DESKTOP_PHCLI_SPEC,
       localPackagesDir: localPackagesDir(ctx),
       plugins: await memberPluginPackages(host, ctx),
+      pluginFiles: await memberPluginFiles(host, ctx.projectRoot),
       projectFiles: await memberProjectFiles(host, ctx.projectRoot),
       connectPort: port,
       // the generated shell lives under hosts/ — never stage it into itself
@@ -558,6 +560,7 @@ export async function build(
     phCliSpec: runnerOptions.phCliSpec ?? ctx.env.PH_DESKTOP_PHCLI_SPEC,
     localPackagesDir: localPackagesDir(ctx),
     plugins: await memberPluginPackages(host, ctx),
+    pluginFiles: await memberPluginFiles(host, ctx.projectRoot),
     projectFiles: await memberProjectFiles(host, ctx.projectRoot),
     connectPort: port,
   });
