@@ -13,12 +13,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   cursorReactorMcpServer,
   packageJsonTemplate,
   reactorMcpServer,
+  readmeTemplate,
 } from "templates";
 import { detectFeatures } from "../../codegen/features.js";
 import {
@@ -69,6 +71,42 @@ describe("a new project's pieces entry", () => {
     expect(subgraphsIndex).not.toContain("export");
     expect(existsSync(join(dir, "pieces"))).toBe(false);
     expect(detectFeatures(dir)).not.toContain("piece");
+  });
+});
+
+// The README is the first page a new project shows. Its script list and its
+// docs paths drift when package.json's scripts or the docs pages change.
+describe("a new project's README", () => {
+  const section = (heading: string) =>
+    readmeTemplate.split(`\n## ${heading}\n`)[1].split("\n## ")[0];
+
+  it("lists exactly the scripts of the scaffolded package.json", () => {
+    const { scripts } = JSON.parse(
+      packageJsonTemplate("test-project", {}, {}),
+    ) as { scripts: Record<string, string> };
+    const listed = section("npm scripts")
+      .split("\n")
+      .filter((line) => line.startsWith("- "))
+      .flatMap((line) =>
+        [...line.slice(0, line.indexOf("`: ") + 1).matchAll(/`([^`]+)`/g)].map(
+          (m) => m[1],
+        ),
+      );
+    expect(listed.toSorted()).toEqual(Object.keys(scripts).toSorted());
+  });
+
+  it("names only docs pages that ph-cli ships", () => {
+    const docs = resolve(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../../../apps/academy/docs-next",
+    );
+    const pages = [
+      ...readmeTemplate.matchAll(/`(\d\d-[a-z-]+\/\d\d-[a-z-]+\.md)`/g),
+    ].map((m) => m[1]);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const page of pages) {
+      expect(existsSync(join(docs, page)), page).toBe(true);
+    }
   });
 });
 
