@@ -1,9 +1,9 @@
 import type { TraceFiles } from "@powerhousedao/shared/build-pieces";
 import { closeSync, openSync, readSync, statSync } from "node:fs";
-import { extname, resolve } from "node:path";
+import { extname, parse, resolve } from "node:path";
 import { nodeFileTrace } from "@vercel/nft";
 
-// nft reports paths relative to its base; from "/" that is every path minus its root.
+// nft reports paths relative to its base, a drive root: every path minus that root.
 // One cache per build: the traces of a project's packages share most files.
 export function createTraceFiles(): TraceFiles {
   const cache = {};
@@ -32,13 +32,16 @@ function isBinaryFile(file: string): boolean {
   }
 }
 
+// The base is the root of the file's own drive: nft follows no link outside
+// its base, and "/" on Windows is the root of the working directory's drive.
 async function traceFile(file: string, cache: object) {
+  const { root } = parse(resolve(file));
   const { fileList, reasons } = await nodeFileTrace([file], {
-    base: "/",
+    base: root,
     cache,
-    ignore: (path) => extname(path) === "" && isBinaryFile(resolve("/", path)),
+    ignore: (path) => extname(path) === "" && isBinaryFile(resolve(root, path)),
   });
-  const absolute = (p: string) => resolve("/", p);
+  const absolute = (p: string) => resolve(root, p);
   return {
     fileList: new Set([...fileList].map(absolute)),
     reasons: new Map(
