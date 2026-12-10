@@ -459,4 +459,110 @@ describe("VetraPackage Editor", () => {
       );
     });
   });
+
+  describe("Following the document", () => {
+    const doc = (global: Record<string, unknown> = {}) => ({
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+          ...global,
+        },
+      },
+    });
+    const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
+
+    it("shows values written elsewhere while a field is not being edited", () => {
+      setPackage([doc(), mockDispatch]);
+      const { rerender } = render(<Editor {...props()} />);
+      setPackage([
+        doc({
+          name: "Pizza Plaza",
+          githubUrl: "https://github.com/acme/pizza",
+        }),
+        mockDispatch,
+      ]);
+      rerender(<Editor {...props()} />);
+      expect(screen.getByLabelText("Name")).toHaveValue("Pizza Plaza");
+      expect(screen.getByLabelText("Github Repository")).toHaveValue(
+        "https://github.com/acme/pizza",
+      );
+    });
+
+    it("never writes back a value it received", async () => {
+      setPackage([doc(), mockDispatch]);
+      const { rerender } = render(<Editor {...props()} />);
+      setPackage([
+        doc({
+          name: "Pizza Plaza",
+          githubUrl: "https://github.com/acme/pizza",
+        }),
+        mockDispatch,
+      ]);
+      rerender(<Editor {...props()} />);
+      await settle();
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it("keeps the person's typing when the document changes underneath", async () => {
+      setPackage([doc(), mockDispatch]);
+      const user = userEvent.setup();
+      const { rerender } = render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza");
+      setPackage([doc({ name: "Other" }), mockDispatch]);
+      rerender(<Editor {...props()} />);
+      expect(screen.getByLabelText("Name")).toHaveValue("Pizza");
+      await waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_NAME",
+              input: { name: "Pizza" },
+            }),
+          ),
+        { timeout: 600 },
+      );
+    });
+
+    it.each([
+      ["Github Repository", "https://github.com/acme/old"],
+      ["NPM-package", "https://www.npmjs.com/package/old"],
+      ["Publisher URL", "https://acme.example"],
+    ])(
+      "keeps invalid text in %s and says so, without dispatching",
+      async (label, saved) => {
+        setPackage([
+          doc({
+            githubUrl: "https://github.com/acme/old",
+            npmUrl: "https://www.npmjs.com/package/old",
+            author: { name: null, website: "https://acme.example" },
+          }),
+          mockDispatch,
+        ]);
+        const user = userEvent.setup();
+        render(<Editor {...props()} />);
+        const input = screen.getByLabelText(label);
+        await user.clear(input);
+        await user.type(input, "not a url");
+        await settle();
+        expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+        expect(mockDispatch).not.toHaveBeenCalled();
+        await user.tab();
+        expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+        expect(input).toHaveValue("not a url");
+        await user.clear(input);
+        await user.tab();
+        await settle();
+        expect(screen.queryByText("Not a valid URL")).toBeNull();
+        expect(mockDispatch).not.toHaveBeenCalled();
+        expect(input).toHaveValue(saved);
+      },
+    );
+  });
 });
