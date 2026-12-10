@@ -429,8 +429,11 @@ jobs:
 
       # Only the suite and what it depends on, switchboard's bin included, plus
       # ph-cli: host-sessions.test.ts runs the built `ph-cli` as the person.
+      # Connect too: the root links the Connect app, devtools (in ph-cli's
+      # tree) imports its router, and that source type-checks only against
+      # Connect's own node_modules.
       - name: Install and build
-        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..." "@powerhousedao/ph-cli..."
+        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..." "@powerhousedao/ph-cli..." "@powerhousedao/connect..."
 
       - name: Resolve Playwright version
         id: playwright-version
