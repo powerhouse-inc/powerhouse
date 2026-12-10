@@ -5,6 +5,10 @@ import {
   useDraftField,
   type DraftField,
 } from "../hooks/useDraftField.js";
+import {
+  PackageGithubSlotOutlet,
+  usePackageGithubSlot,
+} from "../github-slot.js";
 
 export interface MetaFormProps {
   name: string;
@@ -46,6 +50,9 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     onAddKeyword,
     onRemoveKeyword,
   } = props;
+
+  // A host that connects projects to GitHub shows its own GitHub section.
+  const hasGithubSlot = usePackageGithubSlot() !== undefined;
 
   // Every text field follows the document: it shows the document's value
   // unless the person is typing, and writes only what the person typed.
@@ -242,24 +249,37 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
 
       {/* Right Column */}
       <div className="space-y-6">
-        {/* Github Repository Field */}
+        {/* Github Repository Field: the host's GitHub connection when it provides one */}
         <div>
-          <label
-            htmlFor="package-github"
-            className="mb-2 block text-sm font-medium text-foreground"
-          >
-            Github Repository
-          </label>
-          <input
-            id="package-github"
-            type="text"
-            value={githubRepository.text}
-            onChange={(e) => githubRepository.onChange(e.target.value)}
-            onBlur={githubRepository.onBlur}
-            aria-invalid={githubRepository.invalid}
-            className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
-          />
-          <InvalidUrl field={githubRepository} />
+          {hasGithubSlot ? (
+            <>
+              <p className="mb-2 block text-sm font-medium text-foreground">
+                Github Repository
+              </p>
+              <PackageGithubSlotOutlet
+                githubUrl={initialGithubRepository || null}
+              />
+            </>
+          ) : (
+            <>
+              <label
+                htmlFor="package-github"
+                className="mb-2 block text-sm font-medium text-foreground"
+              >
+                Github Repository
+              </label>
+              <input
+                id="package-github"
+                type="text"
+                value={githubRepository.text}
+                onChange={(e) => githubRepository.onChange(e.target.value)}
+                onBlur={githubRepository.onBlur}
+                aria-invalid={githubRepository.invalid}
+                className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
+              />
+              <InvalidUrl field={githubRepository} />
+            </>
+          )}
         </div>
 
         {/* NPM-package Field */}

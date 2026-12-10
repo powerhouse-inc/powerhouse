@@ -2,6 +2,8 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Editor from "./editor.js";
+import { PackageGithubSlotProvider } from "./github-slot.js";
+import * as entry from "./index.js";
 
 // What the host passes the editor: the package document and its dispatch.
 let hosted: [unknown, unknown] = [undefined, undefined];
@@ -637,6 +639,52 @@ describe("VetraPackage Editor", () => {
       await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
       await nameSaved();
       expect(drive.renameDriveNode).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("The GitHub slot", () => {
+    const withGithub = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: "https://github.com/acme/pizza",
+          npmUrl: null,
+        },
+      },
+    };
+
+    it("renders the host's GitHub instead of the field", () => {
+      setPackage([withGithub, mockDispatch]);
+      render(
+        <PackageGithubSlotProvider
+          slot={({ githubUrl }) => <p>Host GitHub: {githubUrl ?? "none"}</p>}
+        >
+          <Editor {...props()} />
+        </PackageGithubSlotProvider>,
+      );
+      expect(
+        screen.getByText("Host GitHub: https://github.com/acme/pizza"),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Github Repository")).toBeNull();
+      expect(screen.getByText("Github Repository")).toBeInTheDocument();
+    });
+
+    it("keeps the field without a host", () => {
+      setPackage([withGithub, mockDispatch]);
+      render(<Editor {...props()} />);
+      expect(screen.getByLabelText("Github Repository")).toHaveValue(
+        "https://github.com/acme/pizza",
+      );
+    });
+
+    it("exports the slot", () => {
+      expect(typeof entry.PackageGithubSlotProvider).toBe("function");
+      expect(typeof entry.usePackageGithubSlot).toBe("function");
     });
   });
 });
