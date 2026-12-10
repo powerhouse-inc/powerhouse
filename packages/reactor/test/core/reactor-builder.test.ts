@@ -885,10 +885,12 @@ describe("ReactorBuilder", () => {
           })
           .catch(() => undefined);
         // The scheme's own passive channel still routes next to the client one.
-        await sync.add("polling-d2", DriveCollectionId.forDrive("d2"), {
-          type: POLLING_CHANNEL_TYPE,
-          parameters: {},
-        });
+        const polling = await sync.add(
+          "polling-d2",
+          DriveCollectionId.forDrive("d2"),
+          { type: POLLING_CHANNEL_TYPE, parameters: {} },
+        );
+        expect(polling.channel.constructor.name).toBe("GqlResponseChannel");
         expect(requests.map((r) => r.url)).toContain(
           "http://remote.test/graphql/r",
         );
@@ -916,21 +918,42 @@ describe("ReactorBuilder", () => {
       );
     });
 
-    it("refuses a client channel with no scheme, or next to another gql factory", async () => {
+    it("refuses a client channel with no scheme", async () => {
       const bare = new ReactorBuilder()
         .withLogger(recordingLogger())
         .withClientChannel();
       await expect(bare.buildModule()).rejects.toThrow(
         "withClientChannel() needs withChannelScheme(ChannelScheme.SWITCHBOARD)",
       );
-      const twice = new ReactorBuilder()
+    });
+
+    it("lets a gql factory given with withAdditionalChannelFactory serve gql over the client channel", async () => {
+      const given: IChannelFactory = {
+        instance: () => {
+          throw new Error("the given gql factory");
+        },
+      };
+      const module = await new ReactorBuilder()
         .withLogger(recordingLogger())
+        .withDocumentModelSources([documentModelDocumentModelModule])
         .withChannelScheme(ChannelScheme.SWITCHBOARD)
-        .withAdditionalChannelFactory(GQL_CHANNEL_TYPE, localFactory)
-        .withClientChannel();
-      await expect(twice.buildModule()).rejects.toThrow(
-        'withClientChannel() collides with withAdditionalChannelFactory("gql", ...)',
-      );
+        .withAdditionalChannelFactory(GQL_CHANNEL_TYPE, given)
+        .withClientChannel()
+        .buildModule();
+      try {
+        await expect(
+          module.syncModule!.syncManager.add(
+            "remote-drive-d1",
+            DriveCollectionId.forDrive("d1"),
+            {
+              type: GQL_CHANNEL_TYPE,
+              parameters: { url: "http://remote.test/graphql/r" },
+            },
+          ),
+        ).rejects.toThrow("the given gql factory");
+      } finally {
+        await module.reactor.kill();
+      }
     });
 
     it("refuses registering two factories for one type", () => {

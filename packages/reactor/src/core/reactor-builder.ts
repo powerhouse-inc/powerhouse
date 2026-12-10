@@ -767,7 +767,8 @@ export class ReactorBuilder {
    * reactors, beside its own passive "polling" channels. Each handler falls
    * back to the builder's {@link withJwtHandler} and
    * {@link withSyncRefusalHandler}. Build refuses it on CONNECT, which opens
-   * client channels already, and without a scheme.
+   * client channels already, and without a scheme. A "gql" factory given with
+   * {@link withAdditionalChannelFactory} serves "gql" instead.
    */
   withClientChannel(
     options: { jwtHandler?: JwtHandler; onRefused?: SyncRefusalHandler } = {},
@@ -1811,11 +1812,6 @@ export class ReactorBuilder {
           `withClientChannel() is for a "${ChannelScheme.SWITCHBOARD}" reactor: the "${this.channelScheme}" scheme already opens client channels`,
         );
       }
-      if (this.additionalChannelFactories.has(GQL_CHANNEL_TYPE)) {
-        throw new Error(
-          `withClientChannel() collides with withAdditionalChannelFactory("${GQL_CHANNEL_TYPE}", ...): both serve that channel type`,
-        );
-      }
     }
     if (this.additionalChannelFactories.size === 0) {
       return;
@@ -1852,7 +1848,11 @@ export class ReactorBuilder {
       [type, schemeFactory],
       ...this.additionalChannelFactories,
     ];
-    if (this.clientChannel) {
+    // A host that composed its own "gql" factory keeps it.
+    if (
+      this.clientChannel &&
+      !this.additionalChannelFactories.has(GQL_CHANNEL_TYPE)
+    ) {
       entries.push([
         GQL_CHANNEL_TYPE,
         new GqlRequestChannelFactory(
