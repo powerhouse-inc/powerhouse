@@ -23,15 +23,25 @@ export function targetBranch(env = process.env): string | undefined {
 }
 
 /**
+ * The branches a run's docs belong to: `VERIFY_BRANCH` alone when set, else
+ * a pull request's own branch and its base, or the pushed branch.
+ */
+function docsBranches(env = process.env): string[] {
+  if (env.VERIFY_BRANCH) return [env.VERIFY_BRANCH];
+  return [env.GITHUB_HEAD_REF, env.GITHUB_BASE_REF, env.GITHUB_REF_NAME].filter(
+    (branch): branch is string => !!branch,
+  );
+}
+
+/**
  * docs-next is frozen on `next/**` until 6.3 ships, so name and snippet
- * findings there are reported without failing. Remove this in the 6.4 docs
- * rewrite.
+ * findings there are reported without failing. A pull request from a
+ * `next/**` branch (the release preparation) carries that branch's docs too.
+ * Remove this in the 6.4 docs rewrite.
  */
 export function reportsOnly(category: Category, env = process.env): boolean {
-  const branch = targetBranch(env);
   return (
-    !!branch &&
-    branch.startsWith("next/") &&
+    docsBranches(env).some((branch) => branch.startsWith("next/")) &&
     (category === "names" || category === "snippets")
   );
 }
