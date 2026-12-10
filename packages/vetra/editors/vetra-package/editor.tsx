@@ -1,5 +1,9 @@
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSetPHDocumentEditorConfig } from "@powerhousedao/reactor-browser";
+import {
+  renameDriveNode,
+  useSelectedDriveId,
+  useSetPHDocumentEditorConfig,
+} from "@powerhousedao/reactor-browser";
 import type { EditorProps as PHEditorProps } from "@powerhousedao/shared/document-model";
 import { useCallback } from "react";
 import {
@@ -30,6 +34,8 @@ export type EditorProps = PHEditorProps<
 export default function Editor(props: EditorProps) {
   const { document, dispatch, displayToolbar = true } = props;
   useSetPHDocumentEditorConfig(editorConfig);
+  const driveId = useSelectedDriveId();
+  const documentId = document.header.id;
 
   const onNameChange = useCallback(
     (name: string) => {
@@ -37,8 +43,16 @@ export default function Editor(props: EditorProps) {
       if (name === document.state.global.name) return;
 
       dispatch(setPackageName({ name }));
+      // The document is named after the package too, so the drive's row shows it.
+      if (driveId && documentId && name.trim()) {
+        renameDriveNode(driveId, documentId, name).catch((error: unknown) => {
+          console.warn(
+            `[vetra-package] the document keeps its name: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        });
+      }
     },
-    [document.state.global.name, dispatch],
+    [document.state.global.name, dispatch, driveId, documentId],
   );
 
   const onDescriptionChange = useCallback(

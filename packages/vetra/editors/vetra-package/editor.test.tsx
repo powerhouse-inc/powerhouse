@@ -8,8 +8,9 @@ let hosted: [unknown, unknown] = [undefined, undefined];
 const setPackage = (value: unknown[]) => {
   hosted = value as [unknown, unknown];
 };
+// A document always has a header; the fixtures below give only its state.
 const props = () => ({
-  document: hosted[0] as never,
+  document: { header: { id: "pkg-test" }, ...(hosted[0] as object) } as never,
   dispatch: hosted[1] as never,
 });
 
@@ -17,8 +18,15 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
   DocumentToolbar: () => null,
 }));
 
+const drive = vi.hoisted(() => ({
+  renameDriveNode: vi.fn(),
+  useSelectedDriveId: vi.fn(),
+}));
+
 vi.mock("@powerhousedao/reactor-browser", () => ({
   useSetPHDocumentEditorConfig: vi.fn(),
+  renameDriveNode: drive.renameDriveNode,
+  useSelectedDriveId: drive.useSelectedDriveId,
 }));
 
 describe("VetraPackage Editor", () => {
@@ -26,6 +34,8 @@ describe("VetraPackage Editor", () => {
 
   beforeEach(() => {
     mockDispatch = vi.fn();
+    drive.renameDriveNode.mockReset().mockResolvedValue(undefined);
+    drive.useSelectedDriveId.mockReset().mockReturnValue(undefined);
     setPackage([
       {
         state: {
@@ -564,5 +574,69 @@ describe("VetraPackage Editor", () => {
         expect(input).toHaveValue(saved);
       },
     );
+  });
+
+  describe("The name names the document", () => {
+    const named = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+        },
+      },
+    };
+    const nameSaved = () =>
+      waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_NAME",
+              input: { name: "Pizza Plaza" },
+            }),
+          ),
+        { timeout: 600 },
+      );
+
+    it("renames the document with the name", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await nameSaved();
+      expect(drive.renameDriveNode).toHaveBeenCalledWith(
+        "drive-1",
+        "pkg-1",
+        "Pizza Plaza",
+      );
+    });
+
+    it("saves the name when the rename is refused or there is no drive", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      drive.renameDriveNode.mockRejectedValue(
+        new Error("User is not allowed to rename documents"),
+      );
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      const { unmount } = render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await nameSaved();
+      unmount();
+
+      mockDispatch = vi.fn();
+      drive.renameDriveNode.mockClear();
+      drive.useSelectedDriveId.mockReturnValue(undefined);
+      setPackage([named, mockDispatch]);
+      render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await nameSaved();
+      expect(drive.renameDriveNode).not.toHaveBeenCalled();
+    });
   });
 });
