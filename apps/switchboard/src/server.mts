@@ -179,6 +179,7 @@ import {
   resolveUnsupportedStoredDocuments,
 } from "./unsupported-stored-documents.mjs";
 import { ensureDrive, isPostgresUrl } from "./utils.mjs";
+import { RemoteDrivesSubgraph } from "./remote-drives-subgraph.mjs";
 import { acquireStoreLocks } from "./store-lock.mjs";
 import {
   listSyncRemotes,
@@ -1637,6 +1638,37 @@ async function initServer(
     );
   }
 
+  const remoteDriveDeps: SyncRemoteDriveDeps = {
+    syncManager: api.syncManager,
+    client,
+    jwtHandler: clientSync.jwtHandler,
+    onRefused: clientSync.onRefused,
+    log: logger,
+  };
+  const remoteDrivesSubgraph = new RemoteDrivesSubgraph({
+    relationalDb: undefined as never,
+    analyticsStore: undefined as never,
+    readClient: read,
+    graphqlManager,
+    syncManager: api.syncManager,
+    path: graphqlManager.getBasePath(),
+    authorizationService: graphqlManager.getAuthorizationService(),
+    http: graphqlManager.scopeForPackage("@powerhousedao/switchboard"),
+    attachments: api.attachmentClientProvider,
+    syncRemoteDrive: (url) => syncRemoteDrive(remoteDriveDeps, url),
+  });
+  lateSubgraphs.push(
+    graphqlManager
+      .registerSubgraphInstance(remoteDrivesSubgraph, "graphql", false)
+      .catch((error: unknown) => {
+        reportFailure(
+          reporting,
+          error,
+          "Failed to register remote-drives subgraph: @error",
+        );
+      }),
+  );
+
   // Create default drive if provided
   if (options.drive) {
     if (!renown) {
@@ -1686,13 +1718,6 @@ async function initServer(
     api.httpAdapter.mountRawMiddleware(vite.middlewares);
   }
 
-  const remoteDriveDeps: SyncRemoteDriveDeps = {
-    syncManager: api.syncManager,
-    client,
-    jwtHandler: clientSync.jwtHandler,
-    onRefused: clientSync.onRefused,
-    log: logger,
-  };
   // Sync remote drives AFTER packages are loaded. A remote that cannot be
   // reached does not stop the start; one stored at an earlier start still
   // syncs.

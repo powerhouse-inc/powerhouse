@@ -1,4 +1,5 @@
 import type { PHDocument } from "@powerhousedao/shared/document-model";
+import { MemoryKeyStorage, RenownCryptoBuilder } from "@renown/sdk/node";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -35,6 +36,42 @@ async function closedPort(): Promise<number> {
 }
 
 const WAIT = { timeout: 30_000, interval: 250 };
+
+const ADMIN = "0x1111111111111111111111111111111111111111";
+const OUTSIDER = "0x4444444444444444444444444444444444444444";
+
+async function bearerFor(address: string, port: number): Promise<string> {
+  const crypto = await new RenownCryptoBuilder()
+    .withKeyPairStorage(new MemoryKeyStorage())
+    .build();
+  return crypto.getBearerToken(address, { aud: `localhost:${port}` });
+}
+
+const SYNC_MUTATION = `mutation ($url: String!) {
+  syncDriveWithRemote(url: $url) { driveId direction remoteName }
+}`;
+
+async function syncByGraphql(
+  port: number,
+  url: string,
+  bearer: string | undefined,
+): Promise<{
+  data?: { syncDriveWithRemote?: unknown };
+  errors?: { message: string }[];
+}> {
+  const response = await fetch(`http://localhost:${port}/graphql`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+    },
+    body: JSON.stringify({ query: SYNC_MUTATION, variables: { url } }),
+  });
+  return (await response.json()) as {
+    data?: { syncDriveWithRemote?: unknown };
+    errors?: { message: string }[];
+  };
+}
 
 describe("a switchboard syncs a drive with another one", () => {
   let root: string;
@@ -183,6 +220,69 @@ describe("a switchboard syncs a drive with another one", () => {
     await expect(attempt).rejects.toBeInstanceOf(RemoteDriveError);
     await expect(attempt).rejects.toThrow('"home"');
     expect(b.handle.syncRemotes()).toEqual([]);
+  }, 120_000);
+
+  it("binds a drive at runtime, for an admin only", async () => {
+    const a = await boot("a");
+    const { driveId, documentId } = await driveWithDocument(a.handle, {
+      name: "Bound",
+    });
+    const b = await boot("b", {
+      auth: {
+        enabled: true,
+        admins: [ADMIN],
+        // The bearer's signature is still verified; only the Renown lookup
+        // of its credential is skipped, as the boot allows under vitest.
+        skipCredentialVerification: true,
+        renown: { switchboardUrl: "http://127.0.0.1:9/graphql" },
+      },
+    });
+    const url = driveUrl(a.handle, driveId);
+
+    for (const bearer of [
+      await bearerFor(OUTSIDER, b.handle.port),
+      undefined,
+    ]) {
+      const refused = await syncByGraphql(b.handle.port, url, bearer);
+      expect(refused.errors?.[0]?.message).toBe("Admin access required");
+    }
+    expect(b.handle.syncRemotes()).toEqual([]);
+
+    const bound = await syncByGraphql(
+      b.handle.port,
+      url,
+      await bearerFor(ADMIN, b.handle.port),
+    );
+
+    expect(bound.errors).toBeUndefined();
+    expect(bound.data?.syncDriveWithRemote).toEqual({
+      driveId,
+      direction: "pull",
+      remoteName: `remote-drive-${driveId}`,
+    });
+    await vi.waitFor(async () => {
+      expect(await holds(b.handle, documentId)).toBe(true);
+    }, WAIT);
+  }, 120_000);
+
+  it("answers a drive it cannot sync with the reason, not a server error", async () => {
+    const a = await boot("a");
+    const b = await boot("b", {
+      auth: {
+        enabled: true,
+        admins: [ADMIN],
+        skipCredentialVerification: true,
+        renown: { switchboardUrl: "http://127.0.0.1:9/graphql" },
+      },
+    });
+
+    const answer = await syncByGraphql(
+      b.handle.port,
+      driveUrl(a.handle, "nowhere"),
+      await bearerFor(ADMIN, b.handle.port),
+    );
+
+    expect(answer.errors?.[0]?.message).toContain('holds the drive "nowhere"');
   }, 120_000);
 
   it("starts when the remote cannot be reached", async () => {
