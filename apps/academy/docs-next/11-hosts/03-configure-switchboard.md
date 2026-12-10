@@ -98,9 +98,39 @@ reactor: {
 | `preferredEditor` | The drive app Connect opens it in. |
 | `documentType` | `powerhouse/document-drive`, the default, or `powerhouse/reactor-drive`. |
 | `sharingType`, `availableOffline` | The drive's sharing settings. |
-| `remote.url` | A drive another Switchboard serves, as `<switchboard>/d/<slug>`. This Switchboard syncs it. |
+| `remote.url` | A drive this Switchboard syncs with another reactor, as `<reactor>/d/<id or slug>`. See [Sync a drive with another reactor](#sync-a-drive-with-another-reactor). |
 
 Declared drives replace the default drive that Switchboard creates when nothing is declared. Drives a plugin adds, such as the Workflows drive, come after them. A declared drive with the same slug wins over a plugin's. `ph run switchboard --explain drives` prints the result.
+
+## Sync a drive with another reactor
+
+A drive with `remote.url` syncs both ways through one channel. Who holds the drive when Switchboard starts decides how the sync begins:
+
+| The drive is held by | Switchboard |
+| --- | --- |
+| The other reactor only | Pulls it. The URL may name the drive's slug. |
+| This Switchboard only | Pushes it. The URL must name the drive's id, not a slug. |
+| Both | Pulls and pushes. |
+| Neither | Logs an error and starts without it. |
+
+Switchboard keeps one remote per drive, named `remote-drive-<id>`, across restarts. A reactor it can't reach doesn't stop the start: the error is logged, and a drive bound at an earlier start keeps syncing once the reactor answers.
+
+An operator binds a drive at runtime with the `syncDriveWithRemote(url)` mutation. Code that starts Switchboard calls `syncRemoteDrive(url)` on the handle `startSwitchboard` returns.
+
+Without more, Switchboard syncs anonymously. To sync as a `ph login`, point `syncIdentity` at the login's key file and login file:
+
+```js
+config: {
+  switchboard: {
+    syncIdentity: {
+      keypairPath: "/home/me/.ph/identities/renown/renown.example.com/.keypair.json",
+      storagePath: "/home/me/.ph/identities/renown/renown.example.com/.renown.json",
+    },
+  },
+},
+```
+
+Each request then carries a bearer for the login that names the other reactor's host (`aud`). Switchboard's own operations stay signed by its instance key. A missing login logs a warning, and the drives sync anonymously.
 
 ## Which value wins
 
