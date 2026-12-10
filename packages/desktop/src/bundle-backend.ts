@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 /**
@@ -300,12 +301,67 @@ export function piecesLoad(
   const code = files
     .filter((file) => /\.[cm]?js$/.test(file))
     .map((file) => fs.readFileSync(file, "utf8"));
-  const named = [...dependencies].filter((name) =>
-    code.some((text) => namesPackage(text, name)),
-  );
-  return [...new Set([...declared, ...named])].filter(
+  return [...new Set([...declared, ...namedIn(code, dependencies)])].filter(
     (name) => !loadedByName(name),
   );
+}
+
+/** Those of `dependencies` the code names, besides what the stack provides by
+ * name. */
+function namedIn(code: string[], dependencies: Iterable<string>): string[] {
+  return [...dependencies].filter(
+    (name) =>
+      !loadedByName(name) && code.some((text) => namesPackage(text, name)),
+  );
+}
+
+/** A relative path in quotes, as an import, a require or a resolve names one. */
+const RELATIVE_PATH = /["'`](\.\.?\/[^"'`\s]+)["'`]/g;
+/** Code, not the types beside it. */
+const MODULE_FILE = /(?<!\.d)\.[cm]?[jt]s$/;
+
+/**
+ * What the given module files under `root` load of `dependencies`, besides
+ * what the stack provides by name, with the module files they name by a
+ * relative path. These are the plugin files a host gives by path: the stack
+ * runs them as they are, so no build traced what they load. Each path
+ * resolves as host-core resolves a plugin, so it may leave out the extension
+ * or name a folder.
+ */
+export function modulesLoad(
+  root: string,
+  files: Iterable<string>,
+  dependencies: Iterable<string>,
+): string[] {
+  const resolve = (from: string, specifier: string) => {
+    try {
+      return createRequire(from).resolve(specifier);
+    } catch {
+      return null;
+    }
+  };
+  // A resolved path is a real one.
+  const realRoot = fs.realpathSync(root);
+  const code: string[] = [];
+  const seen = new Set<string>();
+  const queue = [...files].map((file) =>
+    resolve(path.join(root, "package.json"), file),
+  );
+  while (queue.length > 0) {
+    const file = queue.pop();
+    if (!file || seen.has(file) || !MODULE_FILE.test(file)) continue;
+    const relative = path.relative(realRoot, file);
+    if (relative.startsWith("..") || path.isAbsolute(relative)) continue;
+    // Node caches a resolution, even of a file since removed.
+    if (!isFile(file)) continue;
+    seen.add(file);
+    const text = fs.readFileSync(file, "utf8");
+    code.push(text);
+    for (const [, specifier] of text.matchAll(RELATIVE_PATH)) {
+      queue.push(resolve(file, specifier));
+    }
+  }
+  return namedIn(code, dependencies);
 }
 
 function readJson(file: string): Record<string, unknown> {
@@ -361,6 +417,9 @@ const nodeGlobals = {
 export interface BundleBackendOptions {
   /** A staged stack, with its node_modules installed. */
   stackDir: string;
+  /** Packages the hosts' plugin files load by name (modulesLoad), which
+   * nothing in the bundle imports. */
+  hostsLoad?: readonly string[];
   logger?: (line: string) => void;
 }
 
@@ -462,9 +521,11 @@ export async function bundleBackend(
       if (name && lock[`node_modules/${name}`]) reached.add(name);
     }
   }
-  // So does what the stack's pieces load, which Rolldown never reads: the
-  // project's, and those of each package kept by name.
-  const pieceRoots = [
+  // So does what the hosts' plugin files and the stack's pieces load, which
+  // Rolldown never reads: the project's pieces, and those of each package kept
+  // by name.
+  const loadRoots = [
+    ...(options.hostsLoad ?? []),
     ...piecesLoad(stackDir, dependenciesOf(lock[""])),
     ...byName.flatMap((name) =>
       piecesLoad(
@@ -473,12 +534,12 @@ export async function bundleBackend(
       ),
     ),
   ];
-  for (const name of pieceRoots) reached.add(name);
+  for (const name of loadRoots) reached.add(name);
   log(`  left as files: ${[...reached].sort().join(", ")}`);
   // A piece's engines are often its loader's optional peers.
   const keepInstalled = new Set([
     ...closureOf(lock, reached),
-    ...closureOf(lock, pieceRoots, { peers: true }),
+    ...closureOf(lock, loadRoots, { peers: true }),
   ]);
   const bundled = new Set(byName);
 

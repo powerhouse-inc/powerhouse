@@ -14,6 +14,7 @@ import {
   entryNameOf,
   exportedFiles,
   keptManifest,
+  modulesLoad,
   packageOf,
   serverTarget,
 } from "../src/bundle-backend.js";
@@ -333,6 +334,36 @@ describe("bundleBackend", () => {
     ).toBe(true);
   });
 
+  it("keeps what the hosts' plugin files load, with its platform binary", async () => {
+    const stack = stackWith(
+      {
+        "package.json": JSON.stringify({
+          dependencies: { "@powerhousedao/ph-run": "1", keychain: "1" },
+        }),
+        "node_modules/keychain/package.json": "{}",
+        "node_modules/keychain-darwin-arm64/package.json": "{}",
+      },
+      {
+        "": { dependencies: { "@powerhousedao/ph-run": "1", keychain: "1" } },
+        "node_modules/@powerhousedao/ph-run": {},
+        "node_modules/@powerhousedao/reactor-api": {},
+        "node_modules/@powerhousedao/reactor-workflow": {},
+        "node_modules/keychain": {
+          optionalDependencies: { "keychain-darwin-arm64": "1" },
+        },
+        "node_modules/keychain-darwin-arm64": {},
+      },
+    );
+
+    await bundleBackend({ stackDir: stack, hostsLoad: ["keychain"] });
+
+    for (const name of ["keychain", "keychain-darwin-arm64"]) {
+      expect(
+        existsSync(path.join(stack, "node_modules", name, "package.json")),
+      ).toBe(true);
+    }
+  });
+
   it("folds a package's dependencies when it ships no pieces", async () => {
     const stack = stackWith(
       {
@@ -361,6 +392,70 @@ describe("bundleBackend", () => {
     expect(
       existsSync(path.join(stack, "node_modules/plugin-ui/package.json")),
     ).toBe(false);
+  });
+});
+
+describe("modulesLoad", () => {
+  /** A stack folder inside a parent that holds a file the stack doesn't. */
+  function stackOf(files: Record<string, string>): string {
+    const parent = mkdtempSync(path.join(tmpdir(), "ph-modules-load-"));
+    temporary.push(parent);
+    writeFileSync(path.join(parent, "outside.js"), 'import("outside-lib");');
+    const root = path.join(parent, "stack");
+    mkdirSync(root);
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    }
+    return root;
+  }
+  const dependencies = ["keychain", "helper-lib", "outside-lib", "zod"];
+
+  it("follows the files a plugin names, resolved as host-core resolves it", () => {
+    const root = stackOf({
+      "hosts/p/index.js":
+        'import { z } from "zod";\nimport "./esm.js";\nexport default () => ({});',
+      "hosts/p/esm.js": 'export const load = () => import("keychain");',
+      "hosts/q.cjs": 'const helper = require("./helper");',
+      "hosts/helper.js": 'module.exports = require("helper-lib");',
+    });
+    expect(
+      modulesLoad(root, ["./hosts/p", "./hosts/q.cjs"], dependencies).sort(),
+    ).toEqual(["helper-lib", "keychain"]);
+  });
+
+  it("reads no file outside the stack, and no data or types file", () => {
+    const root = stackOf({
+      "hosts/p.js":
+        '/// <reference path="./types.d.ts" />\nimport "../../outside.js";\nimport config from "./config.json";',
+      "hosts/config.json": '{ "packages": ["keychain"] }',
+      "hosts/types.d.ts": 'import type { Keys } from "keychain";',
+    });
+    expect(
+      modulesLoad(root, ["./hosts/p.js", "../outside.js"], dependencies),
+    ).toEqual([]);
+  });
+
+  it("stages again after a file it read was moved", () => {
+    const root = stackOf({
+      "hosts/p.js": 'import "./helper";',
+      "hosts/helper.js": 'import("keychain");',
+    });
+    expect(modulesLoad(root, ["./hosts/p.js"], dependencies)).toEqual([
+      "keychain",
+    ]);
+    rmSync(path.join(root, "hosts", "helper.js"));
+    mkdirSync(path.join(root, "hosts", "helper"));
+    writeFileSync(path.join(root, "hosts", "helper", "index.js"), "");
+    expect(() =>
+      modulesLoad(root, ["./hosts/p.js"], dependencies),
+    ).not.toThrow();
+  });
+
+  it("finds nothing for a plugin file the stack lacks", () => {
+    expect(modulesLoad(stackOf({}), ["./hosts/gone.js"], dependencies)).toEqual(
+      [],
+    );
   });
 });
 

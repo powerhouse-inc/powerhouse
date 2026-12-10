@@ -19,7 +19,7 @@ This runs \`ph run dev\`: a Switchboard and a Connect that load this project's c
 
 ## Add a module
 
-\`ph generate\` writes a module's files once. After that, they are yours.
+\`ph generate\` writes a module's files once. After that, they are yours. It also adds the module to the generated lists in its folder and to \`powerhouse.manifest.json\`.
 
 | Module                          | Command                                                   |
 | ------------------------------- | --------------------------------------------------------- |
@@ -44,6 +44,7 @@ A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgrap
 - \`tsc\`, \`tsc:watch\`: type-check the project.
 - \`lint\`, \`lint:fix\`: check the code with oxlint, with type information. \`lint:fix\` fixes what it can.
 - \`format\`, \`format:check\`: format the code with oxfmt, or report files that need it.
+- \`check-circular-imports\`: lists the circular imports reachable from \`index.ts\`, with dpdm. It exits 0 even when it finds some.
 - \`mcp\`: runs the \`reactor-mcp\` server for coding agents. Its first tool call starts the \`dev\` host when it isn't running.
 
 ## Check your work

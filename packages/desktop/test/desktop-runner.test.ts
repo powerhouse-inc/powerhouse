@@ -8,10 +8,11 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import {
   bundleStack,
+  hostsInstalls,
   readLocalPackages,
   pluginPackagesOf,
   pruneStack,
@@ -19,7 +20,7 @@ import {
   stackManifest,
   vendorsAfresh,
 } from "../src/bundle-stack.js";
-import { memberProjectFiles } from "../src/member-files.js";
+import { memberPluginFiles, memberProjectFiles } from "../src/member-files.js";
 import { resolveShell, shellEnv, tauriConfigPatch } from "../src/shell.js";
 import * as runner from "../src/runner.js";
 
@@ -375,6 +376,265 @@ describe("bundle-stack project dependencies", () => {
   });
 });
 
+describe("what the hosts' plugin files load", () => {
+  /** A server plugin given by path that loads a native binding through a
+   * helper beside it, and the stack's own zod. */
+  function projectWithPluginFile(): string {
+    const dir = makeProject();
+    writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "desk-lab",
+        type: "module",
+        dependencies: { keychain: "^2.1.0", "other-lib": "1.0.0", zod: "4" },
+        devDependencies: { "dev-tool": "1.0.0" },
+      }),
+    );
+    installIn(dir, "keychain", { version: "2.1.2" });
+    const plugins = path.join(dir, "hosts", "desktop", "plugins");
+    mkdirSync(path.join(plugins, "lib"), { recursive: true });
+    writeFileSync(
+      path.join(plugins, "bootstrap.js"),
+      'import { z } from "zod";\nimport { secrets } from "./lib/secrets.js";\nexport default () => ({ name: "bootstrap" });',
+    );
+    writeFileSync(
+      path.join(plugins, "lib", "secrets.js"),
+      'import "dev-tool";\nexport const secrets = () => import("keychain");',
+    );
+    return dir;
+  }
+
+  /** A package in `dir`'s node_modules. */
+  function installIn(dir: string, name: string, manifest: object = {}): void {
+    const at = path.join(dir, "node_modules", name);
+    mkdirSync(at, { recursive: true });
+    writeFileSync(
+      path.join(at, "package.json"),
+      JSON.stringify({ name, ...manifest }),
+    );
+  }
+
+  /** Stages without vendoring, over a tree that holds `tree` when given. */
+  const stage = (
+    projectRoot: string,
+    pluginFiles?: string[],
+    tree?: string[],
+  ) => {
+    const lines: string[] = [];
+    const shellProjectDir = makeShellProject();
+    const stackDir = path.join(shellProjectDir, "dist-stack");
+    for (const name of tree ?? []) installIn(stackDir, name);
+    if (tree)
+      mkdirSync(path.join(stackDir, "node_modules"), { recursive: true });
+    const result = bundleStack({
+      projectRoot,
+      shellProjectDir,
+      vendor: false,
+      pluginFiles,
+      logger: (line) => lines.push(line),
+    });
+    const { dependencies } = JSON.parse(
+      readFileSync(path.join(result.stackDir, "package.json"), "utf8"),
+    ) as { dependencies: Record<string, string> };
+    return { ...result, dependencies, lines };
+  };
+
+  it("are what they and the files they import load, with the manifest as it was", () => {
+    const staged = stage(projectWithPluginFile(), [
+      "./hosts/desktop/plugins/bootstrap.js",
+    ]);
+    expect(staged.hostsLoad).toEqual(["keychain"]);
+    expect(staged.lines).toContain("  the hosts' plugin files load keychain");
+    expect(staged.dependencies).toEqual({ "@powerhousedao/ph-run": "dev" });
+  });
+
+  it("are left alone when the hosts give no plugin file", () => {
+    const staged = stage(projectWithPluginFile());
+    expect(staged.hostsLoad).toEqual([]);
+    expect(staged.lines.join("\n")).not.toContain("plugin file");
+    expect(staged.dependencies).toEqual({ "@powerhousedao/ph-run": "dev" });
+  });
+
+  it("include a devDependency, which the stack lacks unless ph-run brings it", () => {
+    const plugin = ["./hosts/desktop/plugins/bootstrap.js"];
+    const warning = (lines: string[]) =>
+      lines.filter((line) => line.includes("devDependencies"));
+    expect(warning(stage(projectWithPluginFile(), plugin, []).lines)).toEqual([
+      "  dev-tool: a hosts plugin file loads it, but the project lists it in devDependencies, so the stack won't carry it",
+    ]);
+    expect(
+      warning(stage(projectWithPluginFile(), plugin, ["dev-tool"]).lines),
+    ).toEqual([]);
+  });
+
+  it("are found by the build, from a wrapper's plugins", async () => {
+    const dir = projectWithPluginFile();
+    const shell = makeShellProject();
+    writeFileSync(
+      path.join(dir, "hosts", "desktop", "host.js"),
+      `export default {
+        name: "desktop",
+        runner: {
+          module: "@powerhousedao/desktop/runner",
+          shell: { project: ${JSON.stringify(shell)} },
+          vendorStack: false,
+        },
+        children: {
+          "desktop-switchboard": {
+            host: "switchboard",
+            runner: { plugins: ["./hosts/desktop/plugins/bootstrap.js"] },
+          },
+          "desktop-connect": { host: "connect" },
+        },
+        config: { runtimeRecord: false },
+      };`,
+    );
+    process.env.BUILD_SINK = path.join(dir, "build-sink.jsonl");
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "desktop")).host);
+    try {
+      await runner.build(host, ctx(dir, "build"));
+      expect(log.mock.calls.flat()).toContain(
+        "  the hosts' plugin files load keychain",
+      );
+    } finally {
+      delete process.env.BUILD_SINK;
+      log.mockRestore();
+    }
+  });
+
+  // A fake npm on PATH records each install and fails on broken-lib.
+  it.skipIf(process.platform === "win32")(
+    "are installed one at a time beside ph-run, a failure only said",
+    () => {
+      const project = projectWithPluginFile();
+      const manifest = JSON.parse(
+        readFileSync(path.join(project, "package.json"), "utf8"),
+      ) as { dependencies: Record<string, string> };
+      manifest.dependencies["broken-lib"] = "1.0.0";
+      writeFileSync(
+        path.join(project, "package.json"),
+        JSON.stringify(manifest),
+      );
+      writeFileSync(
+        path.join(project, "hosts", "desktop", "plugins", "lib", "broken.js"),
+        'export const broken = () => import("broken-lib");',
+      );
+      const bin = tempDir("ph-desktop-npm-");
+      const calls = path.join(bin, "calls.txt");
+      writeFileSync(
+        path.join(bin, "npm"),
+        `#!/bin/sh
+echo "$@" >> "${calls}"
+for arg in "$@"; do
+  case "$arg" in broken-lib@*) echo "npm error code E404" >&2; exit 1 ;; esac
+done
+for arg in "$@"; do
+  case "$arg" in install|--*) ;; *)
+    mkdir -p "node_modules/\${arg%@*}"
+    echo "{}" > "node_modules/\${arg%@*}/package.json" ;;
+  esac
+done
+`,
+        { mode: 0o755 },
+      );
+      const lines: string[] = [];
+      const pathBefore = process.env.PATH;
+      process.env.PATH = `${bin}${path.delimiter}${pathBefore}`;
+      let stackDir: string;
+      try {
+        ({ stackDir } = bundleStack({
+          projectRoot: project,
+          shellProjectDir: makeShellProject(),
+          pluginFiles: [
+            "./hosts/desktop/plugins/bootstrap.js",
+            "./hosts/desktop/plugins/lib/broken.js",
+          ],
+          logger: (line) => lines.push(line),
+        }));
+      } finally {
+        process.env.PATH = pathBefore;
+      }
+      const flags =
+        "--install-strategy=hoisted --omit=dev --no-audit --no-fund";
+      const first = "@powerhousedao/ph-run@dev @powerhousedao/host-core@dev";
+      expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual([
+        `install ${first} ${flags}`,
+        `install ${first} broken-lib@1.0.0 ${flags}`,
+        `install ${first} keychain@2.1.2 ${flags}`,
+      ]);
+      expect(existsSync(path.join(stackDir, "node_modules", "keychain"))).toBe(
+        true,
+      );
+      expect(lines).toContain(
+        "  broken-lib@1.0.0: npm couldn't add it beside ph-run, so a plugin file that loads it will fail (1):\nnpm error code E404\n",
+      );
+    },
+  );
+
+  describe("what a stack installs for them", () => {
+    it("is what ph-run's tree lacks, at the installed versions, with declared peers", () => {
+      const project = makeProject();
+      installIn(project, "keychain", {
+        version: "2.1.2",
+        peerDependencies: { "keychain-engine": "1", zod: "4" },
+      });
+      installIn(project, "keychain-engine", { version: "1.0.3" });
+      installIn(project, "fastify", { version: "5.2.0" });
+      const stack = tempDir("ph-desktop-stack-");
+      installIn(stack, "fastify", { version: "5.8.5" });
+      expect(
+        hostsInstalls(project, stack, ["keychain", "fastify", "undeclared"], {
+          keychain: "^2.1.0",
+          "keychain-engine": "catalog:",
+          fastify: "5.2.0",
+          zod: "4",
+        }),
+      ).toEqual({
+        specs: ["keychain@2.1.2", "keychain-engine@1.0.3"],
+        skipped: [],
+      });
+    });
+
+    it("leaves out what doesn't come from the registry", () => {
+      const project = makeProject();
+      const declared = {
+        "ws-lib": "workspace:*",
+        "linked-lib": "link:../linked",
+        "file-lib": "file:../file-lib",
+        "alias-lib": "npm:other@1.0.0",
+        "git-lib": "github:acme/git-lib#abc",
+        "short-lib": "acme/short-lib",
+        "tag-lib": "latest",
+      };
+      for (const name of Object.keys(declared)) {
+        installIn(project, name, { version: "1.0.0" });
+      }
+      installIn(project, "odd-lib", { version: '1.0.0"; touch pwned; "' });
+      expect(
+        hostsInstalls(
+          project,
+          tempDir("ph-desktop-stack-"),
+          [...Object.keys(declared), "odd-lib"],
+          { ...declared, "odd-lib": "1.0.0" },
+        ),
+      ).toEqual({
+        specs: ["tag-lib@1.0.0"],
+        skipped: [
+          "alias-lib",
+          "file-lib",
+          "git-lib",
+          "linked-lib",
+          "odd-lib",
+          "short-lib",
+          "ws-lib",
+        ],
+      });
+    });
+  });
+});
+
 describe("the files a stack's hosts name", () => {
   it("are the drive icons a server member declares, not URLs or Connect's", async () => {
     const dir = makeProject();
@@ -410,6 +670,57 @@ describe("the files a stack's hosts name", () => {
     expect(await memberProjectFiles(host, dir)).toEqual([
       "./icons/books.png",
       "./icons/own.png",
+    ]);
+  });
+
+  it("include the plugin files the server members load, as wrapped", async () => {
+    const dir = makeProject();
+    writeFileSync(
+      path.join(dir, "hosts", "switchboard", "host.js"),
+      `export default {
+        name: "desk-switchboard",
+        runner: {
+          module: "no-build-runner",
+          port: 7123,
+          plugins: ["./hosts/switchboard/plugins/replaced.js"],
+        },
+      };`,
+    );
+    writeFileSync(
+      path.join(dir, "hosts", "connect", "host.js"),
+      `export default {
+        name: "desk-connect",
+        runner: {
+          module: "@powerhousedao/ph-cli/runners/connect",
+          plugins: ["./hosts/connect/plugins/compiled.js"],
+        },
+      };`,
+    );
+    writeFileSync(
+      path.join(dir, "hosts", "desktop", "host.js"),
+      `export default {
+        name: "desktop",
+        runner: { module: "@powerhousedao/desktop/runner" },
+        children: {
+          "desktop-switchboard": {
+            host: "switchboard",
+            runner: {
+              plugins: [
+                "some-plugin-package",
+                "./hosts/desktop/plugins/bootstrap.js",
+                { module: "./hosts/desktop/plugins/off.js", enabled: false },
+              ],
+            },
+          },
+          "desktop-connect": { host: "connect" },
+        },
+        config: { runtimeRecord: false },
+      };`,
+    );
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "desktop")).host);
+    expect(await memberPluginFiles(host, dir)).toEqual([
+      "./hosts/desktop/plugins/bootstrap.js",
     ]);
   });
 
@@ -487,12 +798,17 @@ describe("the versions a stack vendors", () => {
 });
 
 /** A `pnpm pack`-shaped tarball: package/package.json inside. */
-function packTarball(dir: string, file: string, name: string): string {
+function packTarball(
+  dir: string,
+  file: string,
+  name: string,
+  manifest: object = {},
+): string {
   const src = tempDir("ph-desktop-pkg-");
   mkdirSync(path.join(src, "package"));
   writeFileSync(
     path.join(src, "package", "package.json"),
-    JSON.stringify({ name, version: "1.0.0-dev.1" }),
+    JSON.stringify({ name, version: "1.0.0-dev.1", ...manifest }),
   );
   const tarball = path.join(dir, file);
   const r = spawnSync("tar", ["-czf", file, "-C", src, "package"], {

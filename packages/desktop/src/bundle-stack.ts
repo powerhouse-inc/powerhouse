@@ -6,7 +6,7 @@ import {
   normalizePluginEntries,
   type PluginEntryData,
 } from "@powerhousedao/host-core";
-import { loadedByName, piecesLoad } from "./bundle-backend.js";
+import { loadedByName, modulesLoad, piecesLoad } from "./bundle-backend.js";
 
 /**
  * P6.3 — stage the shippable STACK into the shell project: everything the
@@ -144,6 +144,9 @@ export interface BundleStackOptions {
   /** Packages the hosts' plugins come from. The stack resolves them from its
    * own node_modules, and ph-run brings only what it depends on. */
   plugins?: readonly string[];
+  /** The plugin files the hosts' server members name by a project path. The
+   * stack installs what they load of the project's dependencies. */
+  pluginFiles?: readonly string[];
   /** Files the hosts name by a project path, such as drive icons, staged at
    * the same paths: at run time the stack is the project root. */
   projectFiles?: readonly string[];
@@ -159,6 +162,8 @@ export interface BundleStackOptions {
 export interface BundleStackResult {
   stackDir: string;
   vendored: boolean;
+  /** What the hosts' plugin files load by name, which a folded stack keeps. */
+  hostsLoad?: string[];
 }
 
 function copyIfExists(from: string, to: string): boolean {
@@ -237,6 +242,77 @@ function pieceDependencies(
         installedVersion(projectRoot, name) ?? declared[name],
       ]),
   );
+}
+
+/** A spec npm takes from the registry. Others (workspace:, link:, file:, npm:
+ * aliases, git, paths) name code the registry may hold another package under
+ * the same name for. */
+function fromRegistry(spec: string): boolean {
+  if (spec.startsWith("catalog:")) return true;
+  if (/^[a-z][\w+.-]*:/i.test(spec)) return false;
+  return !/[\\/]/.test(spec) && !spec.startsWith(".");
+}
+
+/** A package name or version the npm command line can carry as it is. */
+const PLAIN = /^[\w@./~^<>=|* +-]+$/;
+
+/**
+ * What the hosts' plugin files load that the vendored tree lacks, with the
+ * peers each declares among the project's dependencies, at the versions it has
+ * installed. ph-run's tree serves the rest, as it did before the plugin files
+ * were read. One the project doesn't take from the registry is left out, since
+ * npm would install whatever the registry has under its name.
+ */
+export function hostsInstalls(
+  projectRoot: string,
+  stackDir: string,
+  loads: readonly string[],
+  declared: Record<string, string>,
+): { specs: string[]; skipped: string[] } {
+  const installed = (name: string) =>
+    fs.existsSync(path.join(stackDir, "node_modules", name, "package.json"));
+  const wanted = new Set(
+    loads.filter((name) => name in declared && !installed(name)),
+  );
+  for (const name of wanted) {
+    const { peerDependencies = {} } = installedManifest(projectRoot, name);
+    for (const peer of Object.keys(peerDependencies)) {
+      if (peer in declared && !loadedByName(peer) && !installed(peer)) {
+        wanted.add(peer);
+      }
+    }
+  }
+  const specs: string[] = [];
+  const skipped: string[] = [];
+  for (const name of [...wanted].sort()) {
+    const version = installedVersion(projectRoot, name) ?? declared[name];
+    if (
+      fromRegistry(declared[name]) &&
+      PLAIN.test(name) &&
+      PLAIN.test(version)
+    ) {
+      specs.push(`${name}@${version}`);
+    } else {
+      skipped.push(name);
+    }
+  }
+  return { specs, skipped };
+}
+
+/** Installs into a stack as it is vendored: hoisted, real files, no dev
+ * dependencies.
+ *
+ * @returns Why npm failed, or null */
+function npmInstall(stackDir: string, specs: readonly string[]): string | null {
+  // One command string: shell:true with an args ARRAY concatenates without
+  // escaping (DEP0190 warns); the spec values are our own constants/paths.
+  const result = spawnSync(
+    `npm install ${specs.map((spec) => `"${spec}"`).join(" ")} --install-strategy=hoisted --omit=dev --no-audit --no-fund`,
+    { cwd: stackDir, stdio: "pipe", shell: true, windowsHide: true },
+  );
+  return result.status === 0
+    ? null
+    : `(${result.status}):\n${result.stderr.toString().slice(-800)}`;
 }
 
 /** What a registry vendoring installs. host-core rides along with ph-run, as
@@ -556,6 +632,7 @@ export function bundleStack(options: BundleStackOptions): BundleStackResult {
     version?: string;
     exports?: unknown;
     dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
   };
   const version = runVersion(options);
   const name = sourcePkg.name ?? "powerhouse-desktop-stack";
@@ -567,10 +644,16 @@ export function bundleStack(options: BundleStackOptions): BundleStackResult {
     ...(sourcePkg.version ? { version: sourcePkg.version } : {}),
     ...(sourcePkg.exports ? { exports: sourcePkg.exports } : {}),
   };
+  const declared = sourcePkg.dependencies ?? {};
+  const pluginFiles = options.pluginFiles ?? [];
+  const hostsLoad = modulesLoad(stackDir, pluginFiles, Object.keys(declared));
+  if (hostsLoad.length > 0) {
+    log(`  the hosts' plugin files load ${hostsLoad.join(", ")}`);
+  }
   const dependencies = pieceDependencies(
     options.projectRoot,
     stackDir,
-    sourcePkg.dependencies ?? {},
+    declared,
   );
   const vendor = options.vendor !== false;
   const local = options.localPackagesDir
@@ -614,34 +697,67 @@ export function bundleStack(options: BundleStackOptions): BundleStackResult {
   let vendored = false;
   if (vendor) {
     // Local: the manifest names every spec.
-    const specs = local
-      ? ""
-      : registrySpecs(options)
-          .map((spec) => `"${spec}"`)
-          .join(" ");
+    const specs = local ? [] : registrySpecs(options);
     log(
       local
         ? `  vendoring ${Object.keys(local).length} local packages from ${options.localPackagesDir} (hoisted, real files)…`
-        : `  vendoring ${specs} (hoisted, real files)…`,
+        : `  vendoring ${specs.map((spec) => `"${spec}"`).join(" ")} (hoisted, real files)…`,
     );
-    // One command string: shell:true with an args ARRAY concatenates without
-    // escaping (DEP0190 warns); the spec values are our own constants/paths.
-    const result = spawnSync(
-      `npm install ${specs} --install-strategy=hoisted --omit=dev --no-audit --no-fund`,
-      { cwd: stackDir, stdio: "pipe", shell: true, windowsHide: true },
+    const failed = npmInstall(stackDir, specs);
+    if (failed) throw new Error(`bundle-stack: vendoring failed ${failed}`);
+    const extra = hostsInstalls(
+      options.projectRoot,
+      stackDir,
+      hostsLoad,
+      declared,
     );
-    if (result.status !== 0) {
-      throw new Error(
-        `bundle-stack: vendoring failed (${result.status}):\n` +
-          `${result.stderr.toString().slice(-800)}`,
+    for (const skipped of extra.skipped) {
+      log(
+        `  ${skipped}: a hosts plugin file loads it, but its spec ` +
+          `(${declared[skipped]}) names no registry version, so the stack won't carry it`,
       );
+    }
+    // One at a time: a plugin file may only name a package, in a type, that
+    // npm can't fit beside ph-run's tree. That one stays out, as before. The
+    // first install's specs come again, as npm configured not to save them
+    // would prune them.
+    for (const spec of extra.specs) {
+      log(`  installing ${spec}, which ph-run lacks…`);
+      const failed = npmInstall(stackDir, [...specs, spec]);
+      if (failed) {
+        log(
+          `  ${spec}: npm couldn't add it beside ph-run, so a plugin file ` +
+            `that loads it will fail ${failed}`,
+        );
+      }
     }
     vendored = true;
   } else {
     log("  vendoring skipped (vendor: false) — existing tree left in place");
   }
+  // A devDependency is left out of a stack, so a plugin file finds it only
+  // when something else installed it.
+  if (fs.existsSync(path.join(stackDir, "node_modules"))) {
+    const devOnly = modulesLoad(
+      stackDir,
+      pluginFiles,
+      Object.keys(sourcePkg.devDependencies ?? {}),
+    ).filter(
+      (dev) =>
+        !(dev in declared) &&
+        !fs.existsSync(
+          path.join(stackDir, "node_modules", dev, "package.json"),
+        ),
+    );
+    for (const dev of devOnly) {
+      log(
+        `  ${dev}: a hosts plugin file loads it, but the project lists it in ` +
+          `devDependencies, so the stack won't carry it`,
+      );
+    }
+  }
 
   log(`  ${pruneStack(stackDir)} files a running app never reads removed`);
 
-  return { stackDir, vendored };
+  return { stackDir, vendored, hostsLoad };
 }

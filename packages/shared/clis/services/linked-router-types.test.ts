@@ -313,4 +313,105 @@ describe("syncLinkedRouterTypes", () => {
   it("does nothing without a tsconfig.json", () => {
     expect(() => syncLinkedRouterTypes(project, LINKED)).not.toThrow();
   });
+
+  it("warns instead of failing when tsconfig.json cannot be read", () => {
+    mkdirSync(path.join(project, "tsconfig.json"));
+    expect(() => syncLinkedRouterTypes(project, LINKED)).not.toThrow();
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("was not updated"),
+    );
+  });
+
+  it("says why it maps nothing when the router ships its entry as TypeScript", () => {
+    touch(path.join(routerDir(), "dist/esm/index.ts"));
+    write(TSCONFIG);
+    syncLinkedRouterTypes(project, LINKED);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining("ships its entry as TypeScript"),
+    );
+  });
+
+  describe("allowImportingTsExtensions, which TypeScript 5 and 6 need", () => {
+    const OPTION_MARKER =
+      "// ph use-local: TypeScript 5 and 6 need this to read the router mapping.";
+    const LAST_OPTION = `"emitDeclarationOnly": true`;
+    // As `ph init` writes it: declarations only, so the option is allowed.
+    const EMITTING = TSCONFIG.replace(
+      `"module": "nodenext"\n`,
+      `"module": "nodenext",\n    ${LAST_OPTION}\n`,
+    );
+    const linked = (text: string) =>
+      text
+        .replace(
+          `${LAST_PATH}\n`,
+          `${LAST_PATH},\n      ${MARKER}\n      ${ENTRY}\n`,
+        )
+        .replace(
+          `${LAST_OPTION}\n`,
+          `${LAST_OPTION},\n    ${OPTION_MARKER}\n    "allowImportingTsExtensions": true\n`,
+        );
+
+    it("adds it with the mapping, once, and removes both", () => {
+      write(EMITTING);
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).toBe(linked(EMITTING));
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).toBe(linked(EMITTING));
+      syncLinkedRouterTypes(project, INSTALLED);
+      expect(tsconfig()).toBe(EMITTING);
+    });
+
+    it("adds it under noEmit as well", () => {
+      const noEmit = EMITTING.replace(LAST_OPTION, `"noEmit": true`);
+      write(noEmit);
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).toContain(
+        `"noEmit": true,\n    ${OPTION_MARKER}\n    "allowImportingTsExtensions": true\n`,
+      );
+      syncLinkedRouterTypes(project, INSTALLED);
+      expect(tsconfig()).toBe(noEmit);
+    });
+
+    it("adds it to a project linked before it existed", () => {
+      write(
+        linked(EMITTING).replace(
+          /,\n {4}\/\/ ph use-local: TypeScript.*\n.*\n/,
+          "\n",
+        ),
+      );
+      expect(tsconfig()).not.toContain(OPTION_MARKER);
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).toBe(linked(EMITTING));
+    });
+
+    it("keeps CRLF line ends", () => {
+      const crlf = EMITTING.replaceAll("\n", "\r\n");
+      write(crlf);
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).toBe(linked(EMITTING).replaceAll("\n", "\r\n"));
+      syncLinkedRouterTypes(project, INSTALLED);
+      expect(tsconfig()).toBe(crlf);
+    });
+
+    it.each([["true"], ["false"]])(
+      "never changes the project's own setting: %s",
+      (value) => {
+        const own = EMITTING.replace(
+          `${LAST_OPTION}\n`,
+          `${LAST_OPTION},\n    "allowImportingTsExtensions": ${value}\n`,
+        );
+        write(own);
+        syncLinkedRouterTypes(project, LINKED);
+        expect(tsconfig()).not.toContain(OPTION_MARKER);
+        syncLinkedRouterTypes(project, INSTALLED);
+        expect(tsconfig()).toBe(own);
+      },
+    );
+
+    it("is not added where TypeScript would reject it", () => {
+      write(TSCONFIG);
+      syncLinkedRouterTypes(project, LINKED);
+      expect(tsconfig()).not.toContain("allowImportingTsExtensions");
+    });
+  });
 });
