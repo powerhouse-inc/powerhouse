@@ -20,6 +20,8 @@ export interface MetaFormProps {
   npmPackage: string;
   keywords: Keyword[];
   onNameChange?: (name: string) => void;
+  /** The Name field was left after the person changed it (its text, untrimmed). */
+  onNameLeave?: (name: string) => void;
   onDescriptionChange?: (description: string) => void;
   onCategoryChange?: (category: string) => void;
   onPublisherChange?: (publisher: string) => void;
@@ -41,6 +43,7 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     npmPackage: initialNpmPackage,
     keywords: initialKeywords,
     onNameChange,
+    onNameLeave,
     onDescriptionChange,
     onCategoryChange,
     onPublisherChange,
@@ -63,22 +66,31 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
   const publisher = useDraftField(initialPublisher, (next) =>
     onPublisherChange?.(next),
   );
-  const urlField = { validate: isWebUrl };
+  // Web addresses are written without the spaces a paste often brings.
+  const urlField = { validate: (text: string) => isWebUrl(text.trim()) };
   const publisherUrl = useDraftField(
     initialPublisherUrl,
-    (next) => onPublisherUrlChange?.(next),
+    (next) => onPublisherUrlChange?.(next.trim()),
     urlField,
   );
   const githubRepository = useDraftField(
     initialGithubRepository,
-    (next) => onGithubRepositoryChange?.(next),
+    (next) => onGithubRepositoryChange?.(next.trim()),
     urlField,
   );
   const npmPackage = useDraftField(
     initialNpmPackage,
-    (next) => onNpmPackageChange?.(next),
+    (next) => onNpmPackageChange?.(next.trim()),
     urlField,
   );
+
+  // The chosen category shows at once; the document's takes over once it lands.
+  const [categoryChoice, setCategoryChoice] = useState<string | null>(null);
+  const [categoryFrom, setCategoryFrom] = useState(initialCategory);
+  if (categoryFrom !== initialCategory) {
+    setCategoryFrom(initialCategory);
+    setCategoryChoice(null);
+  }
 
   // Keywords change by explicit add/remove; the list follows the document too.
   const [keywords, setKeywords] = useState<Keyword[]>(initialKeywords);
@@ -106,7 +118,10 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
             type="text"
             value={name.text}
             onChange={(e) => name.onChange(e.target.value)}
-            onBlur={name.onBlur}
+            onBlur={() => {
+              if (name.dirty) onNameLeave?.(name.text);
+              name.onBlur();
+            }}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
         </div>
@@ -142,8 +157,11 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           </label>
           <select
             id="package-category"
-            value={initialCategory}
-            onChange={(e) => onCategoryChange?.(e.target.value)}
+            value={categoryChoice ?? initialCategory}
+            onChange={(e) => {
+              setCategoryChoice(e.target.value);
+              onCategoryChange?.(e.target.value);
+            }}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           >
             <option value="">Not selected</option>

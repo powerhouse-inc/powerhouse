@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Editor from "./editor.js";
 import { PackageGithubSlotProvider } from "./github-slot.js";
@@ -611,7 +612,30 @@ describe("VetraPackage Editor", () => {
       const user = userEvent.setup();
       render(<Editor {...props()} />);
       await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
       await nameSaved();
+      expect(drive.renameDriveNode).toHaveBeenCalledWith(
+        "drive-1",
+        "pkg-1",
+        "Pizza Plaza",
+      );
+    });
+
+    it("renames once, when the Name field is left, with the trimmed name", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      render(<Editor {...props()} />);
+      const input = screen.getByLabelText("Name");
+      await user.type(input, "Pizza ");
+      await new Promise((r) => setTimeout(r, 350));
+      await user.type(input, "Plaza ");
+      await new Promise((r) => setTimeout(r, 350));
+      expect(drive.renameDriveNode).not.toHaveBeenCalled();
+      await user.tab();
+      await waitFor(() =>
+        expect(drive.renameDriveNode).toHaveBeenCalledTimes(1),
+      );
       expect(drive.renameDriveNode).toHaveBeenCalledWith(
         "drive-1",
         "pkg-1",
@@ -628,6 +652,7 @@ describe("VetraPackage Editor", () => {
       const user = userEvent.setup();
       const { unmount } = render(<Editor {...props()} />);
       await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
       await nameSaved();
       unmount();
 
@@ -637,6 +662,7 @@ describe("VetraPackage Editor", () => {
       setPackage([named, mockDispatch]);
       render(<Editor {...props()} />);
       await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
       await nameSaved();
       expect(drive.renameDriveNode).not.toHaveBeenCalled();
     });
@@ -685,6 +711,107 @@ describe("VetraPackage Editor", () => {
     it("exports the slot", () => {
       expect(typeof entry.PackageGithubSlotProvider).toBe("function");
       expect(typeof entry.usePackageGithubSlot).toBe("function");
+    });
+  });
+
+  describe("Under a host whose writes land later, as Connect's do", () => {
+    type Doc = {
+      header: { id: string };
+      state: { global: Record<string, unknown> };
+    };
+    const start: Doc = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: "Old",
+          description: null,
+          category: "Finance",
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+        },
+      },
+    };
+    const fields: Record<
+      string,
+      (input: Record<string, unknown>) => Record<string, unknown>
+    > = {
+      SET_PACKAGE_NAME: (input) => ({ name: input.name }),
+      SET_PACKAGE_CATEGORY: (input) => ({ category: input.category }),
+      SET_PACKAGE_GITHUB_URL: (input) => ({ githubUrl: input.url }),
+    };
+    function AsyncHost() {
+      const [doc, setDoc] = useState(start);
+      const dispatch = (action: {
+        type: string;
+        input: Record<string, unknown>;
+      }) => {
+        mockDispatch(action);
+        setTimeout(() => {
+          setDoc((d) => ({
+            ...d,
+            state: {
+              global: {
+                ...d.state.global,
+                ...(action.type in fields
+                  ? fields[action.type](action.input)
+                  : {}),
+              },
+            },
+          }));
+        }, 100);
+      };
+      return <Editor document={doc as never} dispatch={dispatch as never} />;
+    }
+
+    it("shows what was typed after leaving the field, before the write lands", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      const input = screen.getByLabelText("Name");
+      await user.clear(input);
+      await user.type(input, "Pizza");
+      await user.tab();
+      expect(input).toHaveValue("Pizza");
+      await new Promise((r) => setTimeout(r, 200));
+      expect(input).toHaveValue("Pizza");
+    });
+
+    it("shows the chosen category before the write lands", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.selectOptions(screen.getByLabelText("Category"), "Legal");
+      expect(screen.getByLabelText("Category")).toHaveValue("Legal");
+      await new Promise((r) => setTimeout(r, 200));
+      expect(screen.getByLabelText("Category")).toHaveValue("Legal");
+    });
+
+    it("waits for the edit to settle before saying it is not a URL", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.type(screen.getByLabelText("Github Repository"), "h");
+      expect(screen.queryByText("Not a valid URL")).toBeNull();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+    });
+
+    it("saves a pasted address without surrounding spaces", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.type(
+        screen.getByLabelText("Github Repository"),
+        "https://github.com/acme/pizza ",
+      );
+      await waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_GITHUB_URL",
+              input: { url: "https://github.com/acme/pizza" },
+            }),
+          ),
+        { timeout: 600 },
+      );
     });
   });
 });
