@@ -5,7 +5,6 @@ import { ReactorInstrumentation } from "@powerhousedao/opentelemetry-instrumenta
 import {
   CatchUpPriority,
   computeProcessorTiming,
-  DriveCollectionId,
   EventBus,
   IN_MEMORY_PGLITE_STORAGE_FACTS,
   PGLITE_PATH_STORAGE_FACTS,
@@ -16,7 +15,6 @@ import {
   createHybridProjectionCoordinatorFactory,
   instrumentPgPool,
   MemoryTelemetry,
-  parseDriveUrl,
   ProcessorTimingSettings,
   parseKeyframeSettings,
   recordMigrationRelease,
@@ -180,6 +178,11 @@ import {
 } from "./unsupported-stored-documents.mjs";
 import { ensureDrive, isPostgresUrl } from "./utils.mjs";
 import { acquireStoreLocks } from "./store-lock.mjs";
+import {
+  listSyncRemotes,
+  syncRemoteDrive,
+  type SyncRemoteDriveDeps,
+} from "./sync-remote-drive.mjs";
 import {
   defaultStoreDirs,
   resolvePhDir,
@@ -1670,45 +1673,30 @@ async function initServer(
     api.httpAdapter.mountRawMiddleware(vite.middlewares);
   }
 
-  // Connect to remote drives AFTER packages are loaded
-  if (remoteDrives.length > 0) {
-    for (const remoteDriveUrl of remoteDrives) {
-      let driveId: string | undefined;
-
-      try {
-        const { syncManager } = api;
-        const parsed = parseDriveUrl(remoteDriveUrl);
-        driveId = parsed.driveId;
-        const remoteName = `remote-drive-${driveId}-${crypto.randomUUID()}`;
-        await syncManager.add(remoteName, DriveCollectionId.forDrive(driveId), {
-          type: "gql",
-          parameters: { url: parsed.graphqlEndpoint },
-        });
-        logger.debug("Remote drive @remoteDriveUrl synced", remoteDriveUrl);
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message.includes("already exists")
-        ) {
-          logger.debug(
-            "Remote drive already added: @remoteDriveUrl",
-            remoteDriveUrl,
-          );
-          driveId = remoteDriveUrl.split("/").pop();
-        } else {
-          logger.error(
-            "Failed to connect to remote drive @remoteDriveUrl: @error",
-            remoteDriveUrl,
-            error,
-          );
-        }
-      } finally {
-        // Construct local URL once in finally block
-        if (!defaultDriveUrl && driveId) {
-          const protocol = options.https ? "https" : "http";
-          defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${driveId}`;
-        }
+  const remoteDriveDeps: SyncRemoteDriveDeps = {
+    syncManager: api.syncManager,
+    client,
+    log: logger,
+  };
+  // Sync remote drives AFTER packages are loaded. A remote that cannot be
+  // reached does not stop the start; one stored at an earlier start still
+  // syncs.
+  for (const remoteDriveUrl of remoteDrives) {
+    try {
+      const { driveId } = await syncRemoteDrive(
+        remoteDriveDeps,
+        remoteDriveUrl,
+      );
+      if (!defaultDriveUrl) {
+        const protocol = options.https ? "https" : "http";
+        defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${driveId}`;
       }
+    } catch (error) {
+      logger.error(
+        "Failed to sync remote drive @remoteDriveUrl: @error",
+        remoteDriveUrl,
+        error,
+      );
     }
   }
 
@@ -1738,6 +1726,8 @@ async function initServer(
     inspector: api.inspection?.inspector,
     renown,
     port: serverPort,
+    syncRemoteDrive: (url: string) => syncRemoteDrive(remoteDriveDeps, url),
+    syncRemotes: () => listSyncRemotes(api.syncManager),
     shutdown,
   };
 }

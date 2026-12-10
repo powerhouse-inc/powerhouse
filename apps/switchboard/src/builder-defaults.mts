@@ -5,8 +5,10 @@ import type {
 import {
   ChannelScheme,
   type IDocumentModelLoader,
+  type JwtHandler,
   type ReactorClientBuilder,
   type SignerConfig,
+  type SyncRefusalHandler,
 } from "@powerhousedao/reactor";
 import {
   baseDocumentModels,
@@ -34,6 +36,12 @@ export type SwitchboardReactorDefaultsOptions = {
    * `withSync`); the builder refuses both together.
    */
   channelScheme?: ChannelScheme | false;
+  /**
+   * How the client channels a SWITCHBOARD reactor opens to other reactors
+   * (its `remoteDrives`) authenticate: `jwtHandler` mints each request's
+   * bearer, `onRefused` hears a 401 or 403. Omit both to sync anonymously.
+   */
+  clientSync?: { jwtHandler?: JwtHandler; onRefused?: SyncRefusalHandler };
   /** Defaults to true. Set false when the caller owns SIGINT handling. */
   signalHandlers?: boolean;
   /** Executor tuning. Omit to use the reactor's own defaults. */
@@ -97,6 +105,9 @@ export function applySwitchboardReactorDefaults(
       : options.channelScheme;
   if (scheme !== false) {
     reactorBuilder.withChannelScheme(scheme);
+  }
+  if (scheme === ChannelScheme.SWITCHBOARD) {
+    reactorBuilder.withClientChannel(options.clientSync ?? {});
   }
 
   if (options.signalHandlers !== false) {

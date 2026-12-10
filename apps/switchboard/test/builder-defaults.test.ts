@@ -1,5 +1,6 @@
 import type { ISigner } from "@powerhousedao/shared/document-model";
 import {
+  ChannelScheme,
   ReactorBuilder,
   ReactorClientBuilder,
   type FactorySpec,
@@ -25,6 +26,43 @@ function stubRenown(user = USER): IRenown {
 }
 
 describe("applySwitchboardReactorDefaults", () => {
+  it("opens client channels next to the switchboard scheme, with the given handlers", () => {
+    const reactorBuilder = new ReactorBuilder();
+    const withClientChannel = vi.spyOn(reactorBuilder, "withClientChannel");
+    const jwtHandler = vi.fn(() => Promise.resolve(undefined));
+
+    applySwitchboardReactorDefaults(
+      reactorBuilder,
+      new ReactorClientBuilder(),
+      {
+        includeBaseModels: false,
+        signalHandlers: false,
+        clientSync: { jwtHandler },
+      },
+    );
+
+    expect(withClientChannel).toHaveBeenCalledWith({ jwtHandler });
+  });
+
+  it("opens no client channel for a CONNECT scheme or a caller-owned one", () => {
+    for (const channelScheme of [ChannelScheme.CONNECT, false] as const) {
+      const reactorBuilder = new ReactorBuilder();
+      const withClientChannel = vi.spyOn(reactorBuilder, "withClientChannel");
+
+      applySwitchboardReactorDefaults(
+        reactorBuilder,
+        new ReactorClientBuilder(),
+        {
+          includeBaseModels: false,
+          signalHandlers: false,
+          channelScheme,
+        },
+      );
+
+      expect(withClientChannel).not.toHaveBeenCalled();
+    }
+  });
+
   it("gives the reactor the signer and its worker spec", () => {
     const reactorBuilder = new ReactorBuilder();
     const clientBuilder = new ReactorClientBuilder();
