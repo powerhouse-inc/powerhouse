@@ -111,11 +111,13 @@ A drive with `remote.url` syncs both ways through one channel. Who holds the dri
 | The other reactor only | Pulls it. The URL may name the drive's slug. |
 | This Switchboard only | Pushes it. The URL must name the drive's id, not a slug. |
 | Both | Pulls and pushes. |
-| Neither | Logs an error and starts without it. |
+| Neither | Logs an error and tries again, in case one of them gets it. |
 
-Switchboard keeps one remote per drive, named `remote-drive-<id>`, across restarts. A reactor it can't reach doesn't stop the start: the error is logged, and a drive bound at an earlier start keeps syncing once the reactor answers.
+Switchboard binds these drives in the background, so a reactor it can't reach doesn't hold up the start. It logs the first failure as an error and tries again, waiting longer each time (up to 30 seconds), until the reactor answers. A URL it can never sync is logged once, with the reason: a slug in a push, or a drive already bound to another reactor.
 
-An operator binds a drive at runtime with the `syncDriveWithRemote(url)` mutation. Code that starts Switchboard calls `syncRemoteDrive(url)` on the handle `startSwitchboard` returns.
+Switchboard keeps one remote per drive, named `remote-drive-<id>`, across restarts. At start it removes the remotes that versions before 6.4 left, one per start.
+
+An operator binds a drive at runtime with the `syncDriveWithRemote(url)` mutation, and unbinds it with `unsyncDriveFromRemote(driveId)`, for example to bind it to another reactor. Code that starts Switchboard calls `syncRemoteDrive(url)` and `unsyncRemoteDrive(driveId)` on the handle `startSwitchboard` returns. Only `remote.url` drives are tried again in the background. A drive bound at runtime syncs again after a restart if its reactor answers during the start; if it doesn't, bind the drive again.
 
 Without more, Switchboard syncs anonymously. To sync as a `ph login`, point `syncIdentity` at the login's key file and login file:
 

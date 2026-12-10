@@ -1,6 +1,7 @@
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { MemoryKeyStorage, RenownCryptoBuilder } from "@renown/sdk/node";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +51,30 @@ async function bearerFor(address: string, port: number): Promise<string> {
 const SYNC_MUTATION = `mutation ($url: String!) {
   syncDriveWithRemote(url: $url) { driveId direction remoteName }
 }`;
+
+const UNSYNC_MUTATION = `mutation ($driveId: String!) {
+  unsyncDriveFromRemote(driveId: $driveId)
+}`;
+
+async function graphqlAs(
+  port: number,
+  query: string,
+  variables: Record<string, unknown>,
+  bearer: string | undefined,
+): Promise<{ data?: Record<string, unknown>; errors?: { message: string }[] }> {
+  const response = await fetch(`http://localhost:${port}/graphql`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  return (await response.json()) as {
+    data?: Record<string, unknown>;
+    errors?: { message: string }[];
+  };
+}
 
 async function syncByGraphql(
   port: number,
@@ -263,6 +288,73 @@ describe("a switchboard syncs a drive with another one", () => {
     await vi.waitFor(async () => {
       expect(await holds(b.handle, documentId)).toBe(true);
     }, WAIT);
+
+    const outsiderUnsync = await graphqlAs(
+      b.handle.port,
+      UNSYNC_MUTATION,
+      { driveId },
+      await bearerFor(OUTSIDER, b.handle.port),
+    );
+    expect(outsiderUnsync.errors?.[0]?.message).toBe("Admin access required");
+    expect(b.handle.syncRemotes()).toHaveLength(1);
+
+    const unsynced = await graphqlAs(
+      b.handle.port,
+      UNSYNC_MUTATION,
+      { driveId },
+      await bearerFor(ADMIN, b.handle.port),
+    );
+    expect(unsynced).toEqual({ data: { unsyncDriveFromRemote: true } });
+    expect(b.handle.syncRemotes()).toEqual([]);
+  }, 120_000);
+
+  it("resyncs a drive once a remote that was down at the start answers again", async () => {
+    const a = await boot("a");
+    const portA = a.handle.port;
+    const { driveId } = await driveWithDocument(a.handle, { name: "Away" });
+    const url = driveUrl(a.handle, driveId);
+    const first = await boot("b", { remoteDrives: [url] });
+    await vi.waitFor(async () => {
+      expect(await holds(first.handle, driveId)).toBe(true);
+    }, WAIT);
+    await stop(first.handle);
+    await stop(a.handle);
+
+    const b = await boot("b", { remoteDrives: [url] });
+    const back = await boot("a", { server: { port: portA, strictPort: true } });
+    const folder = await back.handle.reactor.drives.addFolder(driveId, "Later");
+
+    await vi.waitFor(
+      async () => {
+        const nodes = await b.handle.reactor.read.drives.listNodes(driveId);
+        expect(nodes.results.map((node) => node.id)).toContain(folder.id);
+      },
+      { timeout: 60_000, interval: 500 },
+    );
+  }, 180_000);
+
+  it("starts without waiting on a remote that holds the request", async () => {
+    const stalled = createHttpServer(() => {
+      // Never answers.
+    });
+    await new Promise<void>((resolve) => stalled.listen(0, resolve));
+    const address = stalled.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    let asked = false;
+    stalled.on("request", () => {
+      asked = true;
+    });
+    try {
+      const b = await boot("b", {
+        remoteDrives: [`http://127.0.0.1:${port}/d/some-drive`],
+      });
+
+      expect(b.handle.port).toBeGreaterThan(0);
+      await vi.waitFor(() => expect(asked).toBe(true), WAIT);
+    } finally {
+      stalled.closeAllConnections();
+      await new Promise<void>((resolve) => stalled.close(() => resolve()));
+    }
   }, 120_000);
 
   it("answers a drive it cannot sync with the reason, not a server error", async () => {
@@ -292,7 +384,9 @@ describe("a switchboard syncs a drive with another one", () => {
     const b = await boot("b", { remoteDrives: [url] });
 
     expect(b.handle.port).toBeGreaterThan(0);
-    const logged = b.logger.error.mock.calls.map((call) => call.join(" "));
-    expect(logged.some((line) => line.includes(url))).toBe(true);
+    await vi.waitFor(() => {
+      const logged = b.logger.error.mock.calls.map((call) => call.join(" "));
+      expect(logged.some((line) => line.includes(url))).toBe(true);
+    }, WAIT);
   }, 120_000);
 });

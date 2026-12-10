@@ -182,8 +182,11 @@ import { ensureDrive, isPostgresUrl } from "./utils.mjs";
 import { RemoteDrivesSubgraph } from "./remote-drives-subgraph.mjs";
 import { acquireStoreLocks } from "./store-lock.mjs";
 import {
+  bindWhenReachable,
   listSyncRemotes,
+  removeLegacyRemotes,
   syncRemoteDrive,
+  unsyncRemoteDrive,
   type SyncRemoteDriveDeps,
 } from "./sync-remote-drive.mjs";
 import {
@@ -1539,9 +1542,12 @@ async function initServer(
   if (ownedReactorModule?.reactorModule && config.telemetry.memory.enabled) {
     memoryTelemetry.start();
   }
+  // Stops binding remote drives in the background when the server stops.
+  const remoteDriveBinding = new AbortController();
   let apiDrained: Promise<void> | undefined;
   const drainApi = () =>
     (apiDrained ??= (async () => {
+      remoteDriveBinding.abort();
       stopCatchUpLoad();
       stopTimingLog();
       memoryTelemetry.stop();
@@ -1656,6 +1662,7 @@ async function initServer(
     http: graphqlManager.scopeForPackage("@powerhousedao/switchboard"),
     attachments: api.attachmentClientProvider,
     syncRemoteDrive: (url) => syncRemoteDrive(remoteDriveDeps, url),
+    unsyncRemoteDrive: (driveId) => unsyncRemoteDrive(api.syncManager, driveId),
   });
   lateSubgraphs.push(
     graphqlManager
@@ -1718,26 +1725,32 @@ async function initServer(
     api.httpAdapter.mountRawMiddleware(vite.middlewares);
   }
 
-  // Sync remote drives AFTER packages are loaded. A remote that cannot be
-  // reached does not stop the start; one stored at an earlier start still
-  // syncs.
+  // Before 6.4 every start stored another remote per drive, which could not
+  // sync; this switchboard would now sync through each of them.
+  const legacyRemotes = await removeLegacyRemotes(api.syncManager);
+  if (legacyRemotes.length > 0) {
+    logger.info(
+      "Removed @count remote(s) earlier starts left: @names",
+      legacyRemotes.length,
+      legacyRemotes.join(", "),
+    );
+  }
+  // Sync remote drives AFTER packages are loaded, in the background: the
+  // start waits on no remote, and one that cannot be reached yet (or a local
+  // drive seeded after the start) is tried again until the server stops.
   for (const remoteDriveUrl of remoteDrives) {
-    try {
-      const { driveId } = await syncRemoteDrive(
-        remoteDriveDeps,
-        remoteDriveUrl,
-      );
-      if (!defaultDriveUrl) {
+    if (!defaultDriveUrl) {
+      const segment = remoteDriveUrl.split("/").filter(Boolean).pop();
+      if (segment) {
         const protocol = options.https ? "https" : "http";
-        defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${driveId}`;
+        defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${segment}`;
       }
-    } catch (error) {
-      logger.error(
-        "Failed to sync remote drive @remoteDriveUrl: @error",
-        remoteDriveUrl,
-        error,
-      );
     }
+    void bindWhenReachable(
+      remoteDriveDeps,
+      remoteDriveUrl,
+      remoteDriveBinding.signal,
+    );
   }
 
   // Drives exist (default created, remotes attached) — the barrier after the
@@ -1767,6 +1780,8 @@ async function initServer(
     renown,
     port: serverPort,
     syncRemoteDrive: (url: string) => syncRemoteDrive(remoteDriveDeps, url),
+    unsyncRemoteDrive: (driveId: string) =>
+      unsyncRemoteDrive(api.syncManager, driveId),
     syncRemotes: () => listSyncRemotes(api.syncManager),
     shutdown,
   };

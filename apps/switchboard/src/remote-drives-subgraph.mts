@@ -13,6 +13,7 @@ const logger = childLogger(["switchboard", "administration"]);
 
 export interface RemoteDrivesSubgraphArgs extends SubgraphArgs {
   syncRemoteDrive: (url: string) => Promise<SyncedDrive>;
+  unsyncRemoteDrive: (driveId: string) => Promise<boolean>;
 }
 
 /**
@@ -22,10 +23,18 @@ export interface RemoteDrivesSubgraphArgs extends SubgraphArgs {
  */
 export class RemoteDrivesSubgraph extends BaseSubgraph {
   readonly #syncRemoteDrive: (url: string) => Promise<SyncedDrive>;
+  readonly #unsyncRemoteDrive: (driveId: string) => Promise<boolean>;
 
   constructor(args: RemoteDrivesSubgraphArgs) {
     super(args);
     this.#syncRemoteDrive = args.syncRemoteDrive;
+    this.#unsyncRemoteDrive = args.unsyncRemoteDrive;
+  }
+
+  #requireOperator(ctx: Context): void {
+    if (!this.authorizationService.isOperator(ctx.user?.address)) {
+      throw new GraphQLError("Admin access required");
+    }
   }
 
   override name = "remote-drives";
@@ -47,6 +56,11 @@ export class RemoteDrivesSubgraph extends BaseSubgraph {
       switchboard holds (by id, not slug). Operators only.
       """
       syncDriveWithRemote(url: String!): SyncedDrive!
+      """
+      Stops syncing a drive with the reactor it was bound to, so it can be
+      bound to another. False when it had none. Operators only.
+      """
+      unsyncDriveFromRemote(driveId: String!): Boolean!
     }
   `;
 
@@ -57,9 +71,7 @@ export class RemoteDrivesSubgraph extends BaseSubgraph {
         args: { url: string },
         ctx: Context,
       ): Promise<SyncedDrive> => {
-        if (!this.authorizationService.isOperator(ctx.user?.address)) {
-          throw new GraphQLError("Admin access required");
-        }
+        this.#requireOperator(ctx);
         try {
           const synced = await this.#syncRemoteDrive(args.url);
           logAdministration(
@@ -74,6 +86,22 @@ export class RemoteDrivesSubgraph extends BaseSubgraph {
           }
           throw error;
         }
+      },
+      unsyncDriveFromRemote: async (
+        _parent: unknown,
+        args: { driveId: string },
+        ctx: Context,
+      ): Promise<boolean> => {
+        this.#requireOperator(ctx);
+        const removed = await this.#unsyncRemoteDrive(args.driveId);
+        if (removed) {
+          logAdministration(
+            logger,
+            `stopped syncing drive ${args.driveId}`,
+            ctx.user,
+          );
+        }
+        return removed;
       },
     },
   };

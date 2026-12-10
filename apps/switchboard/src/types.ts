@@ -320,6 +320,11 @@ export type SwitchboardReactor = {
    * Rejects with a `RemoteDriveError` saying why it cannot.
    */
   syncRemoteDrive(url: string): Promise<SyncedDrive>;
+  /**
+   * Stops syncing a drive with the reactor it was bound to, so it can be
+   * bound to another. False when it had no remote.
+   */
+  unsyncRemoteDrive(driveId: string): Promise<boolean>;
   /** The remotes this switchboard opened to other reactors, one per synced drive. */
   syncRemotes(): SyncRemote[];
   /**

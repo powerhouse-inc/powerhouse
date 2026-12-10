@@ -153,6 +153,11 @@ describe("a switchboard with a sync identity", () => {
       );
       started.push(handle);
 
+      // The start binds remote drives in the background.
+      await vi.waitFor(() => expect(seen.length).toBeGreaterThan(0), {
+        timeout: 30_000,
+        interval: 100,
+      });
       const bearer = seen[0]?.authorization?.replace(/^Bearer /, "");
       expect(bearer).toBeDefined();
       const claims = claimsOf(bearer!);

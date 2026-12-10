@@ -3017,6 +3017,17 @@ type Mutation {
   ): Boolean!
   ReactorDrive: ReactorDriveMutations!
   ReactorGroup: ReactorGroupMutations!
+  """
+  Syncs the drive at url (<reactor>/d/<drive id or slug>) with the reactor
+  serving it: pulls a drive only it holds, pushes one only this
+  switchboard holds (by id, not slug). Operators only.
+  """
+  syncDriveWithRemote(url: String!): SyncedDrive!
+  """
+  Stops syncing a drive with the reactor it was bound to, so it can be
+  bound to another. False when it had none. Operators only.
+  """
+  unsyncDriveFromRemote(driveId: String!): Boolean!
   Workflow: WorkflowMutations!
   workflowRuntime: WorkflowRuntimeMutations!
 }
@@ -4287,6 +4298,18 @@ input SyncRefusalInput {
   documentId: String!
   branch: String!
   kind: String
+}
+
+"""
+A drive this switchboard syncs with a remote reactor.
+"""
+type SyncedDrive {
+  driveId: String!
+  """
+  Who held the drive when it was bound: pull, push or both.
+  """
+  direction: String!
+  remoteName: String!
 }
 
 type SystemInfo {
