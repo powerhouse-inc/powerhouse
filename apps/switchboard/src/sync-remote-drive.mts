@@ -1,4 +1,5 @@
 import {
+  DEFAULT_DRIVE_CONTAINER_TYPES,
   DriveCollectionId,
   parseDriveUrl,
   type ISyncManager,
@@ -28,10 +29,19 @@ export type SyncRemote = { name: string; driveId: string; url: string };
 
 export type SyncRemoteDriveDeps = {
   syncManager: ISyncManager;
-  client: { get(identifier: string): Promise<{ header: { id: string } }> };
+  client: {
+    get(
+      identifier: string,
+    ): Promise<{ header: { id: string; documentType: string } }>;
+  };
   jwtHandler?: JwtHandler;
-  /** Told when the remote refuses the bearer, as the sync channels tell it. */
-  onRefused?: SyncRefusalHandler;
+  /**
+   * Told when the remote refuses the bearer, as the sync channels tell it;
+   * true sends the request once more, with the next bearer.
+   */
+  onRefused?: (...args: Parameters<SyncRefusalHandler>) => boolean | void;
+  /** False when this switchboard's reactor cannot open client channels. */
+  opensClientChannels?: boolean;
   fetchFn?: typeof fetch;
   /** How long the remote has to answer the drive info request. Default 10 s. */
   requestTimeoutMs?: number;
@@ -105,17 +115,31 @@ export async function syncRemoteDrive(
   deps: SyncRemoteDriveDeps,
   url: string,
 ): Promise<SyncedDrive> {
+  const shown = withoutSecrets(url);
+  if (deps.opensClientChannels === false) {
+    throw new RemoteDriveError(
+      `This switchboard's reactor opens no client sync channels, so it cannot sync ${shown}`,
+    );
+  }
+  let target: URL;
   let parsed: ReturnType<typeof parseDriveUrl>;
   try {
+    target = new URL(url);
     parsed = parseDriveUrl(url);
   } catch (error) {
-    throw new RemoteDriveError(`"${url}" is not a drive URL`, {
-      cause: error,
-    });
+    throw new RemoteDriveError(
+      "Not a drive URL: expected <reactor>/d/<drive id or slug>",
+      { cause: error },
+    );
+  }
+  if (target.username || target.password || target.search || target.hash) {
+    throw new RemoteDriveError(
+      `A drive URL carries no credentials, query or fragment: use ${shown}, and syncIdentity to sync as a login`,
+    );
   }
   const segment = parsed.driveId;
   if (!segment) {
-    throw new RemoteDriveError(`"${url}" names no drive`);
+    throw new RemoteDriveError(`${shown} names no drive`);
   }
 
   const response = await requestDriveInfo(deps, url);
@@ -130,7 +154,8 @@ export async function syncRemoteDrive(
     }
     driveId = info.id;
     direction = "pull";
-    if ((await localDriveId(deps, driveId)) === driveId) {
+    const local = await localDocument(deps, driveId);
+    if (local?.id === driveId && isDrive(local)) {
       // Pushing a drive this switchboard holds takes its id in the URL: the
       // remote's answer to a slug does not choose what is pushed.
       if (
@@ -145,19 +170,24 @@ export async function syncRemoteDrive(
       direction = "both";
     }
   } else if (response.status === 404) {
-    const local = await localDriveId(deps, segment);
+    const local = await localDocument(deps, segment);
     if (local === undefined) {
       throw new RemoteDriveError(
         `Neither this switchboard nor ${parsed.graphqlEndpoint} holds the drive "${segment}"`,
         { retryable: true },
       );
     }
-    if (local !== segment) {
+    if (!isDrive(local)) {
       throw new RemoteDriveError(
-        `"${segment}" is this switchboard's slug for the drive ${local}: push it as ${url.replace(/[^/]+\/?$/, local)}`,
+        `${local.id} is a ${local.documentType} document, not a drive`,
       );
     }
-    driveId = local;
+    if (local.id !== segment) {
+      throw new RemoteDriveError(
+        `"${segment}" is this switchboard's slug for the drive ${local.id}: push it as ${url.replace(/[^/]+\/?$/, local.id)}`,
+      );
+    }
+    driveId = local.id;
     direction = "push";
   } else {
     throw new RemoteDriveError(
@@ -212,8 +242,9 @@ async function requestDriveInfo(
   const first = await send();
   const refusal = await refusalOf(first.response);
   if (!first.sentToken || !refusal) return first.response;
-  deps.onRefused?.(url, refusal);
-  return refusal.status === 401 ? (await send()).response : first.response;
+  if (deps.onRefused?.(url, refusal) !== true) return first.response;
+  await first.response.body?.cancel().catch(() => undefined);
+  return (await send()).response;
 }
 
 /** A 401 or 403, with the reason its body names. */
@@ -243,16 +274,61 @@ async function driveInfoOf(
     : { id: info.id };
 }
 
-/** The id of the local document `identifier` names, if this switchboard holds it. */
-async function localDriveId(
+/** The local document `identifier` names, if this switchboard holds it. */
+async function localDocument(
   deps: SyncRemoteDriveDeps,
   identifier: string,
-): Promise<string | undefined> {
+): Promise<{ id: string; documentType: string } | undefined> {
   try {
-    return (await deps.client.get(identifier)).header.id;
+    const { header } = await deps.client.get(identifier);
+    return { id: header.id, documentType: header.documentType };
   } catch {
     return undefined;
   }
+}
+
+function isDrive(document: { documentType: string }): boolean {
+  return DEFAULT_DRIVE_CONTAINER_TYPES.has(document.documentType);
+}
+
+/** `url` without credentials, query or fragment, to show in messages. */
+export function withoutSecrets(url: string): string {
+  try {
+    const shown = new URL(url);
+    shown.username = "";
+    shown.password = "";
+    shown.search = "";
+    shown.hash = "";
+    return shown.toString();
+  } catch {
+    return "(not a URL)";
+  }
+}
+
+/** Binds and unbinds of one drive on one sync manager, one at a time. */
+const driveQueues = new WeakMap<ISyncManager, Map<string, Promise<unknown>>>();
+
+function oneAtATime<T>(
+  syncManager: ISyncManager,
+  driveId: string,
+  task: () => Promise<T>,
+): Promise<T> {
+  let queue = driveQueues.get(syncManager);
+  if (!queue) {
+    queue = new Map();
+    driveQueues.set(syncManager, queue);
+  }
+  const byDrive = queue;
+  const run = (byDrive.get(driveId) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(task);
+  byDrive.set(driveId, run);
+  void run
+    .finally(() => {
+      if (byDrive.get(driveId) === run) byDrive.delete(driveId);
+    })
+    .catch(() => undefined);
+  return run;
 }
 
 /** The client remotes `syncManager` holds for a drive. */
@@ -280,7 +356,17 @@ function findRemote(
     : undefined;
 }
 
-async function ensureRemote(
+function ensureRemote(
+  syncManager: ISyncManager,
+  driveId: string,
+  endpoint: string,
+): Promise<string> {
+  return oneAtATime(syncManager, driveId, () =>
+    addRemoteOnce(syncManager, driveId, endpoint),
+  );
+}
+
+async function addRemoteOnce(
   syncManager: ISyncManager,
   driveId: string,
   endpoint: string,
@@ -295,10 +381,17 @@ async function ensureRemote(
     return existing.name;
   }
   const remoteName = remoteNameOf(driveId);
-  await syncManager.add(remoteName, DriveCollectionId.forDrive(driveId), {
-    type: CLIENT_CHANNEL_TYPE,
-    parameters: { url: endpoint },
-  });
+  try {
+    await syncManager.add(remoteName, DriveCollectionId.forDrive(driveId), {
+      type: CLIENT_CHANNEL_TYPE,
+      parameters: { url: endpoint },
+    });
+  } catch (error) {
+    throw new RemoteDriveError(
+      `Could not open a sync channel to ${endpoint}: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error, retryable: true },
+    );
+  }
   return remoteName;
 }
 
@@ -306,13 +399,15 @@ async function ensureRemote(
  * Stops syncing a drive with the reactor it was bound to: its remote is
  * removed, so it can be bound to another. False when it had none.
  */
-export async function unsyncRemoteDrive(
+export function unsyncRemoteDrive(
   syncManager: ISyncManager,
   driveId: string,
 ): Promise<boolean> {
-  const remotes = remotesOf(syncManager, driveId);
-  for (const remote of remotes) await syncManager.remove(remote.meta.name);
-  return remotes.length > 0;
+  return oneAtATime(syncManager, driveId, async () => {
+    const remotes = remotesOf(syncManager, driveId);
+    for (const remote of remotes) await syncManager.remove(remote.meta.name);
+    return remotes.length > 0;
+  });
 }
 
 /**
@@ -355,7 +450,7 @@ export async function bindWhenReachable(
       if (!retryable) {
         deps.log?.error(
           "Failed to sync remote drive @remoteDriveUrl: @error",
-          url,
+          withoutSecrets(url),
           error,
         );
         return undefined;
@@ -363,13 +458,13 @@ export async function bindWhenReachable(
       if (attempt === 0) {
         deps.log?.error(
           "Failed to sync remote drive @remoteDriveUrl, trying again in the background: @error",
-          url,
+          withoutSecrets(url),
           error,
         );
       } else {
         deps.log?.debug(
           "Remote drive @remoteDriveUrl still cannot sync: @error",
-          url,
+          withoutSecrets(url),
           error,
         );
       }

@@ -52,11 +52,21 @@ function stubSyncManager(remotes: StubRemote[] = []) {
 }
 
 /** This switchboard holds `local`: id or slug → canonical id. */
-function holding(local: Record<string, string>) {
+/** This switchboard holds `local` (id or slug → canonical id), as drives unless `types` says otherwise. */
+function holding(
+  local: Record<string, string>,
+  types: Record<string, string> = {},
+) {
   return {
     get: (identifier: string) =>
       identifier in local
-        ? Promise.resolve({ header: { id: local[identifier]! } })
+        ? Promise.resolve({
+            header: {
+              id: local[identifier]!,
+              documentType:
+                types[local[identifier]!] ?? "powerhouse/document-drive",
+            },
+          })
         : Promise.reject(new Error("Document not found")),
   };
 }
@@ -200,5 +210,115 @@ describe("remotes earlier starts left", () => {
       "remote-drive-drive-1",
       `remote-drive-drive-2-${uuid}`,
     ]);
+  });
+});
+
+describe("binding safely", () => {
+  it("binds a drive once when asked twice at once", async () => {
+    const { manager, spies } = stubSyncManager();
+    let finishAdd!: () => void;
+    const added = new Promise<void>((resolve) => (finishAdd = resolve));
+    const add = spies.add.getMockImplementation()!;
+    spies.add.mockImplementation((...args: Parameters<typeof add>) =>
+      added.then(() => add(...args)),
+    );
+    const deps = {
+      syncManager: manager,
+      client: holding({}),
+      fetchFn: answering({ id: "drive-1", slug: "drive-1" }),
+    };
+    const url = "http://labs.test/d/drive-1";
+
+    const both = Promise.all([
+      syncRemoteDrive(deps, url),
+      syncRemoteDrive(deps, url),
+    ]);
+    await vi.waitFor(() => expect(spies.add).toHaveBeenCalled());
+    finishAdd();
+
+    const [first, second] = await both;
+    expect(spies.add).toHaveBeenCalledTimes(1);
+    expect(first.remoteName).toBe("remote-drive-drive-1");
+    expect(second.remoteName).toBe("remote-drive-drive-1");
+  });
+
+  it("says which reactor refused the sync channel", async () => {
+    const { manager, spies } = stubSyncManager();
+    spies.add.mockRejectedValue(new Error("touchChannel: HTTP 403"));
+
+    const attempt = syncRemoteDrive(
+      {
+        syncManager: manager,
+        client: holding({}),
+        fetchFn: answering({ id: "drive-1", slug: "drive-1" }),
+      },
+      "http://labs.test/d/drive-1",
+    );
+
+    await expect(attempt).rejects.toBeInstanceOf(RemoteDriveError);
+    await expect(attempt).rejects.toThrow(
+      `Could not open a sync channel to ${ENDPOINT}: touchChannel: HTTP 403`,
+    );
+  });
+
+  it("refuses to push a document that is not a drive", async () => {
+    const { manager, held } = stubSyncManager();
+
+    const attempt = syncRemoteDrive(
+      {
+        syncManager: manager,
+        client: holding(
+          { "doc-1": "doc-1" },
+          { "doc-1": "powerhouse/document-model" },
+        ),
+        fetchFn: answering({}, 404),
+      },
+      "http://labs.test/d/doc-1",
+    );
+
+    await expect(attempt).rejects.toThrow(
+      "doc-1 is a powerhouse/document-model document, not a drive",
+    );
+    expect(held).toEqual([]);
+  });
+
+  it("refuses a URL with credentials, a query or a fragment, without repeating them", async () => {
+    const { manager } = stubSyncManager();
+    const fetchFn = answering({ id: "drive-1" });
+
+    for (const url of [
+      "http://user:hunter2@labs.test/d/drive-1",
+      "http://labs.test/d/drive-1?token=hunter2",
+      "http://labs.test/d/drive-1#hunter2",
+    ]) {
+      const attempt = syncRemoteDrive(
+        { syncManager: manager, client: holding({}), fetchFn },
+        url,
+      );
+      await expect(attempt).rejects.toBeInstanceOf(RemoteDriveError);
+      const message = await attempt.catch((error: Error) => error.message);
+      expect(message).toContain("http://labs.test/d/drive-1");
+      expect(message).not.toContain("hunter2");
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("refuses when this switchboard's reactor opens no client channels", async () => {
+    const { manager, held } = stubSyncManager();
+    const fetchFn = answering({ id: "drive-1" });
+
+    const attempt = syncRemoteDrive(
+      {
+        syncManager: manager,
+        client: holding({}),
+        fetchFn,
+        opensClientChannels: false,
+      },
+      "http://labs.test/d/drive-1",
+    );
+
+    await expect(attempt).rejects.toThrow("opens no client sync channels");
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(held).toEqual([]);
   });
 });

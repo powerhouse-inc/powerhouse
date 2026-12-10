@@ -240,6 +240,14 @@ describe("a switchboard syncs a drive with another one", () => {
     const b = await boot("b");
     await driveWithDocument(b.handle, { name: "Home", slug: "home" });
 
+    // Operators only, also with auth off.
+    const anonymous = await syncByGraphql(
+      b.handle.port,
+      driveUrl(a.handle, "home"),
+      undefined,
+    );
+    expect(anonymous.errors?.[0]?.message).toBe("Admin access required");
+
     const attempt = b.handle.syncRemoteDrive(driveUrl(a.handle, "home"));
 
     await expect(attempt).rejects.toBeInstanceOf(RemoteDriveError);

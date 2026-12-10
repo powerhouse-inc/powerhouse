@@ -324,7 +324,11 @@ export async function initSyncRenown(
 export function syncJwtHandler(
   renown: IRenown | null,
   log: ILogger = logger,
-): { jwtHandler: JwtHandler; onRefused: SyncRefusalHandler } {
+): {
+  jwtHandler: JwtHandler;
+  /** Whether the next request goes with another bearer, worth sending again. */
+  onRefused: (...args: Parameters<SyncRefusalHandler>) => boolean;
+} {
   return {
     jwtHandler: async (url) => {
       if (!renown?.user) return undefined;
@@ -334,6 +338,16 @@ export function syncJwtHandler(
       });
     },
     onRefused: (url, refusal) => {
+      if (!renown?.user) {
+        // No bearer was sent: nothing to learn about the host's bearers.
+        log.warn(
+          "@url refused this switchboard's anonymous sync request: HTTP @status @reason. Set syncIdentity to sync as a login.",
+          url,
+          refusal.status,
+          refusal.reason ?? "(no reason)",
+        );
+        return false;
+      }
       const again = bearerAudiences.refused(
         url,
         refusal,
@@ -346,6 +360,7 @@ export function syncJwtHandler(
         refusal.reason ?? "(no reason)",
         again ? "; the next one names no host" : "",
       );
+      return again;
     },
   };
 }

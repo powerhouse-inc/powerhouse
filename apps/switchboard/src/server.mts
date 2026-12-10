@@ -4,6 +4,7 @@ import { getConfig } from "@powerhousedao/config/node";
 import { ReactorInstrumentation } from "@powerhousedao/opentelemetry-instrumentation-reactor";
 import {
   CatchUpPriority,
+  channelFactoryTypes,
   computeProcessorTiming,
   EventBus,
   IN_MEMORY_PGLITE_STORAGE_FACTS,
@@ -1644,11 +1645,20 @@ async function initServer(
     );
   }
 
+  // A caller's reactor may not open client channels; one that declares no
+  // channel types is taken at its word.
+  const syncChannelFactory = (options.reactor ?? ownedReactorModule)
+    ?.reactorModule?.syncModule?.channelFactory;
+  const syncChannelTypes = syncChannelFactory
+    ? channelFactoryTypes(syncChannelFactory)
+    : [];
   const remoteDriveDeps: SyncRemoteDriveDeps = {
     syncManager: api.syncManager,
     client,
     jwtHandler: clientSync.jwtHandler,
     onRefused: clientSync.onRefused,
+    opensClientChannels:
+      syncChannelTypes.length === 0 || syncChannelTypes.includes("gql"),
     log: logger,
   };
   const remoteDrivesSubgraph = new RemoteDrivesSubgraph({

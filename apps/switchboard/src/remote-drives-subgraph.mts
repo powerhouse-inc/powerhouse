@@ -41,11 +41,20 @@ export class RemoteDrivesSubgraph extends BaseSubgraph {
   hasSubscriptions = false;
 
   override typeDefs = gql`
+    "Who held a drive when it was bound; the channel syncs both ways."
+    enum SyncDirection {
+      "Only the remote reactor."
+      pull
+      "Only this switchboard."
+      push
+      "Both."
+      both
+    }
+
     "A drive this switchboard syncs with a remote reactor."
     type SyncedDrive {
       driveId: String!
-      "Who held the drive when it was bound: pull, push or both."
-      direction: String!
+      direction: SyncDirection!
       remoteName: String!
     }
 

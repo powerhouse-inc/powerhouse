@@ -7,13 +7,14 @@ import {
 
 const URL_ = "http://labs.test/d/drive-1";
 
-function deps(responses: Response[]) {
+/** `again`: what the refusal handler answers, whether the next bearer differs. */
+function deps(responses: Response[], again = true) {
   const fetchFn = vi.fn(() => Promise.resolve(responses.shift()!));
   const tokens = ["named", "nameless"];
   return {
     fetchFn,
     jwtHandler: vi.fn(() => Promise.resolve(tokens.shift())),
-    onRefused: vi.fn(),
+    onRefused: vi.fn(() => again),
     syncManager: { list: () => [] } as unknown as ISyncManager,
     client: { get: () => Promise.reject(new Error("Document not found")) },
   };
@@ -39,12 +40,12 @@ describe("asking a remote for its drive", () => {
     ]);
   });
 
-  it("passes the refusal's reason on, and gives up after one more try", async () => {
+  it("passes the refusal's reason on, and asks no more when the next bearer would be the same", async () => {
     const refused = () =>
       new Response(JSON.stringify({ reason: "audience-mismatch" }), {
         status: 401,
       });
-    const d = deps([refused(), refused()]);
+    const d = deps([refused(), refused()], false);
 
     const attempt = syncRemoteDrive(d, URL_);
 
@@ -54,6 +55,6 @@ describe("asking a remote for its drive", () => {
       status: 401,
       reason: "audience-mismatch",
     });
-    expect(d.fetchFn).toHaveBeenCalledTimes(2);
+    expect(d.fetchFn).toHaveBeenCalledTimes(1);
   });
 });

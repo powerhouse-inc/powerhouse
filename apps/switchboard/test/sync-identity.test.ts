@@ -89,6 +89,38 @@ describe("the sync identity's bearers", () => {
     expect(claimsOf((await jwtHandler(REMOTE))!).aud).toBe("labs.example:4001");
   });
 
+  it("logs a refused bearer, and says whether the next request names the host", async () => {
+    const renown = await initSyncRenown(await writeLogin());
+    const log = { warn: vi.fn() } as unknown as ILogger & {
+      warn: ReturnType<typeof vi.fn>;
+    };
+    const { onRefused } = syncJwtHandler(renown, log);
+
+    expect(
+      onRefused(REMOTE, { status: 401, reason: "audience-mismatch" }),
+    ).toBe(false);
+    expect(onRefused(REMOTE, { status: 401 })).toBe(true);
+
+    const logged = log.warn.mock.calls.map((call) => call.join(" "));
+    expect(logged[0]).toContain(REMOTE);
+    expect(logged[0]).toContain("audience-mismatch");
+    expect(logged[1]).toContain("the next one names no host");
+  });
+
+  it("logs an anonymous refusal as anonymous, and leaves the host's bearers as they were", () => {
+    const log = { warn: vi.fn() } as unknown as ILogger & {
+      warn: ReturnType<typeof vi.fn>;
+    };
+    const { onRefused } = syncJwtHandler(null, log);
+
+    expect(onRefused(REMOTE, { status: 401 })).toBe(false);
+
+    expect(bearerAudiences.audFor(REMOTE)).toBe("labs.example:4001");
+    const logged = log.warn.mock.calls.map((call) => call.join(" "));
+    expect(logged[0]).toContain("anonymous");
+    expect(logged[0]).toContain("syncIdentity");
+  });
+
   it("sends no bearer without a sync identity", async () => {
     const { jwtHandler } = syncJwtHandler(null);
 
