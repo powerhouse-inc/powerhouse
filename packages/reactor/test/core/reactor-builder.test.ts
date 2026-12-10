@@ -22,6 +22,7 @@ import { LOCAL_CHANNEL_TYPE } from "../../src/sync/channels/local-channel-factor
 import type { IChannelFactory } from "../../src/sync/interfaces.js";
 import { SyncBuilder } from "../../src/sync/sync-builder.js";
 import { ChannelScheme } from "../../src/sync/types.js";
+import { DriveCollectionId } from "../../src/cache/operation-index-types.js";
 
 /** An ILogger that keeps what it was handed, so the report can be asserted. */
 function recordingLogger(): ILogger & {
@@ -848,6 +849,87 @@ describe("ReactorBuilder", () => {
 
       await expect(builder.buildModule()).rejects.toThrow(
         'withAdditionalChannelFactory("polling", ...) collides with the "switchboard" channel scheme',
+      );
+    });
+
+    it("a SWITCHBOARD reactor with a client channel opens gql remotes with its JWT handler", async () => {
+      const jwtHandler = vi.fn((url: string) =>
+        Promise.resolve(`token-for ${url}`),
+      );
+      const requests: { url: string; authorization?: string }[] = [];
+      const fetchFn = ((url: string, init?: RequestInit) => {
+        requests.push({
+          url,
+          authorization: (
+            init?.headers as Record<string, string> | undefined
+          )?.["Authorization"],
+        });
+        return Promise.reject(new TypeError("offline"));
+      }) as unknown as typeof fetch;
+      const module = await new ReactorBuilder()
+        .withLogger(recordingLogger())
+        .withDocumentModelSources([documentModelDocumentModelModule])
+        .withChannelScheme(ChannelScheme.SWITCHBOARD)
+        .withClientChannel({ jwtHandler })
+        .buildModule();
+      try {
+        const sync = module.syncModule!.syncManager;
+        await sync
+          .add("remote-drive-d1", DriveCollectionId.forDrive("d1"), {
+            type: GQL_CHANNEL_TYPE,
+            parameters: {
+              url: "http://remote.test/graphql/r",
+              fetchFn,
+              retryBaseDelayMs: 60_000,
+            },
+          })
+          .catch(() => undefined);
+        // The scheme's own passive channel still routes next to the client one.
+        await sync.add("polling-d2", DriveCollectionId.forDrive("d2"), {
+          type: POLLING_CHANNEL_TYPE,
+          parameters: {},
+        });
+        expect(requests.map((r) => r.url)).toContain(
+          "http://remote.test/graphql/r",
+        );
+        expect(jwtHandler).toHaveBeenCalledWith("http://remote.test/graphql/r");
+        expect(requests[0]?.authorization).toBe(
+          "Bearer token-for http://remote.test/graphql/r",
+        );
+      } finally {
+        await module.reactor.kill();
+      }
+    });
+
+    it("refuses a second client channel, and a client channel on CONNECT", async () => {
+      expect(() =>
+        new ReactorBuilder().withClientChannel().withClientChannel(),
+      ).toThrow(
+        "A client channel is already registered on this ReactorBuilder",
+      );
+      const connect = new ReactorBuilder()
+        .withLogger(recordingLogger())
+        .withChannelScheme(ChannelScheme.CONNECT)
+        .withClientChannel();
+      await expect(connect.buildModule()).rejects.toThrow(
+        'withClientChannel() is for a "switchboard" reactor: the "connect" scheme already opens client channels',
+      );
+    });
+
+    it("refuses a client channel with no scheme, or next to another gql factory", async () => {
+      const bare = new ReactorBuilder()
+        .withLogger(recordingLogger())
+        .withClientChannel();
+      await expect(bare.buildModule()).rejects.toThrow(
+        "withClientChannel() needs withChannelScheme(ChannelScheme.SWITCHBOARD)",
+      );
+      const twice = new ReactorBuilder()
+        .withLogger(recordingLogger())
+        .withChannelScheme(ChannelScheme.SWITCHBOARD)
+        .withAdditionalChannelFactory(GQL_CHANNEL_TYPE, localFactory)
+        .withClientChannel();
+      await expect(twice.buildModule()).rejects.toThrow(
+        'withClientChannel() collides with withAdditionalChannelFactory("gql", ...)',
       );
     });
 
