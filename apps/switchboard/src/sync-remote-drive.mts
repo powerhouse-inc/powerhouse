@@ -3,6 +3,8 @@ import {
   parseDriveUrl,
   type ISyncManager,
   type JwtHandler,
+  type SyncRefusal,
+  type SyncRefusalHandler,
 } from "@powerhousedao/reactor";
 import type { ILogger } from "document-model";
 
@@ -28,6 +30,8 @@ export type SyncRemoteDriveDeps = {
   syncManager: ISyncManager;
   client: { get(identifier: string): Promise<{ header: { id: string } }> };
   jwtHandler?: JwtHandler;
+  /** Told when the remote refuses the bearer, as the sync channels tell it. */
+  onRefused?: SyncRefusalHandler;
   fetchFn?: typeof fetch;
   log?: ILogger;
 };
@@ -128,19 +132,44 @@ export async function syncRemoteDrive(
   return { driveId, direction, remoteName };
 }
 
+/**
+ * `GET <url>` with a bearer for it. A refused bearer is reported, and the
+ * request goes once more with a fresh one: a pre-F3g remote's next bearer
+ * names no host.
+ */
 async function requestDriveInfo(
   deps: SyncRemoteDriveDeps,
   url: string,
 ): Promise<Response> {
   const fetchFn = deps.fetchFn ?? fetch;
-  const token = await deps.jwtHandler?.(url);
-  try {
-    return await fetchFn(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-  } catch (error) {
-    throw new RemoteDriveError(`Cannot reach ${url}`, { cause: error });
-  }
+  const send = async () => {
+    const token = await deps.jwtHandler?.(url);
+    try {
+      const response = await fetchFn(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      return { response, sentToken: token !== undefined };
+    } catch (error) {
+      throw new RemoteDriveError(`Cannot reach ${url}`, { cause: error });
+    }
+  };
+  const first = await send();
+  const refusal = await refusalOf(first.response);
+  if (!first.sentToken || !refusal) return first.response;
+  deps.onRefused?.(url, refusal);
+  return refusal.status === 401 ? (await send()).response : first.response;
+}
+
+/** A 401 or 403, with the reason its body names. */
+async function refusalOf(response: Response): Promise<SyncRefusal | undefined> {
+  if (response.status !== 401 && response.status !== 403) return undefined;
+  const body = (await response
+    .clone()
+    .json()
+    .catch(() => undefined)) as { reason?: unknown } | undefined;
+  return typeof body?.reason === "string"
+    ? { status: response.status, reason: body.reason }
+    : { status: response.status };
 }
 
 async function driveIdOf(response: Response, url: string): Promise<string> {

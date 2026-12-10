@@ -133,6 +133,12 @@ export type StartServerOptions = {
   drive?: SwitchboardDriveInput;
   packages?: string[];
   remoteDrives?: string[];
+  /**
+   * The `ph login` `remoteDrives` sync as: its bearers authenticate this
+   * switchboard's requests to remote reactors. Its own work stays signed by
+   * {@link identity}. Omit to sync anonymously.
+   */
+  syncIdentity?: { keypairPath: string; storagePath: string };
   https?:
     | {
         keyPath: string;

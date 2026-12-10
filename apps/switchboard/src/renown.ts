@@ -1,11 +1,18 @@
-import type { FactorySpec, SignerConfig } from "@powerhousedao/reactor";
+import type {
+  FactorySpec,
+  JwtHandler,
+  SignerConfig,
+  SyncRefusalHandler,
+} from "@powerhousedao/reactor";
 import {
   BaseRenownBuilder,
+  bearerAudiences,
   createRenownTrustPolicy,
   DEFAULT_KEYPAIR_PATH,
   DEFAULT_RENOWN_URL,
   NodeKeyStorage,
   RENOWN_PRIVATE_KEY_ENV,
+  RenownBuilder,
   RenownCryptoBuilder,
   resolveSwitchboardEndpoint,
   type IRenown,
@@ -16,7 +23,7 @@ import {
   legacyIdentityPaths,
   resolvePhDir,
 } from "@powerhousedao/shared/clis/ph-dir";
-import { childLogger } from "document-model";
+import { childLogger, type ILogger } from "document-model";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -262,6 +269,83 @@ function ownIdentity(
       address: user?.address ?? "",
       networkId: user?.networkId ?? "",
       chainId: user?.chainId ?? 0,
+    },
+  };
+}
+
+/** The login a switchboard syncs remote drives as: a `ph login` key and its Renown user. */
+export type SyncIdentityOptions = {
+  keypairPath: string;
+  storagePath: string;
+  /** The Renown to ask when the login does not record its issuer. */
+  baseUrl?: string;
+};
+
+/**
+ * The Renown a switchboard's sync channels mint bearers from: the login at
+ * `storagePath`, signed for by the key at `keypairPath`. It authenticates
+ * requests to remote reactors only; the switchboard's own work is still
+ * signed by its instance key. Null, with nothing written, when either file is
+ * missing or the login names no user: remote drives then sync anonymously.
+ */
+export async function initSyncRenown(
+  options: SyncIdentityOptions,
+): Promise<IRenown | null> {
+  const { keypairPath, storagePath, baseUrl } = options;
+  if (!existsSync(keypairPath) || !holdsLogin(storagePath)) {
+    logger.warn(
+      "The sync identity at @storagePath holds no login: remote drives sync anonymously.",
+      storagePath,
+    );
+    return null;
+  }
+  const renown = await new RenownBuilder("switchboard-sync", {
+    keyPath: keypairPath,
+    storagePath,
+    // The instance key's variable names this switchboard, not the login.
+    keyEnv: null,
+    // The remote judges the bearer; a start does not wait on Renown.
+    revalidate: "never",
+    ...(baseUrl ? { baseUrl } : {}),
+  }).build();
+  logger.info(
+    "Remote drives sync as @address",
+    renown.user?.address ?? "nobody",
+  );
+  return renown;
+}
+
+/**
+ * The bearers a switchboard's sync channels send: minted for each request
+ * from `renown`'s login, naming the remote's authority (F3g `aud`), or none
+ * without a login. A refusal goes to `bearerAudiences`, as Connect's worker
+ * does, so a pre-F3g remote's next bearer names no host.
+ */
+export function syncJwtHandler(
+  renown: IRenown | null,
+  log: ILogger = logger,
+): { jwtHandler: JwtHandler; onRefused: SyncRefusalHandler } {
+  return {
+    jwtHandler: async (url) => {
+      if (!renown?.user) return undefined;
+      return renown.getBearerToken({
+        expiresIn: 60,
+        aud: bearerAudiences.audFor(url),
+      });
+    },
+    onRefused: (url, refusal) => {
+      const again = bearerAudiences.refused(
+        url,
+        refusal,
+        bearerAudiences.audFor(url),
+      );
+      log.warn(
+        "@url refused this switchboard's sync bearer: HTTP @status @reason@retry",
+        url,
+        refusal.status,
+        refusal.reason ?? "(no reason)",
+        again ? "; the next one names no host" : "",
+      );
     },
   };
 }

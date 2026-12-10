@@ -166,6 +166,8 @@ import {
   getRenownSignerConfig,
   getRenownTrustPolicyConfig,
   initRenown,
+  initSyncRenown,
+  syncJwtHandler,
 } from "./renown.js";
 import type {
   StartServerOptions,
@@ -553,6 +555,16 @@ async function initServer(
     remoteDrives = [],
     logger = defaultLogger,
   } = options;
+  // The login remote drives sync as; its bearers name each remote (F3g).
+  const clientSync = syncJwtHandler(
+    options.syncIdentity
+      ? await initSyncRenown({
+          ...options.syncIdentity,
+          baseUrl: options.identity?.baseUrl,
+        })
+      : null,
+    logger,
+  );
 
   // R2 plugin pipeline: the carved subsystems run as built-in plugins through
   // the hook moments marked along this function. A caller's
@@ -900,6 +912,7 @@ async function initServer(
 
     applySwitchboardReactorDefaults(reactorBuilder, clientBuilder, {
       signalHandlers: options.signalHandlers,
+      clientSync,
       documentModels,
       upgradeManifests,
       // Always: an explicit undoV3 false enables nothing but must still reach
@@ -1676,6 +1689,8 @@ async function initServer(
   const remoteDriveDeps: SyncRemoteDriveDeps = {
     syncManager: api.syncManager,
     client,
+    jwtHandler: clientSync.jwtHandler,
+    onRefused: clientSync.onRefused,
     log: logger,
   };
   // Sync remote drives AFTER packages are loaded. A remote that cannot be
@@ -1921,6 +1936,7 @@ function serverOptionsOf(
     drive: config.drive as StartServerOptions["drive"],
     packages: [...config.packages.list],
     remoteDrives: [...config.remoteDrives],
+    syncIdentity: config.syncIdentity,
     https: config.server.https,
     identity: config.identity,
     attachmentServiceUrl: config.attachments.serviceUrl,

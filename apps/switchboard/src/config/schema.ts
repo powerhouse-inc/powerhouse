@@ -342,6 +342,16 @@ export const switchboardConfigSchema = z.object({
   identity: identitySchema.optional(),
   drive: driveSchema.optional(),
   remoteDrives: z.array(z.string()).default([]),
+  /**
+   * The `ph login` that `remoteDrives` sync as: its key file and its Renown
+   * login file. Omit to sync anonymously.
+   */
+  syncIdentity: z
+    .object({
+      keypairPath: z.string().min(1),
+      storagePath: z.string().min(1),
+    })
+    .optional(),
   configFile: z.string().optional(),
   processorConfig: z.map(z.string(), z.unknown()).optional(),
 });
