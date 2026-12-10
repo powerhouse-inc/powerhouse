@@ -104,7 +104,7 @@ Declared drives replace the default drive that Switchboard creates when nothing 
 
 ## Sync a drive with another reactor
 
-A drive with `remote.url` syncs both ways through one channel. Who holds the drive when Switchboard starts decides how the sync begins:
+A drive with `remote.url` syncs both ways through one channel. The URL carries no credentials, query or fragment: to sync as a login, use `syncIdentity` (below). Who holds the drive when Switchboard starts decides how the sync begins:
 
 | The drive is held by | Switchboard |
 | --- | --- |
