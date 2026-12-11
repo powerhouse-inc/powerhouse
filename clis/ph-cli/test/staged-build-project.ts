@@ -79,9 +79,24 @@ function installBin(root: string, name: string, script: string): void {
     `#!/bin/sh\nexec node "$(dirname "$0")/${name}.mjs" "$@"\n`,
   );
   chmodSync(posix, 0o755);
+  // npx (npm 11.21, Node 24.23) runs a local bin as a quoted bare name, and
+  // cmd.exe then expands a top-level %~dp0 to the working directory. Inside a
+  // CALLed label it is this file's directory, which is how npm's own shims
+  // read it.
   writeFileSync(
     join(bin, `${name}.cmd`),
-    `@echo off\r\nnode "%~dp0${name}.mjs" %*\r\n`,
+    [
+      "@ECHO off",
+      "GOTO start",
+      ":find_dp0",
+      "SET dp0=%~dp0",
+      "EXIT /b",
+      ":start",
+      "SETLOCAL",
+      "CALL :find_dp0",
+      `node "%dp0%\\${name}.mjs" %*`,
+      "",
+    ].join("\r\n"),
   );
 }
 

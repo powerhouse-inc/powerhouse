@@ -1,5 +1,15 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — a 6.2 project upgrades without changing its zod
+
+### 🐛 The packages accept the zod a 6.2 project has
+
+The Powerhouse packages now depend on `zod` `^4.3.6`. The 6.3 dev releases asked for `^4.5.4`, and a project created by 6.2 pins zod `4.3.6`. Changing the Powerhouse versions in that project's `package.json` installed a second zod for the packages, so `pnpm tsc`, `pnpm lint` and `ph build` failed with errors such as `TS2883 The inferred type of 'TodoListDocumentSchema' cannot be named without a reference to 'ZodObject'`. The project and the packages now share one zod, and the upgrade needs no zod change. A new project still starts on zod `4.6.5`.
+
+✅ **What to do:** nothing for a project that is still on 6.2. If you upgraded with a 6.3 dev release and see those errors, your lockfile holds two zod versions. Delete `pnpm-lock.yaml` and `tsconfig.tsbuildinfo`, then run `pnpm install`. The 6.2 `tsconfig.json` builds incrementally, and a stale `tsconfig.tsbuildinfo` keeps reporting the errors after the install is fixed.
+
+---
+
 ## 🚀 **Unreleased** — Powerhouse no longer installs agent skills
 
 ### 🧹 The docs replace the skills
