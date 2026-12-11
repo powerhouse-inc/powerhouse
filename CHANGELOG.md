@@ -1,3 +1,26 @@
+## 6.3.0-dev.21 (2026-12-11)
+
+### 🩹 Fixes
+
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+- **codegen:** make ph migrate --document-models output pass lint and format checks ([7e12cd363a](https://github.com/powerhouse-inc/powerhouse/commit/7e12cd363a))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([e0a2bca6b3](https://github.com/powerhouse-inc/powerhouse/commit/e0a2bca6b3))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([#3457](https://github.com/powerhouse-inc/powerhouse/pull/3457))
+- **codegen,ci:** clean tsconfig after install and lint-clean ph migrate --document-models output ([#3452](https://github.com/powerhouse-inc/powerhouse/pull/3452))
+- **desktop:** stage the dependencies that host plugin files load ([bb434cb2fe](https://github.com/powerhouse-inc/powerhouse/commit/bb434cb2fe))
+- **desktop:** stage the dependencies that host plugin files load ([#3455](https://github.com/powerhouse-inc/powerhouse/pull/3455))
+- **ph-cli,codegen:** trace from the file's own drive; restore test env in place ([bf138d7b20](https://github.com/powerhouse-inc/powerhouse/commit/bf138d7b20))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([5bf766e286](https://github.com/powerhouse-inc/powerhouse/commit/5bf766e286))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([#3456](https://github.com/powerhouse-inc/powerhouse/pull/3456))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([76d752594e](https://github.com/powerhouse-inc/powerhouse/commit/76d752594e))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([#3458](https://github.com/powerhouse-inc/powerhouse/pull/3458))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([38d6fe660b](https://github.com/powerhouse-inc/powerhouse/commit/38d6fe660b))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([#3453](https://github.com/powerhouse-inc/powerhouse/pull/3453))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.20 (2026-12-09)
 
 ### 🚀 Features

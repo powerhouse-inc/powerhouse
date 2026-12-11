@@ -1,3 +1,14 @@
+## 6.3.0-dev.21 (2026-12-11)
+
+### 🩹 Fixes
+
+- **desktop:** stage the dependencies that host plugin files load ([bb434cb2fe](https://github.com/powerhouse-inc/powerhouse/commit/bb434cb2fe))
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.20 (2026-12-09)
 
 ### 🚀 Features
