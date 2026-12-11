@@ -1,8 +1,10 @@
-import { ConsoleLogger } from "document-model";
+import { childLogger, ConsoleLogger } from "document-model";
 import {
   DriveCollectionId,
+  parseDriveUrl,
   type DeleteAuthorizer,
 } from "@powerhousedao/reactor";
+import { logAdministration } from "@powerhousedao/shared/processors";
 import { GraphQLError } from "graphql";
 import { optionalOneOf, requireOneOf } from "../argument-aliases.js";
 import { ForbiddenError } from "../errors.js";
@@ -16,7 +18,7 @@ import {
 import { INHERITING_RELATIONSHIP } from "../../services/get-parent-ids.js";
 import { BaseSubgraph } from "../base-subgraph.js";
 import { isNotFoundError } from "./resolvers.js";
-import type { Context, SubgraphArgs } from "../types.js";
+import type { Context, RemoteSyncSource, SubgraphArgs } from "../types.js";
 import {
   collectChangedDocumentIds,
   matchesJobFilter,
@@ -45,6 +47,8 @@ import {
 import * as resolvers from "./resolvers.js";
 import { runAsCaller } from "../../services/host-session-scope.js";
 
+const administrationLogger = childLogger(["reactor-api", "administration"]);
+
 /**
  * A subscription filter decided as its subscriber: it runs when an event is
  * published, outside the subscriber's request, so a host session's scope is
@@ -72,8 +76,12 @@ export class ReactorSubgraph extends BaseSubgraph {
     else this.logger.error(message, ...replacements);
   }
 
+  /** See {@link SubgraphArgs.remoteSync}. */
+  readonly #remoteSync: RemoteSyncSource;
+
   constructor(args: SubgraphArgs) {
     super(args);
+    this.#remoteSync = args.remoteSync ?? {};
     this.logger.verbose(`constructor()`);
   }
 
@@ -365,6 +373,38 @@ export class ReactorSubgraph extends BaseSubgraph {
   /** The address a channel created by this request belongs to, if any. */
   #creatorBinding(ctx: Context): string | undefined {
     return this.syncServingGate ? ctx.user?.address : undefined;
+  }
+
+  /**
+   * The canonical id of the local drive a publish URL's last segment names
+   * (an id or a slug here); a publish of anything else is refused.
+   */
+  async #localDriveId(url: string, ctx: Context): Promise<string> {
+    let segment: string;
+    try {
+      segment = parseDriveUrl(url).driveId;
+    } catch {
+      throw new GraphQLError(`Not a drive URL: ${url}`);
+    }
+    let drive;
+    try {
+      drive = await ctx.clients.read.get(segment, {
+        subject: this.viewSubject(ctx),
+      });
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        throw new GraphQLError(
+          `There is no drive "${segment}" here to publish`,
+        );
+      }
+      throw error;
+    }
+    if (!isDriveContainerType(drive.header.documentType)) {
+      throw new GraphQLError(
+        `"${segment}" is a ${drive.header.documentType}, not a drive`,
+      );
+    }
+    return drive.header.id;
   }
 
   override typeDefs = gql(schemaSource);
@@ -820,6 +860,23 @@ export class ReactorSubgraph extends BaseSubgraph {
           throw new ForbiddenError("to read peer agreement");
         }
         return resolvers.peerAgreement(this.syncManager, args);
+      },
+
+      // Instance administration: an operator's, whatever the policy (under
+      // OPEN isSupremeAdmin admits everyone).
+      remotes: async (_parent: unknown, _args: unknown, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to list sync remotes");
+        }
+        try {
+          return await resolvers.remotes(
+            this.syncManager,
+            this.#remoteSync.inspector,
+          );
+        } catch (error) {
+          this.logFailure("Error in remotes: @Error", error);
+          throw error;
+        }
       },
 
       pollSyncEnvelopes: async (
@@ -1695,6 +1752,74 @@ export class ReactorSubgraph extends BaseSubgraph {
         } catch (error) {
           this.logFailure(
             "Error in pushSyncEnvelopes(@args): @Error",
+            args,
+            error,
+          );
+          throw error;
+        }
+      },
+
+      addRemoteDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to add a remote drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `added remote drive ${args.url}`,
+          ctx.user,
+        );
+        try {
+          return await resolvers.addRemoteDrive(
+            this.syncManager,
+            this.#remoteSync,
+            args,
+          );
+        } catch (error) {
+          this.logFailure(
+            "Error in addRemoteDrive(@args): @Error",
+            args,
+            error,
+          );
+          throw error;
+        }
+      },
+
+      publishDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to publish a drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `published drive to ${args.url}`,
+          ctx.user,
+        );
+        try {
+          const driveId = await this.#localDriveId(args.url, ctx);
+          return await resolvers.publishDrive(
+            this.syncManager,
+            this.#remoteSync.inspector,
+            { url: args.url, driveId },
+          );
+        } catch (error) {
+          this.logFailure("Error in publishDrive(@args): @Error", args, error);
+          throw error;
+        }
+      },
+
+      removeRemoteDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to remove a remote drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `removed remote ${args.name}`,
+          ctx.user,
+        );
+        try {
+          return await resolvers.removeRemoteDrive(this.syncManager, args);
+        } catch (error) {
+          this.logFailure(
+            "Error in removeRemoteDrive(@args): @Error",
             args,
             error,
           );

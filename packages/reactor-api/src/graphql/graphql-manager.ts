@@ -89,6 +89,7 @@ import {
 } from "../utils/create-schema.js";
 import { callerSubject } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
+import type { RemoteSyncSource } from "./types.js";
 import { DocumentModelSubgraph } from "./document-model-subgraph.js";
 import { PackageScalarBindingLog } from "./document-model-schema/package-scalars.js";
 import {
@@ -230,6 +231,8 @@ export type GraphQLManagerOptions = {
   httpRoutes?: HttpRouteService;
   attachments?: IAttachmentClientProvider;
   inspection?: IReactorInspectionSource;
+  /** Handed to every subgraph; see `SubgraphArgs.remoteSync`. */
+  remoteSync?: RemoteSyncSource;
   /**
    * Where drive ownership is looked up, past the read gate. Defaults to the
    * read client, which withholds a drive the host's own key may not read.
@@ -528,6 +531,7 @@ export class GraphQLManager {
   private readonly httpRoutes?: HttpRouteService;
   private readonly attachments?: IAttachmentClientProvider;
   private readonly inspection?: IReactorInspectionSource;
+  private readonly remoteSync?: RemoteSyncSource;
   readonly #reporting: RunDetachedOptions;
 
   constructor(options: GraphQLManagerOptions) {
@@ -574,6 +578,7 @@ export class GraphQLManager {
     this.httpRoutes = options.httpRoutes;
     this.attachments = options.attachments;
     this.inspection = options.inspection;
+    this.remoteSync = options.remoteSync;
     this.#reporting = { logger: options.logger, report: options.reportError };
     this.#hostValidation = options.hostValidation ?? "log";
 
@@ -1721,6 +1726,7 @@ export class GraphQLManager {
       readableDocuments: this.readableDocuments,
       attachments: this.attachments,
       inspection: this.inspection,
+      remoteSync: this.remoteSync,
       credentials: createCredentialInvalidator(this.authService),
     });
     codeFirstCheck(instance, "construction");

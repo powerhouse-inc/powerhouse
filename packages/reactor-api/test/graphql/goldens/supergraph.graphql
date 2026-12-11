@@ -2686,6 +2686,9 @@ type Mutation {
     envelopes: [SyncEnvelopeInput!]!
     peerManifestRevision: String
   ): Boolean!
+  addRemoteDrive(url: String!): Remote!
+  publishDrive(url: String!): Remote!
+  removeRemoteDrive(name: String!): Boolean!
 }
 
 scalar OID
@@ -2982,6 +2985,7 @@ type Query {
   ): PollSyncEnvelopesResult!
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
+  remotes: [Remote!]!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -3103,6 +3107,19 @@ type ReactorStorageFacts {
   persistence: String!
   durable: Boolean!
   selfHeal: Boolean!
+}
+
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  collectionId: String!
+  url: String
+  state: String!
+  lastSyncedAtUtcMs: String
+  peerSeenAtUtcMs: String
+  error: String
 }
 
 type RemoteCursor {

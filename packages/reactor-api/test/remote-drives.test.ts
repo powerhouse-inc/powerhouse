@@ -1,0 +1,407 @@
+// The remote-drive fields of the reactor subgraph (`remotes`, `addRemoteDrive`,
+// `publishDrive`, `removeRemoteDrive`) on a SWITCHBOARD reactor that composes
+// the gql request channel factory, syncing with a second reactor in process:
+// the peer's endpoint is served by the resolver bridge behind a stubbed fetch,
+// which also plays the peer's door (drive info, refusals).
+import {
+  ChannelScheme,
+  GQL_CHANNEL_TYPE,
+  GqlRequestChannelFactory,
+  JobStatus,
+  ReactorBuilder,
+  ReactorClientBuilder,
+  type InProcessReactorClientModule,
+  type InProcessReactorModule,
+  type IReactor,
+  type ISyncManager,
+  type JobInfo,
+} from "@powerhousedao/reactor";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
+import {
+  setModelName,
+  withSignaturePolicy,
+} from "@powerhousedao/shared/document-model";
+import { documentModelDocumentModelModule } from "document-model";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
+import type { SubgraphArgs } from "../src/graphql/types.js";
+import type { IAuthorizationService } from "../src/services/authorization.service.js";
+import { withHalves } from "./utils/client-halves.js";
+import { createResolverBridge } from "./utils/gql-resolver-bridge.js";
+
+const OPERATOR = "0x00000000000000000000000000000000000000aa";
+const STRANGER = "0x00000000000000000000000000000000000000bb";
+const PEER = "http://peer";
+const MODELS = [
+  driveDocumentModelModule as never,
+  documentModelDocumentModelModule as never,
+];
+
+type Field = (
+  parent: unknown,
+  args: Record<string, unknown>,
+  ctx: unknown,
+) => Promise<unknown>;
+
+type Row = {
+  name: string;
+  collectionId: string;
+  url: string | null;
+  state: string;
+  lastSyncedAtUtcMs: string | null;
+  peerSeenAtUtcMs: string | null;
+  error: string | null;
+};
+
+function drive(id: string) {
+  return withSignaturePolicy(
+    driveDocumentModelModule.utils.createDocument(),
+    "legacy",
+    { id },
+  );
+}
+
+function model(id: string) {
+  return withSignaturePolicy(
+    documentModelDocumentModelModule.utils.createDocument(),
+    "legacy",
+    { id },
+  );
+}
+
+async function settled(reactor: IReactor, info: JobInfo): Promise<void> {
+  await vi.waitUntil(
+    async () => {
+      const { status } = await reactor.getJobStatus(info.id);
+      return status === JobStatus.READ_READY || status === JobStatus.FAILED;
+    },
+    { timeout: 10_000, interval: 10 },
+  );
+  const job = await reactor.getJobStatus(info.id);
+  expect(job.error?.message ?? job.status).toBe(JobStatus.READ_READY);
+}
+
+/** A drive with one child document, on `module`. */
+async function driveWithChild(
+  module: InProcessReactorClientModule,
+  driveId: string,
+  childId: string,
+): Promise<void> {
+  const reactor = module.reactorModule!.reactor;
+  await settled(reactor, await reactor.create(drive(driveId)));
+  await settled(reactor, await reactor.create(model(childId)));
+  await module.client.addRelationship(driveId, childId, "child");
+}
+
+async function exists(reactor: IReactor, id: string): Promise<boolean> {
+  return reactor.get(id).then(
+    () => true,
+    () => false,
+  );
+}
+
+describe("remote drives on a switchboard reactor", () => {
+  let host: InProcessReactorClientModule;
+  let peer: InProcessReactorModule;
+  let subgraph: ReactorSubgraph;
+  /** The bearer the host's sync identity presents; `refused` is refused at the peer's door. */
+  let bearer: string | undefined;
+  let requests: { url: string; method: string; auth: string | null }[];
+
+  const operator = () =>
+    withHalves(
+      { user: { address: OPERATOR }, headers: {}, db: {} },
+      host.client,
+    );
+
+  function field(type: "Query" | "Mutation", name: string): Field {
+    return (
+      subgraph.resolvers as unknown as Record<string, Record<string, Field>>
+    )[type][name];
+  }
+
+  const remotes = (ctx: unknown = operator()) =>
+    field("Query", "remotes")(undefined, {}, ctx) as Promise<Row[]>;
+  const publishDrive = (url: string, ctx: unknown = operator()) =>
+    field("Mutation", "publishDrive")(undefined, { url }, ctx) as Promise<Row>;
+  const addRemoteDrive = (url: string, ctx: unknown = operator()) =>
+    field("Mutation", "addRemoteDrive")(
+      undefined,
+      { url },
+      ctx,
+    ) as Promise<Row>;
+  const removeRemoteDrive = (name: string, ctx: unknown = operator()) =>
+    field("Mutation", "removeRemoteDrive")(
+      undefined,
+      { name },
+      ctx,
+    ) as Promise<boolean>;
+
+  async function rowOf(name: string): Promise<Row | undefined> {
+    return (await remotes()).find((row) => row.name === name);
+  }
+
+  beforeEach(async () => {
+    bearer = "good";
+    requests = [];
+
+    peer = await new ReactorBuilder()
+      .withChannelScheme(ChannelScheme.SWITCHBOARD)
+      .withDocumentModelSources(MODELS)
+      .buildModule();
+
+    host = await new ReactorClientBuilder()
+      .withReactorBuilder(
+        new ReactorBuilder()
+          .withChannelScheme(ChannelScheme.SWITCHBOARD)
+          .withAdditionalChannelFactory(
+            GQL_CHANNEL_TYPE,
+            ({ logger, jwtHandler, queue, onRefused }) =>
+              new GqlRequestChannelFactory(
+                logger,
+                jwtHandler,
+                queue,
+                onRefused,
+              ),
+          )
+          .withJwtHandler(() => Promise.resolve(bearer))
+          .withDocumentModelSources(MODELS),
+      )
+      .withCreateSignaturePolicy("legacy")
+      .buildModule();
+
+    const registry = new Map<string, ISyncManager>([
+      ["peer", peer.syncModule!.syncManager],
+    ]);
+    const bridge = createResolverBridge(registry, { log: false });
+    vi.stubGlobal(
+      "fetch",
+      async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        const method = init?.method ?? "GET";
+        const auth = new Headers(init?.headers).get("authorization");
+        requests.push({ url, method, auth });
+        const { hostname, pathname } = new URL(url);
+        if (hostname !== "peer") throw new TypeError("fetch failed");
+        if (auth === "Bearer refused") {
+          return Response.json({ reason: "not-registered" }, { status: 401 });
+        }
+        if (method === "GET") {
+          const id = pathname.split("/").pop() ?? "";
+          if (!(await exists(peer.reactor, id))) {
+            return Response.json({ error: "Drive not found" }, { status: 404 });
+          }
+          return Response.json({
+            id,
+            slug: id,
+            name: id,
+            meta: {},
+            graphqlEndpoint: `${PEER}/graphql/r`,
+          });
+        }
+        return bridge(input, init);
+      },
+    );
+
+    const hostSync = host.reactorModule!.syncModule!;
+    subgraph = new ReactorSubgraph({
+      reactorClient: host.client,
+      authorizationService: {
+        config: { admins: [OPERATOR] },
+        isOperator: (address?: string) => address === OPERATOR,
+        isSupremeAdmin: (address?: string) => address === OPERATOR,
+      } as unknown as IAuthorizationService,
+      relationalDb: {},
+      analyticsStore: {},
+      graphqlManager: {},
+      syncManager: hostSync.syncManager,
+      remoteSync: {
+        inspector: hostSync.syncInspector,
+        jwtHandler: () => Promise.resolve(bearer),
+      },
+    } as unknown as SubgraphArgs);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await host.reactorModule!.syncModule!.syncManager.shutdown().completed;
+    await peer.syncModule!.syncManager.shutdown().completed;
+    await host.reactorModule!.reactor.kill().completed;
+    await peer.reactor.kill().completed;
+  });
+
+  it("publishes a drive with its documents to a peer that lacks it, and syncs both ways", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+
+    const published = await publishDrive(`${PEER}/d/pub`);
+
+    expect(published).toMatchObject({
+      name: "remote-drive-pub",
+      url: `${PEER}/graphql/r`,
+    });
+    expect(["connecting", "live"]).toContain(published.state);
+    await vi.waitFor(
+      async () => {
+        expect(await exists(peer.reactor, "pub")).toBe(true);
+        expect(await exists(peer.reactor, "pub-child")).toBe(true);
+      },
+      { timeout: 15_000 },
+    );
+    await vi.waitFor(
+      async () => {
+        const row = await rowOf("remote-drive-pub");
+        expect(row?.state).toBe("live");
+        expect(row?.lastSyncedAtUtcMs).not.toBeNull();
+        expect(row?.peerSeenAtUtcMs).not.toBeNull();
+      },
+      { timeout: 15_000 },
+    );
+
+    // An operation on the peer comes back to the host.
+    await settled(
+      peer.reactor,
+      await peer.reactor.execute("pub-child", "main", [
+        setModelName({ name: "renamed on the peer" }),
+      ]),
+    );
+    await vi.waitFor(
+      async () => {
+        const child = await host.client.get("pub-child");
+        expect(
+          (child.state as unknown as { global: { name: string } }).global.name,
+        ).toBe("renamed on the peer");
+      },
+      { timeout: 15_000 },
+    );
+
+    // Publishing again adds nothing.
+    expect((await publishDrive(`${PEER}/d/pub`)).name).toBe("remote-drive-pub");
+    expect((await remotes()).map((row) => row.name)).toEqual([
+      "remote-drive-pub",
+    ]);
+  }, 60_000);
+
+  it("adds a peer's drive found by its drive info, read with the sync bearer", async () => {
+    await settled(peer.reactor, await peer.reactor.create(drive("shared")));
+
+    const added = await addRemoteDrive(`${PEER}/d/shared`);
+
+    expect(added.name).toBe("remote-drive-shared");
+    expect(
+      requests.find(
+        (request) =>
+          request.method === "GET" && request.url === `${PEER}/d/shared`,
+      )?.auth,
+    ).toBe("Bearer good");
+    await vi.waitFor(
+      async () =>
+        expect(await exists(host.reactorModule!.reactor, "shared")).toBe(true),
+      { timeout: 15_000 },
+    );
+    await expect(addRemoteDrive(`${PEER}/d/missing`)).rejects.toThrow(
+      "HTTP 404",
+    );
+  }, 60_000);
+
+  it("keeps a remote the peer refused, as refused, until it is removed", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+    bearer = "refused";
+
+    const published = await publishDrive(`${PEER}/d/pub`);
+
+    expect(published).toMatchObject({
+      name: "remote-drive-pub",
+      state: "refused",
+    });
+    expect(published.error).toContain("401");
+    expect(await rowOf("remote-drive-pub")).toMatchObject({ state: "refused" });
+    expect(await exists(peer.reactor, "pub")).toBe(false);
+
+    expect(await removeRemoteDrive("remote-drive-pub")).toBe(true);
+    expect(await remotes()).toEqual([]);
+    await expect(removeRemoteDrive("remote-drive-pub")).rejects.toThrow(
+      "does not exist",
+    );
+  }, 60_000);
+
+  it("retries a refused remote under its own name once the bearer is accepted", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+    bearer = "refused";
+    expect((await publishDrive(`${PEER}/d/pub`)).state).toBe("refused");
+
+    bearer = "good";
+    const retried = await publishDrive(`${PEER}/d/pub`);
+
+    expect(retried.name).toBe("remote-drive-pub");
+    expect(["connecting", "live"]).toContain(retried.state);
+    await vi.waitFor(
+      async () => expect(await exists(peer.reactor, "pub-child")).toBe(true),
+      { timeout: 15_000 },
+    );
+  }, 60_000);
+
+  it("reports an unreachable peer as an error", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+
+    const published = await publishDrive("http://away/d/pub");
+
+    expect(published).toMatchObject({
+      name: "remote-drive-pub",
+      url: "http://away/graphql/r",
+      state: "error",
+    });
+  }, 60_000);
+
+  it("stops syncing a removed remote", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+    await publishDrive(`${PEER}/d/pub`);
+    await vi.waitFor(
+      async () => expect(await exists(peer.reactor, "pub-child")).toBe(true),
+      { timeout: 15_000 },
+    );
+
+    expect(await removeRemoteDrive("remote-drive-pub")).toBe(true);
+
+    expect(await remotes()).toEqual([]);
+    expect(host.reactorModule!.syncModule!.syncManager.list()).toEqual([]);
+  }, 60_000);
+
+  it("refuses to publish what is not a local drive", async () => {
+    await expect(publishDrive(`${PEER}/d/nothing`)).rejects.toThrow(
+      'There is no drive "nothing" here to publish',
+    );
+    await settled(
+      host.reactorModule!.reactor,
+      await host.reactorModule!.reactor.create(model("a-model")),
+    );
+    await expect(publishDrive(`${PEER}/d/a-model`)).rejects.toThrow(
+      "not a drive",
+    );
+  });
+
+  it.each([
+    ["an anonymous caller", undefined],
+    ["a caller who is not an operator", STRANGER],
+  ])("refuses %s on every remote-drive field", async (_who, address) => {
+    const ctx = withHalves(
+      { user: address ? { address } : undefined, headers: {}, db: {} },
+      host.client,
+    );
+    await expect(remotes(ctx)).rejects.toThrow("list sync remotes");
+    await expect(publishDrive(`${PEER}/d/pub`, ctx)).rejects.toThrow(
+      "publish a drive",
+    );
+    await expect(addRemoteDrive(`${PEER}/d/pub`, ctx)).rejects.toThrow(
+      "add a remote drive",
+    );
+    await expect(removeRemoteDrive("remote-drive-pub", ctx)).rejects.toThrow(
+      "remove a remote drive",
+    );
+    expect(requests).toEqual([]);
+  });
+});

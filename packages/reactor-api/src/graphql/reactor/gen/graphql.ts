@@ -378,6 +378,7 @@ export type MoveRelationshipResult = {
 
 export type Mutation = {
   readonly addRelationship: PhDocument;
+  readonly addRemoteDrive: Remote;
   readonly createDocument: PhDocument;
   readonly createEmptyDocument: PhDocument;
   readonly deleteDocument: Scalars["Boolean"]["output"];
@@ -430,8 +431,10 @@ export type Mutation = {
   readonly mutateDocument: PhDocument;
   /** @deprecated Use executeAsync, which is typed and returns the job rather than only its id. */
   readonly mutateDocumentAsync: Scalars["String"]["output"];
+  readonly publishDrive: Remote;
   readonly pushSyncEnvelopes: Scalars["Boolean"]["output"];
   readonly removeRelationship: PhDocument;
+  readonly removeRemoteDrive: Scalars["Boolean"]["output"];
   readonly renameDocument: PhDocument;
   readonly setPreferredEditor: PhDocument;
   readonly touchChannel: TouchChannelResult;
@@ -446,6 +449,10 @@ export type MutationAddRelationshipArgs = {
   sourceIdentifier?: InputMaybe<Scalars["String"]["input"]>;
   targetIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   targetIdentifier?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationAddRemoteDriveArgs = {
+  url: Scalars["String"]["input"];
 };
 
 export type MutationCreateDocumentArgs = {
@@ -515,6 +522,10 @@ export type MutationMutateDocumentAsyncArgs = {
   view?: InputMaybe<ViewFilterInput>;
 };
 
+export type MutationPublishDriveArgs = {
+  url: Scalars["String"]["input"];
+};
+
 export type MutationPushSyncEnvelopesArgs = {
   envelopes: ReadonlyArray<SyncEnvelopeInput>;
   peerManifestRevision?: InputMaybe<Scalars["String"]["input"]>;
@@ -527,6 +538,10 @@ export type MutationRemoveRelationshipArgs = {
   sourceIdentifier?: InputMaybe<Scalars["String"]["input"]>;
   targetIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   targetIdentifier?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationRemoveRemoteDriveArgs = {
+  name: Scalars["String"]["input"];
 };
 
 export type MutationRenameDocumentArgs = {
@@ -728,6 +743,7 @@ export type Query = {
    * would stop receiving those too.
    */
   readonly pollSyncEnvelopes: PollSyncEnvelopesResult;
+  readonly remotes: ReadonlyArray<Remote>;
   readonly syncHolds: ReadonlyArray<SyncHold>;
   readonly undoRedoTargets: UndoRedoTargets;
 };
@@ -903,6 +919,17 @@ export type ReactorSignerUserInput = {
   readonly address: Scalars["String"]["input"];
   readonly chainId: Scalars["Int"]["input"];
   readonly networkId: Scalars["String"]["input"];
+};
+
+/** A sync remote of this host: one drive collection synced with one peer. */
+export type Remote = {
+  readonly collectionId: Scalars["String"]["output"];
+  readonly error?: Maybe<Scalars["String"]["output"]>;
+  readonly lastSyncedAtUtcMs?: Maybe<Scalars["String"]["output"]>;
+  readonly name: Scalars["String"]["output"];
+  readonly peerSeenAtUtcMs?: Maybe<Scalars["String"]["output"]>;
+  readonly state: Scalars["String"]["output"];
+  readonly url?: Maybe<Scalars["String"]["output"]>;
 };
 
 export type RemoteCursor = {
@@ -2252,6 +2279,7 @@ export type ResolversTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ResolverTypeWrapper<ReactorSignerUser>;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  Remote: ResolverTypeWrapper<Remote>;
   RemoteCursor: ResolverTypeWrapper<RemoteCursor>;
   RemoteCursorInput: RemoteCursorInput;
   RemoteFilterInput: RemoteFilterInput;
@@ -2337,6 +2365,7 @@ export type ResolversParentTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ReactorSignerUser;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  Remote: Remote;
   RemoteCursor: RemoteCursor;
   RemoteCursorInput: RemoteCursorInput;
   RemoteFilterInput: RemoteFilterInput;
@@ -2771,6 +2800,12 @@ export type MutationResolvers<
     ContextType,
     RequireFields<MutationAddRelationshipArgs, "relationshipType">
   >;
+  addRemoteDrive?: Resolver<
+    ResolversTypes["Remote"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationAddRemoteDriveArgs, "url">
+  >;
   createDocument?: Resolver<
     ResolversTypes["PHDocument"],
     ParentType,
@@ -2834,6 +2869,12 @@ export type MutationResolvers<
       "actions" | "documentIdentifier"
     >
   >;
+  publishDrive?: Resolver<
+    ResolversTypes["Remote"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationPublishDriveArgs, "url">
+  >;
   pushSyncEnvelopes?: Resolver<
     ResolversTypes["Boolean"],
     ParentType,
@@ -2845,6 +2886,12 @@ export type MutationResolvers<
     ParentType,
     ContextType,
     RequireFields<MutationRemoveRelationshipArgs, "relationshipType">
+  >;
+  removeRemoteDrive?: Resolver<
+    ResolversTypes["Boolean"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationRemoveRemoteDriveArgs, "name">
   >;
   renameDocument?: Resolver<
     ResolversTypes["PHDocument"],
@@ -3146,6 +3193,11 @@ export type QueryResolvers<
       "channelId" | "outboxAck" | "outboxLatest"
     >
   >;
+  remotes?: Resolver<
+    ReadonlyArray<ResolversTypes["Remote"]>,
+    ParentType,
+    ContextType
+  >;
   syncHolds?: Resolver<
     ReadonlyArray<ResolversTypes["SyncHold"]>,
     ParentType,
@@ -3237,6 +3289,28 @@ export type ReactorSignerUserResolvers<
   address?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
   networkId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+}>;
+
+export type RemoteResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["Remote"] =
+    ResolversParentTypes["Remote"],
+> = ResolversObject<{
+  collectionId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  lastSyncedAtUtcMs?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  name?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  peerSeenAtUtcMs?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  state?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  url?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
 }>;
 
 export type RemoteCursorResolvers<
@@ -3413,6 +3487,7 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   ReactorSigner?: ReactorSignerResolvers<ContextType>;
   ReactorSignerApp?: ReactorSignerAppResolvers<ContextType>;
   ReactorSignerUser?: ReactorSignerUserResolvers<ContextType>;
+  Remote?: RemoteResolvers<ContextType>;
   RemoteCursor?: RemoteCursorResolvers<ContextType>;
   Revision?: RevisionResolvers<ContextType>;
   Subscription?: SubscriptionResolvers<ContextType>;

@@ -3,7 +3,9 @@ import type {
   IReactorClient,
   IReactorReadClient,
   IRelationalDb,
+  ISyncInspector,
   ISyncManager,
+  JwtHandler,
   SyncScopeGate,
 } from "@powerhousedao/reactor";
 import type { GraphQLManager } from "@powerhousedao/reactor-api";
@@ -77,6 +79,18 @@ export type ISubgraph = {
   onDisconnect?: () => Promise<void>;
 };
 
+/** See {@link SubgraphArgs.remoteSync}. */
+export type RemoteSyncSource = {
+  /** Cursors and health per remote, the ones that did not connect included. */
+  readonly inspector?: ISyncInspector;
+  /**
+   * The bearer this host presents to a peer: the same handler as the
+   * reactor's `withJwtHandler`, so `GET /d/<drive>` and the sync channel
+   * sign as one identity.
+   */
+  readonly jwtHandler?: JwtHandler;
+};
+
 export type SubgraphArgs = {
   /**
    * The read half, for setup-time lookups (schema building, model lookup).
@@ -119,6 +133,12 @@ export type SubgraphArgs = {
   attachments?: IAttachmentClientProvider;
   /** Read only by `InspectionSubgraph`, registered only when this is set. */
   inspection?: IReactorInspectionSource;
+  /**
+   * What the reactor subgraph's remote-drive fields reach besides the sync
+   * manager. Absent: rows carry no cursor times, remotes that did not connect
+   * are not listed, and a peer's drive info is read anonymously.
+   */
+  remoteSync?: RemoteSyncSource;
   /**
    * Evicts the host's cached credential checks, e.g. from a package's
    * credential-revoke mutation, so a revoked credential is refused on the

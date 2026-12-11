@@ -63,6 +63,9 @@ const {
 const MUTATIONS_WITHOUT_WRITE_CLIENT = [
   "Mutation.touchChannel",
   "Mutation.pushSyncEnvelopes",
+  "Mutation.addRemoteDrive",
+  "Mutation.publishDrive",
+  "Mutation.removeRemoteDrive",
 ];
 
 /** `Query.<field>` coordinates bound to the write half. */
@@ -421,6 +424,7 @@ describe("the stitched schema binds queries to the read half and mutations to th
       "jobStatus",
       "peerAgreement",
       "pollSyncEnvelopes",
+      "remotes",
       "syncHolds",
       "undoRedoTargets",
     ]);

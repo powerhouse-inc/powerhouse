@@ -61,6 +61,15 @@ const SIGNED_DELETE_ARGS: Record<string, string> = {
   deleteDocuments: "signedDeletes",
 };
 
+/** The operator's remote-drive fields and the row they return, added for outgoing sync. */
+const REMOTE_DRIVE_QUERIES = ["remotes"];
+const REMOTE_DRIVE_MUTATIONS = [
+  "addRemoteDrive",
+  "publishDrive",
+  "removeRemoteDrive",
+];
+const REMOTE_DRIVE_TYPES = ["Remote"];
+
 /** The schema with exactly the allowed additions taken out again. */
 function withoutTheAddition(source: string): GraphQLSchema {
   let inQuery = false;
@@ -75,6 +84,7 @@ function withoutTheAddition(source: string): GraphQLSchema {
     ObjectTypeDefinition: {
       enter: (node) => {
         if (NODE_QUERY_TYPES.includes(node.name.value)) return null;
+        if (REMOTE_DRIVE_TYPES.includes(node.name.value)) return null;
         inQuery = node.name.value === "Query";
         inMutation = node.name.value === "Mutation";
       },
@@ -85,6 +95,12 @@ function withoutTheAddition(source: string): GraphQLSchema {
     },
     FieldDefinition: (node) => {
       if (inQuery && NODE_QUERY_FIELDS.includes(node.name.value)) {
+        return null;
+      }
+      if (inQuery && REMOTE_DRIVE_QUERIES.includes(node.name.value)) {
+        return null;
+      }
+      if (inMutation && REMOTE_DRIVE_MUTATIONS.includes(node.name.value)) {
         return null;
       }
       const signedDelete = SIGNED_DELETE_ARGS[node.name.value];
@@ -123,7 +139,7 @@ function fieldTypes(
 }
 
 describe("reactor schema", () => {
-  it("is the baseline plus the consistency argument, the drive node queries and the signed deletes, nothing else", () => {
+  it("is the baseline plus the consistency argument, the drive node queries, the signed deletes and the remote-drive fields, nothing else", () => {
     // Both sides printed the same way, so a formatter touching the baseline
     // file changes nothing.
     expect(

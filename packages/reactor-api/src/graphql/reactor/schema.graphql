@@ -635,6 +635,27 @@ type TouchChannelResult {
   manifest: JSONObject
 }
 
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  # The drive collection's key
+  collectionId: String!
+  # The peer's GraphQL endpoint; null for a remote a peer opened by polling
+  # this host
+  url: String
+  # connecting, live, error or refused (the peer refused this host's
+  # credential)
+  state: String!
+  # The later of the inbox and outbox cursors' last sync
+  lastSyncedAtUtcMs: String
+  # When the peer's manifest last arrived
+  peerSeenAtUtcMs: String
+  # Why the state is error or refused
+  error: String
+}
+
 type Query {
   # Get document models for a namespace
   documentModels(
@@ -791,6 +812,10 @@ type Query {
 
   # Supreme admin, or an address bound to a channel in the collection
   peerAgreement(collectionId: String!): PeerAgreement!
+
+  # Operators only: this host's sync remotes, with the ones that did not
+  # connect
+  remotes: [Remote!]!
 
   # A drive's nodes, for every drive document type. Omit parentFolder for every
   # node in the drive; pass null for the root level. A drive the caller may not
@@ -994,6 +1019,18 @@ type Mutation {
     # The server's manifest revision the client gated these envelopes under
     peerManifestRevision: String
   ): Boolean!
+
+  # Operators only: syncs a peer's drive (url is its /d/<drive> address,
+  # read with this host's sync bearer). A remote whose first contact fails
+  # is kept and returned in state error or refused.
+  addRemoteDrive(url: String!): Remote!
+
+  # Operators only: pushes a drive of this host to a peer that may not hold
+  # it yet (url is the drive's /d/<drive> address on the peer).
+  publishDrive(url: String!): Remote!
+
+  # Operators only: stops syncing with a remote and forgets it.
+  removeRemoteDrive(name: String!): Boolean!
 }
 
 type Subscription {

@@ -18,7 +18,7 @@ import type {
   InProcessReactorClientModule,
   ProcessorRecord as ReactorProcessorRecord,
 } from "@powerhousedao/reactor";
-import type { SyncScopeGate } from "@powerhousedao/reactor";
+import type { JwtHandler, SyncScopeGate } from "@powerhousedao/reactor";
 import {
   AttachmentBuilder,
   AttachmentReferenceIndexBuilder,
@@ -139,7 +139,7 @@ import {
   type IReactorInspectionSource,
   type ReactorInspectionOptions,
 } from "./graphql/inspection/index.js";
-import type { SubgraphClass } from "./graphql/types.js";
+import type { RemoteSyncSource, SubgraphClass } from "./graphql/types.js";
 import { runMigrations } from "./migrations/index.js";
 import { ImportPackageLoader } from "./packages/import-loader.js";
 import { setupEventListeners } from "./packages/package-listeners.js";
@@ -301,6 +301,14 @@ type Options = {
   processorConfig?: Map<string, unknown>;
   /** Read live, so a login shows; absent leaves processors without `host`. */
   hostSigner?: { app?: { key: string }; user?: { address: string } };
+  /**
+   * Outgoing sync. `jwtHandler` is the bearer this host presents to a peer
+   * when an operator adds a remote drive (`GET /d/<drive>` before the
+   * remote is registered): give the handler the reactor got from
+   * `withJwtHandler`, so discovery and the channel sign as one identity.
+   * Absent: drive info is read anonymously.
+   */
+  sync?: { jwtHandler?: JwtHandler };
   /**
    * The signer a request's caller delegated to this host (a host session),
    * from the GraphQL context, or for HTTP `/mcp` from a context of the same
@@ -670,6 +678,7 @@ type SetupGraphQLManagerOptions = {
   httpRoutes?: HttpRouteService;
   attachments?: IAttachmentClientProvider;
   inspection?: IReactorInspectionSource;
+  remoteSync?: RemoteSyncSource;
   driveStore?: DriveStore;
   reportError?: ReportError;
   delegatedSigner?: DelegatedSignerResolver;
@@ -706,6 +715,7 @@ async function setupGraphQLManager({
   httpRoutes,
   attachments,
   inspection,
+  remoteSync,
   driveStore,
   reportError,
   delegatedSigner,
@@ -740,6 +750,7 @@ async function setupGraphQLManager({
     httpRoutes,
     attachments,
     inspection,
+    remoteSync,
     driveStore,
     reportError,
   });
@@ -1603,6 +1614,7 @@ async function _setupAPI(
   driveStore?: DriveStore,
   driveNodes?: IDriveNodeSource,
   mcpOAuth?: McpRequestAuthorizerOptions["oauth"],
+  remoteSync?: RemoteSyncSource,
 ): Promise<API> {
   const hostModuleBase: IProcessorHostModule = {
     ...createReactorHostModuleBase({
@@ -1815,6 +1827,7 @@ async function _setupAPI(
     httpRoutes,
     attachments: attachmentClientProvider,
     inspection,
+    remoteSync,
     driveStore,
     reportError: options.reportError,
     delegatedSigner: options.delegatedSigner,
@@ -2249,6 +2262,10 @@ export async function initializeAndStartAPI(
     reactorClientModule.reactorModule?.reactor,
     driveNodes,
     mcpOAuth,
+    {
+      inspector: reactorClientModule.reactorModule?.syncModule?.syncInspector,
+      jwtHandler: options.sync?.jwtHandler,
+    },
   );
 
   return {
