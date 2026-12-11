@@ -92,7 +92,9 @@ catalog:
   "tailwind-merge": 3.4.0
   "@tailwindcss/cli": 4.2.2
   "@tailwindcss/node": 4.2.2
-  "zod": ^4.5.4
+  # The floor is the zod a 6.2 project pins. A higher one installs a second zod
+  # beside that project's, and its generated code stops type-checking.
+  "zod": ^4.3.6
   "@sindresorhus/fnv1a": 3.1.0
   "mutative": 1.3.0
   "read-pkg": 10.1.0
