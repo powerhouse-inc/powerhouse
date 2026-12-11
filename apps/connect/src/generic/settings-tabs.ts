@@ -4,8 +4,19 @@ import type {
 } from "@powerhousedao/connect-core/router";
 import type { AnyRoute } from "@tanstack/react-router";
 import { createRoute } from "@tanstack/react-router";
-import { Bot, CircleHelp, Package, PenLine, TriangleAlert } from "lucide-react";
-import { aiAssistantEnabled, settingsTab } from "./settings/tabs.js";
+import {
+  Bot,
+  CircleHelp,
+  KeyRound,
+  Package,
+  PenLine,
+  TriangleAlert,
+} from "lucide-react";
+import {
+  accessTokensEnabled,
+  aiAssistantEnabled,
+  settingsTab,
+} from "./settings/tabs.js";
 
 const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
 
@@ -28,6 +39,12 @@ export const genericSettingsTabs = {
     order: 20,
     icon: PenLine,
   }),
+  "access-tokens": tab({
+    label: "Access Tokens",
+    order: 30,
+    icon: KeyRound,
+    enabled: accessTokensEnabled,
+  }),
   "danger-zone": tab({
     label: "Danger Zone",
     order: 80,
@@ -43,6 +60,7 @@ const VIEWS: Record<GenericSettingsTab, Parameters<typeof settingsTab>[0]> = {
   "ai-assistant": "AiAssistant",
   "package-manager": "ConnectPackageManager",
   "default-editors": "DefaultEditor",
+  "access-tokens": "AccessTokens",
   "danger-zone": "DangerZone",
   about: "About",
 };

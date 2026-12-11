@@ -36,6 +36,7 @@ import type {
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
 import type { Kysely } from "kysely";
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import type http from "node:http";
 import { tmpdir } from "node:os";
@@ -51,7 +52,11 @@ import {
   type ProcessorFactory,
 } from "@powerhousedao/shared/processors";
 import { childLogger, type ILogger } from "document-model";
-import type { ReactorApiAccessConfig, ReactorApiConfig } from "./api-config.js";
+import type {
+  ReactorApiAccessConfig,
+  ReactorApiConfig,
+  ReactorApiHostSessionsConfig,
+} from "./api-config.js";
 import { coreSubgraphClasses } from "./config.js";
 import { createStartupAttachmentBackend } from "./attachment-backend.js";
 import {
@@ -65,10 +70,34 @@ import {
 } from "./services/authorized-attachment.service.js";
 import { createCanonicalDocumentIdResolver } from "./services/canonical-document-id.js";
 import {
-  assertOwnerClaimBind,
-  FileCredentialKeep,
-  OwnerClaim,
-} from "./services/host-auth-state.js";
+  createCredentialVerifier,
+  type CredentialVerifier as HostCredentialVerifier,
+  type SwitchboardRequestFn,
+} from "@renown/sdk/node";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
+import { hostSessionOfKey } from "@powerhousedao/shared/clis/host-sessions";
+import { mountCredentialRoutes } from "./http/credential-routes.js";
+import {
+  assertPublicUrlAliases,
+  AUDIENCE_URL_WITHOUT_PUBLIC_URL,
+  AUDIENCE_WITHOUT_PUBLIC_URL,
+  bindsBeyondLoopback,
+  issuerOf,
+  mcpResourceMetadataUrl,
+  mountOAuthMetadata,
+} from "./http/oauth-metadata.js";
+import { mountOAuthRoutes } from "./http/oauth-routes.js";
+import { runAsCaller } from "./services/host-session-scope.js";
+import {
+  CredentialRefresh,
+  DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS,
+} from "./services/credential-refresh.js";
+import { HostSessions } from "./services/host-sessions.js";
+import {
+  identityKeyBesideLogin,
+  OperatorSet,
+  parseOperatorSource,
+} from "./services/operator-set.js";
 import {
   createAuthFetchMiddleware,
   type AuthFetchMiddleware,
@@ -88,6 +117,11 @@ import {
   GraphQLManager,
   type GraphQLManagerOptions,
 } from "./graphql/graphql-manager.js";
+import {
+  createRequestCallerSigner,
+  runCallerWrites,
+  type DelegatedSignerResolver,
+} from "./graphql/request-clients.js";
 import {
   CORE_PACKAGE_NAME,
   HttpRouteService,
@@ -120,7 +154,6 @@ import {
   createVetraAccessGate,
   type AccessGate,
 } from "./services/access-gate.js";
-import { createRenownCredentialVerifier } from "./services/renown-credential-verifier.js";
 import type {
   AuthorizationConfig,
   IAuthorizationService,
@@ -139,10 +172,13 @@ import {
   DEFAULT_PERMISSION_CACHE_TTL_MS,
 } from "./services/permission-cache.js";
 import { createGetParentIdsFn } from "./services/get-parent-ids.js";
-import { createMcpRequestAuthorizer } from "./services/mcp-request-authorizer.js";
+import {
+  createMcpRequestAuthorizer,
+  mcpCallerContext,
+  type McpRequestAuthorizerOptions,
+} from "./services/mcp-request-authorizer.js";
 import { buildSyncServingGate } from "./services/sync-serving-gate.js";
 import {
-  assertCredentialVerifierForSource,
   resolveRenownConfig,
   type RenownConfig,
   type ResolvedRenownConfig,
@@ -216,24 +252,41 @@ type Options = {
     skipCredentialVerification?: boolean;
     credentialCacheTtlMs?: number;
     wsRecheckMs?: number;
-    /** The first verified caller becomes the admin of a host with none. A
-     *  configured admin list wins. Only for a host bound to loopback. */
+    /** How often the records in `credentials/` are re-checked at their
+     *  Renown in the background (`PH_CREDENTIAL_REFRESH_INTERVAL`): a
+     *  minute by default, `0` turns it off, else at least 10 s and at most
+     *  24 h (clamped, with a warning). Never a gate: no request waits. */
+    credentialRefreshMs?: number;
+    /** No longer read (warned when on): no caller becomes the owner; the
+     *  operator runs the instance (`operator`), or is in `admins`. */
     ownerClaim?: boolean;
-    /** Keep verified credentials in `stateDir`, and accept one whose proof
-     *  verifies while Renown does not answer. Off, a Renown outage refuses
-     *  every bearer. */
+    /** Who operates the instance besides `admins`, as its launcher says
+     *  (`PH_OPERATOR`): `os-user`, addresses, or both, comma separated. */
+    operator?: string;
+    /** No longer read: Renown's answers are always kept, and a credential
+     *  this host has no answer for is accepted on its signature while Renown
+     *  cannot be reached (see `refuseUnseenOffline`). */
     offlineCredentials?: boolean;
-    /** Where `ownerClaim` and `offlineCredentials` keep their files. */
+    /** Renown unreachable: refuse a credential this host has no record of and
+     *  no answer for, instead of accepting it on its signature. */
+    refuseUnseenOffline?: boolean;
+    /** The store's `.ph` folder: credential records (`credentials/`), Renown's
+     *  answers and the store's pseudonym. Default: the working folder's. */
     stateDir?: string;
     /** `ACCESS=licensed`: admit only admins and holders of a live licence,
      *  as Vetra's gate answers. See {@link assertAccessConfig}. */
     access?: ReactorApiAccessConfig;
+    /** Sessions callers delegate to this host (`phs_` tokens): on wherever
+     *  the built-in credential check runs, unless `enabled: false`. */
+    hostSessions?: ReactorApiHostSessionsConfig;
   };
   /** Renown coordinates the host already resolved, used verbatim instead of
    * resolving the config file's `auth.renown` again (which would warn twice). */
   renown?: ResolvedRenownConfig;
-  /** Credential check replacing the built-in remote Renown one; required when
-   * the resolved source is "self" (see assertCredentialVerifierForSource). */
+  /** Renown in this process: the host serves the renown read model. Awaited
+   * per credential check, so it may be bound after boot. */
+  inProcessRenown?: () => Promise<SwitchboardRequestFn | undefined>;
+  /** Credential check replacing the built-in one (records, then Renown). */
   verifyCredential?: CredentialVerifier;
   https?:
     | {
@@ -248,6 +301,13 @@ type Options = {
   processorConfig?: Map<string, unknown>;
   /** Read live, so a login shows; absent leaves processors without `host`. */
   hostSigner?: { app?: { key: string }; user?: { address: string } };
+  /**
+   * The signer a request's caller delegated to this host (a host session),
+   * from the GraphQL context, or for HTTP `/mcp` from a context of the same
+   * shape (`headers`, `user`); its caller writes sign with it. None: this
+   * host signs no write for a caller, and refuses one nobody signed.
+   */
+  delegatedSigner?: DelegatedSignerResolver;
   /**
    * Document permission service instance.
    * When provided, the Auth subgraph is registered and document permission
@@ -612,6 +672,7 @@ type SetupGraphQLManagerOptions = {
   inspection?: IReactorInspectionSource;
   driveStore?: DriveStore;
   reportError?: ReportError;
+  delegatedSigner?: DelegatedSignerResolver;
 };
 
 /**
@@ -647,6 +708,7 @@ async function setupGraphQLManager({
   inspection,
   driveStore,
   reportError,
+  delegatedSigner,
 }: SetupGraphQLManagerOptions): Promise<GraphQLManager> {
   const graphqlManager = new GraphQLManager({
     wsCredentialRecheckIntervalMs: settings.wsCredentialRecheckIntervalMs,
@@ -654,7 +716,8 @@ async function setupGraphQLManager({
     httpServer,
     wsServer,
     readClient: clients.read,
-    writeClient: clients.write,
+    writeClient: clients.callerWrite,
+    ...(delegatedSigner ? { delegatedSigner } : {}),
     reactorClient: clients.client,
     relationalDb,
     analyticsStore,
@@ -704,10 +767,6 @@ async function setupGraphQLManager({
 /** Where a host keeps its auth files: an explicit dir, else the working one's `.ph`. */
 function authStateDir(auth: NonNullable<Options["auth"]>): string {
   return auth.stateDir ?? path.join(process.cwd(), ".ph");
-}
-
-function claimOwner(claim: OwnerClaim): (user: User) => void {
-  return (user) => claim.observe(user.address);
 }
 
 function processorHostOf(
@@ -767,6 +826,16 @@ function boundPortOf(httpServer: http.Server): number {
   return address.port;
 }
 
+/** An interval as the boot line says it: `45 s`, `1 minute`, `5 minutes`, `2 hours`. */
+function describeInterval(ms: number): string {
+  const unit = (count: number, name: string) =>
+    `${count} ${name}${count === 1 ? "" : "s"}`;
+  if (ms % 3_600_000 === 0) return unit(ms / 3_600_000, "hour");
+  if (ms % 60_000 === 0) return unit(ms / 60_000, "minute");
+  if (ms % 1_000 === 0) return `${ms / 1_000} s`;
+  return `${ms} ms`;
+}
+
 /** Per-server settings resolved once from options. */
 type ServerSettings = {
   basePath: string;
@@ -798,6 +867,9 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   httpRoutes: HttpRouteService;
   attachmentReadsFollowDocumentPolicy: boolean;
   settings: ServerSettings;
+  hostSessions: HostSessions | undefined;
+  /** `/mcp`'s challenges, when this host issues host session tokens a session could use. */
+  mcpOAuth: McpRequestAuthorizerOptions["oauth"];
 }> {
   const port = options.port ?? DEFAULT_PORT;
   const { adapter: httpAdapter } = await createHttpAdapter("express");
@@ -828,23 +900,29 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     optionAuth.access,
     optionAuth.skipCredentialVerification ?? false,
   );
+  // A host's other names, each an origin: a typo stops the boot.
+  assertPublicUrlAliases(options.server?.publicUrlAliases);
   const authEnabled =
     licensed || (optionAuth.enabled ?? fileAuth?.enabled ?? false);
   const configuredRenown: RenownConfig | undefined = fileAuth?.renown;
 
   /**
-   * Whether the auth middleware reads the bearer and populates `ctx.user`,
-   * independently of the authorization policy.
-   *
-   * Defaults to `authEnabled`, so a deployment that never sets it behaves
-   * exactly as it did: auth on means the token is read AND the policy is
-   * `ADMIN_ONLY`; auth off means neither. Setting it explicitly is what
-   * separates the two — a server can then know who is calling while the policy
-   * stays `OPEN`, which is the combination custom subgraphs need and the one
-   * `AUTH_ENABLED` alone cannot express.
+   * A bearer is always read: a present one is verified and names the caller,
+   * a bad one is refused, whatever the policy. Without one the caller stays
+   * anonymous; refusing that is the authenticated-caller floor's.
+   * `resolveIdentity` is no longer read.
    */
-  const resolveCallerIdentity =
-    licensed || (optionAuth.resolveIdentity ?? authEnabled);
+  const resolveCallerIdentity = true;
+  if (optionAuth.resolveIdentity === false) {
+    logger.warn(
+      "RESOLVE_CALLER_IDENTITY=false is no longer read: a bearer is always verified when one is sent.",
+    );
+  }
+  if (optionAuth.offlineCredentials === true) {
+    logger.warn(
+      "auth.offlineCredentials is no longer read: Renown's answers are always kept, and an unseen credential is accepted on its signature while Renown cannot be reached unless REFUSE_UNSEEN_CREDENTIALS_OFFLINE is set. Remove the setting.",
+    );
+  }
 
   /**
    * Whether the require-authenticated-caller middleware is active: anonymous
@@ -958,114 +1036,270 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     );
   });
 
-  /* Built whenever the bearer is read — which is not the same as the policy
-     enforcing anything. `resolveCallerIdentity` defaults to `authEnabled`, so
-     this is the same condition it always was unless a deployment opts in. */
-  let authFetchMiddleware: AuthFetchMiddleware | undefined;
-  let requireAuthFetchMiddleware: RequireAuthFetchMiddleware | undefined;
-  let authService: AuthService | undefined;
-  if (optionAuth.ownerClaim) assertOwnerClaimBind(options.server?.host);
-  if (resolveCallerIdentity || authEnabled) {
+  /* Every host reads a bearer when one is sent (D8): verified, it names the
+     caller; bad, it is refused. That is not the policy enforcing anything. */
+  if (optionAuth.ownerClaim === true) {
+    logger.warn(
+      "auth.ownerClaim is no longer read: no caller becomes this host's owner. Whoever runs it administers it (PH_OPERATOR, which `ph run` passes), and so do the ADMINS. Remove the setting.",
+    );
+  }
+  logger.info(
+    "Setting up Auth middleware (policy enforcement: @enabled, caller identity: @resolve)",
+    authEnabled,
+    resolveCallerIdentity,
+  );
+  const renown =
+    options.renown ?? resolveRenownConfig(configuredRenown, {}, logger);
+  const stateDir = authStateDir(optionAuth);
+  // Administration over HTTP: ADMINS, and whom the launcher named.
+  const operatorSource = parseOperatorSource(optionAuth.operator);
+  // The OS user's login at this instance's Renown is the one that administers.
+  const operatorRenown = renown.url ?? DEFAULT_RENOWN_URL;
+  const operators = new OperatorSet({
+    admins,
+    source: operatorSource,
+    dataDir: path.dirname(stateDir),
+    renownUrl: operatorRenown,
+    log: (message) => logger.warn("@message", message),
+  });
+  const keyBesideLogin = identityKeyBesideLogin(process.env, operatorRenown);
+  if (keyBesideLogin) logger.warn("@message", keyBesideLogin);
+  if (operators.configured && operatorSource?.osUser) {
+    // The login that counts is the one at this instance's Renown, which may
+    // be another than the login `ph whoami` shows for the project.
     logger.info(
-      "Setting up Auth middleware (policy enforcement: @enabled, caller identity: @resolve)",
-      authEnabled,
-      resolveCallerIdentity,
+      "Administered by @operators; the OS user's Renown login is the one at @renown",
+      operators.describe(),
+      operatorRenown,
     );
-    const renown =
-      options.renown ?? resolveRenownConfig(configuredRenown, {}, logger);
-    assertCredentialVerifierForSource(
-      renown.source,
-      options.verifyCredential !== undefined,
+  } else if (operators.configured) {
+    logger.info("Administered by @operators", operators.describe());
+  } else {
+    logger.warn(
+      "No administrator: package installs and other administration over HTTP are refused. Set ADMINS.",
     );
-    if (options.verifyCredential) {
-      logger.info("Renown credentials will be verified by the host's verifier");
-    } else {
-      logger.info(
-        "Renown credentials will be verified against @url",
-        renown.switchboardUrl ?? renown.url ?? "the default Renown instance",
-      );
-    }
-    let accessGate: AccessGate | undefined;
-    if (licensed && optionAuth.access?.gateUrl && optionAuth.access.gateToken) {
-      accessGate = createVetraAccessGate({
-        url: optionAuth.access.gateUrl,
-        token: optionAuth.access.gateToken,
-        appId: optionAuth.access.appId,
-        graceMs: optionAuth.access.graceMs,
-        logger: logger.child(["access-gate"]),
-      });
-      logger.info(
-        "ACCESS=licensed: non-admin callers are checked with Vetra (@url)",
-        optionAuth.access.gateUrl,
-      );
-    }
-    authService = new AuthService({
-      enabled: authEnabled,
-      ...(accessGate ? { accessGate } : {}),
-      resolveIdentity: resolveCallerIdentity,
-      admins,
-      skipCredentialVerification,
-      credentialVerificationCacheTtlMs:
-        optionAuth.credentialCacheTtlMs ??
-        (renown.source === "self" ? 0 : undefined),
-      verifyCredential:
-        options.verifyCredential ??
-        (await createRenownCredentialVerifier({
-          renownUrl: renown.url,
-          switchboardUrl: renown.switchboardUrl,
-          keptOnly: renown.source === "kept",
-          ...(optionAuth.offlineCredentials
-            ? {
-                keep: new FileCredentialKeep(
-                  path.join(authStateDir(optionAuth), ".credentials.json"),
-                ),
-              }
-            : {}),
-        })),
-      ...(optionAuth.ownerClaim
-        ? {
-            onVerified: claimOwner(
-              new OwnerClaim(
-                path.join(authStateDir(optionAuth), ".owner.json"),
-                admins,
-              ),
-            ),
-          }
+  }
+  const ownerFile = path.join(stateDir, ".owner.json");
+  if (existsSync(ownerFile)) {
+    logger.warn(
+      "@file is no longer read: its owner administers this host only from ADMINS or by running it. `ph migrate` removes the file.",
+      ownerFile,
+    );
+  }
+  // The verifier of every host: the store's records, then Renown.
+  let credentialVerifier: HostCredentialVerifier | undefined;
+  let verifyCredential = options.verifyCredential;
+  if (!verifyCredential) {
+    const verifier = createCredentialVerifier({
+      dataDir: path.dirname(stateDir),
+      renownUrl: renown.url,
+      switchboardUrl: renown.switchboardUrl,
+      ...(options.inProcessRenown
+        ? { inProcessRenown: options.inProcessRenown }
         : {}),
+      refuseUnseenOffline: optionAuth.refuseUnseenOffline ?? false,
+      ...(optionAuth.credentialCacheTtlMs !== undefined
+        ? { answerTtlMs: optionAuth.credentialCacheTtlMs }
+        : {}),
+      onError: (error) =>
+        logger.warn("Credential check: @error", String(error)),
+      onDebug: (message) => logger.debug(message),
     });
-    authFetchMiddleware = createAuthFetchMiddleware(authService);
-    if (requireAuthenticatedCaller) {
-      requireAuthFetchMiddleware = createRequireAuthFetchMiddleware(
-        requireAuthenticatedCallerExemptPaths,
+    credentialVerifier = verifier;
+    verifyCredential = (params) =>
+      verifier.check(
+        {
+          address: params.address,
+          chainId: params.chainId,
+          networkId: params.networkId ?? "eip155",
+          sessionDid: params.appId,
+        },
+        params.credential,
       );
-      // The exempt paths are named in the log, not merely counted: the one
-      // question an operator asks about this floor is what is still open, and
-      // the answer should be in the boot output rather than in a manifest they
-      // have to go and find.
+  }
+  if (credentialVerifier) {
+    logger.info(
+      "Credentials are checked against the records in @dir, then Renown at @url",
+      path.join(stateDir, "credentials"),
+      renown.switchboardUrl ?? renown.url ?? "the default Renown instance",
+    );
+  } else {
+    logger.info("Renown credentials will be verified by the host's verifier");
+  }
+  // Sessions callers delegate to this host: their door asks the same verifier.
+  let hostSessions: HostSessions | undefined;
+  if (credentialVerifier && optionAuth.hostSessions?.enabled !== false) {
+    hostSessions = new HostSessions({
+      dataDir: path.dirname(stateDir),
+      verifier: credentialVerifier,
+      logger: logger.child(["host-sessions"]),
+    });
+    // A restored backup brings withdrawn sessions back: the count says so.
+    logger.info(
+      "Host sessions: @count live in @dir",
+      hostSessions.liveCount(),
+      path.join(stateDir, "host-sessions"),
+    );
+  } else if (optionAuth.hostSessions?.enabled === true) {
+    logger.warn(
+      "auth.hostSessions is on, but this host checks credentials with its own verifier: host session tokens are refused.",
+    );
+  }
+  // The records re-checked at their Renown in the background: never a gate.
+  let credentialRefresh: CredentialRefresh | undefined;
+  if (credentialVerifier) {
+    const intervalMs =
+      optionAuth.credentialRefreshMs ?? DEFAULT_CREDENTIAL_REFRESH_INTERVAL_MS;
+    if (intervalMs > 0) {
+      credentialRefresh = new CredentialRefresh({
+        verifier: credentialVerifier,
+        intervalMs,
+        logger: logger.child(["credential-refresh"]),
+      });
+      // The interval within its bounds, as the service clamped it.
       logger.info(
-        requireAuthenticatedCallerExemptPaths.length > 0
-          ? `Require-authenticated-caller middleware enabled: anonymous callers are rejected with a 401 before any subgraph, except on ${requireAuthenticatedCallerExemptPaths.join(", ")}`
-          : "Require-authenticated-caller middleware enabled: anonymous callers are rejected with a 401 before any subgraph",
+        "Recorded credentials are re-checked at their Renown every @interval.",
+        describeInterval(credentialRefresh.intervalMs),
       );
     } else {
-      // Auth is on in some form, so say plainly what it is not doing. The
-      // policy gates the reactor's own document reads; it does not gate a
-      // package-provided subgraph, which authorizes nothing on its own. This
-      // has always been true over HTTP, and WebSocket admission now matches it
-      // rather than refusing tokenless connections on AUTH_ENABLED alone --
-      // so a subscription reaches the same surface a query already did.
-      logger.warn(
-        "Anonymous callers are admitted on every transport, including WebSocket " +
-          "subscriptions: REQUIRE_AUTHENTICATED_CALLER is not set. The " +
-          "authorization policy gates the reactor's own documents, but a " +
-          "package-provided subgraph authorizes nothing on its own. Set " +
-          "REQUIRE_AUTHENTICATED_CALLER=true to refuse anonymous callers before " +
-          "any subgraph sees them.",
+      logger.info(
+        "Recorded credentials are not re-checked at their Renown (PH_CREDENTIAL_REFRESH_INTERVAL=0): a withdrawal there reaches this host only through a withdrawal here.",
       );
     }
   }
+  let accessGate: AccessGate | undefined;
+  if (licensed && optionAuth.access?.gateUrl && optionAuth.access.gateToken) {
+    accessGate = createVetraAccessGate({
+      url: optionAuth.access.gateUrl,
+      token: optionAuth.access.gateToken,
+      appId: optionAuth.access.appId,
+      graceMs: optionAuth.access.graceMs,
+      logger: logger.child(["access-gate"]),
+    });
+    logger.info(
+      "ACCESS=licensed: non-admin callers are checked with Vetra (@url)",
+      optionAuth.access.gateUrl,
+    );
+  }
+  // The configured public URL, if any (see `configured` below): bearers must
+  // name it, and a host without one takes the name each request gives (F3g).
+  const publicOrigin = options.server?.publicUrl
+    ? withScheme(options.server.publicUrl)
+    : undefined;
+  // Without it, the name bearers and enrolments must give, and nothing else
+  // (Switchboard's PH_SWITCHBOARD_PUBLIC_URL): no OAuth issuer, webhook
+  // origin or X-Forwarded-For comes with it.
+  const audienceOrigin =
+    !publicOrigin && options.server?.audienceUrl
+      ? withScheme(options.server.audienceUrl)
+      : undefined;
+  const bearerOrigin = publicOrigin ?? audienceOrigin;
+  // The other names it answers under (PUBLIC_URL_ALIASES): bearers and
+  // enrolments may name them too.
+  const publicAliases = options.server?.publicUrlAliases ?? [];
+  if (publicAliases.length > 0) {
+    logger.info(
+      "Bearers may also name this host as @aliases (PUBLIC_URL_ALIASES)",
+      publicAliases.join(", "),
+    );
+  }
+  // A host others can reach takes whatever name they give, or lacks what
+  // only PUBLIC_URL turns on: worth a warning.
+  if (!publicOrigin) {
+    const log = bindsBeyondLoopback(options.server?.host)
+      ? logger.warn.bind(logger)
+      : logger.info.bind(logger);
+    if (audienceOrigin) {
+      log(AUDIENCE_URL_WITHOUT_PUBLIC_URL, audienceOrigin);
+    } else {
+      log(AUDIENCE_WITHOUT_PUBLIC_URL);
+    }
+  }
+  const authService = new AuthService({
+    enabled: authEnabled,
+    ...(publicOrigin ? { publicOrigin } : {}),
+    ...(audienceOrigin ? { audienceOrigin } : {}),
+    ...(publicAliases.length > 0 ? { publicAliases } : {}),
+    ...(accessGate ? { accessGate } : {}),
+    resolveIdentity: resolveCallerIdentity,
+    admins,
+    skipCredentialVerification,
+    // The built-in verifier caches Renown's answers itself; a record's
+    // removal must count at the next request.
+    credentialVerificationCacheTtlMs: credentialVerifier
+      ? 0
+      : optionAuth.credentialCacheTtlMs,
+    verifyCredential,
+    operators,
+    ...(hostSessions ? { hostSessions } : {}),
+  });
+  // A removed session file closes the sockets its tokens hold open.
+  hostSessions?.onGone((claim) =>
+    authService.invalidateCredential(
+      claim.address,
+      claim.chainId,
+      claim.sessionDid,
+    ),
+  );
+  if (credentialVerifier) {
+    const verifier = credentialVerifier;
+    // A removed record closes the sockets it admitted; a package's
+    // invalidation drops Renown's answer.
+    verifier.onWithdrawn((claim) =>
+      authService.invalidateCredential(
+        claim.address,
+        claim.chainId,
+        claim.sessionDid,
+      ),
+    );
+    authService.onCredentialInvalidated(({ address, chainId, appDid }) =>
+      verifier.forget(address, chainId, appDid),
+    );
+  }
+  const authFetchMiddleware = createAuthFetchMiddleware(authService);
+  let requireAuthFetchMiddleware: RequireAuthFetchMiddleware | undefined;
+  if (requireAuthenticatedCaller) {
+    requireAuthFetchMiddleware = createRequireAuthFetchMiddleware(
+      requireAuthenticatedCallerExemptPaths,
+    );
+    // The exempt paths are named in the log, not merely counted: the one
+    // question an operator asks about this floor is what is still open, and
+    // the answer should be in the boot output rather than in a manifest they
+    // have to go and find.
+    logger.info(
+      requireAuthenticatedCallerExemptPaths.length > 0
+        ? `Require-authenticated-caller middleware enabled: anonymous callers are rejected with a 401 before any subgraph, except on ${requireAuthenticatedCallerExemptPaths.join(", ")}`
+        : "Require-authenticated-caller middleware enabled: anonymous callers are rejected with a 401 before any subgraph",
+    );
+  } else if (authEnabled) {
+    // Auth is on, so say plainly what it is not doing. The policy gates the
+    // reactor's own document reads; it does not gate a package-provided
+    // subgraph, which authorizes nothing on its own. This has always been
+    // true over HTTP, and WebSocket admission now matches it rather than
+    // refusing tokenless connections on AUTH_ENABLED alone -- so a
+    // subscription reaches the same surface a query already did.
+    logger.warn(
+      "Anonymous callers are admitted on every transport, including WebSocket " +
+        "subscriptions: REQUIRE_AUTHENTICATED_CALLER is not set. The " +
+        "authorization policy gates the reactor's own documents, but a " +
+        "package-provided subgraph authorizes nothing on its own. Set " +
+        "REQUIRE_AUTHENTICATED_CALLER=true to refuse anonymous callers before " +
+        "any subgraph sees them.",
+    );
+  }
 
   const dbClosers: Array<() => Promise<void>> = [];
+  if (credentialVerifier) {
+    const verifier = credentialVerifier;
+    // Off every request's path: the first pass is an interval away.
+    credentialRefresh?.start();
+    dbClosers.push(() => {
+      credentialRefresh?.dispose();
+      verifier.close();
+      hostSessions?.close();
+      return Promise.resolve();
+    });
+  }
 
   // Initialize database and analytics store
   const {
@@ -1107,6 +1341,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     admins,
     defaultProtection,
     policy,
+    operators,
   };
 
   // Initialize attachment service
@@ -1164,15 +1399,16 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     basePath: settings.basePath,
     publicUrl,
   });
+  // The reactor sits behind switchboard-lb in every deployed topology, so the
+  // forwarded headers naming the public origin come from the balancer, not a caller.
+  const trustProxy = true;
   const httpRoutes = new HttpRouteService({
     httpAdapter,
     basePath: settings.basePath,
     authService,
     webhooks,
     publicUrl,
-    // The reactor sits behind switchboard-lb in every deployed topology, so the
-    // forwarded headers naming the public origin come from the balancer, not a caller.
-    trustProxy: true,
+    trustProxy,
   });
   // The endpoint family serves from a host scope rather than the adapter, so
   // one dispatch path covers package routes and webhooks alike.
@@ -1182,6 +1418,110 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
       path.posix.join("/", settings.basePath, WEBHOOK_SEGMENT),
     ),
   );
+  // The configured public URL, if any: a deployment with a proxy of its own
+  // in front. Only then do the public routes' limits read X-Forwarded-For
+  // (from a peer inside the deployment); without it a client on the LAN, on
+  // Tailscale or behind Connect's Vite proxy (which forwards the header a
+  // client wrote) is charged as its socket. The audience URL
+  // (PH_SWITCHBOARD_PUBLIC_URL) counts for none of this, nor for OAuth.
+  const configured = publicOrigin;
+  const limitsTrustProxy = configured !== undefined;
+  // Enrolment by a signed request, for a caller with no file access here.
+  if (credentialVerifier) {
+    const verifier = credentialVerifier;
+    mountCredentialRoutes(
+      httpRoutes.hostScope(
+        "credentials",
+        path.posix.join("/", settings.basePath, "credentials"),
+      ),
+      {
+        dataDir: path.dirname(stateDir),
+        hostDid: () => options.hostSigner?.app?.key,
+        onWithdrawn: (binding) =>
+          authService.invalidateCredential(
+            binding.address,
+            binding.chainId,
+            binding.sessionDid,
+          ),
+        // Forgotten before its file goes, so the removal is no withdrawal.
+        onEvicted: (binding) => {
+          verifier.forgetRecord(binding);
+          authService.invalidateCredential(
+            binding.address,
+            binding.chainId,
+            binding.sessionDid,
+          );
+        },
+        trustProxy: limitsTrustProxy,
+        // The enrolment's signed origin: PUBLIC_URL, else the audience URL.
+        ...(bearerOrigin ? { publicOrigin: bearerOrigin } : {}),
+        ...(publicAliases.length > 0 ? { publicAliases } : {}),
+      },
+    );
+  }
+  // The OAuth routes that issue host session tokens, and their discovery.
+  let mcpOAuth: McpRequestAuthorizerOptions["oauth"];
+  if (hostSessions) {
+    // `/mcp` challenges a caller to sign in where a session could act.
+    if (policy !== AuthorizationPolicy.ADMIN_ONLY) {
+      mcpOAuth = {
+        resourceMetadataUrl: (req) => {
+          const issuer = issuerOf(req, {
+            publicOrigin: configured,
+            basePath: settings.basePath,
+          });
+          return issuer ? mcpResourceMetadataUrl(issuer) : undefined;
+        },
+      };
+    }
+    const oauth = mountOAuthRoutes(
+      httpRoutes.hostScope(
+        "oauth",
+        path.posix.join("/", settings.basePath, "oauth"),
+      ),
+      {
+        dataDir: path.dirname(stateDir),
+        publicOrigin: configured,
+        basePath: settings.basePath,
+        renownUrl: renown.url ?? DEFAULT_RENOWN_URL,
+        hostDid: () => options.hostSigner?.app?.key,
+        maxDays: optionAuth.hostSessions?.maxDays,
+        onWithdrawn: (binding) =>
+          authService.invalidateCredential(
+            binding.address,
+            binding.chainId,
+            binding.sessionDid,
+          ),
+        // ADMIN_ONLY decides every document by its admins, and a host
+        // session administers nothing: a token for one could do nothing.
+        ...(policy === AuthorizationPolicy.ADMIN_ONLY
+          ? { sessionsUseless: () => HOST_SESSIONS_USELESS_UNDER_ADMIN_ONLY }
+          : {}),
+        trustProxy: limitsTrustProxy,
+        logger: logger.child(["oauth"]),
+      },
+    );
+    const metadata = mountOAuthMetadata(httpAdapter, {
+      publicOrigin: configured,
+      basePath: settings.basePath,
+      mcp: options.mcp ?? true,
+    });
+    dbClosers.push(() => {
+      oauth.dispose();
+      metadata.dispose();
+      return Promise.resolve();
+    });
+    if (!configured) {
+      logger.info(
+        "Host session tokens are issued over loopback only: set PUBLIC_URL to issue them on a network.",
+      );
+    } else if (insecureOffLoopback(configured)) {
+      logger.warn(
+        "SECURITY: PUBLIC_URL @url is plain HTTP off loopback: host session tokens and their approvals would travel in clear. Serve it over HTTPS.",
+        configured,
+      );
+    }
+  }
 
   return {
     listenPort,
@@ -1203,17 +1543,26 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     readiness,
     attachmentReadsFollowDocumentPolicy,
     settings,
+    hostSessions,
+    mcpOAuth,
   };
 }
 
 /**
- * The reactor clients the API runs on: the halves the framework wires, and the
- * facade kept for consumers that have not moved (MCP, subgraphs that still
- * call `reactorClient`).
+ * The reactor clients the API runs on: the halves the framework wires, the
+ * caller writes, and the facade kept for consumers that have not moved (MCP,
+ * subgraphs that still call `reactorClient`).
  */
 type ApiClients = {
   read: IReactorReadClient;
+  /** The host's own work: processors, package routes, workflows. */
   write: IReactorWriteClient;
+  /**
+   * A caller's writes (resolvers, HTTP `/mcp`): no action is signed for the
+   * caller unless the request delegated a signer; the derived work of a
+   * signed delete keeps the instance key.
+   */
+  callerWrite: IReactorWriteClient;
   client: IReactorClient;
 };
 
@@ -1253,6 +1602,7 @@ async function _setupAPI(
   inspection?: IReactorInspectionSource,
   driveStore?: DriveStore,
   driveNodes?: IDriveNodeSource,
+  mcpOAuth?: McpRequestAuthorizerOptions["oauth"],
 ): Promise<API> {
   const hostModuleBase: IProcessorHostModule = {
     ...createReactorHostModuleBase({
@@ -1467,6 +1817,7 @@ async function _setupAPI(
     inspection,
     driveStore,
     reportError: options.reportError,
+    delegatedSigner: options.delegatedSigner,
   });
 
   // Set up event listeners
@@ -1483,6 +1834,21 @@ async function _setupAPI(
     await setupMcpServer(
       {
         client: clients.client,
+        // A tool's write over HTTP is a caller's: nothing is signed for it,
+        // but by the signer the request's caller delegated to this host.
+        write: clients.callerWrite,
+        // A host session's tools run in its scope too: they administer nothing.
+        callerWrites: (req, grant, run) => {
+          const caller = mcpCallerContext(req, grant);
+          return runAsCaller(
+            caller.user,
+            () => runCallerWrites(options.delegatedSigner?.(caller), run),
+            "/mcp",
+          );
+        },
+        // A write the request's delegated signer signs is no challenge's.
+        signsWrites: (req, grant) =>
+          options.delegatedSigner?.(mcpCallerContext(req, grant)) !== undefined,
         syncManager,
         authorizeRequest: createMcpRequestAuthorizer(
           authService,
@@ -1493,6 +1859,7 @@ async function _setupAPI(
               read: clients.read,
             }),
             documentPermissionService,
+            ...(mcpOAuth ? { oauth: mcpOAuth } : {}),
           },
         ),
       },
@@ -1537,6 +1904,17 @@ async function _setupAPI(
     authorizationService,
     relationalDb,
     readableDocuments,
+    // Read from the marks whether host sessions are on now: a key a session
+    // held signed as one, whatever the host does since.
+    hostSessionOfKey: (key) => {
+      const mark = hostSessionOfKey(
+        path.dirname(authStateDir(options.auth ?? {})),
+        key,
+      );
+      return mark
+        ? { id: mark.id, scope: mark.scope, grant: mark.grant }
+        : undefined;
+    },
     inspection,
     dispose,
   };
@@ -1749,7 +2127,18 @@ export async function initializeAndStartAPI(
     readiness,
     attachmentReadsFollowDocumentPolicy,
     settings,
+    hostSessions,
+    mcpOAuth,
   } = await _setupCommonInfrastructure(options);
+
+  // A request borne by a host session token writes signed by that session;
+  // any other caller's writes sign with what the host was handed, if anything.
+  const delegatedSigner: DelegatedSignerResolver | undefined = hostSessions
+    ? (context) =>
+        hostSessions.signerFor((context as { user?: unknown }).user) ??
+        options.delegatedSigner?.(context)
+    : options.delegatedSigner;
+  const apiOptions: Options = { ...options, delegatedSigner };
 
   const { documentModels, upgradeManifests, processors, subgraphs } =
     await packages.init();
@@ -1816,6 +2205,7 @@ export async function initializeAndStartAPI(
     {
       read: reactorClientModule.read,
       write: reactorClientModule.write,
+      callerWrite: reactorClient.callerWrite(createRequestCallerSigner()),
       client: reactorClient,
     },
     syncManager,
@@ -1832,7 +2222,7 @@ export async function initializeAndStartAPI(
     documentPermissionService,
     processors,
     subgraphs,
-    options,
+    apiOptions,
     settings,
     processorApp,
     readModels,
@@ -1858,6 +2248,7 @@ export async function initializeAndStartAPI(
       : undefined,
     reactorClientModule.reactorModule?.reactor,
     driveNodes,
+    mcpOAuth,
   );
 
   return {
@@ -1894,5 +2285,25 @@ function resolvePublicOrigin(
 
 function withScheme(origin: string): string {
   const trimmed = origin.replace(/\/+$/, "");
-  return /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`;
+  // A scheme is a scheme in any case (`HTTPS://`): the issuer writes it
+  // in lower case (`publicIssuerBase`).
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+/** Why `device_authorization` refuses on an ADMIN_ONLY host. */
+const HOST_SESSIONS_USELESS_UNDER_ADMIN_ONLY =
+  "This host runs with AUTH_ENABLED and no document permissions (ADMIN_ONLY): only its admins read or write documents there, and a host session administers nothing, whoever approves it. A host session token could do nothing on it. Turn on document permissions (DOCUMENT_PERMISSIONS_ENABLED=true) to issue them.";
+
+/** Whether an origin is plain HTTP to a name other than this computer's. */
+function insecureOffLoopback(origin: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    return false;
+  }
+  return (
+    url.protocol === "http:" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
 }

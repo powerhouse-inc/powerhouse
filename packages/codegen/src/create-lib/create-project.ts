@@ -2,7 +2,7 @@ import { runCmd, writeFileEnsuringDir } from "@powerhousedao/shared/clis";
 import chalk from "chalk";
 import fs from "node:fs";
 import path from "path";
-import { gitIgnoreTemplate } from "templates";
+import { gitIgnoreTemplate, withProjectRenown } from "templates";
 import { runOxfmt } from "utils";
 import {
   applyProjectCustomizations,
@@ -38,6 +38,8 @@ type CreateProjectArgs = {
   remoteDrive?: string;
   skipGitInit?: boolean;
   skipInstall?: boolean;
+  /** The Renown the project signs in at (`ph init --renown`). */
+  renownUrl?: string;
   /**
    * Path to an existing scaffolded project to clone instead of generating +
    * resolving deps from scratch. The clone's source + pnpm-lock.yaml are
@@ -60,6 +62,7 @@ export async function createProject({
   skipGitInit,
   skipInstall,
   clone,
+  renownUrl,
 }: CreateProjectArgs): Promise<CreateProjectResult> {
   const appPath = path.join(process.cwd(), name);
 
@@ -78,6 +81,7 @@ export async function createProject({
       skipGitInit,
       skipInstall,
       remoteDrive,
+      ...(renownUrl ? { renownUrl } : {}),
     });
   }
 
@@ -103,6 +107,7 @@ export async function createProject({
     version,
     remoteDrive,
     packageManager,
+    ...(renownUrl ? { renownUrl } : {}),
   });
   await writeAllGeneratedProjectFiles();
   // Must run last: it edits files `writeAllGeneratedProjectFiles` just created.
@@ -156,6 +161,7 @@ async function createProjectFromClone(args: {
   skipGitInit?: boolean;
   skipInstall?: boolean;
   remoteDrive?: string;
+  renownUrl?: string;
 }): Promise<CreateProjectResult> {
   const {
     name,
@@ -215,6 +221,18 @@ async function createProjectFromClone(args: {
 
   console.log(chalk.blue(`▶️ Applying project customizations...\n`));
   await applyProjectCustomizations({ name, projectDir: appPath, remoteDrive });
+  if (args.renownUrl) {
+    // The clone's own Renown gives way to the one ph init was given.
+    const file = path.join(appPath, "powerhouse.config.json");
+    const config = JSON.parse(fs.readFileSync(file, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    fs.writeFileSync(
+      file,
+      `${JSON.stringify(withProjectRenown(config, args.renownUrl), null, 2)}\n`,
+    );
+  }
   // seedUserOwnedFile semantics: adds hosts/ to clones that lack it,
   // preserves it where the clone source already carried one.
   await writeGeneratedHostsFiles(appPath, name);

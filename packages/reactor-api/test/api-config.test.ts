@@ -13,7 +13,6 @@ import {
   reactorApiConfigFromEnv,
   type ReactorApiConfig,
 } from "../src/api-config.js";
-import { ADMIN_USERS } from "../src/graphql/system/env/index.js";
 import { initializeAndStartAPI } from "../src/server.js";
 import { DEFAULT_PERMISSION_CACHE_TTL_MS } from "../src/services/permission-cache.js";
 
@@ -81,6 +80,16 @@ const rows: Array<[string, Record<string, string>, ReactorApiConfig]> = [
     },
     { server: { publicUrl: "c.example" } },
   ],
+  [
+    "PUBLIC_URL_ALIASES, comma-separated",
+    { PUBLIC_URL_ALIASES: " https://www.a.example, ,a.example:8443 " },
+    {
+      server: {
+        publicUrlAliases: ["https://www.a.example", "a.example:8443"],
+      },
+    },
+  ],
+  ["blank PUBLIC_URL_ALIASES is unset", { PUBLIC_URL_ALIASES: " , " }, {}],
   ["AUTH_ENABLED=true", { AUTH_ENABLED: "true" }, { auth: { enabled: true } }],
   [
     "AUTH_ENABLED is exact",
@@ -147,6 +156,21 @@ const rows: Array<[string, Record<string, string>, ReactorApiConfig]> = [
     "WS_CREDENTIAL_RECHECK_INTERVAL_MS",
     { WS_CREDENTIAL_RECHECK_INTERVAL_MS: "250" },
     { auth: { wsRecheckMs: 250 } },
+  ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL in milliseconds",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "30000" },
+    { auth: { credentialRefreshMs: 30_000 } },
+  ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL as a duration",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "5m" },
+    { auth: { credentialRefreshMs: 300_000 } },
+  ],
+  [
+    "PH_CREDENTIAL_REFRESH_INTERVAL=0 turns the refresh off",
+    { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
+    { auth: { credentialRefreshMs: 0 } },
   ],
   ["ACCESS=open", { ACCESS: "open" }, { auth: { access: { mode: "open" } } }],
   [
@@ -234,6 +258,9 @@ describe("reactorApiConfigFromEnv", () => {
     ["CREDENTIAL_VERIFICATION_CACHE_TTL_MS", "-1", {}],
     ["WS_CREDENTIAL_RECHECK_INTERVAL_MS", "often", {}],
     ["WS_CREDENTIAL_RECHECK_INTERVAL_MS", " ", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "soon", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "-1", {}],
+    ["PH_CREDENTIAL_REFRESH_INTERVAL", "2d", {}],
     ["ACCESS_GATE_GRACE_MS", "a day", {}],
     ["ACCESS_GATE_GRACE_MS", "-1", {}],
     ["ACCESS_GATE_GRACE_MS", "1.5", {}],
@@ -259,21 +286,6 @@ describe("reactorApiConfigFromEnv", () => {
         PH_ATTACHMENT_S3_BUCKET: undefined,
       } as Record<string, string | undefined>),
     ).toThrow(/PH_ATTACHMENT_S3_BUCKET/);
-  });
-});
-
-describe("ADMIN_USERS", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("reads the env on access, not at import", () => {
-    vi.stubEnv("ADMIN_USERS", " 0xAA ,0xbb");
-    expect([...ADMIN_USERS]).toEqual(["0xaa", "0xbb"]);
-    expect(ADMIN_USERS.length).toBe(2);
-    expect(Array.isArray(ADMIN_USERS)).toBe(true);
-    vi.stubEnv("ADMIN_USERS", undefined);
-    expect([...ADMIN_USERS]).toEqual([]);
   });
 });
 

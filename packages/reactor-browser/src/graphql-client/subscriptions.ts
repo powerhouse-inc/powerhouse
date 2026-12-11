@@ -6,7 +6,13 @@ import {
   type DocumentChangesSubscription,
   type JobChangesSubscription,
 } from "../graphql/gen/schema.js";
-import type { BearerTokenProvider } from "./auth.js";
+import {
+  bearerTargetOf,
+  retriesWithoutAudience,
+  warnIfBearerIgnoresTarget,
+  type BearerTarget,
+  type BearerTokenProvider,
+} from "./auth.js";
 
 /** The `documentChanges` payload, exactly as the Switchboard sends it. */
 export type DocumentChangesEventPayload =
@@ -25,6 +31,9 @@ export type DocumentChangesSubscriptionOptions = {
    * up.
    */
   connectionParams?: () => Promise<ConnectionParams>;
+
+  /** Whether an auth refusal is retried once ({@link AuthConnection}). */
+  retriesWithoutAudience?: (close: unknown) => boolean;
 
   /** Called once per server event. */
   onEvent: (event: DocumentChangesEventPayload) => void;
@@ -47,7 +56,12 @@ export type DocumentChangesSubscriptionOptions = {
  */
 const authCloseReasons: readonly string[] = [
   "authentication-required",
+  // A pre-F3g host's answer to any bearer it refuses.
   "bearer-rejected",
+  // An F3g host's, to a bearer refused for anything but the host it names.
+  "bearer-refused",
+  "audience-mismatch",
+  "audience-missing",
 ];
 
 /** graphql-ws's own `isLikeCloseEvent`, which it does not export. */
@@ -94,9 +108,9 @@ export function startDocumentChangesSubscription(
     // it, so decline instead of burning the five default attempts and then
     // reporting the same failure a half-minute later. Everything else - a
     // network drop, a 1006, a server restart - keeps graphql-ws's own default,
-    // which retries close events and gives up on anything else.
-    shouldRetry: (errOrCloseEvent) =>
-      isLikeCloseEvent(errOrCloseEvent) && !isAuthRefusalClose(errOrCloseEvent),
+    // which retries close events and gives up on anything else. A pre-F3g
+    // host's refusal of a bearer that named it is retried once without aud.
+    shouldRetry: shouldRetryWith(options.retriesWithoutAudience),
   });
 
   const unsubscribe = client.subscribe<DocumentChangesSubscription>(
@@ -156,6 +170,8 @@ export type JobChangesSocketOptions = {
   wsUrl: string;
   /** Resolves the `ConnectionInit` payload, per connect. */
   connectionParams?: () => Promise<ConnectionParams>;
+  /** Whether an auth refusal is retried once ({@link AuthConnection}). */
+  retriesWithoutAudience?: (close: unknown) => boolean;
 };
 
 /**
@@ -170,9 +186,7 @@ export function createJobChangesSocket(
     (client ??= createClient({
       url: options.wsUrl,
       connectionParams: options.connectionParams,
-      shouldRetry: (errOrCloseEvent) =>
-        isLikeCloseEvent(errOrCloseEvent) &&
-        !isAuthRefusalClose(errOrCloseEvent),
+      shouldRetry: shouldRetryWith(options.retriesWithoutAudience),
     }));
   return {
     watch(jobId, onEvent, onError) {
@@ -228,7 +242,8 @@ export function subscriptionsUrlFromGraphqlUrl(url: string): string {
 }
 
 /**
- * Turns a bearer token provider into `connectionParams`.
+ * Turns a bearer token provider into `connectionParams`, its bearer naming
+ * the host at `wsUrl` (F3g).
  *
  * The header key is the lowercase `authorization` the Switchboard's websocket
  * context factory reads. Without a token the payload is empty: an open
@@ -236,12 +251,53 @@ export function subscriptionsUrlFromGraphqlUrl(url: string): string {
  */
 export function makeAuthConnectionParams(
   tokenProvider: BearerTokenProvider,
+  wsUrl?: string,
 ): () => Promise<ConnectionParams> {
-  return async (): Promise<ConnectionParams> => {
-    const token = await tokenProvider();
-    if (!token) {
-      return {};
-    }
-    return { authorization: `Bearer ${token}` };
+  return makeAuthConnection(tokenProvider, wsUrl).connectionParams;
+}
+
+/** `connectionParams`, and whether a refusal of them is retried. */
+export type AuthConnection = {
+  connectionParams: () => Promise<ConnectionParams>;
+  /**
+   * Whether a close is a pre-F3g host refusing a bearer that named it
+   * (`bearer-rejected`, which such a host closes with for any `aud`): the
+   * socket connects once more, with a bearer that names no host.
+   */
+  retriesWithoutAudience: (close: unknown) => boolean;
+};
+
+export function makeAuthConnection(
+  tokenProvider: BearerTokenProvider,
+  wsUrl?: string,
+): AuthConnection {
+  let sent: BearerTarget | undefined;
+  return {
+    async connectionParams(): Promise<ConnectionParams> {
+      const target = bearerTargetOf(wsUrl);
+      const token = await tokenProvider(target);
+      // As the HTTP client does: a provider used only for subscriptions
+      // that ignores its target is named once too.
+      warnIfBearerIgnoresTarget(target, token);
+      sent = token ? target : undefined;
+      if (!token) {
+        return {};
+      }
+      return { authorization: `Bearer ${token}` };
+    },
+    retriesWithoutAudience: (close) =>
+      isLikeCloseEvent(close) &&
+      close.reason === "bearer-rejected" &&
+      retriesWithoutAudience(sent, { status: 401 }),
   };
+}
+
+/** graphql-ws's `shouldRetry`: transient closes, and the one audience retry. */
+function shouldRetryWith(
+  retriesWithoutAudience: ((close: unknown) => boolean) | undefined,
+): (errOrCloseEvent: unknown) => boolean {
+  return (errOrCloseEvent) =>
+    isLikeCloseEvent(errOrCloseEvent) &&
+    (!isAuthRefusalClose(errOrCloseEvent) ||
+      retriesWithoutAudience?.(errOrCloseEvent) === true);
 }

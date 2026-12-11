@@ -27,8 +27,25 @@ const serverSchema = z.object({
   port: port.default(4001),
   strictPort: z.boolean().default(false),
   basePath: z.string().default("/"),
-  /** Origin advertised in webhook URLs; a bare domain gets a scheme at use. */
+  /**
+   * The URL clients reach this host at (`PUBLIC_URL`): bearers must name it,
+   * it is the OAuth issuer (host sessions on a network), webhook URLs carry
+   * it, and the public routes' limits read `X-Forwarded-For`. A bare domain
+   * gets a scheme at use.
+   */
   publicUrl: z.string().optional(),
+  /**
+   * The name bearers and enrolments must give when `publicUrl` is unset
+   * (`PH_SWITCHBOARD_PUBLIC_URL`, the attachment service's URL, which is
+   * this switchboard). It turns on nothing else: OAuth, webhook URLs and the
+   * limits stay on `publicUrl`.
+   */
+  audienceUrl: z.string().optional(),
+  /**
+   * The other names the host answers under (`PUBLIC_URL_ALIASES`,
+   * comma-separated origins): bearers and enrolments may name them too.
+   */
+  publicUrlAliases: z.array(z.string().min(1)).optional(),
   /** Address to bind; unset binds every interface. */
   host: z.string().min(1).optional(),
   gatewayAdapter: z
@@ -143,16 +160,13 @@ const telemetrySchema = z.object({
 
 /**
  * `ACCESS`. A string refined rather than an enum, so an unknown value is
- * refused by name, and `members` points at what replaces it.
+ * refused by name.
  */
 const accessModeSchema = z.string().superRefine((mode, ctx) => {
   if (mode === "open" || mode === "licensed") return;
   ctx.addIssue({
     code: "custom",
-    message:
-      mode === "members"
-        ? "ACCESS=members is not supported; use ACCESS=licensed with Vetra's gate"
-        : `ACCESS=${mode} is not supported: use ACCESS=open (the default) or ACCESS=licensed`,
+    message: `ACCESS=${mode} is not supported: use ACCESS=open (the default) or ACCESS=licensed`,
   });
 });
 
@@ -173,6 +187,11 @@ const authSchema = z.object({
   requireAuthenticatedCaller: z.boolean().default(false),
   requireAuthenticatedCallerExemptPaths: z.array(z.string()).default([]),
   admins: z.array(z.string()).default([]),
+  /**
+   * Who operates the instance besides `admins`, as its launcher says
+   * (`PH_OPERATOR`): `os-user`, addresses, or both, comma separated.
+   */
+  operator: z.string().optional(),
   defaultProtection: z.boolean().default(false),
   attachmentReadsFollowDocumentPolicy: z.boolean().default(false),
   documentPermissions: z
@@ -185,13 +204,31 @@ const authSchema = z.object({
   /** Unset: 0 with a "self" renown source, else the AuthService default. */
   credentialCacheTtlMs: nonNegative.optional(),
   wsRecheckMs: nonNegative.optional(),
-  /** The first verified caller becomes the admin of a host with none. */
+  /** How often recorded credentials are re-checked at their Renown in the
+   *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); unset is a minute, 0 off,
+   *  else clamped to [10 s, 24 h] with a warning. */
+  credentialRefreshMs: nonNegative.optional(),
+  /** No longer read (warned when on): the operator runs the instance. */
   ownerClaim: z.boolean().default(false),
-  /** Keep verified credentials, and rely on them while Renown is away. */
+  /** No longer read (warned when on): Renown's answers are always kept. */
   offlineCredentials: z.boolean().default(false),
+  /** Renown unreachable: refuse a credential with no record and no answer. */
+  refuseUnseenOffline: z.boolean().default(false),
   access: accessSchema.prefault({}),
+  /**
+   * Sessions callers delegate to the host (`phs_` tokens): unset is on
+   * wherever the host's own credential check runs; `HOST_SESSIONS=false`
+   * turns it off. `maxDays` caps a session below the 30 days it has at most.
+   */
+  hostSessions: z
+    .object({
+      enabled: z.boolean().optional(),
+      maxDays: z.number().int().min(1).max(30).optional(),
+    })
+    .prefault({}),
   renown: z
     .object({
+      /** No longer read (warned): records, then Renown, decide. */
       source: z.enum(["self", "remote", "kept"]).optional(),
       url: z.string().min(1).optional(),
       switchboardUrl: z.string().min(1).optional(),
@@ -243,13 +280,9 @@ const privacySchema = z.object({
 const featuresSchema = z.object({
   /** Unset: on unless a plugin composition leaves it out. */
   mcp: z.boolean().optional(),
-  /** Unset: the config file's `workflows.enabled`, then off. */
+  /** Unset: off unless a plugin composition lists it. */
   workflows: z.boolean().optional(),
   documentModelSubgraphs: z.boolean().default(true),
-  /** Unset: the plugin host runs the default composition, the subsystems the
-   * switches above turn on. `true`: it runs the declared composition, where a
-   * plugin's presence is the switch. `false`: the deprecated inline boot. */
-  pluginHost: z.boolean().optional(),
   privacy: privacySchema.prefault({}),
 });
 
@@ -281,6 +314,8 @@ const attachmentsSchema = z.object({
 
 const identitySchema = z.object({
   keypairPath: z.string().optional(),
+  /** No longer read (warned): the instance signs with no user. */
+  storagePath: z.string().optional(),
   requireExisting: z.boolean().optional(),
   baseUrl: z.string().optional(),
 });

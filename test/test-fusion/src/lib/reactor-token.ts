@@ -1,4 +1,7 @@
-import { ambientRenownTokenProvider } from "@powerhousedao/reactor-browser/graphql-client";
+import {
+  ambientRenownTokenProvider,
+  type BearerTarget,
+} from "@powerhousedao/reactor-browser/graphql-client";
 import { readPersistedUser } from "@renown/sdk";
 import { RENOWN_APP_NAME } from "./renown";
 
@@ -18,16 +21,21 @@ const TOKEN_POLL_MS = 25;
  *
  * The namespace must match the one RenownProvider is given, or this reads
  * another storage key, finds nothing and never waits.
+ *
+ * The token names the host the request goes to (`target`): a switchboard
+ * refuses a 6.4 bearer that names none.
  */
-export async function rehydratedRenownToken(): Promise<string | undefined> {
-  const token = await ambientRenownTokenProvider();
+export async function rehydratedRenownToken(
+  target?: BearerTarget,
+): Promise<string | undefined> {
+  const token = await ambientRenownTokenProvider(target);
   if (token) return token;
   if (!readPersistedUser(RENOWN_APP_NAME)) return undefined;
 
   const deadline = Date.now() + TOKEN_WAIT_MS;
   while (Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, TOKEN_POLL_MS));
-    const retry = await ambientRenownTokenProvider();
+    const retry = await ambientRenownTokenProvider(target);
     if (retry) return retry;
   }
   throw new Error(

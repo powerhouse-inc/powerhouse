@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/shared",
-  "version": "6.3.0-dev.20",
+  "version": "6.4.0-next.14",
   "type": "module",
   "sideEffects": false,
   "publishConfig": {
@@ -54,6 +54,10 @@
     "./connect/*": {
       "source": "./connect/*.ts",
       "import": "./dist/connect/*.js"
+    },
+    "./testing": {
+      "source": "./testing/index.ts",
+      "import": "./dist/testing/index.js"
     },
     "./host-tokens": {
       "source": "./host-tokens/index.ts",
@@ -111,6 +115,30 @@
       "source": "./clis/ph-dir.ts",
       "import": "./dist/clis/ph-dir.mjs"
     },
+    "./clis/owner-only": {
+      "source": "./clis/owner-only.ts",
+      "import": "./dist/clis/owner-only.mjs"
+    },
+    "./clis/identity": {
+      "source": "./clis/identity.ts",
+      "import": "./dist/clis/identity.mjs"
+    },
+    "./clis/credential-records": {
+      "source": "./clis/credential-records.ts",
+      "import": "./dist/clis/credential-records.mjs"
+    },
+    "./clis/sessions": {
+      "source": "./clis/sessions.ts",
+      "import": "./dist/clis/sessions.mjs"
+    },
+    "./clis/host-sessions": {
+      "source": "./clis/host-sessions.ts",
+      "import": "./dist/clis/host-sessions.mjs"
+    },
+    "./clis/local-sign-in": {
+      "source": "./clis/local-sign-in.ts",
+      "import": "./dist/clis/local-sign-in.mjs"
+    },
     "./clis/real-paths": {
       "source": "./clis/real-paths.ts",
       "import": "./dist/clis/real-paths.mjs"
@@ -126,6 +154,10 @@
     "./clis/retired-flags": {
       "source": "./clis/retired-flags.ts",
       "import": "./dist/clis/retired-flags.mjs"
+    },
+    "./clis/unsigned-writes": {
+      "source": "./clis/unsigned-writes.ts",
+      "import": "./dist/clis/unsigned-writes.mjs"
     },
     "./clis/deprecations": {
       "source": "./clis/deprecations.ts",

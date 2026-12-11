@@ -11,7 +11,9 @@ This command:
 1. Generates or loads a cryptographic identity (DID) for the CLI
 2. Opens your browser to the Renown authentication page
 3. You authorize the CLI's DID to act on behalf of your Ethereum address
-4. Stores the credentials locally in .ph/.renown.json
+4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:
+   the Renown named with --renown-url, else the project's (auth.renown.url), else
+   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.
   `,
   args: loginArgs,
   handler: async (args) => {
@@ -19,38 +21,45 @@ This command:
       console.log(args);
     }
 
+    if (args.status) {
+      const { runWhoami } = await import("../services/identity.js");
+      process.exitCode = await runWhoami(args);
+      return;
+    }
+
+    if (args.logout) {
+      const { runLogout } = await import("../services/identity.js");
+      process.exitCode = await runLogout(args);
+      return;
+    }
+
+    // The Renown to log in at: the one named, else the project's, else
+    // PH_CONNECT_RENOWN_URL's, else the default. Other logins are kept.
+    const { selectedRenown } =
+      await import("@powerhousedao/shared/clis/identity");
+    const { DEFAULT_RENOWN_URL } =
+      await import("@powerhousedao/shared/constants");
+    const renownUrl =
+      selectedRenown(
+        {
+          ...(args.renownUrl ? { renownUrl: args.renownUrl } : {}),
+          projectDir: process.cwd(),
+        },
+        process.env,
+      ).url ?? DEFAULT_RENOWN_URL;
     const { getRenown } = await import("../services/auth.js");
-    const renown = await getRenown(args.renownUrl);
+    const renown = await getRenown(renownUrl, { prepareLogin: true });
 
     if (args.showDid) {
       console.log(renown.did);
       process.exit(0);
     }
 
-    if (args.status) {
-      const { getAuthStatus } = await import("@renown/sdk/node");
-      const status = getAuthStatus(renown);
-      if (!status.authenticated || !status.address) {
-        console.log("Not authenticated with an Ethereum address.");
-        console.log('Run "ph login" to authenticate.');
-      } else {
-        console.log("Authenticated");
-        console.log(`  ETH Address: ${status.address}`);
-        console.log(`  User DID: ${status.userDid}`);
-        console.log(`  Chain ID: ${status.chainId}`);
-        console.log(`  CLI DID: ${status.cliDid}`);
-        console.log(
-          `  Authenticated at: ${status.authenticatedAt?.toLocaleString()}`,
-        );
-        console.log(`  Renown URL: ${status.baseUrl}`);
-      }
-      process.exit(0);
-    }
-
-    if (args.logout) {
-      await handleLogout();
-      process.exit(0);
-    }
+    const { identityDataDir } =
+      await import("@powerhousedao/shared/clis/identity");
+    const { projectLoginNotice } = await import("../services/identity.js");
+    const notice = projectLoginNotice(identityDataDir());
+    if (notice) console.warn(notice);
 
     const { browserLogin } = await import("@renown/sdk/node");
 
@@ -61,7 +70,7 @@ This command:
       const timeoutMs = args.timeout ? args.timeout * 1000 : undefined;
 
       const result = await browserLogin(renown, {
-        renownUrl: args.renownUrl,
+        renownUrl,
         timeoutMs,
         onLoginUrl: (url, sessionId) => {
           console.log("Opening browser for authentication...");
@@ -92,6 +101,9 @@ This command:
       console.log(`  CLI DID: ${result.cliDid}`);
       console.log();
       console.log("The CLI can now act on behalf of your Ethereum identity.");
+      const { otherLoginsLine } = await import("../services/identity.js");
+      const also = otherLoginsLine(renownUrl);
+      if (also) console.log(also);
     } catch (error) {
       console.log(); // New line after dots
       throw error;
@@ -100,20 +112,3 @@ This command:
     process.exit(0);
   },
 });
-
-export async function handleLogout() {
-  const { getRenown } = await import("../services/auth.js");
-  const renown = await getRenown();
-  if (!renown.user) {
-    console.log("Not currently authenticated.");
-    return;
-  }
-
-  try {
-    await renown.logout();
-    console.log("Successfully logged out.");
-  } catch (error) {
-    console.error("Failed to clear credentials.");
-    console.debug(error);
-  }
-}

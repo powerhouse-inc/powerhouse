@@ -1,4 +1,5 @@
 import { getRuntimeConfig } from "@powerhousedao/connect-core/runtime-config";
+import type { ConnectRouterContext } from "@powerhousedao/connect-core/router";
 import { lazyRouteComponent } from "@tanstack/react-router";
 import type * as SettingsModule from "./index.js";
 
@@ -6,6 +7,11 @@ import type * as SettingsModule from "./index.js";
  * route importing the tabs would evaluate before the config loads. */
 export const aiAssistantEnabled = () =>
   getRuntimeConfig().connect.ai?.assistantEnabled ?? false;
+
+/** Whether a switchboard this Connect is configured for issues access tokens
+ * (found after boot, so the tabs are read again when it is). */
+export const accessTokensEnabled = ({ store }: ConnectRouterContext) =>
+  (store.accessTokens?.hosts.length ?? 0) > 0;
 
 // Loaded with the settings page, not with the app; the router preloads it on intent.
 const settings = () => import("./index.js");

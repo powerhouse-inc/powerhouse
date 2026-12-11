@@ -11,13 +11,10 @@ import { argsSchema as switchboardArgs } from "../src/runners/switchboard.js";
 
 const packageDir = new URL("..", import.meta.url);
 
-/** `src/cli.ts` runs `ph connect studio` for a `ph connect` without a subcommand. */
-const DEFAULT_SUBCOMMANDS = { connect: "studio" };
-
 /**
  * What `ph run <host> [verb]` passes on to a runner: each runner's
  * `argsSchema`, and the runners of the hosts `ph init` scaffolds
- * (codegen's `boilerplate/hosts.ts`). A compound host such as `vetra` lists
+ * (codegen's `boilerplate/hosts.ts`). A compound host such as `dev` lists
  * its members' runners. An empty list: the host's runner isn't listed here.
  */
 export const RUN = {
@@ -34,7 +31,7 @@ export const RUN = {
   hosts: {
     connect: ["connect"],
     switchboard: ["switchboard"],
-    vetra: ["switchboard", "connect"],
+    dev: ["switchboard", "connect"],
     cli: ["switchboard", "connect"],
     desktop: [],
     assistant: [],
@@ -49,7 +46,7 @@ export async function commandFiles() {
   return cliCommandFiles({
     cli: "ph-cli",
     bin: "ph",
-    commands: await listCliCommands(phCliCommands, cmdTs, DEFAULT_SUBCOMMANDS),
+    commands: await listCliCommands(phCliCommands, cmdTs),
     extra: RUN,
     docsTitle: `Powerhouse CLI Commands (${version})`,
     docsIntroduction:

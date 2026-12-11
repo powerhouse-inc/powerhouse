@@ -2,11 +2,14 @@ import { closePage } from "@powerhousedao/coverage-baseline/playwright";
 // Connect routed to the Vetra switchboard (4002) by a rewritten served config.
 
 import type { Locator, Page } from "@playwright/test";
+import { addFolder } from "@powerhousedao/shared/document-drive";
 import {
   expect,
   reactorWorkerModeRequested,
   test,
 } from "./helpers/fixtures.js";
+import { signInByLink } from "./helpers/sign-in.js";
+import { signedWriter, type SignedWriter } from "./helpers/signed-writer.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
 import { waitForAppReady } from "./helpers/wait.js";
 
@@ -74,13 +77,16 @@ async function gql<T>(
   return result.data;
 }
 
+// The switchboard signs no write for its callers: the spec's own writes there
+// are signed.
+let writer: Promise<SignedWriter> | undefined;
+function switchboardWriter(): Promise<SignedWriter> {
+  writer ??= signedWriter(`${SWITCHBOARD}/graphql`);
+  return writer;
+}
+
 async function createSwitchboardDrive(): Promise<string> {
-  const { createEmptyDocument } = await gql<{
-    createEmptyDocument: { id: string };
-  }>(
-    `mutation { createEmptyDocument(documentType: "powerhouse/document-drive") { id } }`,
-  );
-  return createEmptyDocument.id;
+  return (await switchboardWriter()).create("powerhouse/document-drive");
 }
 
 async function folderNames(driveId: string): Promise<string[]> {
@@ -98,18 +104,13 @@ async function addFoldersOnSwitchboard(
   driveId: string,
   names: string[],
 ): Promise<void> {
-  await gql(
-    `mutation($id: String!, $actions: [ActionInput!]!) { execute(documentIdOrSlug: $id, actions: $actions) { id } }`,
-    {
-      id: driveId,
-      actions: names.map((name) => ({
-        id: crypto.randomUUID(),
-        type: "ADD_FOLDER",
-        timestampUtcMs: new Date().toISOString(),
-        input: { id: crypto.randomUUID(), name, parentFolder: null },
-        scope: "global",
-      })),
-    },
+  await (
+    await switchboardWriter()
+  ).execute(
+    driveId,
+    names.map((name) =>
+      addFolder({ id: crypto.randomUUID(), name, parentFolder: null }),
+    ),
   );
 }
 
@@ -398,8 +399,7 @@ test.describe("Connect routed to a switchboard", () => {
       home: placed,
       drives: [{ id: placed, sync: false }, { id: synced }],
     }));
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
 
     const table = await routing(page);
     expect(table.backends).toEqual(["connect-local", "sb"]);
@@ -438,8 +438,7 @@ test.describe("Connect routed to a switchboard", () => {
       home: drive,
       drives: [placed ? { id: drive, sync: false } : { id: drive }],
     }));
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
     await expect
       .poll(() => syncedDriveIds(page), { timeout: LONG_VISIBLE_TIMEOUT })
       .toContain(drive);
@@ -490,8 +489,7 @@ test.describe("Connect routed to a switchboard", () => {
       drives: [{ id: home }],
       newDrives: "sb",
     }));
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
     await routing(page);
 
     const name = `On sb ${crypto.randomUUID().slice(0, 8)}`;
@@ -535,8 +533,7 @@ test.describe("Connect routed to a switchboard", () => {
       drives: [{ id: home }],
       newDrives: "sb",
     }));
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
     await routing(page);
 
     await page.route(`${SWITCHBOARD}/graphql**`, (route) => route.abort());
@@ -556,8 +553,7 @@ test.describe("Connect routed to a switchboard", () => {
       home: drive,
       drives: [{ id: drive }],
     }));
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
 
     expect((await routing(page)).backends).toEqual(["sb"]);
     expect(
@@ -590,6 +586,7 @@ test.describe("Connect routed to a switchboard", () => {
       home: drive,
       drives: [configPlaces ? { id: drive, sync: false } : { id: drive }],
     }));
+    await signInByLink(page);
 
     const section = await driveSettings(page, drive);
     await expect(section).toContainText("Opens on sb.");
@@ -667,8 +664,7 @@ test.describe("Connect routed to a switchboard", () => {
     const other = await context.newPage();
     await serveRouted(page, served);
     await serveRouted(other, served);
-    await page.goto("/");
-    await waitForAppReady(page);
+    await signInByLink(page);
     await other.goto("/");
     await waitForAppReady(other);
     await expect

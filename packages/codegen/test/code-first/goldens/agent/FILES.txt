@@ -1,0 +1,10 @@
+agents/agent-profiles/AgentBase.md
+agents/agent-profiles/helper.md
+agents/agent-profiles/main.md
+agents/agent.ts
+agents/helper.agent.ts
+agents/main.agent.ts
+agents/profiles.json
+cli/index.ts
+hosts/agent/host.js
+powerhouse.manifest.json

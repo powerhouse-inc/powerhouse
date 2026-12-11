@@ -8,6 +8,7 @@ import {
   positional,
   string,
 } from "cmd-ts";
+import { DEFAULT_RENOWN_URL, LEGACY_RENOWN_URL } from "../constants.js";
 import { debugArgs } from "./common.js";
 
 const versionDescription =
@@ -69,6 +70,17 @@ export const migrateArgs = {
     long: "rename-conflicting-types",
     description:
       "With --document-models or --document-model: rename a model type that has the name of a scalar, such as Address, by prefixing the model's name (InvoiceAddress), instead of refusing the model. The GraphQL type name changes; the TypeScript name the model's compat exports keeps the old name.",
+  }),
+  identity: flag({
+    type: optional(boolean),
+    long: "identity",
+    description:
+      "Run only the identity step, which `ph migrate` runs first: withdraw at Renown the logins a project and Studio's agent kept before Powerhouse 6.4 and remove them (the switchboard's own key stays), remove the owner claim, the preview's trusted keys and the dead identity settings, write .ph/.gitignore, summarise and remove a 6.3 host's record of unsigned writes, and report who administers the host. A second run has nothing to do. With --dry-run it asks nothing and writes nothing.",
+  }),
+  renownUrl: option({
+    type: optional(string),
+    long: "renown-url",
+    description: `The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to ${LEGACY_RENOWN_URL}, where \`ph login\` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of ${LEGACY_RENOWN_URL}, ${DEFAULT_RENOWN_URL} and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's \`ph login\` logged in there), and withdraws the login at the one that holds it.`,
   }),
   dryRun: flag({
     type: optional(boolean),

@@ -48,6 +48,57 @@ export function switchboardOfDrive(url: string): SwitchboardDrive | undefined {
   return { base, graphql: `${base}/graphql`, slug };
 }
 
+/** The slice of a Connect config that names switchboards. */
+export type ConnectSwitchboardConfig = {
+  instance?: { remoteBackends?: readonly { url?: unknown }[] } | null;
+  drives?: { defaultDrives?: readonly unknown[] } | null;
+};
+
+/**
+ * The switchboards a Connect config is set up for, by base (`<origin>[/
+ * <prefix>]`): its remote backends', then its remote default drives', once
+ * each. A `${origin}` one is on `pageOrigin`, the page's own origin, whose
+ * server proxies that switchboard. A default drive URL that is no drive
+ * address counts by its origin, as Connect reaches it.
+ */
+export function connectConfigSwitchboards(
+  config: ConnectSwitchboardConfig | undefined,
+  pageOrigin: string,
+): string[] {
+  const urls = [
+    ...(config?.instance?.remoteBackends ?? []).map((backend) => backend.url),
+    ...(config?.drives?.defaultDrives ?? []).map((drive) =>
+      drive && typeof drive === "object" && "url" in drive
+        ? (drive as { url?: unknown }).url
+        : undefined,
+    ),
+  ];
+  const page = pageOrigin.replace(/\/+$/, "");
+  const bases = new Set<string>();
+  for (const url of urls) {
+    if (typeof url !== "string" || url === "") continue;
+    const base =
+      switchboardOfDrive(url)?.base ??
+      (() => {
+        try {
+          const parsed = new URL(url);
+          return parsed.protocol === "http:" || parsed.protocol === "https:"
+            ? parsed.origin
+            : undefined;
+        } catch {
+          return undefined;
+        }
+      })();
+    if (!base) continue;
+    bases.add(
+      base.startsWith(ORIGIN_PLACEHOLDER)
+        ? `${page}${base.slice(ORIGIN_PLACEHOLDER.length)}`
+        : base,
+    );
+  }
+  return [...bases];
+}
+
 /** Why `url` is refused as a reactor link, naming the drive address to use. */
 export function driveAddressMessage(url: string): string {
   const graphql =

@@ -22,7 +22,17 @@ import { SYNC_REMOTES_CHANGED_EVENT } from "@powerhousedao/reactor-browser/rpc";
 import {
   addPHEventHandlers,
   addRemoteDrive,
+  bearerTargetOf,
+  createAccessTokenService,
+  createBrowserIdentity,
+  discoverAccessTokenHosts,
+  setAccessTokens,
+  createLocalSignIn,
   createSwitchboardDirectory,
+  credentialRefusalHandler,
+  desktopShell,
+  localSignInAvailable,
+  setCredentialRefusalHandler,
   DocumentCache,
   fetchDriveInfo,
   DRIVE_DOCUMENT_TYPES,
@@ -58,6 +68,7 @@ import {
   BrowserKeyStorage,
   RenownBuilder,
   RenownCryptoBuilder,
+  type RenownCryptoSigner,
 } from "@renown/sdk";
 import {
   logger,
@@ -65,6 +76,7 @@ import {
   type UpgradeManifest,
 } from "document-model";
 import { initFeatureFlags } from "../feature-flags.js";
+import { pendingSignInFragment } from "../local-sign-in-fragment.js";
 
 import { NoRegistryDiscoveryService } from "../no-registry-discovery.js";
 import { PackageDiscoveryService } from "../package-discovery.js";
@@ -94,7 +106,10 @@ import {
 } from "@powerhousedao/connect-core/runtime";
 import { placementIdb } from "../utils/placement-idb.js";
 import { setDrivePlacements } from "./drive-placements.js";
-import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
+import {
+  connectConfigSwitchboards,
+  switchboardOfDrive,
+} from "@powerhousedao/shared/host-tokens";
 import { getSharedDeps, pageSharedImports } from "../shared-deps.js";
 import { isPackagedConnectDist } from "../utils/build-info.js";
 import {
@@ -292,6 +307,12 @@ export async function createReactor(
   const renownChainId = getRuntimeConfig().connect.renown?.chainId;
 
   const keyPairStorage = await BrowserKeyStorage.create();
+  // A sign-in link's `#ph-sign-in=` or `#ph-sign-out`, taken at boot.
+  const signInFragment = pendingSignInFragment();
+  if (signInFragment?.kind === "sign-out") {
+    // The tab forgets its session key too: the next one starts afresh.
+    await keyPairStorage.removeKeyPair();
+  }
   const cryptoBuilder = new RenownCryptoBuilder().withKeyPairStorage(
     keyPairStorage,
   );
@@ -313,6 +334,17 @@ export async function createReactor(
     .withCrypto(renownCrypto)
     .build();
 
+  // Sign-in by link (F3d), before any client asks as the user: the link's
+  // code exchanged at the server that serves this page, a credential past
+  // its date dropped, a renewal that is due made.
+  const signInEndpoint = { base: import.meta.env.BASE_URL };
+  const localSignIn = createLocalSignIn({ renown, ...signInEndpoint });
+  await localSignIn
+    .start(signInFragment)
+    .catch((error: unknown) =>
+      logger.error("Sign-in by link failed: @error", error),
+    );
+
   // Sync getter is safe: loadComponent() warmed the cache before createReactor,
   // and it throws loudly if a future caller violates that boot ordering.
   const runtimeConfig = getRuntimeConfig();
@@ -327,7 +359,6 @@ export async function createReactor(
   await packageManager.init(
     localPackage,
     runtimeConfig.localPackage?.version,
-    phGlobalConfig.studioMode,
     connectConfig.workflowsEnabled,
     getConnectPluginUi().commonEditors,
   );
@@ -437,8 +468,14 @@ export async function createReactor(
   const placementsResolved = resolveSwitchboardDrives(
     placements?.drives ?? [],
     (url) =>
-      fetchDriveInfo(url, async () =>
-        renown.user ? renown.getBearerToken({ expiresIn: 10 }) : undefined,
+      fetchDriveInfo(url, async (target) =>
+        renown.user
+          ? renown.getBearerToken({
+              expiresIn: 10,
+              // It names the switchboard it goes to (F3g).
+              ...(target?.aud ? { aud: target.aud } : {}),
+            })
+          : undefined,
       ),
     {
       findServed: async (drive) => {
@@ -451,6 +488,28 @@ export async function createReactor(
   const routerSettings = runtimeConfig.connect.instance?.router;
   const remoteDriveUrl =
     remoteBackends.at(0)?.url ?? phGlobalConfig.defaultDrivesUrl;
+
+  // Hosted Connect without a login (F3d): the first signature with nobody
+  // signed in signs this browser's pseudonym in, enrolled at the switchboards
+  // the tab writes to. A page a local server serves keeps to its link.
+  let localServed: Promise<boolean> | undefined;
+  const browserIdentity = createBrowserIdentity({
+    renown,
+    store: () => Promise.resolve(keyPairStorage),
+    hosts: () => tabSwitchboards(store, remoteDriveUrl),
+    localSignInAvailable: () =>
+      (localServed ??= localSignInAvailable(signInEndpoint)),
+    chainId: renownChainId,
+  });
+  // The desktop shell signs its page in with its own key.
+  if (!desktopShell()) {
+    (renown.signer as RenownCryptoSigner).ensureUser = () =>
+      browserIdentity.ensure();
+  }
+  setCredentialRefusalHandler(
+    credentialRefusalHandler({ renown, localSignIn, browserIdentity }),
+  );
+  browserIdentity.start();
 
   // The tab's reactor v2, with all versions and upgrade manifests.
   const localReactor = async ({
@@ -469,6 +528,7 @@ export async function createReactor(
         renownEndpoints,
         unsupportedStoredDocuments,
         multiReactor,
+        remoteDriveUrl,
       );
     }
     const packageSpecs = packageManager
@@ -517,7 +577,7 @@ export async function createReactor(
     if (workerSource.kind === "unavailable") {
       store.loading = false;
       throw new Error(
-        "reactorWorker is enabled but this deployment serves no reactor worker bundle (__reactor_worker__/); rebuild with ph connect build or open with ?reactorWorker=false",
+        "reactorWorker is enabled but this deployment serves no reactor worker bundle (__reactor_worker__/); rebuild with ph connect build or open with ?reactorClient=in-process",
       );
     }
     const workerClient = createWorkerReactorClientModule({
@@ -530,7 +590,6 @@ export async function createReactor(
       cdnUrl: packageManager.cdnUrl ?? "",
       packageSpecs,
       sharedImports: sharedDeps?.imports ?? pageSharedImports(),
-      studioMode: phGlobalConfig.studioMode,
       workflowsEnabled: connectConfig.workflowsEnabled,
       renownChainId,
       featureFlags: reactorFeatureFlags,
@@ -539,10 +598,12 @@ export async function createReactor(
       createSignaturePolicy,
       unsupportedStoredDocuments,
       renownEndpoints,
+      ownBackend: remoteDriveUrl,
       documentModelModules,
       upgradeManifests,
       documentModelLoader,
       renown,
+      ensureUser: desktopShell() ? undefined : () => browserIdentity.ensure(),
       onReload: (reason) => {
         logger.warn("Reactor worker requested reload: @reason", reason);
         reloadForWorker(reason, () => window.location.reload());
@@ -650,10 +711,12 @@ export async function createReactor(
     phGlobalConfig.defaultDrivesUrl,
   );
   if (switchboardOrigin) {
-    const attachmentJwtHandler = async (_url: string) => {
+    const attachmentJwtHandler = async (url: string) => {
       if (!renown.user) return undefined;
-      // aud omitted: server rejects aud-bearing tokens. Re-enable once both sides support it.
-      return renown.getBearerToken({ expiresIn: 10 });
+      // It names the switchboard it goes to (F3g), unless that one answered
+      // the tab's other requests as pre-F3g.
+      const aud = bearerTargetOf(url)?.aud;
+      return renown.getBearerToken({ expiresIn: 10, ...(aud ? { aud } : {}) });
     };
     const attachmentServiceAt = (remoteUrl: string) =>
       createRemoteAttachmentService({
@@ -676,6 +739,34 @@ export async function createReactor(
   setDocumentCache(documentCache);
   setRenown(renown);
   setFeatures(features);
+
+  // Access tokens (F3e part 2): the settings tab shows once a switchboard
+  // this Connect is configured for is found to issue them. In the
+  // background: a switchboard that does not answer must not hold the boot.
+  // The desktop shell signs its page in with its own key.
+  if (!desktopShell()) {
+    void discoverAccessTokenHosts(
+      connectConfigSwitchboards(runtimeConfig.connect, window.location.origin),
+    )
+      .then((hosts) => {
+        if (hosts.length === 0) return;
+        setAccessTokens(
+          createAccessTokenService({
+            renown,
+            hosts,
+            localEndpoint: signInEndpoint,
+            browserCredential: (grant) => browserIdentity.credentialFor(grant),
+            ensureSignedIn: () => browserIdentity.ensure(),
+          }),
+        );
+      })
+      .catch((error: unknown) =>
+        logger.warn(
+          "Could not ask the switchboards for access tokens: @error",
+          error,
+        ),
+      );
+  }
 
   // Add default/remote drives in the background so the app renders immediately.
   // They are tracked before the drives are set, so a waiting route sees them pending.
@@ -875,6 +966,21 @@ function routeAttachments(
     byBackend,
     fallback,
   );
+}
+
+/** The switchboards this tab writes to: its directory's and the drive URL's. */
+function tabSwitchboards(
+  store: PHStore,
+  driveUrl: string | undefined,
+): string[] {
+  const bases = (store.switchboards?.list() ?? []).map((entry) => entry.base);
+  const drive = driveUrl ? switchboardOfDrive(driveUrl)?.base : undefined;
+  if (drive) bases.push(drive);
+  // A base the page proxies is a path on its own origin.
+  const absolute = bases.map((base) =>
+    new URL(base, window.location.origin).href.replace(/\/+$/, ""),
+  );
+  return [...new Set(absolute)];
 }
 
 function getDriveUrl() {

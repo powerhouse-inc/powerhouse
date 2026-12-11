@@ -66,6 +66,8 @@ Initialize a new project
 
 **Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
 
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
+
 **Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
 
@@ -184,6 +186,8 @@ Initialize a new global project
 
 **Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
 
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
+
 **Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
 
@@ -258,11 +262,8 @@ Use your local `powerhouse` monorepo dependencies the current project.
 - [Generate Connect Routes](#generate-connect-routes)
 - [Generate Desktop Shell](#generate-desktop-shell)
 - [Generate Hosts](#generate-hosts)
-- [Vetra](#vetra)
+- [Generate Agent](#generate-agent)
 - [Connect](#connect)
-- [Connect Studio](#connect-studio)
-- [Connect Build](#connect-build)
-- [Connect Preview](#connect-preview)
 - [Connect Config](#connect-config)
 - [Build](#build)
 - [Publish](#publish)
@@ -277,15 +278,28 @@ Use your local `powerhouse` monorepo dependencies the current project.
 - [Model](#model)
 - [Model Check](#model-check)
 - [Model Inspect](#model-inspect)
-- [Switchboard](#switchboard)
+- [Mutate](#mutate)
 - [Login](#login)
 - [Logout](#logout)
+- [Whoami](#whoami)
+- [Identity](#identity)
+- [Identity Password](#identity-password)
+- [Identity New](#identity-new)
+- [Credentials](#credentials)
+- [Credentials List](#credentials-list)
+- [Credentials Withdraw](#credentials-withdraw)
+- [Token](#token)
+- [Token Create](#token-create)
+- [Token Approve](#token-approve)
+- [Token List](#token-list)
+- [Token Withdraw](#token-withdraw)
 - [Install](#install)
 - [Uninstall](#uninstall)
 - [Run](#run)
 - [Host](#host)
 - [Host Check](#host-check)
 - [Host Export](#host-export)
+- [Vetra](#vetra)
 
 
 ## Init
@@ -313,6 +327,8 @@ Initialize a new project
 **Version** - Specify the exact semver release version to use for your project. - Usage: `--version, -v <str>`
 
 **Remote Drive** - Remote drive identifier. - Usage: `--remote-drive, -r <str>`
+
+**Renown** - The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url &lt;url&gt;. - Usage: `--renown <str>`
 
 **Clone** - Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored). - Usage: `--clone <str>`
 
@@ -352,8 +368,6 @@ Re-generate all modules in the current project
 
 
 ### Flags
-**Extract** - Instead of generating code, write a spec for every module into specs/ (one-shot migration to documents-as-source-of-truth) - Usage: `--extract, -x`
-
 **Help** - show help - Usage: `--help, -h`
 
 
@@ -363,8 +377,6 @@ Generate a document model
 
 
 ### Options
-**Document** - Path to a document model spec (.phd or .json) to generate a legacy document model from - Usage: `--document, -d <file>`
-
 **Dir** - Name of the directory of an existing document model to re-generate (my-document-model or document-models/my-document-model) - Usage: `--dir <dir>`
 
 **Name** - Create a document model with this name, with its editor - Usage: `--name, -n <str>`
@@ -374,8 +386,6 @@ Generate a document model
 
 ### Flags
 **All** - Re-generate all existing document models in the current project - Usage: `--all, -a`
-
-**Extract** - Write a powerhouse/document-model spec for each existing document model into specs/document-models/ - Usage: `--extract, -x`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
@@ -392,8 +402,6 @@ Generate a document editor
 
 **Document Type** - The document type for the new editor - Usage: `--document-type, -t <str>`
 
-**Document** - Path to a powerhouse/document-editor spec file (.phd or .json) to drive codegen - Usage: `--document, -d <file>`
-
 **Dir** - Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor) - Usage: `--dir <dir>`
 
 
@@ -401,8 +409,6 @@ Generate a document editor
 
 ### Flags
 **All** - Re-generate all existing editors in the current project - Usage: `--all, -a`
-
-**Extract** - Write a powerhouse/document-editor spec for each existing editor into specs/editors/ - Usage: `--extract, -x`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
@@ -419,8 +425,6 @@ Generate a drive app
 
 **Document Types** - The document types allowed by the new app (repeatable or comma-separated) - Usage: `--document-types <value>, -t=<value>`
 
-**Document** - Path to a powerhouse/app spec file (.phd or .json) to drive codegen - Usage: `--document, -d <file>`
-
 **Dir** - Name of the directory of an existing app to re-generate (my-app or editors/my-app) - Usage: `--dir <dir>`
 
 
@@ -431,8 +435,6 @@ Generate a drive app
 
 **Default:** `false`
 **All** - Re-generate all existing apps in the current project - Usage: `--all, -a`
-
-**Extract** - Write a powerhouse/app spec for each existing drive app into specs/apps/ - Usage: `--extract, -x`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
@@ -456,8 +458,6 @@ Generate a processor
 **Apps** - Whether the processor will run in switchboard (nodejs), connect (browser), or both - Usage: `--apps <value>`
 
 **Default:** `switchboard,connect`
-**Document** - Path to a powerhouse/processor spec file (.phd or .json) to drive codegen - Usage: `--document, -d <file>`
-
 **Dir** - Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor) - Usage: `--dir <dir>`
 
 
@@ -465,8 +465,6 @@ Generate a processor
 
 ### Flags
 **All** - Re-generate all existing processors in the current project - Usage: `--all, -a`
-
-**Extract** - Write a powerhouse/processor spec for each existing processor into specs/processors/ - Usage: `--extract, -x`
 
 **Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 
@@ -483,8 +481,6 @@ Generate a subgraph
 ### Options
 **Name** - Create a subgraph with this name. A subgraph directory that already exists keeps its form - Usage: `--name, -n <str>`
 
-**Document** - Path to a powerhouse/subgraph spec file (.phd or .json) to generate a legacy subgraph from. A subgraph directory that already exists keeps its form - Usage: `--document, -d <file>`
-
 **Dir** - Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph) - Usage: `--dir <dir>`
 
 
@@ -492,8 +488,6 @@ Generate a subgraph
 
 ### Flags
 **All** - Re-generate all existing subgraphs in the current project - Usage: `--all, -a`
-
-**Extract** - Write a powerhouse/subgraph spec for each existing subgraph into specs/subgraphs/ - Usage: `--extract, -x`
 
 **Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 
@@ -677,376 +671,34 @@ Generate hosts/&lt;name&gt;/outputs.js + outputs.d.ts (typed $output token trees
 **Help** - show help - Usage: `--help, -h`
 
 
-## Vetra
-
-The vetra command sets up a Vetra development environment for working with Vetra projects.
-It starts a Vetra Switchboard and optionally Connect Studio, enabling document collaboration 
-and real-time processing with a "Vetra" drive or connection to remote drives.
-
-**What it does:**
-- 1. Starts a Vetra Switchboard with a "Vetra" drive for document storage
-- 2. Optionally connects to remote drives instead of creating a local drive
-- 3. Starts Connect Studio pointing to the Switchboard for user interaction (unless disabled)
-- 4. Enables real-time updates, collaboration, and code generation
-
-Default drives:
-Connect's default drives resolve to the Vetra drive (and the preview drive
-when using --watch), plus any drives configured under
-connect.drives.defaultDrives in powerhouse.config.json - de-duplicated by
-URL, so configuring project drives does not cost you the Vetra drive.
-An explicit --default-drives-url is appended to that list (de-duplicated);
-it never replaces the Vetra drive.
-
-Every drive on the local Switchboard:
-Studio has no reactor of its own: it reads and writes on the local
-Switchboard (connect.instance.reactorClient "remote"), so it lists every
-drive there, such as one an agent adds through MCP, and a drive created in
-Studio lands there too. Not with --remote-drive, or when the project sets
-connect.instance.multiReactor or reactorClient itself.
-
-Preview drive app:
-Set vetra.previewDrive.app in powerhouse.config.json to the id of a drive
-app, and ph vetra --watch opens the Vetra Preview drive in that app: it sets
-the drive's app when it creates the drive and each time it starts. Without
-the field the drive keeps the app it has.
-
-One Vetra per project:
-A running Vetra is recorded in .ph/vetra-runtime.json (its pid and the
-Connect, Switchboard and MCP URLs); a second `ph vetra` prints those and
-exits. --restart stops the recorded Vetra first, then starts this one; the
-`ph mcp` launcher reconnects to it on its next tool call. Studio restarts
-by itself when powerhouse.config.json changes.
-
+## Generate Agent
+Generate an agent for the project's Cli: its factory agents/&lt;name&gt;.agent.ts, its profile, and once the Cli (cli/index.ts, agents/agent.ts) and the agent host (hosts/agent/host.js). `ph run agent` runs it.
 
 
 
 ### Options
-**Switchboard Port** - port to use for the Vetra Switchboard - Usage: `--switchboard-port <number>`
+**Name** - Create an agent with this name. Its kebab-case form is the agent id (^[a-z][a-z0-9-]*$) and the file name; an agent that exists is refused - Usage: `--name, -n <str>`
 
-**Connect Port** - port to use for the Vetra Connect - Usage: `--connect-port <number>`
+**Role** - main (default): the agent the Cli runs, with memory. sub: a sub-agent another agent delegates to, without memory or workspace of its own - Usage: `--role <value>`
 
-**Remote Drive** - URL of remote drive to connect to (skips switchboard initialization) - Usage: `--remote-drive <str>`
-
-**Drives Public Base** - public base URL for the drive URLs advertised to Connect; each drive is exposed as &lt;base&gt;/d/&lt;slug&gt; instead of `http://localhost:<switchboard-port>/d/<slug>`. Use when the switchboard is reachable through a reverse proxy. - Usage: `--drives-public-base <str>`
-
-**Db Path** - Database path or connection string. Use a `postgres://` URL for Postgres; otherwise treated as a PGlite filesystem path. Leave unset for in-memory PGlite. - Usage: `--db-path <str>`
-
-**Renown Namespace** - Renown localStorage namespace; share it across Connects to share login. - Usage: `--renown-namespace <str>`
-
-**Base** - Base path for the app - Usage: `--base <str>`
-
-**Log Level** - Log level for the application - Usage: `--log-level <value>`
-
-**Environment:** `PH_CONNECT_LOG_LEVEL`
-**Default:** `info`
-**Packages** - Comma-separated list of package names to load - Usage: `--packages <str>`
-
-**Environment:** `PH_PACKAGES`
-**Local Package** - Path to local package to load during development - Usage: `--local-package <str>`
-
-**Environment:** `PH_LOCAL_PACKAGE`
-**Default Drives Url** - Comma-separated drive URLs to use as Connect's default drives. - Usage: `--default-drives-url <str>`
-
-**Drive Preserve Strategy** - The preservation strategy to use on default drives - Usage: `--drive-preserve-strategy <value>`
-
-**Default:** `preserve-by-url-and-detach`
-**Host** - Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address. - Usage: `--host <str>`
-
-**Watch Timeout** - Amount of time to wait before a file is considered changed - Usage: `--watch-timeout <number>`
-
-**Default:** `300`
-**Https Key File** - path to the ssl key file - Usage: `--https-key-file <str>`
-
-**Https Cert File** - path to the ssl cert file - Usage: `--https-cert-file <str>`
-
-**Remote Drives** - Specify remote drive URLs to use - Usage: `--remote-drives <str>`
+**Default:** `main`
+**Parent** - With --role sub: the main agent to add the sub-agent to, in the `agents` record of agents/&lt;parent&gt;.agent.ts - Usage: `--parent <str>`
 
 
 
 
 ### Flags
-**Watch** - Enable dynamic loading for document-models and editors in connect-studio and switchboard - Usage: `--watch, -w`
+**All** - Re-sync agents/profiles.json and the manifest from the agents/*.agent.ts files; rewrites no agent file - Usage: `--all, -a`
 
-**Default:** `false`
-**Logs** - Show additional logs - Usage: `--logs`
-
-**Default:** `false`
-**Restart** - Stop this project's running Vetra first (the pid in .ph/vetra-runtime.json), then start - Usage: `--restart`
-
-**Default:** `false`
-**Disable Connect** - Skip Connect initialization (only start switchboard and reactor) - Usage: `--disable-connect`
-
-**Default:** `false`
-**Interactive** - Enable interactive mode for code generation (requires user confirmation before generating code) - Usage: `--interactive`
-
-**Default:** `false`
-**Ignore Local** - Do not load local packages from this project - Usage: `--ignore-local`
-
-**Force** - Force dep pre-optimization regardless of whether deps have changed. - Usage: `--force`
+**Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Open** - Open browser on startup - Usage: `--open`
-
-**Cors** - Enable CORS - Usage: `--cors`
-
-**Strict Port** - Exit if specified port is already in use - Usage: `--strictPort`
-
-**Print Urls** - Print server urls - Usage: `--print-urls`
-
-**Default:** `true`
-**Bind Cli Shortcuts** - Bind CLI shortcuts - Usage: `--bind-cli-shortcuts`
-
-**Default:** `true`
-**Https** - Use https - Usage: `--https`
-
-**Dev** - enable development mode to load local packages - Usage: `--dev`
 
 **Help** - show help - Usage: `--help, -h`
 
 
 ## Connect
-Powerhouse Connect commands. Use with `studio`, `build`, `preview`, or `config`. Defaults to `studio` if not specified.
-
-## Connect Studio
-The studio command starts the Connect Studio, a development environment for building
-and testing Powerhouse applications. It provides a visual interface for working with
-your project.
-
-**What it does:**
-- 1. Starts a local Connect Studio server
-- 2. Provides a web interface for development
-- 3. Allows you to interact with your project components
-- 4. Supports various configuration options for customization
-
-
-
-
-### Options
-**Port** - Port to run the dev server on. - Usage: `--port <number>`
-
-**Default:** `3000`
-**Renown Namespace** - Renown localStorage namespace; share it across Connects to share login. - Usage: `--renown-namespace <str>`
-
-**Base** - Base path for the app - Usage: `--base <str>`
-
-**Log Level** - Log level for the application - Usage: `--log-level <value>`
-
-**Environment:** `PH_CONNECT_LOG_LEVEL`
-**Default:** `info`
-**Packages** - Comma-separated list of package names to load - Usage: `--packages <str>`
-
-**Environment:** `PH_PACKAGES`
-**Local Package** - Path to local package to load during development - Usage: `--local-package <str>`
-
-**Environment:** `PH_LOCAL_PACKAGE`
-**Default Drives Url** - Comma-separated drive URLs to use as Connect's default drives. - Usage: `--default-drives-url <str>`
-
-**Drive Preserve Strategy** - The preservation strategy to use on default drives - Usage: `--drive-preserve-strategy <value>`
-
-**Default:** `preserve-by-url-and-detach`
-**Host** - Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address. - Usage: `--host <str>`
-
-**Watch Timeout** - Amount of time to wait before a file is considered changed - Usage: `--watch-timeout <number>`
-
-**Default:** `300`
-
-
-
-
-### Flags
-**Ignore Local** - Do not load local packages from this project - Usage: `--ignore-local`
-
-**Force** - Force dep pre-optimization regardless of whether deps have changed. - Usage: `--force`
-
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Open** - Open browser on startup - Usage: `--open`
-
-**Cors** - Enable CORS - Usage: `--cors`
-
-**Strict Port** - Exit if specified port is already in use - Usage: `--strictPort`
-
-**Print Urls** - Print server urls - Usage: `--print-urls`
-
-**Default:** `true`
-**Bind Cli Shortcuts** - Bind CLI shortcuts - Usage: `--bind-cli-shortcuts`
-
-**Default:** `true`
-**Help** - show help - Usage: `--help, -h`
-
-
-## Connect Build
-The Connect build command creates a production build with the project's local and
-external packages included.
-
-Runtime-config overrides (all combinable — last wins on collision):
-  ph connect build                                    Build with the current source config.
-  ph connect build &lt;key&gt; &lt;value&gt;                      Build with a positional override applied (e.g. ph connect build connect.renown.url `https://renown.staging`).
-  ph connect build --&lt;field&gt; &lt;value&gt;                  Build with a per-field flag override (e.g. --renown-url `https://renown.staging`).
-  ph connect build --json '\{"app":\{"workflowsEnabled":true\}\}'
-                                                      Build with a bulk override. The payload is the connect.* block
-                                                      without the "connect" wrapper; unknown keys are rejected.
-
-Build has no read mode; passing only &lt;key&gt; without &lt;value&gt; errors out (use `ph connect config <key>` to read).
-
-
-
-
-### Options
-**Out Dir** - Output directory - Usage: `--outDir <str>`
-
-**Default:** `.ph/connect-build/dist/`
-**Json** - Inline JSON override for the runtime connect.* block, without the "connect" wrapper, e.g. '\{"app":\{"workflowsEnabled":true\},"renown":\{"url":"..."\}\}'. A top-level packageRegistryUrl is also accepted. Validated against the runtime schema (unknown keys fail); deep-merged on top of source powerhouse.config.json. Individual --flag values beat --json on collision. - Usage: `--json <str>`
-
-**Renown Url** - Override connect.renown.url. - Usage: `--renown-url <str>`
-
-**Renown Network Id** - Override connect.renown.networkId. - Usage: `--renown-network-id <str>`
-
-**Renown Chain Id** - Override connect.renown.chainId. - Usage: `--renown-chain-id <number>`
-
-**Renown Namespace** - Renown localStorage namespace; share it across Connects to share login. - Usage: `--renown-namespace <str>`
-
-**Renown Switchboard Url** - Override connect.renown.switchboardUrl. When set, enables in-page Renown sign-in. - Usage: `--renown-switchboard-url <str>`
-
-**Allow Add Drive** - Override connect.drives.allowAddDrive (top-level add-drive toggle). - Usage: `--allow-add-drive <value>`
-
-**External Packages** - Override connect.packages.externalEnabled. - Usage: `--external-packages <value>`
-
-**Workflows** - Override connect.app.workflowsEnabled (load the @powerhousedao/workflow package: workflow + connection documents, their editors and Workflow Studio). - Usage: `--workflows <value>`
-
-**Remote Drives Enabled** - Override connect.drives.sections.remote.enabled (the unified cloud+public section). - Usage: `--remote-drives-enabled <value>`
-
-**Remote Drives Allow Add** - Override connect.drives.sections.remote.allowAdd. - Usage: `--remote-drives-allow-add <value>`
-
-**Remote Drives Allow Delete** - Override connect.drives.sections.remote.allowDelete. - Usage: `--remote-drives-allow-delete <value>`
-
-**Local Drives Enabled** - Override connect.drives.sections.local.enabled. - Usage: `--local-drives-enabled <value>`
-
-**Local Drives Allow Add** - Override connect.drives.sections.local.allowAdd. - Usage: `--local-drives-allow-add <value>`
-
-**Local Drives Allow Delete** - Override connect.drives.sections.local.allowDelete. - Usage: `--local-drives-allow-delete <value>`
-
-**Packages Registry** - Override the top-level packageRegistryUrl. - Usage: `--packages-registry <str>`
-
-**App Name** - Override connect.branding.appName. - Usage: `--app-name <str>`
-
-**Home Background** - Override connect.home.background (the generic plugin's home screen). URL or path to an image, pinned bottom-right; pass an empty string ("") to reset to the bundled gradient. - Usage: `--home-background <str>`
-
-**Sentry Dsn** - Override connect.sentry.dsn (Sentry DSN URL). Pass an empty string ("") to set null and disable Sentry. - Usage: `--sentry-dsn <str>`
-
-**Sentry Env** - Override connect.sentry.env (Sentry environment label). - Usage: `--sentry-env <str>`
-
-**Sentry Tracing Enabled** - Override connect.sentry.tracing (Sentry performance tracing). - Usage: `--sentry-tracing-enabled <value>`
-
-**Favicon** - Path to a favicon file (e.g. .ico) to bundle in place of the default Connect icon. Emitted as icon.ico, or icon.svg/icon.png for those types; resolved relative to the build cwd. - Usage: `--favicon <str>`
-
-**Base** - Base path for the app - Usage: `--base <str>`
-
-**Log Level** - Log level for the application - Usage: `--log-level <value>`
-
-**Environment:** `PH_CONNECT_LOG_LEVEL`
-**Default:** `info`
-**Packages** - Comma-separated list of package names to load - Usage: `--packages <str>`
-
-**Environment:** `PH_PACKAGES`
-**Local Package** - Path to local package to load during development - Usage: `--local-package <str>`
-
-**Environment:** `PH_LOCAL_PACKAGE`
-**Default Drives Url** - Comma-separated drive URLs to use as Connect's default drives. - Usage: `--default-drives-url <str>`
-
-**Drive Preserve Strategy** - The preservation strategy to use on default drives - Usage: `--drive-preserve-strategy <value>`
-
-**Default:** `preserve-by-url-and-detach`
-
-
-
-
----
-
-## Parameters
-
-### Arguments
-**Key** - Dotted path inside the runtime config (e.g. connect.renown.url). Pair with &lt;value&gt; to set; pass alone to `ph connect config` to read. - Usage: `[key]`
-
-**Value** - Value to set at &lt;key&gt;. Coerced against the runtime schema (string, bool, number, enum). Arrays and objects require --json instead. - Usage: `[value]`
-
-
-
-
-### Flags
-**Dynamic Base** - Build one bundle that serves under any subpath; base resolved at serve time from a runtime global. Overrides --base. - Usage: `--dynamic-base`
-
-**Ignore Local** - Do not load local packages from this project - Usage: `--ignore-local`
-
-**Force** - Force dep pre-optimization regardless of whether deps have changed. - Usage: `--force`
-
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Help** - show help - Usage: `--help, -h`
-
-
-## Connect Preview
-The Connect preview command previews a built Connect project.
-NOTE: You must run `ph connect build` first
-
-
-
-
-### Options
-**Port** - Port to run the preview server on. - Usage: `--port <number>`
-
-**Default:** `4173`
-**Out Dir** - Output directory - Usage: `--outDir <str>`
-
-**Default:** `.ph/connect-build/dist/`
-**Base** - Base path for the app - Usage: `--base <str>`
-
-**Log Level** - Log level for the application - Usage: `--log-level <value>`
-
-**Environment:** `PH_CONNECT_LOG_LEVEL`
-**Default:** `info`
-**Packages** - Comma-separated list of package names to load - Usage: `--packages <str>`
-
-**Environment:** `PH_PACKAGES`
-**Local Package** - Path to local package to load during development - Usage: `--local-package <str>`
-
-**Environment:** `PH_LOCAL_PACKAGE`
-**Default Drives Url** - Comma-separated drive URLs to use as Connect's default drives. - Usage: `--default-drives-url <str>`
-
-**Drive Preserve Strategy** - The preservation strategy to use on default drives - Usage: `--drive-preserve-strategy <value>`
-
-**Default:** `preserve-by-url-and-detach`
-**Host** - Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address. - Usage: `--host <str>`
-
-**Watch Timeout** - Amount of time to wait before a file is considered changed - Usage: `--watch-timeout <number>`
-
-**Default:** `300`
-
-
-
-
-### Flags
-**Ignore Local** - Do not load local packages from this project - Usage: `--ignore-local`
-
-**Force** - Force dep pre-optimization regardless of whether deps have changed. - Usage: `--force`
-
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Open** - Open browser on startup - Usage: `--open`
-
-**Cors** - Enable CORS - Usage: `--cors`
-
-**Strict Port** - Exit if specified port is already in use - Usage: `--strictPort`
-
-**Print Urls** - Print server urls - Usage: `--print-urls`
-
-**Default:** `true`
-**Bind Cli Shortcuts** - Bind CLI shortcuts - Usage: `--bind-cli-shortcuts`
-
-**Default:** `true`
-**Help** - show help - Usage: `--help, -h`
-
+Powerhouse Connect. `ph connect` runs the project's connect host: it is `ph run connect dev`, as is `ph connect studio`; `ph connect build` is `ph run connect build` and `ph connect preview` is `ph run connect serve`. `ph connect config` reads and writes Connect's runtime configuration.
 
 ## Connect Config
 Read or update Connect's runtime configuration (powerhouse.config.json).
@@ -1180,7 +832,7 @@ can load and still fail at runtime, so don't publish it.
 **Ignore Type Errors** - Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime - Usage: `--ignore-type-errors`
 
 **Default:** `false`
-**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies - Usage: `--release`
+**Release** - Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies; also refuse a package with a Cli that does not declare @powerhousedao/clint - Usage: `--release`
 
 **Default:** `false`
 **Debug** - Log arguments passed to this command - Usage: `--debug`
@@ -1288,9 +940,10 @@ can be used to authenticate requests to Powerhouse APIs like reactor-api (Switch
 - 3. Outputs the token to stdout (info to stderr) for easy piping
 
 Prerequisites:
-  You must have a cryptographic identity. Run 'ph login' first to:
-  - Generate a keypair (stored in .ph/.keypair.json)
-  - Optionally link your Ethereum address (stored in .ph/.renown.json)
+  A Renown login: run 'ph login' first. It logs in at the project's Renown
+  (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default) and keeps the
+  login with its session key in ~/.ph/identities/renown, one login per Renown.
+  The token is minted from that login's key; without a login the command stops.
 
 Token Details:
   The generated token is a JWT (JSON Web Token) containing:
@@ -1298,26 +951,29 @@ Token Details:
   - Subject (sub): Your CLI's DID
   - Credential Subject: Chain ID, network ID, and address (if authenticated)
   - Expiration (exp): Based on --expiry option
-  - Audience (aud): If --audience is specified
+  - Audience (aud): the host --audience names, its URL or host[:port]. It is
+    required: a 6.4 host takes a token only when it names that host (F3g).
+    --no-audience mints one that names none, for a host older than 6.4
+  - The claim phAud, which says the token names its host when it has an aud
 
 Output:
 - Token information (DID, address, expiry) is printed to stderr
 - The token itself is printed to stdout for easy piping/copying
 
 This allows you to use the command in scripts:
-  TOKEN=$(ph access-token)
+  TOKEN=$(ph access-token --audience `http://localhost:4001`)
   curl -H "Authorization: Bearer $TOKEN" `http://localhost:4001/graphql`
 
 Usage with APIs:
   Generate token and use with curl
-  TOKEN=$(ph access-token --expiry 1d)
+  TOKEN=$(ph access-token --expiry 1d --audience `http://localhost:4001`)
   curl -X POST `http://localhost:4001/graphql` \
     -H "Content-Type: application/json" \
     -H "Authorization: Bearer $TOKEN" \
     -d '\{"query": "\{ drives \{ id name \} \}"\}'
 
   Export as environment variable
-  export PH_ACCESS_TOKEN=$(ph access-token)
+  export PH_ACCESS_TOKEN=$(ph access-token --audience `http://localhost:4001`)
 
 Notes:
   - Tokens are self-signed using your CLI's private key
@@ -1332,12 +988,15 @@ Notes:
 **Expiry** - Token expiry duration. Supports: "7d" (days), "24h" (hours), "3600" or "3600s" (seconds) - Usage: `--expiry <str>`
 
 **Default:** `7d`
-**Audience** - Target audience URL for the token - Usage: `--audience <str>`
+**Audience** - The host the token is for (its aud): its URL or host[:port]. Required, unless --no-audience: a 6.4 host refuses a token that names another host, or none - Usage: `--audience <str>`
 
 
 
 
 ### Flags
+**No Audience** - Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it - Usage: `--no-audience`
+
+**Default:** `false`
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
@@ -1482,20 +1141,20 @@ It reads the powerhouse.config.json file and shows the packages that are current
 Serve the project's reactor-mcp tools to a coding agent over stdio.
 
 Use it as the MCP server command in .mcp.json, .cursor/mcp.json and
-.gemini/settings.json. Tools are listed at once, without waiting for Vetra.
-The first tool call connects to the project's running Vetra (found through
-.ph/vetra-runtime.json), or starts one in the background and waits for it to
-be ready: `ph run vetra --strictPort` when the project has a hosts/vetra
-host, else `ph vetra --strictPort --watch`. How the start goes is reported
-as MCP progress notifications when the client sent a progressToken, else on
+.gemini/settings.json. Tools are listed at once, without waiting for the
+project's dev stack. The first tool call connects to the running one (found
+through .ph/vetra-runtime.json), or starts one in the background and waits
+for it to be ready: `ph run dev --strictPort`, the project's hosts/dev host
+(hosts/vetra in a project that has it and no hosts/dev). How
+the start goes is reported as MCP progress notifications when the client sent a progressToken, else on
 stderr.
-Startup failures come back as tool errors carrying Vetra's output, which is
-also written to .ph/vetra.log.
+Startup failures come back as tool errors carrying the stack's output, which
+is also written to .ph/vetra.log.
 
 Beside reactor-mcp's tools it serves restartVetra, which stops the project's
-Vetra, starts it again and returns its URLs. When Vetra restarts some other
-way (stopped and started again, or `ph vetra --restart` in a project
-without a hosts/vetra host), the next tool call connects to the new one.
+dev stack, starts it again and returns its URLs. When the stack restarts some
+other way (stopped and started again), the next tool call connects to the new
+one.
 
 
 
@@ -1503,7 +1162,7 @@ without a hosts/vetra host), the next tool call connects to the new one.
 ### Options
 **Project Dir** - Powerhouse project to serve. Defaults to the nearest directory above the working directory that holds powerhouse.config.json. - Usage: `--project-dir <str>`
 
-**Start Timeout** - Seconds to wait for Vetra to answer /ready after starting it on the first tool call - Usage: `--start-timeout <number>`
+**Start Timeout** - Seconds to wait for the dev host to answer /ready after starting it on the first tool call - Usage: `--start-timeout <number>`
 
 **Default:** `120`
 
@@ -1517,7 +1176,7 @@ without a hosts/vetra host), the next tool call connects to the new one.
 
 
 ## Migrate
-Run migrations. --document-models and --subgraphs convert legacy document models and legacy subgraphs.
+Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.
 
 
 
@@ -1538,6 +1197,8 @@ Run migrations. --document-models and --subgraphs convert legacy document models
 
 **Document Model** - Convert only the legacy document model in this directory of the document models directory. Repeat it for more directories. Implies --document-models. - Usage: `--document-model <str>`
 
+**Renown Url** - The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to `https://www.renown.id`, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of `https://www.renown.id`, `https://renown-staging.vetra.io` and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it. - Usage: `--renown-url <str>`
+
 
 
 
@@ -1551,6 +1212,8 @@ Run migrations. --document-models and --subgraphs convert legacy document models
 **Document Models** - Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without &lt;name&gt;.json is read from its latest v&lt;N&gt;/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and &lt;name&gt;.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies. - Usage: `--document-models`
 
 **Rename Conflicting Types** - With --document-models or --document-model: rename a model type that has the name of a scalar, such as Address, by prefixing the model's name (InvoiceAddress), instead of refusing the model. The GraphQL type name changes; the TypeScript name the model's compat exports keeps the old name. - Usage: `--rename-conflicting-types`
+
+**Identity** - Run only the identity step, which `ph migrate` runs first: withdraw at Renown the logins a project and Studio's agent kept before Powerhouse 6.4 and remove them (the switchboard's own key stays), remove the owner claim, the preview's trusted keys and the dead identity settings, write .ph/.gitignore, summarise and remove a 6.3 host's record of unsigned writes, and report who administers the host. A second run has nothing to do. With --dry-run it asks nothing and writes nothing. - Usage: `--identity`
 
 **Dry Run** - Print the diff of every file the migration would add, change or delete, and write nothing. It installs nothing and regenerates no code; it lists those steps instead. - Usage: `--dry-run`
 
@@ -1659,74 +1322,67 @@ Experimental: the command, its output and the JSON report can change in any rele
 **Help** - show help - Usage: `--help, -h`
 
 
-## Switchboard
+## Mutate
 
-The switchboard command starts a local Switchboard instance, which acts as the document
-processing engine for Powerhouse projects. It provides the infrastructure for document
-models, processors, and real-time updates.
+Send a change to a document on a switchboard, signed as you (your Renown login or pseudonym, or the
+key in PH_IDENTITY_KEY) through ph-cli's own session "ph-cli": a Powerhouse 6.4 host signs nothing
+for its callers. The actions are plain objects; no document model is needed but for --create.
 
-**What it does:**
-- 1. Starts a local switchboard server
-- 2. Loads document models and processors
-- 3. Provides an API for document operations
-- 4. Enables real-time document processing
-- 5. Can authenticate with remote services using your identity from 'ph login'
+  ph mutate &lt;document&gt; &lt;TYPE&gt; [--input &lt;json&gt; | --input-file &lt;file&gt;] [--scope &lt;scope&gt;] [--branch &lt;branch&gt;]
+  ph mutate &lt;document&gt; --actions &lt;file.json&gt;
+  ph mutate --create &lt;type&gt; [--parent &lt;drive&gt;] [--name &lt;name&gt;]
+  ph mutate --delete &lt;document&gt; [--cascade]
+
+The switchboard is --url (its GraphQL endpoint or base URL), else the one this project runs (its run
+record). A refusal prints the host's code (UNSIGNED_WRITE and its reason, or another) and its fix.
+  
 
 
 
-### Flags
-**Https** - Use https - Usage: `--https`
+---
 
-**Dev** - enable development mode to load local packages - Usage: `--dev`
+## Parameters
 
-**Ignore Local** - Do not load local packages from this project - Usage: `--ignore-local`
+### Arguments
+**Document** - The document to change: its id or slug - Usage: `[document]`
 
-**Debug** - Log arguments passed to this command - Usage: `--debug`
-
-**Use Identity** - enable identity using keypair from ph login (uses ~/.ph/keypair.json) - Usage: `--use-identity`
-
-**Require Identity** - require existing keypair, fail if not found (implies --use-identity) - Usage: `--require-identity`
-
-**Migrate** - Run database migrations and exit - Usage: `--migrate`
-
-**Migrate Status** - Show migration status and exit - Usage: `--migrate-status`
-
-**Reset** - Wipe the local PGlite switchboard storage after confirmation, then exit - Usage: `--reset`
-
-**Yes** - Skip the interactive confirmation prompt for --reset (required for non-interactive use) - Usage: `--yes, -y`
-
-**Mcp** - enable Mcp route at /mcp - Usage: `--mcp`
-
-**Default:** `true`
-**Use Vetra Drive** - Use a Vetra drive - Usage: `--use-vetra-drive`
-
-**Default:** `false`
-**Help** - show help - Usage: `--help, -h`
+**Type** - The action's type, as the document model names it (SET_NAME) - Usage: `[TYPE]`
 
 
 
 
 ### Options
-**Https Key File** - path to the ssl key file - Usage: `--https-key-file <str>`
+**Input** - The action's input as JSON (default: \{\}) - Usage: `--input <str>`
 
-**Https Cert File** - path to the ssl cert file - Usage: `--https-cert-file <str>`
+**Input File** - A file holding the action's input as JSON - Usage: `--input-file <str>`
 
-**Remote Drives** - Specify remote drive URLs to use - Usage: `--remote-drives <str>`
+**Scope** - The action's scope (default: global) - Usage: `--scope <str>`
 
-**Packages** - Comma-separated list of package names to load - Usage: `--packages <str>`
+**Branch** - The branch to write to (default: main) - Usage: `--branch <str>`
 
-**Environment:** `PH_PACKAGES`
-**Port** - Port to host the api - Usage: `--port <number>`
+**Actions** - A JSON file with the actions to send, in order: an array of \{ type, input, scope \} - Usage: `--actions <str>`
 
-**Default:** `4001`
-**Base Path** - base path for the API endpoints (overrides BASE_PATH) - Usage: `--base-path <str>`
+**Create** - Create a document of this type (powerhouse/document-model); its model must be one ph-cli holds: a base model, the project's or a package's in powerhouse.config.json - Usage: `--create <str>`
 
-**Keypair Path** - path to custom keypair file for identity - Usage: `--keypair-path <str>`
+**Parent** - With --create: the drive (id or slug) to file the new document in - Usage: `--parent <str>`
 
-**Vetra Drive Id** - Specify a Vetra drive ID - Usage: `--vetra-drive-id <str>`
+**Name** - With --create: the new document's name - Usage: `--name <str>`
 
-**Default:** `vetra`
-**Db Path** - path to the database - Usage: `--db-path <str>`
+**Delete** - Delete this document (id or slug); the host removes the links to it and its drive entry - Usage: `--delete <str>`
+
+**Url** - The switchboard: its GraphQL endpoint or base URL (default: the one this project runs, from its run record) - Usage: `--url <str>`
+
+
+
+
+### Flags
+**Cascade** - With --delete: also delete the documents only it holds (its children) - Usage: `--cascade`
+
+**Json** - Print JSON for scripts - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
 
 
 ## Login
@@ -1738,16 +1394,16 @@ the CLI to act on behalf of your Ethereum identity for authenticated operations.
 - 1. Generates or loads a cryptographic identity (DID) for the CLI
 - 2. Opens your browser to the Renown authentication page
 - 3. You authorize the CLI's DID to act on behalf of your Ethereum address
-- 4. Stores the credentials locally in .ph/.renown.json
+- 4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:
+   the Renown named with --renown-url, else the project's (auth.renown.url), else
+   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.
   
 
 
 
 ### Options
-**Renown Url** - Renown server URL. - Usage: `--renown-url <str>`
+**Renown Url** - The Renown to log in at. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else `https://renown-staging.vetra.io`. - Usage: `--renown-url <str>`
 
-**Environment:** `PH_CONNECT_RENOWN_URL`
-**Default:** `https//www.renown.id`
 **Timeout** - Authentication timeout in seconds. - Usage: `--timeout <number>`
 
 **Default:** `300`
@@ -1769,11 +1425,277 @@ the CLI to act on behalf of your Ethereum identity for authenticated operations.
 
 ## Logout
 
-The logout command removes an existing session created with 'ph login'
+The logout command withdraws your Renown login at Renown and deletes it from this computer,
+its key included. Your pseudonym acts again.
+
+
+
+### Options
+**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
+
 
 
 
 ### Flags
+**All** - Log out at every Renown - Usage: `--all`
+
+**Force** - Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page) - Usage: `--force`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Whoami
+
+Show who acts here: your Renown login when you are logged in (`ph login`), else your
+pseudonym, an Ethereum key made without a login and shown as "Anonymous" and a short
+address. Reads files only; `--check` also asks Renown whether the login is still valid.
+  
+
+
+
+### Flags
+**Json** - Print the identity as JSON - Usage: `--json`
+
+**Check** - Ask Renown whether the login is still valid (network) - Usage: `--check`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+### Options
+**Renown Url** - The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (`https://renown-staging.vetra.io` among several). - Usage: `--renown-url <str>`
+
+
+## Identity
+Your pseudonym and identities for services: `password`, `new`.
+
+## Identity Password
+Set, change or remove the password of your pseudonym, in the home folder and in every store it was copied into. Makes the pseudonym when there is none.
+
+
+
+### Flags
+**Remove** - Remove the password: the key is kept readable by your user only - Usage: `--remove`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Identity New
+Make an identity for a service: a new Ethereum key, printed as `PH_IDENTITY_KEY=0x...` with the name it signs under (Anonymous 0x1a2b...9f3c). Writes nothing unless --save names a file, which is readable by you only and never overwritten. A process with PH_IDENTITY_KEY set signs its own writes with that key.
+
+
+
+### Options
+**Label** - What the identity is for (the service's name): printed with it and kept in the saved file - Usage: `--label <str>`
+
+**Save** - Write the key to this file, readable by you only, instead of printing it; an existing file is never overwritten - Usage: `--save <str>`
+
+
+
+
+### Flags
+**Json** - Print the identity as JSON - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Credentials
+The credentials this store's host accepts: `list`, `withdraw`.
+
+## Credentials List
+
+List the credentials this store's host accepts by its own record (`.ph/credentials` in the
+data folder): who, the session's label, who wrote it, its expiry and whether it verifies.
+  
+
+
+
+### Options
+**Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
+
+
+
+
+### Flags
+**All** - Also list withdrawn credentials - Usage: `--all`
+
+**Json** - Print the records as JSON - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Credentials Withdraw
+
+Withdraw credential records by id prefix, address or label. A running host refuses a withdrawn
+credential from its next request, and the withdrawal holds after a restart.
+  
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Id Address Label *[required]*** - Records to withdraw: an id prefix, an address or a label - Usage: `[...id | address | label]`
+
+
+
+
+### Flags
+**Expired** - Remove expired records and the tombstones of expired ones - Usage: `--expired`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+
+
+### Options
+**Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
+
+
+## Token
+Host session tokens for tools that sign nothing themselves: `create`, `approve`, `list`, `withdraw`.
+
+## Token Create
+
+Create a host session token: a token for a tool that signs nothing itself (curl, a script, an MCP
+client), with which the host signs that tool's document changes as you, labelled. It runs the host's
+OAuth device grant: with a pseudonym it approves the grant itself after asking you; with a Renown
+login it opens the host's page, where you approve it with Renown. That works only with a Renown
+that signs the token's label: the host refuses one Renown signs under its own label. The token
+lives at most 30 days and administers nothing.
+
+Only the token goes to stdout, so a script can keep it:
+  TOKEN=$(ph token create --label billing --days 7)
+  curl -H "Authorization: Bearer $TOKEN" `http://localhost:4001/graphql` ...
+  
+
+
+
+### Options
+**Url** - The host, as its consent page names it (default: this project's switchboard on localhost) - Usage: `--url <str>`
+
+**Label** - What the session is called, as the operations it signs name it (default: ph token) - Usage: `--label <str>`
+
+**Days** - How many days the token lives, 1 to 30 (default: 30) - Usage: `--days <number>`
+
+**Replace** - A session to withdraw once the new token is issued: its id (or a prefix) or label - Usage: `--replace <str>`
+
+**Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
+
+
+
+
+### Flags
+**Yes** - Approve without asking (for scripts) - Usage: `--yes, -y`
+
+**Json** - Print JSON for scripts - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Token Approve
+
+Approve a code a device or tool shows (the host's consent page names this command): shows what you
+would allow, asks, then signs the session's credential as your pseudonym. Approve only a code you
+started yourself in the last 10 minutes.
+  
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Code *[required]*** - The code the device or tool shows, e.g. WXYZ-BCDF - Usage: `<code>`
+
+
+
+
+### Options
+**Url** - The host, as its consent page names it (default: this project's switchboard on localhost) - Usage: `--url <str>`
+
+
+
+
+### Flags
+**Yes** - Approve without asking (for scripts) - Usage: `--yes, -y`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Token List
+
+List the host sessions of this store (`.ph/host-sessions` in the data folder): label, who, how it
+was granted, the client, its dates and last use. With --url, the host's own list of yours.
+  
+
+
+
+### Options
+**Url** - The host, as its consent page names it (default: this project's switchboard on localhost) - Usage: `--url <str>`
+
+**Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
+
+
+
+
+### Flags
+**Json** - Print JSON for scripts - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Token Withdraw
+
+Withdraw a host session by its id (or a prefix) or label: its tokens are refused from their next
+request, and the withdrawal holds after a restart. With --url, at the host, as yourself.
+  
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Id Label *[required]*** - The session to withdraw: its id (or a prefix) or its label - Usage: `<id | label>`
+
+
+
+
+### Options
+**Url** - The host, as its consent page names it (default: this project's switchboard on localhost) - Usage: `--url <str>`
+
+**Data Dir** - The store's data folder (default: PH_USER_DATA_DIR, else the project) - Usage: `--data-dir <str>`
+
+
+
+
+### Flags
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
 **Help** - show help - Usage: `--help, -h`
 
 
@@ -1875,7 +1797,7 @@ removal of packages, updates configuration files, and ensures proper cleanup.
 
 
 ## Run
-Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts.
+Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts. `ph run <package>/<host>` runs a host that an installed package supplies.
 
 
 
@@ -1884,7 +1806,7 @@ Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's 
 ## Parameters
 
 ### Arguments
-**Host *[required]*** - Folder name under hosts/ (e.g. vetra, connect). - Usage: `<host>`
+**Host *[required]*** - Folder name under hosts/ (e.g. dev, connect), or `<package>/<host>` for one in an installed package's hosts/ (e.g. `@acme/tools/studio`). - Usage: `<host>`
 
 **Verb** - Runner verb (default: run; e.g. dev, build, serve). - Usage: `[verb]`
 
@@ -1954,6 +1876,27 @@ Print a host as declared, with every member a compound names, as JSON (tokens un
 
 ### Options
 **Out** - write the JSON to this file instead of stdout - Usage: `--out <str>`
+
+
+
+
+### Flags
+**Help** - show help - Usage: `--help, -h`
+
+
+## Vetra
+Open Vetra Studio: `ph vetra [verb]` is `ph run @powerhousedao/vetra-cli/studio [verb]`, the studio host of the @powerhousedao/vetra-cli package. A project without the package gets it first: `ph vetra` installs it as a devDependency, at this ph-cli's version, with the project's package manager. The runner arguments, --stop and --explain work as for `ph run`. The dev mode that `ph vetra` started before 6.4 (the project's hosts/vetra) is `ph dev`.
+
+
+
+---
+
+## Parameters
+
+### Arguments
+**Verb** - Verb of the studio host (default: the host's own). - Usage: `[verb]`
+
+**Runner Arguments *[required]*** - Arguments for the studio host's runner, as `ph run` takes them. - Usage: `[...runner arguments]`
 
 
 

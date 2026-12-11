@@ -1,7 +1,6 @@
 import { parseCatchUpPriority } from "@powerhousedao/reactor";
 import {
   reactorApiConfigFromEnv,
-  resolveCredentialCacheTtlMs,
   resolveRenownConfig,
 } from "@powerhousedao/reactor-api";
 import {
@@ -26,7 +25,6 @@ import { EnvVarProvider } from "@openfeature/env-var-provider";
 import { OpenFeature } from "@openfeature/server-sdk";
 import { binSwitchboardConfig } from "../src/config/bin.js";
 import { inspectionThrottleFromEnv } from "../src/inspection-throttle.mjs";
-import { pluginHostFromEnv } from "../src/plugin-host.mjs";
 import { resolvePrivacy } from "../src/privacy.mjs";
 import { resolveProjectionWorkerOptions } from "../src/projection-worker.mjs";
 import { resolveReactorFeatureFlags } from "../src/reactor-feature-flags.mjs";
@@ -111,6 +109,7 @@ const KEYS = [
   "REQUIRE_AUTHENTICATED_CALLER_EXEMPT_PATHS",
   "ATTACHMENT_READS_FOLLOW_DOCUMENT_POLICY",
   "ADMINS",
+  "PH_OPERATOR",
   "DEFAULT_PROTECTION",
   "DOCUMENT_PERMISSIONS_ENABLED",
   "DOCUMENT_PERMISSION_CACHE_TTL_MS",
@@ -118,6 +117,7 @@ const KEYS = [
   "ALLOW_INSECURE_SKIP_CREDENTIAL_VERIFICATION",
   "CREDENTIAL_VERIFICATION_CACHE_TTL_MS",
   "WS_CREDENTIAL_RECHECK_INTERVAL_MS",
+  "PH_CREDENTIAL_REFRESH_INTERVAL",
   "RENOWN_SOURCE",
   "RENOWN_URL",
   "SWITCHBOARD_URL",
@@ -136,7 +136,6 @@ const KEYS = [
   "MCP_ENABLED",
   "PH_WORKFLOWS_ENABLED",
   "DOCUMENT_MODEL_SUBGRAPHS_ENABLED",
-  "FEATURE_PLUGIN_HOST_ENABLED",
   "PH_PRIVACY_ENABLED",
   "PH_PRIVACY_DEPLOYMENT_SECRET",
   "PH_PRIVACY_INTERVAL_MS",
@@ -176,7 +175,6 @@ const ROWS: Record<string, Env> = {
     DYNAMIC_MODEL_LOADING: "true",
     PH_REGISTRY_URL: "http://localhost:8080",
     PH_REGISTRY_PACKAGES: "@acme/a, @acme/b",
-    FEATURE_PLUGIN_HOST_ENABLED: "1",
     PH_CATCH_UP_PRIORITY: "3",
   },
   "Postgres with workers": {
@@ -205,6 +203,7 @@ const ROWS: Record<string, Env> = {
     RENOWN_URL: " https://renown.example ",
     CREDENTIAL_VERIFICATION_CACHE_TTL_MS: "500",
     WS_CREDENTIAL_RECHECK_INTERVAL_MS: "0",
+    PH_CREDENTIAL_REFRESH_INTERVAL: "5m",
     REACTOR_DOCUMENT_DECISIONS: "true",
     REACTOR_AUTH_ENFORCEMENT: "true",
     CREATE_SIGNATURE_POLICY: " legacy ",
@@ -329,12 +328,6 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       await expect(
         featureFlags.getBooleanValue("DOCUMENT_MODEL_SUBGRAPHS_ENABLED", true),
       ).resolves.toBe(config.features.documentModelSubgraphs);
-      // Unset stays unset: it selects the default composition, not the flag.
-      expect(config.features.pluginHost).toBe(
-        row.FEATURE_PLUGIN_HOST_ENABLED === undefined
-          ? undefined
-          : pluginHostFromEnv(row),
-      );
     });
 
     it("protocol", () => {
@@ -442,18 +435,11 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       const { auth } = mapped(row);
       const today = resolveRenownConfig(undefined, row, silent);
       expect({
-        source: auth.renown.source ?? "remote",
         url: auth.renown.url,
         switchboardUrl: auth.renown.switchboardUrl,
       }).toEqual(today);
-      expect(
-        auth.credentialCacheTtlMs ?? (today.source === "self" ? 0 : undefined),
-      ).toBe(
-        resolveCredentialCacheTtlMs(
-          row.CREDENTIAL_VERIFICATION_CACHE_TTL_MS,
-          today.source,
-          silent,
-        ),
+      expect(auth.credentialCacheTtlMs).toBe(
+        reactorApiConfigFromEnv(row, silent).auth?.credentialCacheTtlMs,
       );
     });
   });
@@ -467,7 +453,12 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       expect(Object.keys(auth).length > 0 ? auth : undefined).toEqual(api.auth);
       expect(layer.inspection?.admin).toBe(api.inspection?.admin);
       expect(layer.attachments?.storage).toEqual(api.attachments?.storage);
-      const { port: _port, ...server } = layer.server ?? {};
+      // The port and the audience URL (PH_SWITCHBOARD_PUBLIC_URL) are its own.
+      const {
+        port: _port,
+        audienceUrl: _audienceUrl,
+        ...server
+      } = layer.server ?? {};
       expect(Object.keys(server).length > 0 ? server : undefined).toEqual(
         api.server,
       );
@@ -787,14 +778,15 @@ describe("switchboardConfigFromEnv warnings", () => {
     expect(String(warn.mock.calls[0]?.[0])).toContain(name);
   });
 
-  it("an invalid RENOWN_SOURCE warns and still overrides the config file, as remote", () => {
+  // Not read any more: carried only so the boot warns of it, once.
+  it("carries any RENOWN_SOURCE as a known value, without warning here", () => {
     const warn = vi.fn();
     const layer = switchboardConfigFromEnv(
       { RENOWN_SOURCE: "both" },
       { logger: { warn } as unknown as ILogger },
     );
     expect(layer.auth?.renown).toEqual({ source: "remote" });
-    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -964,5 +956,45 @@ describe("switchboardConfigFromEnv REACTOR_UNDO_V3", () => {
         { logger: silent },
       ),
     ).toStrictEqual({ protocol: { featureFlags: { undoV3: false } } });
+  });
+});
+
+describe("switchboardConfigFromEnv's public URL", () => {
+  it("is PUBLIC_URL only: PH_SWITCHBOARD_PUBLIC_URL names the bearers' audience, and nothing else", () => {
+    const config = mapped({ PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example" });
+    expect(config.server.publicUrl).toBeUndefined();
+    expect(config.server.audienceUrl).toBe("https://sb.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("is PUBLIC_URL when both are set, which wins at the host", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://public.example",
+      PH_SWITCHBOARD_PUBLIC_URL: "https://sb.example",
+    });
+    expect(config.server.publicUrl).toBe("https://public.example");
+    expect(config.server.audienceUrl).toBe("https://sb.example");
+    expect(config.attachments.serviceUrl).toBe("https://sb.example");
+  });
+
+  it("comes with the other names it answers under (PUBLIC_URL_ALIASES)", () => {
+    const config = mapped({
+      PUBLIC_URL: "https://renown.example",
+      PUBLIC_URL_ALIASES: "https://www.renown.example, sb.renown.example",
+    });
+    expect(config.server.publicUrlAliases).toEqual([
+      "https://www.renown.example",
+      "sb.renown.example",
+    ]);
+    expect(mapped({}).server.publicUrlAliases).toBeUndefined();
+  });
+
+  it("is unset when neither names one", () => {
+    const { server } = mapped({
+      PUBLIC_URL: "",
+      PH_SWITCHBOARD_PUBLIC_URL: " ",
+    });
+    expect(server.publicUrl).toBeUndefined();
+    expect(server.audienceUrl).toBeUndefined();
   });
 });

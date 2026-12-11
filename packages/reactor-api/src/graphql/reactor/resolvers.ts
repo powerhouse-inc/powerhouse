@@ -6,13 +6,15 @@ import {
   type BatchWriteHandle,
   ChannelError,
   ChannelErrorSource,
+  completesSignedDeletes,
   consolidateSyncOperations,
   type ConsistencyToken,
+  type DeleteAuthorizer,
   type DocumentRelationship,
   DriveCollectionId,
   envelopesToSyncOperations,
   type ExecutionJobPlan,
-  type IDriveClient,
+  InvalidSignedDeleteError,
   type IReactorReadClient,
   type IReactorWriteClient,
   type ISyncManager,
@@ -22,6 +24,7 @@ import {
   type OperationFilter,
   type PagedResults,
   type PagingOptions,
+  type PropagationMode,
   type RemoteFilter,
   type SearchFilter,
   supportsPurgeRefusals,
@@ -120,6 +123,29 @@ async function removeNodeFromDrive(
 ): Promise<void> {
   const handle = await clients.write.drives.removeNode(driveId, nodeId);
   await handle.readable;
+}
+
+/**
+ * The write each returned document was read back for, keyed by the GraphQL
+ * object a mutation hands out. Its `operations` field reads pinned to that
+ * write (see `IReactorReadClient.getOperations`): a later write to the
+ * document, such as a processor deleting it in reaction, would otherwise fail
+ * the response of a write that succeeded.
+ */
+const readBacks = new WeakMap<object, ReadBackTarget>();
+
+/** Marks `document`, a mutation's result, as the read-back of `target`. */
+export function asReadBackOf<TDocument extends object>(
+  document: TDocument,
+  target: ReadBackTarget,
+): TDocument {
+  readBacks.set(document, target);
+  return document;
+}
+
+/** The write `document` was read back for, when a mutation returned it. */
+export function readBackOf(document: object): ReadBackTarget | undefined {
+  return readBacks.get(document);
 }
 
 /**
@@ -775,6 +801,7 @@ export async function documentOperations(
     } | null;
   },
   subject?: AuthSubject,
+  consistencyToken?: ConsistencyToken,
 ): Promise<ReactorOperationResultPage> {
   let view: ViewFilter | undefined = subject ? { subject } : undefined;
   const branch = fromInputMaybe(args.filter.branch);
@@ -823,6 +850,8 @@ export async function documentOperations(
       view,
       operationFilter,
       paging,
+      undefined,
+      consistencyToken,
     );
   } catch (error) {
     throw new GraphQLError(
@@ -964,8 +993,6 @@ export async function createDocument(
     document: unknown;
     parentIdOrSlug?: string | null;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   // Validate that document is a PHDocument
@@ -1014,7 +1041,7 @@ export async function createDocument(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1029,8 +1056,6 @@ export async function createEmptyDocument(
     parentIdOrSlug?: string | null;
     name?: string | null;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   const parentIdOrSlug = fromInputMaybe(args.parentIdOrSlug);
@@ -1068,7 +1093,7 @@ export async function createEmptyDocument(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1086,8 +1111,6 @@ export async function createDocumentWithInitialState(
     preferredEditor?: string | null;
     initialState: Record<string, Record<string, unknown>>;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   const parentIdOrSlug = fromInputMaybe(args.parentIdOrSlug);
@@ -1174,7 +1197,7 @@ export async function createDocumentWithInitialState(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1219,7 +1242,7 @@ export async function execute(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert executed document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1475,7 +1498,7 @@ export async function mutateDocument(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert mutated document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1554,7 +1577,7 @@ export async function renameDocument(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert renamed document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1593,7 +1616,7 @@ export async function setPreferredEditor(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert updated document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1634,7 +1657,7 @@ export async function addRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1676,7 +1699,7 @@ export async function updateRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1714,7 +1737,7 @@ export async function removeRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1765,8 +1788,8 @@ export async function moveRelationship(
 
   try {
     return {
-      source: toGqlPhDocument(result.source),
-      target: toGqlPhDocument(result.target),
+      source: asReadBackOf(toGqlPhDocument(result.source), removed),
+      target: asReadBackOf(toGqlPhDocument(result.target), added),
     };
   } catch (error) {
     throw new GraphQLError(
@@ -1775,16 +1798,33 @@ export async function moveRelationship(
   }
 }
 
+/**
+ * Deletes a document. With `signedDelete` (the caller's own signed
+ * DELETE_DOCUMENT of it) the host completes that delete as its own work,
+ * asking `mayDelete` for each document it removes; see
+ * `ISignedDeleteWriteClient.deleteSigned`. Without one the host is asked to
+ * build the delete, which the caller writes refuse unless the request
+ * delegated a signer to the host.
+ */
 export async function deleteDocument(
   clients: RequestClients,
   args: {
     idOrSlug: string;
     propagate?: GqlPropagationMode | null;
+    signedDelete?: ActionInput | null;
+    mayDelete?: DeleteAuthorizer;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
 ): Promise<boolean> {
   const propagate = toReactorPropagationMode(args.propagate);
+  if (args.signedDelete) {
+    await deleteSigned(
+      clients.write,
+      args.signedDelete,
+      propagate,
+      args.mayDelete,
+    );
+    return true;
+  }
 
   try {
     // Cascade discovery reads the relationship graph, as it always has.
@@ -1813,15 +1853,67 @@ export async function deleteDocument(
   }
 }
 
+/** Completes the caller's signed delete; see {@link deleteDocument}. */
+async function deleteSigned(
+  write: IReactorWriteClient | Pick<IReactorWriteClient, "deleteDocuments">,
+  signedDelete: ActionInput,
+  propagate: PropagationMode | undefined,
+  mayDelete: DeleteAuthorizer | undefined,
+): Promise<void> {
+  if (!completesSignedDeletes(write)) {
+    throw new GraphQLError("This host cannot complete a signed delete", {
+      extensions: { code: "BAD_USER_INPUT" },
+    });
+  }
+  const [action] = toSubmittableActions([signedDelete]);
+  try {
+    const handle = await write.deleteSigned({
+      action,
+      ...(propagate === undefined ? {} : { propagate }),
+      ...(mayDelete ? { mayDelete } : {}),
+    });
+    await handle.readable;
+  } catch (error) {
+    throw new GraphQLError(
+      `Failed to delete document: ${error instanceof Error ? error.message : "Unknown error"}`,
+      InvalidSignedDeleteError.isError(error)
+        ? { extensions: { code: "BAD_USER_INPUT" } }
+        : undefined,
+    );
+  }
+}
+
+/** The document a signed DELETE_DOCUMENT deletes, or undefined for any other action. */
+export function signedDeleteTarget(
+  signedDelete: ActionInput,
+): string | undefined {
+  const documentId = (signedDelete.input as { documentId?: unknown } | null)
+    ?.documentId;
+  return signedDelete.type === "DELETE_DOCUMENT" &&
+    typeof documentId === "string"
+    ? documentId
+    : undefined;
+}
+
 export async function deleteDocuments(
   write: Pick<IReactorWriteClient, "deleteDocuments">,
   args: {
     idsOrSlugs: readonly string[];
     propagate?: GqlPropagationMode | null;
+    signedDeletes?: readonly ActionInput[] | null;
+    mayDelete?: DeleteAuthorizer;
   },
 ): Promise<boolean> {
   const propagate = toReactorPropagationMode(args.propagate);
   const idsOrSlugs = [...args.idsOrSlugs];
+  if (args.signedDeletes) {
+    await Promise.all(
+      args.signedDeletes.map((signedDelete) =>
+        deleteSigned(write, signedDelete, propagate, args.mayDelete),
+      ),
+    );
+    return true;
+  }
 
   try {
     const handles = await write.deleteDocuments(idsOrSlugs, propagate);

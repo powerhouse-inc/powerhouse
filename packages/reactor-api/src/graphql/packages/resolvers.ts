@@ -1,14 +1,19 @@
+import { logAdministration } from "@powerhousedao/shared/processors";
+import { childLogger } from "document-model";
 import { GraphQLError } from "graphql";
 import type { IAuthorizationService } from "../../services/authorization.service.js";
 import type { PackageManagementService } from "../../services/package-management.service.js";
 import type { InstalledPackageInfo } from "../../services/package-storage.js";
 import type { Context } from "../types.js";
 
+const logger = childLogger(["reactor-api", "administration"]);
+
+/** Package installs are instance administration: an operator's, whatever the policy. */
 function requireAdmin(
   authorizationService: IAuthorizationService,
   ctx: Context,
 ): void {
-  if (!authorizationService.isSupremeAdmin(ctx.user?.address)) {
+  if (!authorizationService.isOperator(ctx.user?.address)) {
     throw new GraphQLError("Admin access required");
   }
 }
@@ -53,6 +58,11 @@ export async function installPackage(
     args.name,
     args.registryUrl ?? undefined,
   );
+  logAdministration(
+    logger,
+    `installed package ${args.name}${args.registryUrl ? ` from ${args.registryUrl}` : ""}`,
+    ctx.user,
+  );
 
   return {
     package: formatPackageInfo(result.package),
@@ -68,5 +78,9 @@ export async function uninstallPackage(
 ): Promise<boolean> {
   requireAdmin(authorizationService, ctx);
 
-  return service.uninstallPackage(args.name);
+  const removed = await service.uninstallPackage(args.name);
+  if (removed) {
+    logAdministration(logger, `uninstalled package ${args.name}`, ctx.user);
+  }
+  return removed;
 }

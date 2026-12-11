@@ -3,6 +3,7 @@
     "settings/ai-assistant",
     "settings/package-manager",
     "settings/default-editors",
+    "settings/access-tokens",
     "settings/danger-zone",
     "settings/about"
   ]

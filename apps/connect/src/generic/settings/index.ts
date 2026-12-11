@@ -1,5 +1,6 @@
 // Loaded with the settings page, not with the app.
 export { About } from "./about.js";
+export { AccessTokens } from "./access-tokens.js";
 export { AiAssistant } from "./ai-assistant.js";
 export { DangerZone } from "./danger-zone.js";
 export { DefaultEditor } from "./default-editor.js";

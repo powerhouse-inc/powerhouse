@@ -1,3 +1,4 @@
+import { bearerAudiences } from "./bearer-audience.js";
 import {
   CREDENTIAL_TYPES,
   DEFAULT_RENOWN_CHAIN_ID,
@@ -12,6 +13,7 @@ import { RenownCryptoSigner, type IRenownCrypto } from "./crypto/index.js";
 import { MemoryStorage } from "./storage/common.js";
 import {
   MissingSwitchboardError,
+  switchboardRefusalOf,
   type SwitchboardClient,
 } from "./switchboard.js";
 import type {
@@ -19,6 +21,7 @@ import type {
   IProof,
   IRenown,
   ISigner,
+  LocalIdentity,
   LoginStatus,
   PKHDid,
   PowerhouseVerifiableCredential,
@@ -153,8 +156,14 @@ export class Renown implements IRenown {
   #updateUser(user: User | undefined) {
     if (user) {
       this.#store.set("user", user);
+      // The credential lives at this Renown and nowhere else: later runs must
+      // revalidate and withdraw it here, whatever URL they are started with.
+      this.#store.set("renownUrl", this.#baseUrl);
+      this.#store.set("version", 2);
     } else {
       this.#store.delete("user");
+      this.#store.delete("renownUrl");
+      this.#store.delete("version");
     }
     this.#eventEmitter.emit("user", user);
   }
@@ -246,7 +255,7 @@ export class Renown implements IRenown {
   // Renown holds the latter, so such a session is never checked against one.
   async adoptCredential(
     credential: PowerhouseVerifiableCredential,
-    options: { local?: boolean } = {},
+    options: { local?: boolean; localIdentity?: LocalIdentity } = {},
   ): Promise<User> {
     this.#updateStatus("checking");
     try {
@@ -257,7 +266,13 @@ export class Renown implements IRenown {
         credential,
       );
       if (!options.local) return user;
-      const local: User = { ...user, local: true };
+      const local: User = {
+        ...user,
+        local: true,
+        ...(options.localIdentity
+          ? { localIdentity: options.localIdentity }
+          : {}),
+      };
       this.#updateUser(local);
       return local;
     } catch (error) {
@@ -269,18 +284,30 @@ export class Renown implements IRenown {
 
   // Write the profile via an authenticated request, retrying while the reactor's
   // read model catches up to the just-issued credential (needed to authenticate).
+  // The bearer names Renown's switchboard as any host's does (F3g); one that
+  // answers as a pre-F3g host gets its next attempts without `aud`.
   async #writeProfile(
     address: string,
     profile: { username?: string; userImage?: string },
   ): Promise<void> {
     if (!this.#switchboard) return;
-    const token = await this.#crypto.getBearerToken(address);
+    const endpoint = this.#switchboard.endpoint;
     const attempts = 5;
     for (let attempt = 1; attempt <= attempts; attempt++) {
+      // In process (no endpoint) nothing reads `aud`; over HTTP it names
+      // the switchboard, or none (`false`, a minute) for a pre-F3g one.
+      const aud = endpoint ? bearerAudiences.audFor(endpoint) : false;
+      const token = await this.#crypto.getBearerToken(address, {
+        expiresIn: 600,
+        ...(endpoint ? { aud } : {}),
+      });
       try {
         await this.#switchboard.upsertUserProfile(address, profile, { token });
         return;
       } catch (error) {
+        const refusal = switchboardRefusalOf(error);
+        if (endpoint && refusal)
+          bearerAudiences.refused(endpoint, refusal, aud);
         if (attempt === attempts) throw error;
         await new Promise((resolve) => setTimeout(resolve, 600));
       }
@@ -375,7 +402,7 @@ export class Renown implements IRenown {
 
   // Re-check the current user's credential at the source; logs out if it was
   // revoked or expired. Network errors keep the session (fail open).
-  async revalidate(): Promise<boolean> {
+  async revalidate(options: { keepUnheld?: boolean } = {}): Promise<boolean> {
     const user = this.user;
     if (!user) return false;
     if (user.local) return true;
@@ -386,8 +413,13 @@ export class Renown implements IRenown {
         this.#crypto.did,
       );
       if (!credential) {
+        if (options.keepUnheld) return false;
         await this.logout();
         return false;
+      }
+      // A login from before the Renown was recorded: this one holds it.
+      if (!this.#store.get("renownUrl")) {
+        this.#store.set("renownUrl", this.#baseUrl);
       }
       await this.refreshProfile();
       return true;
@@ -480,6 +512,10 @@ export class Renown implements IRenown {
     if (!this.user) {
       throw new Error("User not found");
     }
-    return this.#crypto.getBearerToken(this.user.address, options);
+    const credential = options.credential ?? this.user.credential;
+    return this.#crypto.getBearerToken(this.user.address, {
+      ...options,
+      ...(credential ? { credential } : {}),
+    });
   }
 }

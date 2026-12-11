@@ -127,6 +127,8 @@ export async function ensureServers(): Promise<ChildProcess[]> {
           PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES: "127.0.0.1/32",
           // Overrides the .env registry, so a release cannot change the catalog.
           PH_REGISTRY_URL: "",
+          // No credential record re-checked at a real Renown in the background.
+          PH_CREDENTIAL_REFRESH_INTERVAL: "0",
         },
       ),
     );
@@ -159,8 +161,9 @@ export async function ensureServers(): Promise<ChildProcess[]> {
           "node",
           [
             PH_CLI,
-            "connect",
-            "preview",
+            "run",
+            "connect-workflows",
+            "serve",
             "--port",
             String(CONNECT_PORT),
             "--strictPort",
@@ -211,7 +214,7 @@ export function buildConnectIfStale(): void {
     return;
   }
   console.log("▶ building Connect");
-  execSync(`node ${PH_CLI} connect build --workflows true`, {
+  execSync(`node ${PH_CLI} run connect-workflows build`, {
     cwd: CONSUMER,
     stdio: process.env.UI_SHOTS_VERBOSE ? "inherit" : "ignore",
   });

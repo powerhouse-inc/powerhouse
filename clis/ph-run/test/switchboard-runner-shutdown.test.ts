@@ -70,9 +70,11 @@ async function isFree(port: number): Promise<boolean> {
   });
 }
 
-// The runner reads the context's env, not the process's.
+// The runner reads the context's env, not the process's. No credential record
+// is re-checked at a real Renown in the background.
 const reactorEnv = () => ({
   PH_REACTOR_DATABASE_URL: path.join(state.tempRoot, "reactor-storage"),
+  PH_CREDENTIAL_REFRESH_INTERVAL: "0",
 });
 
 describe("switchboard handle shutdown (real server)", () => {

@@ -26,6 +26,10 @@ on:
 env:
   NX_ISOLATE_PLUGINS: false
   HUSKY: 0
+  # No switchboard a suite starts re-checks credential records at a real
+  # Renown in the background (the harnesses set it too; this covers a server
+  # spawned over the job's env).
+  PH_CREDENTIAL_REFRESH_INTERVAL: "0"
 
 concurrency:
   group: e2e-tests-${{ github.workflow }}-${{ github.ref }}
@@ -51,13 +55,6 @@ jobs:
             name-suffix: " (SharedWorker reactor)"
             test-script: test:e2e:vetra:worker
             artifact-prefix: vetra-worker
-          # The classic commands smoke: one boot spec against `ph vetra --watch`
-          # started the classic way. It proves the classic commands still work
-          # in this release, and goes away with them.
-          - mode: classic
-            name-suffix: " (classic commands smoke)"
-            test-script: test:e2e:vetra:classic
-            artifact-prefix: vetra-classic
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
@@ -260,12 +257,11 @@ jobs:
         run: pnpm rebuild --recursive
 
       # The UI suite runs against Connect's production build, which bundles
-      # the workflow package's dist. Still the classic command: --workflows
-      # has no `ph run` argument, and the fixture's connect host does not
-      # compose the workflows plugin.
+      # the workflow package's dist. The fixture's connect-workflows host is
+      # its connect host with the workflows plugin composed.
       - name: Build Connect for the workflow UI tests
         if: steps.workflow-ui.outputs.run == 'true'
-        run: node ../../clis/ph-cli/dist/cli.mjs connect build --workflows true
+        run: node ../../clis/ph-cli/dist/cli.mjs run connect-workflows build
         working-directory: ./test/test-consumer-project
 
       # No browser: the suite drives switchboard's GraphQL directly, and names
@@ -402,11 +398,13 @@ jobs:
 
   switchboard-e2e-tests:
     name: Run Switchboard E2E Tests
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.60 cannot install chromium on ubuntu-26.04, which ubuntu-latest now resolves to.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    # The suites start their own switchboards on PGlite: the shared one on
-    # SWITCHBOARD_PORT, renown-self-auth's on 4022 and 4023, and router's on 4024.
-    # No Postgres.
+    # The suites start their own switchboards on PGlite, one file at a time: the
+    # shared one on SWITCHBOARD_PORT, renown-self-auth's on 4022 and 4023,
+    # router's and host-sessions' on 4024, host-sessions-policies' on 4025 and
+    # 4026, oauth-pages' on 4026 (in headless Chromium). No Postgres.
     env:
       SWITCHBOARD_PORT: 4001
     steps:
@@ -429,9 +427,28 @@ jobs:
         with:
           bun-version: 1.4.2
 
-      # Only the suite and what it depends on, switchboard's bin included.
+      # Only the suite and what it depends on, switchboard's bin included, plus
+      # ph-cli: host-sessions.test.ts runs the built `ph-cli` as the person.
+      # Connect too: the root links the Connect app, devtools (in ph-cli's
+      # tree) imports its router, and that source type-checks only against
+      # Connect's own node_modules.
       - name: Install and build
-        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..."
+        run: bash .github/actions/setup/install-and-build.sh "@powerhousedao/test-switchboard..." "@powerhousedao/ph-cli..." "@powerhousedao/connect..."
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+        working-directory: ./test/switchboard
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Browsers
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: ./test/switchboard
 
       - name: Run switchboard E2E tests
         run: pnpm test:e2e:switchboard
@@ -454,6 +471,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: powerhouse-inc/recipes
+          # The recipes on the 6.4 host forms; back to the default branch
+          # once that branch is merged there.
+          ref: next/6.4
           path: recipes-checkout
 
       - name: Install pnpm

@@ -12,7 +12,7 @@ import type {
 import type { IAttachmentClient } from "@powerhousedao/reactor-attachments/client";
 import type {
   IRelationalDb,
-  ProcessorFactory,
+  RouteHostSession,
 } from "@powerhousedao/shared/processors";
 import type { IReactorInspectionSource } from "./graphql/inspection/source.js";
 import type { HttpRouteService, IHttpScope } from "./http/index.js";
@@ -42,9 +42,6 @@ export interface IProcessorHostModule extends IReactorProcessorHostModuleBase {
   // browser too, so the surface it can rely on is the Fetch-shaped half; the
   // node-shaped additions belong to a subgraph, which only ever runs here.
 }
-
-/** @deprecated Use `IProcessorHostModule`. */
-export type IReactorProcessorHostModule = IProcessorHostModule;
 
 export type ReadinessGate = {
   isReady: () => boolean;
@@ -89,6 +86,13 @@ export type API = {
    * and stopped with it.
    */
   readableDocuments: ReadableDocumentsLike;
+  /**
+   * The host session `key` (a did:key) was the key of, when this host
+   * approved one for it, also after the session ended: what it signed acts in
+   * that session's scope, which administers nothing (a workflow it published
+   * runs so). Undefined for any other key.
+   */
+  hostSessionOfKey?: (key: string) => RouteHostSession | undefined;
   /** Present when the host serves inspection; `facts` takes late-bound facts. */
   inspection?: IReactorInspectionSource;
   /**
@@ -105,9 +109,6 @@ export type ReactorModule = {
   analyticsStore: IAnalyticsStore;
   relationalDb: IRelationalDb;
 };
-
-/** @deprecated Use `ProcessorFactory`. */
-export type ProcessorDriveFactory = ProcessorFactory;
 
 /** Builds a per-drive factory from the host module (e.g. vetra `processorFactory`). */
 export type ProcessorFactoryBuilder =

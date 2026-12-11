@@ -31,8 +31,9 @@ The folder names come from `documentModelsDir`, `editorsDir`, `processorsDir`, a
 | `processors/` | One folder per processor. | You |
 | `subgraphs/` | One folder per subgraph. | You |
 | `pieces/` | Workflow pieces, one folder each, and `pieces/index.ts`, the list of pieces the project ships. `ph generate piece` creates the folder. See [Create a piece](../10-workflows/05-create-a-piece.md). | You |
-| `hosts/` | The applications the project runs, one `hosts/<host>/host.js` each: `vetra`, `connect`, `switchboard`, `cli`, `desktop` and `assistant`. `ph run <host>` runs one. `hosts/README.md` describes the format. See [How hosts work](../11-hosts/01-how-hosts-work.md). `hosts/connect/style.css` holds the theme of this project's Connect, which packages don't ship. | You |
-| `agents/` | Prompt sources for the agent of the `assistant` host. | You |
+| `hosts/` | The applications the project runs, one `hosts/<host>/host.js` each: `vetra`, `connect`, `switchboard`, `cli`, `desktop` and `assistant`, plus `agent` once `ph generate agent` has run. `ph run <host>` runs one. `hosts/README.md` describes the format. See [How hosts work](../11-hosts/01-how-hosts-work.md). `hosts/connect/style.css` holds the theme of this project's Connect, which packages don't ship. | You |
+| `agents/` | Prompt sources for the agent of the `assistant` host, and the agents of the project's Cli: `ph generate agent` writes `agents/<name>.agent.ts` (the factory), `agents/agent.ts` (the assembly the Cli loads) and a profile per agent. See [The agent host](../11-hosts/08-assistant-and-cli-hosts.md#the-agent-host). | You |
+| `cli/` | `cli/index.ts`, the package's `./cli` export (`defineCli`), which `ph build` builds and `ph run agent` runs. `ph generate agent` writes it once. | You |
 | `docker/` | Entry scripts and the nginx config that `Dockerfile` uses. | You |
 | `.github/workflows/` | `sync-and-publish.yml`, a workflow that updates Powerhouse, builds and tests the package, and publishes it to npm and as Docker images. | You |
 | `.claude/`, `.cursor/`, `.gemini/` | Settings of Claude Code, Cursor, and Gemini CLI. `.cursor/mcp.json` and `.gemini/settings.json` declare the `reactor-mcp` server. `.claude/settings.local.json` enables the `reactor-mcp` server that `.mcp.json` declares. | You. `ph migrate` adds the keys it owns. |

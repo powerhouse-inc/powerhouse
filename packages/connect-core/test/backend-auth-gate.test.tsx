@@ -5,11 +5,13 @@ import {
   addBackendAuthEventHandler,
   addDrivesEventHandler,
   addFullReactorClientEventHandler,
+  addLocalSignInEventHandler,
   getPHStore,
   setBackendAuth,
   setFullReactorClient,
+  setLocalSignIn,
 } from "@powerhousedao/reactor-browser";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -26,6 +28,7 @@ beforeAll(() => {
   window.ph = {};
   addDrivesEventHandler();
   addBackendAuthEventHandler();
+  addLocalSignInEventHandler();
   addFullReactorClientEventHandler();
 });
 
@@ -118,6 +121,17 @@ describe("useBackendAuthGate", () => {
     render(<Probe />);
     expect(screen.getByRole("status").textContent).toBe("null");
   });
+
+  it("asks to open the server at its public URL, not to sign in, when the bearer named another name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      reason: "audience-mismatch",
+      at: "t",
+    });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("public-url");
+  });
 });
 
 describe("relistAppDrives", () => {
@@ -154,6 +168,57 @@ describe("BackendAuthGate", () => {
     ).toBeTruthy();
   });
 
+  it("says to open the server at its public URL, naming it, and offers no sign-in, for a wrong name", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      publicUrl: "https://sb.example.com",
+      at: "t",
+    });
+    render(<BackendAuthGate mode="public-url" />);
+    const dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at its public URL");
+    expect(dialog).toContain("https://sb.example.com");
+    expect(dialog).toContain("PUBLIC_URL");
+    expect(dialog).toContain("(switchboard)");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("names PUBLIC_URL as the address only for a backend that has one: else the address it expects, or tells the operator", () => {
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      expected: "sb.lan:4001",
+      at: "t",
+    });
+    const { unmount } = render(<BackendAuthGate mode="public-url" />);
+    let dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at the address it expects");
+    expect(dialog).toContain("sb.lan:4001");
+    expect(dialog).not.toContain("PUBLIC_URL");
+    unmount();
+
+    setBackendAuth({
+      requiresAuth: true,
+      status: 401,
+      backend: "switchboard",
+      reason: "audience-mismatch",
+      at: "t2",
+    });
+    render(<BackendAuthGate mode="public-url" />);
+    dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Open this server at its own address");
+    // No name to open: what the operator does about a proxy in front.
+    expect(dialog).toContain("forward the address the page asked for");
+    expect(dialog).toContain("Host");
+    expect(dialog).toContain("set the server's PUBLIC_URL");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("tells a signed-in caller the account is not allowed and offers to switch", () => {
     render(<BackendAuthGate mode="unauthorized" />);
     expect(screen.getByRole("dialog").textContent).toContain(
@@ -162,5 +227,88 @@ describe("BackendAuthGate", () => {
     expect(
       screen.getByRole("button", { name: /switch account/i }),
     ).toBeTruthy();
+  });
+});
+
+describe("the gate for a sign-in by link", () => {
+  afterEach(() => setLocalSignIn(undefined));
+
+  function Probe() {
+    return <output>{String(useBackendAuthGate())}</output>;
+  }
+
+  it("says how to get a fresh link once this computer's sign-in ended", () => {
+    setLocalSignIn({ status: "ended", reason: "withdrawn-here" });
+    setBackendAuth({ requiresAuth: true, status: 401, at: "t" });
+    render(<BackendAuthGate mode="login" />);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "Your sign-in to this computer's identity has ended. Run `ph dev` (or `ph vetra`) in the project again: it prints a fresh link.",
+    );
+  });
+
+  it("asks the password the key is locked with, even before a refusal", async () => {
+    const submit = vi.fn(() => Promise.resolve());
+    setLocalSignIn({ status: "password", submit, dismiss: vi.fn() });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("local-sign-in");
+
+    render(<BackendAuthGate mode="local-sign-in" />);
+    const input = screen.getByLabelText("Password");
+    fireEvent.change(input, { target: { value: "secret" } });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith("secret"));
+  });
+
+  it("says a link was used, and lets the person go on without it", () => {
+    const dismiss = vi.fn();
+    setLocalSignIn({ status: "failed", reason: "used-code", dismiss });
+    render(<BackendAuthGate mode="local-sign-in" />);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "This sign-in link was used already.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue without signing in" }),
+    );
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("points a Renown login on this computer to Renown", () => {
+    setLocalSignIn({
+      status: "failed",
+      reason: "renown-login",
+      label: "alice.eth",
+      dismiss: vi.fn(),
+    });
+    render(<BackendAuthGate mode="local-sign-in" />);
+    expect(screen.getByRole("dialog").textContent).toContain(
+      "logged in with Renown as alice.eth",
+    );
+    expect(
+      screen.getByRole("button", { name: "Sign in with Renown" }),
+    ).toBeTruthy();
+  });
+
+  it("points a page opened without its link to the link, and lets the person go on", () => {
+    const dismiss = vi.fn();
+    setLocalSignIn({ status: "needs-link", dismiss });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("local-sign-in");
+
+    render(<BackendAuthGate mode="local-sign-in" />);
+    const text = screen.getByRole("dialog").textContent;
+    expect(text).toContain("Open this page by its sign-in link");
+    expect(text).toContain(
+      "Run `ph dev` (or `ph vetra`) in the project again: it prints a fresh link.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue without signing in" }),
+    );
+    expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("leaves an ended sign-in to the backend's answer", () => {
+    setLocalSignIn({ status: "ended", reason: "expired" });
+    render(<Probe />);
+    expect(screen.getByRole("status").textContent).toBe("null");
   });
 });

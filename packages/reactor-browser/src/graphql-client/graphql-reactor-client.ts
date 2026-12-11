@@ -1,5 +1,8 @@
 import { getPHStore } from "../hooks/ph-store.js";
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
+import {
+  addFile,
+  driveDocumentModelModule,
+} from "@powerhousedao/shared/document-drive";
 import type {
   BatchExecutionRequest,
   BatchExecutionResult,
@@ -12,6 +15,8 @@ import type {
   ExecutionJobPlan,
   IDriveNodeSource,
   IDriveReadClient,
+  IDriveWriteClient,
+  IReactorWriteClient,
   JobInfo,
   JobResultSummary,
   JobStatus,
@@ -37,6 +42,8 @@ import type {
 import {
   actions,
   actionSigningTarget,
+  createVersionsOf,
+  creationActions,
   headNewDocument,
   normalizeDocumentModelVersion,
   capabilitiesOf,
@@ -103,6 +110,7 @@ import {
   BatchJobFailedError,
   GraphQLOperationNotSupportedError,
   GraphQLWrongBackendError,
+  queriesUnknownArgument,
   queriesUnknownField,
 } from "./errors.js";
 import {
@@ -116,6 +124,11 @@ import {
 import { prepareSignedActions, signStampedAction } from "./signing.js";
 import { resolveDocumentModelModule } from "./static-package-manager.js";
 import {
+  addRelationshipAction,
+  deleteDocumentAction,
+  removeRelationshipAction,
+} from "./system-actions.js";
+import {
   describeGraphQLDocument,
   SubgraphSdkRegistry,
   type GraphQLRequestOptions,
@@ -125,7 +138,7 @@ import {
 import {
   createJobChangesSocket,
   isAuthRefusalClose,
-  makeAuthConnectionParams,
+  makeAuthConnection,
   startDocumentChangesSubscription,
   subscriptionsUrlFromGraphqlUrl,
   type DocumentChangesEventPayload,
@@ -221,9 +234,15 @@ export type GraphQLReactorClientOptions = {
    * unsigned when nobody is. Set it where there is no Renown to read: tests,
    * scripts, and integration suites that must sign deterministically. A
    * function is called per push, and pushes unsigned when it returns
-   * `undefined`.
+   * `undefined`; it may resolve the signer asynchronously (one that must
+   * first ask whom it signs for).
+   *
+   * With a signer, `create` builds and signs the document's creation itself
+   * (filed under a drive as the in-process client files it) and submits it
+   * through `executeBatch`, and `deleteDocument` sends the signer's own
+   * DELETE_DOCUMENT, so the Switchboard signs none of a caller's actions.
    */
-  signer?: ISigner | (() => ISigner | undefined);
+  signer?: ISigner | (() => ISigner | undefined | Promise<ISigner | undefined>);
 
   /**
    * Names the drive a call belongs to when the client cannot prove it itself,
@@ -254,6 +273,10 @@ export type GraphQLReactorClientOptions = {
 const BUILT_IN_MODELS = [
   driveDocumentModelModule as unknown as DocumentModelModule,
 ];
+
+/** reactor-drive's document type and file relationship, as it names them. */
+const REACTOR_DRIVE_TYPE = "powerhouse/reactor-drive";
+const DRIVE_CHILD_TYPE = "drive/child";
 
 /** Paging defaults, matching the reactor's own client. */
 const defaultPaging: PagingOptions = { cursor: "0", limit: 100 };
@@ -293,6 +316,21 @@ export interface GraphQLReactorReadClient extends IReactorBrowserReadClient {
 }
 
 /**
+ * The write half of {@link GraphQLReactorClient}: the hooks' writes plus
+ * `rename` and the relationship writes, each a client-signed action over
+ * `executeAsync`, and filing a new document in a drive (`drives.addFile`).
+ */
+export interface GraphQLReactorWriteClient
+  extends
+    IReactorBrowserWriteClient,
+    Pick<
+      IReactorWriteClient,
+      "rename" | "addRelationship" | "removeRelationship"
+    > {
+  readonly drives: Pick<IDriveWriteClient, "addFile">;
+}
+
+/**
  * A light implementation of {@link IReactorBrowserClient} that talks plain
  * GraphQL to a Switchboard, with no reactor in the bundle.
  *
@@ -311,7 +349,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
   private readonly tokenProvider: BearerTokenProvider;
   private readonly subscriptionsUrl: string | undefined;
   private readonly documentModels: () => readonly DocumentModelModule<any>[];
-  private readonly resolveSigner: () => ISigner | undefined;
+  private readonly resolveSigner: () => Promise<ISigner | undefined>;
   private readonly driveIdFor: GraphQLReactorClientOptions["driveIdFor"];
   private readonly undoRedoChains = new Map<string, Promise<unknown>>();
   private stopRealtime: (() => void) | undefined;
@@ -338,11 +376,13 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
    * The write half. `execute` submits through `executeAsync` and hands back a
    * handle whose `written` and `readable` resolve from `jobStatus`, woken by
    * the `jobChanges` subscription when realtime is on, and whose `document()`
-   * runs the `document` query bounded by the receipt's token. `create` and
-   * `deleteDocument` have no asynchronous mutation: they run the synchronous
-   * ones and hand back a settled handle.
+   * runs the `document` query bounded by the receipt's token. `rename`,
+   * `addRelationship` and `removeRelationship` are `execute`s of the action
+   * the in-process client would sign. `create` and `deleteDocument` have no
+   * asynchronous mutation: they run the synchronous ones and hand back a
+   * settled handle.
    */
-  readonly write: IReactorBrowserWriteClient;
+  readonly write: GraphQLReactorWriteClient;
 
   constructor(options: GraphQLReactorClientOptions) {
     this.tokenProvider = options.tokenProvider ?? ambientRenownTokenProvider;
@@ -356,12 +396,13 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       this.documentModels = () => copied;
     }
     const signer = options.signer;
-    this.resolveSigner =
+    const resolve =
       typeof signer === "function"
         ? signer
         : signer
           ? () => signer
           : ambientRenownSigner;
+    this.resolveSigner = async () => resolve();
     this.driveIdFor = options.driveIdFor;
     this.subscriptionsUrl =
       options.realtime === false
@@ -372,7 +413,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     // The middleware wraps the generated SDK methods AND `RunDocument`, so the
     // hand-authored mutation is authenticated by the same code path.
     const middleware = withWrongBackendErrors(
-      makeAuthMiddleware(this.tokenProvider),
+      makeAuthMiddleware(this.tokenProvider, { url: options.url }),
     );
     const fetch =
       options.requestTimeoutMs === undefined
@@ -407,6 +448,53 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
         this.submitCreate(document, parentIdentifier, signal),
       deleteDocument: (identifier, propagate, signal) =>
         this.submitDeleteDocument(identifier, propagate, signal),
+      drives: {
+        addFile: (driveIdentifier, document, parentFolder, signal) =>
+          this.addFileToDrive(driveIdentifier, document, parentFolder, signal),
+      },
+      rename: (documentIdentifier, name, branch = "main", signal) =>
+        this.submitExecute(
+          documentIdentifier,
+          branch,
+          [actions.setName(name)],
+          signal,
+        ),
+      addRelationship: (
+        sourceIdentifier,
+        targetIdentifier,
+        relationshipType,
+        metadata,
+        branch = "main",
+        signal,
+      ) =>
+        this.submitRelationship(
+          sourceIdentifier,
+          targetIdentifier,
+          branch,
+          (sourceId, targetId) =>
+            addRelationshipAction(
+              sourceId,
+              targetId,
+              relationshipType,
+              metadata,
+            ),
+          signal,
+        ),
+      removeRelationship: (
+        sourceIdentifier,
+        targetIdentifier,
+        relationshipType,
+        branch = "main",
+        signal,
+      ) =>
+        this.submitRelationship(
+          sourceIdentifier,
+          targetIdentifier,
+          branch,
+          (sourceId, targetId) =>
+            removeRelationshipAction(sourceId, targetId, relationshipType),
+          signal,
+        ),
     };
   }
 
@@ -818,11 +906,48 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     );
   }
 
+  /**
+   * Creates `document`, under `parentIdentifier` when given.
+   *
+   * With a signer the creation is built and signed here, as the in-process
+   * client builds it, and submitted through `executeBatch`; the Switchboard
+   * signs none of it. Under a drive it is filed there as the in-process
+   * client's `drives.addFile` files it (see {@link createInDrive}). A create
+   * under a parent the Switchboard does not find, and a create without a
+   * signer, run the Switchboard's `createDocument`, which signs itself.
+   */
   async create<TDocument extends PHDocument = PHDocument>(
     document: PHDocument,
     parentIdentifier?: string,
     signal?: AbortSignal,
   ): Promise<TDocument> {
+    const signer = await this.resolveSigner();
+    if (signer) {
+      const parent =
+        parentIdentifier === undefined
+          ? undefined
+          : await this.headOf(parentIdentifier, signal);
+      // A parent the Switchboard does not hold is left to its
+      // `createDocument`, which refuses it: a 421 for a drive served elsewhere.
+      if (parent && isDriveType(parent.documentType)) {
+        return this.createInDrive<TDocument>(
+          document,
+          parent,
+          undefined,
+          signer,
+          signal,
+        );
+      }
+      if (parentIdentifier === undefined || parent) {
+        return this.createSigned<TDocument>(
+          document,
+          parentIdentifier,
+          parent?.id,
+          signer,
+          signal,
+        );
+      }
+    }
     // A new top-level drive is pinned to the backend its own id routes to;
     // under a parent it goes where the parent is, which only the hook knows.
     const result = await this.sdk.CreateDocument(
@@ -846,6 +971,226 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       documents: [created],
     });
     return created;
+  }
+
+  /**
+   * The signed creation of `document`: its CREATE_DOCUMENT and
+   * UPGRADE_DOCUMENT and, under a parent, the parent's ADD_RELATIONSHIP (it
+   * lands in the parent's log, and is signed for it), in the one job the
+   * Switchboard takes for a create. The slug is checked as the Switchboard's
+   * `createDocument` checks it.
+   */
+  private async createSigned<TDocument extends PHDocument>(
+    document: PHDocument,
+    parentIdentifier: string | undefined,
+    parentId: string | undefined,
+    signer: ISigner,
+    signal?: AbortSignal,
+  ): Promise<TDocument> {
+    const documentId = document.header.id;
+    const branch = document.header.branch || "main";
+    await this.assertSlugAvailable(document.header.slug, documentId, signal);
+    const protocolVersions = await createVersionsOf(
+      document,
+      (options) => this.getCreateProtocolVersions(options, signal),
+      parentIdentifier,
+    );
+    const { jobs: settled } = await this.executeBatchAs(
+      {
+        jobs: [
+          {
+            key: "create",
+            documentId,
+            scope: "document",
+            branch,
+            actions: [
+              ...creationActions(document, protocolVersions),
+              ...(parentId
+                ? [addRelationshipAction(parentId, documentId, "child")]
+                : []),
+            ],
+            dependsOn: [],
+          },
+        ],
+      },
+      signer,
+      signal,
+      // A new top-level drive is pinned to the backend its own id routes to.
+      isDrive(document) && parentIdentifier === undefined
+        ? documentId
+        : undefined,
+    );
+    return this.get<TDocument>(
+      documentId,
+      { branch },
+      signal,
+      settled.create?.consistencyToken,
+    );
+  }
+
+  /**
+   * Files a new document in a drive, every action signed here, as the
+   * in-process client's `drives.addFile` files it. A document drive: the
+   * create with the drive's `child` relationship, then, once it landed, the
+   * drive's ADD_FILE, so the drive never names a file whose create failed. A
+   * reactor drive: the create with its `drive/child` relationship, which
+   * carries the parent folder. Every request names the drive's backend.
+   */
+  private async createInDrive<TDocument extends PHDocument>(
+    document: PHDocument,
+    drive: { id: string; documentType: string },
+    parentFolder: string | undefined,
+    signer: ISigner | undefined,
+    signal?: AbortSignal,
+  ): Promise<TDocument> {
+    const documentId = document.header.id;
+    const branch = document.header.branch || "main";
+    await this.assertSlugAvailable(document.header.slug, documentId, signal);
+    const protocolVersions = await createVersionsOf(
+      document,
+      (options) => this.getCreateProtocolVersions(options, signal),
+      drive.id,
+    );
+    const link =
+      drive.documentType === REACTOR_DRIVE_TYPE
+        ? addRelationshipAction(drive.id, documentId, DRIVE_CHILD_TYPE, {
+            kind: "file",
+            parentFolderId: parentFolder ?? null,
+            documentType: document.header.documentType,
+          })
+        : addRelationshipAction(drive.id, documentId, "child");
+    const { jobs: settled } = await this.executeBatchAs(
+      {
+        jobs: [
+          {
+            key: "create",
+            documentId,
+            scope: "document",
+            branch,
+            actions: [...creationActions(document, protocolVersions), link],
+            dependsOn: [],
+          },
+        ],
+      },
+      signer,
+      signal,
+      drive.id,
+    );
+    if (drive.documentType !== REACTOR_DRIVE_TYPE) {
+      const filed = await this.submitExecute(
+        drive.id,
+        "main",
+        [
+          addFile({
+            id: documentId,
+            name: document.header.name || documentId,
+            documentType: document.header.documentType,
+            ...(parentFolder ? { parentFolder } : {}),
+          }),
+        ],
+        signal,
+      );
+      await filed.readable;
+    }
+    return this.get<TDocument>(
+      documentId,
+      { branch },
+      signal,
+      settled.create?.consistencyToken,
+    );
+  }
+
+  /**
+   * Files `document`, which this creates, in the drive `driveIdentifier`
+   * names, under `parentFolder` when given, as {@link create} files one at a
+   * drive's root; its actions are signed as every other write of this client
+   * is. The handle's document is the new file. An identifier that names no
+   * drive the Switchboard holds is left to its `createDocument`, which refuses
+   * it.
+   */
+  async addFileToDrive(
+    driveIdentifier: string,
+    document: PHDocument,
+    parentFolder?: string,
+    signal?: AbortSignal,
+  ): Promise<WriteHandle> {
+    const drive = await this.headOf(driveIdentifier, signal);
+    if (!drive || !isDriveType(drive.documentType)) {
+      return this.submitCreate(document, driveIdentifier, signal);
+    }
+    const signer = await this.resolveSigner();
+    const created = await this.createInDrive(
+      document,
+      drive,
+      parentFolder,
+      signer,
+      signal,
+    );
+    return new GraphQLSettledWriteHandle(
+      created.header.id,
+      created.header.branch || "main",
+      this.handleReader(created.header.id),
+    );
+  }
+
+  /**
+   * The id and type of the document `identifier` names, read from its
+   * `document` scope, or `undefined` when the Switchboard does not find it.
+   */
+  private async headOf(
+    identifier: string,
+    signal: AbortSignal | undefined,
+  ): Promise<{ id: string; documentType: string } | undefined> {
+    let parent: { id: string; documentType: string } | undefined;
+    try {
+      const result = await this.sdk.GetDocument(
+        {
+          idOrSlug: identifier,
+          view: { branch: "main", scopes: ["document"] },
+        },
+        undefined,
+        signal,
+      );
+      parent = result.document?.document;
+    } catch (error) {
+      if (answersNotFound(error)) return undefined;
+      throw error;
+    }
+    return parent && { id: parent.id, documentType: parent.documentType };
+  }
+
+  /** Refuses a slug another document holds, as `createDocument` does. */
+  private async assertSlugAvailable(
+    slug: string | undefined,
+    documentId: string,
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    if (!slug || slug === documentId) return;
+    // Asked first, so a free slug costs no NOT_FOUND on the Switchboard.
+    let served: boolean | undefined;
+    try {
+      served = await this.isServed(slug, { branch: "main" }, signal);
+    } catch (error) {
+      if (!(error instanceof GraphQLOperationNotSupportedError)) throw error;
+    }
+    if (served === false) return;
+    let holder: string | undefined;
+    try {
+      const result = await this.sdk.GetDocument(
+        { idOrSlug: slug, view: { branch: "main", scopes: ["document"] } },
+        undefined,
+        signal,
+      );
+      holder = result.document?.document.id;
+    } catch (error) {
+      if (answersNotFound(error)) return;
+      throw error;
+    }
+    if (holder && holder !== documentId) {
+      throw new Error(
+        `The slug "${slug}" is taken by document ${holder}; choose another.`,
+      );
+    }
   }
 
   /**
@@ -876,7 +1221,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       actions,
       document,
       this.documentModels(),
-      this.resolveSigner(),
+      await this.resolveSigner(),
       signal,
     );
 
@@ -1129,7 +1474,16 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     request: BatchExecutionRequest,
     signal?: AbortSignal,
   ): Promise<BatchExecutionResult> {
-    const signer = this.resolveSigner();
+    return this.executeBatchAs(request, await this.resolveSigner(), signal);
+  }
+
+  /** {@link executeBatch} signed by `signer`; `proven` names its drive. */
+  private async executeBatchAs(
+    request: BatchExecutionRequest,
+    signer: ISigner | undefined,
+    signal?: AbortSignal,
+    proven?: string,
+  ): Promise<BatchExecutionResult> {
     const jobInputs = await Promise.all(
       request.jobs.map(async (job, index) => {
         const documentId = await this.batchWriteTarget(
@@ -1156,10 +1510,13 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
 
     const result = await this.batchSdk.ExecuteBatch(
       { jobs: jobInputs },
-      this.driveIdHeaders({
-        method: "executeBatch",
-        jobs: jobInputs.map((job) => ({ documentId: job.documentIdOrSlug })),
-      }),
+      this.driveIdHeaders(
+        {
+          method: "executeBatch",
+          jobs: jobInputs.map((job) => ({ documentId: job.documentIdOrSlug })),
+        },
+        proven,
+      ),
       signal,
     );
 
@@ -1272,6 +1629,72 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       [actions.setPreferredEditor(preferredEditor)],
       signal,
     );
+  }
+
+  /**
+   * Renames a document with a client-signed `SET_NAME`, as the in-process
+   * client does: the write half's `rename`, read back once readable.
+   */
+  async rename(
+    documentIdentifier: string,
+    name: string,
+    branch: string = "main",
+    signal?: AbortSignal,
+  ): Promise<PHDocument> {
+    const handle = await this.write.rename(
+      documentIdentifier,
+      name,
+      branch,
+      signal,
+    );
+    return handle.document();
+  }
+
+  /**
+   * Adds a relationship with a client-signed `ADD_RELATIONSHIP` on the
+   * source, as the in-process client does: the write half's
+   * `addRelationship`, resolving with the source once readable. The
+   * Switchboard's own `addRelationship` mutation is not used: it signs with
+   * the Switchboard's key.
+   */
+  async addRelationship(
+    sourceIdentifier: string,
+    targetIdentifier: string,
+    relationshipType: string,
+    metadata?: Record<string, unknown>,
+    branch: string = "main",
+    signal?: AbortSignal,
+  ): Promise<PHDocument> {
+    const handle = await this.write.addRelationship(
+      sourceIdentifier,
+      targetIdentifier,
+      relationshipType,
+      metadata,
+      branch,
+      signal,
+    );
+    return handle.document();
+  }
+
+  /**
+   * Removes a relationship with a client-signed `REMOVE_RELATIONSHIP` on the
+   * source; see {@link addRelationship}.
+   */
+  async removeRelationship(
+    sourceIdentifier: string,
+    targetIdentifier: string,
+    relationshipType: string,
+    branch: string = "main",
+    signal?: AbortSignal,
+  ): Promise<PHDocument> {
+    const handle = await this.write.removeRelationship(
+      sourceIdentifier,
+      targetIdentifier,
+      relationshipType,
+      branch,
+      signal,
+    );
+    return handle.document();
   }
 
   /** The `Drive-Id` header for a call: the client's own proof, else the hook's. */
@@ -1450,27 +1873,75 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
   /**
    * Deletes a document and announces it as a `Deleted` event.
    *
-   * Pass a document id. The server resolves a slug just as happily, but
-   * `deleteDocument` returns a boolean - there is no document left to read an
-   * id off - so the identifier is announced verbatim on `context.childId`. A
-   * subscriber keyed by id, `DocumentCache` included, therefore only reacts to
-   * a delete by id.
+   * With a signer the delete is this client's own: it signs the document's
+   * DELETE_DOCUMENT and sends it as `signedDelete`, and the Switchboard
+   * completes it as its own work (the relationships into the document, its
+   * drive's node and, with CASCADE, the orphaned descendants). A Switchboard
+   * from before `signedDelete` cannot delete as the signer, so nothing is
+   * sent ({@link GraphQLOperationNotSupportedError}). Without a signer the
+   * Switchboard is asked to build the delete, which one that signs no writes
+   * for its callers refuses.
+   *
+   * Pass a document id. A slug the signed path resolves first, and announces
+   * the id; otherwise `deleteDocument` returns a boolean - there is no
+   * document left to read an id off - so the identifier is announced verbatim
+   * on `context.childId`. A subscriber keyed by id, `DocumentCache` included,
+   * therefore only reacts to a delete by id.
    */
   async deleteDocument(
     identifier: string,
     propagate?: PropagationMode,
     signal?: AbortSignal,
   ): Promise<void> {
-    await this.sdk.DeleteDocument(
-      { idOrSlug: identifier, propagate: propagationModeInput(propagate) },
-      this.driveIdHeaders({ method: "deleteDocument", documentId: identifier }),
-      signal,
-    );
+    const signer = await this.resolveSigner();
+    const head = signer ? await this.headOf(identifier, signal) : undefined;
+    if (signer && !head) {
+      throw new Error(
+        `Cannot delete "${identifier}": the Switchboard serves no such document`,
+      );
+    }
+    const documentId = head?.id ?? identifier;
+    const headers = this.driveIdHeaders({
+      method: "deleteDocument",
+      documentId,
+    });
+    if (signer) {
+      const action = deleteDocumentAction(documentId);
+      const signedDelete = await signStampedAction(
+        action,
+        signer,
+        actionSigningTarget(action, documentId, "main"),
+        signal,
+      );
+      try {
+        await this.sdk.DeleteDocumentSigned(
+          {
+            idOrSlug: documentId,
+            propagate: propagationModeInput(propagate),
+            signedDelete: toTransportAction(signedDelete),
+          },
+          headers,
+          signal,
+        );
+      } catch (error) {
+        if (!queriesUnknownArgument(error, "signedDelete")) throw error;
+        throw new GraphQLOperationNotSupportedError(
+          "deleteDocument",
+          "the Switchboard predates signed deletes, so it cannot delete as the signer",
+        );
+      }
+    } else {
+      await this.sdk.DeleteDocument(
+        { idOrSlug: documentId, propagate: propagationModeInput(propagate) },
+        headers,
+        signal,
+      );
+    }
 
     this.emitChange({
       type: DOCUMENT_CHANGE_TYPE.Deleted,
       documents: [],
-      context: { childId: identifier },
+      context: { childId: documentId },
     });
   }
 
@@ -1651,11 +2122,83 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     signal?: AbortSignal,
   ): Promise<GraphQLJobWriteHandle> {
     const document = await this.get(documentIdentifier, { branch }, signal);
+    return this.submitOnDocument(
+      documentIdentifier,
+      document,
+      branch,
+      actions,
+      signal,
+    );
+  }
+
+  /**
+   * The write half's relationship writes: the source is read for the id the
+   * action names and is signed for, and the target is resolved by
+   * {@link relationshipTargetId}, as the in-process write client resolves
+   * both before it signs.
+   */
+  private async submitRelationship(
+    sourceIdentifier: string,
+    targetIdentifier: string,
+    branch: string,
+    build: (sourceId: string, targetId: string) => Action,
+    signal?: AbortSignal,
+  ): Promise<GraphQLJobWriteHandle> {
+    const source = await this.get(sourceIdentifier, { branch }, signal);
+    const targetId = await this.relationshipTargetId(
+      targetIdentifier,
+      branch,
+      signal,
+    );
+    return this.submitOnDocument(
+      source.header.id,
+      source,
+      branch,
+      [build(source.header.id, targetId)],
+      signal,
+    );
+  }
+
+  /**
+   * The id a relationship's target names: a slug becomes its document's id,
+   * and an identifier the Switchboard answers NOT_FOUND for is taken as
+   * given, so a document still in flight names itself, as on the in-process
+   * write side. Only the `document` scope is read.
+   */
+  private async relationshipTargetId(
+    identifier: string,
+    branch: string,
+    signal: AbortSignal | undefined,
+  ): Promise<string> {
+    let result: GetDocumentQuery;
+    try {
+      result = await this.sdk.GetDocument(
+        { idOrSlug: identifier, view: { branch, scopes: ["document"] } },
+        undefined,
+        signal,
+      );
+    } catch (error) {
+      if (answersNotFound(error)) {
+        return identifier;
+      }
+      throw error;
+    }
+    return result.document?.document.id ?? identifier;
+  }
+
+  /** Signs `actions` against `document` and submits them through `executeAsync`. */
+  private async submitOnDocument(
+    documentIdentifier: string,
+    document: PHDocument,
+    branch: string,
+    actions: Action[],
+    signal?: AbortSignal,
+  ): Promise<GraphQLJobWriteHandle> {
     const preparedActions = await prepareActionsForPush(
       actions,
       document,
       this.documentModels(),
-      this.resolveSigner(),
+      await this.resolveSigner(),
       signal,
     );
     const result = await this.sdk.MutateDocumentAsync(
@@ -1796,7 +2339,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     }
     this.jobSocket ??= createJobChangesSocket({
       wsUrl: this.subscriptionsUrl,
-      connectionParams: makeAuthConnectionParams(this.tokenProvider),
+      ...makeAuthConnection(this.tokenProvider, this.subscriptionsUrl),
     });
     return this.jobSocket.watch(
       jobId,
@@ -1868,7 +2411,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     const generation = this.realtimeGeneration;
     const stop = startDocumentChangesSubscription({
       wsUrl: this.subscriptionsUrl,
-      connectionParams: makeAuthConnectionParams(this.tokenProvider),
+      ...makeAuthConnection(this.tokenProvider, this.subscriptionsUrl),
       onEvent: (event) => this.emitServerEvent(event),
       onError: (error) => this.handleRealtimeFailure(generation, error),
     });
@@ -2165,6 +2708,20 @@ function refusesConsistencyArgument(error: unknown): boolean {
         message.includes('"ConsistencyTokenInput"'))
     );
   });
+}
+
+/** Whether the Switchboard refused a read because the document does not exist. */
+function answersNotFound(error: unknown): boolean {
+  const errors = (error as { response?: { errors?: unknown } } | null)?.response
+    ?.errors;
+  if (!Array.isArray(errors)) {
+    return false;
+  }
+  return errors.some(
+    (entry) =>
+      (entry as { extensions?: { code?: unknown } } | null)?.extensions
+        ?.code === "NOT_FOUND",
+  );
 }
 
 /** {@link GraphQLReactorClient.nodeSource}, as a function. */
@@ -2494,9 +3051,11 @@ function driveIdHeaders(driveId: string): Record<string, string> | undefined {
 }
 
 function isDrive(document: PHDocument): boolean {
-  return (DRIVE_DOCUMENT_TYPES as readonly string[]).includes(
-    document.header.documentType,
-  );
+  return isDriveType(document.header.documentType);
+}
+
+function isDriveType(documentType: string): boolean {
+  return (DRIVE_DOCUMENT_TYPES as readonly string[]).includes(documentType);
 }
 
 /**
@@ -2576,14 +3135,24 @@ function isActionSigned(action: Action): boolean {
   return Boolean(signer?.app?.key && signer.signatures.at(-1)?.[1]);
 }
 
-/** Resolves the signer of the logged-in user, if there is one. */
-/** The logged-in Renown user's signer, read per call; none when nobody is. */
-export function ambientRenownSigner(): ISigner | undefined {
+/**
+ * The logged-in Renown user's signer, read per call; none when nobody is.
+ * Nobody logged in, the signer is asked to sign someone in first (hosted
+ * Connect's browser pseudonym).
+ */
+export async function ambientRenownSigner(): Promise<ISigner | undefined> {
   if (typeof window === "undefined") {
     return undefined;
   }
   const renown = getPHStore()?.renown;
-  return renown?.user ? renown.signer : undefined;
+  if (!renown) return undefined;
+  const signer = renown.signer as ISigner & {
+    ensureUser?: () => Promise<void>;
+  };
+  if (!renown.user && signer.ensureUser) {
+    await signer.ensureUser().catch(() => undefined);
+  }
+  return renown.user ? renown.signer : undefined;
 }
 
 /**

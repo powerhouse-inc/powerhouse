@@ -52,7 +52,6 @@ const CALLERS: Caller[] = [...USERS, "anonymous"];
 const ENV_KEYS = [
   "PH_REACTOR_DATABASE_URL",
   "MCP_ENABLED",
-  "FEATURE_PLUGIN_HOST_ENABLED",
   "AUTH_ENABLED",
   "ADMINS",
   "RESOLVE_CALLER_IDENTITY",
@@ -68,12 +67,15 @@ const logger = {
   child: () => logger,
 } as unknown as ILogger;
 
-// A Renown login's bearer: a JWT signed by a fresh did:key, naming `address`.
+// A Renown login's bearer: a JWT signed by a fresh did:key, naming `address`
+// and the switchboard it is sent to (F3g).
 async function bearerFor(address: string): Promise<string> {
   const crypto = await new RenownCryptoBuilder()
     .withKeyPairStorage(new MemoryKeyStorage())
     .build();
-  return crypto.getBearerToken(address);
+  return crypto.getBearerToken(address, {
+    aud: `127.0.0.1:${switchboard!.port}`,
+  });
 }
 
 let tempRoot = "";
@@ -216,6 +218,49 @@ const forbiddenTool = (result: ToolResult) =>
 const forbiddenGraphql = (result: GraphqlResult) =>
   result.errors?.some((e) => e.extensions?.code === "FORBIDDEN") ?? false;
 
+// A write the host may not sign for its caller: GraphQL's refusal, and a
+// write tool's over HTTP /mcp, which names `ph mcp`.
+const unsignedGraphql = (result: GraphqlResult) =>
+  result.errors?.some((e) => e.extensions?.code === "UNSIGNED_WRITE") ?? false;
+
+const unsignedTool = (result: ToolResult) =>
+  result.isError === true &&
+  JSON.stringify(result.content).includes("over HTTP /mcp") &&
+  JSON.stringify(result.content).includes("ph mcp");
+
+/**
+ * An anonymous caller's document write on a host that issues host session
+ * tokens: no tool runs, the caller is asked to sign in (401 naming /mcp's
+ * resource metadata), in the refusal's words.
+ */
+async function challengedWrite(
+  tool: string,
+  args: Record<string, unknown>,
+): Promise<boolean> {
+  const response = await fetch(`${base()}/mcp`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: tool, arguments: args },
+    }),
+  });
+  const text = await response.text();
+  return (
+    response.status === 401 &&
+    (response.headers.get("www-authenticate") ?? "").includes(
+      '/.well-known/oauth-protected-resource/mcp", scope="documents:write"',
+    ) &&
+    text.includes("UNSIGNED_WRITE") &&
+    text.includes("ph mcp")
+  );
+}
+
 async function postPing(header?: string): Promise<number> {
   const response = await fetch(`${base()}/mcp`, {
     method: "POST",
@@ -310,7 +355,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
     }
   });
 
-  it("refuses and allows each caller the same write", async () => {
+  it("refuses each caller the same write, and signs none for a caller it allows", async () => {
     for (const caller of CALLERS) {
       const folder = (via: string) => {
         const { id, type, input, scope, timestampUtcMs } = addFolder({
@@ -331,16 +376,25 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         { id: shared, actions: [folder("graphql")] },
       );
       const { type, input } = folder("mcp");
+      const mayWrite = caller === ADMIN || caller === WRITER;
+      expect(forbiddenGraphql(viaGraphql), caller).toBe(!mayWrite);
+      if (caller === "anonymous") {
+        // Asked to sign in before any tool runs.
+        expect(
+          await challengedWrite("addActions", {
+            documentId: shared,
+            actions: [{ type, input }],
+          }),
+        ).toBe(true);
+        continue;
+      }
       const viaMcp = await withClient(caller, (call) =>
         call("addActions", { documentId: shared, actions: [{ type, input }] }),
       );
-      const mayWrite = caller === ADMIN || caller === WRITER;
-
-      expect(forbiddenGraphql(viaGraphql), caller).toBe(!mayWrite);
       if (mayWrite) {
-        expect(viaMcp.structuredContent, caller).toMatchObject({
-          success: true,
-        });
+        // Allowed by the ACL, and still nobody's to sign: refused on both.
+        expect(unsignedGraphql(viaGraphql), caller).toBe(true);
+        expect(unsignedTool(viaMcp), caller).toBe(true);
       } else if (caller !== READER) {
         // addActions reads its target first, so a non-reader is refused there.
         expect(forbiddenTool(viaMcp), caller).toBe(true);
@@ -355,14 +409,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
     const nodes = (
       drive.state as unknown as { global: { nodes: { id: string }[] } }
     ).global.nodes.map((n) => n.id);
-    expect(nodes.sort()).toEqual(
-      [
-        `graphql-${ADMIN}`,
-        `graphql-${WRITER}`,
-        `mcp-${ADMIN}`,
-        `mcp-${WRITER}`,
-      ].sort(),
-    );
+    expect(nodes).toEqual([]);
   });
 
   it("refuses and allows each caller the same creates", async () => {
@@ -391,6 +438,18 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
           }
         `,
       );
+      if (caller === "anonymous") {
+        // GraphQL refuses both; over /mcp the caller is asked to sign in.
+        expect(inDrive.errors?.length ?? 0).toBeGreaterThan(0);
+        expect(loose.errors?.length ?? 0).toBeGreaterThan(0);
+        for (const args of [
+          { documentType: "powerhouse/document-model", driveId: shared },
+          { documentType: "powerhouse/document-model" },
+        ]) {
+          expect(await challengedWrite("createDocument", args)).toBe(true);
+        }
+        continue;
+      }
       const viaMcp = await withClient(caller, async (call) => ({
         inDrive: await call("createDocument", {
           documentType: "powerhouse/document-model",
@@ -401,32 +460,51 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         }),
       }));
 
-      expect(viaMcp.inDrive.isError === true, caller).toBe(
+      // The same callers are forbidden on both; an allowed create is still
+      // the host's to build, so both refuse it as unsigned.
+      expect(forbiddenTool(viaMcp.inDrive), caller).toBe(
         forbiddenGraphql(inDrive),
       );
-      expect(viaMcp.loose.isError === true, caller).toBe(
-        (loose.errors?.length ?? 0) > 0,
-      );
+      for (const [viaGraphql, viaTool] of [
+        [inDrive, viaMcp.inDrive],
+        [loose, viaMcp.loose],
+      ] as const) {
+        expect(viaTool.isError === true, caller).toBe(true);
+        expect(unsignedTool(viaTool), caller).toBe(unsignedGraphql(viaGraphql));
+      }
     }
   }, 30_000);
 
-  it("makes an MCP creator the owner GraphQL then lets manage the document", async () => {
-    const documentId = await withClient(OUTSIDER, async (call) => {
-      const created = await call("createDocument", {
-        documentType: "powerhouse/document-model",
-      });
-      return (created.structuredContent as { documentId: string }).documentId;
+  it("creates nothing for an MCP caller over HTTP, and says to use ph mcp", async () => {
+    const before = await switchboard!.reactor.read.find({
+      type: "powerhouse/document-model",
     });
-    const data = await graphqlOk(
-      OUTSIDER,
-      `mutation ($id: String!) { setDocumentProtection(documentIdOrSlug: $id, protected: true) { documentId } }`,
-      { id: documentId },
+    const created = await withClient(OUTSIDER, (call) =>
+      call("createDocument", { documentType: "powerhouse/document-model" }),
     );
-    expect(data.setDocumentProtection).toEqual({ documentId });
-    const refused = await withClient(READER, (call) =>
-      call("getDocument", { documentId }),
-    );
-    expect(forbiddenTool(refused)).toBe(true);
+    expect(unsignedTool(created)).toBe(true);
+    const after = await switchboard!.reactor.read.find({
+      type: "powerhouse/document-model",
+    });
+    expect(after.results.length).toBe(before.results.length);
+  });
+
+  it("adds and deletes no drive for an MCP caller over HTTP, and says to use ph mcp", async () => {
+    const drives = async () =>
+      (
+        await switchboard!.reactor.read.find({
+          type: "powerhouse/document-drive",
+        })
+      ).results.length;
+    const before = await drives();
+    const [added, deleted] = await withClient(ADMIN, async (call) => [
+      await call("addDrive", { name: "Nobody's" }),
+      await call("deleteDrive", { documentId: open }),
+    ]);
+    expect(unsignedTool(added)).toBe(true);
+    expect(unsignedTool(deleted)).toBe(true);
+    expect(await drives()).toBe(before);
+    await expect(switchboard!.reactor.read.get(open)).resolves.toBeDefined();
   });
 
   it("refuses a delete the caller may not make, as GraphQL does", async () => {

@@ -88,12 +88,15 @@ export {
   type RemoteReads,
 } from "./src/rpc/write-handles.js";
 export {
+  completesSignedDeletes,
   DocumentChangeType,
   type ActionCandidate,
   type ActionEvaluations,
   type CreateDocumentOptions,
   type NewDocumentOptions,
   type CreateProtocolVersionsOptions,
+  type DeleteAuthorizer,
+  type DeleteAuthorizerRequest,
   type DocumentChangeEvent,
   type CopyNodeOptions,
   type IDriveClient,
@@ -104,7 +107,9 @@ export {
   type BatchWriteHandle,
   type IReactorReadClient,
   type IReactorWriteClient,
+  type ISignedDeleteWriteClient,
   type MoveRelationshipHandles,
+  type SignedDeleteIntent,
   type WriteHandle,
   type WriteReceipt,
   type WriteTargetDescription,
@@ -182,6 +187,7 @@ export {
   AuthEnforcementDisabledError,
   BatchJobFailedError,
   InvalidSignatureError,
+  InvalidSignedDeleteError,
   JOB_NOT_FOUND_ERROR_NAME,
   RelationshipNotFoundError,
   storedRefusalName,
@@ -229,6 +235,14 @@ export {
   verifyActionSignature,
   type VerificationTarget,
 } from "./src/signer/verify-action-signature.js";
+export {
+  CallerSigner,
+  isCallerSigner,
+  UnsignedWriteError,
+  type CallerSignerOptions,
+  type CallerSignerResolver,
+  type UnsignedWriteKind,
+} from "./src/signer/caller-signer.js";
 
 // Subscription Manager
 export { DefaultSubscriptionErrorHandler } from "./src/subs/default-error-handler.js";
@@ -653,6 +667,8 @@ export {
   type ISyncManager,
   type ISyncStatusTracker,
   type JwtHandler,
+  type SyncRefusal,
+  type SyncRefusalHandler,
   type OperationBatch,
   type PollDelegate,
   type Remote,

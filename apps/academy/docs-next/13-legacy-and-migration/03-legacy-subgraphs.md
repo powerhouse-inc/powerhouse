@@ -21,7 +21,7 @@ A legacy subgraph's directory holds four files:
 These commands write a legacy subgraph:
 
 - `ph generate subgraph --name` before 6.3, for a new subgraph.
-- `ph generate subgraph --document <spec>`, which reads a `powerhouse/subgraph` spec file.
+- `ph generate subgraph --document <spec>` in 6.3, which reads a `powerhouse/subgraph` spec file.
 - `ph generate subgraph --name` in 6.3, for a directory that already holds `lib.ts` or `resolvers.ts`.
 - Vetra Studio, for a subgraph created as a document in the Vetra drive.
 

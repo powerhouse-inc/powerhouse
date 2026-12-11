@@ -13,6 +13,12 @@ vi.mock("@powerhousedao/shared/registry", () => ({
   checkNpmAuth: vi.fn(),
   npmPublish: vi.fn(),
 }));
+// No Renown login in these tests: minting says which Renown it needs.
+const NOT_LOGGED_IN =
+  "Not logged in at https://renown.acme.example. Run: ph login --renown-url https://renown.acme.example";
+vi.mock("../src/services/registry-auth.js", () => ({
+  mintRegistryAuthToken: vi.fn(() => Promise.reject(new Error(NOT_LOGGED_IN))),
+}));
 
 import { getPowerhouseProjectInfo } from "@powerhousedao/shared/clis";
 import {
@@ -119,6 +125,11 @@ describe("publish", () => {
     );
     expect(errorSpy).toHaveBeenCalledWith(
       expect.stringContaining("npm adduser --registry"),
+    );
+    // Which Renown login is missing, not a bare `ph login` at the default.
+    expect(errorSpy).toHaveBeenCalledWith(NOT_LOGGED_IN);
+    expect(errorSpy).not.toHaveBeenCalledWith(
+      expect.stringContaining("ph login (recommended)"),
     );
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(mockNpmPublish).not.toHaveBeenCalled();

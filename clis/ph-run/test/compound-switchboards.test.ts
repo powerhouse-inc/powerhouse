@@ -206,7 +206,13 @@ describe("a compound with two switchboards in one process", () => {
       throw new Error("shutdown() must not exit the process");
     });
     const envBefore = { ...process.env };
-    const ctx: RunnerContext = { projectRoot: root, verb: "run", env: {} };
+    // The runners read the context's env, not the process's: no credential
+    // record re-checked at a real Renown in the background.
+    const ctx: RunnerContext = {
+      projectRoot: root,
+      verb: "run",
+      env: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
+    };
     const run = () =>
       runCompound(compound, ctx, {
         projectName: "lab",

@@ -17,6 +17,7 @@ export default defineConfig({
     include: [
       "src/codegen/scalar-codegen-golden.test.ts",
       "src/codegen/project-scalar-codegen.test.ts",
+      "src/codegen/resolve-from-codegen.test.ts",
       "src/codegen/migrate-package-json.test.ts",
       "src/codegen/features.test.ts",
       "src/utils/validation.test.ts",
@@ -45,6 +46,7 @@ export default defineConfig({
       "src/file-builders/boilerplate/generated-project-files.test.ts",
       "src/file-builders/boilerplate/generated-hosts.test.ts",
       "src/file-builders/hosts/outputs-file.test.ts",
+      "src/file-builders/clis/generate-cli-docs.test.ts",
       "src/file-builders/boilerplate/migrate-style.test.ts",
       "test/code-first/*.test.ts",
     ],

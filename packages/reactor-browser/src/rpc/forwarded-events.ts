@@ -1,5 +1,9 @@
 import { ReactorEventTypes, SyncEventTypes } from "@powerhousedao/reactor";
 import {
+  SIGNING_IDENTITY_NEEDED_EVENT,
+  SYNC_REFUSED_EVENT,
+} from "./bus-event-ids.js";
+import {
   SYNC_REMOTES_CHANGED_EVENT,
   SYNC_STATUS_CHANGED_EVENT,
 } from "./sync-manager-proxy.js";
@@ -17,4 +21,6 @@ export const FORWARDED_BUS_EVENT_TYPES: number[] = [
   ...FORWARDED_EVENT_TYPES,
   SYNC_STATUS_CHANGED_EVENT,
   SYNC_REMOTES_CHANGED_EVENT,
+  SIGNING_IDENTITY_NEEDED_EVENT,
+  SYNC_REFUSED_EVENT,
 ];

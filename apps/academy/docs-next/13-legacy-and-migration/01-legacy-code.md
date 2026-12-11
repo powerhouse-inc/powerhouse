@@ -20,7 +20,7 @@ A directory with `gen/` but no `<name>.json` is a legacy document model too. A d
 Legacy document models come from three places:
 
 - models made in Vetra Studio or through `reactor-mcp`, as `powerhouse/document-model` documents in the Vetra drive, which codegen turns into code;
-- `ph generate document-model --document <file>`;
+- `ph generate document-model --document <file>` in 6.3;
 - models created before 6.3.
 
 ## Recognize a legacy subgraph

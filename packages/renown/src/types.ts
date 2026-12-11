@@ -226,7 +226,15 @@ export type InternalUser = EditorUser & {
   profile?: RenownProfile;
   /** Signed in with a key on this computer: no Renown holds the credential. */
   local?: boolean;
+  /**
+   * Whose local key signed the credential: the person's identity on this
+   * computer, through the link `ph dev` prints (`machine`), or this browser's
+   * own pseudonym (`browser`).
+   */
+  localIdentity?: LocalIdentity;
 };
+
+export type LocalIdentity = "machine" | "browser";
 
 // Export as User for backward compatibility within the package
 export type User = InternalUser;
@@ -265,7 +273,16 @@ export type LoginStatus =
   | "authorized"
   | "not-authorized";
 
-export type RenownStorageMap = { user: InternalUser | undefined };
+export type RenownStorageMap = {
+  user: InternalUser | undefined;
+  /**
+   * The Renown that issued the stored user's credential: the only one that can
+   * revalidate or withdraw it. Written and cleared with `user`.
+   */
+  renownUrl: string | undefined;
+  /** The layout of the login store: 2 since logins are kept per Renown. */
+  version: 2 | undefined;
+};
 
 export type RenownStorage = IStorage<RenownStorageMap>;
 
@@ -285,11 +302,16 @@ export interface IRenown extends Pick<RenownEventEmitter, "on"> {
   /** Signs in from a credential in hand, asking nobody. */
   adoptCredential: (
     credential: PowerhouseVerifiableCredential,
-    options?: { local?: boolean },
+    options?: { local?: boolean; localIdentity?: LocalIdentity },
   ) => Promise<User>;
   logout: () => Promise<void>;
-  /** Re-check the current credential at the source; logs out if revoked/expired. */
-  revalidate: () => Promise<boolean>;
+  /**
+   * Re-check the current credential at the source; logs out if revoked or
+   * expired, unless `keepUnheld` (a login whose Renown was never recorded:
+   * "not held" may only mean it was issued elsewhere). Records the Renown
+   * that holds it when none was recorded.
+   */
+  revalidate: (options?: { keepUnheld?: boolean }) => Promise<boolean>;
   /** Re-read profile attributes at the source; never logs out. Resolves true if they changed. */
   refreshProfile: () => Promise<boolean>;
   readonly crypto: IRenownCrypto;
@@ -389,5 +411,14 @@ export type PKHDid = {
 
 export interface CreateBearerTokenOptions {
   expiresIn?: number;
-  aud?: string;
+  /**
+   * The host the bearer is for (F3g). `false` names none, for a host that
+   * reads no `aud` (the one retry for a pre-F3g host): such a bearer lives
+   * at most a minute (`NAMELESS_BEARER_MAX_SECONDS`), whatever `expiresIn`
+   * asks, as a host that only pretends to be old gets it too.
+   */
+  aud?: string | false;
+  /** The credential naming the session key: the bearer carries it, so a host
+   * can check its signature while Renown cannot be asked. */
+  credential?: PowerhouseVerifiableCredential;
 }

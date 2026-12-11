@@ -1,5 +1,8 @@
 import { ConsoleLogger } from "document-model";
-import { DriveCollectionId } from "@powerhousedao/reactor";
+import {
+  DriveCollectionId,
+  type DeleteAuthorizer,
+} from "@powerhousedao/reactor";
 import { GraphQLError } from "graphql";
 import { optionalOneOf, requireOneOf } from "../argument-aliases.js";
 import { ForbiddenError } from "../errors.js";
@@ -30,7 +33,7 @@ import {
   requireDriveNodeSource,
   type DriveNodeGate,
 } from "./drive-nodes.js";
-import type { Resolvers } from "./gen/graphql.js";
+import type { ActionInput, Resolvers } from "./gen/graphql.js";
 import {
   DocumentChangeFeed,
   ensureJobSubscription,
@@ -40,6 +43,19 @@ import {
   type JobChangesPayload,
 } from "./pubsub.js";
 import * as resolvers from "./resolvers.js";
+import { runAsCaller } from "../../services/host-session-scope.js";
+
+/**
+ * A subscription filter decided as its subscriber: it runs when an event is
+ * published, outside the subscriber's request, so a host session's scope is
+ * entered here.
+ */
+export function asSubscriber<P, A>(
+  filter: (payload: P, args: A, ctx: Context | undefined) => Promise<boolean>,
+): (payload: P, args: A, ctx: Context | undefined) => Promise<boolean> {
+  return (payload, args, ctx) =>
+    runAsCaller(ctx?.user, () => filter(payload, args, ctx));
+}
 
 export class ReactorSubgraph extends BaseSubgraph {
   // temp
@@ -154,6 +170,46 @@ export class ReactorSubgraph extends BaseSubgraph {
         }
       },
     };
+  }
+
+  /**
+   * The door's check that the caller may delete the document `idOrSlug`
+   * names, signed delete or not: today the host's policy, the write check.
+   */
+  private assertMayDelete(
+    idOrSlug: string,
+    ctx: Context,
+  ): Promise<AuthorizedDocumentHandle> {
+    return this.assertCanWrite(idOrSlug, ctx);
+  }
+
+  /**
+   * Stage G's seam: whether the signer of a signed delete may delete one
+   * document it removes, by that document's own rules. The reactor asks it
+   * for the document the delete names and for each document its CASCADE
+   * removes, before anything is written; a throw refuses the whole delete.
+   * Until document rules are enforced the door's host-policy check
+   * ({@link assertMayDelete}) decides alone, so every document is allowed.
+   */
+  #documentRulesMayDelete: DeleteAuthorizer = () => Promise.resolve();
+
+  /** Refuses a signed delete that is not the DELETE_DOCUMENT of `idOrSlug`'s document. */
+  async #assertSignedDeleteOf(
+    idOrSlug: string,
+    signedDelete: ActionInput,
+    ctx: Context,
+  ): Promise<void> {
+    const deletes = resolvers.signedDeleteTarget(signedDelete);
+    const documentId = (await this.clientsOf(ctx).write.describe(idOrSlug))
+      .documentId;
+    if (deletes !== documentId) {
+      throw new GraphQLError(
+        deletes === undefined
+          ? `signedDelete is a ${signedDelete.type}, not the DELETE_DOCUMENT of ${documentId}`
+          : `signedDelete deletes ${deletes}, not ${documentId}`,
+        { extensions: { code: "BAD_USER_INPUT" } },
+      );
+    }
   }
 
   /**
@@ -318,7 +374,8 @@ export class ReactorSubgraph extends BaseSubgraph {
       __resolveType: (node) => driveNodeTypeName(node),
     },
 
-    // Field resolver for PHDocument.operations - fetches operations on demand
+    // Field resolver for PHDocument.operations - fetches operations on demand,
+    // pinned to the write when a mutation returned the document
     PHDocument: {
       operations: async (parent, args, ctx: Context) => {
         this.logger.debug(
@@ -348,6 +405,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             this.clientsOf(ctx).read,
             { filter, paging: args.paging },
             this.viewSubject(ctx),
+            resolvers.readBackOf(parent)?.token,
           );
         } catch (error) {
           this.logFailure("Error in PHDocument.operations: @Error", error);
@@ -919,7 +977,6 @@ export class ReactorSubgraph extends BaseSubgraph {
           const result = await resolvers.createDocument(
             this.clientsOf(ctx),
             { document: args.document, parentIdOrSlug },
-            this.graphqlManager.reactorDriveClient,
             this.viewSubject(ctx),
           );
 
@@ -971,7 +1028,6 @@ export class ReactorSubgraph extends BaseSubgraph {
           const result = await resolvers.createEmptyDocument(
             this.clientsOf(ctx),
             { documentType: args.documentType, parentIdOrSlug },
-            this.graphqlManager.reactorDriveClient,
             this.viewSubject(ctx),
           );
 
@@ -1396,22 +1452,26 @@ export class ReactorSubgraph extends BaseSubgraph {
       deleteDocument: async (_parent, args, ctx: Context) => {
         this.logger.debug("deleteDocument(@args)", args);
         try {
-          const handle = await this.assertCanWrite(
+          const handle = await this.assertMayDelete(
             requireOneOf<string>(args, "idOrSlug", "identifier"),
             ctx,
           );
           const idOrSlug = handle.fetchIdentifier;
+          if (args.signedDelete) {
+            await this.#assertSignedDeleteOf(idOrSlug, args.signedDelete, ctx);
+          }
 
           // Resolve identifier (id or slug) to detect drive deletes for cache
           // invalidation. Only one read; no-op for non-drive callers via the
           // catch.
           const driveIdToInvalidate = await this.#resolveDriveId(idOrSlug, ctx);
 
-          const result = await resolvers.deleteDocument(
-            this.clientsOf(ctx),
-            { idOrSlug, propagate: args.propagate },
-            this.graphqlManager.reactorDriveClient,
-          );
+          const result = await resolvers.deleteDocument(this.clientsOf(ctx), {
+            idOrSlug,
+            propagate: args.propagate,
+            signedDelete: args.signedDelete,
+            mayDelete: this.#documentRulesMayDelete,
+          });
 
           if (result && driveIdToInvalidate) {
             this.graphqlManager.driveOwnershipCache.remove(driveIdToInvalidate);
@@ -1439,12 +1499,30 @@ export class ReactorSubgraph extends BaseSubgraph {
             "idsOrSlugs",
             "identifiers",
           )) {
-            const handle = await this.assertCanWrite(idOrSlug, ctx);
+            const handle = await this.assertMayDelete(idOrSlug, ctx);
             idsOrSlugs.push(handle.fetchIdentifier);
+          }
+          const { signedDeletes } = args;
+          if (signedDeletes) {
+            if (signedDeletes.length !== idsOrSlugs.length) {
+              throw new GraphQLError(
+                "signedDeletes needs one signed DELETE_DOCUMENT per document, in the order of idsOrSlugs",
+                { extensions: { code: "BAD_USER_INPUT" } },
+              );
+            }
+            for (const [index, idOrSlug] of idsOrSlugs.entries()) {
+              await this.#assertSignedDeleteOf(
+                idOrSlug,
+                signedDeletes[index],
+                ctx,
+              );
+            }
           }
           return await resolvers.deleteDocuments(this.clientsOf(ctx).write, {
             idsOrSlugs,
             propagate: args.propagate,
+            signedDeletes,
+            mayDelete: this.#documentRulesMayDelete,
           });
         } catch (error) {
           this.logFailure(
@@ -1650,7 +1728,8 @@ export class ReactorSubgraph extends BaseSubgraph {
             Context
           >(
             () => this.documentChanges.subscribe(this.viewSubject(ctx)),
-            async (payload, filterArgs, filterCtx) => {
+            // Decided as the subscriber: a host session's in its scope.
+            asSubscriber(async (payload, filterArgs, filterCtx) => {
               if (!payload) return false;
 
               const search = {
@@ -1681,7 +1760,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 if (!canRead) return false;
               }
               return true;
-            },
+            }),
           );
           return filtered(rootValue as DocumentChangesPayload, args, ctx, info);
         },
@@ -1710,7 +1789,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 SUBSCRIPTION_TRIGGERS.JOB_CHANGES,
               );
             },
-            async (payload, filterArgs, filterCtx) => {
+            asSubscriber(async (payload, filterArgs, filterCtx) => {
               if (!payload || !filterArgs) return false;
               if (!matchesJobFilter(payload, filterArgs)) return false;
               if (
@@ -1735,7 +1814,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 payload.documentId as CanonicalDocumentId,
                 filterCtx as Context,
               );
-            },
+            }),
           );
           return filtered(rootValue as JobChangesPayload, args, ctx, info);
         },

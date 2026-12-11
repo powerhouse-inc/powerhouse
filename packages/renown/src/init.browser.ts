@@ -22,7 +22,7 @@ export function readPersistedUser(basename?: string): User | undefined {
 export interface BrowserRenownBuilderOptions {
   /** Base path for storage keys (e.g., "/app" for multi-tenant apps) */
   basename?: string;
-  /** Renown server URL. Defaults to https://www.renown.id */
+  /** Renown server URL. Defaults to `DEFAULT_RENOWN_URL`. */
   baseUrl?: string;
   /** Switchboard GraphQL endpoint for the direct-to-reactor flow. */
   switchboardUrl?: string;
@@ -98,18 +98,4 @@ export class RenownBuilder extends BaseRenownBuilder {
     }
     return renown;
   }
-}
-
-/**
- * @deprecated Use RenownBuilder directly instead.
- * Initialize a browser-specific Renown instance.
- * @param appName - Application name used for signing context
- * @param options - Browser-specific configuration options
- * @returns Initialized Renown instance
- */
-export function initRenown(
-  appName: string,
-  options: BrowserRenownBuilderOptions = {},
-) {
-  return new RenownBuilder(appName, options).build();
 }

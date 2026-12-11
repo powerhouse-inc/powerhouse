@@ -1,15 +1,13 @@
 import type { IAnalyticsStore } from "@powerhousedao/analytics-engine-core";
-import {
-  FacadeWriteClient,
-  warnOnce,
-  type IDriveClient,
-  type IDriveNodeSource,
-  type IReactorClient,
-  type IReactorReadClient,
-  type IReactorWriteClient,
-  type IRelationalDb,
-  type ISyncManager,
-  type SyncScopeGate,
+import type {
+  IDriveClient,
+  IDriveNodeSource,
+  IReactorClient,
+  IReactorReadClient,
+  IReactorWriteClient,
+  IRelationalDb,
+  ISyncManager,
+  SyncScopeGate,
 } from "@powerhousedao/reactor";
 import type {
   Context,
@@ -48,6 +46,7 @@ import {
   validateDocumentModelsForHost,
 } from "../packages/host-validation.js";
 import { debounce } from "../packages/util.js";
+import { isHostSessionUser } from "../services/host-session-scope.js";
 import {
   reportFailure,
   runDetached,
@@ -55,10 +54,12 @@ import {
   type RunDetachedOptions,
 } from "../utils/detached.js";
 import {
+  BearerRefusedError,
   createCredentialInvalidator,
   type AuthService,
   type User,
 } from "../services/auth.service.js";
+import type { RequestOrigin } from "../http/oauth-metadata.js";
 import type { IAttachmentClientProvider } from "../services/authorized-attachment.service.js";
 import type {
   CanonicalDocumentId,
@@ -90,7 +91,11 @@ import { callerSubject } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
 import { DocumentModelSubgraph } from "./document-model-subgraph.js";
 import { PackageScalarBindingLog } from "./document-model-schema/package-scalars.js";
-import { RequestClientBinder, type RequestClients } from "./request-clients.js";
+import {
+  RequestClientBinder,
+  type DelegatedSignerResolver,
+  type RequestClients,
+} from "./request-clients.js";
 import {
   admitDocumentModels,
   byClaimPriority,
@@ -113,6 +118,7 @@ import { filterBuildableSubgraphs } from "./gateway/adapter-gateway-stitching.js
 import {
   getAuthContext,
   setAuthContext,
+  withContextAuth,
   type AuthFetchMiddleware,
 } from "./gateway/auth-middleware.js";
 import {
@@ -132,8 +138,10 @@ import {
   WsCredentialMonitor,
 } from "./ws-credential-monitor.js";
 import {
+  WS_CLOSE_REASON_AUDIENCE_MISMATCH,
+  WS_CLOSE_REASON_AUDIENCE_MISSING,
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
-  WS_CLOSE_REASON_BEARER_REJECTED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   type FetchHandler,
   type GatewayContextFactory,
   type IGatewayAdapter,
@@ -178,13 +186,22 @@ export type GraphQLManagerOptions = {
    * The read half: every query reads through it (as `ctx.clients.read`), and
    * so do setup-time lookups, drive discovery and the drive ownership cache.
    */
-  readClient?: IReactorReadClient;
-  /** The write half, handed to mutation resolvers as `ctx.clients.write`. */
-  writeClient?: IReactorWriteClient;
+  readClient: IReactorReadClient;
   /**
-   * @deprecated Pass `readClient` and `writeClient`. Accepted for one release:
-   * the halves are taken from its `read` and `write`, and it is still handed
-   * to subgraphs as their deprecated `reactorClient`.
+   * The write half, handed to mutation resolvers as `ctx.clients.write`: the
+   * host's caller writes (`callerWrite`), which sign no action for a caller.
+   */
+  writeClient: IReactorWriteClient;
+  /**
+   * The signer a request's caller delegated to this host, from its context;
+   * a caller write signs with it. None: every action the host would build or
+   * sign for a caller is refused.
+   */
+  delegatedSigner?: DelegatedSignerResolver;
+  /**
+   * @deprecated The facade over both halves. The manager does not read or
+   * write through it; it is only handed to subgraphs as their deprecated
+   * `reactorClient`.
    */
   reactorClient?: IReactorClient;
   relationalDb: IRelationalDb;
@@ -289,17 +306,29 @@ export function createWsAuthHandlers(opts: {
 
       if (opts.authService) {
         try {
-          user =
-            await opts.authService.authenticateWebSocketConnection(
-              connectionParams,
-            );
+          // graphql-ws/use/ws: the connection is `ctx.extra`, with the upgrade.
+          const { request } = connection as { request?: RequestOrigin };
+          user = await opts.authService.authenticateWebSocketConnection(
+            connectionParams,
+            request,
+          );
         } catch (error) {
           // `warn`: the caller sent a bad token, the server is fine.
           opts.logger.warn(
             "Refusing WebSocket connection: @error",
             error instanceof Error ? error.message : error,
           );
-          return refuseConnection(connection, WS_CLOSE_REASON_BEARER_REJECTED);
+          // A bearer for another host, or for none: the client must mint
+          // another, not retry this one (F3g). Any other refusal closes with
+          // a reason of its own, not the `bearer-rejected` a pre-F3g host
+          // closes with, so the client does not take this host for one.
+          const reason =
+            error instanceof BearerRefusedError &&
+            (error.reason === WS_CLOSE_REASON_AUDIENCE_MISMATCH ||
+              error.reason === WS_CLOSE_REASON_AUDIENCE_MISSING)
+              ? error.reason
+              : WS_CLOSE_REASON_BEARER_REFUSED;
+          return refuseConnection(connection, reason);
         }
       }
 
@@ -505,10 +534,13 @@ export class GraphQLManager {
     this.path = options.path;
     this.httpServer = options.httpServer;
     this.wsServer = options.wsServer;
-    const { read, write } = resolveClientHalves(options);
-    this.#readClient = read;
+    this.#readClient = options.readClient;
     this.#facade = options.reactorClient;
-    this.#clients = new RequestClientBinder(read, write);
+    this.#clients = new RequestClientBinder(
+      options.readClient,
+      options.writeClient,
+      options.delegatedSigner,
+    );
     this.#unboundClients = this.#clients.unboundClients();
     this.relationalDb = options.relationalDb;
     this.analyticsStore = options.analyticsStore;
@@ -1050,7 +1082,10 @@ export class GraphQLManager {
     if (request.user) {
       setAuthContext(http, {
         user: request.user,
-        admins: this.authorizationService.config.admins,
+        // A host session's user administers nothing, as at the door.
+        admins: isHostSessionUser(request.user)
+          ? []
+          : this.authorizationService.config.admins,
         auth_enabled: this.authService !== undefined,
       });
     }
@@ -1981,14 +2016,21 @@ export class GraphQLManager {
       request.headers.forEach((v, k) => {
         headers[k] = v;
       });
-      return Promise.resolve<Context>({
-        headers,
-        db: this.relationalDb,
-        ...this.getAdditionalContextFields(),
-        driveId,
-        user: authCtx?.user,
-        clients: this.#unboundClients,
-      });
+      // The door's verdict rides along, for the sub-requests the supergraph
+      // sends this host's own subgraphs for this request.
+      return Promise.resolve<Context>(
+        withContextAuth(
+          {
+            headers,
+            db: this.relationalDb,
+            ...this.getAdditionalContextFields(),
+            driveId,
+            user: authCtx?.user,
+            clients: this.#unboundClients,
+          },
+          authCtx,
+        ),
+      );
     };
   }
 
@@ -2504,7 +2546,7 @@ export class GraphQLManager {
     this.#disposeSSERoute(basePath);
     this.sseRouteHandles.set(
       ssePath,
-      this.httpAdapter.mount(ssePath, handler, { exact: true }),
+      this.httpAdapter.mount(ssePath, handler, { prefix: true }),
     );
   }
 
@@ -2568,41 +2610,5 @@ function subscriptionOwners(
       if (owner !== undefined) tags.add(owner);
     }
     return tags;
-  };
-}
-
-/**
- * The client halves a manager runs on: the ones passed, or, from a deprecated
- * facade, its own halves. A facade without halves (an older implementation)
- * is itself the read half and is adapted for writes.
- */
-function resolveClientHalves(options: GraphQLManagerOptions): {
-  read: IReactorReadClient;
-  write: IReactorWriteClient;
-} {
-  if (options.readClient && options.writeClient) {
-    return { read: options.readClient, write: options.writeClient };
-  }
-  const facade = options.reactorClient;
-  if (!facade) {
-    throw new Error(
-      "GraphQLManager needs readClient and writeClient (or a reactorClient)",
-    );
-  }
-  warnOnce(
-    "GraphQLManagerOptions.reactorClient",
-    "Pass readClient and writeClient; the facade is kept for subgraphs only.",
-  );
-  const read = facade.read as Partial<IReactorReadClient> | undefined;
-  const write = facade.write as Partial<IReactorWriteClient> | undefined;
-  return {
-    read:
-      options.readClient ??
-      (typeof read?.get === "function" ? (read as IReactorReadClient) : facade),
-    write:
-      options.writeClient ??
-      (typeof write?.execute === "function"
-        ? (write as IReactorWriteClient)
-        : new FacadeWriteClient(facade)),
   };
 }

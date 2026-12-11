@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/reactor-monitor-app",
-  "version": "6.3.0-dev.20",
+  "version": "6.4.0-next.14",
   "description": "Observable lab bench SPA for provisioning and inspecting reactors outside Connect.",
   "keywords": [],
   "author": "",
@@ -33,6 +33,7 @@
     "@powerhousedao/reactor-browser": "workspace:*",
     "@powerhousedao/reactor-monitor": "workspace:*",
     "@powerhousedao/reactor-router": "workspace:*",
+    "@powerhousedao/shared": "workspace:*",
     "@powerhousedao/workflow": "workspace:*",
     "pg": "catalog:",
     "react": "catalog:",

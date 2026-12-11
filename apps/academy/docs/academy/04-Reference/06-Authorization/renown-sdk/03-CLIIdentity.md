@@ -1,5 +1,15 @@
 # CLI Identity & Authentication
 
+:::info
+This page describes the CLI before Powerhouse 6.4. Since 6.4 `ph login` keeps
+the login in your home folder, one per Renown (a command uses the login at the
+project's Renown: `auth.renown.url`, else `PH_CONNECT_RENOWN_URL`, else the
+default), and a switchboard signs only its own work. For who signs a write
+now, service identities
+(`ph identity new`) and `ph mutate`, see [Every caller signs its writes](/academy/Reference/Authorization/EveryCallerSigns);
+for moving a project, [Upgrading identities to 6.4](/academy/Reference/Authorization/UpgradingTo64).
+:::
+
 This guide covers how to authenticate the Powerhouse CLI with your Ethereum identity and use that identity in the Switchboard for authenticated operations with remote services.
 
 ## Overview
@@ -162,6 +172,28 @@ ph switchboard --require-identity
 ph switchboard --use-identity --keypair-path /path/to/my-keypair.json
 ```
 
+### Identity Files in a Host File
+
+A switchboard host can name both of its identity files in
+`config.switchboard.identity`: `keypairPath` (the keypair) and `storagePath`
+(the Renown user, `.renown.json`, which is written when it is missing). With
+both set, the switchboard shares nothing with the project's own
+`.ph/.keypair.json` and `.ph/.renown.json`, which `ph login` writes:
+
+```js
+config: {
+  switchboard: {
+    identity: {
+      keypairPath: "${userData}/.ph/studio/switchboard/.keypair.json",
+      storagePath: "${userData}/.ph/studio/switchboard/.renown.json",
+    },
+  },
+},
+```
+
+Unset, both are in the `.ph` folder of the working directory, or of
+`PH_USER_DATA_DIR` when that is set.
+
 ## How the Switchboard Uses Identity
 
 When the Switchboard starts with identity enabled, it can:
@@ -305,8 +337,8 @@ ph switchboard --use-identity --keypair-path ~/.shared-keypair.json
 ### Exported Functions (Switchboard)
 
 ```typescript
-// Get the ConnectCrypto instance
-function getConnectCrypto(): IConnectCrypto | null;
+// Get the RenownCrypto instance
+function getConnectCrypto(): IRenownCrypto | null;
 
 // Get the switchboard's DID
 async function getConnectDid(): Promise<string | null>;

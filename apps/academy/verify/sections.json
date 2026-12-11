@@ -11,7 +11,6 @@
         "packages/codegen/src/codegen/migrate-powerhouse-config.ts",
         "packages/codegen/src/codegen/migrate-superseded-config.ts",
         "packages/reactor-mcp/src/**",
-        "packages/vetra/codegen/**",
         "packages/vetra-studio/src/**",
         "packages/powerhouse-vetra-packages/document-models/**",
         "packages/builder-tools/*.ts",
@@ -178,7 +177,6 @@
         "packages/codegen/src/codegen/migrate-hosts.ts",
         "clis/ph-cli/src/commands/host.ts",
         "clis/ph-cli/src/commands/run.ts",
-        "clis/ph-cli/src/commands/switchboard.ts",
         "clis/ph-cli/src/commands/keyframes.ts",
         "clis/ph-cli/src/services/host/**",
         "clis/ph-cli/src/services/run/**",
@@ -191,7 +189,6 @@
       "commands": [
         "ph-cli run",
         "ph-cli host",
-        "ph-cli switchboard",
         "ph-cli keyframes",
         "ph-cli generate hosts",
         "ph-cli generate desktop-shell"

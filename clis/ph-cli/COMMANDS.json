@@ -65,6 +65,14 @@
           ]
         },
         {
+          "name": "--renown",
+          "value": "<str>",
+          "description": "The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
           "name": "--clone",
           "value": "<str>",
           "description": "Path to an existing scaffolded project to clone instead of resolving deps from scratch. Install runs offline from the cloned project's lockfile: pnpm-lock.yaml with pnpm, package-lock.json with npm (other package managers are refused; --version/--tag are ignored).",
@@ -178,7 +186,8 @@
         "migration-file",
         "connect-routes",
         "desktop-shell",
-        "hosts"
+        "hosts",
+        "agent"
       ]
     },
     {
@@ -188,14 +197,6 @@
       "arguments": [],
       "options": [],
       "flags": [
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Instead of generating code, write a spec for every module into specs/ (one-shot migration to documents-as-source-of-truth)",
-          "defaults": [
-            "optional"
-          ]
-        },
         {
           "name": "--help",
           "short": "-h",
@@ -215,15 +216,6 @@
       "description": "Generate a document model",
       "arguments": [],
       "options": [
-        {
-          "name": "--document",
-          "short": "-d",
-          "value": "<file>",
-          "description": "Path to a document model spec (.phd or .json) to generate a legacy document model from",
-          "defaults": [
-            "optional"
-          ]
-        },
         {
           "name": "--dir",
           "value": "<dir>",
@@ -247,14 +239,6 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing document models in the current project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Write a powerhouse/document-model spec for each existing document model into specs/document-models/",
           "defaults": [
             "optional"
           ]
@@ -302,15 +286,6 @@
           ]
         },
         {
-          "name": "--document",
-          "short": "-d",
-          "value": "<file>",
-          "description": "Path to a powerhouse/document-editor spec file (.phd or .json) to drive codegen",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
           "name": "--dir",
           "value": "<dir>",
           "description": "Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor)",
@@ -324,14 +299,6 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing editors in the current project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Write a powerhouse/document-editor spec for each existing editor into specs/editors/",
           "defaults": [
             "optional"
           ]
@@ -379,15 +346,6 @@
           ]
         },
         {
-          "name": "--document",
-          "short": "-d",
-          "value": "<file>",
-          "description": "Path to a powerhouse/app spec file (.phd or .json) to drive codegen",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
           "name": "--dir",
           "value": "<dir>",
           "description": "Name of the directory of an existing app to re-generate (my-app or editors/my-app)",
@@ -408,14 +366,6 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing apps in the current project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Write a powerhouse/app spec for each existing drive app into specs/apps/",
           "defaults": [
             "optional"
           ]
@@ -479,15 +429,6 @@
           ]
         },
         {
-          "name": "--document",
-          "short": "-d",
-          "value": "<file>",
-          "description": "Path to a powerhouse/processor spec file (.phd or .json) to drive codegen",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
           "name": "--dir",
           "value": "<dir>",
           "description": "Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor)",
@@ -501,14 +442,6 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing processors in the current project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Write a powerhouse/processor spec for each existing processor into specs/processors/",
           "defaults": [
             "optional"
           ]
@@ -554,15 +487,6 @@
           ]
         },
         {
-          "name": "--document",
-          "short": "-d",
-          "value": "<file>",
-          "description": "Path to a powerhouse/subgraph spec file (.phd or .json) to generate a legacy subgraph from. A subgraph directory that already exists keeps its form",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
           "name": "--dir",
           "value": "<dir>",
           "description": "Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph)",
@@ -576,14 +500,6 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing subgraphs in the current project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--extract",
-          "short": "-x",
-          "description": "Write a powerhouse/subgraph spec for each existing subgraph into specs/subgraphs/",
           "defaults": [
             "optional"
           ]
@@ -1014,198 +930,49 @@
       "forwardsUnknownFlags": false
     },
     {
-      "path": "vetra",
+      "path": "generate agent",
       "aliases": [],
-      "description": "\nThe vetra command sets up a Vetra development environment for working with Vetra projects.\nIt starts a Vetra Switchboard and optionally Connect Studio, enabling document collaboration \nand real-time processing with a \"Vetra\" drive or connection to remote drives.\n\nThis command:\n1. Starts a Vetra Switchboard with a \"Vetra\" drive for document storage\n2. Optionally connects to remote drives instead of creating a local drive\n3. Starts Connect Studio pointing to the Switchboard for user interaction (unless disabled)\n4. Enables real-time updates, collaboration, and code generation\n\nDefault drives:\nConnect's default drives resolve to the Vetra drive (and the preview drive\nwhen using --watch), plus any drives configured under\nconnect.drives.defaultDrives in powerhouse.config.json - de-duplicated by\nURL, so configuring project drives does not cost you the Vetra drive.\nAn explicit --default-drives-url is appended to that list (de-duplicated);\nit never replaces the Vetra drive.\n\nEvery drive on the local Switchboard:\nStudio has no reactor of its own: it reads and writes on the local\nSwitchboard (connect.instance.reactorClient \"remote\"), so it lists every\ndrive there, such as one an agent adds through MCP, and a drive created in\nStudio lands there too. Not with --remote-drive, or when the project sets\nconnect.instance.multiReactor or reactorClient itself.\n\nPreview drive app:\nSet vetra.previewDrive.app in powerhouse.config.json to the id of a drive\napp, and ph vetra --watch opens the Vetra Preview drive in that app: it sets\nthe drive's app when it creates the drive and each time it starts. Without\nthe field the drive keeps the app it has.\n\nOne Vetra per project:\nA running Vetra is recorded in .ph/vetra-runtime.json (its pid and the\nConnect, Switchboard and MCP URLs); a second `ph vetra` prints those and\nexits. --restart stops the recorded Vetra first, then starts this one; the\n`ph mcp` launcher reconnects to it on its next tool call. Studio restarts\nby itself when powerhouse.config.json changes.\n",
+      "description": "Generate an agent for the project's Cli: its factory agents/<name>.agent.ts, its profile, and once the Cli (cli/index.ts, agents/agent.ts) and the agent host (hosts/agent/host.js). `ph run agent` runs it.",
       "arguments": [],
       "options": [
         {
-          "name": "--switchboard-port",
-          "value": "<number>",
-          "description": "port to use for the Vetra Switchboard",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--connect-port",
-          "value": "<number>",
-          "description": "port to use for the Vetra Connect",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--remote-drive",
+          "name": "--name",
+          "short": "-n",
           "value": "<str>",
-          "description": "URL of remote drive to connect to (skips switchboard initialization)",
+          "description": "Create an agent with this name. Its kebab-case form is the agent id (^[a-z][a-z0-9-]*$) and the file name; an agent that exists is refused",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--drives-public-base",
-          "value": "<str>",
-          "description": "public base URL for the drive URLs advertised to Connect; each drive is exposed as <base>/d/<slug> instead of http://localhost:<switchboard-port>/d/<slug>. Use when the switchboard is reachable through a reverse proxy.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--db-path",
-          "value": "<str>",
-          "description": "Database path or connection string. Use a `postgres://` URL for Postgres; otherwise treated as a PGlite filesystem path. Leave unset for in-memory PGlite.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-namespace",
-          "value": "<str>",
-          "description": "Renown localStorage namespace; share it across Connects to share login.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--base",
-          "value": "<str>",
-          "description": "Base path for the app",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--log-level",
+          "name": "--role",
           "value": "<value>",
-          "description": "Log level for the application",
+          "description": "main (default): the agent the Cli runs, with memory. sub: a sub-agent another agent delegates to, without memory or workspace of its own",
           "defaults": [
-            "env: PH_CONNECT_LOG_LEVEL",
-            "default: info"
+            "default: main"
           ]
         },
         {
-          "name": "--packages",
+          "name": "--parent",
           "value": "<str>",
-          "description": "Comma-separated list of package names to load",
-          "defaults": [
-            "env: PH_PACKAGES",
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-package",
-          "value": "<str>",
-          "description": "Path to local package to load during development",
-          "defaults": [
-            "env: PH_LOCAL_PACKAGE",
-            "optional"
-          ]
-        },
-        {
-          "name": "--default-drives-url",
-          "value": "<str>",
-          "description": "Comma-separated drive URLs to use as Connect's default drives.",
+          "description": "With --role sub: the main agent to add the sub-agent to, in the `agents` record of agents/<parent>.agent.ts",
           "defaults": [
             "optional"
-          ]
-        },
-        {
-          "name": "--drive-preserve-strategy",
-          "value": "<value>",
-          "description": "The preservation strategy to use on default drives",
-          "defaults": [
-            "default: preserve-by-url-and-detach"
-          ]
-        },
-        {
-          "name": "--host",
-          "value": "<str>",
-          "description": "Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--watch-timeout",
-          "value": "<number>",
-          "description": "Amount of time to wait before a file is considered changed",
-          "defaults": [
-            "default: 300"
-          ]
-        },
-        {
-          "name": "--https-key-file",
-          "value": "<str>",
-          "description": "path to the ssl key file",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--https-cert-file",
-          "value": "<str>",
-          "description": "path to the ssl cert file",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--remote-drives",
-          "value": "<str>",
-          "description": "Specify remote drive URLs to use",
-          "defaults": [
-            "[...optional]"
           ]
         }
       ],
       "flags": [
         {
-          "name": "--watch",
-          "short": "-w",
-          "description": "Enable dynamic loading for document-models and editors in connect-studio and switchboard",
-          "defaults": [
-            "default: false"
-          ]
-        },
-        {
-          "name": "--logs",
-          "description": "Show additional logs",
-          "defaults": [
-            "default: false"
-          ]
-        },
-        {
-          "name": "--restart",
-          "description": "Stop this project's running Vetra first (the pid in .ph/vetra-runtime.json), then start",
-          "defaults": [
-            "default: false"
-          ]
-        },
-        {
-          "name": "--disable-connect",
-          "description": "Skip Connect initialization (only start switchboard and reactor)",
-          "defaults": [
-            "default: false"
-          ]
-        },
-        {
-          "name": "--interactive",
-          "description": "Enable interactive mode for code generation (requires user confirmation before generating code)",
-          "defaults": [
-            "default: false"
-          ]
-        },
-        {
-          "name": "--ignore-local",
-          "description": "Do not load local packages from this project",
+          "name": "--all",
+          "short": "-a",
+          "description": "Re-sync agents/profiles.json and the manifest from the agents/*.agent.ts files; rewrites no agent file",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--force",
-          "description": "Force dep pre-optimization regardless of whether deps have changed.",
+          "name": "--skip-install",
+          "description": "Don't install the dependencies the command adds to package.json",
           "defaults": [
             "optional"
           ]
@@ -1213,55 +980,6 @@
         {
           "name": "--debug",
           "description": "Log arguments passed to this command",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--open",
-          "description": "Open browser on startup",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--cors",
-          "description": "Enable CORS",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--strictPort",
-          "description": "Exit if specified port is already in use",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--print-urls",
-          "description": "Print server urls",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--bind-cli-shortcuts",
-          "description": "Bind CLI shortcuts",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--https",
-          "description": "Use https",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--dev",
-          "description": "enable development mode to load local packages",
           "defaults": [
             "optional"
           ]
@@ -1280,637 +998,14 @@
     {
       "path": "connect",
       "aliases": [],
-      "description": "Powerhouse Connect commands. Use with `studio`, `build`, `preview`, or `config`. Defaults to `studio` if not specified.",
+      "description": "Powerhouse Connect. `ph connect` runs the project's connect host: it is `ph run connect dev`, as is `ph connect studio`; `ph connect build` is `ph run connect build` and `ph connect preview` is `ph run connect serve`. `ph connect config` reads and writes Connect's runtime configuration.",
       "arguments": [],
       "options": [],
       "flags": [],
       "forwardsUnknownFlags": false,
       "subcommands": [
-        "studio",
-        "build",
-        "preview",
         "config"
-      ],
-      "defaultSubcommand": "studio"
-    },
-    {
-      "path": "connect studio",
-      "aliases": [],
-      "description": "The studio command starts the Connect Studio, a development environment for building\nand testing Powerhouse applications. It provides a visual interface for working with\nyour project.\n\nThis command:\n1. Starts a local Connect Studio server\n2. Provides a web interface for development\n3. Allows you to interact with your project components\n4. Supports various configuration options for customization\n",
-      "arguments": [],
-      "options": [
-        {
-          "name": "--port",
-          "value": "<number>",
-          "description": "Port to run the dev server on.",
-          "defaults": [
-            "default: 3000"
-          ]
-        },
-        {
-          "name": "--renown-namespace",
-          "value": "<str>",
-          "description": "Renown localStorage namespace; share it across Connects to share login.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--base",
-          "value": "<str>",
-          "description": "Base path for the app",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--log-level",
-          "value": "<value>",
-          "description": "Log level for the application",
-          "defaults": [
-            "env: PH_CONNECT_LOG_LEVEL",
-            "default: info"
-          ]
-        },
-        {
-          "name": "--packages",
-          "value": "<str>",
-          "description": "Comma-separated list of package names to load",
-          "defaults": [
-            "env: PH_PACKAGES",
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-package",
-          "value": "<str>",
-          "description": "Path to local package to load during development",
-          "defaults": [
-            "env: PH_LOCAL_PACKAGE",
-            "optional"
-          ]
-        },
-        {
-          "name": "--default-drives-url",
-          "value": "<str>",
-          "description": "Comma-separated drive URLs to use as Connect's default drives.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--drive-preserve-strategy",
-          "value": "<value>",
-          "description": "The preservation strategy to use on default drives",
-          "defaults": [
-            "default: preserve-by-url-and-detach"
-          ]
-        },
-        {
-          "name": "--host",
-          "value": "<str>",
-          "description": "Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--watch-timeout",
-          "value": "<number>",
-          "description": "Amount of time to wait before a file is considered changed",
-          "defaults": [
-            "default: 300"
-          ]
-        }
-      ],
-      "flags": [
-        {
-          "name": "--ignore-local",
-          "description": "Do not load local packages from this project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--force",
-          "description": "Force dep pre-optimization regardless of whether deps have changed.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--debug",
-          "description": "Log arguments passed to this command",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--open",
-          "description": "Open browser on startup",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--cors",
-          "description": "Enable CORS",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--strictPort",
-          "description": "Exit if specified port is already in use",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--print-urls",
-          "description": "Print server urls",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--bind-cli-shortcuts",
-          "description": "Bind CLI shortcuts",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--help",
-          "short": "-h",
-          "description": "show help",
-          "defaults": [
-            "optional"
-          ]
-        }
-      ],
-      "forwardsUnknownFlags": false
-    },
-    {
-      "path": "connect build",
-      "aliases": [],
-      "description": "The Connect build command creates a production build with the project's local and\nexternal packages included.\n\nRuntime-config overrides (all combinable — last wins on collision):\n  ph connect build                                    Build with the current source config.\n  ph connect build <key> <value>                      Build with a positional override applied (e.g. ph connect build connect.renown.url https://renown.staging).\n  ph connect build --<field> <value>                  Build with a per-field flag override (e.g. --renown-url https://renown.staging).\n  ph connect build --json '{\"app\":{\"workflowsEnabled\":true}}'\n                                                      Build with a bulk override. The payload is the connect.* block\n                                                      without the \"connect\" wrapper; unknown keys are rejected.\n\nBuild has no read mode; passing only <key> without <value> errors out (use `ph connect config <key>` to read).\n",
-      "arguments": [
-        {
-          "name": "key",
-          "usage": "[key]",
-          "description": "Dotted path inside the runtime config (e.g. connect.renown.url). Pair with <value> to set; pass alone to `ph connect config` to read.",
-          "required": false,
-          "defaults": [
-            "optional"
-          ],
-          "variadic": false
-        },
-        {
-          "name": "value",
-          "usage": "[value]",
-          "description": "Value to set at <key>. Coerced against the runtime schema (string, bool, number, enum). Arrays and objects require --json instead.",
-          "required": false,
-          "defaults": [
-            "optional"
-          ],
-          "variadic": false
-        }
-      ],
-      "options": [
-        {
-          "name": "--outDir",
-          "value": "<str>",
-          "description": "Output directory",
-          "defaults": [
-            "default: .ph/connect-build/dist/"
-          ]
-        },
-        {
-          "name": "--json",
-          "value": "<str>",
-          "description": "Inline JSON override for the runtime connect.* block, without the \"connect\" wrapper, e.g. '{\"app\":{\"workflowsEnabled\":true},\"renown\":{\"url\":\"...\"}}'. A top-level packageRegistryUrl is also accepted. Validated against the runtime schema (unknown keys fail); deep-merged on top of source powerhouse.config.json. Individual --flag values beat --json on collision.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-url",
-          "value": "<str>",
-          "description": "Override connect.renown.url.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-network-id",
-          "value": "<str>",
-          "description": "Override connect.renown.networkId.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-chain-id",
-          "value": "<number>",
-          "description": "Override connect.renown.chainId.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-namespace",
-          "value": "<str>",
-          "description": "Renown localStorage namespace; share it across Connects to share login.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--renown-switchboard-url",
-          "value": "<str>",
-          "description": "Override connect.renown.switchboardUrl. When set, enables in-page Renown sign-in.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--allow-add-drive",
-          "value": "<value>",
-          "description": "Override connect.drives.allowAddDrive (top-level add-drive toggle).",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--external-packages",
-          "value": "<value>",
-          "description": "Override connect.packages.externalEnabled.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--workflows",
-          "value": "<value>",
-          "description": "Override connect.app.workflowsEnabled (load the @powerhousedao/workflow package: workflow + connection documents, their editors and Workflow Studio).",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--remote-drives-enabled",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.remote.enabled (the unified cloud+public section).",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--remote-drives-allow-add",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.remote.allowAdd.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--remote-drives-allow-delete",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.remote.allowDelete.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-drives-enabled",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.local.enabled.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-drives-allow-add",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.local.allowAdd.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-drives-allow-delete",
-          "value": "<value>",
-          "description": "Override connect.drives.sections.local.allowDelete.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--packages-registry",
-          "value": "<str>",
-          "description": "Override the top-level packageRegistryUrl.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--app-name",
-          "value": "<str>",
-          "description": "Override connect.branding.appName.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--home-background",
-          "value": "<str>",
-          "description": "Override connect.home.background (the generic plugin's home screen). URL or path to an image, pinned bottom-right; pass an empty string (\"\") to reset to the bundled gradient.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--sentry-dsn",
-          "value": "<str>",
-          "description": "Override connect.sentry.dsn (Sentry DSN URL). Pass an empty string (\"\") to set null and disable Sentry.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--sentry-env",
-          "value": "<str>",
-          "description": "Override connect.sentry.env (Sentry environment label).",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--sentry-tracing-enabled",
-          "value": "<value>",
-          "description": "Override connect.sentry.tracing (Sentry performance tracing).",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--favicon",
-          "value": "<str>",
-          "description": "Path to a favicon file (e.g. .ico) to bundle in place of the default Connect icon. Emitted as icon.ico, or icon.svg/icon.png for those types; resolved relative to the build cwd.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--base",
-          "value": "<str>",
-          "description": "Base path for the app",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--log-level",
-          "value": "<value>",
-          "description": "Log level for the application",
-          "defaults": [
-            "env: PH_CONNECT_LOG_LEVEL",
-            "default: info"
-          ]
-        },
-        {
-          "name": "--packages",
-          "value": "<str>",
-          "description": "Comma-separated list of package names to load",
-          "defaults": [
-            "env: PH_PACKAGES",
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-package",
-          "value": "<str>",
-          "description": "Path to local package to load during development",
-          "defaults": [
-            "env: PH_LOCAL_PACKAGE",
-            "optional"
-          ]
-        },
-        {
-          "name": "--default-drives-url",
-          "value": "<str>",
-          "description": "Comma-separated drive URLs to use as Connect's default drives.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--drive-preserve-strategy",
-          "value": "<value>",
-          "description": "The preservation strategy to use on default drives",
-          "defaults": [
-            "default: preserve-by-url-and-detach"
-          ]
-        }
-      ],
-      "flags": [
-        {
-          "name": "--dynamic-base",
-          "description": "Build one bundle that serves under any subpath; base resolved at serve time from a runtime global. Overrides --base.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--ignore-local",
-          "description": "Do not load local packages from this project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--force",
-          "description": "Force dep pre-optimization regardless of whether deps have changed.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--debug",
-          "description": "Log arguments passed to this command",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--help",
-          "short": "-h",
-          "description": "show help",
-          "defaults": [
-            "optional"
-          ]
-        }
-      ],
-      "forwardsUnknownFlags": false
-    },
-    {
-      "path": "connect preview",
-      "aliases": [],
-      "description": "The Connect preview command previews a built Connect project.\nNOTE: You must run `ph connect build` first\n",
-      "arguments": [],
-      "options": [
-        {
-          "name": "--port",
-          "value": "<number>",
-          "description": "Port to run the preview server on.",
-          "defaults": [
-            "default: 4173"
-          ]
-        },
-        {
-          "name": "--outDir",
-          "value": "<str>",
-          "description": "Output directory",
-          "defaults": [
-            "default: .ph/connect-build/dist/"
-          ]
-        },
-        {
-          "name": "--base",
-          "value": "<str>",
-          "description": "Base path for the app",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--log-level",
-          "value": "<value>",
-          "description": "Log level for the application",
-          "defaults": [
-            "env: PH_CONNECT_LOG_LEVEL",
-            "default: info"
-          ]
-        },
-        {
-          "name": "--packages",
-          "value": "<str>",
-          "description": "Comma-separated list of package names to load",
-          "defaults": [
-            "env: PH_PACKAGES",
-            "optional"
-          ]
-        },
-        {
-          "name": "--local-package",
-          "value": "<str>",
-          "description": "Path to local package to load during development",
-          "defaults": [
-            "env: PH_LOCAL_PACKAGE",
-            "optional"
-          ]
-        },
-        {
-          "name": "--default-drives-url",
-          "value": "<str>",
-          "description": "Comma-separated drive URLs to use as Connect's default drives.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--drive-preserve-strategy",
-          "value": "<value>",
-          "description": "The preservation strategy to use on default drives",
-          "defaults": [
-            "default: preserve-by-url-and-detach"
-          ]
-        },
-        {
-          "name": "--host",
-          "value": "<str>",
-          "description": "Expose the server to the network. Pass an IP (e.g. 0.0.0.0) to bind to a specific address.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--watch-timeout",
-          "value": "<number>",
-          "description": "Amount of time to wait before a file is considered changed",
-          "defaults": [
-            "default: 300"
-          ]
-        }
-      ],
-      "flags": [
-        {
-          "name": "--ignore-local",
-          "description": "Do not load local packages from this project",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--force",
-          "description": "Force dep pre-optimization regardless of whether deps have changed.",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--debug",
-          "description": "Log arguments passed to this command",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--open",
-          "description": "Open browser on startup",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--cors",
-          "description": "Enable CORS",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--strictPort",
-          "description": "Exit if specified port is already in use",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--print-urls",
-          "description": "Print server urls",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--bind-cli-shortcuts",
-          "description": "Bind CLI shortcuts",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--help",
-          "short": "-h",
-          "description": "show help",
-          "defaults": [
-            "optional"
-          ]
-        }
-      ],
-      "forwardsUnknownFlags": false
+      ]
     },
     {
       "path": "connect config",
@@ -2201,7 +1296,7 @@
         },
         {
           "name": "--release",
-          "description": "Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies",
+          "description": "Experimental: check every document model as for a release and stop the build, previous output intact, when the check finds them invalid or cannot run; then write the release approval ph publish verifies; also refuse a package with a Cli that does not declare @powerhousedao/clint",
           "defaults": [
             "default: false"
           ]
@@ -2338,7 +1433,7 @@
     {
       "path": "access-token",
       "aliases": [],
-      "description": "\nThe access-token command generates a bearer token for API authentication. This token\ncan be used to authenticate requests to Powerhouse APIs like reactor-api (Switchboard).\n\nThis command:\n1. Uses your CLI's cryptographic identity (DID) to sign a verifiable credential\n2. Creates a JWT bearer token with configurable expiration\n3. Outputs the token to stdout (info to stderr) for easy piping\n\nPrerequisites:\n  You must have a cryptographic identity. Run 'ph login' first to:\n  - Generate a keypair (stored in .ph/.keypair.json)\n  - Optionally link your Ethereum address (stored in .ph/.renown.json)\n\nToken Details:\n  The generated token is a JWT (JSON Web Token) containing:\n  - Issuer (iss): Your CLI's DID (did:key:...)\n  - Subject (sub): Your CLI's DID\n  - Credential Subject: Chain ID, network ID, and address (if authenticated)\n  - Expiration (exp): Based on --expiry option\n  - Audience (aud): If --audience is specified\n\nOutput:\n- Token information (DID, address, expiry) is printed to stderr\n- The token itself is printed to stdout for easy piping/copying\n\nThis allows you to use the command in scripts:\n  TOKEN=$(ph access-token)\n  curl -H \"Authorization: Bearer $TOKEN\" http://localhost:4001/graphql\n\nUsage with APIs:\n  Generate token and use with curl\n  TOKEN=$(ph access-token --expiry 1d)\n  curl -X POST http://localhost:4001/graphql \\\n    -H \"Content-Type: application/json\" \\\n    -H \"Authorization: Bearer $TOKEN\" \\\n    -d '{\"query\": \"{ drives { id name } }\"}'\n\n  Export as environment variable\n  export PH_ACCESS_TOKEN=$(ph access-token)\n\nNotes:\n  - Tokens are self-signed using your CLI's private key\n  - No network request is made; tokens are generated locally\n  - The recipient API must trust your CLI's DID to accept the token\n  - For reactor-api, ensure AUTH_ENABLED=true to require authentication\n",
+      "description": "\nThe access-token command generates a bearer token for API authentication. This token\ncan be used to authenticate requests to Powerhouse APIs like reactor-api (Switchboard).\n\nThis command:\n1. Uses your CLI's cryptographic identity (DID) to sign a verifiable credential\n2. Creates a JWT bearer token with configurable expiration\n3. Outputs the token to stdout (info to stderr) for easy piping\n\nPrerequisites:\n  A Renown login: run 'ph login' first. It logs in at the project's Renown\n  (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default) and keeps the\n  login with its session key in ~/.ph/identities/renown, one login per Renown.\n  The token is minted from that login's key; without a login the command stops.\n\nToken Details:\n  The generated token is a JWT (JSON Web Token) containing:\n  - Issuer (iss): Your CLI's DID (did:key:...)\n  - Subject (sub): Your CLI's DID\n  - Credential Subject: Chain ID, network ID, and address (if authenticated)\n  - Expiration (exp): Based on --expiry option\n  - Audience (aud): the host --audience names, its URL or host[:port]. It is\n    required: a 6.4 host takes a token only when it names that host (F3g).\n    --no-audience mints one that names none, for a host older than 6.4\n  - The claim phAud, which says the token names its host when it has an aud\n\nOutput:\n- Token information (DID, address, expiry) is printed to stderr\n- The token itself is printed to stdout for easy piping/copying\n\nThis allows you to use the command in scripts:\n  TOKEN=$(ph access-token --audience http://localhost:4001)\n  curl -H \"Authorization: Bearer $TOKEN\" http://localhost:4001/graphql\n\nUsage with APIs:\n  Generate token and use with curl\n  TOKEN=$(ph access-token --expiry 1d --audience http://localhost:4001)\n  curl -X POST http://localhost:4001/graphql \\\n    -H \"Content-Type: application/json\" \\\n    -H \"Authorization: Bearer $TOKEN\" \\\n    -d '{\"query\": \"{ drives { id name } }\"}'\n\n  Export as environment variable\n  export PH_ACCESS_TOKEN=$(ph access-token --audience http://localhost:4001)\n\nNotes:\n  - Tokens are self-signed using your CLI's private key\n  - No network request is made; tokens are generated locally\n  - The recipient API must trust your CLI's DID to accept the token\n  - For reactor-api, ensure AUTH_ENABLED=true to require authentication\n",
       "arguments": [],
       "options": [
         {
@@ -2352,13 +1447,20 @@
         {
           "name": "--audience",
           "value": "<str>",
-          "description": "Target audience URL for the token",
+          "description": "The host the token is for (its aud): its URL or host[:port]. Required, unless --no-audience: a 6.4 host refuses a token that names another host, or none",
           "defaults": [
             "optional"
           ]
         }
       ],
       "flags": [
+        {
+          "name": "--no-audience",
+          "description": "Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it",
+          "defaults": [
+            "default: false"
+          ]
+        },
         {
           "name": "--debug",
           "description": "Log arguments passed to this command",
@@ -2550,7 +1652,7 @@
     {
       "path": "mcp",
       "aliases": [],
-      "description": "\nServe the project's reactor-mcp tools to a coding agent over stdio.\n\nUse it as the MCP server command in .mcp.json, .cursor/mcp.json and\n.gemini/settings.json. Tools are listed at once, without waiting for Vetra.\nThe first tool call connects to the project's running Vetra (found through\n.ph/vetra-runtime.json), or starts one in the background and waits for it to\nbe ready: `ph run vetra --strictPort` when the project has a hosts/vetra\nhost, else `ph vetra --strictPort --watch`. How the start goes is reported\nas MCP progress notifications when the client sent a progressToken, else on\nstderr.\nStartup failures come back as tool errors carrying Vetra's output, which is\nalso written to .ph/vetra.log.\n\nBeside reactor-mcp's tools it serves restartVetra, which stops the project's\nVetra, starts it again and returns its URLs. When Vetra restarts some other\nway (stopped and started again, or `ph vetra --restart` in a project\nwithout a hosts/vetra host), the next tool call connects to the new one.\n",
+      "description": "\nServe the project's reactor-mcp tools to a coding agent over stdio.\n\nUse it as the MCP server command in .mcp.json, .cursor/mcp.json and\n.gemini/settings.json. Tools are listed at once, without waiting for the\nproject's dev stack. The first tool call connects to the running one (found\nthrough .ph/vetra-runtime.json), or starts one in the background and waits\nfor it to be ready: `ph run dev --strictPort`, the project's hosts/dev host\n(hosts/vetra in a project that has it and no hosts/dev). How\nthe start goes is reported as MCP progress notifications when the client sent a progressToken, else on\nstderr.\nStartup failures come back as tool errors carrying the stack's output, which\nis also written to .ph/vetra.log.\n\nBeside reactor-mcp's tools it serves restartVetra, which stops the project's\ndev stack, starts it again and returns its URLs. When the stack restarts some\nother way (stopped and started again), the next tool call connects to the new\none.\n",
       "arguments": [],
       "options": [
         {
@@ -2564,7 +1666,7 @@
         {
           "name": "--start-timeout",
           "value": "<number>",
-          "description": "Seconds to wait for Vetra to answer /ready after starting it on the first tool call",
+          "description": "Seconds to wait for the dev host to answer /ready after starting it on the first tool call",
           "defaults": [
             "default: 120"
           ]
@@ -2592,7 +1694,7 @@
     {
       "path": "migrate",
       "aliases": [],
-      "description": "Run migrations. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
+      "description": "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
       "arguments": [
         {
           "name": "version",
@@ -2630,6 +1732,14 @@
           "defaults": [
             "[...optional]"
           ]
+        },
+        {
+          "name": "--renown-url",
+          "value": "<str>",
+          "description": "The Renown asked first to withdraw the logins from before 6.4, an http: or https: URL. Defaults to https://www.renown.id, where `ph login` logged in before 6.4; no environment variable sets it. A Renown that never held a login is no proof it is gone, so the step then asks the read models of https://www.renown.id, https://renown-staging.vetra.io and PH_CONNECT_RENOWN_URL (in the environment or the project's .env; 6.3's `ph login` logged in there), and withdraws the login at the one that holds it.",
+          "defaults": [
+            "optional"
+          ]
         }
       ],
       "flags": [
@@ -2665,6 +1775,13 @@
         {
           "name": "--rename-conflicting-types",
           "description": "With --document-models or --document-model: rename a model type that has the name of a scalar, such as Address, by prefixing the model's name (InvoiceAddress), instead of refusing the model. The GraphQL type name changes; the TypeScript name the model's compat exports keeps the old name.",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--identity",
+          "description": "Run only the identity step, which `ph migrate` runs first: withdraw at Renown the logins a project and Studio's agent kept before Powerhouse 6.4 and remove them (the switchboard's own key stays), remove the owner claim, the preview's trusted keys and the dead identity settings, write .ph/.gitignore, summarise and remove a 6.3 host's record of unsigned writes, and report who administers the host. A second run has nothing to do. With --dry-run it asks nothing and writes nothing.",
           "defaults": [
             "optional"
           ]
@@ -2797,82 +1914,108 @@
       "forwardsUnknownFlags": false
     },
     {
-      "path": "switchboard",
-      "aliases": [
-        "reactor"
+      "path": "mutate",
+      "aliases": [],
+      "description": "\nSend a change to a document on a switchboard, signed as you (your Renown login or pseudonym, or the\nkey in PH_IDENTITY_KEY) through ph-cli's own session \"ph-cli\": a Powerhouse 6.4 host signs nothing\nfor its callers. The actions are plain objects; no document model is needed but for --create.\n\n  ph mutate <document> <TYPE> [--input <json> | --input-file <file>] [--scope <scope>] [--branch <branch>]\n  ph mutate <document> --actions <file.json>\n  ph mutate --create <type> [--parent <drive>] [--name <name>]\n  ph mutate --delete <document> [--cascade]\n\nThe switchboard is --url (its GraphQL endpoint or base URL), else the one this project runs (its run\nrecord). A refusal prints the host's code (UNSIGNED_WRITE and its reason, or another) and its fix.\n  ",
+      "arguments": [
+        {
+          "name": "document",
+          "usage": "[document]",
+          "description": "The document to change: its id or slug",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        },
+        {
+          "name": "TYPE",
+          "usage": "[TYPE]",
+          "description": "The action's type, as the document model names it (SET_NAME)",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        }
       ],
-      "description": "\nThe switchboard command starts a local Switchboard instance, which acts as the document\nprocessing engine for Powerhouse projects. It provides the infrastructure for document\nmodels, processors, and real-time updates.\n\nThis command:\n1. Starts a local switchboard server\n2. Loads document models and processors\n3. Provides an API for document operations\n4. Enables real-time document processing\n5. Can authenticate with remote services using your identity from 'ph login'",
-      "arguments": [],
       "options": [
         {
-          "name": "--https-key-file",
+          "name": "--input",
           "value": "<str>",
-          "description": "path to the ssl key file",
+          "description": "The action's input as JSON (default: {})",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--https-cert-file",
+          "name": "--input-file",
           "value": "<str>",
-          "description": "path to the ssl cert file",
+          "description": "A file holding the action's input as JSON",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--remote-drives",
+          "name": "--scope",
           "value": "<str>",
-          "description": "Specify remote drive URLs to use",
-          "defaults": [
-            "[...optional]"
-          ]
-        },
-        {
-          "name": "--packages",
-          "value": "<str>",
-          "description": "Comma-separated list of package names to load",
-          "defaults": [
-            "env: PH_PACKAGES",
-            "optional"
-          ]
-        },
-        {
-          "name": "--port",
-          "value": "<number>",
-          "description": "Port to host the api",
-          "defaults": [
-            "default: 4001"
-          ]
-        },
-        {
-          "name": "--base-path",
-          "value": "<str>",
-          "description": "base path for the API endpoints (overrides BASE_PATH)",
+          "description": "The action's scope (default: global)",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--keypair-path",
+          "name": "--branch",
           "value": "<str>",
-          "description": "path to custom keypair file for identity",
+          "description": "The branch to write to (default: main)",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--vetra-drive-id",
+          "name": "--actions",
           "value": "<str>",
-          "description": "Specify a Vetra drive ID",
+          "description": "A JSON file with the actions to send, in order: an array of { type, input, scope }",
           "defaults": [
-            "default: vetra"
+            "optional"
           ]
         },
         {
-          "name": "--db-path",
+          "name": "--create",
           "value": "<str>",
-          "description": "path to the database",
+          "description": "Create a document of this type (powerhouse/document-model); its model must be one ph-cli holds: a base model, the project's or a package's in powerhouse.config.json",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--parent",
+          "value": "<str>",
+          "description": "With --create: the drive (id or slug) to file the new document in",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--name",
+          "value": "<str>",
+          "description": "With --create: the new document's name",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--delete",
+          "value": "<str>",
+          "description": "Delete this document (id or slug); the host removes the links to it and its drive entry",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--url",
+          "value": "<str>",
+          "description": "The switchboard: its GraphQL endpoint or base URL (default: the one this project runs, from its run record)",
           "defaults": [
             "optional"
           ]
@@ -2880,22 +2023,15 @@
       ],
       "flags": [
         {
-          "name": "--https",
-          "description": "Use https",
+          "name": "--cascade",
+          "description": "With --delete: also delete the documents only it holds (its children)",
           "defaults": [
             "optional"
           ]
         },
         {
-          "name": "--dev",
-          "description": "enable development mode to load local packages",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--ignore-local",
-          "description": "Do not load local packages from this project",
+          "name": "--json",
+          "description": "Print JSON for scripts",
           "defaults": [
             "optional"
           ]
@@ -2905,63 +2041,6 @@
           "description": "Log arguments passed to this command",
           "defaults": [
             "optional"
-          ]
-        },
-        {
-          "name": "--use-identity",
-          "description": "enable identity using keypair from ph login (uses ~/.ph/keypair.json)",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--require-identity",
-          "description": "require existing keypair, fail if not found (implies --use-identity)",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--migrate",
-          "description": "Run database migrations and exit",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--migrate-status",
-          "description": "Show migration status and exit",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--reset",
-          "description": "Wipe the local PGlite switchboard storage after confirmation, then exit",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--yes",
-          "short": "-y",
-          "description": "Skip the interactive confirmation prompt for --reset (required for non-interactive use)",
-          "defaults": [
-            "optional"
-          ]
-        },
-        {
-          "name": "--mcp",
-          "description": "enable Mcp route at /mcp",
-          "defaults": [
-            "default: true"
-          ]
-        },
-        {
-          "name": "--use-vetra-drive",
-          "description": "Use a Vetra drive",
-          "defaults": [
-            "default: false"
           ]
         },
         {
@@ -2978,16 +2057,15 @@
     {
       "path": "login",
       "aliases": [],
-      "description": "\nThe login command authenticates you with Renown using your Ethereum wallet. This enables\nthe CLI to act on behalf of your Ethereum identity for authenticated operations.\n\nThis command:\n1. Generates or loads a cryptographic identity (DID) for the CLI\n2. Opens your browser to the Renown authentication page\n3. You authorize the CLI's DID to act on behalf of your Ethereum address\n4. Stores the credentials locally in .ph/.renown.json\n  ",
+      "description": "\nThe login command authenticates you with Renown using your Ethereum wallet. This enables\nthe CLI to act on behalf of your Ethereum identity for authenticated operations.\n\nThis command:\n1. Generates or loads a cryptographic identity (DID) for the CLI\n2. Opens your browser to the Renown authentication page\n3. You authorize the CLI's DID to act on behalf of your Ethereum address\n4. Stores the login in your home folder (~/.ph/identities/renown), one login per Renown:\n   the Renown named with --renown-url, else the project's (auth.renown.url), else\n   PH_CONNECT_RENOWN_URL's, else the default. Logins at other Renowns are kept.\n  ",
       "arguments": [],
       "options": [
         {
           "name": "--renown-url",
           "value": "<str>",
-          "description": "Renown server URL.",
+          "description": "The Renown to log in at. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else https://renown-staging.vetra.io.",
           "defaults": [
-            "env: PH_CONNECT_RENOWN_URL",
-            "default: https://www.renown.id"
+            "optional"
           ]
         },
         {
@@ -3042,10 +2120,540 @@
     {
       "path": "logout",
       "aliases": [],
-      "description": "\nThe logout command removes an existing session created with 'ph login'",
+      "description": "\nThe logout command withdraws your Renown login at Renown and deletes it from this computer,\nits key included. Your pseudonym acts again.",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--renown-url",
+          "value": "<str>",
+          "description": "The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (https://renown-staging.vetra.io among several).",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--all",
+          "description": "Log out at every Renown",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--force",
+          "description": "Delete a login that records no Renown although no Renown this computer knows holds it (a credential left at its Renown is withdrawn with your wallet, on its /me page)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "whoami",
+      "aliases": [],
+      "description": "\nShow who acts here: your Renown login when you are logged in (`ph login`), else your\npseudonym, an Ethereum key made without a login and shown as \"Anonymous\" and a short\naddress. Reads files only; `--check` also asks Renown whether the login is still valid.\n  ",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--renown-url",
+          "value": "<str>",
+          "description": "The Renown whose login to show or remove. Default: the project's (auth.renown.url), else PH_CONNECT_RENOWN_URL, else the only login (https://renown-staging.vetra.io among several).",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--json",
+          "description": "Print the identity as JSON",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--check",
+          "description": "Ask Renown whether the login is still valid (network)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "identity",
+      "aliases": [],
+      "description": "Your pseudonym and identities for services: `password`, `new`.",
+      "arguments": [],
+      "options": [],
+      "flags": [],
+      "forwardsUnknownFlags": false,
+      "subcommands": [
+        "password",
+        "new"
+      ]
+    },
+    {
+      "path": "identity password",
+      "aliases": [],
+      "description": "Set, change or remove the password of your pseudonym, in the home folder and in every store it was copied into. Makes the pseudonym when there is none.",
       "arguments": [],
       "options": [],
       "flags": [
+        {
+          "name": "--remove",
+          "description": "Remove the password: the key is kept readable by your user only",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "identity new",
+      "aliases": [],
+      "description": "Make an identity for a service: a new Ethereum key, printed as `PH_IDENTITY_KEY=0x...` with the name it signs under (Anonymous 0x1a2b...9f3c). Writes nothing unless --save names a file, which is readable by you only and never overwritten. A process with PH_IDENTITY_KEY set signs its own writes with that key.",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--label",
+          "value": "<str>",
+          "description": "What the identity is for (the service's name): printed with it and kept in the saved file",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--save",
+          "value": "<str>",
+          "description": "Write the key to this file, readable by you only, instead of printing it; an existing file is never overwritten",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--json",
+          "description": "Print the identity as JSON",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "credentials",
+      "aliases": [],
+      "description": "The credentials this store's host accepts: `list`, `withdraw`.",
+      "arguments": [],
+      "options": [],
+      "flags": [],
+      "forwardsUnknownFlags": false,
+      "subcommands": [
+        "list",
+        "withdraw"
+      ]
+    },
+    {
+      "path": "credentials list",
+      "aliases": [],
+      "description": "\nList the credentials this store's host accepts by its own record (`.ph/credentials` in the\ndata folder): who, the session's label, who wrote it, its expiry and whether it verifies.\n  ",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--data-dir",
+          "value": "<str>",
+          "description": "The store's data folder (default: PH_USER_DATA_DIR, else the project)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--all",
+          "description": "Also list withdrawn credentials",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Print the records as JSON",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "credentials withdraw",
+      "aliases": [],
+      "description": "\nWithdraw credential records by id prefix, address or label. A running host refuses a withdrawn\ncredential from its next request, and the withdrawal holds after a restart.\n  ",
+      "arguments": [
+        {
+          "name": "id | address | label",
+          "usage": "[...id | address | label]",
+          "description": "Records to withdraw: an id prefix, an address or a label",
+          "required": false,
+          "defaults": [],
+          "variadic": true
+        }
+      ],
+      "options": [
+        {
+          "name": "--data-dir",
+          "value": "<str>",
+          "description": "The store's data folder (default: PH_USER_DATA_DIR, else the project)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--expired",
+          "description": "Remove expired records and the tombstones of expired ones",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "token",
+      "aliases": [],
+      "description": "Host session tokens for tools that sign nothing themselves: `create`, `approve`, `list`, `withdraw`.",
+      "arguments": [],
+      "options": [],
+      "flags": [],
+      "forwardsUnknownFlags": false,
+      "subcommands": [
+        "create",
+        "approve",
+        "list",
+        "withdraw"
+      ]
+    },
+    {
+      "path": "token create",
+      "aliases": [],
+      "description": "\nCreate a host session token: a token for a tool that signs nothing itself (curl, a script, an MCP\nclient), with which the host signs that tool's document changes as you, labelled. It runs the host's\nOAuth device grant: with a pseudonym it approves the grant itself after asking you; with a Renown\nlogin it opens the host's page, where you approve it with Renown. That works only with a Renown\nthat signs the token's label: the host refuses one Renown signs under its own label. The token\nlives at most 30 days and administers nothing.\n\nOnly the token goes to stdout, so a script can keep it:\n  TOKEN=$(ph token create --label billing --days 7)\n  curl -H \"Authorization: Bearer $TOKEN\" http://localhost:4001/graphql ...\n  ",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--url",
+          "value": "<str>",
+          "description": "The host, as its consent page names it (default: this project's switchboard on localhost)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--label",
+          "value": "<str>",
+          "description": "What the session is called, as the operations it signs name it (default: ph token)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--days",
+          "value": "<number>",
+          "description": "How many days the token lives, 1 to 30 (default: 30)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--replace",
+          "value": "<str>",
+          "description": "A session to withdraw once the new token is issued: its id (or a prefix) or label",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--data-dir",
+          "value": "<str>",
+          "description": "The store's data folder (default: PH_USER_DATA_DIR, else the project)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--yes",
+          "short": "-y",
+          "description": "Approve without asking (for scripts)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--json",
+          "description": "Print JSON for scripts",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "token approve",
+      "aliases": [],
+      "description": "\nApprove a code a device or tool shows (the host's consent page names this command): shows what you\nwould allow, asks, then signs the session's credential as your pseudonym. Approve only a code you\nstarted yourself in the last 10 minutes.\n  ",
+      "arguments": [
+        {
+          "name": "code",
+          "usage": "<code>",
+          "description": "The code the device or tool shows, e.g. WXYZ-BCDF",
+          "required": true,
+          "defaults": [],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--url",
+          "value": "<str>",
+          "description": "The host, as its consent page names it (default: this project's switchboard on localhost)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--yes",
+          "short": "-y",
+          "description": "Approve without asking (for scripts)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "token list",
+      "aliases": [],
+      "description": "\nList the host sessions of this store (`.ph/host-sessions` in the data folder): label, who, how it\nwas granted, the client, its dates and last use. With --url, the host's own list of yours.\n  ",
+      "arguments": [],
+      "options": [
+        {
+          "name": "--url",
+          "value": "<str>",
+          "description": "The host, as its consent page names it (default: this project's switchboard on localhost)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--data-dir",
+          "value": "<str>",
+          "description": "The store's data folder (default: PH_USER_DATA_DIR, else the project)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--json",
+          "description": "Print JSON for scripts",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "token withdraw",
+      "aliases": [],
+      "description": "\nWithdraw a host session by its id (or a prefix) or label: its tokens are refused from their next\nrequest, and the withdrawal holds after a restart. With --url, at the host, as yourself.\n  ",
+      "arguments": [
+        {
+          "name": "id | label",
+          "usage": "<id | label>",
+          "description": "The session to withdraw: its id (or a prefix) or its label",
+          "required": true,
+          "defaults": [],
+          "variadic": false
+        }
+      ],
+      "options": [
+        {
+          "name": "--url",
+          "value": "<str>",
+          "description": "The host, as its consent page names it (default: this project's switchboard on localhost)",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--data-dir",
+          "value": "<str>",
+          "description": "The store's data folder (default: PH_USER_DATA_DIR, else the project)",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
         {
           "name": "--help",
           "short": "-h",
@@ -3232,12 +2840,12 @@
     {
       "path": "run",
       "aliases": [],
-      "description": "Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts.",
+      "description": "Run a host from the project's hosts/ folder: `ph run <host> [verb]`. The host's own host.js names the runner module; the verb defaults to `run`. Arguments after the verb go to the runner, which names the ones it accepts. `ph run <package>/<host>` runs a host that an installed package supplies.",
       "arguments": [
         {
           "name": "host",
           "usage": "<host>",
-          "description": "Folder name under hosts/ (e.g. vetra, connect).",
+          "description": "Folder name under hosts/ (e.g. dev, connect), or `<package>/<host>` for one in an installed package's hosts/ (e.g. `@acme/tools/studio`).",
           "required": true,
           "defaults": [],
           "variadic": false
@@ -3389,6 +2997,43 @@
         }
       ],
       "forwardsUnknownFlags": false
+    },
+    {
+      "path": "vetra",
+      "aliases": [],
+      "description": "Open Vetra Studio: `ph vetra [verb]` is `ph run @powerhousedao/vetra-cli/studio [verb]`, the studio host of the @powerhousedao/vetra-cli package. A project without the package gets it first: `ph vetra` installs it as a devDependency, at this ph-cli's version, with the project's package manager. The runner arguments, --stop and --explain work as for `ph run`. The dev mode that `ph vetra` started before 6.4 (the project's hosts/vetra) is `ph dev`.",
+      "arguments": [
+        {
+          "name": "verb",
+          "usage": "[verb]",
+          "description": "Verb of the studio host (default: the host's own).",
+          "required": false,
+          "defaults": [
+            "optional"
+          ],
+          "variadic": false
+        },
+        {
+          "name": "runner arguments",
+          "usage": "[...runner arguments]",
+          "description": "Arguments for the studio host's runner, as `ph run` takes them.",
+          "required": false,
+          "defaults": [],
+          "variadic": true
+        }
+      ],
+      "options": [],
+      "flags": [
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
     }
   ],
   "runners": {
@@ -3396,7 +3041,9 @@
       "module": "@powerhousedao/ph-cli/runners/connect",
       "options": [
         "--port",
-        "--host"
+        "--host",
+        "--base",
+        "--packages-registry"
       ],
       "flags": [
         "--open",
@@ -3445,7 +3092,7 @@
     "switchboard": [
       "switchboard"
     ],
-    "vetra": [
+    "dev": [
       "switchboard",
       "connect"
     ],

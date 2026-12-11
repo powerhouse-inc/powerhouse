@@ -29,6 +29,8 @@ await build({
     "processors/index.ts",
     // Test helpers; their PGlite peers are optional.
     "processors/testing.ts",
+    // Test signer: WebCrypto only, for node and browser suites.
+    "testing/index.ts",
     "registry/index.ts",
     // Browser-safe deep entries: Connect and the design system import these
     // directly so they don't pull the registry barrel's node:fs helpers into
@@ -89,10 +91,17 @@ await build({
     "clis/project-ports.ts",
     "clis/project-env.ts",
     "clis/ph-dir.ts",
+    "clis/owner-only.ts",
+    "clis/identity.ts",
+    "clis/credential-records.ts",
+    "clis/sessions.ts",
+    "clis/host-sessions.ts",
+    "clis/local-sign-in.ts",
     "clis/real-paths.ts",
     "clis/utils.ts",
     "clis/command-names.ts",
     "clis/retired-flags.ts",
+    "clis/unsigned-writes.ts",
     "clis/deprecations.ts",
     "clis/services/telemetry.ts",
     "clis/build-config.mts",

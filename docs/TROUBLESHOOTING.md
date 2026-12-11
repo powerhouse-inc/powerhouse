@@ -11,6 +11,7 @@ Repo traps that cost maintainers time. Each entry: symptom, cause, fix.
 ## Tests
 
 - **reactor-browser test "passes" in milliseconds.** Its vitest config has a `browser` project (Playwright Chromium) and a `node` project (`*.node.test.ts`). Run `pnpm test`, or `pnpm exec vitest run --project browser <file>`. A run with no `browser (chromium)` label didn't use the browser.
+- **A page's form post passes its fetch tests but is refused in a browser.** Node's `fetch` sends the headers a test sets; a browser sends its own: `Origin: null` on a same-origin POST from a page with `Referrer-Policy: no-referrer`, and `form-action` CSP checks on the redirect a post answers with. Drive such pages in headless Chromium, as `test/switchboard/src/oauth-pages.test.ts` does.
 - **A second Postgres from a compose override fails to bind 5433.** Compose merges `ports` lists. Use `ports: !override` in the override file and point tests at it with `REACTOR_TEST_PG_URL`.
 
 ## CI
@@ -29,4 +30,5 @@ Repo traps that cost maintainers time. Each entry: symptom, cause, fix.
 
 - **A new public package publishes without `dist/`.** `pnpm pack` honours the root `.gitignore`, which ignores `dist`. Give every non-private package a `files` allowlist (or an `.npmignore`, as `apps/switchboard` has).
 - **Release Branch red every night on `fatal: tag 'vX' already exists`.** An earlier run published to npm and pushed the tag, but its `chore(release)` commit never reached the branch, so each run computes the same version again. Find the run that first failed and the commit the tag points to (`git show vX`), then merge that commit into the branch. Merge it rather than cherry-pick it, so the tag stays in the branch's history and the next changelog starts from it.
+- **Release red on `ERR_PNPM_PROVENANCE_SIGN` (Sigstore 5xx) or a registry 5xx for one package.** Each package's `pnpm publish` already retries these six times with backoff (`releases/publish-retry.cjs`, wired in by `releases/patch-nx-publish.ts`); the log shows every retry. A run that still fails means Sigstore or npm was down for minutes: check status.sigstore.dev, then rerun, or dispatch with `provenance=false` to publish unsigned. Packages published before the failure are skipped on the rerun.
 - **Academy deploy red or timing out.** Pushes to `cr.vetra.io` vary widely in speed (`deploy-academy.yml` allows 40 minutes). Read the build step's first error before blaming the registry; an MDX error can hide behind it. The image pins `node:24` because Node 25+ dropped corepack.

@@ -109,6 +109,16 @@
                 "publicUrl": {
                   "type": "string"
                 },
+                "audienceUrl": {
+                  "type": "string"
+                },
+                "publicUrlAliases": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
                 "host": {
                   "type": "string",
                   "minLength": 1
@@ -288,6 +298,9 @@
                     "type": "string"
                   }
                 },
+                "operator": {
+                  "type": "string"
+                },
                 "defaultProtection": {
                   "type": "boolean"
                 },
@@ -319,10 +332,17 @@
                   "type": "number",
                   "minimum": 0
                 },
+                "credentialRefreshMs": {
+                  "type": "number",
+                  "minimum": 0
+                },
                 "ownerClaim": {
                   "type": "boolean"
                 },
                 "offlineCredentials": {
+                  "type": "boolean"
+                },
+                "refuseUnseenOffline": {
                   "type": "boolean"
                 },
                 "access": {
@@ -347,6 +367,20 @@
                       "type": "integer",
                       "minimum": 0,
                       "maximum": 9007199254740991
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "hostSessions": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "maxDays": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 30
                     }
                   },
                   "additionalProperties": false
@@ -606,6 +640,9 @@
               "type": "object",
               "properties": {
                 "keypairPath": {
+                  "type": "string"
+                },
+                "storagePath": {
                   "type": "string"
                 },
                 "requireExisting": {
@@ -875,9 +912,6 @@
             }
           },
           "additionalProperties": false
-        },
-        "workflows": {
-          "type": "boolean"
         },
         "renown": {
           "type": "object",

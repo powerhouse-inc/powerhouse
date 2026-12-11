@@ -15,10 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { runVetraHost } from "../src/services/run/vetra-host.js";
-import { startVetra } from "../src/services/vetra.js";
-import type { VetraArgs } from "../src/types.js";
 import { refreshAgentsMd } from "../src/utils/agents-md.js";
-import { writeVetraRuntime } from "../src/utils/vetra-runtime.js";
 
 vi.mock("@powerhousedao/ph-run/start-run", () => ({ startRun: vi.fn() }));
 
@@ -141,30 +138,6 @@ describe("the dev commands refresh the block as they start", () => {
     expect(startRun).toHaveBeenCalledOnce();
     expect(String(warn.mock.calls[0][0])).toContain(
       "Could not update the Powerhouse block in AGENTS.md",
-    );
-  });
-
-  it("ph vetra, even when this project's Vetra is already running", async () => {
-    const dir = makeProject();
-    // Alive, and not this process: another Vetra of this project.
-    writeVetraRuntime(dir, {
-      pid: process.ppid,
-      projectName: PROJECT_NAME,
-      switchboardPort: 41837,
-      connectPort: 32837,
-      mcpUrl: "http://localhost:41837/mcp",
-      startedAt: "2026-09-01T10:22:03.000Z",
-    });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
-    vi.spyOn(process, "cwd").mockReturnValue(dir);
-    const { log } = silence();
-
-    await startVetra({} as VetraArgs);
-
-    expect(agentsMd(dir)).toBe(`${agentsMdBlock()}${NOTES}`);
-    expect(log).toHaveBeenCalledWith(UPDATED);
-    expect(log).toHaveBeenCalledWith(
-      expect.stringContaining("Vetra is already running for this project."),
     );
   });
 });
