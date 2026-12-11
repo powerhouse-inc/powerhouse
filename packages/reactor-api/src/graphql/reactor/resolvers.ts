@@ -2197,6 +2197,12 @@ function keepsRecord(error: unknown): boolean {
   return category === "network" || category === "timeout";
 }
 
+/** Per sync manager, by collection and endpoint: the attach under way. */
+const attachesInFlight = new WeakMap<
+  ISyncManager,
+  Map<string, Promise<AttachedRemoteDrive>>
+>();
+
 /**
  * Syncs `driveId` with the peer at `endpoint` (its GraphQL URL) through a
  * `gql` request channel. A remote already syncing that drive with that peer
@@ -2204,9 +2210,36 @@ function keepsRecord(error: unknown): boolean {
  * nothing; one stored but not connected is retried under its own name. A new
  * one is named by {@link remoteDriveName}. A remote whose first contact fails
  * is kept by the sync manager and returned in state `error` or `refused`;
- * only a failure that drops it (an unusable config) throws.
+ * only a failure that drops it (an unusable config) throws. A call made while
+ * another for the same drive and peer is under way (a double submit, or the
+ * boot and a mutation) joins it and gets its row with `added: false`.
  */
 export async function attachRemoteDrive(
+  syncManager: ISyncManager,
+  inspector: ISyncInspector | undefined,
+  driveId: string,
+  endpoint: string,
+): Promise<AttachedRemoteDrive> {
+  const key = `${DriveCollectionId.forDrive(driveId).key} ${endpoint}`;
+  let inFlight = attachesInFlight.get(syncManager);
+  if (!inFlight) {
+    inFlight = new Map();
+    attachesInFlight.set(syncManager, inFlight);
+  }
+  const pending = inFlight.get(key);
+  if (pending) {
+    return { remote: (await pending).remote, added: false };
+  }
+  const attaching = attachOnce(syncManager, inspector, driveId, endpoint);
+  inFlight.set(key, attaching);
+  try {
+    return await attaching;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function attachOnce(
   syncManager: ISyncManager,
   inspector: ISyncInspector | undefined,
   driveId: string,

@@ -286,6 +286,26 @@ describe("remote drives on a switchboard reactor", () => {
     ]);
   }, 60_000);
 
+  it("adds one remote for two publishes of the same drive at once", async () => {
+    await driveWithChild(host, "pub", "pub-child");
+
+    const [first, second] = await Promise.all([
+      publishDrive(`${PEER}/d/pub`),
+      publishDrive(`${PEER}/d/pub`),
+    ]);
+
+    expect(first.name).toBe("remote-drive-pub");
+    expect(second.name).toBe("remote-drive-pub");
+    expect((await remotes()).map((row) => row.name)).toEqual([
+      "remote-drive-pub",
+    ]);
+    expect(
+      host
+        .reactorModule!.syncModule!.syncManager.list()
+        .map((remote) => remote.meta.name),
+    ).toEqual(["remote-drive-pub"]);
+  }, 60_000);
+
   it("adds a peer's drive found by its drive info, read with the sync bearer", async () => {
     await settled(peer.reactor, await peer.reactor.create(drive("shared")));
 
