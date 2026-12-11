@@ -256,6 +256,20 @@ export const sourceConfigSchema = {
         },
       },
     },
+    app: {
+      type: "object",
+      additionalProperties: false,
+      description:
+        "The app's identity, minted once by `ph init` (`ph identity app` for an existing project).",
+      properties: {
+        did: {
+          type: "string",
+          pattern: "^did:key:z",
+          description:
+            "The did:key of the app's founding key. The private half is in .ph/app.key.json, which is not committed.",
+        },
+      },
+    },
     packageRegistryUrl: {
       type: "string",
       description:

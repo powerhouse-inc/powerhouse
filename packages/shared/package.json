@@ -127,6 +127,10 @@
       "source": "./clis/credential-records.ts",
       "import": "./dist/clis/credential-records.mjs"
     },
+    "./clis/app-identity": {
+      "source": "./clis/app-identity.ts",
+      "import": "./dist/clis/app-identity.mjs"
+    },
     "./clis/sessions": {
       "source": "./clis/sessions.ts",
       "import": "./dist/clis/sessions.mjs"

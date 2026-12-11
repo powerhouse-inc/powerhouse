@@ -224,6 +224,11 @@ export type PowerhouseConfig = {
      * the installed ph-cli's; false leaves it to `ph migrate`. */
     autoUpdate?: boolean;
   };
+  // The app's identity, minted once at `ph init` (`ph identity app` for older
+  // projects). The founding key's private half is in `.ph/app.key.json`.
+  app?: {
+    did?: string;
+  };
   packageRegistryUrl?: string;
   connect?: PHConnectRuntimeConfig;
 };

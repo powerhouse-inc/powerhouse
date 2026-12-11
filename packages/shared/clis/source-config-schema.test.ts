@@ -36,6 +36,7 @@ const EXPECTED_PROPERTIES = [
   "assistant",
   "workflows",
   "agentsMd",
+  "app",
   "packageRegistryUrl",
   "connect",
 ] as const;
@@ -199,5 +200,21 @@ describe("source-config schema", () => {
       "autoUpdate",
     ]);
     expect(props.agentsMd.properties?.autoUpdate.type).toBe("boolean");
+  });
+
+  it("app declares `did` and refuses any other field (app.other)", () => {
+    const props = sourceConfigSchema.properties as unknown as Record<
+      string,
+      {
+        additionalProperties?: boolean;
+        properties?: Record<string, { type?: string; pattern?: string }>;
+      }
+    >;
+    expect(props.app.additionalProperties).toBe(false);
+    expect(Object.keys(props.app.properties ?? {})).toEqual(["did"]);
+    expect(props.app.properties?.did.type).toBe("string");
+    expect(
+      new RegExp(props.app.properties?.did.pattern ?? "").test("did:key:zDn"),
+    ).toBe(true);
   });
 });

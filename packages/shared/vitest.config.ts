@@ -43,6 +43,7 @@ export default defineConfig({
       "clis/identity.test.ts",
       "clis/credential-records.test.ts",
       "clis/sessions.test.ts",
+      "clis/app-identity.test.ts",
       "clis/host-sessions.test.ts",
       "clis/local-sign-in.test.ts",
       "clis/real-paths.test.ts",

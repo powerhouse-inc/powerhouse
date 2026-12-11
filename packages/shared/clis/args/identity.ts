@@ -73,3 +73,13 @@ export const identityPasswordArgs = {
   }),
   ...debugArgs,
 };
+
+// `ph identity app`.
+export const identityAppArgs = {
+  json: flag({
+    type: optional(boolean),
+    long: "json",
+    description: "Print the app's identity as JSON",
+  }),
+  ...debugArgs,
+};

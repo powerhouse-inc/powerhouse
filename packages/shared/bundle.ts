@@ -95,6 +95,7 @@ await build({
     "clis/identity.ts",
     "clis/credential-records.ts",
     "clis/sessions.ts",
+    "clis/app-identity.ts",
     "clis/host-sessions.ts",
     "clis/local-sign-in.ts",
     "clis/real-paths.ts",
