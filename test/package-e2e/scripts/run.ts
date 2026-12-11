@@ -162,7 +162,7 @@ async function main(): Promise<void> {
     console.log(`workspace digest: ${workspaceCachebust}`);
 
     step(
-      "3/6 Publish todo package, boot its Connect studio + pre-build scaffold image (parallel)",
+      "3/6 Publish todo package, boot its Connect studio + upgrade a 6.2.3 project + pre-build scaffold image (parallel)",
     );
     // Once workspace packages are in the local registry, the Dockerfile's
     // `scaffold` stage (toolchain + `ph init` with workspace deps) can build
@@ -192,6 +192,16 @@ async function main(): Promise<void> {
           process.env,
           "studio-boot",
         ),
+      ),
+      // A project 6.2.3 generated, moved to the packages just published by
+      // changing its versions alone, has to install, type-check and pass its
+      // tests. It shares nothing with the todo project but the registry.
+      runAsync(
+        path.join(ROOT, "node_modules/.bin/tsx"),
+        [path.join(ROOT, "scripts/upgrade-project.ts")],
+        ROOT,
+        process.env,
+        "upgrade-project",
       ),
       runAsync(
         "docker",

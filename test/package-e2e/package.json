@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "publish-package": "tsx scripts/publish-package.ts",
+    "upgrade-project": "tsx scripts/upgrade-project.ts",
     "services:up": "docker compose -f docker/docker-compose.yml up -d --build",
     "services:down": "docker compose -f docker/docker-compose.yml down -v",
     "services:logs": "docker compose -f docker/docker-compose.yml logs -f",
