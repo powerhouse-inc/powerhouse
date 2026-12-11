@@ -2296,16 +2296,50 @@ async function attachOnce(
 /** What `GET <host>/d/<drive>` answers with, as far as a remote needs it. */
 export type RemoteDriveInfo = { id: string; graphqlEndpoint: string };
 
+/** How long a peer has to answer a drive-info read, body included. */
+export const DRIVE_INFO_TIMEOUT_MS = 10_000;
+
+/** The drive id or slug a drive URL names: its last path segment. */
+function driveRefOf(url: URL): string {
+  const segment = url.pathname.split("/").filter(Boolean).pop() ?? "";
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function fetchFailure(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = (error as { cause?: unknown }).cause;
+  return cause instanceof Error
+    ? `${error.message} (${cause.message})`
+    : error.message;
+}
+
 /**
  * Reads a peer's drive info (`GET <host>/d/<drive>`), with this host's sync
  * bearer whenever there is one: a peer under DOCUMENT_PERMISSIONS refuses a
  * protected drive to an anonymous caller. As reactor-browser's
  * `fetchDriveInfo`, for a server: a refusal or an absent drive throws.
+ *
+ * The bearer is never sent on: a redirect is refused, and the peer has
+ * `timeoutMs` to answer. Its answer is checked, since it decides what this
+ * host syncs and where to: the drive must be the one the URL names (by id or
+ * slug), so a peer cannot answer with the id of another drive this host holds
+ * and have it pushed, and the GraphQL endpoint must be on the URL's origin.
  */
 export async function fetchRemoteDriveInfo(
   url: string,
   jwtHandler: JwtHandler | undefined,
+  timeoutMs: number = DRIVE_INFO_TIMEOUT_MS,
 ): Promise<RemoteDriveInfo> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new GraphQLError(`Not a drive URL: ${url}`);
+  }
   let token: string | undefined;
   try {
     token = await jwtHandler?.(url);
@@ -2316,13 +2350,21 @@ export async function fetchRemoteDriveInfo(
   try {
     response = await fetch(url, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    throw new GraphQLError(
-      `Could not reach ${url}: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new GraphQLError(`${url} did not answer within ${timeoutMs} ms`);
+    }
+    throw new GraphQLError(`Could not reach ${url}: ${fetchFailure(error)}`);
   }
-  let body: { id?: unknown; graphqlEndpoint?: unknown; reason?: unknown };
+  let body: {
+    id?: unknown;
+    slug?: unknown;
+    graphqlEndpoint?: unknown;
+    reason?: unknown;
+  };
   try {
     body = (await response.json()) as typeof body;
   } catch {
@@ -2337,13 +2379,29 @@ export async function fetchRemoteDriveInfo(
   if (typeof body.id !== "string" || !body.id) {
     throw new GraphQLError(`${url} did not answer with a drive`);
   }
-  return {
-    id: body.id,
-    graphqlEndpoint:
-      typeof body.graphqlEndpoint === "string"
-        ? body.graphqlEndpoint
-        : parseDriveUrl(url).graphqlEndpoint,
-  };
+  const named = driveRefOf(target);
+  if (body.id !== named && body.slug !== named) {
+    throw new GraphQLError(
+      `${url} answered with drive "${body.id}", which is not the drive "${named}" the URL names`,
+    );
+  }
+  if (typeof body.graphqlEndpoint !== "string") {
+    return { id: body.id, graphqlEndpoint: parseDriveUrl(url).graphqlEndpoint };
+  }
+  let endpoint: URL;
+  try {
+    endpoint = new URL(body.graphqlEndpoint, target);
+  } catch {
+    throw new GraphQLError(
+      `${url} answered with an unusable GraphQL endpoint: ${body.graphqlEndpoint}`,
+    );
+  }
+  if (endpoint.origin !== target.origin) {
+    throw new GraphQLError(
+      `${url} names a GraphQL endpoint on another origin (${endpoint.href}); add the drive by its URL on that origin`,
+    );
+  }
+  return { id: body.id, graphqlEndpoint: endpoint.href };
 }
 
 /** Syncs a peer's drive; see {@link attachRemoteDrive}. */

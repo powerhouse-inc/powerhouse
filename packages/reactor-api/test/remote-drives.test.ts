@@ -23,6 +23,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchRemoteDriveInfo } from "../src/graphql/reactor/resolvers.js";
 import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
 import type { SubgraphArgs } from "../src/graphql/types.js";
 import type { IAuthorizationService } from "../src/services/authorization.service.js";
@@ -106,7 +107,15 @@ describe("remote drives on a switchboard reactor", () => {
   let subgraph: ReactorSubgraph;
   /** The bearer the host's sync identity presents; `refused` is refused at the peer's door. */
   let bearer: string | undefined;
-  let requests: { url: string; method: string; auth: string | null }[];
+  let requests: {
+    url: string;
+    method: string;
+    auth: string | null;
+    redirect?: RequestRedirect;
+    signal?: AbortSignal | null;
+  }[];
+  /** By the drive segment of a drive-info read: what the peer answers instead. */
+  let driveInfo: Map<string, Record<string, unknown>>;
 
   const operator = () =>
     withHalves(
@@ -144,6 +153,7 @@ describe("remote drives on a switchboard reactor", () => {
   beforeEach(async () => {
     bearer = "good";
     requests = [];
+    driveInfo = new Map();
 
     peer = await new ReactorBuilder()
       .withChannelScheme(ChannelScheme.SWITCHBOARD)
@@ -185,7 +195,13 @@ describe("remote drives on a switchboard reactor", () => {
               : input.url;
         const method = init?.method ?? "GET";
         const auth = new Headers(init?.headers).get("authorization");
-        requests.push({ url, method, auth });
+        requests.push({
+          url,
+          method,
+          auth,
+          redirect: init?.redirect,
+          signal: init?.signal,
+        });
         const { hostname, pathname } = new URL(url);
         if (hostname !== "peer") throw new TypeError("fetch failed");
         if (auth === "Bearer refused") {
@@ -193,6 +209,8 @@ describe("remote drives on a switchboard reactor", () => {
         }
         if (method === "GET") {
           const id = pathname.split("/").pop() ?? "";
+          const answer = driveInfo.get(id);
+          if (answer) return Response.json(answer);
           if (!(await exists(peer.reactor, id))) {
             return Response.json({ error: "Drive not found" }, { status: 404 });
           }
@@ -327,6 +345,81 @@ describe("remote drives on a switchboard reactor", () => {
       "HTTP 404",
     );
   }, 60_000);
+
+  it("reads the drive info without following a redirect, and within a deadline", async () => {
+    await settled(peer.reactor, await peer.reactor.create(drive("shared")));
+
+    await addRemoteDrive(`${PEER}/d/shared`);
+
+    const read = requests.find(
+      (request) =>
+        request.method === "GET" && request.url === `${PEER}/d/shared`,
+    );
+    expect(read?.redirect).toBe("error");
+    expect(read?.signal).toBeInstanceOf(AbortSignal);
+  }, 60_000);
+
+  it("adds a peer's drive named by its slug", async () => {
+    await settled(peer.reactor, await peer.reactor.create(drive("shared")));
+    driveInfo.set("team", {
+      id: "shared",
+      slug: "team",
+      graphqlEndpoint: `${PEER}/graphql/r`,
+    });
+
+    expect((await addRemoteDrive(`${PEER}/d/team`)).name).toBe(
+      "remote-drive-shared",
+    );
+  }, 60_000);
+
+  it("refuses a peer that answers with a drive the URL does not name", async () => {
+    await driveWithChild(host, "secret", "secret-child");
+    driveInfo.set("innocent", {
+      id: "secret",
+      slug: "secret",
+      graphqlEndpoint: `${PEER}/graphql/r`,
+    });
+
+    await expect(addRemoteDrive(`${PEER}/d/innocent`)).rejects.toThrow(
+      'answered with drive "secret", which is not the drive "innocent"',
+    );
+    expect(await remotes()).toEqual([]);
+  }, 60_000);
+
+  it("refuses a peer that names a GraphQL endpoint on another origin", async () => {
+    driveInfo.set("shared", {
+      id: "shared",
+      slug: "shared",
+      graphqlEndpoint: "http://elsewhere/graphql/r",
+    });
+
+    await expect(addRemoteDrive(`${PEER}/d/shared`)).rejects.toThrow(
+      "names a GraphQL endpoint on another origin (http://elsewhere/graphql/r)",
+    );
+    expect(await remotes()).toEqual([]);
+    expect(requests.some((request) => request.url.includes("elsewhere"))).toBe(
+      false,
+    );
+  }, 60_000);
+
+  it("gives up on a peer that does not answer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            const reason: unknown = init.signal?.reason;
+            reject(
+              reason instanceof Error ? reason : new Error(String(reason)),
+            );
+          });
+        }),
+    );
+
+    await expect(
+      fetchRemoteDriveInfo(`${PEER}/d/shared`, undefined, 50),
+    ).rejects.toThrow(`${PEER}/d/shared did not answer within 50 ms`);
+  });
 
   it("keeps a remote the peer refused, as refused, until it is removed", async () => {
     await driveWithChild(host, "pub", "pub-child");
