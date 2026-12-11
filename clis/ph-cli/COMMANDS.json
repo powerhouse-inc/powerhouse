@@ -2216,14 +2216,15 @@
     {
       "path": "identity",
       "aliases": [],
-      "description": "Your pseudonym and identities for services: `password`, `new`.",
+      "description": "Your pseudonym, identities for services and the app's own: `password`, `new`, `app`.",
       "arguments": [],
       "options": [],
       "flags": [],
       "forwardsUnknownFlags": false,
       "subcommands": [
         "password",
-        "new"
+        "new",
+        "app"
       ]
     },
     {
@@ -2285,6 +2286,38 @@
         {
           "name": "--json",
           "description": "Print the identity as JSON",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--debug",
+          "description": "Log arguments passed to this command",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--help",
+          "short": "-h",
+          "description": "show help",
+          "defaults": [
+            "optional"
+          ]
+        }
+      ],
+      "forwardsUnknownFlags": false
+    },
+    {
+      "path": "identity app",
+      "aliases": [],
+      "description": "Give this project its app identity once: a did:key founding key in .ph/app.key.json (readable by you only, never committed) and its DID as app.did in powerhouse.config.json. `ph init` does this for new projects. Prints the DID; changes nothing when the project has one, and never makes a second key (a project cloned from its owner has the DID, not the key).",
+      "arguments": [],
+      "options": [],
+      "flags": [
+        {
+          "name": "--json",
+          "description": "Print the app's identity as JSON",
           "defaults": [
             "optional"
           ]

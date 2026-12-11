@@ -1,4 +1,9 @@
 import {
+  appKeyPath,
+  ensureAppIdentity,
+  type AppIdentityResult,
+} from "@powerhousedao/shared/clis/app-identity";
+import {
   addressOfKey,
   askPassword,
   canonicalRenownUrl,
@@ -39,7 +44,7 @@ import {
   type RenownStanding,
   whereHeld,
 } from "./migrate-identity.js";
-import { findProjectDir } from "./project-models.js";
+import { CONFIG_FILE, findProjectDir } from "./project-models.js";
 
 /**
  * `ph whoami`, `ph logout` and `ph identity`: who acts here, the Renown login
@@ -827,5 +832,78 @@ export function runIdentityNew(
     `It is an env file: load it into the service's environment (\`node --env-file=${file}\`, \`docker run --env-file ${file}\`).`,
   );
   for (const line of advice) io.err(line);
+  return 0;
+}
+
+export type IdentityAppIo = IdentityNewIo & {
+  /** Where to look for the project; default: the working directory. */
+  cwd?: string;
+  /** How the key file is created; default: owner-only. */
+  createFile?: typeof createOwnerOnlyFile;
+};
+
+/**
+ * `ph identity app`: gives an existing project its identity once, the same
+ * founding key `ph init` makes (a did:key in `.ph/app.key.json`, owner-only,
+ * and `app.did` in powerhouse.config.json), or says what it has. It never
+ * makes a second key: a project whose config names a DID this computer holds
+ * no key for is the owner's, cloned.
+ */
+export function runIdentityApp(
+  args: { json?: boolean },
+  io: IdentityAppIo = {
+    out: (line) => console.log(line),
+    err: (line) => console.error(line),
+  },
+): number {
+  const projectDir = findProjectDir(io.cwd ?? process.cwd());
+  if (!projectDir) {
+    io.err(
+      "No powerhouse.config.json here or above: run this in a Powerhouse project.",
+    );
+    return 1;
+  }
+  const file = appKeyPath(projectDir);
+  let result: AppIdentityResult;
+  try {
+    result = ensureAppIdentity(projectDir, io.createFile);
+  } catch (error) {
+    if (!(error instanceof NotOwnerOnlyError)) throw error;
+    io.err(
+      `Could not limit ${file} to your user, so the key is not kept there: nothing was written.`,
+    );
+    return 1;
+  }
+  const { state, did } = result;
+  if (state === "mismatch") {
+    io.err(
+      `The key in ${file} is ${result.keyDid}, but ${CONFIG_FILE} says app.did is ${result.configDid}: nothing was changed. One of them is not this app's; do not edit either until you know which.`,
+    );
+    return 1;
+  }
+  if (args.json) {
+    io.out(JSON.stringify({ did, state, file }, null, 2));
+  } else {
+    io.out(did);
+  }
+  switch (state) {
+    case "minted":
+      io.err(
+        `Made the app's founding key in ${file}, readable by you only, and wrote app.did to ${CONFIG_FILE}. Commit ${CONFIG_FILE}; the key stays on this computer (.ph is not committed).`,
+      );
+      break;
+    case "config-written":
+      io.err(
+        `The key in ${file} was already here: wrote its DID to app.did in ${CONFIG_FILE}.`,
+      );
+      break;
+    case "no-key":
+      io.err(
+        `This computer holds no key for ${did}; the owner's computer does. Nothing was made: a second key would be a second app.`,
+      );
+      break;
+    default:
+      io.err(`${did} is this app's identity: nothing was changed.`);
+  }
   return 0;
 }

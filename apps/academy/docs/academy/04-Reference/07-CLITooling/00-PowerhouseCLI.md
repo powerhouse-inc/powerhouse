@@ -285,6 +285,7 @@ Use your local `powerhouse` monorepo dependencies the current project.
 - [Identity](#identity)
 - [Identity Password](#identity-password)
 - [Identity New](#identity-new)
+- [Identity App](#identity-app)
 - [Credentials](#credentials)
 - [Credentials List](#credentials-list)
 - [Credentials Withdraw](#credentials-withdraw)
@@ -1472,7 +1473,7 @@ address. Reads files only; `--check` also asks Renown whether the login is still
 
 
 ## Identity
-Your pseudonym and identities for services: `password`, `new`.
+Your pseudonym, identities for services and the app's own: `password`, `new`, `app`.
 
 ## Identity Password
 Set, change or remove the password of your pseudonym, in the home folder and in every store it was copied into. Makes the pseudonym when there is none.
@@ -1502,6 +1503,19 @@ Make an identity for a service: a new Ethereum key, printed as `PH_IDENTITY_KEY=
 
 ### Flags
 **Json** - Print the identity as JSON - Usage: `--json`
+
+**Debug** - Log arguments passed to this command - Usage: `--debug`
+
+**Help** - show help - Usage: `--help, -h`
+
+
+## Identity App
+Give this project its app identity once: a did:key founding key in .ph/app.key.json (readable by you only, never committed) and its DID as app.did in powerhouse.config.json. `ph init` does this for new projects. Prints the DID; changes nothing when the project has one, and never makes a second key (a project cloned from its owner has the DID, not the key).
+
+
+
+### Flags
+**Json** - Print the app's identity as JSON - Usage: `--json`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 

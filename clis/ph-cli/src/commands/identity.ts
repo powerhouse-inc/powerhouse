@@ -1,4 +1,5 @@
 import {
+  identityAppArgs,
   identityNewArgs,
   identityPasswordArgs,
 } from "@powerhousedao/shared/clis/args";
@@ -30,8 +31,23 @@ export const identityNew = command({
   },
 });
 
+export const identityApp = command({
+  name: "app",
+  description:
+    "Give this project its app identity once: a did:key founding key in .ph/app.key.json " +
+    "(readable by you only, never committed) and its DID as app.did in powerhouse.config.json. " +
+    "`ph init` does this for new projects. Prints the DID; changes nothing when the project " +
+    "has one, and never makes a second key (a project cloned from its owner has the DID, not the key).",
+  args: identityAppArgs,
+  handler: async (args) => {
+    const { runIdentityApp } = await import("../services/identity.js");
+    process.exitCode = runIdentityApp(args);
+  },
+});
+
 export const identity = subcommands({
   name: "identity",
-  description: "Your pseudonym and identities for services: `password`, `new`.",
-  cmds: { password: identityPassword, new: identityNew },
+  description:
+    "Your pseudonym, identities for services and the app's own: `password`, `new`, `app`.",
+  cmds: { password: identityPassword, new: identityNew, app: identityApp },
 });

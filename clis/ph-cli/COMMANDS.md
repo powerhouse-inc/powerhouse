@@ -40,6 +40,7 @@ The Powerhouse CLI (ph-cli) is a command-line interface tool that provides essen
 - [Identity](#identity)
 - [Identity Password](#identity-password)
 - [Identity New](#identity-new)
+- [Identity App](#identity-app)
 - [Credentials](#credentials)
 - [Credentials List](#credentials-list)
 - [Credentials Withdraw](#credentials-withdraw)
@@ -1432,7 +1433,7 @@ The Renown whose login to show or remove. Default: the project's (auth.renown.ur
 
 
 ## Identity
-Your pseudonym and identities for services: `password`, `new`.
+Your pseudonym, identities for services and the app's own: `password`, `new`, `app`.
 ## Identity Password
 Set, change or remove the password of your pseudonym, in the home folder and in every store it was copied into. Makes the pseudonym when there is none.
 ### flags
@@ -1464,6 +1465,22 @@ Write the key to this file, readable by you only, instead of printing it; an exi
 ### flags
 #### Json <br>
 Print the identity as JSON<br><br>
+**usage:** `--json`<br>
+
+#### Debug <br>
+Log arguments passed to this command<br><br>
+**usage:** `--debug`<br>
+
+#### Help <br>
+show help<br><br>
+**usage:** `--help, -h`<br>
+
+
+## Identity App
+Give this project its app identity once: a did:key founding key in .ph/app.key.json (readable by you only, never committed) and its DID as app.did in powerhouse.config.json. `ph init` does this for new projects. Prints the DID; changes nothing when the project has one, and never makes a second key (a project cloned from its owner has the DID, not the key).
+### flags
+#### Json <br>
+Print the app's identity as JSON<br><br>
 **usage:** `--json`<br>
 
 #### Debug <br>
