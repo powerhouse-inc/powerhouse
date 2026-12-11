@@ -1,3 +1,87 @@
+## 6.4.0-next.14 (2026-12-11)
+
+### 🚀 Features
+
+- **academy:** add docs-next writer, verifier and gap-search agents ([c6eba159b6](https://github.com/powerhouse-inc/powerhouse/commit/c6eba159b6))
+- **academy:** add Harbor evals for docs-next ([534cf0ad48](https://github.com/powerhouse-inc/powerhouse/commit/534cf0ad48))
+- **academy:** check docs-next pages with pnpm verify in CI ([8b5acef89a](https://github.com/powerhouse-inc/powerhouse/commit/8b5acef89a))
+- **academy:** add docs-next writer, verifier and gap-search agents ([#3444](https://github.com/powerhouse-inc/powerhouse/pull/3444))
+- **academy:** add Harbor evals for docs-next ([#3445](https://github.com/powerhouse-inc/powerhouse/pull/3445))
+- **academy:** check docs-next pages with pnpm verify in CI ([#3446](https://github.com/powerhouse-inc/powerhouse/pull/3446))
+- **clint:** export mastraModelConfig from the mastra entry ([ec36ebf755](https://github.com/powerhouse-inc/powerhouse/commit/ec36ebf755))
+- **codegen:** classify what a subgraph directory holds ([c56f5c3385](https://github.com/powerhouse-inc/powerhouse/commit/c56f5c3385))
+- **codegen:** agent templates and builder for ph generate agent ([1bac1d0d43](https://github.com/powerhouse-inc/powerhouse/commit/1bac1d0d43))
+- **codegen,ph-cli,connect:** stop shipping and syncing agent skills ([287e6f3513](https://github.com/powerhouse-inc/powerhouse/commit/287e6f3513))
+- **codegen,ph-cli,connect:** stop shipping and syncing agent skills ([#3428](https://github.com/powerhouse-inc/powerhouse/pull/3428))
+- **devtools:** show the package's manifest details in Overview ([16d20ab887](https://github.com/powerhouse-inc/powerhouse/commit/16d20ab887))
+- **devtools:** show the package's manifest details in Overview ([#3430](https://github.com/powerhouse-inc/powerhouse/pull/3430))
+- **devtools:** move agent setup into its own Agents panel ([c9b6db51ce](https://github.com/powerhouse-inc/powerhouse/commit/c9b6db51ce))
+- **devtools:** move agent setup into its own Agents panel ([#3431](https://github.com/powerhouse-inc/powerhouse/pull/3431))
+- **devtools:** show project problems outside the module checks ([2f630482e2](https://github.com/powerhouse-inc/powerhouse/commit/2f630482e2))
+- **devtools:** offer the right action for each kind of subgraph directory ([8f0468cfaa](https://github.com/powerhouse-inc/powerhouse/commit/8f0468cfaa))
+- **devtools:** show project problems outside the module checks ([#3448](https://github.com/powerhouse-inc/powerhouse/pull/3448))
+- **devtools:** offer the right action for index subgraphs, plain-object subgraphs and helper directories ([#3449](https://github.com/powerhouse-inc/powerhouse/pull/3449))
+- **document-model,codegen,devtools:** one legacy document model detector ([0a409957ed](https://github.com/powerhouse-inc/powerhouse/commit/0a409957ed))
+- **document-model,codegen,devtools:** one legacy document model detector ([#3450](https://github.com/powerhouse-inc/powerhouse/pull/3450))
+- **ph-cli:** ph generate agent ([7894b67fc2](https://github.com/powerhouse-inc/powerhouse/commit/7894b67fc2))
+- **ph-cli,ph-cmd:** generate the command lists from the registered commands ([2e28ad1601](https://github.com/powerhouse-inc/powerhouse/commit/2e28ad1601))
+- **ph-cli,ph-cmd:** generate the command lists from the registered commands ([#3442](https://github.com/powerhouse-inc/powerhouse/pull/3442))
+- **vetra:** the package's name also renames its document in the drive ([8c860cd578](https://github.com/powerhouse-inc/powerhouse/commit/8c860cd578))
+- **vetra:** a GitHub slot in the package editor that its host fills ([f5eef8a176](https://github.com/powerhouse-inc/powerhouse/commit/f5eef8a176))
+- **vetra:** Connect to GitHub in the package editor; the package form follows the document ([#3459](https://github.com/powerhouse-inc/powerhouse/pull/3459))
+
+### 🩹 Fixes
+
+- **academy:** align the docs-next verifier with the 6.4 CLI and layout ([1ae1274281](https://github.com/powerhouse-inc/powerhouse/commit/1ae1274281))
+- **academy:** report-only docs checks for a pull request from next/** ([2138007c9c](https://github.com/powerhouse-inc/powerhouse/commit/2138007c9c))
+- **builder-tools:** rename Connect's route tree into place patiently on Windows ([00919d7ec4](https://github.com/powerhouse-inc/powerhouse/commit/00919d7ec4))
+- **builder-tools:** rename Connect's route tree into place patiently on Windows ([#3440](https://github.com/powerhouse-inc/powerhouse/pull/3440))
+- **builder-tools:** rename Connect's route tree into place patiently on Windows ([ebc62250da](https://github.com/powerhouse-inc/powerhouse/commit/ebc62250da))
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+- **codegen:** update an existing manifest entry when its module is regenerated ([c93659f6da](https://github.com/powerhouse-inc/powerhouse/commit/c93659f6da))
+- **codegen:** keep a processor's stored manifest name on regenerate ([d3c6ed7611](https://github.com/powerhouse-inc/powerhouse/commit/d3c6ed7611))
+- **codegen:** link new feature dependencies in a use-local project ([14dcfaf0ba](https://github.com/powerhouse-inc/powerhouse/commit/14dcfaf0ba))
+- **codegen:** link new feature dependencies in a use-local project ([#3434](https://github.com/powerhouse-inc/powerhouse/pull/3434))
+- **codegen:** openrouter stub model, absolute skill artifacts, agents in generate all ([fad93a5865](https://github.com/powerhouse-inc/powerhouse/commit/fad93a5865))
+- **codegen:** make ph migrate --document-models output pass lint and format checks ([7e12cd363a](https://github.com/powerhouse-inc/powerhouse/commit/7e12cd363a))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([e0a2bca6b3](https://github.com/powerhouse-inc/powerhouse/commit/e0a2bca6b3))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([#3457](https://github.com/powerhouse-inc/powerhouse/pull/3457))
+- **codegen,ci:** clean tsconfig after install and lint-clean ph migrate --document-models output ([#3452](https://github.com/powerhouse-inc/powerhouse/pull/3452))
+- **codegen,ph-cli:** ph migrate keeps a model's exported names and converts what it refused ([2642b37e5e](https://github.com/powerhouse-inc/powerhouse/commit/2642b37e5e))
+- **codegen,ph-cli:** ph migrate keeps a model's exported names and converts what it refused ([#3432](https://github.com/powerhouse-inc/powerhouse/pull/3432))
+- **codegen,shared:** refresh regenerated manifest entries and keep package.json intact in ph use-local ([#3433](https://github.com/powerhouse-inc/powerhouse/pull/3433))
+- **desktop:** stage the dependencies that host plugin files load ([bb434cb2fe](https://github.com/powerhouse-inc/powerhouse/commit/bb434cb2fe))
+- **desktop:** stage the dependencies that host plugin files load ([#3455](https://github.com/powerhouse-inc/powerhouse/pull/3455))
+- **document-model,codegen,ph-cli:** store code-first module and operation names as legacy models do ([4b45a77e2c](https://github.com/powerhouse-inc/powerhouse/commit/4b45a77e2c))
+- **document-model,codegen,ph-cli:** store code-first module and operation names as legacy models do ([#3429](https://github.com/powerhouse-inc/powerhouse/pull/3429))
+- **ph-cli:** generate agent names the build steps and warns about a kept cli or assembly ([2393a4c0f8](https://github.com/powerhouse-inc/powerhouse/commit/2393a4c0f8))
+- **ph-cli,codegen:** trace from the file's own drive; restore test env in place ([bf138d7b20](https://github.com/powerhouse-inc/powerhouse/commit/bf138d7b20))
+- **reactor-api:** authorize the document each action writes and the target it links ([75c99827c8](https://github.com/powerhouse-inc/powerhouse/commit/75c99827c8))
+- **reactor-api:** addRelationship and moveRelationship check the document they link ([350231b8ce](https://github.com/powerhouse-inc/powerhouse/commit/350231b8ce))
+- **reactor-api:** check pushed operations against the documents they write and link ([ffb9c12311](https://github.com/powerhouse-inc/powerhouse/commit/ffb9c12311))
+- **reactor-api:** refuse creating a document under an id that already exists ([abaa4729d7](https://github.com/powerhouse-inc/powerhouse/commit/abaa4729d7))
+- **reactor-api:** keep checking the job's document and refuse non-string document ids ([53094144b7](https://github.com/powerhouse-inc/powerhouse/commit/53094144b7))
+- **release:** push the release commit and tag atomically and rebase over local changes ([4279e7961d](https://github.com/powerhouse-inc/powerhouse/commit/4279e7961d))
+- **release:** push the release commit and tag atomically and rebase over local changes ([#3436](https://github.com/powerhouse-inc/powerhouse/pull/3436))
+- **shared:** keep package.json as written in ph use-local ([a69e23b9b2](https://github.com/powerhouse-inc/powerhouse/commit/a69e23b9b2))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([5bf766e286](https://github.com/powerhouse-inc/powerhouse/commit/5bf766e286))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([#3456](https://github.com/powerhouse-inc/powerhouse/pull/3456))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([76d752594e](https://github.com/powerhouse-inc/powerhouse/commit/76d752594e))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([#3458](https://github.com/powerhouse-inc/powerhouse/pull/3458))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([38d6fe660b](https://github.com/powerhouse-inc/powerhouse/commit/38d6fe660b))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([#3453](https://github.com/powerhouse-inc/powerhouse/pull/3453))
+- **vetra:** the package form follows the document and never writes back what it received ([7ea0f03ee0](https://github.com/powerhouse-inc/powerhouse/commit/7ea0f03ee0))
+- **vetra:** the package form keeps what was typed until it lands, and renames once ([2eb97a274c](https://github.com/powerhouse-inc/powerhouse/commit/2eb97a274c))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Claude Opus 5.5
+- Frank @froid1911
+- Frank Pfeift
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.9 (2026-12-09)
 
 ### 🚀 Features

@@ -1,3 +1,32 @@
+## 6.4.0-next.14 (2026-12-11)
+
+### 🚀 Features
+
+- **codegen:** agent templates and builder for ph generate agent ([1bac1d0d43](https://github.com/powerhouse-inc/powerhouse/commit/1bac1d0d43))
+- **document-model,codegen,devtools:** one legacy document model detector ([0a409957ed](https://github.com/powerhouse-inc/powerhouse/commit/0a409957ed))
+- **academy:** check docs-next pages with pnpm verify in CI ([8b5acef89a](https://github.com/powerhouse-inc/powerhouse/commit/8b5acef89a))
+- **academy:** add docs-next writer, verifier and gap-search agents ([c6eba159b6](https://github.com/powerhouse-inc/powerhouse/commit/c6eba159b6))
+- **ph-cli,ph-cmd:** generate the command lists from the registered commands ([2e28ad1601](https://github.com/powerhouse-inc/powerhouse/commit/2e28ad1601))
+- **devtools:** show the package's manifest details in Overview ([16d20ab887](https://github.com/powerhouse-inc/powerhouse/commit/16d20ab887))
+- **codegen,ph-cli,connect:** stop shipping and syncing agent skills ([287e6f3513](https://github.com/powerhouse-inc/powerhouse/commit/287e6f3513))
+
+### 🩹 Fixes
+
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([76d752594e](https://github.com/powerhouse-inc/powerhouse/commit/76d752594e))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([5bf766e286](https://github.com/powerhouse-inc/powerhouse/commit/5bf766e286))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([38d6fe660b](https://github.com/powerhouse-inc/powerhouse/commit/38d6fe660b))
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+- **release:** push the release commit and tag atomically and rebase over local changes ([4279e7961d](https://github.com/powerhouse-inc/powerhouse/commit/4279e7961d))
+- **shared:** keep package.json as written in ph use-local ([a69e23b9b2](https://github.com/powerhouse-inc/powerhouse/commit/a69e23b9b2))
+- **codegen,ph-cli:** ph migrate keeps a model's exported names and converts what it refused ([2642b37e5e](https://github.com/powerhouse-inc/powerhouse/commit/2642b37e5e))
+- **document-model,codegen,ph-cli:** store code-first module and operation names as legacy models do ([4b45a77e2c](https://github.com/powerhouse-inc/powerhouse/commit/4b45a77e2c))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Wouter Kampmann
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.9 (2026-12-09)
 
 ### 🚀 Features
