@@ -1,6 +1,14 @@
 import { useState } from "react";
 import type { Keyword } from "../../../document-models/vetra-package/index.js";
-import { useDebounce } from "../../hooks/index.js";
+import {
+  isWebUrl,
+  useDraftField,
+  type DraftField,
+} from "../hooks/useDraftField.js";
+import {
+  PackageGithubSlotOutlet,
+  usePackageGithubSlot,
+} from "../github-slot.js";
 
 export interface MetaFormProps {
   name: string;
@@ -12,6 +20,8 @@ export interface MetaFormProps {
   npmPackage: string;
   keywords: Keyword[];
   onNameChange?: (name: string) => void;
+  /** The Name field was left after the person changed it (its text, untrimmed). */
+  onNameLeave?: (name: string) => void;
   onDescriptionChange?: (description: string) => void;
   onCategoryChange?: (category: string) => void;
   onPublisherChange?: (publisher: string) => void;
@@ -33,6 +43,7 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     npmPackage: initialNpmPackage,
     keywords: initialKeywords,
     onNameChange,
+    onNameLeave,
     onDescriptionChange,
     onCategoryChange,
     onPublisherChange,
@@ -43,27 +54,52 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     onRemoveKeyword,
   } = props;
 
-  const [name, setName] = useState(initialName);
-  const [description, setDescription] = useState(initialDescription);
-  const [category, setCategory] = useState(initialCategory);
-  const [publisher, setPublisher] = useState(initialPublisher);
-  const [publisherUrl, setPublisherUrl] = useState(initialPublisherUrl);
-  const [githubRepository, setGithubRepository] = useState(
-    initialGithubRepository,
+  // A host that connects projects to GitHub shows its own GitHub section.
+  const hasGithubSlot = usePackageGithubSlot() !== undefined;
+
+  // Every text field follows the document: it shows the document's value
+  // unless the person is typing, and writes only what the person typed.
+  const name = useDraftField(initialName, (next) => onNameChange?.(next));
+  const description = useDraftField(initialDescription, (next) =>
+    onDescriptionChange?.(next),
   );
-  const [npmPackage, setNpmPackage] = useState(initialNpmPackage);
+  const publisher = useDraftField(initialPublisher, (next) =>
+    onPublisherChange?.(next),
+  );
+  // Web addresses are written without the spaces a paste often brings.
+  const urlField = { validate: (text: string) => isWebUrl(text.trim()) };
+  const publisherUrl = useDraftField(
+    initialPublisherUrl,
+    (next) => onPublisherUrlChange?.(next.trim()),
+    urlField,
+  );
+  const githubRepository = useDraftField(
+    initialGithubRepository,
+    (next) => onGithubRepositoryChange?.(next.trim()),
+    urlField,
+  );
+  const npmPackage = useDraftField(
+    initialNpmPackage,
+    (next) => onNpmPackageChange?.(next.trim()),
+    urlField,
+  );
 
-  // Keywords state
+  // The chosen category shows at once; the document's takes over once it lands.
+  const [categoryChoice, setCategoryChoice] = useState<string | null>(null);
+  const [categoryFrom, setCategoryFrom] = useState(initialCategory);
+  if (categoryFrom !== initialCategory) {
+    setCategoryFrom(initialCategory);
+    setCategoryChoice(null);
+  }
+
+  // Keywords change by explicit add/remove; the list follows the document too.
   const [keywords, setKeywords] = useState<Keyword[]>(initialKeywords);
+  const [keywordsFrom, setKeywordsFrom] = useState(initialKeywords);
+  if (keywordsFrom !== initialKeywords) {
+    setKeywordsFrom(initialKeywords);
+    setKeywords(initialKeywords);
+  }
   const [keywordInput, setKeywordInput] = useState("");
-
-  // Use the debounce hook with callbacks
-  useDebounce(name, onNameChange, 300);
-  useDebounce(description, onDescriptionChange, 300);
-  useDebounce(publisher, onPublisherChange, 300);
-  useDebounce(publisherUrl, onPublisherUrlChange, 300);
-  useDebounce(githubRepository, onGithubRepositoryChange, 300);
-  useDebounce(npmPackage, onNpmPackageChange, 300);
 
   return (
     <div className="grid grid-cols-1 gap-6 p-6 lg:grid-cols-3">
@@ -80,8 +116,12 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           <input
             id="package-name"
             type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={name.text}
+            onChange={(e) => name.onChange(e.target.value)}
+            onBlur={() => {
+              if (name.dirty) onNameLeave?.(name.text);
+              name.onBlur();
+            }}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
         </div>
@@ -97,8 +137,9 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           <textarea
             id="package-description"
             rows={6}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            value={description.text}
+            onChange={(e) => description.onChange(e.target.value)}
+            onBlur={description.onBlur}
             className="w-full resize-none rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
         </div>
@@ -116,11 +157,10 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           </label>
           <select
             id="package-category"
-            value={category}
+            value={categoryChoice ?? initialCategory}
             onChange={(e) => {
-              const newValue = e.target.value;
-              setCategory(newValue);
-              onCategoryChange?.(newValue);
+              setCategoryChoice(e.target.value);
+              onCategoryChange?.(e.target.value);
             }}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           >
@@ -146,8 +186,9 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           <input
             id="package-publisher"
             type="text"
-            value={publisher}
-            onChange={(e) => setPublisher(e.target.value)}
+            value={publisher.text}
+            onChange={(e) => publisher.onChange(e.target.value)}
+            onBlur={publisher.onBlur}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
         </div>
@@ -163,10 +204,13 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           <input
             id="package-publisher-url"
             type="text"
-            value={publisherUrl}
-            onChange={(e) => setPublisherUrl(e.target.value)}
+            value={publisherUrl.text}
+            onChange={(e) => publisherUrl.onChange(e.target.value)}
+            onBlur={publisherUrl.onBlur}
+            aria-invalid={publisherUrl.invalid}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
+          <InvalidUrl field={publisherUrl} />
         </div>
 
         {/* Keywords Field */}
@@ -223,21 +267,37 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
 
       {/* Right Column */}
       <div className="space-y-6">
-        {/* Github Repository Field */}
+        {/* Github Repository Field: the host's GitHub connection when it provides one */}
         <div>
-          <label
-            htmlFor="package-github"
-            className="mb-2 block text-sm font-medium text-foreground"
-          >
-            Github Repository
-          </label>
-          <input
-            id="package-github"
-            type="text"
-            value={githubRepository}
-            onChange={(e) => setGithubRepository(e.target.value)}
-            className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
-          />
+          {hasGithubSlot ? (
+            <>
+              <p className="mb-2 block text-sm font-medium text-foreground">
+                Github Repository
+              </p>
+              <PackageGithubSlotOutlet
+                githubUrl={initialGithubRepository || null}
+              />
+            </>
+          ) : (
+            <>
+              <label
+                htmlFor="package-github"
+                className="mb-2 block text-sm font-medium text-foreground"
+              >
+                Github Repository
+              </label>
+              <input
+                id="package-github"
+                type="text"
+                value={githubRepository.text}
+                onChange={(e) => githubRepository.onChange(e.target.value)}
+                onBlur={githubRepository.onBlur}
+                aria-invalid={githubRepository.invalid}
+                className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
+              />
+              <InvalidUrl field={githubRepository} />
+            </>
+          )}
         </div>
 
         {/* NPM-package Field */}
@@ -251,10 +311,13 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
           <input
             id="package-npm"
             type="text"
-            value={npmPackage}
-            onChange={(e) => setNpmPackage(e.target.value)}
+            value={npmPackage.text}
+            onChange={(e) => npmPackage.onChange(e.target.value)}
+            onBlur={npmPackage.onBlur}
+            aria-invalid={npmPackage.invalid}
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
+          <InvalidUrl field={npmPackage} />
         </div>
 
         {/* Version Field */}
@@ -311,3 +374,12 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     </div>
   );
 };
+
+/** Said under a web-address field whose text is not one; nothing is written meanwhile. */
+function InvalidUrl({ field }: { field: DraftField }) {
+  return field.invalid ? (
+    <p role="alert" className="mt-1 text-xs text-destructive">
+      Not a valid URL
+    </p>
+  ) : null;
+}
