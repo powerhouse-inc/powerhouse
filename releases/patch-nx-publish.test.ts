@@ -136,10 +136,12 @@ describe("patch-nx-publish", () => {
   test("a moved publish call fails the patch instead of releasing without retry", () => {
     const root = scratchRepo();
     const file = join(root, NX_RELEASE_PUBLISH_FILES[1]!);
+    // The publish call's own line; `windowsHide: true` also occurs in earlier calls.
     const source = readFileSync(file, "utf8").replace(
-      "windowsHide: true,",
-      "windowsHide: false,",
+      "execSync)(publishCommandSegments.join(' '), {",
+      "execSync)(publishCommandSegments.join(' '), { shell: true,",
     );
+    expect(source).toContain("{ shell: true,");
     writeFileSync(file, source);
     expect(() => quiet(() => patchNxPublishRetry(root))).toThrow(
       "nx moved the publish call or its catch block",
