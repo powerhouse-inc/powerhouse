@@ -91,6 +91,7 @@ import { callerSubject } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
 import type { RemoteSyncSource } from "./types.js";
 import { DocumentModelSubgraph } from "./document-model-subgraph.js";
+import { ReactorSubgraph } from "./reactor/subgraph.js";
 import { PackageScalarBindingLog } from "./document-model-schema/package-scalars.js";
 import {
   RequestClientBinder,
@@ -231,7 +232,10 @@ export type GraphQLManagerOptions = {
   httpRoutes?: HttpRouteService;
   attachments?: IAttachmentClientProvider;
   inspection?: IReactorInspectionSource;
-  /** Handed to every subgraph; see `SubgraphArgs.remoteSync`. */
+  /**
+   * Handed to the core reactor subgraph only: its `jwtHandler` mints this
+   * host's bearer for any audience. See `SubgraphArgs.remoteSync`.
+   */
   remoteSync?: RemoteSyncSource;
   /**
    * Where drive ownership is looked up, past the read gate. Defaults to the
@@ -1726,7 +1730,13 @@ export class GraphQLManager {
       readableDocuments: this.readableDocuments,
       attachments: this.attachments,
       inspection: this.inspection,
-      remoteSync: this.remoteSync,
+      // A token minter for any audience: the core reactor subgraph's
+      // remote-drive fields need it; no package subgraph is given it, nor a
+      // package's subclass of the reactor subgraph.
+      remoteSync:
+        packageName === undefined && subgraph === ReactorSubgraph
+          ? this.remoteSync
+          : undefined,
       credentials: createCredentialInvalidator(this.authService),
     });
     codeFirstCheck(instance, "construction");

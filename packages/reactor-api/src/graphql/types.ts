@@ -136,7 +136,9 @@ export type SubgraphArgs = {
   /**
    * What the reactor subgraph's remote-drive fields reach besides the sync
    * manager. Absent: rows carry no cursor times, remotes that did not connect
-   * are not listed, and a peer's drive info is read anonymously.
+   * are not listed, and a peer's drive info is read anonymously. Set for the
+   * core reactor subgraph only, since its `jwtHandler` mints this host's
+   * bearer for any audience; every other subgraph gets undefined.
    */
   remoteSync?: RemoteSyncSource;
   /**
