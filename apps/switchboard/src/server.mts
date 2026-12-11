@@ -5,7 +5,6 @@ import { ReactorInstrumentation } from "@powerhousedao/opentelemetry-instrumenta
 import {
   CatchUpPriority,
   computeProcessorTiming,
-  DriveCollectionId,
   EventBus,
   IN_MEMORY_PGLITE_STORAGE_FACTS,
   PGLITE_PATH_STORAGE_FACTS,
@@ -24,8 +23,6 @@ import {
   type InProcessReactorClientModule,
   type InProcessReactorModule,
   type IStoreMaintenance,
-  type ISyncInspector,
-  type ISyncManager,
   type JwtHandler,
   type KeyframeSettings,
   type PoolInstrumentation,
@@ -37,7 +34,6 @@ import {
 import {
   attachRemoteDrive,
   createHeapSnapshotWriter,
-  listRemotes,
   HttpPackageLoader,
   ImportPackageLoader,
   memoryFileSink,
@@ -107,6 +103,10 @@ import {
   registerAttachmentReferenceReadModelOnModule,
 } from "./attachment-reference-read-model.mjs";
 import { installFatalErrorShutdown, raiseSigterm } from "./fatal-shutdown.mjs";
+import {
+  removeLegacyRemoteDriveRecords,
+  removeLegacyRemoteDrives,
+} from "./legacy-remote-drives.mjs";
 import type { RunningPrivacy } from "./privacy.mjs";
 import { applySwitchboardReactorDefaults } from "./builder-defaults.mjs";
 import {
@@ -542,38 +542,24 @@ export function renownJwtHandler(
     : undefined;
 }
 
-/** `remote-drive-<driveId>-<uuid>`: what each boot named a `--remote-drive` remote before 6.4. */
-const LEGACY_REMOTE_DRIVE_NAME =
-  /^remote-drive-(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-/**
- * Removes the remotes earlier boots added for `driveId` under a fresh name
- * each time. They were response channels nobody polled; through the `gql`
- * factory now composed they would come back as one live channel per past
- * boot, all syncing the same drive.
- */
-async function removeLegacyRemoteDrives(
-  syncManager: ISyncManager,
-  syncInspector: ISyncInspector | undefined,
-  driveId: string,
+/** {@link removeLegacyRemoteDrives} on a reactor whose sync has started; never throws. */
+async function stopLegacyRemoteDrives(
+  module: InProcessReactorClientModule,
   logger: ILogger,
 ): Promise<void> {
-  const collectionId = DriveCollectionId.forDrive(driveId).key;
-  for (const remote of await listRemotes(syncManager, syncInspector)) {
-    const legacy = LEGACY_REMOTE_DRIVE_NAME.exec(remote.name);
-    if (legacy?.[1] !== driveId || remote.collectionId !== collectionId) {
-      continue;
-    }
-    try {
-      await syncManager.remove(remote.name);
-      logger.info(
-        "Removed remote @name, a duplicate an earlier boot added for drive @driveId",
-        remote.name,
-        driveId,
-      );
-    } catch (error) {
-      logger.warn("Could not remove remote @name: @error", remote.name, error);
-    }
+  const sync = module.reactorModule?.syncModule;
+  if (!sync) return;
+  try {
+    await removeLegacyRemoteDrives(
+      sync.syncManager,
+      sync.syncInspector,
+      logger,
+    );
+  } catch (error) {
+    logger.warn(
+      "Could not remove the remotes earlier boots added for --remote-drive: @error",
+      error,
+    );
   }
 }
 
@@ -886,6 +872,9 @@ async function initServer(
           "Reactor metrics instrumentation started (using caller-provided reactor)",
         );
       }
+      // Its sync has started: the legacy remotes are stopped here, before
+      // packages load, as the earliest point this server reaches them.
+      await stopLegacyRemoteDrives(options.reactor, logger);
       return {
         module: options.reactor,
         attachmentReferenceProjection,
@@ -908,6 +897,25 @@ async function initServer(
       openingStore: opening.stores?.reactor,
       logger,
     });
+
+    // The build starts sync, whose startup dials every stored `gql` remote:
+    // the remotes earlier boots added for --remote-drive go before it. A store
+    // this cannot read is swept through the sync manager after the build.
+    let legacyRemotesLeft = false;
+    if (!inMemory) {
+      try {
+        await removeLegacyRemoteDriveRecords(
+          baseKysely as unknown as Kysely<unknown>,
+          logger,
+        );
+      } catch (error) {
+        legacyRemotesLeft = true;
+        logger.warn(
+          "Could not remove the remotes earlier boots added for --remote-drive before the reactor started: @error",
+          error,
+        );
+      }
+    }
 
     const maxSkipThreshold = config.protocol.maxSkipThreshold;
     const hasSkipThreshold = maxSkipThreshold !== undefined;
@@ -1145,6 +1153,7 @@ async function initServer(
     });
 
     ownedReactorModule = module;
+    if (legacyRemotesLeft) await stopLegacyRemoteDrives(module, logger);
     if (options.fatalErrorShutdown) {
       installFatalErrorShutdown(logger);
     }
@@ -1750,7 +1759,8 @@ async function initServer(
 
   // Connect to remote drives AFTER packages are loaded. A remote is named
   // remote-drive-<driveId>, and one already syncing the drive with that peer
-  // (rehydrated from the store) is kept, so a restart adds nothing.
+  // (rehydrated from the store) is kept, so a restart adds nothing. The ones
+  // earlier boots added under a fresh name went before the reactor started.
   if (remoteDrives.length > 0) {
     const { syncManager } = api;
     const syncInspector = (options.reactor ?? ownedReactorModule)?.reactorModule
@@ -1761,12 +1771,6 @@ async function initServer(
       try {
         const parsed = parseDriveUrl(remoteDriveUrl);
         driveId = parsed.driveId;
-        await removeLegacyRemoteDrives(
-          syncManager,
-          syncInspector,
-          driveId,
-          logger,
-        );
         const { remote, added } = await attachRemoteDrive(
           syncManager,
           syncInspector,
