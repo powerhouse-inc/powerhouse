@@ -3,7 +3,9 @@ import type {
   IInspector,
   InProcessReactorClientModule,
   IReactorClient,
+  JwtHandler,
   ModelManifestEntry,
+  SyncRefusalHandler,
   UnsupportedStoredDocuments,
 } from "@powerhousedao/reactor";
 import type {
@@ -131,7 +133,21 @@ export type StartServerOptions = {
   dbPath?: string;
   drive?: SwitchboardDriveInput;
   packages?: string[];
+  /** Drive URLs (`<host>/d/<drive>`) to sync once the server is up. */
   remoteDrives?: string[];
+  /**
+   * The bearer outgoing sync presents to a peer (`--remote-drive`,
+   * `addRemoteDrive`, `publishDrive`): its channels and the drive-info read.
+   * Default: the switchboard's Renown user, `renown.getBearerToken({
+   * expiresIn: 10, aud: url })`, undefined (anonymous) with no user signed in.
+   * A launcher that syncs on someone's behalf passes its own (stage C:
+   * Studio's Cli, with the builder's session). Ignored with a caller-provided
+   * `reactor`, whose channels the caller built.
+   */
+  syncJwtHandler?: JwtHandler;
+  /** Told when a peer refuses outgoing sync (HTTP 401 or 403). Default: a
+   * warning per remote URL, then debug while the refusal repeats. */
+  syncRefusalHandler?: SyncRefusalHandler;
   https?:
     | {
         keyPath: string;
@@ -271,6 +287,10 @@ export type SwitchboardDeps = {
   readyAfter?: Promise<unknown>;
   /** The privacy add-on's signer, for a caller-provided reactor. */
   privacySigner?: ISigner;
+  /** See {@link StartServerOptions.syncJwtHandler}. */
+  syncJwtHandler?: JwtHandler;
+  /** See {@link StartServerOptions.syncRefusalHandler}. */
+  syncRefusalHandler?: SyncRefusalHandler;
 };
 
 export type SwitchboardReactor = {

@@ -24,15 +24,20 @@ import {
   type InProcessReactorClientModule,
   type InProcessReactorModule,
   type IStoreMaintenance,
+  type ISyncInspector,
+  type ISyncManager,
   type JwtHandler,
   type KeyframeSettings,
   type PoolInstrumentation,
   type ReactorStorageFacts,
+  type SyncRefusalHandler,
   UnsupportedStoredProtocolError,
   withProgressHeartbeat,
 } from "@powerhousedao/reactor";
 import {
+  attachRemoteDrive,
   createHeapSnapshotWriter,
+  listRemotes,
   HttpPackageLoader,
   ImportPackageLoader,
   memoryFileSink,
@@ -518,13 +523,79 @@ export function deriveAttachmentServiceConfig(
   const protocol = options.https ? "https" : "http";
   const remoteUrl =
     options.attachmentServiceUrl ?? `${protocol}://localhost:${serverPort}`;
-  const jwtHandler: JwtHandler | undefined = renown
+  return { remoteUrl, jwtHandler: renownJwtHandler(renown) };
+}
+
+/**
+ * Bearers as the switchboard's Renown user, for the URL they are sent to;
+ * undefined (anonymous) while no user is signed in. Its attachment client and
+ * its outgoing sync (unless a launcher passes `syncJwtHandler`) sign with it.
+ */
+export function renownJwtHandler(
+  renown: IRenown | null,
+): JwtHandler | undefined {
+  return renown
     ? async (url: string) =>
         renown.user
           ? renown.getBearerToken({ expiresIn: 10, aud: url })
           : undefined
     : undefined;
-  return { remoteUrl, jwtHandler };
+}
+
+/** `remote-drive-<driveId>-<uuid>`: what each boot named a `--remote-drive` remote before 6.4. */
+const LEGACY_REMOTE_DRIVE_NAME =
+  /^remote-drive-(.+)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Removes the remotes earlier boots added for `driveId` under a fresh name
+ * each time. They were response channels nobody polled; through the `gql`
+ * factory now composed they would come back as one live channel per past
+ * boot, all syncing the same drive.
+ */
+async function removeLegacyRemoteDrives(
+  syncManager: ISyncManager,
+  syncInspector: ISyncInspector | undefined,
+  driveId: string,
+  logger: ILogger,
+): Promise<void> {
+  const collectionId = DriveCollectionId.forDrive(driveId).key;
+  for (const remote of await listRemotes(syncManager, syncInspector)) {
+    const legacy = LEGACY_REMOTE_DRIVE_NAME.exec(remote.name);
+    if (legacy?.[1] !== driveId || remote.collectionId !== collectionId) {
+      continue;
+    }
+    try {
+      await syncManager.remove(remote.name);
+      logger.info(
+        "Removed remote @name, a duplicate an earlier boot added for drive @driveId",
+        remote.name,
+        driveId,
+      );
+    } catch (error) {
+      logger.warn("Could not remove remote @name: @error", remote.name, error);
+    }
+  }
+}
+
+/**
+ * Logs a peer's refusal of outgoing sync once per remote URL and reason as a
+ * warning, and its repeats (every poll is refused again) at debug.
+ */
+export function syncRefusalLogger(logger: ILogger): SyncRefusalHandler {
+  const lastByUrl = new Map<string, string>();
+  return (url, refusal) => {
+    const key = `${refusal.status}:${refusal.reason ?? ""}`;
+    const repeated = lastByUrl.get(url) === key;
+    lastByUrl.set(url, key);
+    const log = repeated ? logger.debug : logger.warn;
+    log.call(
+      logger,
+      "Sync remote @url refused this switchboard: HTTP @status@reason",
+      url,
+      refusal.status,
+      refusal.reason ? ` (${refusal.reason})` : "",
+    );
+  };
 }
 
 /** Sentry starts only under SENTRY_DSN (observability.mts), and is a lot to load. */
@@ -550,6 +621,10 @@ async function initServer(
     remoteDrives = [],
     logger = defaultLogger,
   } = options;
+  // Outgoing sync signs as one identity for its channels and drive-info reads.
+  const syncJwtHandler = options.syncJwtHandler ?? renownJwtHandler(renown);
+  const syncRefusalHandler =
+    options.syncRefusalHandler ?? syncRefusalLogger(logger);
 
   // R2 plugin pipeline: the carved subsystems run as built-in plugins through
   // the hook moments marked along this function. A caller's
@@ -899,6 +974,8 @@ async function initServer(
       signalHandlers: options.signalHandlers,
       documentModels,
       upgradeManifests,
+      syncJwtHandler,
+      syncRefusalHandler,
       // Always: an explicit undoV3 false enables nothing but must still reach
       // the reactor.
       executorConfig: {
@@ -1285,6 +1362,7 @@ async function initServer(
       devProject: dev ? basePath : undefined,
       processorConfig: options.processorConfig,
       ...(renown ? { hostSigner: renown.signer } : {}),
+      sync: { jwtHandler: syncJwtHandler },
       configFile: configPath,
       server: {
         basePath: config.server.basePath,
@@ -1670,21 +1748,51 @@ async function initServer(
     api.httpAdapter.mountRawMiddleware(vite.middlewares);
   }
 
-  // Connect to remote drives AFTER packages are loaded
+  // Connect to remote drives AFTER packages are loaded. A remote is named
+  // remote-drive-<driveId>, and one already syncing the drive with that peer
+  // (rehydrated from the store) is kept, so a restart adds nothing.
   if (remoteDrives.length > 0) {
+    const { syncManager } = api;
+    const syncInspector = (options.reactor ?? ownedReactorModule)?.reactorModule
+      ?.syncModule?.syncInspector;
     for (const remoteDriveUrl of remoteDrives) {
       let driveId: string | undefined;
 
       try {
-        const { syncManager } = api;
         const parsed = parseDriveUrl(remoteDriveUrl);
         driveId = parsed.driveId;
-        const remoteName = `remote-drive-${driveId}-${crypto.randomUUID()}`;
-        await syncManager.add(remoteName, DriveCollectionId.forDrive(driveId), {
-          type: "gql",
-          parameters: { url: parsed.graphqlEndpoint },
-        });
-        logger.debug("Remote drive @remoteDriveUrl synced", remoteDriveUrl);
+        await removeLegacyRemoteDrives(
+          syncManager,
+          syncInspector,
+          driveId,
+          logger,
+        );
+        const { remote, added } = await attachRemoteDrive(
+          syncManager,
+          syncInspector,
+          driveId,
+          parsed.graphqlEndpoint,
+        );
+        if (!added) {
+          logger.debug(
+            "Remote drive already added: @remoteDriveUrl",
+            remoteDriveUrl,
+          );
+        } else if (remote.state === "error" || remote.state === "refused") {
+          logger.warn(
+            "Remote drive @remoteDriveUrl added as @name, but it is @state: @error",
+            remoteDriveUrl,
+            remote.name,
+            remote.state,
+            remote.error,
+          );
+        } else {
+          logger.info(
+            "Remote drive @remoteDriveUrl added as @name",
+            remoteDriveUrl,
+            remote.name,
+          );
+        }
       } catch (error) {
         if (
           error instanceof Error &&
@@ -1922,6 +2030,8 @@ function serverOptionsOf(
     readyAfter: deps.readyAfter,
     pluginComposition: deps.pluginComposition,
     logger: deps.logger,
+    syncJwtHandler: deps.syncJwtHandler,
+    syncRefusalHandler: deps.syncRefusalHandler,
     registryUrl: config.packages.registryUrl,
     configFile: config.configFile,
     port: config.server.port,

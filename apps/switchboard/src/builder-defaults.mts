@@ -4,9 +4,13 @@ import type {
 } from "@powerhousedao/reactor";
 import {
   ChannelScheme,
+  GQL_CHANNEL_TYPE,
+  GqlRequestChannelFactory,
   type IDocumentModelLoader,
+  type JwtHandler,
   type ReactorClientBuilder,
   type SignerConfig,
+  type SyncRefusalHandler,
 } from "@powerhousedao/reactor";
 import {
   baseDocumentModels,
@@ -32,8 +36,23 @@ export type SwitchboardReactorDefaultsOptions = {
    * `reactorModule.syncModule.syncManager` — required by reactor-api. Set
    * to `false` if the caller configures sync itself (`withChannelScheme` or
    * `withSync`); the builder refuses both together.
+   *
+   * SWITCHBOARD serves the passive `polling` channels peers open; a `gql`
+   * request channel factory is composed beside it, so a remote this host
+   * adds (`--remote-drive`, `addRemoteDrive`, `publishDrive`) polls and
+   * pushes. Persisted `gql` remotes come back through the same factory.
    */
   channelScheme?: ChannelScheme | false;
+  /**
+   * The bearer this host's outgoing sync channels present to a peer, per
+   * request with the peer's GraphQL URL. `startSwitchboard` defaults it to
+   * the switchboard's Renown user (undefined, so anonymous, without one); a
+   * launcher that signs for someone else (Studio's Cli, for the builder's
+   * session) passes its own. Composed only with the SWITCHBOARD scheme.
+   */
+  syncJwtHandler?: JwtHandler;
+  /** Told when a peer refuses an outgoing sync channel (HTTP 401 or 403). */
+  syncRefusalHandler?: SyncRefusalHandler;
   /** Defaults to true. Set false when the caller owns SIGINT handling. */
   signalHandlers?: boolean;
   /** Executor tuning. Omit to use the reactor's own defaults. */
@@ -97,6 +116,19 @@ export function applySwitchboardReactorDefaults(
       : options.channelScheme;
   if (scheme !== false) {
     reactorBuilder.withChannelScheme(scheme);
+  }
+  if (scheme === ChannelScheme.SWITCHBOARD) {
+    reactorBuilder.withAdditionalChannelFactory(
+      GQL_CHANNEL_TYPE,
+      ({ logger, jwtHandler, queue, onRefused }) =>
+        new GqlRequestChannelFactory(logger, jwtHandler, queue, onRefused),
+    );
+    if (options.syncJwtHandler) {
+      reactorBuilder.withJwtHandler(options.syncJwtHandler);
+    }
+    if (options.syncRefusalHandler) {
+      reactorBuilder.withSyncRefusalHandler(options.syncRefusalHandler);
+    }
   }
 
   if (options.signalHandlers !== false) {
