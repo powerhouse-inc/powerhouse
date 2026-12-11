@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -139,7 +140,7 @@ describe("patch-nx-publish", () => {
       "windowsHide: true,",
       "windowsHide: false,",
     );
-    Bun.write(file, source);
+    writeFileSync(file, source);
     expect(() => quiet(() => patchNxPublishRetry(root))).toThrow(
       "nx moved the publish call or its catch block",
     );
