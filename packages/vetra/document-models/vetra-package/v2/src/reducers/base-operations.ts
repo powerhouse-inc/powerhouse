@@ -48,11 +48,15 @@ export const vetraPackageBaseOperationsOperations: VetraPackageBaseOperationsOpe
     setAppDidOperation(state, action) {
       // Write-once: the founding DID is the app's identity for its whole life.
       // Setting the same DID again changes nothing and is allowed.
-      if (state.appDid && state.appDid !== action.input.appDid) {
+      const appDid = action.input.appDid.trim();
+      if (!appDid) {
+        throw new Error("Reducer error: appDid must not be empty");
+      }
+      if (state.appDid && state.appDid !== appDid) {
         throw new Error(
           `Reducer error: appDid is already set to ${state.appDid}`,
         );
       }
-      state.appDid = action.input.appDid;
+      state.appDid = appDid;
     },
   };

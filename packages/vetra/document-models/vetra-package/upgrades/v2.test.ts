@@ -50,4 +50,22 @@ describe("vetra-package v1 to v2", () => {
     expect(again.state.global.appDid).toBe("did:key:zFounding");
     expect(again.operations.global[1]?.error).toContain("already set");
   });
+
+  it("refuses an empty appDid, so a blank never counts as set", () => {
+    const v1Doc = VetraPackageV1.utils.createDocument();
+    const upgraded = v2.upgradeReducer(v1Doc, {
+      type: "UPGRADE_DOCUMENT",
+    } as never);
+    const blank = VetraPackageV2.reducer(
+      upgraded as never,
+      VetraPackageV2.actions.setAppDid({ appDid: "  " }),
+    );
+    expect(blank.state.global.appDid).toBeNull();
+    expect(blank.operations.global[0]?.error).toContain("must not be empty");
+    const set = VetraPackageV2.reducer(
+      blank,
+      VetraPackageV2.actions.setAppDid({ appDid: "did:key:zFounding" }),
+    );
+    expect(set.state.global.appDid).toBe("did:key:zFounding");
+  });
 });

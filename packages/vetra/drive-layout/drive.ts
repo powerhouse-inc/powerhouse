@@ -37,9 +37,10 @@ export type PackageDriveReport = {
   packageDocuments: { id: string; name: string }[];
   /**
    * Package documents the host read with no `appDid`. A finding, not an
-   * error: it does not keep the drive from conforming.
+   * error: it does not keep the drive from conforming. Optional so a report
+   * built by hand elsewhere keeps compiling; `checkPackageDrive` always sets it.
    */
-  packageDocumentsWithoutAppDid: { id: string; name: string }[];
+  packageDocumentsWithoutAppDid?: { id: string; name: string }[];
   missingFolders: PackageDriveFolder[];
   misplaced: MisplacedDocument[];
   /** Nothing missing, nothing misplaced, one package document. */
