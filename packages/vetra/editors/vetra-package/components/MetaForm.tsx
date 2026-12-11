@@ -18,6 +18,8 @@ export interface MetaFormProps {
   publisherUrl: string;
   githubRepository: string;
   npmPackage: string;
+  /** The app's founding DID (read-only); null or absent until set. */
+  appDid?: string | null;
   keywords: Keyword[];
   onNameChange?: (name: string) => void;
   /** The Name field was left after the person changed it (its text, untrimmed). */
@@ -41,6 +43,7 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
     publisherUrl: initialPublisherUrl,
     githubRepository: initialGithubRepository,
     npmPackage: initialNpmPackage,
+    appDid,
     keywords: initialKeywords,
     onNameChange,
     onNameLeave,
@@ -318,6 +321,24 @@ export const MetaForm: React.FC<MetaFormProps> = (props) => {
             className="w-full rounded-md border border-border px-3 py-2 text-foreground placeholder:text-muted-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none disabled:disabled-effect"
           />
           <InvalidUrl field={npmPackage} />
+        </div>
+
+        {/* App DID: the founding key `ph init` minted; read-only, set once */}
+        <div>
+          <label
+            htmlFor="package-app-did"
+            className="mb-2 block text-sm font-medium text-foreground"
+          >
+            App DID
+          </label>
+          <input
+            id="package-app-did"
+            type="text"
+            value={appDid ?? ""}
+            placeholder="Not set"
+            readOnly
+            className="w-full cursor-default rounded-md border border-border bg-background px-3 py-2 font-mono text-sm text-foreground placeholder:text-muted-foreground"
+          />
         </div>
 
         {/* Version Field */}

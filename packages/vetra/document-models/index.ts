@@ -14,6 +14,7 @@ export { ProcessorModule as ProcessorModuleV1 } from "./processor-module/v1/modu
 export { SubgraphModule as SubgraphModuleV1 } from "./subgraph-module/v1/module.js";
 export { upgradeManifests } from "./upgrade-manifests.js";
 export { VetraPackage as VetraPackageV1 } from "./vetra-package/v1/module.js";
+export { VetraPackage as VetraPackageV2 } from "./vetra-package/v2/module.js";
 export { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "./work-breakdown-structure/v1/module.js";
 
 export const AgentV1 = codeFirstSource0.Agent;

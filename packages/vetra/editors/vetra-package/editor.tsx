@@ -157,6 +157,7 @@ export default function Editor(props: EditorProps) {
         publisherUrl={document.state.global.author.website ?? ""}
         githubRepository={document.state.global.githubUrl ?? ""}
         npmPackage={document.state.global.npmUrl ?? ""}
+        appDid={document.state.global.appDid}
         keywords={document.state.global.keywords}
         onNameChange={onNameChange}
         onNameLeave={onNameLeave}

@@ -13,6 +13,11 @@ export type LayoutNode = {
   kind: string;
   parentFolder?: string | null;
   documentType?: string;
+  /**
+   * A package document's `appDid`, where the host read its state: `null` is a
+   * package document with none, left out is a host that did not look.
+   */
+  appDid?: string | null;
 };
 
 /** A document that sits outside the folder of its type. */
@@ -30,6 +35,11 @@ export type PackageDriveReport = {
   /** A drive is a package drive when it holds exactly one package document. */
   isPackageDrive: boolean;
   packageDocuments: { id: string; name: string }[];
+  /**
+   * Package documents the host read with no `appDid`. A finding, not an
+   * error: it does not keep the drive from conforming.
+   */
+  packageDocumentsWithoutAppDid: { id: string; name: string }[];
   missingFolders: PackageDriveFolder[];
   misplaced: MisplacedDocument[];
   /** Nothing missing, nothing misplaced, one package document. */
@@ -92,6 +102,12 @@ export function checkPackageDrive(
   const packageDocuments = files
     .filter((node) => node.documentType === PACKAGE_DOCUMENT_TYPE)
     .map(({ id, name }) => ({ id, name }));
+  const packageDocumentsWithoutAppDid = files
+    .filter(
+      (node) =>
+        node.documentType === PACKAGE_DOCUMENT_TYPE && node.appDid === null,
+    )
+    .map(({ id, name }) => ({ id, name }));
   const missingFolders = PACKAGE_DRIVE_FOLDERS.filter(
     (path) => !findLayoutFolder(nodes, path),
   );
@@ -116,6 +132,7 @@ export function checkPackageDrive(
   return {
     isPackageDrive,
     packageDocuments,
+    packageDocumentsWithoutAppDid,
     missingFolders,
     misplaced,
     conforms:
@@ -176,11 +193,20 @@ export type PackageDriveHost = {
   addFolders(folders: readonly LayoutFolderInput[]): Promise<void>;
   /** Creates the package document at the drive root. Left out: none is made. */
   createPackageDocument?(): Promise<void>;
+  /** The app's founding DID (`app.did` of powerhouse.config.json), when it has one. */
+  appDid?: string;
+  /**
+   * Sends `SET_APP_DID` with `appDid` to the package document the host just
+   * created. Needed with `appDid` for the document to carry it; the
+   * document's reducer refuses a second, different DID.
+   */
+  setPackageAppDid?(appDid: string): Promise<void>;
 };
 
 /**
  * Makes a drive a package drive: adds the missing folders and, when the host
- * can, the package document. Moves nothing. Safe to run again.
+ * can, the package document, which gets the host's `appDid` right after it is
+ * made. Moves nothing. Safe to run again.
  */
 export async function ensurePackageDrive(
   driveId: string,
@@ -199,6 +225,9 @@ export async function ensurePackageDrive(
   );
   if (!hasPackage && host.createPackageDocument) {
     await host.createPackageDocument();
+    if (host.appDid && host.setPackageAppDid) {
+      await host.setPackageAppDid(host.appDid);
+    }
     changed = true;
   }
   if (changed) nodes = await host.nodes();

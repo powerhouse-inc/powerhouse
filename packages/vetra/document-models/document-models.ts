@@ -7,6 +7,7 @@ import { ProblemSheet as ProblemSheetV1 } from "document-models/problem-sheet/v1
 import { ProcessorModule as ProcessorModuleV1 } from "document-models/processor-module/v1";
 import { SubgraphModule as SubgraphModuleV1 } from "document-models/subgraph-module/v1";
 import { VetraPackage as VetraPackageV1 } from "document-models/vetra-package/v1";
+import { VetraPackage as VetraPackageV2 } from "document-models/vetra-package/v2";
 import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-models/work-breakdown-structure/v1";
 import * as codeFirstSource0 from "./agent-module/index.js";
 
@@ -25,6 +26,7 @@ export const documentModels = [
   ProcessorModuleV1,
   SubgraphModuleV1,
   VetraPackageV1,
+  VetraPackageV2,
   WorkBreakdownStructureV1,
   codeFirstSource0.Agent,
 ] as const;

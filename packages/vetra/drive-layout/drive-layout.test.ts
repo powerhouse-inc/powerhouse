@@ -122,6 +122,7 @@ describe("checkPackageDrive", () => {
     expect(checkPackageDrive(nodes)).toEqual({
       isPackageDrive: true,
       packageDocuments: [{ id: "pkg", name: "pkg" }],
+      packageDocumentsWithoutAppDid: [],
       missingFolders: [],
       misplaced: [],
       conforms: true,
@@ -164,6 +165,30 @@ describe("checkPackageDrive", () => {
         actual: "ideate/features",
       },
     ]);
+  });
+
+  it("reports a package document whose appDid is null as a finding, not an error", () => {
+    const nodes = laidOut();
+    nodes.push({ ...file("pkg", "powerhouse/package"), appDid: null });
+    const report = checkPackageDrive(nodes);
+    expect(report.packageDocumentsWithoutAppDid).toEqual([
+      { id: "pkg", name: "pkg" },
+    ]);
+    expect(report.conforms).toBe(true);
+  });
+
+  it("reports nothing for a package document with an appDid or one the host did not read", () => {
+    const withDid = laidOut();
+    withDid.push({
+      ...file("pkg", "powerhouse/package"),
+      appDid: "did:key:zA",
+    });
+    expect(checkPackageDrive(withDid).packageDocumentsWithoutAppDid).toEqual(
+      [],
+    );
+    const unread = laidOut();
+    unread.push(file("pkg", "powerhouse/package"));
+    expect(checkPackageDrive(unread).packageDocumentsWithoutAppDid).toEqual([]);
   });
 
   it("is no package drive with two package documents", () => {
@@ -213,6 +238,41 @@ describe("ensurePackageDrive", () => {
     const second = await ensurePackageDrive(DRIVE, h);
     expect(second.conforms).toBe(true);
     expect(h.calls).toHaveLength(2);
+  });
+
+  it("sets the host's appDid right after it creates the package document", async () => {
+    const h = host([]);
+    const set: string[] = [];
+    const withDid = {
+      ...h,
+      appDid: "did:key:zFounding",
+      setPackageAppDid: (did: string) => {
+        h.calls.push("set-app-did");
+        set.push(did);
+        return Promise.resolve();
+      },
+    };
+    await ensurePackageDrive(DRIVE, withDid);
+    expect(set).toEqual(["did:key:zFounding"]);
+    expect(h.calls.slice(-2)).toEqual(["package", "set-app-did"]);
+    // A second run finds the package document and sets nothing.
+    await ensurePackageDrive(DRIVE, withDid);
+    expect(set).toHaveLength(1);
+  });
+
+  it("sets no appDid when the host has none, or makes no package document", async () => {
+    const set: string[] = [];
+    const setPackageAppDid = (did: string) => {
+      set.push(did);
+      return Promise.resolve();
+    };
+    await ensurePackageDrive(DRIVE, { ...host([]), setPackageAppDid });
+    await ensurePackageDrive(DRIVE, {
+      ...host([], false),
+      appDid: "did:key:zFounding",
+      setPackageAppDid,
+    });
+    expect(set).toEqual([]);
   });
 
   it("adds folders only when the host makes no package document", async () => {
