@@ -6,6 +6,7 @@ export {
   type RemoteConnectionHealth,
   type RemoteCursorInfo,
   type RemoteSyncInspection,
+  type UnconnectedRemoteInfo,
 } from "./sync-inspection.js";
 
 export type {

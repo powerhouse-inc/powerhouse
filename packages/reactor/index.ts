@@ -119,6 +119,8 @@ export {
 } from "./src/client/types.js";
 export {
   ReactorBuilder,
+  type ChannelFactoryCallback,
+  type ChannelFactoryContext,
   type DocumentModelSource,
   type FileModelSource,
   type PackageModelSource,
@@ -631,6 +633,7 @@ export {
   type RemoteConnectionHealth,
   type RemoteCursorInfo,
   type RemoteSyncInspection,
+  type UnconnectedRemoteInfo,
   DRIVE_AUTH_ERROR_MESSAGES,
   DriveRequestError,
   isDriveAuthError,

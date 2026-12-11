@@ -375,6 +375,25 @@ function validateBuiltInKindCoverage(
   );
 }
 
+/**
+ * What the builder builds a channel factory from at build time: what the
+ * scheme's own factory gets, the job queue included (a request channel's poll
+ * timer runs on it, and only the builder has it).
+ */
+export type ChannelFactoryContext = {
+  readonly logger: ILogger;
+  /** From {@link ReactorBuilder.withJwtHandler}. */
+  readonly jwtHandler: JwtHandler | undefined;
+  readonly queue: IQueue;
+  /** From {@link ReactorBuilder.withSyncRefusalHandler}. */
+  readonly onRefused: SyncRefusalHandler | undefined;
+};
+
+/** A channel factory the builder creates at build time, from its {@link ChannelFactoryContext}. */
+export type ChannelFactoryCallback = (
+  context: ChannelFactoryContext,
+) => IChannelFactory;
+
 /** One row per scheme, so its channel type and its factory cannot disagree. */
 type SchemeChannelDescriptor = {
   readonly type: string;
@@ -444,7 +463,7 @@ export class ReactorBuilder {
   private channelScheme?: ChannelScheme;
   private readonly additionalChannelFactories = new Map<
     string,
-    IChannelFactory
+    IChannelFactory | ChannelFactoryCallback
   >();
   private jwtHandler?: JwtHandler;
   private syncRefusalHandler?: SyncRefusalHandler;
@@ -736,8 +755,17 @@ export class ReactorBuilder {
    * Routes `type` to `factory` beside the {@link withChannelScheme} scheme's
    * own factory, through a {@link CompositeChannelFactory}. Build refuses it
    * without a scheme, or when `type` is the scheme's own.
+   *
+   * `factory` is an instance, or a {@link ChannelFactoryCallback} the build
+   * calls with what the scheme's own factory gets (logger, JWT handler, job
+   * queue, refusal handler): the form a factory needing the builder's queue
+   * takes, such as a `GqlRequestChannelFactory` on a SWITCHBOARD reactor.
+   * Remotes rehydrated at sync startup go through the same composite.
    */
-  withAdditionalChannelFactory(type: string, factory: IChannelFactory): this {
+  withAdditionalChannelFactory(
+    type: string,
+    factory: IChannelFactory | ChannelFactoryCallback,
+  ): this {
     if (this.additionalChannelFactories.has(type)) {
       throw new Error(
         `A channel factory for the type "${type}" is already registered on this ReactorBuilder`,
@@ -1811,9 +1839,21 @@ export class ReactorBuilder {
     if (this.additionalChannelFactories.size === 0) {
       return schemeFactory;
     }
+    const context: ChannelFactoryContext = {
+      logger,
+      jwtHandler: this.jwtHandler,
+      queue,
+      onRefused: this.syncRefusalHandler,
+    };
     return new CompositeChannelFactory([
       [type, schemeFactory],
-      ...this.additionalChannelFactories,
+      ...[...this.additionalChannelFactories].map(
+        ([additionalType, factory]) =>
+          [
+            additionalType,
+            typeof factory === "function" ? factory(context) : factory,
+          ] as const,
+      ),
     ]);
   }
 
