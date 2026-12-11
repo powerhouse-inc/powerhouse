@@ -364,6 +364,8 @@ export class SyncManager
   private derivingOutboxes = 0;
   private pruneDrainDeferred = false;
   private readonly removing = new Set<string>();
+  /** Names an add() has claimed and not registered yet: its record is being written. */
+  private readonly adding = new Set<string>();
   private readonly resets = new Map<string, Promise<void>>();
   // remote name -> the rebuild queued behind its running reset
   private readonly queuedResets = new Map<string, Promise<void>>();
@@ -1328,9 +1330,18 @@ export class SyncManager
       throw new Error("SyncManager is shutdown and cannot add remotes");
     }
 
-    if (this.remotes.has(name)) {
+    // The slot is claimed before the first await and held until the registry
+    // entry takes over, so a second add of the name cannot also pass this
+    // check while the first one's record is being written. A remove still
+    // deleting the name's rows holds it too (see remove()).
+    if (
+      this.remotes.has(name) ||
+      this.adding.has(name) ||
+      this.removing.has(name)
+    ) {
       throw new Error(`Remote with name '${name}' already exists`);
     }
+    this.adding.add(name);
 
     this.logger.debug(
       "Adding remote (@name, @collectionId, @channelConfig, @filter, @options, @id)",
@@ -1361,23 +1372,29 @@ export class SyncManager
     // The factory validates the config, so it runs BEFORE the record is
     // persisted: a config the factory rejects must not leave a durable remote
     // behind that every later startup would then try (and fail) to rehydrate.
-    const channel = this.channelFactory.instance(
-      remoteId,
-      name,
-      channelConfig,
-      this.cursorStorage,
-      collectionId,
-      filter,
-      this.operationIndex,
-      options,
-    );
-
-    await this.remoteStorage.upsert(this.recordOf(meta));
+    let channel: IChannel;
+    try {
+      channel = this.channelFactory.instance(
+        remoteId,
+        name,
+        channelConfig,
+        this.cursorStorage,
+        collectionId,
+        filter,
+        this.operationIndex,
+        options,
+      );
+      await this.remoteStorage.upsert(this.recordOf(meta));
+    } catch (error) {
+      this.adding.delete(name);
+      throw error;
+    }
     this.unconnected.delete(name);
 
     const remote: Remote = { meta, channel };
 
     this.remotes.set(name, remote);
+    this.adding.delete(name);
     this.records.set(name, meta);
     const unheard = await this.wireRemote(remote);
 
@@ -1410,11 +1427,13 @@ export class SyncManager
   }
 
   async remove(name: string): Promise<void> {
+    // Its record is being written: deleting the rows now would race that.
+    if (this.adding.has(name)) {
+      throw new Error(`Remote with name '${name}' is being added`);
+    }
     const remote = this.remotes.get(name);
-    if (!remote && this.unconnected.delete(name)) {
-      await this.remoteStorage.remove(name);
-      await this.cursorStorage.remove(name);
-      await this.forgetRemote(name);
+    if (!remote && this.unconnected.has(name)) {
+      await this.removeUnconnected(name);
       return;
     }
     if (!remote) {
@@ -1602,6 +1621,26 @@ export class SyncManager
       );
     } finally {
       this.remotes.delete(name);
+      this.removing.delete(name);
+    }
+  }
+
+  /**
+   * Deletes a stored remote that has no channel. Holds the slot as remove()
+   * does for a connected one: until its rows are gone, an add of the same name
+   * is refused, so a record that add writes cannot be deleted under it.
+   */
+  private async removeUnconnected(name: string): Promise<void> {
+    if (this.removing.has(name)) {
+      throw new Error(`Remote with name '${name}' is being removed`);
+    }
+    this.removing.add(name);
+    try {
+      await this.remoteStorage.remove(name);
+      await this.cursorStorage.remove(name);
+      await this.forgetRemote(name);
+    } finally {
+      this.unconnected.delete(name);
       this.removing.delete(name);
     }
   }
@@ -1842,6 +1881,9 @@ export class SyncManager
     }
     if (this.removing.has(name)) {
       throw new Error(`Remote with name '${name}' is being removed`);
+    }
+    if (this.adding.has(name)) {
+      throw new Error(`Remote with name '${name}' is being added`);
     }
     const live = this.remotes.get(name);
     const meta = live?.meta ?? this.records.get(name);
