@@ -89,6 +89,30 @@ function patchNxPublishJsonExtraction(): number {
   return patched;
 }
 
+// pnpm attaches provenance on its own under trusted publishing and reads no
+// environment variable for it; only `--provenance=false` on the command turns
+// it off. The workflow's `provenance: false` input sets PNPM_CONFIG_PROVENANCE
+// to "false", which this patch turns into the flag on nx's pnpm publish line.
+const OLD_PNPM_TAIL = "--tag=${tag} --no-git-checks`";
+const NEW_PNPM_TAIL =
+  "--tag=${tag} --no-git-checks${process.env.PNPM_CONFIG_PROVENANCE === 'false' ? ' --provenance=false' : ''}`";
+
+function patchNxPublishProvenanceFlag(): number {
+  let patched = 0;
+  for (const file of NX_PACKAGE_MANAGER_FILES) {
+    if (!existsSync(file)) continue;
+    const source = readFileSync(file, "utf8");
+    if (!source.includes(OLD_PNPM_TAIL)) {
+      console.log(`No pnpm publish tail to patch in ${file}`);
+      continue;
+    }
+    writeFileSync(file, source.replace(OLD_PNPM_TAIL, NEW_PNPM_TAIL));
+    console.log(`Patched pnpm publish provenance flag in ${file}`);
+    patched++;
+  }
+  return patched;
+}
+
 if (patchNxPublishRegistryFlag() === 0) {
   console.log(
     "nx publish flag left unchanged: already fixed upstream, or nx moved the code.",
@@ -97,5 +121,10 @@ if (patchNxPublishRegistryFlag() === 0) {
 if (patchNxPublishJsonExtraction() === 0) {
   console.log(
     "nx publish JSON extraction left unchanged: already fixed upstream, or nx moved the code.",
+  );
+}
+if (patchNxPublishProvenanceFlag() === 0) {
+  console.log(
+    "nx publish provenance flag left unchanged: nx moved the code; a release with provenance: false would still sign.",
   );
 }
