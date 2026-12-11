@@ -88,7 +88,9 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 12.10.1
+          # 12.11.0 made `--provenance=false` turn provenance off under trusted
+          # publishing (pnpm#16721); 12.10.1 ignored it and signed anyway.
+          version: 12.14.0
 
       - name: Setup Node
         uses: actions/setup-node@v6
