@@ -16,6 +16,8 @@ const ACTION_TYPES: Readonly<Record<string, string>> = {
     "powerhouse/processor SET_PROCESSOR_NAME SET_PROCESSOR_TYPE ADD_DOCUMENT_TYPE REMOVE_DOCUMENT_TYPE ADD_PROCESSOR_APP REMOVE_PROCESSOR_APP SET_PROCESSOR_STATUS",
   "vetra-package v1":
     "powerhouse/package SET_PACKAGE_NAME SET_PACKAGE_DESCRIPTION SET_PACKAGE_CATEGORY SET_PACKAGE_AUTHOR SET_PACKAGE_AUTHOR_NAME SET_PACKAGE_AUTHOR_WEBSITE ADD_PACKAGE_KEYWORD REMOVE_PACKAGE_KEYWORD SET_PACKAGE_GITHUB_URL SET_PACKAGE_NPM_URL",
+  "vetra-package v2":
+    "powerhouse/package SET_PACKAGE_NAME SET_PACKAGE_DESCRIPTION SET_PACKAGE_CATEGORY SET_PACKAGE_AUTHOR SET_PACKAGE_AUTHOR_NAME SET_PACKAGE_AUTHOR_WEBSITE ADD_PACKAGE_KEYWORD REMOVE_PACKAGE_KEYWORD SET_PACKAGE_GITHUB_URL SET_PACKAGE_NPM_URL SET_APP_DID",
   "versioned-todo v1": "test/todo ADD_TODO REMOVE_TODO UPDATE_TODO",
   "versioned-todo v2": "test/todo ADD_TODO REMOVE_TODO UPDATE_TODO EDIT_TITLE",
   "extensions v1": "test/extensions SET_STATUS",
@@ -28,6 +30,7 @@ const VALIDATOR_OUTCOMES: Readonly<Record<string, object>> = {
   "app-module v1": { accepted: 12, rejected: 18, invalidScalar: 0 },
   "processor-module v1": { accepted: 14, rejected: 24, invalidScalar: 0 },
   "vetra-package v1": { accepted: 24, rejected: 36, invalidScalar: 4 },
+  "vetra-package v2": { accepted: 26, rejected: 39, invalidScalar: 4 },
   "versioned-todo v1": { accepted: 10, rejected: 17, invalidScalar: 0 },
   "versioned-todo v2": { accepted: 14, rejected: 18, invalidScalar: 0 },
 };
