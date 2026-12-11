@@ -23,7 +23,28 @@ type BuildPowerhouseConfigTemplateArgs = {
   remoteDrive?: string;
   /** The Renown the project signs in at (`ph init --renown`). */
   renownUrl?: string;
+  /** The did:key of the project's founding key, minted by `ph init`. */
+  appDid?: string;
 };
+
+/**
+ * Names the app's identity in a project's config: top-level `app.did`, placed
+ * after `packageRegistryUrl`. Any other `app` field stays; the DID is replaced.
+ */
+export function withAppDid(
+  config: Record<string, unknown>,
+  appDid: string,
+): Record<string, unknown> {
+  const app = { ...(config.app as object | undefined), did: appDid };
+  if ("app" in config) return { ...config, app };
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (key === "connect") out.app = app;
+    out[key] = value;
+  }
+  if (!("app" in out)) out.app = app;
+  return out;
+}
 
 /**
  * Ties a project's config to `renownUrl`: its switchboard checks credentials
@@ -94,8 +115,9 @@ export async function buildPowerhouseConfigTemplate(
   // and the mastra runner defaults to the same port.
   config.assistant = { port: 4910 };
 
+  const withApp = args.appDid ? withAppDid(config, args.appDid) : config;
   return `${JSON.stringify(
-    args.renownUrl ? withProjectRenown(config, args.renownUrl) : config,
+    args.renownUrl ? withProjectRenown(withApp, args.renownUrl) : withApp,
     null,
     2,
   )}\n`;
