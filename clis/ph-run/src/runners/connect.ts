@@ -44,7 +44,6 @@ import {
   type LocalSignInIssuer,
 } from "@powerhousedao/shared/clis/local-sign-in";
 import type { ParsedCmdResult } from "@powerhousedao/shared/clis";
-import { projectRenownUrl } from "@powerhousedao/shared/clis/identity";
 import {
   commonServerArgs,
   connectBuildArgs,
@@ -54,6 +53,7 @@ import { command, runSafely } from "cmd-ts";
 import { z } from "zod";
 import { connectChromeDeprecation } from "./host-deprecations.js";
 import { onlyPassed, runnerArgsSchemaOf } from "./runner-args.js";
+import { projectConnectRenownUrl } from "./project-renown.js";
 import {
   connectPreviewServiceArgs,
   type ConnectPreviewArgs,
@@ -372,10 +372,11 @@ function callerOverrideRaw(
       ...(renownSwitchboardUrl ? { switchboardUrl: renownSwitchboardUrl } : {}),
     };
   }
-  // Else the project's Renown (`auth.renown.url`), where its switchboard
-  // checks credentials, unless the host names one.
+  // Else the project's Renown, unless the host names one: its explicit
+  // `connect.renown.url`, else `auth.renown.url`, where its switchboard
+  // checks credentials.
   if (!base.renown?.url && !reactor?.renown?.url && ctx) {
-    const projectUrl = projectRenownUrl(ctx.projectRoot);
+    const projectUrl = projectConnectRenownUrl(ctx.projectRoot);
     if (projectUrl) base.renown = { ...base.renown, url: projectUrl };
   }
 

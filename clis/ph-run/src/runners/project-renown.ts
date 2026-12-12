@@ -1,5 +1,8 @@
 import type { SwitchboardConfigInput } from "@powerhousedao/switchboard/config";
-import { projectRenownUrl } from "@powerhousedao/shared/clis/identity";
+import {
+  isGlobalProject,
+  projectRenownUrl,
+} from "@powerhousedao/shared/clis/identity";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -14,6 +17,30 @@ function configFileRenownUrl(file: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The Renown a project's Connect signs in at: the `connect.renown.url` its
+ * powerhouse.config.json names, else its `auth.renown.url`, where its
+ * switchboard checks credentials (`ph init --renown` writes both the same).
+ * Never the global `~/.ph` project's.
+ */
+export function projectConnectRenownUrl(
+  projectRoot: string,
+): string | undefined {
+  if (isGlobalProject(projectRoot)) return undefined;
+  let named: unknown;
+  try {
+    const config = JSON.parse(
+      fs.readFileSync(path.join(projectRoot, "powerhouse.config.json"), "utf8"),
+    ) as { connect?: { renown?: { url?: unknown } } } | null;
+    named = config?.connect?.renown?.url;
+  } catch {
+    // No config file, or unreadable: the auth Renown, if any.
+  }
+  return typeof named === "string" && named.trim()
+    ? named.trim()
+    : projectRenownUrl(projectRoot);
 }
 
 /**

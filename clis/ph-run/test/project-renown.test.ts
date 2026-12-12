@@ -41,6 +41,8 @@ let base: string;
 let tied: string;
 /** A project that names no Renown. */
 let plain: string;
+/** A project whose Connect names a Renown of its own, by hand. */
+let edited: string;
 
 function write(file: string, value: unknown) {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -56,6 +58,11 @@ beforeAll(() => {
     connect: { renown: { url: COMPANY } },
   });
   write(path.join(plain, "powerhouse.config.json"), {});
+  edited = path.join(base, "edited");
+  write(path.join(edited, "powerhouse.config.json"), {
+    auth: { renown: { url: COMPANY } },
+    connect: { renown: { url: OTHER } },
+  });
   // A package's own config file, as Studio's switchboard names one.
   write(path.join(base, "own", "config.json"), {
     auth: { renown: { url: OTHER } },
@@ -189,6 +196,19 @@ describe("a project's Connect", () => {
 
   it("adds nothing for a project that names no Renown", () => {
     expect(connectRunner.callerOverride(connect(), ctx(plain))).toBeUndefined();
+  });
+
+  it("signs in at the Renown the project names for Connect, over its auth Renown", () => {
+    expect(
+      connectRunner.callerOverride(connect(), ctx(edited))?.renown?.url,
+    ).toBe(OTHER);
+    // The environment still wins over both.
+    expect(
+      connectRunner.callerOverride(
+        connect(),
+        ctx(edited, { RENOWN_URL: "https://renown.env.example" }),
+      )?.renown?.url,
+    ).toBe("https://renown.env.example");
   });
 
   it("takes RENOWN_URL over the project's", () => {
