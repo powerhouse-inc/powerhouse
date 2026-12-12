@@ -1,6 +1,9 @@
 import { loginArgs } from "@powerhousedao/shared/clis/args";
 import { command } from "cmd-ts";
 
+/** The label a `ph login` credential signs at Renown's console. */
+export const PH_LOGIN_LABEL = "ph";
+
 export const login = command({
   name: "login",
   description: `
@@ -72,6 +75,9 @@ This command:
       const result = await browserLogin(renown, {
         renownUrl,
         timeoutMs,
+        // The credential reads "ph for <person>", not Renown's unlabelled
+        // `renown-app`.
+        label: PH_LOGIN_LABEL,
         onLoginUrl: (url, sessionId) => {
           console.log("Opening browser for authentication...");
           console.log(`Session ID: ${sessionId.slice(0, 8)}...`);
