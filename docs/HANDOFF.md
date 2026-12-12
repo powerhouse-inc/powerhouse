@@ -86,3 +86,9 @@ Known limitations recorded at merge in deviation notes removed with their plans;
 - Test factory cleanup runs twice when `create()` throws (`packages/reactor/test/storage/sync-remote/unit.test.ts:16-24`).
 
 `docs/plans/2026-10-01-retire-atomic-node-fs-deviations.md` - the downgrade path was never tested.
+
+Switchboard remote sync (`--remote-drive`, `addRemoteDrive`, `publishDrive`; recorded at merge, 2026-12-12):
+
+- An unconnected remote (stored, no channel: its first contact or startup failed) outlives its record when the reactor-privacy erasure scheduler deletes the record with raw SQL (`packages/reactor-privacy/src/erasure/scheduler.ts:911`). `inspectRemotes()` and the `remotes` query list it until restart; `removeRemoteDrive` still clears it. Same class as the `SyncManager.records` item above.
+- Unconnected remotes are never retried on a server. A `gql` remote whose peer was down or refused it at its add or at startup stays unconnected until restart, a re-add (`addRemoteDrive`, `publishDrive` and `--remote-drive` retry it under its own name, with a fresh remote id and a backfill from 0) or `resetChannel`. Startup awaits each remote's `channel.init()` in turn, so a blackholed peer costs up to `DEFAULT_REQUEST_TIMEOUT_MS` (60 s, `packages/reactor/src/sync/channels/gql-req-channel.ts:76`) of boot per remote.
+- ph-clint builds its own reactor with `applySwitchboardReactorDefaults` and passes it to `startSwitchboard` as `reactor`, so it must pass `syncJwtHandler` to `applySwitchboardReactorDefaults` itself (stage C). Until then its outgoing sync channels sign anonymously, while `addRemoteDrive`'s drive-info read signs as the switchboard's Renown user (`apps/switchboard/src/types.ts:138-147`).

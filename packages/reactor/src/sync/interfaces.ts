@@ -248,7 +248,8 @@ export interface ISyncManager {
    * @param peer - The peer's manifest when it announced one on creation;
    *   null for a silent peer, undefined when not yet heard
    * @returns Promise that resolves with the created remote
-   * @throws Error if a remote with this name already exists
+   * @throws Error if a remote with this name already exists, or another add
+   *   or a remove of the name is still writing or deleting its record
    */
   add(
     name: string,
@@ -306,14 +307,20 @@ export interface ISyncManager {
   triggerPull(name: string): void;
 
   /**
-   * Removes a remote and stops its channel.
+   * Removes a remote and stops its channel. Also removes a stored remote that
+   * has no channel: one whose first contact or startup failed with its record
+   * kept, which `list()` leaves out and `ISyncInspector.inspectRemotes()`
+   * shows as `unconnected`.
    *
-   * The remote configuration is removed from storage and the channel is shut down.
+   * The remote configuration and cursors are removed from storage and the channel is shut down.
    * Any pending sync operations in the channel's mailboxes will be processed before shutdown.
+   * The name stays taken until its rows are gone, so an `add` of it meanwhile is refused.
    *
    * @param name - The name of the remote to remove
    * @returns Promise that resolves when the remote is removed
-   * @throws Error if the remote does not exist
+   * @throws Error if no remote of that name exists, connected or not; if it is
+   *   being reset; if an add of it is still writing its record; or, for one
+   *   without a channel, if another remove of it is under way
    */
   remove(name: string): Promise<void>;
 

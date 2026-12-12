@@ -24,7 +24,7 @@ Sync is off by default. A reactor has no sync manager unless you call either `wi
 `withChannelScheme(scheme)` builds the channel factory and `SyncBuilder` for you, then starts the sync manager during `build()`. Pick the scheme by which side you are:
 
 - `ChannelScheme.CONNECT` builds a `GqlRequestChannelFactory` (the polling client side).
-- `ChannelScheme.SWITCHBOARD` builds a `GqlResponseChannelFactory` (the push server side).
+- `ChannelScheme.SWITCHBOARD` builds a `GqlResponseChannelFactory` (the push server side). It builds only the `"polling"` channels peers open by polling this host, and refuses any other channel config type. A server that also syncs out to a peer composes a `GqlRequestChannelFactory` beside it (see below).
 
 ```typescript
 import { ReactorBuilder, ChannelScheme } from "@powerhousedao/reactor";
@@ -32,17 +32,44 @@ import { ReactorBuilder, ChannelScheme } from "@powerhousedao/reactor";
 const module = await new ReactorBuilder()
   .withDocumentModelSources([/* ... */])
   .withChannelScheme(ChannelScheme.CONNECT)
-  .withJwtHandler(async (url) => getTokenForAudience(url)) // optional, CONNECT only
+  .withJwtHandler(async (url) => getTokenForAudience(url)) // optional
   .buildModule();
 
 const sync = module.syncModule?.syncManager; // ISyncManager | undefined
 ```
 
-`withJwtHandler` only flows through the `CONNECT` factory; on the `SWITCHBOARD` path it is ignored. The handler is called per request with the target URL and returns the bearer token or `undefined` when unauthenticated:
+`withJwtHandler` signs the requests this host's channels send. Under `CONNECT` it reaches the scheme's own `GqlRequestChannelFactory`. Under either scheme it also reaches every factory passed to `withAdditionalChannelFactory` in its callback form. The `SWITCHBOARD` scheme's own `GqlResponseChannelFactory` sends no requests, so it does not use the handler. The handler is called per request with the target URL and returns the bearer token or `undefined` when unauthenticated:
 
 ```typescript
 type JwtHandler = (url: string) => Promise<string | undefined>;
 ```
+
+#### Syncing out from a server
+
+`withAdditionalChannelFactory(type, factory)` takes a factory instance or a callback. The builder calls the callback at build time with the scheme's own context: `{ logger, jwtHandler, queue, onRefused }`, from `withJwtHandler` and `withSyncRefusalHandler`. A `SWITCHBOARD` reactor that adds `"gql"` remotes (to sync a drive with a peer it polls) composes the request factory that way. Remotes stored on earlier runs are rebuilt through the same composite at startup:
+
+```typescript
+import {
+  ChannelScheme,
+  GQL_CHANNEL_TYPE,
+  GqlRequestChannelFactory,
+  ReactorBuilder,
+} from "@powerhousedao/reactor";
+
+const module = await new ReactorBuilder()
+  .withDocumentModelSources([/* ... */])
+  .withChannelScheme(ChannelScheme.SWITCHBOARD)
+  .withAdditionalChannelFactory(
+    GQL_CHANNEL_TYPE,
+    ({ logger, jwtHandler, queue, onRefused }) =>
+      new GqlRequestChannelFactory(logger, jwtHandler, queue, onRefused),
+  )
+  .withJwtHandler(async (url) => getTokenForAudience(url))
+  .withSyncRefusalHandler((url, refusal) => warn(url, refusal.status))
+  .buildModule();
+```
+
+The switchboard's `applySwitchboardReactorDefaults` composes exactly this. Its `syncJwtHandler` option feeds `withJwtHandler` (`startSwitchboard` defaults it to the switchboard's Renown user, anonymous without one), and its `syncRefusalHandler` option feeds `withSyncRefusalHandler`.
 
 `withChannelScheme` and `withSync` are mutually exclusive: if you set both, `build()` and `buildModule()` throw. Use the scheme, or pass your own `SyncBuilder`, not both.
 
@@ -176,7 +203,7 @@ enum ChannelScheme {
 }
 ```
 
-`CONNECT` selects `GqlRequestChannelFactory` (polls and pushes). `SWITCHBOARD` selects `GqlResponseChannelFactory` (push-driven, server-side). `GqlRequestChannelFactory` takes `(logger, jwtHandler, queue)` — the queue is needed for poll backpressure. `GqlResponseChannelFactory` takes `(logger)`.
+`CONNECT` selects `GqlRequestChannelFactory` (polls and pushes). `SWITCHBOARD` selects `GqlResponseChannelFactory` (push-driven, server-side; it builds `"polling"` channels only and throws on any other type). `GqlRequestChannelFactory` takes `(logger, jwtHandler, queue, onRefused?)`. The queue is needed for poll backpressure, and `onRefused` is told when a peer answers 401 or 403. `GqlResponseChannelFactory` takes `(logger)`.
 
 ### How Connect adds a drive
 
@@ -389,10 +416,12 @@ Quarantine is per document. Once a document is quarantined, its inbound operatio
 | Call | Throws |
 | --- | --- |
 | `SyncBuilder.build`/`buildModule` without `withChannelFactory` | `"Channel factory is required"` |
-| `sync.add(name, ...)` with a duplicate name | ``Remote with name '${name}' already exists`` |
+| `sync.add(name, ...)` with a duplicate name, including one another `add` is still writing or a `remove` is still deleting | ``Remote with name '${name}' already exists`` |
+| `sync.remove(name)` or a reset while an `add` of that name is writing its record | ``Remote with name '${name}' is being added`` |
 | `sync.add` after `shutdown()` | `"SyncManager is shutdown and cannot add remotes"` |
 | `sync.startup()` after `shutdown()` | `"SyncManager is already shutdown and cannot be started"` |
 | `getByName` / `triggerPull` / `remove` on an unknown remote | ``Remote with name '${name}' does not exist`` |
+| `add` of anything but a `"polling"` config through `GqlResponseChannelFactory` (a bare `SWITCHBOARD` scheme) | `GqlResponseChannelFactory builds only "polling" channels, ...` |
 | `getById` on an unknown remote | ``Remote with id '${id}' does not exist`` |
 | `add` with a `"gql"` config missing/empty `url` | `'GqlRequestChannelFactory requires "url" parameter in config.parameters'` |
 | `waitForSync` over the worker RPC proxy | `"waitForSync is not supported over the worker RPC boundary"` |
