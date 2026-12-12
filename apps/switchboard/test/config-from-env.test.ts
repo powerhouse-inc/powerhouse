@@ -132,6 +132,7 @@ const KEYS = [
   "REACTOR_DB_POOL_SIZE_PROJECTION",
   "PH_REGISTRY_URL",
   "PH_REGISTRY_PACKAGES",
+  "PH_SWITCHBOARD_PACKAGES_MODELS_ONLY",
   "DYNAMIC_MODEL_LOADING",
   "MCP_ENABLED",
   "PH_WORKFLOWS_ENABLED",
@@ -175,6 +176,7 @@ const ROWS: Record<string, Env> = {
     DYNAMIC_MODEL_LOADING: "true",
     PH_REGISTRY_URL: "http://localhost:8080",
     PH_REGISTRY_PACKAGES: "@acme/a, @acme/b",
+    PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: " @powerhousedao/vetra, ,/pkgs/x ",
     PH_CATCH_UP_PRIORITY: "3",
   },
   "Postgres with workers": {
@@ -252,6 +254,7 @@ const ROWS: Record<string, Env> = {
     REACTOR_WORKERS: " ",
     MCP_ENABLED: "",
     PH_REGISTRY_URL: "",
+    PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: "",
   },
 };
 
@@ -397,6 +400,12 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       expect(config.packages.registryUrl).toBe(row.PH_REGISTRY_URL);
       expect(config.packages.registryPackages).toEqual(
         row.PH_REGISTRY_PACKAGES?.split(",").map((p) => p.trim()) ?? [],
+      );
+      // New with the key: no reader before the config to compare against.
+      expect(config.packages.modelsOnly).toEqual(
+        row === ROWS["a typical dev setup"]
+          ? ["@powerhousedao/vetra", "/pkgs/x"]
+          : [],
       );
       expect(config.packages.dynamic).toBe(
         row.DYNAMIC_MODEL_LOADING === "true",

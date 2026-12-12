@@ -264,6 +264,13 @@ const packagesSchema = z.object({
   registryPackages: z.array(z.string()).default([]),
   dynamic: z.boolean().default(false),
   list: z.array(z.string()).default([]),
+  /**
+   * Packages loaded for their document models alone: scalars, models and
+   * upgrade manifests, never their subgraphs, processors or pieces
+   * (`PH_SWITCHBOARD_PACKAGES_MODELS_ONLY`). A name or a path, as in `list`;
+   * a package in both is loaded models only.
+   */
+  modelsOnly: z.array(z.string()).default([]),
   disableLocal: z.boolean().default(false),
   hostValidation: z.enum(["log", "refuse"]).default("log"),
 });

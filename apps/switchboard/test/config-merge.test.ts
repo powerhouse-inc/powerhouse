@@ -349,3 +349,25 @@ describe("packages.hostValidation", () => {
     );
   });
 });
+
+describe("packages.modelsOnly", () => {
+  const ENV = { PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: "@powerhousedao/vetra" };
+
+  it("defaults to none, and blank is unset", () => {
+    expect(resolved({}, {}).packages.modelsOnly).toEqual([]);
+    expect(
+      resolved({ PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: " " }, {}).packages
+        .modelsOnly,
+    ).toEqual([]);
+  });
+
+  it("reads PH_SWITCHBOARD_PACKAGES_MODELS_ONLY, and a caller's list replaces it whole", () => {
+    expect(resolved(ENV, {}).packages.modelsOnly).toEqual([
+      "@powerhousedao/vetra",
+    ]);
+    expect(
+      resolved(ENV, { packages: { modelsOnly: ["@acme/models"] } }).packages
+        .modelsOnly,
+    ).toEqual(["@acme/models"]);
+  });
+});

@@ -133,8 +133,27 @@ describe("switchboardConfigSchema", () => {
       { protocol: { createSignaturePolicy: "v3" as "legacy" } },
     ],
     ["a PG major it does not ship", { storage: { forcePgVersion: 15 as 16 } }],
+    [
+      "a models-only package that is not a list",
+      { packages: { modelsOnly: "@powerhousedao/vetra" as never } },
+    ],
   ])("refuses %s", (_name, layer) => {
     expect(switchboardConfigSchema.safeParse(layer).success).toBe(false);
+  });
+
+  it("loads no package for its models only unless packages.modelsOnly names it", () => {
+    expect(switchboardConfigSchema.parse({}).packages.modelsOnly).toEqual([]);
+    expect(
+      switchboardConfigSchema.parse({
+        packages: {
+          list: ["@acme/app"],
+          modelsOnly: ["@powerhousedao/vetra", "/pkgs/models"],
+        },
+      }).packages,
+    ).toMatchObject({
+      list: ["@acme/app"],
+      modelsOnly: ["@powerhousedao/vetra", "/pkgs/models"],
+    });
   });
 });
 

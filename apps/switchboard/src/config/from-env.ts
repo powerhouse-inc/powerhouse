@@ -198,6 +198,7 @@ export function switchboardConfigFromEnv(
       registryPackages: env.PH_REGISTRY_PACKAGES?.split(",").map((p) =>
         p.trim(),
       ),
+      modelsOnly: packageListFromEnv(env.PH_SWITCHBOARD_PACKAGES_MODELS_ONLY),
       dynamic: flag(env.DYNAMIC_MODEL_LOADING),
       hostValidation: hostValidationFromEnv(env.PH_HOST_VALIDATION),
     },
@@ -255,6 +256,15 @@ function renownSourceFromEnv(env: Env): "self" | "remote" | "kept" | undefined {
 
 function isBlank(raw: string | undefined): boolean {
   return raw === undefined || raw.trim() === "";
+}
+
+/** A comma-separated list of packages; blank is unset, empty entries are dropped. */
+function packageListFromEnv(raw: string | undefined): string[] | undefined {
+  if (raw === undefined || isBlank(raw)) return undefined;
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
 // "" names no store: the server falls back to the default dir for it.

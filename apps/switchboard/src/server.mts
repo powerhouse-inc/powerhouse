@@ -604,9 +604,16 @@ async function initServer(
   const {
     dev,
     packages = [],
+    modelsOnlyPackages = [],
     remoteDrives = [],
     logger = defaultLogger,
   } = options;
+  // A models-only package is a package like the others, so workers and
+  // workflow pieces get its models; the package manager leaves out its
+  // subgraphs, processors and pieces.
+  for (const name of modelsOnlyPackages) {
+    if (!packages.includes(name)) packages.push(name);
+  }
   // Outgoing sync signs as one identity for its channels and drive-info reads.
   const syncJwtHandler = options.syncJwtHandler ?? renownJwtHandler(renown);
   const syncRefusalHandler =
@@ -1368,6 +1375,7 @@ async function initServer(
       https: options.https,
       packageLoaders: packageLoaders.length > 0 ? packageLoaders : undefined,
       packages: packages,
+      modelsOnlyPackages,
       devProject: dev ? basePath : undefined,
       processorConfig: options.processorConfig,
       ...(renown ? { hostSigner: renown.signer } : {}),
@@ -2044,6 +2052,7 @@ function serverOptionsOf(
     dbPath: config.storage.readModel.url,
     drive: config.drive as StartServerOptions["drive"],
     packages: [...config.packages.list],
+    modelsOnlyPackages: [...config.packages.modelsOnly],
     remoteDrives: [...config.remoteDrives],
     https: config.server.https,
     identity: config.identity,

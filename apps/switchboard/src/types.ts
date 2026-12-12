@@ -133,6 +133,12 @@ export type StartServerOptions = {
   dbPath?: string;
   drive?: SwitchboardDriveInput;
   packages?: string[];
+  /**
+   * Packages loaded for their document models alone (`packages.modelsOnly`):
+   * no subgraphs, processors or pieces. Loaded whether `packages` names them
+   * or not.
+   */
+  modelsOnlyPackages?: string[];
   /** Drive URLs (`<host>/d/<drive>`) to sync once the server is up. */
   remoteDrives?: string[];
   /**
