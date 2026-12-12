@@ -148,8 +148,9 @@ export type StartServerOptions = {
    * the credential a person approved for it (anonymous until then); else the
    * switchboard's Renown user, `renown.getBearerToken({ expiresIn: 10, aud:
    * url })`, undefined (anonymous) with no user signed in, which a switchboard
-   * never has. A launcher that syncs on someone's behalf may pass its own.
-   * Ignored with a caller-provided `reactor`, whose channels the caller built.
+   * never has, so anonymous. A launcher that syncs on someone's behalf may
+   * pass its own. With a caller-provided `reactor`, whose channels the caller
+   * built, it signs the drive-info read only, and `sync.session` is refused.
    */
   syncJwtHandler?: JwtHandler;
   /** Told when a peer refuses outgoing sync (HTTP 401 or 403). Default: a

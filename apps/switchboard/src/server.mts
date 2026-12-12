@@ -585,6 +585,34 @@ export function dataFolderSyncSession(
   });
 }
 
+/**
+ * Who signs outgoing sync, its channels and its drive-info reads alike: a
+ * launcher's `syncJwtHandler`, else the app key under the credential a person
+ * approves (`sync.session`, with the session `syncSessionApproval` asks for),
+ * else the Renown user, which a switchboard never has, so anonymous. Never
+ * the instance key: renown.user is never set here. A caller-provided reactor
+ * built its channels itself, so `sync.session` could not sign them while its
+ * approval reported `approved`: it is refused there.
+ */
+export function outgoingSyncSigner(
+  options: Pick<StartServerOptions, "reactor" | "syncJwtHandler">,
+  config: SwitchboardConfig,
+  renownConfig: ResolvedRenownConfig,
+  renown: IRenown | null,
+  logger: ILogger,
+): { session?: SyncSessionHandle; jwtHandler: JwtHandler | undefined } {
+  if (options.syncJwtHandler) return { jwtHandler: options.syncJwtHandler };
+  if (options.reactor && config.sync.session === "data-folder") {
+    throw new Error(
+      "sync.session data-folder (PH_SWITCHBOARD_SYNC_SESSION) signs the sync channels the switchboard builds, and this switchboard was given a reactor whose channels its caller built. Leave sync.session unset, or pass the session's jwtHandler (dataFolderSyncSession) to applySwitchboardReactorDefaults and as syncJwtHandler.",
+    );
+  }
+  const session = dataFolderSyncSession(config, renownConfig, logger);
+  return session
+    ? { session, jwtHandler: session.jwtHandler }
+    : { jwtHandler: renownJwtHandler(renown) };
+}
+
 /** {@link removeLegacyRemoteDrives} on a reactor whose sync has started; never throws. */
 async function stopLegacyRemoteDrives(
   module: InProcessReactorClientModule,
@@ -657,18 +685,9 @@ async function initServer(
   for (const name of modelsOnlyPackages) {
     if (!packages.includes(name)) packages.push(name);
   }
-  // Outgoing sync signs as one identity for its channels and drive-info reads:
-  // a launcher's handler, else the app key under the credential a person
-  // approves (sync.session), else the Renown user, which a switchboard never
-  // has.
-  // Never the instance key: renown.user is never set here.
-  const syncSession = options.syncJwtHandler
-    ? undefined
-    : dataFolderSyncSession(config, renownConfig, logger);
-  const syncJwtHandler =
-    options.syncJwtHandler ??
-    syncSession?.jwtHandler ??
-    renownJwtHandler(renown);
+  // Outgoing sync signs as one identity for its channels and drive-info reads.
+  const { session: syncSession, jwtHandler: syncJwtHandler } =
+    outgoingSyncSigner(options, config, renownConfig, renown, logger);
   const syncRefusalHandler =
     options.syncRefusalHandler ?? syncRefusalLogger(logger);
 

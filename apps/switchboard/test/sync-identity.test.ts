@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { switchboardConfigSchema } from "../src/config/schema.js";
 import {
   dataFolderSyncSession,
+  outgoingSyncSigner,
   renownJwtHandler,
   syncRefusalLogger,
 } from "../src/server.mjs";
@@ -100,6 +101,48 @@ describe("the switchboard's outgoing sync identity", () => {
     } finally {
       if (previous === undefined) delete process.env.PH_IDENTITY_HOME;
       else process.env.PH_IDENTITY_HOME = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses sync.session on a reactor whose channels its caller built, and signs the switchboard's own", () => {
+    const root = mkdtempSync(join(tmpdir(), "switchboard-sync-signer-"));
+    try {
+      const renown = { url: "https://renown.test", switchboardUrl: undefined };
+      const logger = stubLogger() as unknown as ILogger;
+      const config = (sync: object) =>
+        switchboardConfigSchema.parse({
+          storage: { userDataDir: join(root, "studio") },
+          sync,
+        });
+      const session = config({ session: "data-folder", projectDir: root });
+      const reactor = {} as never;
+
+      // Its approval would report approved while those channels sign anonymously.
+      expect(() =>
+        outgoingSyncSigner({ reactor }, session, renown, null, logger),
+      ).toThrow(/given a reactor whose channels its caller built/);
+      expect(
+        outgoingSyncSigner({ reactor }, config({}), renown, null, logger),
+      ).toEqual({ jwtHandler: undefined });
+
+      // On the channels it builds, the session signs them and is approved.
+      const own = outgoingSyncSigner({}, session, renown, null, logger);
+      expect(own.session).toBeDefined();
+      expect(own.jwtHandler).toBe(own.session!.jwtHandler);
+
+      // A launcher's handler wins: no session to approve.
+      const launcher = vi.fn();
+      expect(
+        outgoingSyncSigner(
+          { reactor, syncJwtHandler: launcher },
+          session,
+          renown,
+          null,
+          logger,
+        ),
+      ).toEqual({ jwtHandler: launcher });
+    } finally {
       rmSync(root, { recursive: true, force: true });
     }
   });
