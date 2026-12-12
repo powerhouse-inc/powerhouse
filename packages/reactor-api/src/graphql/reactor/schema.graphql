@@ -659,17 +659,15 @@ type Remote {
   deadLetters: Int!
 }
 
-# The session a switchboard signs its sync with a peer as (sync.session:
-# data-folder): a key of its data folder that a person approved at Renown
+# What this switchboard signs its outgoing sync as (sync.session: data-folder):
+# the app's founding key, under a credential a person signed at Renown
 type SyncSession {
-  # The peer's host[:port]
-  host: String!
-  # "<sync.label> · <host>", the label the credential signs
-  label: String!
-  # none, pending, approved, expired or withdrawn
+  # no-app-identity, none, pending, approved, expired or withdrawn
   status: String!
-  # The session key's did:key
-  sessionDid: String
+  # The label the credential signs ("sync")
+  label: String!
+  # The app's DID: the founding key's, the credential's subject
+  appDid: String
   # The wallet that approved it
   address: String
   # When the issued credential ends
@@ -678,6 +676,8 @@ type SyncSession {
   approvalUrl: String
   # The console session that page reports to, while an approval waits
   code: String
+  # The install (host[:port]) the waiting approval names
+  host: String
 }
 
 type Query {
@@ -841,9 +841,10 @@ type Query {
   # connect
   remotes: [Remote!]!
 
-  # Operators only: the session this host signs its sync with the peer at
-  # host (any URL on it) as. A waiting approval is asked at Renown once.
-  syncSessionStatus(host: String!): SyncSession!
+  # Operators only: what this host signs its outgoing sync as, and the state
+  # of the person's credential for it. A waiting approval is asked at Renown
+  # once.
+  syncSessionStatus: SyncSession!
 
   # A drive's nodes, for every drive document type. Omit parentFolder for every
   # node in the drive; pass null for the root level. A drive the caller may not
@@ -1060,11 +1061,12 @@ type Mutation {
   # Operators only: stops syncing with a remote and forgets it.
   removeRemoteDrive(name: String!): Boolean!
 
-  # Operators only: starts the approval, at Renown's console, of the session
-  # this host signs its sync with the peer at host (any URL on it) as; the
-  # credential is asked for expiresInDays days (default 30). Returns the page
-  # to approve it on. A session that signs and has more than a week left is
-  # returned as it is.
+  # Operators only: starts the approval, at Renown's console, of the app's
+  # founding key acting for the person who approves (label "sync"), naming
+  # the install at host (any URL on it); the credential is asked for
+  # expiresInDays days (default 30). Returns the page to approve it on. A
+  # credential that signs and has more than a week left is returned as it is;
+  # a project without a founding key gets status no-app-identity.
   syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 

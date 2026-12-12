@@ -537,11 +537,11 @@ export class ReactorSubgraph extends BaseSubgraph {
   }
 
   /**
-   * The data-folder session this host signs its outgoing sync as, its
+   * The app key's session this host signs its outgoing sync as, its
    * requests' refusals as GraphQL errors; refused on a host that has none.
    */
   #syncSession(): {
-    status(host: string): Promise<SyncSessionState>;
+    status(): Promise<SyncSessionState>;
     startApproval(o: {
       host: string;
       expiresInDays?: number;
@@ -550,7 +550,7 @@ export class ReactorSubgraph extends BaseSubgraph {
     const session = this.#remoteSync.session;
     if (!session) {
       throw new GraphQLError(
-        "This host does not sign its sync with a session of its data folder: set its switchboard's sync.session to data-folder (PH_SWITCHBOARD_SYNC_SESSION).",
+        "This host does not sign its sync with the app's key: set its switchboard's sync.session to data-folder (PH_SWITCHBOARD_SYNC_SESSION).",
       );
     }
     // A refused request (`SyncSessionRequestError`) is the caller's to read.
@@ -561,7 +561,7 @@ export class ReactorSubgraph extends BaseSubgraph {
       throw error;
     };
     return {
-      status: (host) => session.status(host).catch(asGraphQLError),
+      status: () => session.status().catch(asGraphQLError),
       startApproval: (o) => {
         try {
           return session.startApproval(o);
@@ -1076,11 +1076,11 @@ export class ReactorSubgraph extends BaseSubgraph {
         }
       },
 
-      syncSessionStatus: async (_parent, args, ctx: Context) => {
+      syncSessionStatus: async (_parent, _args, ctx: Context) => {
         if (!this.authorizationService.isOperator(ctx.user?.address)) {
           throw new ForbiddenError("to read the sync session");
         }
-        return await this.#syncSession().status(args.host);
+        return await this.#syncSession().status();
       },
 
       pollSyncEnvelopes: async (
@@ -2061,7 +2061,7 @@ export class ReactorSubgraph extends BaseSubgraph {
         const session = this.#syncSession();
         logAdministration(
           administrationLogger,
-          `asked for the approval of the sync session for ${args.host}`,
+          `asked for the approval of the app key's sync credential for ${args.host}`,
           ctx.user,
         );
         return session.startApproval({

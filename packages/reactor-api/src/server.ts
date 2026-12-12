@@ -309,7 +309,7 @@ type Options = {
    * when an operator adds a remote drive (`GET /d/<drive>` before the
    * remote is registered): give the handler the reactor got from
    * `withJwtHandler`, so discovery and the channel sign as one identity.
-   * Absent: drive info is read anonymously. `session`: the data-folder
+   * Absent: drive info is read anonymously. `session`: the app key's sync
    * session `jwtHandler` mints from, whose approval an operator asks for
    * (`syncSessionApproval`, `syncSessionStatus`).
    */

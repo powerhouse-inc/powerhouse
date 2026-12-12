@@ -1,39 +1,48 @@
 import type { JwtHandler } from "@powerhousedao/reactor";
-import type { CredentialLike } from "@powerhousedao/shared/clis/credential-records";
+import {
+  appKeyPath,
+  readAppKeyFile,
+} from "@powerhousedao/shared/clis/app-identity";
+import {
+  writeCredentialRecord,
+  type CredentialLike,
+} from "@powerhousedao/shared/clis/credential-records";
 import {
   approvedSessionCredential,
   credentialEndsWithin,
-  readSessionFile,
   SESSION_RENEW_DAYS,
-  sessionFilePath,
   sessionWithdrawn,
 } from "@powerhousedao/shared/clis/sessions";
 import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
+import { hostSessionAuthority } from "@powerhousedao/shared/host-tokens";
 import {
-  hostSessionAskedLabelProblem,
-  hostSessionAuthority,
-  hostSessionLabel,
-} from "@powerhousedao/shared/host-tokens";
-import {
-  openSession,
-  pollSessionApproval,
-  startSessionApproval,
-  type OpenSession,
-  type SessionApproval,
+  consoleApprovalUrl,
+  pollConsoleCredential,
 } from "@renown/sdk/identity";
+import {
+  MemoryKeyStorage,
+  RenownCryptoBuilder,
+  type IRenownCrypto,
+  type JwkKeyPair,
+  type PowerhouseVerifiableCredential,
+} from "@renown/sdk/node";
 import type { ILogger } from "document-model";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
- * Who signs a switchboard's outgoing sync (`sync.session`): `data-folder`, a
- * session of its own data folder that a person approved at Renown's console.
+ * Who signs a switchboard's outgoing sync (`sync.session`): `data-folder`,
+ * the app's founding key (`<project>/.ph/app.key.json`) under a credential
+ * a person signed at Renown's console, kept in the data folder.
  */
 export type SyncSessionMode = "data-folder";
 
-/** The label a sync session names its peer after: `<label> · <authority>`. */
-export const SYNC_SESSION_LABEL = "Switchboard sync";
-/** The days a sync session's approval asks for when the caller names none. */
+/** The label the person's credential for the app key signs: bookkeeping only. */
+export const SYNC_SESSION_LABEL = "sync";
+/** The days a sync approval asks for when the caller names none. */
 export const SYNC_SESSION_DAYS = 30;
 /** The most days Renown's console signs a credential for. */
 export const SYNC_SESSION_MAX_DAYS = 365;
@@ -44,25 +53,27 @@ const BEARER_SECONDS = 60;
 const PENDING_MS = 30 * 60 * 1000;
 
 /**
- * `none`: no approved session and none asked for; `pending`: an approval
- * waits at Renown's console; `approved`: the session signs; `expired`: its
+ * `no-app-identity`: the project has no founding key (a project made before
+ * `ph init` minted one; `ph identity app` gives it one); `none`: no approved
+ * credential and none asked for; `pending`: an approval waits at Renown's
+ * console; `approved`: the app key signs for the person; `expired`: the
  * credential ended; `withdrawn`: this data folder withdrew it.
  */
 export type SyncSessionStatus =
+  | "no-app-identity"
   | "none"
   | "pending"
   | "approved"
   | "expired"
   | "withdrawn";
 
-/** A peer's sync session, as `syncSessionStatus` reports it. */
+/** The sync session, as `syncSessionStatus` reports it. */
 export type SyncSessionState = {
-  /** The peer's authority (`host[:port]`), which the label ends in. */
-  host: string;
-  label: string;
   status: SyncSessionStatus;
-  /** The session key's did:key, once the key exists. */
-  sessionDid: string | null;
+  /** The label the credential signs ({@link SYNC_SESSION_LABEL}). */
+  label: string;
+  /** The app's DID: the founding key's, the credential's subject. */
+  appDid: string | null;
   /** The wallet that approved it. */
   address: string | null;
   /** When the issued credential ends: its own date, not the days asked. */
@@ -71,19 +82,22 @@ export type SyncSessionState = {
   approvalUrl: string | null;
   /** The console session the page reports to, while an approval waits. */
   code: string | null;
+  /** The install (`host[:port]`) the waiting approval names. */
+  host: string | null;
 };
 
 /** A switchboard's sync session: its bearers, and the approval behind them. */
 export interface SyncSessionHandle {
-  /** Bearers of the peer's sync session; undefined (anonymous) without one. */
+  /** Bearers of the app key for the person; undefined (anonymous) without. */
   readonly jwtHandler: JwtHandler;
   /**
-   * Starts the approval of the session for the peer at `host` (any URL on
-   * it) at Renown's console, unless one signs and has more than a week left.
+   * Starts the approval of the app key for the person at Renown's console,
+   * naming the install at `host` (any URL on it), unless a credential signs
+   * and has more than a week left.
    */
   startApproval(o: { host: string; expiresInDays?: number }): SyncSessionState;
-  /** The session for the peer at `host`; a waiting approval is asked once. */
-  status(host: string): Promise<SyncSessionState>;
+  /** The sync session; a waiting approval is asked at Renown once. */
+  status(): Promise<SyncSessionState>;
 }
 
 /** A sync session request this host refuses, with why. */
@@ -94,78 +108,144 @@ export class SyncSessionRequestError extends Error {
   }
 }
 
-type Pending = { approval: SessionApproval; startedAt: number };
+const CREDENTIAL_FORMAT = "ph-app-credential";
+
+/** What the data folder keeps of the app key's sync credential. */
+export type SyncCredentialFile = {
+  format: typeof CREDENTIAL_FORMAT;
+  version: 1;
+  label: string;
+  /** The app's DID, which the credential names as its subject. */
+  did: string;
+  credential: CredentialLike;
+};
+
+/** Where the data folder keeps the app key's sync credential. */
+export function syncCredentialFile(dataDir: string): string {
+  return path.join(
+    path.resolve(dataDir),
+    ".ph",
+    "app-credentials",
+    `${SYNC_SESSION_LABEL}.json`,
+  );
+}
+
+/** The app key's sync credential in `dataDir`; undefined when none or unreadable. */
+export function readSyncCredential(
+  dataDir: string,
+): SyncCredentialFile | undefined {
+  try {
+    const value = JSON.parse(
+      fs.readFileSync(syncCredentialFile(dataDir), "utf8"),
+    ) as Partial<SyncCredentialFile> | null;
+    if (
+      value?.format !== CREDENTIAL_FORMAT ||
+      typeof value.did !== "string" ||
+      typeof value.credential !== "object"
+    ) {
+      return undefined;
+    }
+    return value as SyncCredentialFile;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Keeps `credential`, which a wallet signed for the app key `did`, in `dataDir`. */
+export function writeSyncCredential(
+  dataDir: string,
+  did: string,
+  credential: CredentialLike,
+): void {
+  const file = syncCredentialFile(dataDir);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const kept: SyncCredentialFile = {
+    format: CREDENTIAL_FORMAT,
+    version: 1,
+    label: SYNC_SESSION_LABEL,
+    did,
+    credential,
+  };
+  fs.writeFileSync(file, `${JSON.stringify(kept, null, 2)}\n`);
+}
+
+type Pending = {
+  sessionId: string;
+  did: string;
+  url: string;
+  host: string;
+  startedAt: number;
+};
+
+type Signer = {
+  crypto: IRenownCrypto;
+  credential: CredentialLike;
+};
 
 /**
- * The sync session of the data folder `dataDir`: per peer, the session
- * `<label> · <authority>` in `<dataDir>/.ph/sessions/`, a key of its own that
- * a person approves once at `renownUrl`'s console. It signs as that person;
- * the switchboard's own key is never presented. With no approved session (or
- * one this folder withdrew, or one that ended) the sync goes anonymous, and
- * that is logged once per peer at info.
+ * The sync session of a project: the app's founding key at
+ * `<projectDir>/.ph/app.key.json` signs, under the credential a person signs
+ * for it at `renownUrl`'s console ("sync": the app acting for that person),
+ * kept with its record in the data folder `dataDir`. Bearers name the peer's
+ * authority. Without a founding key, an approved credential, or with one that
+ * ended or this folder withdrew, the sync goes anonymous, and that is logged
+ * once at info. The switchboard's own key is never presented.
  */
 export function createDataFolderSyncSession(o: {
+  /** The project whose founding key signs. */
+  projectDir: string;
+  /** The data folder the credential and its record are kept in. */
   dataDir: string;
-  /** The label before ` · <authority>`; {@link SYNC_SESSION_LABEL} if unset. */
-  label?: string;
   /** The Renown whose console approves it; the default Renown if unset. */
   renownUrl?: string;
   env?: Env;
   logger?: ILogger;
 }): SyncSessionHandle {
-  const prefix = o.label ?? SYNC_SESSION_LABEL;
   const renownUrl = o.renownUrl ?? DEFAULT_RENOWN_URL;
   const env = o.env ?? process.env;
-  const pending = new Map<string, Pending>();
-  const opened = new Map<string, OpenSession>();
-  const waiting = new Set<string>();
+  const keyFile = appKeyPath(o.projectDir);
+  let pending: Pending | undefined;
+  let built: { did: string; crypto: IRenownCrypto } | undefined;
+  let waitingFor: string | undefined;
 
-  const authorityOf = (host: string): string => {
-    const authority = hostSessionAuthority(host);
-    if (!authority) {
-      throw new SyncSessionRequestError(
-        `"${host}" is no http(s) URL of a host to sync with.`,
-      );
+  const pendingNow = (): Pending | undefined => {
+    if (pending && Date.now() - pending.startedAt > PENDING_MS) {
+      pending = undefined;
     }
-    return authority;
-  };
-  const fileOf = (label: string) =>
-    sessionFilePath({
-      place: "data-folder",
-      label,
-      address: "",
-      dataDir: o.dataDir,
-      env,
-    });
-  const pendingOf = (label: string): Pending | undefined => {
-    const entry = pending.get(label);
-    if (entry && Date.now() - entry.startedAt > PENDING_MS) {
-      pending.delete(label);
-      return undefined;
-    }
-    return entry;
+    return pending;
   };
 
-  function read(authority: string, label: string): SyncSessionState {
-    const session = readSessionFile(fileOf(label));
-    const asked = pendingOf(label);
+  function read(): SyncSessionState {
+    const key = readAppKeyFile(keyFile);
+    const asked = pendingNow();
     const state: SyncSessionState = {
-      host: authority,
-      label,
       status: asked ? "pending" : "none",
-      sessionDid: session?.did ?? null,
+      label: SYNC_SESSION_LABEL,
+      appDid: key?.did ?? null,
       address: null,
       expirationDate: null,
-      approvalUrl: asked?.approval.url ?? null,
-      code: asked?.approval.sessionId ?? null,
+      approvalUrl: asked?.url ?? null,
+      code: asked?.sessionId ?? null,
+      host: asked?.host ?? null,
     };
-    const credential = session?.credential;
-    if (!session || !credential) return state;
-    if (credential.credentialSubject.id !== session.did) return state;
+    if (!key) {
+      return {
+        ...state,
+        status: "no-app-identity",
+        approvalUrl: null,
+        code: null,
+        host: null,
+      };
+    }
+    const credential = readSyncCredential(o.dataDir)?.credential;
+    if (!credential || credential.credentialSubject.id !== key.did) {
+      return state;
+    }
     const signed = {
       address: credential.issuer.ethereumAddress,
       expirationDate: credential.expirationDate ?? null,
     };
+    const session = { did: key.did, credential };
     if (!approvedSessionCredential(session, { dataDir: o.dataDir, env })) {
       // Ended, or the store's pseudonym signed it: no wallet approved it.
       if (!credentialEndsWithin(credential, 0) || asked) return state;
@@ -174,124 +254,151 @@ export function createDataFolderSyncSession(o: {
     if (sessionWithdrawn({ dataDir: o.dataDir, session })) {
       return asked ? state : { ...state, ...signed, status: "withdrawn" };
     }
-    // A waiting approval renews a session that still signs.
+    // A waiting approval renews a credential that still signs.
     return { ...state, ...signed, status: "approved" };
   }
 
-  async function open(label: string): Promise<OpenSession> {
-    const held = opened.get(label);
-    // A held session signs until its credential ends or this folder
-    // withdraws it; both are read without opening it again.
-    if (
-      held &&
-      !credentialEndsWithin(held.credential as CredentialLike, 0) &&
-      !sessionWithdrawn({
-        dataDir: o.dataDir,
-        session: { credential: held.credential as CredentialLike },
-      })
-    ) {
-      return held;
+  /** The app key and its approved credential, or why the sync goes anonymous. */
+  async function signer(): Promise<Signer | string> {
+    const key = readAppKeyFile(keyFile);
+    if (!key) {
+      return `the project has no app identity (${keyFile}); \`ph identity app\` gives it one`;
     }
-    opened.delete(label);
-    const session = await openSession({
-      dataDir: o.dataDir,
-      label,
-      place: "data-folder",
-      interactive: false,
-      pseudonym: false,
-      reissueWithdrawn: false,
-      target: { dataDir: o.dataDir },
-      renownUrl,
-      env,
-    });
-    opened.set(label, session);
-    return session;
+    const credential = readSyncCredential(o.dataDir)?.credential;
+    const session = credential && { did: key.did, credential };
+    if (
+      !session ||
+      !approvedSessionCredential(session, { dataDir: o.dataDir, env })
+    ) {
+      return "no credential a wallet approved for the app key has not ended";
+    }
+    if (sessionWithdrawn({ dataDir: o.dataDir, session })) {
+      return "this data folder withdrew the app key's credential";
+    }
+    if (built?.did !== key.did) {
+      const crypto = await new RenownCryptoBuilder()
+        .withKeyPairStorage(new MemoryKeyStorage(key.keyPair as JwkKeyPair))
+        .build();
+      if (crypto.did !== key.did) {
+        return `the key in ${keyFile} does not match its did`;
+      }
+      built = { did: key.did, crypto };
+    }
+    return { crypto: built.crypto, credential: session.credential };
   }
 
   const jwtHandler: JwtHandler = async (url) => {
     const authority = hostSessionAuthority(url);
     if (!authority) return undefined;
-    const label = hostSessionLabel(prefix, authority);
+    let reason: string;
     try {
-      const token = await (
-        await open(label)
-      ).bearer({ aud: authority, expiresIn: BEARER_SECONDS });
-      waiting.delete(label);
-      return token;
-    } catch (error) {
-      opened.delete(label);
-      if (!waiting.has(label)) {
-        waiting.add(label);
-        o.logger?.info(
-          "Sync with @host waits for the approval of the session @label at Renown (syncSessionApproval); it goes anonymous until then: @reason",
-          authority,
-          JSON.stringify(label),
-          error instanceof Error ? error.message : String(error),
+      const found = await signer();
+      if (typeof found !== "string") {
+        waitingFor = undefined;
+        return await found.crypto.getBearerToken(
+          found.credential.issuer.ethereumAddress,
+          {
+            expiresIn: BEARER_SECONDS,
+            aud: authority,
+            credential:
+              found.credential as unknown as PowerhouseVerifiableCredential,
+          },
         );
       }
-      return undefined;
+      reason = found;
+    } catch (error) {
+      reason = error instanceof Error ? error.message : String(error);
     }
+    if (waitingFor !== reason) {
+      waitingFor = reason;
+      o.logger?.info(
+        "Outgoing sync waits for a person to approve the app key at Renown (syncSessionApproval); it goes anonymous until then: @reason",
+        reason,
+      );
+    }
+    return undefined;
   };
 
   return {
     jwtHandler,
 
     startApproval({ host, expiresInDays }) {
-      const authority = authorityOf(host);
-      const problem = hostSessionAskedLabelProblem(prefix, authority);
-      if (problem) throw new SyncSessionRequestError(`sync.label: ${problem}`);
+      const key = readAppKeyFile(keyFile);
+      if (!key) return read();
+      const authority = hostSessionAuthority(host);
+      if (!authority) {
+        throw new SyncSessionRequestError(
+          `"${host}" is no http(s) URL of a host to sync with.`,
+        );
+      }
       const days = expiresInDays ?? SYNC_SESSION_DAYS;
       if (!Number.isInteger(days) || days < 1 || days > SYNC_SESSION_MAX_DAYS) {
         throw new SyncSessionRequestError(
-          `${String(days)} days: a sync session runs a whole number of days from 1 to ${SYNC_SESSION_MAX_DAYS}.`,
+          `${String(days)} days: a sync approval runs a whole number of days from 1 to ${SYNC_SESSION_MAX_DAYS}.`,
         );
       }
-      const label = hostSessionLabel(prefix, authority);
-      const current = read(authority, label);
-      const session = readSessionFile(fileOf(label));
+      const current = read();
       if (
         current.status === "approved" &&
-        !credentialEndsWithin(session?.credential, SESSION_RENEW_DAYS)
+        !credentialEndsWithin(
+          readSyncCredential(o.dataDir)?.credential,
+          SESSION_RENEW_DAYS,
+        )
       ) {
         return current;
       }
-      const approval = startSessionApproval({
-        dataDir: o.dataDir,
-        label,
-        renownUrl,
-        host: new URL(host).origin,
-        expiresInDays: days,
-        env,
-      });
-      pending.set(label, { approval, startedAt: Date.now() });
-      return read(authority, label);
+      const sessionId = randomUUID();
+      pending = {
+        sessionId,
+        did: key.did,
+        url: consoleApprovalUrl({
+          sessionId,
+          did: key.did,
+          label: SYNC_SESSION_LABEL,
+          renownUrl,
+          host: new URL(host).origin,
+          expiresInDays: days,
+        }),
+        host: authority,
+        startedAt: Date.now(),
+      };
+      return read();
     },
 
-    async status(host) {
-      const authority = authorityOf(host);
-      const label = hostSessionLabel(prefix, authority);
-      const asked = pendingOf(label);
+    async status() {
+      const asked = pendingNow();
       if (asked) {
         try {
-          const result = await pollSessionApproval({
-            approval: asked.approval,
+          const result = await pollConsoleCredential({
+            sessionId: asked.sessionId,
+            sessionDid: asked.did,
             renownUrl,
             timeoutMs: 0,
-            target: { dataDir: o.dataDir },
           });
-          if (result.status === "ready" && pending.get(label) === asked) {
-            pending.delete(label);
-            opened.delete(label);
+          if (result.status === "ready" && pending === asked) {
+            pending = undefined;
+            if (readAppKeyFile(keyFile)?.did === asked.did) {
+              const credential = result.credential as unknown as CredentialLike;
+              writeSyncCredential(o.dataDir, asked.did, credential);
+              // Its record: the store's own door takes it, and
+              // `ph credentials withdraw` stops it signing.
+              writeCredentialRecord({
+                dataDir: o.dataDir,
+                credential,
+                source: "cli",
+                writtenBy: SYNC_SESSION_LABEL,
+                renownUrl,
+              });
+            }
           }
         } catch (error) {
           o.logger?.warn(
-            "The approval of the session @label could not be read at Renown: @error",
-            JSON.stringify(label),
+            "The approval of the app key could not be read at Renown: @error",
             error instanceof Error ? error.message : String(error),
           );
         }
       }
-      return read(authority, label);
+      return read();
     },
   };
 }

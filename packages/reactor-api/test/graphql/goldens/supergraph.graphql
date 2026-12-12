@@ -2987,7 +2987,7 @@ type Query {
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
   remotes: [Remote!]!
-  syncSessionStatus(host: String!): SyncSession!
+  syncSessionStatus: SyncSession!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -3224,14 +3224,14 @@ input SyncRefusalInput {
 }
 
 type SyncSession {
-  host: String!
-  label: String!
   status: String!
-  sessionDid: String
+  label: String!
+  appDid: String
   address: String
   expirationDate: String
   approvalUrl: String
   code: String
+  host: String
 }
 
 type SystemInfo {

@@ -91,8 +91,9 @@ export type RemoteSyncSource = {
    */
   readonly jwtHandler?: JwtHandler;
   /**
-   * The session outgoing sync signs as, when it is a data-folder session a
-   * person approves (`sync.session`); `jwtHandler` is then its handler.
+   * The session outgoing sync signs as, when it is the app key under a
+   * credential a person approves (`sync.session`); `jwtHandler` is then its
+   * handler.
    * Absent: `syncSessionApproval` and `syncSessionStatus` refuse.
    */
   readonly session?: SyncSessionHandle;

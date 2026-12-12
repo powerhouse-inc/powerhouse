@@ -870,10 +870,6 @@ export type QuerySyncHoldsArgs = {
   remoteName?: InputMaybe<Scalars["String"]["input"]>;
 };
 
-export type QuerySyncSessionStatusArgs = {
-  host: Scalars["String"]["input"];
-};
-
 export type QueryUndoRedoTargetsArgs = {
   branch?: InputMaybe<Scalars["String"]["input"]>;
   documentIdOrSlug: Scalars["String"]["input"];
@@ -1033,12 +1029,12 @@ export type SyncRefusalInput = {
 
 export type SyncSession = {
   readonly address?: Maybe<Scalars["String"]["output"]>;
+  readonly appDid?: Maybe<Scalars["String"]["output"]>;
   readonly approvalUrl?: Maybe<Scalars["String"]["output"]>;
   readonly code?: Maybe<Scalars["String"]["output"]>;
   readonly expirationDate?: Maybe<Scalars["String"]["output"]>;
-  readonly host: Scalars["String"]["output"];
+  readonly host?: Maybe<Scalars["String"]["output"]>;
   readonly label: Scalars["String"]["output"];
-  readonly sessionDid?: Maybe<Scalars["String"]["output"]>;
   readonly status: Scalars["String"]["output"];
 };
 
@@ -3238,8 +3234,7 @@ export type QueryResolvers<
   syncSessionStatus?: Resolver<
     ResolversTypes["SyncSession"],
     ParentType,
-    ContextType,
-    RequireFields<QuerySyncSessionStatusArgs, "host">
+    ContextType
   >;
   undoRedoTargets?: Resolver<
     ResolversTypes["UndoRedoTargets"],
@@ -3456,6 +3451,7 @@ export type SyncSessionResolvers<
     ResolversParentTypes["SyncSession"],
 > = ResolversObject<{
   address?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  appDid?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
   approvalUrl?: Resolver<
     Maybe<ResolversTypes["String"]>,
     ParentType,
@@ -3467,13 +3463,8 @@ export type SyncSessionResolvers<
     ParentType,
     ContextType
   >;
-  host?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  host?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
   label?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
-  sessionDid?: Resolver<
-    Maybe<ResolversTypes["String"]>,
-    ParentType,
-    ContextType
-  >;
   status?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
 }>;
 
