@@ -115,6 +115,13 @@ export type IPackageLoaderOptions = {
 
 export type IPackageManagerOptions = {
   packages?: string[];
+  /**
+   * Packages loaded for their document models alone: scalars, document
+   * models and upgrade manifests, never subgraphs, processors or pieces, on
+   * the first load and on every reload. Each is loaded whether `packages`
+   * names it or not; a package in both is loaded models only.
+   */
+  modelsOnly?: string[];
   configFile?: string;
   reportError?: ReportError;
   /**

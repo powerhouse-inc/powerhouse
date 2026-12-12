@@ -220,6 +220,8 @@ type Options = {
   pgliteFactory?: PgliteFactory;
   configFile?: string;
   packages?: string[];
+  /** Packages loaded for their models alone; see `IPackageManagerOptions.modelsOnly`. */
+  modelsOnlyPackages?: string[];
   /** The entry of `packages` under development; see `IPackageManagerOptions`. */
   devProject?: string;
   /** Route prefix, gateway and public origin. Env is not read: map it at the
@@ -1392,6 +1394,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const packages = new PackageManager(loaders, {
     configFile: options.configFile,
     packages: options.packages ?? [],
+    modelsOnly: options.modelsOnlyPackages,
     reportError: options.reportError,
     devProject: options.devProject,
   });
