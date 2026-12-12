@@ -44,6 +44,7 @@ import {
   type LocalSignInIssuer,
 } from "@powerhousedao/shared/clis/local-sign-in";
 import type { ParsedCmdResult } from "@powerhousedao/shared/clis";
+import { projectRenownUrl } from "@powerhousedao/shared/clis/identity";
 import {
   commonServerArgs,
   connectBuildArgs,
@@ -370,6 +371,12 @@ function callerOverrideRaw(
       ...(renownUrl ? { url: renownUrl } : {}),
       ...(renownSwitchboardUrl ? { switchboardUrl: renownSwitchboardUrl } : {}),
     };
+  }
+  // Else the project's Renown (`auth.renown.url`), where its switchboard
+  // checks credentials, unless the host names one.
+  if (!base.renown?.url && !reactor?.renown?.url && ctx) {
+    const projectUrl = projectRenownUrl(ctx.projectRoot);
+    if (projectUrl) base.renown = { ...base.renown, url: projectUrl };
   }
 
   // R3: the composition (verb-filtered, projected as DATA — the browser
