@@ -40,6 +40,7 @@ export default defineConfig({
       "clis/ph-dir.test.ts",
       "clis/real-paths.test.ts",
       "clis/retired-flags.test.ts",
+      "clis/migrate-options.test.ts",
       "clis/deprecations.test.ts",
       "clis/args/vetra-ports.test.ts",
       "clis/file-system/dependencies.test.ts",

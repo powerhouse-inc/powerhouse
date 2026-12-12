@@ -1,8 +1,15 @@
 #!/usr/bin/env node
 import { getPowerhouseProjectInfo } from "@powerhousedao/shared/clis";
 import { CALLER_CWD_ENV } from "@powerhousedao/shared/clis/command-names";
+import {
+  migrateOptionsIn,
+  projectMigrateHint,
+  unsupportedMigrateOptions,
+} from "@powerhousedao/shared/clis/migrate-options";
 import spawn from "cross-spawn";
-import { resolveCommand } from "package-manager-detector";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { resolveCommand, type Agent } from "package-manager-detector";
 import { getVersion } from "./get-version.js";
 
 const PH_CLI_PACKAGE = "@powerhousedao/ph-cli";
@@ -15,6 +22,44 @@ const PROJECT_OPTIONAL_COMMANDS = new Set([
   "registry-login",
 ]);
 
+function installedPhCliVersion(projectPath: string): string | undefined {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(
+        join(projectPath, "node_modules", PH_CLI_PACKAGE, "package.json"),
+        "utf8",
+      ),
+    ) as { version?: unknown };
+    return typeof pkg.version === "string" ? pkg.version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The hint `ph migrate` stops with when the project's ph-cli predates
+ * options in `args`. */
+function migrateHintForProject(
+  projectPath: string,
+  args: readonly string[],
+  packageManager: Agent,
+): string | undefined {
+  const options = migrateOptionsIn(args);
+  if (options.length === 0 || args.includes("--help") || args.includes("-h")) {
+    return undefined;
+  }
+  const phCliVersion = installedPhCliVersion(projectPath);
+  if (!phCliVersion) return undefined;
+  const unsupported = unsupportedMigrateOptions(options, phCliVersion);
+  if (unsupported.length === 0) return undefined;
+  return projectMigrateHint({
+    phCliVersion,
+    unsupported,
+    runningVersion: getVersion(),
+    args,
+    packageManager,
+  });
+}
+
 export async function executePhCliCommand(phCliCommand: string) {
   const forwardedArgs = process.argv.slice(3);
   const { projectPath, packageManager } = await getPowerhouseProjectInfo(
@@ -26,6 +71,15 @@ export async function executePhCliCommand(phCliCommand: string) {
     throw new Error(
       `No Powerhouse project directory found, cannot run \`ph ${phCliCommand}\`.\nTo create a local project, run \`ph init\`.\nTo create a global project, run \`ph setup-globals\`.`,
     );
+  }
+
+  if (projectPath && phCliCommand === "migrate") {
+    const hint = migrateHintForProject(
+      projectPath,
+      forwardedArgs,
+      packageManager,
+    );
+    if (hint) throw new Error(hint);
   }
 
   // In a project run the installed binary; otherwise dlx ph-cli pinned to this
