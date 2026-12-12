@@ -406,6 +406,20 @@
               },
               "additionalProperties": false
             },
+            "sync": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string",
+                  "enum": ["data-folder"]
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
             "inspection": {
               "type": "object",
               "properties": {
