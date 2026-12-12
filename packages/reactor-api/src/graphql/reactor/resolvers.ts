@@ -2940,16 +2940,16 @@ export async function silenceUnversionedPoll(
  * It must be preserved because the inbox mailbox tracks applied ordinals
  * and returns the highest one as `ackOrdinal` in pollSyncEnvelopes.
  *
- * `onQueued` is called once every inbox holds its operations, before the
- * received markers are stored: a later failure does not take back operations
- * already queued.
+ * `onQueued` is called each time an inbox takes its operations, with the ids
+ * of the documents they are for: a later failure (another channel's inbox,
+ * the received markers) does not take back operations already queued.
  */
 export async function pushSyncEnvelopes(
   syncManager: ISyncManager,
   args: {
     envelopes: SyncEnvelopeArg[];
   },
-  onQueued?: () => void,
+  onQueued?: (documentIds: ReadonlySet<string>) => void,
 ): Promise<boolean> {
   type RemoteRef = ReturnType<ISyncManager["getById"]>;
   const remoteSyncOps = new Map<RemoteRef, SyncOperation[]>();
@@ -2998,8 +2998,8 @@ export async function pushSyncEnvelopes(
     }
 
     remote.channel.inbox.add(...consolidated);
+    onQueued?.(new Set(consolidated.map((op) => op.documentId)));
   }
-  onQueued?.();
 
   // A received marker is stored before the pusher hears it arrived.
   try {

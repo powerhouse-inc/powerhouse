@@ -12,7 +12,16 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import {
   AuthorizationPolicy,
   createAuthorizationService,
@@ -826,9 +835,23 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
       relationshipType: "child",
     });
 
+  /** Watches the admission's claims; restored after each test. */
+  let claim:
+    | MockInstance<DocumentPermissionService["claimNewDocument"]>
+    | undefined;
+  const watchClaims = () => {
+    claim = vi.spyOn(permissions, "claimNewDocument");
+    return claim;
+  };
+
+  afterEach(() => {
+    claim?.mockRestore();
+    claim = undefined;
+  });
+
   it("a push cannot claim a document that exists with a CREATE_DOCUMENT", async () => {
     const { victim, channel } = await setup();
-    const initialize = vi.spyOn(permissions, "initializeDocumentProtection");
+    const claims = watchClaims();
 
     const response = await push(channel, [
       pushed(victim, createAction(victim), 0),
@@ -836,16 +859,31 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
     ]);
 
     expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
-    expect(initialize).not.toHaveBeenCalled();
+    expect(claims).not.toHaveBeenCalled();
     expect(await permissions.getDocumentOwner(victim)).toBe(OWNER);
     expect(await permissions.getUserPermission(victim, ATTACKER)).toBeNull();
-    initialize.mockRestore();
+  });
+
+  it("a push cannot create a deleted document's id again", async () => {
+    const { channel } = await setup();
+    const deleted = await createFixture(module.client, `sync-deleted-${n}`);
+    await module.client.deleteDocument(deleted);
+    const claims = watchClaims();
+
+    const response = await push(channel, [
+      pushed(deleted, createAction(deleted), 0),
+    ]);
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(claims).not.toHaveBeenCalled();
+    expect(await permissions.getDocumentOwner(deleted)).toBeNull();
+    expect(await permissions.getDocumentPermissions(deleted)).toEqual([]);
   });
 
   it("a document a push creates cannot link a document the caller cannot write", async () => {
     const { victim, drive, channel } = await setup();
     const fresh = `sync-fresh-${n}`;
-    const initialize = vi.spyOn(permissions, "initializeDocumentProtection");
+    const claims = watchClaims();
 
     const response = await push(channel, [
       pushed(fresh, createAction(fresh), 0),
@@ -855,10 +893,9 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
 
     expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
     // Admitted in the drive the attacker writes, then withdrawn with the push.
-    expect(initialize).toHaveBeenCalledWith(fresh, ATTACKER, true);
+    expect(claims).toHaveBeenCalledWith(fresh, ATTACKER, true);
     expect(await permissions.getDocumentOwner(fresh)).toBeNull();
     expect(await permissions.getUserPermission(fresh, ATTACKER)).toBeNull();
     expect(await permissions.getDocumentOwner(victim)).toBe(OWNER);
-    initialize.mockRestore();
   });
 });

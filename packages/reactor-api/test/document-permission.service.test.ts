@@ -1,5 +1,5 @@
 import type { Kysely } from "kysely";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openReactorPermissionStore } from "./utils/reactor-permission-store.js";
 import type {
   CanonicalDocumentId,
@@ -659,6 +659,160 @@ describe("DocumentPermissionService", () => {
         "SET_NAME",
       );
       expect(opUserPerms).toHaveLength(0);
+    });
+  });
+
+  describe("claiming a new document's id", () => {
+    const OWNER = "0xOwner";
+    const owner = OWNER.toLowerCase();
+
+    /** Every row the store holds for the id, read past the cache. */
+    const storedRows = async (documentId: string) => ({
+      protection: await db
+        .selectFrom("DocumentProtection")
+        .select(["protected", "ownerAddress"])
+        .where("documentId", "=", documentId)
+        .execute(),
+      grants: await db
+        .selectFrom("DocumentPermission")
+        .select(["userAddress", "permission", "grantedBy"])
+        .where("documentId", "=", documentId)
+        .orderBy("userAddress")
+        .execute(),
+      operationGrants: await db
+        .selectFrom("OperationUserPermission")
+        .select(["operationType", "userAddress"])
+        .where("documentId", "=", documentId)
+        .execute(),
+    });
+
+    const OWNED = (isProtected: boolean) => ({
+      protection: [{ protected: isProtected, ownerAddress: owner }],
+      grants: [{ userAddress: owner, permission: "ADMIN", grantedBy: owner }],
+      operationGrants: [],
+    });
+
+    it("writes the protection row and the owner's ADMIN grant for an id with no rows", async () => {
+      expect(await service.claimNewDocument("doc-new", OWNER, true)).toBe(true);
+      expect(await storedRows("doc-new")).toEqual(OWNED(true));
+
+      expect(await service.claimNewDocument("doc-open", OWNER, false)).toBe(
+        true,
+      );
+      expect(await storedRows("doc-open")).toEqual(OWNED(false));
+    });
+
+    it("claims an id once: a second claim, by anyone, writes nothing", async () => {
+      const claims = await Promise.all([
+        service.claimNewDocument("doc-race", OWNER, true),
+        service.claimNewDocument("doc-race", "0xOther", true),
+        service.claimNewDocument("doc-race", OWNER, true),
+      ]);
+
+      expect(claims.filter(Boolean)).toHaveLength(1);
+      const rows = await storedRows("doc-race");
+      expect(rows.protection).toHaveLength(1);
+      expect(rows.grants).toEqual([
+        {
+          userAddress: rows.protection[0]!.ownerAddress,
+          permission: "ADMIN",
+          grantedBy: rows.protection[0]!.ownerAddress,
+        },
+      ]);
+    });
+
+    it.each([
+      [
+        "a protection row",
+        (id: string) => service.setDocumentProtection(id, false),
+      ],
+      [
+        "an owner row",
+        (id: string) => service.setDocumentOwner(id, "0xsomeoneelse"),
+      ],
+      [
+        "a grant of the claimer's",
+        (id: string) => service.grantPermission(id, OWNER, "READ", "0xop"),
+      ],
+      [
+        "a grant of someone else's",
+        (id: string) => service.grantPermission(id, "0xreader", "READ", "0xop"),
+      ],
+      [
+        "an operation grant",
+        (id: string) =>
+          service.grantOperationPermission(id, "SET_NAME", OWNER, "0xop"),
+      ],
+    ])("does not claim an id that has %s, and leaves it", async (_, write) => {
+      await write("doc-pre");
+      const before = await storedRows("doc-pre");
+
+      expect(await service.claimNewDocument("doc-pre", OWNER, true)).toBe(
+        false,
+      );
+      expect(await storedRows("doc-pre")).toEqual(before);
+    });
+
+    it("removes the protection row it inserted when the grant cannot be written", async () => {
+      const failGrant = vi.fn(() => {
+        throw new Error("grant refused by the store");
+      });
+      // A store whose grant insert fails after the protection row went in.
+      const failing = new Proxy(db, {
+        get(target, property) {
+          if (property === "insertInto") {
+            return (table: keyof DocumentPermissionDatabase) =>
+              table === "DocumentPermission"
+                ? failGrant()
+                : target.insertInto(table);
+          }
+          const value = Reflect.get(target, property, target) as unknown;
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+      const claiming = new DocumentPermissionService(failing);
+
+      await expect(
+        claiming.claimNewDocument("doc-half", OWNER, true),
+      ).rejects.toThrow("grant refused by the store");
+
+      expect(failGrant).toHaveBeenCalledTimes(1);
+      expect(await storedRows("doc-half")).toEqual({
+        protection: [],
+        grants: [],
+        operationGrants: [],
+      });
+    });
+
+    it("withdraws only the rows the claim wrote", async () => {
+      expect(await service.claimNewDocument("doc-new", OWNER, true)).toBe(true);
+      await service.grantPermission("doc-new", "0xreader", "READ", OWNER);
+
+      await service.releaseDocumentClaim("doc-new", OWNER);
+
+      expect(await storedRows("doc-new")).toEqual({
+        protection: [],
+        grants: [
+          { userAddress: "0xreader", permission: "READ", grantedBy: owner },
+        ],
+        operationGrants: [],
+      });
+      expect(await service.getDocumentOwner("doc-new")).toBeNull();
+    });
+
+    it("withdraws no protection row that names another owner", async () => {
+      await service.initializeDocumentProtection(
+        "doc-theirs",
+        "0xtheirs",
+        true,
+      );
+
+      await service.releaseDocumentClaim("doc-theirs", OWNER);
+
+      expect(await service.getDocumentOwner("doc-theirs")).toBe("0xtheirs");
+      expect(await service.getUserPermission("doc-theirs", "0xtheirs")).toBe(
+        "ADMIN",
+      );
     });
   });
 });

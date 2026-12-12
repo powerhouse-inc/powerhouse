@@ -405,13 +405,17 @@ export class ReactorSubgraph extends BaseSubgraph {
    *
    * Only an id that does not exist in storage is new (a deleted document
    * exists), so a CREATE_DOCUMENT cannot claim an existing document. An id
-   * that already has an owner keeps its rows (an earlier push of the same
-   * document wrote them). The collection's drive itself is not admitted here:
-   * a drive created by a push is admitted only when its id already has rows
-   * that let the caller write it (a host such as Vetra Labs pre-grants it) or
-   * the caller is an operator, as before.
+   * that already has any row here, a protection row or a grant (an earlier
+   * push of the same document, an operator's pre-grant), is not new: its rows
+   * are left as they are, and the checks decide the push on them. The rows
+   * are claimed in the store (`DocumentPermissionService.claimNewDocument`),
+   * so of two concurrent pushes of one new id one claims it and the other is
+   * decided on the winner's rows. The collection's drive itself is not
+   * admitted here: a drive created by a push is admitted only when its id
+   * already has rows that let the caller write it (a host such as Vetra Labs
+   * pre-grants it) or the caller is an operator, as before.
    *
-   * Returns the ids whose rows were written, for {@link #withdrawAdmission}.
+   * Returns the ids this call claimed, for {@link #withdrawAdmission}.
    */
   async #admitNewDocuments(
     envelopes: ReadonlyArray<SyncEnvelopeInput>,
@@ -472,32 +476,34 @@ export class ReactorSubgraph extends BaseSubgraph {
       if (await this.clientsOf(ctx).write.isDocumentIdTaken(documentId)) {
         continue;
       }
-      if ((await permissions.getDocumentOwner(documentId)) !== null) continue;
       admitted.push(documentId);
     }
 
-    const written: string[] = [];
+    const claimed: string[] = [];
     try {
       for (const documentId of admitted) {
-        await permissions.initializeDocumentProtection(
-          documentId,
-          owner,
-          this.authorizationService.config.defaultProtection,
-        );
-        written.push(documentId);
+        if (
+          await permissions.claimNewDocument(
+            documentId,
+            owner,
+            this.authorizationService.config.defaultProtection,
+          )
+        ) {
+          claimed.push(documentId);
+        }
       }
     } catch (error) {
-      await this.#withdrawAdmission(written, ctx);
+      await this.#withdrawAdmission(claimed, ctx);
       throw error;
     }
-    return written;
+    return claimed;
   }
 
   /**
-   * Removes the rows {@link #admitNewDocuments} wrote, for a push whose
-   * operations never reached the inbox: its owner's grant and the protection
-   * row that names the owner. A failure is logged, so the push's own error is
-   * the one its caller hears.
+   * Withdraws the claims {@link #admitNewDocuments} made, for documents whose
+   * operations never reached an inbox: the two rows each claim inserted, the
+   * owner's grant and the protection row naming the owner. A failure is
+   * logged, so the push's own error is the one its caller hears.
    */
   async #withdrawAdmission(
     documentIds: readonly string[],
@@ -508,8 +514,7 @@ export class ReactorSubgraph extends BaseSubgraph {
     if (!owner || !permissions) return;
     for (const documentId of documentIds) {
       try {
-        await permissions.revokePermission(documentId, owner);
-        await permissions.deleteDocumentProtection(documentId);
+        await permissions.releaseDocumentClaim(documentId, owner);
       } catch (error) {
         this.logger.error(
           "Could not remove the rows written for @documentId, whose push failed: @error",
@@ -1792,10 +1797,13 @@ export class ReactorSubgraph extends BaseSubgraph {
 
       pushSyncEnvelopes: async (_parent, args, ctx: Context) => {
         this.logger.debug("pushSyncEnvelopes(@args)", args);
-        // The rows written for the documents this push creates, and whether
-        // its operations reached the inbox: a push that did not arrive leaves
-        // no rows behind.
-        const admission = { documentIds: [] as string[], queued: false };
+        // The ids this push claimed for the documents it creates, and the ids
+        // whose operations an inbox took: a document whose operations did not
+        // arrive leaves no rows behind, one already queued keeps them.
+        const admission = {
+          documentIds: [] as string[],
+          queued: new Set<string>(),
+        };
 
         try {
           // A push claims or proves ownership exactly as a poll does. It has to
@@ -1914,14 +1922,17 @@ export class ReactorSubgraph extends BaseSubgraph {
           return await resolvers.pushSyncEnvelopes(
             this.syncManager,
             mutableArgs,
-            () => {
-              admission.queued = true;
+            (documentIds) => {
+              for (const documentId of documentIds) {
+                admission.queued.add(documentId);
+              }
             },
           );
         } catch (error) {
-          if (!admission.queued) {
-            await this.#withdrawAdmission(admission.documentIds, ctx);
-          }
+          await this.#withdrawAdmission(
+            admission.documentIds.filter((id) => !admission.queued.has(id)),
+            ctx,
+          );
           this.logFailure(
             "Error in pushSyncEnvelopes(@args): @Error",
             args,

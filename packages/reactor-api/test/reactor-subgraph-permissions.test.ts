@@ -15,6 +15,7 @@ import { openReactorPermissionStore } from "./utils/reactor-permission-store.js"
 import {
   AuthorizationPolicy,
   createAuthorizationService,
+  type CanonicalDocumentId,
   type IAuthorizationService,
 } from "../src/services/authorization.service.js";
 import { DocumentPermissionService } from "../src/services/document-permission.service.js";
@@ -2841,7 +2842,7 @@ describe("ReactorSubgraph Permission Checks", () => {
       });
 
       const pushAs = (
-        address: string,
+        address: string | undefined,
         operations: ReturnType<typeof operationFor>[],
         made = makeSyncManager(undefined, DRIVE),
       ) =>
@@ -2856,6 +2857,77 @@ describe("ReactorSubgraph Permission Checks", () => {
           operations,
         );
 
+      /** A sync manager with a channel per drive (`channel-<drive>`), each with its own inbox. */
+      const makeChannels = (...driveIds: string[]) => {
+        const inboxes = driveIds.map(() => vi.fn());
+        const remotes = driveIds.map((driveId, i) => ({
+          meta: {
+            id: `channel-${driveId}`,
+            name: `remote-${driveId}`,
+            collectionId: DriveCollectionId.forDrive(driveId),
+            options: { sinceTimestampUtcMs: "0" },
+          },
+          channel: { inbox: { add: inboxes[i] }, notePoll: vi.fn() },
+        }));
+        const syncManager = {
+          bindRemote: vi.fn().mockResolvedValue(undefined),
+          getById: vi.fn((id: string) => {
+            const remote = remotes.find((it) => it.meta.id === id);
+            if (!remote)
+              throw new Error(`Remote with id '${id}' does not exist`);
+            return remote;
+          }),
+        } as unknown as Partial<ISyncManager>;
+        return { syncManager, inboxes };
+      };
+
+      /** One push of an envelope per drive's channel. */
+      const pushToChannelsAs = (
+        address: string,
+        syncManager: Partial<ISyncManager>,
+        envelopes: [driveId: string, ReturnType<typeof operationFor>[]][],
+      ) => {
+        const subgraph = buildSubgraph(
+          authorization,
+          syncManager,
+          undefined,
+          permissions,
+        );
+        const mutation = (subgraph.resolvers.Mutation as any)
+          ?.pushSyncEnvelopes;
+        return mutation(
+          null,
+          {
+            envelopes: envelopes.map(([driveId, operations]) => ({
+              type: "OPERATIONS",
+              channelMeta: { id: `channel-${driveId}` },
+              operations,
+              cursor: null,
+              key: null,
+              dependsOn: null,
+            })),
+          },
+          createContext({ userAddress: address }),
+        );
+      };
+
+      /** Every row the store holds for the id, read past the cache. */
+      const storedRows = async (documentId: string) => ({
+        protection: await db
+          .selectFrom("DocumentProtection")
+          .select(["protected", "ownerAddress"])
+          .where("documentId", "=", documentId)
+          .execute(),
+        grants: await db
+          .selectFrom("DocumentPermission")
+          .select(["userAddress", "permission", "grantedBy"])
+          .where("documentId", "=", documentId)
+          .orderBy("userAddress")
+          .execute(),
+      });
+
+      const NO_ROWS = { protection: [], grants: [] };
+
       const create = (documentId: string, ordinal = 0) =>
         operationFor(documentId, "CREATE_DOCUMENT", ordinal, { documentId });
 
@@ -2867,10 +2939,10 @@ describe("ReactorSubgraph Permission Checks", () => {
         });
 
       /** A new document and the drive's edge to it, as a pusher sends them. */
-      const createdIn = (documentId: string) => [
+      const createdIn = (documentId: string, driveId = DRIVE) => [
         create(documentId, 0),
         operationFor(documentId, "SET_NAME", 1),
-        edge(DRIVE, documentId, 2),
+        edge(driveId, documentId, 2),
       ];
 
       const rowsOf = async (documentId: string, address: string) => ({
@@ -2881,20 +2953,23 @@ describe("ReactorSubgraph Permission Checks", () => {
 
       it("admits a new document in a drive the caller writes, owned by the caller, rows first", async () => {
         const made = makeSyncManager(undefined, DRIVE);
-        const initialize = vi.spyOn(
-          permissions,
-          "initializeDocumentProtection",
-        );
+        const claim = vi.spyOn(permissions, "claimNewDocument");
 
         await expect(pushAs(BUILDER, createdIn("doc-new"), made)).resolves.toBe(
           true,
         );
 
         expect(made.inboxAdd).toHaveBeenCalledTimes(1);
-        expect(initialize).toHaveBeenCalledWith("doc-new", BUILDER, true);
-        expect(initialize.mock.invocationCallOrder[0]).toBeLessThan(
+        expect(claim).toHaveBeenCalledWith("doc-new", BUILDER, true);
+        expect(claim.mock.invocationCallOrder[0]).toBeLessThan(
           made.inboxAdd.mock.invocationCallOrder[0],
         );
+        expect(await storedRows("doc-new")).toEqual({
+          protection: [{ protected: true, ownerAddress: BUILDER }],
+          grants: [
+            { userAddress: BUILDER, permission: "ADMIN", grantedBy: BUILDER },
+          ],
+        });
         expect(await rowsOf("doc-new", BUILDER)).toEqual({
           owner: BUILDER,
           protected: true,
@@ -2922,8 +2997,22 @@ describe("ReactorSubgraph Permission Checks", () => {
             protected: true,
             grant: null,
           });
+          expect(await storedRows("doc-new")).toEqual(NO_ROWS);
         },
       );
+
+      it("writes nothing for an anonymous push", async () => {
+        const claim = vi.spyOn(permissions, "claimNewDocument");
+        const made = makeSyncManager(undefined, DRIVE);
+
+        await expect(
+          pushAs(undefined, createdIn("doc-new"), made),
+        ).rejects.toThrow("Forbidden");
+
+        expect(claim).not.toHaveBeenCalled();
+        expect(made.inboxAdd).not.toHaveBeenCalled();
+        expect(await storedRows("doc-new")).toEqual(NO_ROWS);
+      });
 
       it("refuses a CREATE_DOCUMENT for an id that exists, leaving its rows", async () => {
         stored.add("doc-victim");
@@ -2949,17 +3038,14 @@ describe("ReactorSubgraph Permission Checks", () => {
       it("writes no rows for a document that exists without any", async () => {
         // A document synced before admission existed: stored, never rowed.
         stored.add("doc-unrowed");
-        const initialize = vi.spyOn(
-          permissions,
-          "initializeDocumentProtection",
-        );
+        const claim = vi.spyOn(permissions, "claimNewDocument");
 
         await expect(pushAs(BUILDER, createdIn("doc-unrowed"))).rejects.toThrow(
           "Forbidden",
         );
 
-        expect(initialize).not.toHaveBeenCalled();
-        expect(await permissions.getDocumentOwner("doc-unrowed")).toBeNull();
+        expect(claim).not.toHaveBeenCalled();
+        expect(await storedRows("doc-unrowed")).toEqual(NO_ROWS);
       });
 
       it("removes the rows it wrote when the inbox does not take the operations", async () => {
@@ -3027,10 +3113,7 @@ describe("ReactorSubgraph Permission Checks", () => {
           BUILDER,
           true,
         );
-        const initialize = vi.spyOn(
-          permissions,
-          "initializeDocumentProtection",
-        );
+        const claim = vi.spyOn(permissions, "claimNewDocument");
         const made = makeSyncManager(undefined, DRIVE);
         made.inboxAdd.mockImplementation(() => {
           throw new Error("inbox closed");
@@ -3040,7 +3123,8 @@ describe("ReactorSubgraph Permission Checks", () => {
           pushAs(BUILDER, createdIn("doc-new"), made),
         ).rejects.toThrow("inbox closed");
 
-        expect(initialize).not.toHaveBeenCalled();
+        // The id has rows, so it is not claimed, and nothing is withdrawn.
+        await expect(claim.mock.results[0]?.value).resolves.toBe(false);
         expect(await rowsOf("doc-new", BUILDER)).toEqual({
           owner: BUILDER,
           protected: true,
@@ -3065,6 +3149,182 @@ describe("ReactorSubgraph Permission Checks", () => {
         expect(made.inboxAdd).not.toHaveBeenCalled();
         expect(await permissions.getDocumentOwner("drive-2")).toBeNull();
         expect(await permissions.getDocumentOwner("doc-2")).toBeNull();
+      });
+
+      it("lets one of two concurrent pushes of a new id claim it, and refuses the other", async () => {
+        const OTHER = "0xotherbuilder";
+        await permissions.grantPermission(DRIVE, OTHER, "WRITE", HOST);
+        // Both pushes pass the existence check before either claims.
+        let checked = 0;
+        let bothChecked!: () => void;
+        const barrier = new Promise<void>((resolve) => {
+          bothChecked = resolve;
+        });
+        mockReactorClient.isDocumentIdTaken = vi.fn(async () => {
+          checked += 1;
+          if (checked === 2) bothChecked();
+          await barrier;
+          return false;
+        });
+        const first = makeSyncManager(undefined, DRIVE);
+        const second = makeSyncManager(undefined, DRIVE);
+
+        const results = await Promise.allSettled([
+          pushAs(BUILDER, createdIn("doc-race"), first),
+          pushAs(OTHER, createdIn("doc-race"), second),
+        ]);
+
+        expect(results.map((result) => result.status).sort()).toEqual([
+          "fulfilled",
+          "rejected",
+        ]);
+        const refused = results.find(
+          (result): result is PromiseRejectedResult =>
+            result.status === "rejected",
+        );
+        expect(String(refused?.reason)).toMatch(/Forbidden/);
+        const winner = results[0]?.status === "fulfilled" ? BUILDER : OTHER;
+        expect(
+          first.inboxAdd.mock.calls.length + second.inboxAdd.mock.calls.length,
+        ).toBe(1);
+        expect(await storedRows("doc-race")).toEqual({
+          protection: [{ protected: true, ownerAddress: winner }],
+          grants: [
+            { userAddress: winner, permission: "ADMIN", grantedBy: winner },
+          ],
+        });
+      });
+
+      it.each([
+        ["READ", "refuses the push"],
+        ["WRITE", "admits the push by that grant alone"],
+      ] as const)(
+        "leaves an id with an operator's %s grant as it is, and %s",
+        async (level, _outcome) => {
+          await permissions.grantPermission("doc-pre", BUILDER, level, HOST);
+          const claim = vi.spyOn(permissions, "claimNewDocument");
+          const made = makeSyncManager(undefined, DRIVE);
+
+          const pushed = pushAs(BUILDER, createdIn("doc-pre"), made);
+          if (level === "READ") {
+            await expect(pushed).rejects.toThrow("Forbidden");
+            expect(made.inboxAdd).not.toHaveBeenCalled();
+          } else {
+            await expect(pushed).resolves.toBe(true);
+            expect(made.inboxAdd).toHaveBeenCalledTimes(1);
+          }
+
+          await expect(claim.mock.results[0]?.value).resolves.toBe(false);
+          expect(await storedRows("doc-pre")).toEqual({
+            protection: [],
+            grants: [
+              { userAddress: BUILDER, permission: level, grantedBy: HOST },
+            ],
+          });
+        },
+      );
+
+      it("refuses a push that creates documents in a drive the caller cannot write, writing nothing", async () => {
+        const LOCKED = "drive-locked";
+        stored.add(LOCKED);
+        await permissions.initializeDocumentProtection(LOCKED, HOST, true);
+        const { syncManager, inboxes } = makeChannels(DRIVE, LOCKED);
+
+        // One new document in each drive.
+        await expect(
+          pushToChannelsAs(BUILDER, syncManager, [
+            [DRIVE, createdIn("doc-a")],
+            [LOCKED, createdIn("doc-b", LOCKED)],
+          ]),
+        ).rejects.toThrow("Forbidden");
+        // One new document carried in both drives' channels.
+        await expect(
+          pushToChannelsAs(BUILDER, syncManager, [
+            [DRIVE, [create("doc-c", 0)]],
+            [LOCKED, [create("doc-c", 0)]],
+          ]),
+        ).rejects.toThrow("Forbidden");
+
+        for (const inbox of inboxes) expect(inbox).not.toHaveBeenCalled();
+        for (const documentId of ["doc-a", "doc-b", "doc-c"]) {
+          expect(await storedRows(documentId)).toEqual(NO_ROWS);
+        }
+      });
+
+      it("keeps the rows of documents one channel queued when another channel's inbox throws", async () => {
+        const SECOND = "drive-second";
+        stored.add(SECOND);
+        await permissions.initializeDocumentProtection(SECOND, HOST, true);
+        await permissions.grantPermission(SECOND, BUILDER, "WRITE", HOST);
+        const { syncManager, inboxes } = makeChannels(DRIVE, SECOND);
+        inboxes[1]!.mockImplementation(() => {
+          throw new Error("inbox closed");
+        });
+
+        await expect(
+          pushToChannelsAs(BUILDER, syncManager, [
+            [DRIVE, createdIn("doc-a")],
+            [SECOND, createdIn("doc-b", SECOND)],
+          ]),
+        ).rejects.toThrow("inbox closed");
+
+        expect(inboxes[0]).toHaveBeenCalledTimes(1);
+        expect(await storedRows("doc-a")).toEqual({
+          protection: [{ protected: true, ownerAddress: BUILDER }],
+          grants: [
+            { userAddress: BUILDER, permission: "ADMIN", grantedBy: BUILDER },
+          ],
+        });
+        expect(await storedRows("doc-b")).toEqual(NO_ROWS);
+      });
+
+      it("writes unprotected rows under defaultProtection false: the pusher manages, reads and writes are unchanged", async () => {
+        const open = new DocumentPermissionService(db, {
+          defaultProtection: false,
+        });
+        const openAuthorization = createAuthorizationService(
+          {
+            admins: [],
+            defaultProtection: false,
+            policy: AuthorizationPolicy.DOCUMENT_PERMISSIONS,
+          },
+          open,
+          () => Promise.resolve([]),
+        );
+        const id = "doc-open" as CanonicalDocumentId;
+        const access = async () => ({
+          reads: await Promise.all(
+            ["0xstranger", undefined].map((caller) =>
+              openAuthorization.canRead(id, caller),
+            ),
+          ),
+          writes: await Promise.all(
+            ["0xstranger", undefined].map((caller) =>
+              openAuthorization.canWrite(id, caller),
+            ),
+          ),
+        });
+        const before = await access();
+        expect(await openAuthorization.canManage(id, BUILDER)).toBe(false);
+        const made = makeSyncManager(undefined, DRIVE);
+
+        await expect(
+          callPushSyncEnvelopes(
+            buildSubgraph(openAuthorization, made.syncManager, undefined, open),
+            createContext({ userAddress: BUILDER }),
+            createdIn(id),
+          ),
+        ).resolves.toBe(true);
+
+        expect(await storedRows(id)).toEqual({
+          protection: [{ protected: false, ownerAddress: BUILDER }],
+          grants: [
+            { userAddress: BUILDER, permission: "ADMIN", grantedBy: BUILDER },
+          ],
+        });
+        expect(await access()).toEqual(before);
+        expect(before).toEqual({ reads: [true, true], writes: [true, true] });
+        expect(await openAuthorization.canManage(id, BUILDER)).toBe(true);
       });
     });
   });
