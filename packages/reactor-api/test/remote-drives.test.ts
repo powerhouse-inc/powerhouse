@@ -22,13 +22,26 @@ import {
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
+import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchRemoteDriveInfo } from "../src/graphql/reactor/resolvers.js";
 import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
 import type { SubgraphArgs } from "../src/graphql/types.js";
-import type { IAuthorizationService } from "../src/services/authorization.service.js";
+import {
+  AuthorizationPolicy,
+  createAuthorizationService,
+  type IAuthorizationService,
+} from "../src/services/authorization.service.js";
+import { DocumentPermissionService } from "../src/services/document-permission.service.js";
+import { createGetParentIdsFn } from "../src/services/get-parent-ids.js";
+import type { DocumentPermissionDatabase } from "../src/utils/db.js";
 import { withHalves } from "./utils/client-halves.js";
 import { createResolverBridge } from "./utils/gql-resolver-bridge.js";
+import { openReactorPermissionStore } from "./utils/reactor-permission-store.js";
+import {
+  startReactorHttpServer,
+  type ReactorHttpServer,
+} from "./utils/reactor-http-server.js";
 
 const OPERATOR = "0x00000000000000000000000000000000000000aa";
 const STRANGER = "0x00000000000000000000000000000000000000bb";
@@ -517,4 +530,196 @@ describe("remote drives on a switchboard reactor", () => {
     );
     expect(requests).toEqual([]);
   });
+});
+
+// The peer as an install serves it: the reactor subgraph over HTTP under
+// DOCUMENT_PERMISSIONS with defaultProtection, a bearer that is its caller's
+// address. The drive is pre-granted as Vetra Labs grants an app's drive.
+describe("a publish to a peer that enforces document permissions", () => {
+  const LABS = "0x00000000000000000000000000000000000000c1";
+  const BUILDER = "0x00000000000000000000000000000000000000c2";
+  const READER = "0x00000000000000000000000000000000000000c3";
+  let host: InProcessReactorClientModule;
+  let peer: InProcessReactorClientModule;
+  let db: Kysely<DocumentPermissionDatabase>;
+  let permissions: DocumentPermissionService;
+  let server: ReactorHttpServer;
+  let subgraph: ReactorSubgraph;
+  /** Who the host's sync channels present themselves as at the peer. */
+  let bearer: string;
+
+  beforeEach(async () => {
+    bearer = BUILDER;
+    peer = await new ReactorClientBuilder()
+      .withReactorBuilder(
+        new ReactorBuilder()
+          .withChannelScheme(ChannelScheme.SWITCHBOARD)
+          .withDocumentModelSources(MODELS),
+      )
+      .withCreateSignaturePolicy("legacy")
+      .buildModule();
+    db = await openReactorPermissionStore();
+    permissions = new DocumentPermissionService(db, {
+      defaultProtection: true,
+    });
+    const authorization = createAuthorizationService(
+      {
+        admins: [],
+        defaultProtection: true,
+        policy: AuthorizationPolicy.DOCUMENT_PERMISSIONS,
+      },
+      permissions,
+      createGetParentIdsFn(peer.read),
+    );
+    server = await startReactorHttpServer(
+      peer,
+      authorization,
+      undefined,
+      undefined,
+      {
+        syncManager: peer.reactorModule!.syncModule!.syncManager,
+        documentPermissionService: permissions,
+      },
+    );
+
+    host = await new ReactorClientBuilder()
+      .withReactorBuilder(
+        new ReactorBuilder()
+          .withChannelScheme(ChannelScheme.SWITCHBOARD)
+          .withAdditionalChannelFactory(
+            GQL_CHANNEL_TYPE,
+            ({ logger, jwtHandler, queue, onRefused }) =>
+              new GqlRequestChannelFactory(
+                logger,
+                jwtHandler,
+                queue,
+                onRefused,
+              ),
+          )
+          .withJwtHandler(() => Promise.resolve(bearer))
+          .withDocumentModelSources(MODELS),
+      )
+      .withCreateSignaturePolicy("legacy")
+      .buildModule();
+    const hostSync = host.reactorModule!.syncModule!;
+    subgraph = new ReactorSubgraph({
+      reactorClient: host.client,
+      authorizationService: {
+        config: { admins: [OPERATOR] },
+        isOperator: (address?: string) => address === OPERATOR,
+        isSupremeAdmin: (address?: string) => address === OPERATOR,
+      } as unknown as IAuthorizationService,
+      relationalDb: {},
+      analyticsStore: {},
+      graphqlManager: {},
+      syncManager: hostSync.syncManager,
+      remoteSync: {
+        inspector: hostSync.syncInspector,
+        jwtHandler: () => Promise.resolve(bearer),
+      },
+    } as unknown as SubgraphArgs);
+  });
+
+  afterEach(async () => {
+    await host.reactorModule!.syncModule!.syncManager.shutdown().completed;
+    await peer.reactorModule!.syncModule!.syncManager.shutdown().completed;
+    await host.reactorModule!.reactor.kill().completed;
+    await server.close();
+    await peer.reactorModule!.reactor.kill().completed;
+    await db.destroy();
+  });
+
+  const publishDrive = (url: string) =>
+    (
+      subgraph.resolvers as unknown as Record<string, Record<string, Field>>
+    ).Mutation.publishDrive(
+      undefined,
+      { url },
+      withHalves(
+        { user: { address: OPERATOR }, headers: {}, db: {} },
+        host.client,
+      ),
+    ) as Promise<Row>;
+
+  /** The drive `pub` with two new documents in it, on the host. */
+  async function driveWithTwoDocuments(): Promise<void> {
+    await driveWithChild(host, "pub", "doc-a");
+    const reactor = host.reactorModule!.reactor;
+    await settled(reactor, await reactor.create(model("doc-b")));
+    await host.client.addRelationship("pub", "doc-b", "child");
+  }
+
+  /** The drive as the install pre-grants it: the builder writes, the reader reads. */
+  async function preGrant(writer?: string): Promise<void> {
+    await permissions.initializeDocumentProtection("pub", LABS, true);
+    if (writer) await permissions.grantPermission("pub", writer, "WRITE", LABS);
+    await permissions.grantPermission("pub", READER, "READ", LABS);
+  }
+
+  async function reads(address: string, id: string): Promise<boolean> {
+    const response = await fetch(server.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${address}`,
+      },
+      body: JSON.stringify({
+        query:
+          "query ($id: String!) { document(idOrSlug: $id) { document { id } } }",
+        variables: { id },
+      }),
+    });
+    const body = (await response.json()) as { errors?: unknown[] };
+    return body.errors === undefined;
+  }
+
+  const DOCUMENTS = ["pub", "doc-a", "doc-b"];
+  const peerHas = (id: string) => exists(peer.reactorModule!.reactor, id);
+
+  it("lands a pre-granted drive with its new documents whole, owned by the pusher", async () => {
+    await preGrant(BUILDER);
+    await driveWithTwoDocuments();
+
+    await publishDrive(`${server.url.replace(/\/graphql\/r$/, "")}/d/pub`);
+
+    await vi.waitFor(
+      async () => {
+        for (const id of DOCUMENTS) expect(await peerHas(id)).toBe(true);
+      },
+      { timeout: 15_000 },
+    );
+    expect(await permissions.getDocumentOwner("pub")).toBe(LABS);
+    expect(await permissions.getDocumentOwner("doc-a")).toBe(BUILDER);
+    expect(await permissions.getDocumentOwner("doc-b")).toBe(BUILDER);
+
+    // A reader of the drive reads its documents, through the drive's grant
+    // once the drive's edges are applied; a stranger reads none.
+    await vi.waitFor(
+      async () => {
+        for (const id of DOCUMENTS) expect(await reads(READER, id)).toBe(true);
+      },
+      { timeout: 15_000 },
+    );
+    for (const id of DOCUMENTS) expect(await reads(STRANGER, id)).toBe(false);
+  }, 60_000);
+
+  it("refuses the same push from a caller who cannot write the drive", async () => {
+    await preGrant();
+    await driveWithTwoDocuments();
+    bearer = READER;
+
+    await publishDrive(`${server.url.replace(/\/graphql\/r$/, "")}/d/pub`);
+
+    // Refused whole: the operations are dead letters at the host.
+    await vi.waitFor(
+      () => {
+        const [remote] = host.reactorModule!.syncModule!.syncManager.list();
+        expect(remote.channel.deadLetter.items.length).toBeGreaterThan(0);
+      },
+      { timeout: 15_000 },
+    );
+    for (const id of DOCUMENTS) expect(await peerHas(id)).toBe(false);
+    expect(await permissions.getDocumentOwner("doc-a")).toBeNull();
+    expect(await permissions.getDocumentOwner("doc-b")).toBeNull();
+  }, 60_000);
 });

@@ -1,8 +1,18 @@
-import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
-import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import {
+  ChannelScheme,
+  DriveCollectionId,
+  ReactorBuilder,
+  ReactorClientBuilder,
+  type InProcessReactorClientModule,
+} from "@powerhousedao/reactor";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
+import {
+  withSignaturePolicy,
+  type DocumentModelModule,
+} from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   AuthorizationPolicy,
   createAuthorizationService,
@@ -679,5 +689,176 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
 
     expect(response.errors?.[0]?.message).toMatch(/non-empty string/);
     expect(await children(victim.id)).toEqual([victim.secret]);
+  });
+});
+
+const TOUCH_CHANNEL = /* GraphQL */ `
+  mutation ($input: TouchChannelInput!) {
+    touchChannel(input: $input) {
+      success
+    }
+  }
+`;
+
+const PUSH = /* GraphQL */ `
+  mutation ($envelopes: [SyncEnvelopeInput!]!) {
+    pushSyncEnvelopes(envelopes: $envelopes)
+  }
+`;
+
+// A push admits the documents it creates in a drive its caller writes. These
+// are the escalations that admission must not open: a CREATE_DOCUMENT for a
+// document that exists, and a new document that links one the caller cannot
+// write.
+describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
+  let module: InProcessReactorClientModule;
+  let db: Kysely<DocumentPermissionDatabase>;
+  let permissions: DocumentPermissionService;
+  let server: ReactorHttpServer;
+  let n = 0;
+
+  beforeAll(async () => {
+    module = await new ReactorClientBuilder()
+      .withReactorBuilder(
+        new ReactorBuilder()
+          .withChannelScheme(ChannelScheme.SWITCHBOARD)
+          .withDocumentModelSources([
+            driveDocumentModelModule as unknown as DocumentModelModule,
+            documentModelDocumentModelModule as unknown as DocumentModelModule,
+          ]),
+      )
+      .withCreateSignaturePolicy("legacy")
+      .buildModule();
+    db = await openReactorPermissionStore();
+    permissions = new DocumentPermissionService(db, {
+      defaultProtection: true,
+    });
+    const authorization = createAuthorizationService(
+      {
+        admins: [ADMIN],
+        defaultProtection: true,
+        policy: AuthorizationPolicy.DOCUMENT_PERMISSIONS,
+      },
+      permissions,
+      createGetParentIdsFn(module.client.read),
+    );
+    server = await startReactorHttpServer(
+      module.client,
+      authorization,
+      undefined,
+      undefined,
+      {
+        syncManager: module.reactorModule!.syncModule!.syncManager,
+        documentPermissionService: permissions,
+      },
+    );
+  });
+
+  afterAll(async () => {
+    await server.close();
+    await module.reactorModule!.syncModule!.syncManager.shutdown().completed;
+    module.reactor.kill();
+    await db.destroy();
+  });
+
+  /** The victim's document, and a drive of the attacker's with a channel to it. */
+  async function setup() {
+    n += 1;
+    const victim = await createFixture(module.client, `sync-victim-${n}`);
+    await permissions.initializeDocumentProtection(victim, OWNER, true);
+    const drive = await createFixture(module.client, `sync-own-${n}`);
+    await permissions.initializeDocumentProtection(drive, ATTACKER, true);
+    const channel = `sync-channel-${n}`;
+    const touched = await gql(server, ATTACKER, TOUCH_CHANNEL, {
+      input: {
+        id: channel,
+        name: channel,
+        collectionId: DriveCollectionId.forDrive(drive).key,
+        filter: { documentId: [], scope: [], branch: "main" },
+        sinceTimestampUtcMs: "0",
+      },
+    });
+    expect(touched.errors).toBeUndefined();
+    return { victim, drive, channel };
+  }
+
+  function pushed(
+    documentId: string,
+    pushedAction: ReturnType<typeof action>,
+    index: number,
+  ) {
+    return {
+      operation: {
+        action: pushedAction,
+        hash: `hash-${index}`,
+        index,
+        skip: 0,
+        timestampUtcMs: pushedAction.timestampUtcMs,
+      },
+      context: {
+        documentId,
+        documentType: "powerhouse/document-model",
+        scope: "document",
+        branch: "main",
+        ordinal: index + 1,
+      },
+    };
+  }
+
+  const push = (channel: string, operations: ReturnType<typeof pushed>[]) =>
+    gql(server, ATTACKER, PUSH, {
+      envelopes: [
+        { type: "OPERATIONS", channelMeta: { id: channel }, operations },
+      ],
+    });
+
+  const createAction = (documentId: string) =>
+    action("CREATE_DOCUMENT", {
+      documentId,
+      model: "powerhouse/document-model",
+      version: 0,
+    });
+
+  const childEdge = (sourceId: string, targetId: string) =>
+    action("ADD_RELATIONSHIP", {
+      sourceId,
+      targetId,
+      relationshipType: "child",
+    });
+
+  it("a push cannot claim a document that exists with a CREATE_DOCUMENT", async () => {
+    const { victim, channel } = await setup();
+    const initialize = vi.spyOn(permissions, "initializeDocumentProtection");
+
+    const response = await push(channel, [
+      pushed(victim, createAction(victim), 0),
+      pushed(victim, action("SET_NAME", { name: "pwned" }), 1),
+    ]);
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    expect(initialize).not.toHaveBeenCalled();
+    expect(await permissions.getDocumentOwner(victim)).toBe(OWNER);
+    expect(await permissions.getUserPermission(victim, ATTACKER)).toBeNull();
+    initialize.mockRestore();
+  });
+
+  it("a document a push creates cannot link a document the caller cannot write", async () => {
+    const { victim, drive, channel } = await setup();
+    const fresh = `sync-fresh-${n}`;
+    const initialize = vi.spyOn(permissions, "initializeDocumentProtection");
+
+    const response = await push(channel, [
+      pushed(fresh, createAction(fresh), 0),
+      pushed(drive, childEdge(drive, fresh), 0),
+      pushed(fresh, childEdge(fresh, victim), 1),
+    ]);
+
+    expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
+    // Admitted in the drive the attacker writes, then withdrawn with the push.
+    expect(initialize).toHaveBeenCalledWith(fresh, ATTACKER, true);
+    expect(await permissions.getDocumentOwner(fresh)).toBeNull();
+    expect(await permissions.getUserPermission(fresh, ATTACKER)).toBeNull();
+    expect(await permissions.getDocumentOwner(victim)).toBe(OWNER);
+    initialize.mockRestore();
   });
 });

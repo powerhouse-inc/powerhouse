@@ -78,9 +78,11 @@ describe("ReactorSubgraph Permission Checks", () => {
     authSvc: Partial<IAuthorizationService>,
     syncManager: Partial<ISyncManager> = {},
     syncServingGate?: SyncScopeGate,
+    documentPermissionService?: DocumentPermissionService,
   ): ReactorSubgraph =>
     new ReactorSubgraph({
       syncServingGate,
+      documentPermissionService,
       reactorClient: mockReactorClient as IReactorClient,
       authorizationService: authSvc as IAuthorizationService,
       relationalDb: {} as any,
@@ -2302,7 +2304,7 @@ describe("ReactorSubgraph Permission Checks", () => {
   // Mutation: pushSyncEnvelopes — canMutate per (document, action type) (S-C2)
   // ============================================================
   describe("Mutation: pushSyncEnvelopes", () => {
-    const makeSyncManager = (boundAddress?: string) => {
+    const makeSyncManager = (boundAddress?: string, driveId = "drive-1") => {
       const inboxAdd = vi.fn();
       const notePoll = vi.fn();
       const syncManager = {
@@ -2311,6 +2313,7 @@ describe("ReactorSubgraph Permission Checks", () => {
           meta: {
             id: "channel-1",
             name: "remote-1",
+            collectionId: DriveCollectionId.forDrive(driveId),
             options: { sinceTimestampUtcMs: "0", boundAddress },
           },
           channel: { inbox: { add: inboxAdd }, notePoll },
@@ -2789,6 +2792,279 @@ describe("ReactorSubgraph Permission Checks", () => {
       ])("accepts %s", async (_label, address) => {
         await expect(pushPurge(address)).resolves.toBe(true);
         expect(inboxAdd).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    /**
+     * A document a push creates has no rows yet, so under defaultProtection it
+     * would be refused, and the push with it. A caller who may write the
+     * channel's drive is admitted: the document's rows are written first,
+     * owned by the caller, and the checks pass through them.
+     */
+    describe("a document the push creates, under defaultProtection", () => {
+      const DRIVE = "drive-1";
+      const HOST = "0xhost";
+      const BUILDER = "0xbuilder";
+      const READER = "0xreader";
+      let db: Kysely<DocumentPermissionDatabase>;
+      let permissions: DocumentPermissionService;
+      let authorization: IAuthorizationService;
+      /** The ids the reactor's storage holds. */
+      let stored: Set<string>;
+
+      beforeEach(async () => {
+        db = await openReactorPermissionStore();
+        permissions = new DocumentPermissionService(db, {
+          defaultProtection: true,
+        });
+        // The drive as a host pre-grants it: the builder writes, the reader reads.
+        await permissions.initializeDocumentProtection(DRIVE, HOST, true);
+        await permissions.grantPermission(DRIVE, BUILDER, "WRITE", HOST);
+        await permissions.grantPermission(DRIVE, READER, "READ", HOST);
+        authorization = createAuthorizationService(
+          {
+            admins: [],
+            defaultProtection: true,
+            policy: AuthorizationPolicy.DOCUMENT_PERMISSIONS,
+          },
+          permissions,
+          () => Promise.resolve([]),
+        );
+        stored = new Set([DRIVE]);
+        mockReactorClient.isDocumentIdTaken = vi.fn((id: string) =>
+          Promise.resolve(stored.has(id)),
+        );
+      });
+
+      afterEach(async () => {
+        await db.destroy();
+      });
+
+      const pushAs = (
+        address: string,
+        operations: ReturnType<typeof operationFor>[],
+        made = makeSyncManager(undefined, DRIVE),
+      ) =>
+        callPushSyncEnvelopes(
+          buildSubgraph(
+            authorization,
+            made.syncManager,
+            undefined,
+            permissions,
+          ),
+          createContext({ userAddress: address }),
+          operations,
+        );
+
+      const create = (documentId: string, ordinal = 0) =>
+        operationFor(documentId, "CREATE_DOCUMENT", ordinal, { documentId });
+
+      const edge = (sourceId: string, targetId: string, ordinal = 0) =>
+        operationFor(sourceId, "ADD_RELATIONSHIP", ordinal, {
+          sourceId,
+          targetId,
+          relationshipType: "child",
+        });
+
+      /** A new document and the drive's edge to it, as a pusher sends them. */
+      const createdIn = (documentId: string) => [
+        create(documentId, 0),
+        operationFor(documentId, "SET_NAME", 1),
+        edge(DRIVE, documentId, 2),
+      ];
+
+      const rowsOf = async (documentId: string, address: string) => ({
+        owner: await permissions.getDocumentOwner(documentId),
+        protected: await permissions.isDocumentProtected(documentId),
+        grant: await permissions.getUserPermission(documentId, address),
+      });
+
+      it("admits a new document in a drive the caller writes, owned by the caller, rows first", async () => {
+        const made = makeSyncManager(undefined, DRIVE);
+        const initialize = vi.spyOn(
+          permissions,
+          "initializeDocumentProtection",
+        );
+
+        await expect(pushAs(BUILDER, createdIn("doc-new"), made)).resolves.toBe(
+          true,
+        );
+
+        expect(made.inboxAdd).toHaveBeenCalledTimes(1);
+        expect(initialize).toHaveBeenCalledWith("doc-new", BUILDER, true);
+        expect(initialize.mock.invocationCallOrder[0]).toBeLessThan(
+          made.inboxAdd.mock.invocationCallOrder[0],
+        );
+        expect(await rowsOf("doc-new", BUILDER)).toEqual({
+          owner: BUILDER,
+          protected: true,
+          grant: "ADMIN",
+        });
+        // The drive's own rows are the host's, as they were.
+        expect(await permissions.getDocumentOwner(DRIVE)).toBe(HOST);
+      });
+
+      it.each([
+        ["a reader of the drive", READER],
+        ["a stranger", "0xstranger"],
+      ])(
+        "refuses the same push from %s and writes nothing",
+        async (_label, address) => {
+          const made = makeSyncManager(undefined, DRIVE);
+
+          await expect(
+            pushAs(address, createdIn("doc-new"), made),
+          ).rejects.toThrow("Forbidden");
+
+          expect(made.inboxAdd).not.toHaveBeenCalled();
+          expect(await rowsOf("doc-new", address)).toEqual({
+            owner: null,
+            protected: true,
+            grant: null,
+          });
+        },
+      );
+
+      it("refuses a CREATE_DOCUMENT for an id that exists, leaving its rows", async () => {
+        stored.add("doc-victim");
+        await permissions.initializeDocumentProtection(
+          "doc-victim",
+          "0xvictim",
+          true,
+        );
+        const made = makeSyncManager(undefined, DRIVE);
+
+        await expect(
+          pushAs(BUILDER, createdIn("doc-victim"), made),
+        ).rejects.toThrow("Forbidden");
+
+        expect(made.inboxAdd).not.toHaveBeenCalled();
+        expect(await rowsOf("doc-victim", BUILDER)).toEqual({
+          owner: "0xvictim",
+          protected: true,
+          grant: null,
+        });
+      });
+
+      it("writes no rows for a document that exists without any", async () => {
+        // A document synced before admission existed: stored, never rowed.
+        stored.add("doc-unrowed");
+        const initialize = vi.spyOn(
+          permissions,
+          "initializeDocumentProtection",
+        );
+
+        await expect(pushAs(BUILDER, createdIn("doc-unrowed"))).rejects.toThrow(
+          "Forbidden",
+        );
+
+        expect(initialize).not.toHaveBeenCalled();
+        expect(await permissions.getDocumentOwner("doc-unrowed")).toBeNull();
+      });
+
+      it("removes the rows it wrote when the inbox does not take the operations", async () => {
+        const made = makeSyncManager(undefined, DRIVE);
+        made.inboxAdd.mockImplementation(() => {
+          throw new Error("inbox closed");
+        });
+
+        await expect(
+          pushAs(BUILDER, createdIn("doc-new"), made),
+        ).rejects.toThrow("inbox closed");
+
+        expect(await rowsOf("doc-new", BUILDER)).toEqual({
+          owner: null,
+          protected: true,
+          grant: null,
+        });
+      });
+
+      it("removes the rows it wrote when another operation of the push is refused", async () => {
+        stored.add("doc-other");
+        await permissions.initializeDocumentProtection(
+          "doc-other",
+          "0xother",
+          true,
+        );
+        const made = makeSyncManager(undefined, DRIVE);
+
+        await expect(
+          pushAs(
+            BUILDER,
+            [...createdIn("doc-new"), operationFor("doc-other", "SET_NAME", 3)],
+            made,
+          ),
+        ).rejects.toThrow("Forbidden");
+
+        expect(made.inboxAdd).not.toHaveBeenCalled();
+        expect(await permissions.getDocumentOwner("doc-new")).toBeNull();
+      });
+
+      it("passes an edge whose target is a document the push creates, whatever the order", async () => {
+        const made = makeSyncManager(undefined, DRIVE);
+
+        await expect(
+          pushAs(
+            BUILDER,
+            [
+              edge(DRIVE, "doc-b", 0),
+              edge("doc-a", "doc-b", 0),
+              create("doc-a", 1),
+              create("doc-b", 1),
+            ],
+            made,
+          ),
+        ).resolves.toBe(true);
+
+        expect(made.inboxAdd).toHaveBeenCalledTimes(1);
+        expect(await permissions.getDocumentOwner("doc-a")).toBe(BUILDER);
+        expect(await permissions.getDocumentOwner("doc-b")).toBe(BUILDER);
+      });
+
+      it("keeps the rows an earlier push of the same document wrote", async () => {
+        await permissions.initializeDocumentProtection(
+          "doc-new",
+          BUILDER,
+          true,
+        );
+        const initialize = vi.spyOn(
+          permissions,
+          "initializeDocumentProtection",
+        );
+        const made = makeSyncManager(undefined, DRIVE);
+        made.inboxAdd.mockImplementation(() => {
+          throw new Error("inbox closed");
+        });
+
+        await expect(
+          pushAs(BUILDER, createdIn("doc-new"), made),
+        ).rejects.toThrow("inbox closed");
+
+        expect(initialize).not.toHaveBeenCalled();
+        expect(await rowsOf("doc-new", BUILDER)).toEqual({
+          owner: BUILDER,
+          protected: true,
+          grant: "ADMIN",
+        });
+      });
+
+      it("admits the drive itself only on its own rows, and does not rewrite them", async () => {
+        // The pre-granted drive arrives in the same push as its document.
+        stored.delete(DRIVE);
+        await expect(
+          pushAs(BUILDER, [create(DRIVE, 0), ...createdIn("doc-new")]),
+        ).resolves.toBe(true);
+        expect(await permissions.getDocumentOwner(DRIVE)).toBe(HOST);
+        expect(await permissions.getDocumentOwner("doc-new")).toBe(BUILDER);
+
+        // A drive nobody granted is refused, its documents with it.
+        const made = makeSyncManager(undefined, "drive-2");
+        await expect(
+          pushAs(BUILDER, [create("drive-2", 0), create("doc-2", 1)], made),
+        ).rejects.toThrow("Forbidden");
+        expect(made.inboxAdd).not.toHaveBeenCalled();
+        expect(await permissions.getDocumentOwner("drive-2")).toBeNull();
+        expect(await permissions.getDocumentOwner("doc-2")).toBeNull();
       });
     });
   });

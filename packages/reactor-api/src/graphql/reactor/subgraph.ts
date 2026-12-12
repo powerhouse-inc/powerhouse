@@ -35,7 +35,11 @@ import {
   requireDriveNodeSource,
   type DriveNodeGate,
 } from "./drive-nodes.js";
-import type { ActionInput, Resolvers } from "./gen/graphql.js";
+import type {
+  ActionInput,
+  Resolvers,
+  SyncEnvelopeInput,
+} from "./gen/graphql.js";
 import {
   DocumentChangeFeed,
   ensureJobSubscription,
@@ -373,6 +377,149 @@ export class ReactorSubgraph extends BaseSubgraph {
   /** The address a channel created by this request belongs to, if any. */
   #creatorBinding(ctx: Context): string | undefined {
     return this.syncServingGate ? ctx.user?.address : undefined;
+  }
+
+  /**
+   * Admits the documents a push creates in a drive the caller may write, by
+   * writing their rows before the push's checks run.
+   *
+   * A document a push creates has no rows here: under `defaultProtection` it
+   * is protected, it has no owner, and the edge from its drive is unapplied in
+   * the same push or in a later one (a pusher may page a document and its edge
+   * apart). The checks would refuse it, and the whole push with it. A push is
+   * for one collection, a drive's, and that drive is the new document's parent
+   * by construction. A caller who may write the drive may create documents in
+   * it, as `createDocument` under a parent allows, so each new document gets
+   * the rows a GraphQL create writes, owned by the caller: the bearer, not the
+   * signer of the operations. The per-operation checks and the check on an
+   * edge's target then pass through the owner row. A caller who cannot write
+   * the drive gets nothing written and is refused by those checks.
+   *
+   * Only an id that does not exist in storage is new (a deleted document
+   * exists), so a CREATE_DOCUMENT cannot claim an existing document. An id
+   * that already has an owner keeps its rows (an earlier push of the same
+   * document wrote them). The collection's drive itself is not admitted here:
+   * a drive created by a push is admitted only when its id already has rows
+   * that let the caller write it (a host such as Vetra Labs pre-grants it) or
+   * the caller is an operator, as before.
+   *
+   * Returns the ids whose rows were written, for {@link #withdrawAdmission}.
+   */
+  async #admitNewDocuments(
+    envelopes: ReadonlyArray<SyncEnvelopeInput>,
+    ctx: Context,
+  ): Promise<string[]> {
+    const owner = ctx.user?.address;
+    const permissions = this.documentPermissionService;
+    if (!owner || !permissions) return [];
+
+    // Each new document's id, with the drive of every channel that carries it.
+    const drivesOf = new Map<string, Set<string>>();
+    for (const envelope of envelopes) {
+      const creates = (envelope.operations ?? []).filter(
+        (op) =>
+          op.operation.action.type === "CREATE_DOCUMENT" &&
+          writtenDocumentId(
+            "CREATE_DOCUMENT",
+            op.operation.action.input,
+            op.context.documentId,
+          ) === op.context.documentId,
+      );
+      if (creates.length === 0) continue;
+      const driveId = this.#collectionDriveOf(envelope.channelMeta.id);
+      if (driveId === undefined) continue;
+      for (const op of creates) {
+        const documentId = op.context.documentId;
+        if (documentId === driveId) continue;
+        const drives = drivesOf.get(documentId) ?? new Set<string>();
+        drives.add(driveId);
+        drivesOf.set(documentId, drives);
+      }
+    }
+    if (drivesOf.size === 0) return [];
+
+    const writable = new Map<string, boolean>();
+    const canWriteDrive = async (driveId: string): Promise<boolean> => {
+      let allowed = writable.get(driveId);
+      if (allowed === undefined) {
+        allowed = await this.authorizationService.canWrite(
+          driveId as CanonicalDocumentId,
+          owner,
+        );
+        writable.set(driveId, allowed);
+      }
+      return allowed;
+    };
+
+    const admitted: string[] = [];
+    for (const [documentId, drives] of drivesOf) {
+      let allowed = true;
+      for (const driveId of drives) {
+        if (!(await canWriteDrive(driveId))) {
+          allowed = false;
+          break;
+        }
+      }
+      if (!allowed) continue;
+      if (await this.clientsOf(ctx).write.isDocumentIdTaken(documentId)) {
+        continue;
+      }
+      if ((await permissions.getDocumentOwner(documentId)) !== null) continue;
+      admitted.push(documentId);
+    }
+
+    const written: string[] = [];
+    try {
+      for (const documentId of admitted) {
+        await permissions.initializeDocumentProtection(
+          documentId,
+          owner,
+          this.authorizationService.config.defaultProtection,
+        );
+        written.push(documentId);
+      }
+    } catch (error) {
+      await this.#withdrawAdmission(written, ctx);
+      throw error;
+    }
+    return written;
+  }
+
+  /**
+   * Removes the rows {@link #admitNewDocuments} wrote, for a push whose
+   * operations never reached the inbox: its owner's grant and the protection
+   * row that names the owner. A failure is logged, so the push's own error is
+   * the one its caller hears.
+   */
+  async #withdrawAdmission(
+    documentIds: readonly string[],
+    ctx: Context,
+  ): Promise<void> {
+    const owner = ctx.user?.address;
+    const permissions = this.documentPermissionService;
+    if (!owner || !permissions) return;
+    for (const documentId of documentIds) {
+      try {
+        await permissions.revokePermission(documentId, owner);
+        await permissions.deleteDocumentProtection(documentId);
+      } catch (error) {
+        this.logger.error(
+          "Could not remove the rows written for @documentId, whose push failed: @error",
+          documentId,
+          error,
+        );
+      }
+    }
+  }
+
+  /** The drive of the collection a sync channel is for; undefined without the channel. */
+  #collectionDriveOf(channelId: string): string | undefined {
+    try {
+      return this.syncManager.getById(channelId).meta.collectionId.driveId;
+    } catch {
+      // No such channel: the push is refused when it is queued.
+      return undefined;
+    }
   }
 
   /**
@@ -1637,6 +1784,10 @@ export class ReactorSubgraph extends BaseSubgraph {
 
       pushSyncEnvelopes: async (_parent, args, ctx: Context) => {
         this.logger.debug("pushSyncEnvelopes(@args)", args);
+        // The rows written for the documents this push creates, and whether
+        // its operations reached the inbox: a push that did not arrive leaves
+        // no rows behind.
+        const admission = { documentIds: [] as string[], queued: false };
 
         try {
           // A push claims or proves ownership exactly as a poll does. It has to
@@ -1655,6 +1806,13 @@ export class ReactorSubgraph extends BaseSubgraph {
               action: "push to",
             });
           }
+
+          // A document this push creates in a drive the caller writes gets its
+          // rows now, so the checks below pass through its owner row.
+          admission.documentIds = await this.#admitNewDocuments(
+            args.envelopes,
+            ctx,
+          );
 
           // The rules assertCanApplyActions follows: canMutate per distinct
           // (document, action type) for the operation's own document and, for a
@@ -1748,8 +1906,14 @@ export class ReactorSubgraph extends BaseSubgraph {
           return await resolvers.pushSyncEnvelopes(
             this.syncManager,
             mutableArgs,
+            () => {
+              admission.queued = true;
+            },
           );
         } catch (error) {
+          if (!admission.queued) {
+            await this.#withdrawAdmission(admission.documentIds, ctx);
+          }
           this.logFailure(
             "Error in pushSyncEnvelopes(@args): @Error",
             args,
