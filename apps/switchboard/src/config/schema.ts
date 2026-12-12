@@ -236,6 +236,25 @@ const authSchema = z.object({
     .prefault({}),
 });
 
+/** `PH_SWITCHBOARD_SYNC_SESSION`; an unknown value is refused by name. */
+const syncSessionModeSchema = z.enum(["data-folder"], {
+  error: (issue) =>
+    `sync.session (PH_SWITCHBOARD_SYNC_SESSION) ${JSON.stringify(issue.input)} is not supported: use data-folder, or leave it unset`,
+});
+
+/** Who signs this switchboard's outgoing sync (`addRemoteDrive`, `publishDrive`, `--remote-drive`). */
+const syncSchema = z.object({
+  /**
+   * `data-folder`: per peer, a session of the data folder that a person
+   * approved once at Renown's console (`syncSessionApproval`); anonymous
+   * until then. Unset: the switchboard's Renown user, which it never has,
+   * so anonymous. Never the switchboard's own key.
+   */
+  session: syncSessionModeSchema.optional(),
+  /** The session's label before ` · <peer host>`: `Switchboard sync` if unset. */
+  label: z.string().min(1).optional(),
+});
+
 const inspectionSchema = z.object({
   enabled: z.boolean().default(true),
   admin: z.boolean().default(false),
@@ -341,6 +360,7 @@ export const switchboardConfigSchema = z.object({
   protocol: protocolSchema.prefault({}),
   telemetry: telemetrySchema.prefault({}),
   auth: authSchema.prefault({}),
+  sync: syncSchema.prefault({}),
   inspection: inspectionSchema.prefault({}),
   workers: workersSchema.prefault({}),
   packages: packagesSchema.prefault({}),

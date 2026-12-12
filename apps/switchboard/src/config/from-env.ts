@@ -158,6 +158,10 @@ export function switchboardConfigFromEnv(
         switchboardUrl: blankAsUnset(env.SWITCHBOARD_URL),
       },
     },
+    sync: {
+      // Checked by the schema, which names an unknown value.
+      session: blankAsUnset(env.PH_SWITCHBOARD_SYNC_SESSION),
+    },
     inspection: {
       ...api.inspection,
       enabled: openFeatureFlag(env.INSPECTION_ENABLED),

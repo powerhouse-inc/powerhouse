@@ -13,9 +13,22 @@ import {
   setModelName,
   signaturePolicyOf,
 } from "@powerhousedao/shared/document-model";
-import { MemoryKeyStorage, RenownCryptoBuilder } from "@renown/sdk/node";
+import type { HostPlugin, ResolvedPlugin } from "@powerhousedao/host-core";
+import type { DocumentPermissionService } from "@powerhousedao/reactor-api";
+import { writeCredentialRecord } from "@powerhousedao/shared/clis/credential-records";
+import {
+  newSession,
+  sessionFilePath,
+  writeSessionFile,
+} from "@powerhousedao/shared/clis/sessions";
+import {
+  buildAndSignCredential,
+  MemoryKeyStorage,
+  RenownCryptoBuilder,
+} from "@renown/sdk/node";
 import { Kysely } from "kysely";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -86,7 +99,7 @@ const OPERATED: SwitchboardConfigInput = {
 };
 
 const REMOTE_FIELDS =
-  "name collectionId url state lastSyncedAtUtcMs peerSeenAtUtcMs error";
+  "name collectionId url state lastSyncedAtUtcMs peerSeenAtUtcMs error deadLetters";
 
 type RemoteRow = {
   name: string;
@@ -96,7 +109,79 @@ type RemoteRow = {
   lastSyncedAtUtcMs: string | null;
   peerSeenAtUtcMs: string | null;
   error: string | null;
+  deadLetters: number;
 };
+
+// viem is the SDK's own dependency; the switchboard does not declare it.
+type Account = {
+  address: `0x${string}`;
+  signTypedData(args: unknown): Promise<`0x${string}`>;
+};
+const { privateKeyToAccount } = createRequire(
+  import.meta.resolve("@renown/sdk/node"),
+)("viem/accounts") as {
+  privateKeyToAccount: (key: `0x${string}`) => Account;
+};
+
+/** The builder whose wallet approved B's sync session (an Anvil dev key). */
+const BUILDER = privateKeyToAccount(
+  "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
+);
+/** Who administers A, and pre-grants the drive as Vetra Labs does. */
+const INSTALL_ADMIN = "0x00000000000000000000000000000000000000c1";
+const SYNC_LABEL = "Vetra Studio sync";
+
+/**
+ * B's sync session for the peer at `authority`, as an approval at Renown's
+ * console leaves it in B's data folder: its own key, and the credential
+ * `BUILDER`'s wallet signed for that key.
+ */
+async function approvedSyncSession(dataDir: string, authority: string) {
+  const label = `${SYNC_LABEL} · ${authority}`;
+  const session = newSession(label);
+  const credential = await buildAndSignCredential({
+    signTypedData: (args) => BUILDER.signTypedData(args),
+    address: BUILDER.address,
+    chainId: 1,
+    app: label,
+    appId: session.did,
+    expiresInDays: 30,
+  });
+  writeSessionFile(
+    sessionFilePath({ place: "data-folder", label, address: "", dataDir }),
+    { ...session, credential },
+  );
+  return { did: session.did, credential };
+}
+
+/** A plugin that hands the test the switchboard's permission service. */
+function permissionsPlugin(
+  found: (service: DocumentPermissionService) => void,
+): ResolvedPlugin {
+  return {
+    plugin: {
+      name: "test-permissions",
+      appliesTo: "switchboard",
+      hooks: {
+        onSubgraphsRegistering: (ctx: { api?: unknown }) => {
+          const api = ctx.api as {
+            documentPermissionService?: DocumentPermissionService;
+          };
+          if (api.documentPermissionService) {
+            found(api.documentPermissionService);
+          }
+        },
+      },
+    } as HostPlugin,
+    provenance: "built-in",
+    entry: {
+      enabled: true,
+      verbs: "*",
+      config: {},
+      module: "test-permissions",
+    },
+  };
+}
 
 type GqlResult<T> = { data?: T; errors?: { message: string }[] };
 
@@ -118,6 +203,37 @@ async function reactorGql<T>(
   bearer?: string,
 ): Promise<GqlResult<T>> {
   const response = await fetch(`http://localhost:${port}/graphql/r`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  return (await response.json()) as GqlResult<T>;
+}
+
+/** The dead letters of a remote, as Studio's "Sync live" reads them. */
+const DEAD_LETTERS_QUERY = `query ($name: String!) {
+  inspection {
+    remotes { remoteName mailboxDepths { deadLetter } }
+    deadLetters(remoteName: $name, limit: 5) {
+      remoteName
+      results { id documentId errorType errorMessage operationCount }
+      nextCursor
+    }
+  }
+}`;
+
+/** A request to the switchboard at `path` (a subgraph's mount or `/graphql`). */
+async function gqlAt<T>(
+  port: number,
+  path: string,
+  query: string,
+  variables: Record<string, unknown> = {},
+  bearer?: string,
+): Promise<GqlResult<T>> {
+  const response = await fetch(`http://localhost:${port}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -373,6 +489,125 @@ describe("two switchboards in one process", () => {
     ]);
     expect(await exists(a, driveId)).toBe(false);
   }, 120_000);
+
+  it("syncs as B's approved data-folder session to a peer that grants that person, anonymously before", async () => {
+    let permissions: DocumentPermissionService | undefined;
+    const a = (
+      await boot(
+        "a",
+        {
+          auth: {
+            enabled: true,
+            admins: [INSTALL_ADMIN],
+            defaultProtection: true,
+            documentPermissions: { enabled: true },
+            credentialRefreshMs: 0,
+          },
+        },
+        {
+          pluginComposition: [
+            permissionsPlugin((service) => (permissions = service)),
+          ],
+        },
+      )
+    ).handle;
+    const { handle: b, logger: bLogger } = await boot("b", {
+      ...OPERATED,
+      sync: { session: "data-folder", label: SYNC_LABEL },
+    });
+    const { driveId, childId } = await driveWithChild(b);
+    const bearer = await operatorBearer(b.port);
+    const url = `http://localhost:${a.port}/d/${driveId}`;
+    const name = `remote-drive-${driveId}`;
+
+    // A pre-grants the drive to the builder, as Vetra Labs does.
+    expect(permissions).toBeDefined();
+    await permissions!.initializeDocumentProtection(
+      driveId,
+      INSTALL_ADMIN,
+      true,
+    );
+    await permissions!.grantPermission(
+      driveId,
+      BUILDER.address,
+      "WRITE",
+      INSTALL_ADMIN,
+    );
+
+    // Nobody approved B's session yet: the sync goes anonymous, A refuses it.
+    expect(await publishDrive(b.port, url, bearer)).toMatchObject({
+      name,
+      state: "refused",
+    });
+    expect(await exists(a, driveId)).toBe(false);
+    expect(
+      messages(bLogger).filter((message) =>
+        message.includes("waits for the approval of the session"),
+      ),
+    ).toHaveLength(1);
+
+    // The builder approves B's session for A; A holds the credential's record.
+    const { credential } = await approvedSyncSession(
+      join(root, "b"),
+      `localhost:${a.port}`,
+    );
+    writeCredentialRecord({
+      dataDir: join(root, "a"),
+      credential,
+      source: "cli",
+      writtenBy: "test",
+    });
+
+    // Publishing again retries the kept remote, now as the builder's session.
+    await publishDrive(b.port, url, bearer);
+    await vi.waitFor(async () => {
+      expect(await exists(a, driveId)).toBe(true);
+      expect(await exists(a, childId)).toBe(true);
+    }, SYNCED);
+    await vi.waitFor(async () => {
+      expect(await remotesOf(b.port, bearer)).toEqual([
+        expect.objectContaining({ name, state: "live", deadLetters: 0 }),
+      ]);
+    }, SYNCED);
+    // The document the push created is the builder's at A: the push came as
+    // that person, and B's own key never acted as one.
+    expect((await permissions!.getDocumentOwner(childId))?.toLowerCase()).toBe(
+      BUILDER.address.toLowerCase(),
+    );
+    expect(b.renown?.user).toBeUndefined();
+
+    // An operator reads the remote's dead letters through inspection, on its
+    // own mount and on the supergraph.
+    for (const path of ["/graphql/inspection", "/graphql"]) {
+      const result = await gqlAt<{
+        inspection: {
+          remotes: {
+            remoteName: string;
+            mailboxDepths: { deadLetter: number };
+          }[];
+          deadLetters: {
+            remoteName: string;
+            results: unknown[];
+            nextCursor: string | null;
+          };
+        };
+      }>(b.port, path, DEAD_LETTERS_QUERY, { name }, bearer);
+      expect(result.errors, path).toBeUndefined();
+      expect(result.data?.inspection, path).toEqual({
+        remotes: [{ remoteName: name, mailboxDepths: { deadLetter: 0 } }],
+        deadLetters: { remoteName: name, results: [], nextCursor: null },
+      });
+    }
+    const anonymous = await gqlAt(
+      b.port,
+      "/graphql/inspection",
+      DEAD_LETTERS_QUERY,
+      {
+        name,
+      },
+    );
+    expect(anonymous.errors?.length).toBeGreaterThan(0);
+  }, 180_000);
 
   it("--remote-drive moves data, and a restart neither duplicates the remote nor stops it", async () => {
     const a = (await boot("a", {})).handle;

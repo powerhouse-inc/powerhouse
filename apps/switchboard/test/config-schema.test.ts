@@ -137,6 +137,11 @@ describe("switchboardConfigSchema", () => {
       "a models-only package that is not a list",
       { packages: { modelsOnly: "@powerhousedao/vetra" as never } },
     ],
+    [
+      "a sync session that is not the data folder's",
+      { sync: { session: "instance" as never } },
+    ],
+    ["an empty sync session label", { sync: { label: "" } }],
   ])("refuses %s", (_name, layer) => {
     expect(switchboardConfigSchema.safeParse(layer).success).toBe(false);
   });
@@ -155,10 +160,27 @@ describe("switchboardConfigSchema", () => {
       modelsOnly: ["@powerhousedao/vetra", "/pkgs/models"],
     });
   });
+
+  it("signs outgoing sync with no data-folder session unless sync.session names it", () => {
+    expect(switchboardConfigSchema.parse({}).sync).toEqual({});
+    expect(
+      switchboardConfigSchema.parse({
+        sync: { session: "data-folder", label: "Vetra Studio sync" },
+      }).sync,
+    ).toEqual({ session: "data-folder", label: "Vetra Studio sync" });
+    const refused = switchboardConfigSchema.safeParse({
+      sync: { session: "instance" },
+    });
+    expect(refused.error?.issues[0]?.message).toBe(
+      'sync.session (PH_SWITCHBOARD_SYNC_SESSION) "instance" is not supported: use data-folder, or leave it unset',
+    );
+  });
 });
 
 describe("the config modules", () => {
-  it("load without the server", async () => {
+  // The env mapping loads reactor-api from source: about 8 s on Windows
+  // when no other test file has transformed it yet.
+  it("load without the server", { timeout: 60_000 }, async () => {
     vi.doMock("../src/server.mjs", () => {
       throw new Error("the server was loaded");
     });

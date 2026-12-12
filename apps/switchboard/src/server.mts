@@ -33,6 +33,7 @@ import {
 } from "@powerhousedao/reactor";
 import {
   attachRemoteDrive,
+  createDataFolderSyncSession,
   createHeapSnapshotWriter,
   HttpPackageLoader,
   ImportPackageLoader,
@@ -46,6 +47,7 @@ import {
   reportFailure,
   resolveRenownConfig,
   runDetached,
+  SYNC_SESSION_LABEL,
   telemetryDir,
   type CanonicalDocumentId,
   type ClientInitializerDependencies,
@@ -53,6 +55,7 @@ import {
   type IPackageLoader,
   type PgliteFactory,
   type ResolvedRenownConfig,
+  type SyncSessionHandle,
 } from "@powerhousedao/reactor-api";
 import { httpsHooksPath } from "@powerhousedao/reactor-api/https-hooks";
 import {
@@ -542,6 +545,42 @@ export function renownJwtHandler(
     : undefined;
 }
 
+/** The `.ph` dir of the switchboard's data folder: its auth files and sessions. */
+function authStateDirOf(config: SwitchboardConfig): string {
+  return resolvePhDir(
+    undefined,
+    config.storage.userDataDir
+      ? { PH_USER_DATA_DIR: config.storage.userDataDir }
+      : process.env,
+  );
+}
+
+/**
+ * With `sync.session: data-folder`, the session outgoing sync signs as: per
+ * peer, a key of the data folder a person approves at the switchboard's
+ * Renown (`syncSessionApproval`). Undefined otherwise.
+ */
+export function dataFolderSyncSession(
+  config: SwitchboardConfig,
+  renownConfig: ResolvedRenownConfig,
+  logger: ILogger,
+): SyncSessionHandle | undefined {
+  if (config.sync.session !== "data-folder") return undefined;
+  const dataDir = path.dirname(authStateDirOf(config));
+  logger.info(
+    "Outgoing sync signs as a session of @dir per peer, labelled @label, which a person approves at @renown",
+    path.join(dataDir, ".ph", "sessions"),
+    JSON.stringify(`${config.sync.label ?? SYNC_SESSION_LABEL} · <peer>`),
+    renownConfig.url ?? "the default Renown",
+  );
+  return createDataFolderSyncSession({
+    dataDir,
+    ...(config.sync.label ? { label: config.sync.label } : {}),
+    ...(renownConfig.url ? { renownUrl: renownConfig.url } : {}),
+    logger,
+  });
+}
+
 /** {@link removeLegacyRemoteDrives} on a reactor whose sync has started; never throws. */
 async function stopLegacyRemoteDrives(
   module: InProcessReactorClientModule,
@@ -614,8 +653,17 @@ async function initServer(
   for (const name of modelsOnlyPackages) {
     if (!packages.includes(name)) packages.push(name);
   }
-  // Outgoing sync signs as one identity for its channels and drive-info reads.
-  const syncJwtHandler = options.syncJwtHandler ?? renownJwtHandler(renown);
+  // Outgoing sync signs as one identity for its channels and drive-info reads:
+  // a launcher's handler, else the data-folder session a person approves
+  // (sync.session), else the Renown user, which a switchboard never has.
+  // Never the instance key: renown.user is never set here.
+  const syncSession = options.syncJwtHandler
+    ? undefined
+    : dataFolderSyncSession(config, renownConfig, logger);
+  const syncJwtHandler =
+    options.syncJwtHandler ??
+    syncSession?.jwtHandler ??
+    renownJwtHandler(renown);
   const syncRefusalHandler =
     options.syncRefusalHandler ?? syncRefusalLogger(logger);
 
@@ -1379,7 +1427,10 @@ async function initServer(
       devProject: dev ? basePath : undefined,
       processorConfig: options.processorConfig,
       ...(renown ? { hostSigner: renown.signer } : {}),
-      sync: { jwtHandler: syncJwtHandler },
+      sync: {
+        jwtHandler: syncJwtHandler,
+        ...(syncSession ? { session: syncSession } : {}),
+      },
       configFile: configPath,
       server: {
         basePath: config.server.basePath,
@@ -1391,12 +1442,7 @@ async function initServer(
       },
       auth: {
         ...authSectionOf(config.auth),
-        stateDir: resolvePhDir(
-          undefined,
-          config.storage.userDataDir
-            ? { PH_USER_DATA_DIR: config.storage.userDataDir }
-            : process.env,
-        ),
+        stateDir: authStateDirOf(config),
       },
       attachments: { storage: config.attachments.storage },
       mcp: options.mcp ?? true,

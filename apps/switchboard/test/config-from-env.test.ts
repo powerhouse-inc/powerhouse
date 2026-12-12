@@ -133,6 +133,7 @@ const KEYS = [
   "PH_REGISTRY_URL",
   "PH_REGISTRY_PACKAGES",
   "PH_SWITCHBOARD_PACKAGES_MODELS_ONLY",
+  "PH_SWITCHBOARD_SYNC_SESSION",
   "DYNAMIC_MODEL_LOADING",
   "MCP_ENABLED",
   "PH_WORKFLOWS_ENABLED",
@@ -177,6 +178,7 @@ const ROWS: Record<string, Env> = {
     PH_REGISTRY_URL: "http://localhost:8080",
     PH_REGISTRY_PACKAGES: "@acme/a, @acme/b",
     PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: " @powerhousedao/vetra, ,/pkgs/x ",
+    PH_SWITCHBOARD_SYNC_SESSION: " data-folder ",
     PH_CATCH_UP_PRIORITY: "3",
   },
   "Postgres with workers": {
@@ -255,6 +257,7 @@ const ROWS: Record<string, Env> = {
     MCP_ENABLED: "",
     PH_REGISTRY_URL: "",
     PH_SWITCHBOARD_PACKAGES_MODELS_ONLY: "",
+    PH_SWITCHBOARD_SYNC_SESSION: " ",
   },
 };
 
@@ -409,6 +412,10 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       );
       expect(config.packages.dynamic).toBe(
         row.DYNAMIC_MODEL_LOADING === "true",
+      );
+      // New with the key, as modelsOnly.
+      expect(config.sync).toEqual(
+        row === ROWS["a typical dev setup"] ? { session: "data-folder" } : {},
       );
       const privacy = config.features.privacy;
       expect(

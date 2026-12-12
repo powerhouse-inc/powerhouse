@@ -144,11 +144,12 @@ export type StartServerOptions = {
   /**
    * The bearer outgoing sync presents to a peer (`--remote-drive`,
    * `addRemoteDrive`, `publishDrive`): its channels and the drive-info read.
-   * Default: the switchboard's Renown user, `renown.getBearerToken({
-   * expiresIn: 10, aud: url })`, undefined (anonymous) with no user signed in.
-   * A launcher that syncs on someone's behalf passes its own (stage C:
-   * Studio's Cli, with the builder's session). Ignored with a caller-provided
-   * `reactor`, whose channels the caller built.
+   * Default: with `sync.session: data-folder`, the data-folder session a
+   * person approved for the peer (anonymous until then); else the
+   * switchboard's Renown user, `renown.getBearerToken({ expiresIn: 10, aud:
+   * url })`, undefined (anonymous) with no user signed in, which a switchboard
+   * never has. A launcher that syncs on someone's behalf may pass its own.
+   * Ignored with a caller-provided `reactor`, whose channels the caller built.
    */
   syncJwtHandler?: JwtHandler;
   /** Told when a peer refuses outgoing sync (HTTP 401 or 403). Default: a

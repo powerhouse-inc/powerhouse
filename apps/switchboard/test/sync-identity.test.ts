@@ -1,7 +1,15 @@
 import type { IRenown } from "@renown/sdk/node";
 import type { ILogger } from "document-model";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { renownJwtHandler, syncRefusalLogger } from "../src/server.mjs";
+import { switchboardConfigSchema } from "../src/config/schema.js";
+import {
+  dataFolderSyncSession,
+  renownJwtHandler,
+  syncRefusalLogger,
+} from "../src/server.mjs";
 
 function stubLogger() {
   const logger = {
@@ -42,6 +50,52 @@ describe("the switchboard's outgoing sync identity", () => {
     );
     expect(getBearerToken).not.toHaveBeenCalled();
     expect(renownJwtHandler(null)).toBeUndefined();
+  });
+
+  it("signs as a session of the data folder only when sync.session names it", async () => {
+    const root = mkdtempSync(join(tmpdir(), "switchboard-sync-session-"));
+    const previous = process.env.PH_IDENTITY_HOME;
+    process.env.PH_IDENTITY_HOME = join(root, "home");
+    try {
+      const renown = { url: "https://renown.test", switchboardUrl: undefined };
+      const logger = stubLogger();
+      const config = (sync: object) =>
+        switchboardConfigSchema.parse({
+          storage: { userDataDir: join(root, "studio") },
+          sync,
+        });
+
+      expect(
+        dataFolderSyncSession(config({}), renown, logger as never),
+      ).toBeUndefined();
+
+      const session = dataFolderSyncSession(
+        config({ session: "data-folder", label: "Vetra Studio sync" }),
+        renown,
+        logger as never,
+      );
+      expect(session).toBeDefined();
+      // Its approval is asked at the switchboard's Renown, for the data
+      // folder the switchboard keeps its credentials in.
+      const started = session!.startApproval({
+        host: "https://labs.example/d/app",
+      });
+      expect(started.label).toBe("Vetra Studio sync · labs.example");
+      expect(started.approvalUrl).toMatch(/^https:\/\/renown\.test\/console\?/);
+      // Unapproved, it mints nothing: the sync goes anonymous.
+      expect(
+        await session!.jwtHandler("https://labs.example/graphql/r"),
+      ).toBeUndefined();
+      expect(
+        (logger.info.mock.calls as unknown[][]).some(([message]) =>
+          String(message).startsWith("Outgoing sync signs as a session of"),
+        ),
+      ).toBe(true);
+    } finally {
+      if (previous === undefined) delete process.env.PH_IDENTITY_HOME;
+      else process.env.PH_IDENTITY_HOME = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("warns of a refusal once per remote and reason, then logs repeats at debug", () => {
