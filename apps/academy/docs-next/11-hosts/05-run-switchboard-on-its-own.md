@@ -81,7 +81,7 @@ Switchboard always loads the project's own package. It loads more packages from 
 | `PH_PACKAGES` | A comma-separated list of installed packages. |
 | `PH_REGISTRY_PACKAGES` | A comma-separated list of packages, fetched from the package registry at start. |
 | `DYNAMIC_MODEL_LOADING=true`, or `packages: { dynamic: true }` on the host's backend | A document model the reactor doesn't have, fetched from the registry when a document of that type arrives. |
-| `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY`, or `packages: { modelsOnly: [...] }` in `config.switchboard` | Installed packages, for their document models only. |
+| `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY`, or `packages: { modelsOnly: [...] }` in `config.switchboard` | Installed packages or package paths, for their document models only. |
 
 The registry settings need a registry: `PH_REGISTRY_URL`, or `packageRegistryUrl` in `powerhouse.config.json`. Switchboard caches fetched packages in `.ph/registry-packages`.
 
@@ -102,6 +102,10 @@ export default {
 ```
 
 Switchboard loads a package in `modelsOnly` whether `packages.list` names it or not. A package in both lists loads its models only. Write its name the same way in both lists. In a package's host, the names are found from the package, as in `packages.list`.
+
+An entry in `modelsOnly` is an installed package's name or a path to a package, as in `packages.list`.
+
+Only the package's own subgraphs are left out. Switchboard still serves a generated subgraph for each of its document models, unless `DOCUMENT_MODEL_SUBGRAPHS_ENABLED=false`. See [Document model subgraphs](../12-switchboard-api/03-document-model-subgraphs.md).
 
 ## The classic command
 
