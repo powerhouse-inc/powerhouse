@@ -49,7 +49,7 @@ export const update = command({
       import("./update-packages.js"),
     ]);
     const registryUrl = resolveRegistryUrl({ projectPath: process.cwd() });
-    const packageJson = await readPackage();
+    const packageJson = await readPackage({ normalize: false });
 
     if (packageJson.dependencies) {
       for (const [name, version] of Object.entries(packageJson.dependencies)) {

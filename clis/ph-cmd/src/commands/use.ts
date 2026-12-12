@@ -83,7 +83,7 @@ export const use = command({
       `▶️ Updating project to use ${chalk.bold(version ?? tag)}...\n`,
     );
 
-    const packageJson = await readPackage();
+    const packageJson = await readPackage({ normalize: false });
 
     if (packageJson.dependencies) {
       for (const [name, existingVersion] of Object.entries(
