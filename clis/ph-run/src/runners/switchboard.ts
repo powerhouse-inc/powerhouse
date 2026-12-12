@@ -390,32 +390,45 @@ async function createDeclaredDrive(
 
 /**
  * A package's switchboard serves the package's models: each package name in
- * its `packages.list` is found from the package root (its own dependency, as
- * its runner and plugins are) and handed to the server by its real folder.
- * By name the server would look from its own install and the project. Paths
- * stay as written, and a project host's list is unchanged.
+ * its `packages.list` and `packages.modelsOnly` is found from the package
+ * root (its own dependency, as its runner and plugins are) and handed to the
+ * server by its real folder. By name the server would look from its own
+ * install and the project. Paths stay as written, and a project host's lists
+ * are unchanged.
  */
 function packagesFromHostPackage(
   config: SwitchboardConfigInput,
   host: SwitchboardHostParsed,
   hostPackage: RunnerContext["hostPackage"],
 ): SwitchboardConfigInput {
-  const list = config.packages?.list;
-  if (!hostPackage || !list || list.length === 0) return config;
-  const roots = list.map((entry) => {
-    if (path.isAbsolute(entry) || !PACKAGE_NAME_PATTERN.test(entry)) {
-      return entry;
-    }
-    const root = resolvePackageRoot(hostPackage.root, entry);
-    if (root === undefined) {
-      throw new RunnerError(
-        `${hostFileLabel(host.name, hostPackage)}: config.switchboard.packages.list names "${entry}", which is not installed in ${hostPackage.name} (looked up from ${hostPackage.root}).`,
-        `Add ${entry} as a dependency of ${hostPackage.name}, or name its folder with an absolute path.`,
-      );
-    }
-    return root;
-  });
-  return { ...config, packages: { ...config.packages, list: roots } };
+  const packages = config.packages;
+  if (!hostPackage || !packages) return config;
+  const rootsOf = (key: "list" | "modelsOnly", entries: string[]) =>
+    entries.map((entry) => {
+      if (path.isAbsolute(entry) || !PACKAGE_NAME_PATTERN.test(entry)) {
+        return entry;
+      }
+      const root = resolvePackageRoot(hostPackage.root, entry);
+      if (root === undefined) {
+        throw new RunnerError(
+          `${hostFileLabel(host.name, hostPackage)}: config.switchboard.packages.${key} names "${entry}", which is not installed in ${hostPackage.name} (looked up from ${hostPackage.root}).`,
+          `Add ${entry} as a dependency of ${hostPackage.name}, or name its folder with an absolute path.`,
+        );
+      }
+      return root;
+    });
+  const { list, modelsOnly } = packages;
+  if (!list?.length && !modelsOnly?.length) return config;
+  return {
+    ...config,
+    packages: {
+      ...packages,
+      ...(list?.length ? { list: rootsOf("list", list) } : {}),
+      ...(modelsOnly?.length
+        ? { modelsOnly: rootsOf("modelsOnly", modelsOnly) }
+        : {}),
+    },
+  };
 }
 
 function catchUpTopFromEnv(raw: string | undefined): number | undefined {

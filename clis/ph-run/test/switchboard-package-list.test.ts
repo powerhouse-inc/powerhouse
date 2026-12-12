@@ -73,28 +73,45 @@ afterAll(() => {
   rmSync(base, { recursive: true, force: true, maxRetries: 10 });
 });
 
-const host = (list: string[]) =>
+const host = (list: string[], modelsOnly?: string[]) =>
   switchboardRunner.hostSchema.parse({
     name: "switchboard",
     runner: { module: "@powerhousedao/ph-cli/runners/switchboard", port: 0 },
-    config: { switchboard: { packages: { disableLocal: true, list } } },
+    config: {
+      switchboard: {
+        packages: {
+          disableLocal: true,
+          list,
+          ...(modelsOnly ? { modelsOnly } : {}),
+        },
+      },
+    },
   });
 
-/** The list the server is given for `list`, from a package's host or not. */
-async function listGiven(
+/** The packages the server is given for `list` (and `modelsOnly`), from a package's host or not. */
+async function packagesGiven(
   list: string[],
   hostPackage?: RunnerContext["hostPackage"],
-): Promise<string[] | undefined> {
+  modelsOnly?: string[],
+): Promise<SwitchboardConfigInput["packages"]> {
   state.configs.length = 0;
   await expect(
-    switchboardRunner.run(host(list), {
+    switchboardRunner.run(host(list, modelsOnly), {
       projectRoot: project,
       ...(hostPackage ? { hostPackage } : {}),
       verb: "run",
       env: {},
     } satisfies RunnerContext),
   ).rejects.toBeInstanceOf(NotStarted);
-  return state.configs.at(0)?.packages?.list;
+  return state.configs.at(0)?.packages;
+}
+
+/** The list the server is given for `list`, from a package's host or not. */
+async function listGiven(
+  list: string[],
+  hostPackage?: RunnerContext["hostPackage"],
+): Promise<string[] | undefined> {
+  return (await packagesGiven(list, hostPackage))?.list;
 }
 
 describe("a package switchboard's packages.list", () => {
@@ -131,6 +148,55 @@ describe("a package switchboard's packages.list", () => {
       } satisfies RunnerContext),
     ).rejects.toThrow(
       /@acme\/tools\/hosts\/switchboard\/host\.js: config\.switchboard\.packages\.list names "@acme\/nope", which is not installed in @acme\/tools/,
+    );
+    expect(state.configs).toEqual([]);
+  });
+});
+
+describe("a package switchboard's packages.modelsOnly", () => {
+  it("resolves each package name from the package root, as list does; paths stay", async () => {
+    const elsewhere = path.join(base, "elsewhere");
+    expect(
+      await packagesGiven([tools], { name: "@acme/tools", root: tools }, [
+        "@acme/models",
+        "plain-models",
+        elsewhere,
+      ]),
+    ).toMatchObject({
+      list: [tools],
+      modelsOnly: [
+        models,
+        path.join(tools, "node_modules", "plain-models"),
+        elsewhere,
+      ],
+    });
+  });
+
+  it("maps a modelsOnly list with no list beside it", async () => {
+    expect(
+      await packagesGiven([], { name: "@acme/tools", root: tools }, [
+        "@acme/models",
+      ]),
+    ).toMatchObject({ list: [], modelsOnly: [models] });
+  });
+
+  it("keeps a project host's names as written", async () => {
+    expect(
+      await packagesGiven(["plain-models"], undefined, ["@acme/models"]),
+    ).toMatchObject({ list: ["plain-models"], modelsOnly: ["@acme/models"] });
+  });
+
+  it("refuses a name the package does not have installed, naming the key", async () => {
+    state.configs.length = 0;
+    await expect(
+      switchboardRunner.run(host([], ["@acme/nope"]), {
+        projectRoot: project,
+        hostPackage: { name: "@acme/tools", root: tools },
+        verb: "run",
+        env: {},
+      } satisfies RunnerContext),
+    ).rejects.toThrow(
+      /config\.switchboard\.packages\.modelsOnly names "@acme\/nope", which is not installed in @acme\/tools/,
     );
     expect(state.configs).toEqual([]);
   });
