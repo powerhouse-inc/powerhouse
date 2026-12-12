@@ -413,7 +413,7 @@
                   "type": "string",
                   "enum": ["data-folder"]
                 },
-                "label": {
+                "projectDir": {
                   "type": "string",
                   "minLength": 1
                 }
