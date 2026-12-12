@@ -21,6 +21,11 @@ export interface ConsoleLoginOptions {
   onOpenFailed?: (url: string) => void;
   /** AbortSignal to cancel the login flow */
   signal?: AbortSignal;
+  /**
+   * The label the credential signs (the console's `app`): "<label> for
+   * <person>". Unset: the key's own DID, which the console reads as no label.
+   */
+  label?: string;
 }
 
 interface PendingSessionResponse {
@@ -115,7 +120,7 @@ export async function consoleLogin(
   const loginUrl = new URL("/console", options.renownUrl);
   loginUrl.searchParams.set("session", sessionId);
   loginUrl.searchParams.set("connect", renown.did);
-  loginUrl.searchParams.set("app", renown.did);
+  loginUrl.searchParams.set("app", options.label ?? renown.did);
 
   const url = loginUrl.toString();
   options.onLoginUrl?.(url, sessionId);

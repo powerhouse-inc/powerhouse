@@ -17,6 +17,8 @@ export interface BrowserLoginOptions {
   onBrowserOpenFailed?: (url: string) => void;
   /** AbortSignal to cancel the login flow */
   signal?: AbortSignal;
+  /** The label the login's credential signs; see `ConsoleLoginOptions.label`. */
+  label?: string;
 }
 
 export interface BrowserLoginResult {
@@ -79,6 +81,7 @@ export async function browserLogin(
     onPollTick: options.onPollTick,
     onOpenFailed: options.onBrowserOpenFailed,
     signal: options.signal,
+    ...(options.label === undefined ? {} : { label: options.label }),
   });
   return { user, cliDid: renown.did };
 }
