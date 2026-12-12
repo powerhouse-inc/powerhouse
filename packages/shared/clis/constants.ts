@@ -352,8 +352,8 @@ export const SUPERSEDED_PACKAGE_SCRIPTS: Partial<
 // Scripts earlier scaffolds wrote under names `packageScripts` no longer has.
 // `ph migrate` handles one that still holds the scaffold's value: it sets
 // `replacement` when the project has `host`, and removes a script that has no
-// replacement, as the file it ran is gone. Any other value is the project's
-// own and stays.
+// replacement, as the command or file it ran is gone. Any other value is the
+// project's own and stays.
 export const RETIRED_PACKAGE_SCRIPTS: Record<
   string,
   { values: readonly string[]; replacement?: string; host?: string }
@@ -363,6 +363,7 @@ export const RETIRED_PACKAGE_SCRIPTS: Record<
     replacement: "ph-cli run switchboard",
     host: "switchboard",
   },
+  service: { values: ["ph-cli service"] },
   "service-startup": {
     values: [
       "bash ./node_modules/@powerhousedao/ph-cli/dist/scripts/service-startup.sh",
