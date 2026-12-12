@@ -95,9 +95,10 @@ Switchboard remote sync (`--remote-drive`, `addRemoteDrive`, `publishDrive`; rec
 
 Sync session (`sync.session: data-folder`, `syncSessionApproval`, `syncSessionStatus`; recorded 2026-12-12):
 
-- A peer's door takes the sync session's bearer as the person who approved it: only its `aud` binds it to the peer. The label's `· <host>` and the console's "documents only" are page text, and the credential names no host, so the session's key could mint bearers for any host that checks the same Renown, administering where that person is an operator. Accepted for now; follow-up: a door rule for sync-labelled sessions (`packages/renown/src/credential-verifier.ts`, `packages/reactor-api/src/services/auth.service.ts`).
-- Withdrawing the session's record in the switchboard's data folder (`ph credentials withdraw`) stops it signing there. A peer that learnt the credential from Renown holds no record to withdraw: it ends at Renown or at its end date.
-- A pending approval lives in the switchboard's memory for 30 minutes; a restart loses it, and the next `syncSessionApproval` asks again for the same key.
+- The sync signs with the app's founding key (`<project>/.ph/app.key.json`) under a credential labelled `sync` that the person signs at Renown's console, kept in the switchboard's data folder (`.ph/app-credentials/sync.json` and its record). A peer's door takes its bearer as that person: only its `aud` binds it to the peer. The console's host and "documents only" are page text and the credential names no host, so the founding key could mint bearers for any host that checks the same Renown, administering where that person is an operator. Accepted for now; follow-up: a door rule for sync-labelled credentials (`packages/renown/src/credential-verifier.ts`, `packages/reactor-api/src/services/auth.service.ts`).
+- Withdrawing the credential's record in the switchboard's data folder (`ph credentials withdraw`) stops it signing there. A peer that learnt the credential from Renown holds no record to withdraw: it ends at Renown or at its end date.
+- A pending approval lives in the switchboard's memory for 30 minutes; a restart loses it, and the next `syncSessionApproval` asks again.
+- `ph login` labels its console link `ph` (its credential reads "ph for <person>"). A login approved before keeps Renown's unlabelled `renown-app` until one new `ph login`.
 
 Sync admission of new documents (`pushSyncEnvelopes` under DOCUMENT_PERMISSIONS; recorded at merge, 2026-12-12):
 
