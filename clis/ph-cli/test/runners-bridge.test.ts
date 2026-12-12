@@ -699,6 +699,45 @@ describe("switchboard bridge runner", () => {
     });
   });
 
+  it("checks credentials at the project's Renown, unless RENOWN_URL or the host names one", async () => {
+    const runner = await import("../src/runners/switchboard.js");
+    const { startSwitchboard } =
+      await import("@powerhousedao/ph-run/switchboard");
+    const project = mkdtempSync(join(tmpdir(), "ph-cli-project-renown-"));
+    try {
+      writeFileSync(
+        join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: "https://renown.acme.test" } },
+        }),
+      );
+      const renownOf = async (
+        env: Record<string, string>,
+        own?: { auth: { renown: { url: string } } },
+      ) => {
+        vi.mocked(startSwitchboard).mockClear();
+        await runner.run(
+          switchboard({
+            name: "lab-switchboard",
+            runner: { module: "m" },
+            ...(own ? { config: { switchboard: own } } : {}),
+          }),
+          { ...ctx, projectRoot: project, env },
+        );
+        return vi.mocked(startSwitchboard).mock.calls[0][2]?.auth?.renown?.url;
+      };
+      expect(await renownOf({})).toBe("https://renown.acme.test");
+      expect(await renownOf({ RENOWN_URL: "https://renown.env.test" })).toBe(
+        "https://renown.env.test",
+      );
+      expect(
+        await renownOf({}, { auth: { renown: { url: "https://own.test" } } }),
+      ).toBe("https://own.test");
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   it("refuses a config.switchboard key the runner or the reactor block owns", () => {
     for (const config of [
       { server: { port: 1 } },
@@ -1491,6 +1530,48 @@ describe("connect bridge runner — reactor projection (P2.5)", () => {
     expect(override).toMatchObject({
       renown: { url: "https://renown.test" },
     });
+  });
+
+  it("serves the project's Renown when neither the env nor the host names one", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectStudio } =
+      await import("../src/services/connect-studio.js");
+    const project = mkdtempSync(join(tmpdir(), "ph-cli-connect-renown-"));
+    try {
+      writeFileSync(
+        join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: "https://renown.acme.test" } },
+        }),
+      );
+      const renownOf = async (
+        env: Record<string, string>,
+        config?: { renown: { url: string } },
+      ) => {
+        vi.mocked(runConnectStudio).mockClear();
+        await runner.dev(
+          connect({
+            name: "lab-connect",
+            runner: { module: "m", port: 6599 },
+            ...(config ? { config } : {}),
+          }),
+          { ...ctx, projectRoot: project, env },
+        );
+        const override = handed(
+          vi.mocked(runConnectStudio).mock.calls[0][2],
+        ) as { renown?: { url?: string } } | undefined;
+        return override?.renown?.url;
+      };
+      expect(await renownOf({})).toBe("https://renown.acme.test");
+      expect(await renownOf({ RENOWN_URL: "https://renown.env.test" })).toBe(
+        "https://renown.env.test",
+      );
+      expect(await renownOf({}, { renown: { url: "https://own.test" } })).toBe(
+        "https://own.test",
+      );
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it("serves a reactor namespace on a host that sets nothing else", async () => {

@@ -11,6 +11,7 @@ import enquirer from "enquirer";
 import { clean, valid } from "semver";
 import type { InitArgs } from "../types.js";
 import { setupRemoteDrive } from "../utils/validate-remote-drive.js";
+import { packageRegistryForInit } from "./init-registry.js";
 import { projectRenownForInit } from "./init-renown.js";
 import path from "node:path";
 
@@ -131,6 +132,9 @@ export async function startInit(args: InitArgs) {
     projectPath: path.resolve(process.cwd(), name),
   });
   if (notice) console.log(chalk.dim(notice));
+  // The package registry of the install that Renown names, if it names one.
+  const registry = await packageRegistryForInit(renownUrl);
+  if (registry.notice) console.log(chalk.dim(registry.notice));
 
   try {
     if (remoteDrive) {
@@ -146,6 +150,9 @@ export async function startInit(args: InitArgs) {
       packageManager: parsedPackageManager,
       tag: parsedTag,
       ...(renownUrl ? { renownUrl } : {}),
+      ...(registry.packageRegistryUrl
+        ? { packageRegistryUrl: registry.packageRegistryUrl }
+        : {}),
     });
 
     if (remoteDrive) {
