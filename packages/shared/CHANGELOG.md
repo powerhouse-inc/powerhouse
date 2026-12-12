@@ -1,3 +1,14 @@
+## 6.3.0-dev.22 (2026-12-12)
+
+### 🩹 Fixes
+
+- **codegen:** retire the template's service script in ph migrate ([#3463](https://github.com/powerhouse-inc/powerhouse/pull/3463))
+- **deps:** accept the zod a 6.2 project pins ([94b2e0909b](https://github.com/powerhouse-inc/powerhouse/commit/94b2e0909b))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.21 (2026-12-11)
 
 ### 🩹 Fixes

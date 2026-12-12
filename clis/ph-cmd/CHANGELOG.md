@@ -1,3 +1,14 @@
+## 6.3.0-dev.22 (2026-12-12)
+
+### 🩹 Fixes
+
+- **ph-cmd:** keep ph use and ph update from normalizing package.json ([#3462](https://github.com/powerhouse-inc/powerhouse/pull/3462))
+- **deps:** accept the zod a 6.2 project pins ([94b2e0909b](https://github.com/powerhouse-inc/powerhouse/commit/94b2e0909b))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.21 (2026-12-11)
 
 ### 🩹 Fixes
