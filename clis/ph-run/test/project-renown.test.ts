@@ -129,6 +129,43 @@ describe("a project's switchboard", () => {
   });
 });
 
+describe("a project's switchboard that signs its sync with the app key", () => {
+  async function syncGiven(
+    sync: SwitchboardConfigInput["sync"],
+  ): Promise<SwitchboardConfigInput["sync"]> {
+    state.configs.length = 0;
+    const host = switchboardRunner.hostSchema.parse({
+      name: "switchboard",
+      runner: { module: "@powerhousedao/ph-cli/runners/switchboard", port: 0 },
+      config: {
+        switchboard: {
+          packages: { disableLocal: true },
+          ...(sync ? { sync } : {}),
+        },
+      },
+    });
+    await expect(switchboardRunner.run(host, ctx(tied))).rejects.toBeInstanceOf(
+      NotStarted,
+    );
+    return state.configs.at(0)?.sync;
+  }
+
+  it("signs with the founding key of the project it runs in", async () => {
+    expect(await syncGiven({ session: "data-folder" })).toEqual({
+      session: "data-folder",
+      projectDir: tied,
+    });
+  });
+
+  it("keeps a project its host names, and adds none without the session", async () => {
+    const other = path.join(base, "other");
+    expect(
+      await syncGiven({ session: "data-folder", projectDir: other }),
+    ).toEqual({ session: "data-folder", projectDir: other });
+    expect(await syncGiven(undefined)).toBeUndefined();
+  });
+});
+
 describe("a project's Connect", () => {
   const connect = (host: Record<string, unknown> = {}) =>
     connectRunner.hostSchema.parse({

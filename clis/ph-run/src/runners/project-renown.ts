@@ -17,6 +17,20 @@ function configFileRenownUrl(file: string): string | undefined {
 }
 
 /**
+ * With `sync.session: data-folder`, the project whose founding key
+ * (`.ph/app.key.json`) signs the sync is this one, unless the host names
+ * another (`sync.projectDir`). A package's host runs in the project too.
+ */
+export function withProjectAppKey(
+  config: SwitchboardConfigInput,
+  projectRoot: string,
+): SwitchboardConfigInput {
+  const sync = config.sync;
+  if (sync?.session !== "data-folder" || sync.projectDir) return config;
+  return { ...config, sync: { ...sync, projectDir: projectRoot } };
+}
+
+/**
  * The member's switchboard config with the project's Renown (`auth.renown.url`
  * of the powerhouse.config.json at `projectRoot`, where `ph login` logs in for
  * it) as its `auth.renown.url`, so it checks credentials there and the OS

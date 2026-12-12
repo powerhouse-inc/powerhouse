@@ -37,7 +37,7 @@ import {
   readModelOnlyStore,
   switchboardDevMode,
 } from "./member-config.js";
-import { withProjectRenown } from "./project-renown.js";
+import { withProjectAppKey, withProjectRenown } from "./project-renown.js";
 import { onlyPassed, runnerArgsSchemaOf } from "./runner-args.js";
 import { z } from "zod";
 import { switchboardServiceArgs } from "../services/service-args.js";
@@ -469,12 +469,16 @@ async function start(
   const args = { ...classic, https: passed.https };
   // This member's own config, under the args: nothing is written to the
   // process env, so compound members do not see each other's settings. It
-  // checks credentials at the project's Renown unless it names its own.
-  const memberConfig = withProjectRenown(
-    packagesFromHostPackage(
-      await memberSwitchboardConfig(host, env, { hostFile }),
-      host,
-      ctx.hostPackage,
+  // checks credentials at the project's Renown unless it names its own, and
+  // a sync that signs with the app key signs with the project's.
+  const memberConfig = withProjectAppKey(
+    withProjectRenown(
+      packagesFromHostPackage(
+        await memberSwitchboardConfig(host, env, { hostFile }),
+        host,
+        ctx.hostPackage,
+      ),
+      ctx.projectRoot,
     ),
     ctx.projectRoot,
   );
