@@ -18,6 +18,7 @@ import type { IncomingHttpHeaders } from "http";
 import type { IAuthorizationService } from "../services/authorization.service.js";
 import type { ICredentialInvalidator } from "../services/auth.service.js";
 import type { DocumentPermissionService } from "../services/document-permission.service.js";
+import type { SyncSessionHandle } from "../services/sync-session.js";
 import type { ReadableDocumentsLike } from "../services/readable-documents.js";
 import type { BaseSubgraph } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
@@ -89,6 +90,12 @@ export type RemoteSyncSource = {
    * sign as one identity.
    */
   readonly jwtHandler?: JwtHandler;
+  /**
+   * The session outgoing sync signs as, when it is a data-folder session a
+   * person approves (`sync.session`); `jwtHandler` is then its handler.
+   * Absent: `syncSessionApproval` and `syncSessionStatus` refuse.
+   */
+  readonly session?: SyncSessionHandle;
 };
 
 export type SubgraphArgs = {

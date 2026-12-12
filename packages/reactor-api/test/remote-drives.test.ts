@@ -289,6 +289,7 @@ describe("remote drives on a switchboard reactor", () => {
         expect(row?.state).toBe("live");
         expect(row?.lastSyncedAtUtcMs).not.toBeNull();
         expect(row?.peerSeenAtUtcMs).not.toBeNull();
+        expect(row).toMatchObject({ deadLetters: 0 });
       },
       { timeout: 15_000 },
     );
@@ -721,5 +722,25 @@ describe("a publish to a peer that enforces document permissions", () => {
     for (const id of DOCUMENTS) expect(await peerHas(id)).toBe(false);
     expect(await permissions.getDocumentOwner("doc-a")).toBeNull();
     expect(await permissions.getDocumentOwner("doc-b")).toBeNull();
+
+    // The remote's row counts them, as inspection { remotes } does.
+    const [remote] = host.reactorModule!.syncModule!.syncManager.list();
+    const rows = (await (
+      subgraph.resolvers as unknown as Record<string, Record<string, Field>>
+    ).Query.remotes(
+      undefined,
+      {},
+      withHalves(
+        { user: { address: OPERATOR }, headers: {}, db: {} },
+        host.client,
+      ),
+    )) as (Row & { deadLetters: number })[];
+    expect(rows).toEqual([
+      expect.objectContaining({
+        name: remote.meta.name,
+        deadLetters: remote.channel.deadLetter.items.length,
+      }),
+    ]);
+    expect(rows[0].deadLetters).toBeGreaterThan(0);
   }, 60_000);
 });

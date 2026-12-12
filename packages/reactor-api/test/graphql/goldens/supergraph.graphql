@@ -2689,6 +2689,7 @@ type Mutation {
   addRemoteDrive(url: String!): Remote!
   publishDrive(url: String!): Remote!
   removeRemoteDrive(name: String!): Boolean!
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 
 scalar OID
@@ -2986,6 +2987,7 @@ type Query {
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
   remotes: [Remote!]!
+  syncSessionStatus(host: String!): SyncSession!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -3120,6 +3122,7 @@ type Remote {
   lastSyncedAtUtcMs: String
   peerSeenAtUtcMs: String
   error: String
+  deadLetters: Int!
 }
 
 type RemoteCursor {
@@ -3218,6 +3221,17 @@ input SyncRefusalInput {
   documentId: String!
   branch: String!
   kind: String
+}
+
+type SyncSession {
+  host: String!
+  label: String!
+  status: String!
+  sessionDid: String
+  address: String
+  expirationDate: String
+  approvalUrl: String
+  code: String
 }
 
 type SystemInfo {

@@ -178,6 +178,7 @@ import {
   type McpRequestAuthorizerOptions,
 } from "./services/mcp-request-authorizer.js";
 import { buildSyncServingGate } from "./services/sync-serving-gate.js";
+import type { SyncSessionHandle } from "./services/sync-session.js";
 import {
   resolveRenownConfig,
   type RenownConfig,
@@ -308,9 +309,11 @@ type Options = {
    * when an operator adds a remote drive (`GET /d/<drive>` before the
    * remote is registered): give the handler the reactor got from
    * `withJwtHandler`, so discovery and the channel sign as one identity.
-   * Absent: drive info is read anonymously.
+   * Absent: drive info is read anonymously. `session`: the data-folder
+   * session `jwtHandler` mints from, whose approval an operator asks for
+   * (`syncSessionApproval`, `syncSessionStatus`).
    */
-  sync?: { jwtHandler?: JwtHandler };
+  sync?: { jwtHandler?: JwtHandler; session?: SyncSessionHandle };
   /**
    * The signer a request's caller delegated to this host (a host session),
    * from the GraphQL context, or for HTTP `/mcp` from a context of the same
@@ -2268,6 +2271,7 @@ export async function initializeAndStartAPI(
     {
       inspector: reactorClientModule.reactorModule?.syncModule?.syncInspector,
       jwtHandler: options.sync?.jwtHandler,
+      ...(options.sync?.session ? { session: options.sync.session } : {}),
     },
   );
 

@@ -50,6 +50,7 @@ import {
 } from "./pubsub.js";
 import * as resolvers from "./resolvers.js";
 import { runAsCaller } from "../../services/host-session-scope.js";
+import type { SyncSessionState } from "../../services/sync-session.js";
 
 const administrationLogger = childLogger(["reactor-api", "administration"]);
 
@@ -533,6 +534,42 @@ export class ReactorSubgraph extends BaseSubgraph {
       // No such channel: the push is refused when it is queued.
       return undefined;
     }
+  }
+
+  /**
+   * The data-folder session this host signs its outgoing sync as, its
+   * requests' refusals as GraphQL errors; refused on a host that has none.
+   */
+  #syncSession(): {
+    status(host: string): Promise<SyncSessionState>;
+    startApproval(o: {
+      host: string;
+      expiresInDays?: number;
+    }): SyncSessionState;
+  } {
+    const session = this.#remoteSync.session;
+    if (!session) {
+      throw new GraphQLError(
+        "This host does not sign its sync with a session of its data folder: set its switchboard's sync.session to data-folder (PH_SWITCHBOARD_SYNC_SESSION).",
+      );
+    }
+    // A refused request (`SyncSessionRequestError`) is the caller's to read.
+    const asGraphQLError = (error: unknown): never => {
+      if (error instanceof Error && error.name === "SyncSessionRequestError") {
+        throw new GraphQLError(error.message);
+      }
+      throw error;
+    };
+    return {
+      status: (host) => session.status(host).catch(asGraphQLError),
+      startApproval: (o) => {
+        try {
+          return session.startApproval(o);
+        } catch (error) {
+          return asGraphQLError(error);
+        }
+      },
+    };
   }
 
   /**
@@ -1037,6 +1074,13 @@ export class ReactorSubgraph extends BaseSubgraph {
           this.logFailure("Error in remotes: @Error", error);
           throw error;
         }
+      },
+
+      syncSessionStatus: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to read the sync session");
+        }
+        return await this.#syncSession().status(args.host);
       },
 
       pollSyncEnvelopes: async (
@@ -2008,6 +2052,24 @@ export class ReactorSubgraph extends BaseSubgraph {
           );
           throw error;
         }
+      },
+
+      syncSessionApproval: (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to approve the sync session");
+        }
+        const session = this.#syncSession();
+        logAdministration(
+          administrationLogger,
+          `asked for the approval of the sync session for ${args.host}`,
+          ctx.user,
+        );
+        return session.startApproval({
+          host: args.host,
+          ...(args.expiresInDays == null
+            ? {}
+            : { expiresInDays: args.expiresInDays }),
+        });
       },
     },
 

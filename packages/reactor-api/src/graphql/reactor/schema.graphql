@@ -654,6 +654,30 @@ type Remote {
   peerSeenAtUtcMs: String
   # Why the state is error or refused
   error: String
+  # Operations of this remote's channel that failed for good (its dead-letter
+  # mailbox); inspection { deadLetters(remoteName) } lists them
+  deadLetters: Int!
+}
+
+# The session a switchboard signs its sync with a peer as (sync.session:
+# data-folder): a key of its data folder that a person approved at Renown
+type SyncSession {
+  # The peer's host[:port]
+  host: String!
+  # "<sync.label> · <host>", the label the credential signs
+  label: String!
+  # none, pending, approved, expired or withdrawn
+  status: String!
+  # The session key's did:key
+  sessionDid: String
+  # The wallet that approved it
+  address: String
+  # When the issued credential ends
+  expirationDate: String
+  # Renown's console page to approve it on, while an approval waits
+  approvalUrl: String
+  # The console session that page reports to, while an approval waits
+  code: String
 }
 
 type Query {
@@ -816,6 +840,10 @@ type Query {
   # Operators only: this host's sync remotes, with the ones that did not
   # connect
   remotes: [Remote!]!
+
+  # Operators only: the session this host signs its sync with the peer at
+  # host (any URL on it) as. A waiting approval is asked at Renown once.
+  syncSessionStatus(host: String!): SyncSession!
 
   # A drive's nodes, for every drive document type. Omit parentFolder for every
   # node in the drive; pass null for the root level. A drive the caller may not
@@ -1031,6 +1059,13 @@ type Mutation {
 
   # Operators only: stops syncing with a remote and forgets it.
   removeRemoteDrive(name: String!): Boolean!
+
+  # Operators only: starts the approval, at Renown's console, of the session
+  # this host signs its sync with the peer at host (any URL on it) as; the
+  # credential is asked for expiresInDays days (default 30). Returns the page
+  # to approve it on. A session that signs and has more than a week left is
+  # returned as it is.
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 
 type Subscription {

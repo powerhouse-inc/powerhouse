@@ -2072,6 +2072,8 @@ export type RemoteRow = {
   lastSyncedAtUtcMs: string | null;
   peerSeenAtUtcMs: string | null;
   error: string | null;
+  /** The channel's dead-letter mailbox depth, as `inspection { remotes }` counts it. */
+  deadLetters: number;
 };
 
 /** A remote a remote-drive mutation registered, or found already registered. */
@@ -2139,6 +2141,7 @@ function liveRemoteRow(
       ? String(remote.meta.peer.receivedAtUtcMs)
       : null,
     error: remoteStateError(state, snapshot),
+    deadLetters: remote.channel.deadLetter.items.length,
   };
 }
 
@@ -2172,6 +2175,7 @@ export async function remotes(
       lastSyncedAtUtcMs: lastSyncedAt(inspection),
       peerSeenAtUtcMs: null,
       error: unconnected.error,
+      deadLetters: inspection.mailboxDepths.deadLetter,
     });
   }
   return rows;
@@ -2278,6 +2282,7 @@ async function attachOnce(
           lastSyncedAtUtcMs: null,
           peerSeenAtUtcMs: null,
           error: message,
+          deadLetters: 0,
         },
         added: true,
       };

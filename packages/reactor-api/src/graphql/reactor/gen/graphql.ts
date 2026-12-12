@@ -437,6 +437,7 @@ export type Mutation = {
   readonly removeRemoteDrive: Scalars["Boolean"]["output"];
   readonly renameDocument: PhDocument;
   readonly setPreferredEditor: PhDocument;
+  readonly syncSessionApproval: SyncSession;
   readonly touchChannel: TouchChannelResult;
   readonly updateRelationship: PhDocument;
 };
@@ -556,6 +557,11 @@ export type MutationSetPreferredEditorArgs = {
   documentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   documentIdentifier?: InputMaybe<Scalars["String"]["input"]>;
   preferredEditor?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationSyncSessionApprovalArgs = {
+  expiresInDays?: InputMaybe<Scalars["Int"]["input"]>;
+  host: Scalars["String"]["input"];
 };
 
 export type MutationTouchChannelArgs = {
@@ -745,6 +751,7 @@ export type Query = {
   readonly pollSyncEnvelopes: PollSyncEnvelopesResult;
   readonly remotes: ReadonlyArray<Remote>;
   readonly syncHolds: ReadonlyArray<SyncHold>;
+  readonly syncSessionStatus: SyncSession;
   readonly undoRedoTargets: UndoRedoTargets;
 };
 
@@ -863,6 +870,10 @@ export type QuerySyncHoldsArgs = {
   remoteName?: InputMaybe<Scalars["String"]["input"]>;
 };
 
+export type QuerySyncSessionStatusArgs = {
+  host: Scalars["String"]["input"];
+};
+
 export type QueryUndoRedoTargetsArgs = {
   branch?: InputMaybe<Scalars["String"]["input"]>;
   documentIdOrSlug: Scalars["String"]["input"];
@@ -924,6 +935,7 @@ export type ReactorSignerUserInput = {
 /** A sync remote of this host: one drive collection synced with one peer. */
 export type Remote = {
   readonly collectionId: Scalars["String"]["output"];
+  readonly deadLetters: Scalars["Int"]["output"];
   readonly error?: Maybe<Scalars["String"]["output"]>;
   readonly lastSyncedAtUtcMs?: Maybe<Scalars["String"]["output"]>;
   readonly name: Scalars["String"]["output"];
@@ -1017,6 +1029,17 @@ export type SyncRefusalInput = {
   readonly branch: Scalars["String"]["input"];
   readonly documentId: Scalars["String"]["input"];
   readonly kind?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type SyncSession = {
+  readonly address?: Maybe<Scalars["String"]["output"]>;
+  readonly approvalUrl?: Maybe<Scalars["String"]["output"]>;
+  readonly code?: Maybe<Scalars["String"]["output"]>;
+  readonly expirationDate?: Maybe<Scalars["String"]["output"]>;
+  readonly host: Scalars["String"]["output"];
+  readonly label: Scalars["String"]["output"];
+  readonly sessionDid?: Maybe<Scalars["String"]["output"]>;
+  readonly status: Scalars["String"]["output"];
 };
 
 export type TouchChannelInput = {
@@ -2293,6 +2316,7 @@ export type ResolversTypes = ResolversObject<{
   SyncHold: ResolverTypeWrapper<SyncHold>;
   SyncHoldReason: ResolverTypeWrapper<SyncHoldReason>;
   SyncRefusalInput: SyncRefusalInput;
+  SyncSession: ResolverTypeWrapper<SyncSession>;
   TouchChannelInput: TouchChannelInput;
   TouchChannelResult: ResolverTypeWrapper<TouchChannelResult>;
   UndoRedoTargets: ResolverTypeWrapper<UndoRedoTargets>;
@@ -2378,6 +2402,7 @@ export type ResolversParentTypes = ResolversObject<{
   SyncHold: SyncHold;
   SyncHoldReason: SyncHoldReason;
   SyncRefusalInput: SyncRefusalInput;
+  SyncSession: SyncSession;
   TouchChannelInput: TouchChannelInput;
   TouchChannelResult: TouchChannelResult;
   UndoRedoTargets: UndoRedoTargets;
@@ -2905,6 +2930,12 @@ export type MutationResolvers<
     ContextType,
     Partial<MutationSetPreferredEditorArgs>
   >;
+  syncSessionApproval?: Resolver<
+    ResolversTypes["SyncSession"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationSyncSessionApprovalArgs, "host">
+  >;
   touchChannel?: Resolver<
     ResolversTypes["TouchChannelResult"],
     ParentType,
@@ -3204,6 +3235,12 @@ export type QueryResolvers<
     ContextType,
     Partial<QuerySyncHoldsArgs>
   >;
+  syncSessionStatus?: Resolver<
+    ResolversTypes["SyncSession"],
+    ParentType,
+    ContextType,
+    RequireFields<QuerySyncSessionStatusArgs, "host">
+  >;
   undoRedoTargets?: Resolver<
     ResolversTypes["UndoRedoTargets"],
     ParentType,
@@ -3297,6 +3334,7 @@ export type RemoteResolvers<
     ResolversParentTypes["Remote"],
 > = ResolversObject<{
   collectionId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  deadLetters?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
   error?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
   lastSyncedAtUtcMs?: Resolver<
     Maybe<ResolversTypes["String"]>,
@@ -3412,6 +3450,33 @@ export type SyncHoldReasonResolvers<
   version?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
 }>;
 
+export type SyncSessionResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["SyncSession"] =
+    ResolversParentTypes["SyncSession"],
+> = ResolversObject<{
+  address?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  approvalUrl?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  code?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  expirationDate?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  host?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  label?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  sessionDid?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  status?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+}>;
+
 export type TouchChannelResultResolvers<
   ContextType = Context,
   ParentType extends ResolversParentTypes["TouchChannelResult"] =
@@ -3494,6 +3559,7 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   SyncEnvelope?: SyncEnvelopeResolvers<ContextType>;
   SyncHold?: SyncHoldResolvers<ContextType>;
   SyncHoldReason?: SyncHoldReasonResolvers<ContextType>;
+  SyncSession?: SyncSessionResolvers<ContextType>;
   TouchChannelResult?: TouchChannelResultResolvers<ContextType>;
   UndoRedoTargets?: UndoRedoTargetsResolvers<ContextType>;
 }>;

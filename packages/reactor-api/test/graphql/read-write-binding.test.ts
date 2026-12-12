@@ -66,6 +66,8 @@ const MUTATIONS_WITHOUT_WRITE_CLIENT = [
   "Mutation.addRemoteDrive",
   "Mutation.publishDrive",
   "Mutation.removeRemoteDrive",
+  // Writes the sync session's key in the data folder, no document.
+  "Mutation.syncSessionApproval",
 ];
 
 /** `Query.<field>` coordinates bound to the write half. */

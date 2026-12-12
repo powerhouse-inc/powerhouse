@@ -61,14 +61,18 @@ const SIGNED_DELETE_ARGS: Record<string, string> = {
   deleteDocuments: "signedDeletes",
 };
 
-/** The operator's remote-drive fields and the row they return, added for outgoing sync. */
-const REMOTE_DRIVE_QUERIES = ["remotes"];
+/**
+ * The operator's remote-drive fields and the rows they return, added for
+ * outgoing sync, with the sync session's approval.
+ */
+const REMOTE_DRIVE_QUERIES = ["remotes", "syncSessionStatus"];
 const REMOTE_DRIVE_MUTATIONS = [
   "addRemoteDrive",
   "publishDrive",
   "removeRemoteDrive",
+  "syncSessionApproval",
 ];
-const REMOTE_DRIVE_TYPES = ["Remote"];
+const REMOTE_DRIVE_TYPES = ["Remote", "SyncSession"];
 
 /** The schema with exactly the allowed additions taken out again. */
 function withoutTheAddition(source: string): GraphQLSchema {
