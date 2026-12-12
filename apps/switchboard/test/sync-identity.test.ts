@@ -1,6 +1,7 @@
 import type { IRenown } from "@renown/sdk/node";
 import type { ILogger } from "document-model";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appKeyPath, newAppKey } from "@powerhousedao/shared/clis/app-identity";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -52,13 +53,17 @@ describe("the switchboard's outgoing sync identity", () => {
     expect(renownJwtHandler(null)).toBeUndefined();
   });
 
-  it("signs as a session of the data folder only when sync.session names it", async () => {
+  it("signs as the project's app key only when sync.session names it", async () => {
     const root = mkdtempSync(join(tmpdir(), "switchboard-sync-session-"));
     const previous = process.env.PH_IDENTITY_HOME;
     process.env.PH_IDENTITY_HOME = join(root, "home");
     try {
       const renown = { url: "https://renown.test", switchboardUrl: undefined };
       const logger = stubLogger();
+      const project = join(root, "project");
+      const key = newAppKey();
+      mkdirSync(join(project, ".ph"), { recursive: true });
+      writeFileSync(appKeyPath(project), JSON.stringify(key));
       const config = (sync: object) =>
         switchboardConfigSchema.parse({
           storage: { userDataDir: join(root, "studio") },
@@ -70,25 +75,26 @@ describe("the switchboard's outgoing sync identity", () => {
       ).toBeUndefined();
 
       const session = dataFolderSyncSession(
-        config({ session: "data-folder", label: "Vetra Studio sync" }),
+        config({ session: "data-folder", projectDir: project }),
         renown,
         logger as never,
       );
       expect(session).toBeDefined();
-      // Its approval is asked at the switchboard's Renown, for the data
-      // folder the switchboard keeps its credentials in.
+      // The founding key is approved at the switchboard's Renown, labelled sync.
       const started = session!.startApproval({
         host: "https://labs.example/d/app",
       });
-      expect(started.label).toBe("Vetra Studio sync · labs.example");
-      expect(started.approvalUrl).toMatch(/^https:\/\/renown\.test\/console\?/);
+      expect(started).toMatchObject({ label: "sync", appDid: key.did });
+      const page = new URL(started.approvalUrl!);
+      expect(page.origin + page.pathname).toBe("https://renown.test/console");
+      expect(page.searchParams.get("connect")).toBe(key.did);
       // Unapproved, it mints nothing: the sync goes anonymous.
       expect(
         await session!.jwtHandler("https://labs.example/graphql/r"),
       ).toBeUndefined();
       expect(
         (logger.info.mock.calls as unknown[][]).some(([message]) =>
-          String(message).startsWith("Outgoing sync signs as a session of"),
+          String(message).startsWith("Outgoing sync signs as the app key of"),
         ),
       ).toBe(true);
     } finally {

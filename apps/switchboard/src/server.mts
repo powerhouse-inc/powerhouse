@@ -556,9 +556,11 @@ function authStateDirOf(config: SwitchboardConfig): string {
 }
 
 /**
- * With `sync.session: data-folder`, the session outgoing sync signs as: per
- * peer, a key of the data folder a person approves at the switchboard's
- * Renown (`syncSessionApproval`). Undefined otherwise.
+ * With `sync.session: data-folder`, the session outgoing sync signs as: the
+ * app's founding key (`<sync.projectDir>/.ph/app.key.json`, the working
+ * directory's when unset) under the credential a person approves for it at
+ * the switchboard's Renown (`syncSessionApproval`, label `sync`), kept in the
+ * switchboard's data folder. Undefined otherwise.
  */
 export function dataFolderSyncSession(
   config: SwitchboardConfig,
@@ -566,16 +568,18 @@ export function dataFolderSyncSession(
   logger: ILogger,
 ): SyncSessionHandle | undefined {
   if (config.sync.session !== "data-folder") return undefined;
+  const projectDir = path.resolve(config.sync.projectDir ?? process.cwd());
   const dataDir = path.dirname(authStateDirOf(config));
   logger.info(
-    "Outgoing sync signs as a session of @dir per peer, labelled @label, which a person approves at @renown",
-    path.join(dataDir, ".ph", "sessions"),
-    JSON.stringify(`${config.sync.label ?? SYNC_SESSION_LABEL} · <peer>`),
+    "Outgoing sync signs as the app key of @project, under the @label credential a person approves at @renown, kept in @dir",
+    projectDir,
+    JSON.stringify(SYNC_SESSION_LABEL),
     renownConfig.url ?? "the default Renown",
+    dataDir,
   );
   return createDataFolderSyncSession({
+    projectDir,
     dataDir,
-    ...(config.sync.label ? { label: config.sync.label } : {}),
     ...(renownConfig.url ? { renownUrl: renownConfig.url } : {}),
     logger,
   });
@@ -654,8 +658,9 @@ async function initServer(
     if (!packages.includes(name)) packages.push(name);
   }
   // Outgoing sync signs as one identity for its channels and drive-info reads:
-  // a launcher's handler, else the data-folder session a person approves
-  // (sync.session), else the Renown user, which a switchboard never has.
+  // a launcher's handler, else the app key under the credential a person
+  // approves (sync.session), else the Renown user, which a switchboard never
+  // has.
   // Never the instance key: renown.user is never set here.
   const syncSession = options.syncJwtHandler
     ? undefined

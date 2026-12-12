@@ -14,13 +14,13 @@ import {
   signaturePolicyOf,
 } from "@powerhousedao/shared/document-model";
 import type { HostPlugin, ResolvedPlugin } from "@powerhousedao/host-core";
-import type { DocumentPermissionService } from "@powerhousedao/reactor-api";
-import { writeCredentialRecord } from "@powerhousedao/shared/clis/credential-records";
 import {
-  newSession,
-  sessionFilePath,
-  writeSessionFile,
-} from "@powerhousedao/shared/clis/sessions";
+  writeSyncCredential,
+  type DocumentPermissionService,
+} from "@powerhousedao/reactor-api";
+import { appKeyPath, newAppKey } from "@powerhousedao/shared/clis/app-identity";
+import { writeCredentialRecord } from "@powerhousedao/shared/clis/credential-records";
+import { mkdirSync, writeFileSync } from "node:fs";
 import {
   buildAndSignCredential,
   MemoryKeyStorage,
@@ -129,29 +129,30 @@ const BUILDER = privateKeyToAccount(
 );
 /** Who administers A, and pre-grants the drive as Vetra Labs does. */
 const INSTALL_ADMIN = "0x00000000000000000000000000000000000000c1";
-const SYNC_LABEL = "Vetra Studio sync";
+/** The founding key `ph init` mints into `projectDir`; its DID. */
+function mintAppKey(projectDir: string): string {
+  const key = newAppKey();
+  mkdirSync(join(projectDir, ".ph"), { recursive: true });
+  writeFileSync(appKeyPath(projectDir), JSON.stringify(key));
+  return key.did;
+}
 
 /**
- * B's sync session for the peer at `authority`, as an approval at Renown's
- * console leaves it in B's data folder: its own key, and the credential
- * `BUILDER`'s wallet signed for that key.
+ * The approval of the app key `appDid` as Renown's console leaves it in B's
+ * data folder: the credential `BUILDER`'s wallet signed for that key ("sync",
+ * the app acting for the builder).
  */
-async function approvedSyncSession(dataDir: string, authority: string) {
-  const label = `${SYNC_LABEL} · ${authority}`;
-  const session = newSession(label);
+async function approvedAppKey(dataDir: string, appDid: string) {
   const credential = await buildAndSignCredential({
     signTypedData: (args) => BUILDER.signTypedData(args),
     address: BUILDER.address,
     chainId: 1,
-    app: label,
-    appId: session.did,
+    app: "sync",
+    appId: appDid,
     expiresInDays: 30,
   });
-  writeSessionFile(
-    sessionFilePath({ place: "data-folder", label, address: "", dataDir }),
-    { ...session, credential },
-  );
-  return { did: session.did, credential };
+  writeSyncCredential(dataDir, appDid, credential);
+  return credential;
 }
 
 /** A plugin that hands the test the switchboard's permission service. */
@@ -490,7 +491,7 @@ describe("two switchboards in one process", () => {
     expect(await exists(a, driveId)).toBe(false);
   }, 120_000);
 
-  it("syncs as B's approved data-folder session to a peer that grants that person, anonymously before", async () => {
+  it("syncs as B's app key acting for the builder to a peer that grants the builder, anonymously before", async () => {
     let permissions: DocumentPermissionService | undefined;
     const a = (
       await boot(
@@ -511,9 +512,12 @@ describe("two switchboards in one process", () => {
         },
       )
     ).handle;
+    // B's project holds its founding key; B's data folder is its own.
+    const project = join(root, "b-project");
+    const appDid = mintAppKey(project);
     const { handle: b, logger: bLogger } = await boot("b", {
       ...OPERATED,
-      sync: { session: "data-folder", label: SYNC_LABEL },
+      sync: { session: "data-folder", projectDir: project },
     });
     const { driveId, childId } = await driveWithChild(b);
     const bearer = await operatorBearer(b.port);
@@ -534,7 +538,7 @@ describe("two switchboards in one process", () => {
       INSTALL_ADMIN,
     );
 
-    // Nobody approved B's session yet: the sync goes anonymous, A refuses it.
+    // Nobody approved the app key yet: the sync goes anonymous, A refuses it.
     expect(await publishDrive(b.port, url, bearer)).toMatchObject({
       name,
       state: "refused",
@@ -542,15 +546,12 @@ describe("two switchboards in one process", () => {
     expect(await exists(a, driveId)).toBe(false);
     expect(
       messages(bLogger).filter((message) =>
-        message.includes("waits for the approval of the session"),
+        message.includes("waits for a person to approve the app key"),
       ),
     ).toHaveLength(1);
 
-    // The builder approves B's session for A; A holds the credential's record.
-    const { credential } = await approvedSyncSession(
-      join(root, "b"),
-      `localhost:${a.port}`,
-    );
+    // The builder approves the app key; A holds the credential's record.
+    const credential = await approvedAppKey(join(root, "b"), appDid);
     writeCredentialRecord({
       dataDir: join(root, "a"),
       credential,
@@ -558,7 +559,7 @@ describe("two switchboards in one process", () => {
       writtenBy: "test",
     });
 
-    // Publishing again retries the kept remote, now as the builder's session.
+    // Publishing again retries the kept remote, now as the app key for the builder.
     await publishDrive(b.port, url, bearer);
     await vi.waitFor(async () => {
       expect(await exists(a, driveId)).toBe(true);

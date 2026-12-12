@@ -245,14 +245,15 @@ const syncSessionModeSchema = z.enum(["data-folder"], {
 /** Who signs this switchboard's outgoing sync (`addRemoteDrive`, `publishDrive`, `--remote-drive`). */
 const syncSchema = z.object({
   /**
-   * `data-folder`: per peer, a session of the data folder that a person
-   * approved once at Renown's console (`syncSessionApproval`); anonymous
-   * until then. Unset: the switchboard's Renown user, which it never has,
-   * so anonymous. Never the switchboard's own key.
+   * `data-folder`: the app's founding key (`<projectDir>/.ph/app.key.json`)
+   * under a credential a person approved once at Renown's console
+   * (`syncSessionApproval`), kept in the data folder; anonymous until then.
+   * Unset: the switchboard's Renown user, which it never has, so anonymous.
+   * Never the switchboard's own key.
    */
   session: syncSessionModeSchema.optional(),
-  /** The session's label before ` · <peer host>`: `Switchboard sync` if unset. */
-  label: z.string().min(1).optional(),
+  /** The project whose founding key signs; unset: the working directory. */
+  projectDir: z.string().min(1).optional(),
 });
 
 const inspectionSchema = z.object({

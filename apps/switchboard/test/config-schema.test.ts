@@ -141,7 +141,7 @@ describe("switchboardConfigSchema", () => {
       "a sync session that is not the data folder's",
       { sync: { session: "instance" as never } },
     ],
-    ["an empty sync session label", { sync: { label: "" } }],
+    ["an empty sync project dir", { sync: { projectDir: "" } }],
   ])("refuses %s", (_name, layer) => {
     expect(switchboardConfigSchema.safeParse(layer).success).toBe(false);
   });
@@ -161,13 +161,13 @@ describe("switchboardConfigSchema", () => {
     });
   });
 
-  it("signs outgoing sync with no data-folder session unless sync.session names it", () => {
+  it("signs outgoing sync with the app key only when sync.session names it", () => {
     expect(switchboardConfigSchema.parse({}).sync).toEqual({});
     expect(
       switchboardConfigSchema.parse({
-        sync: { session: "data-folder", label: "Vetra Studio sync" },
+        sync: { session: "data-folder", projectDir: "/work/app" },
       }).sync,
-    ).toEqual({ session: "data-folder", label: "Vetra Studio sync" });
+    ).toEqual({ session: "data-folder", projectDir: "/work/app" });
     const refused = switchboardConfigSchema.safeParse({
       sync: { session: "instance" },
     });

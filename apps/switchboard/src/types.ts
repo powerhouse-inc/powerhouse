@@ -144,8 +144,8 @@ export type StartServerOptions = {
   /**
    * The bearer outgoing sync presents to a peer (`--remote-drive`,
    * `addRemoteDrive`, `publishDrive`): its channels and the drive-info read.
-   * Default: with `sync.session: data-folder`, the data-folder session a
-   * person approved for the peer (anonymous until then); else the
+   * Default: with `sync.session: data-folder`, the app's founding key under
+   * the credential a person approved for it (anonymous until then); else the
    * switchboard's Renown user, `renown.getBearerToken({ expiresIn: 10, aud:
    * url })`, undefined (anonymous) with no user signed in, which a switchboard
    * never has. A launcher that syncs on someone's behalf may pass its own.
