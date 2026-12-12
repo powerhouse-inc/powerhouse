@@ -39,27 +39,14 @@ to it. `ph-cli` is where the commands actually live.
 `validate-remote-drive.ts`, `vetra-runtime.ts`, `configure-vetra-github-url.ts`,
 `db-error-hint.ts`.
 
-### Service management
-
-`powerhouse-services.config.json` declares the long-running apps:
-
-```json
-{ "apps": [ { "name": "reactor", "script": "ph reactor" },
-            { "name": "connect", "script": "ph connect" } ] }
-```
-
-`scripts/` also ships `setup.sh`, `setup-environment` / `setup-environment.ps1`,
-`manage-environment`, and the `service-startup.sh` / `service-unstartup.sh` that
-`vetra`, `powerhouse-vetra-packages` and `test/versioned-documents` call from their
-own package scripts.
-
 ### Generated documentation
 
 `postbuild` runs `bun generate-docs && bun copy-scripts`:
 
 - `scripts/generate-commands-docs.ts` regenerates **`COMMANDS.md`** (and
   `COMMANDS-LEGACY.md`) from the command definitions.
-- `copyfiles scripts/* dist/` ships the shell scripts alongside the bundle.
+- `copyfiles scripts/* dist/` copies `scripts/` into `dist/`. The only shell
+  script there is `setup.sh`.
 
 `COMMANDS.md` is the input to `apps/academy`'s
 `scripts/generate-combined-cli-docs.ts`. Change a command → rebuild the CLI →
