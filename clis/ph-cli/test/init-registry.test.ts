@@ -64,9 +64,16 @@ describe("ph init --renown, the install's package registry", () => {
       [{ appDid: "did:key:zOther", links: [] }, LABS_PROFILE],
       { [DISCOVERY]: LABS_FILE },
     );
+    // It names the app whose link it followed, so a stray one shows.
     expect(await packageRegistryForInit(RENOWN, renown)).toEqual({
       packageRegistryUrl: REGISTRY,
-      notice: `This project publishes to ${REGISTRY}, the package registry of ${LABS}, which ${RENOWN} names.`,
+      notice: `This project publishes to ${REGISTRY}, the package registry of ${LABS}, which ${RENOWN} names through the service-discovery link of app did:key:zLabs.`,
+    });
+    expect(await installRegistryOf(RENOWN, renown)).toEqual({
+      kind: "found",
+      packageRegistry: REGISTRY,
+      install: LABS,
+      appDid: "did:key:zLabs",
     });
     expect(renown.discover).toHaveBeenCalledWith({
       baseUrl: RENOWN,

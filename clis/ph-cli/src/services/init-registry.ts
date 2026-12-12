@@ -16,7 +16,13 @@ import { discoverSwitchboard } from "@renown/sdk/node";
  */
 
 export type InstallRegistryLookup =
-  | { kind: "found"; packageRegistry: string; install: string }
+  | {
+      kind: "found";
+      packageRegistry: string;
+      install: string;
+      /** The app whose profile's `service-discovery` link named the install. */
+      appDid: string;
+    }
   | {
       kind: "none";
       reason: "no-install" | "no-registry" | "several" | "unreachable";
@@ -91,19 +97,19 @@ async function lookup(
   signal.throwIfAborted();
   const statsUrl = `${new URL(endpoint).origin}/graphql/renown-stats`;
   const links = discoveryLinks(await readProfiles(statsUrl, fetchFn, signal));
-  const registries = new Map<string, string>();
+  const registries = new Map<string, { install: string; appDid: string }>();
   let installs = 0;
-  for (const url of links) {
+  for (const { url, appDid } of links) {
     const found = await readDiscovery(url, renownUrl, fetchFn, signal);
     if (!found) continue;
     installs++;
     if (found.packageRegistry && !registries.has(found.packageRegistry)) {
-      registries.set(found.packageRegistry, found.install);
+      registries.set(found.packageRegistry, { install: found.install, appDid });
     }
   }
   if (registries.size === 1) {
-    const [[packageRegistry, install]] = [...registries];
-    return { kind: "found", packageRegistry, install };
+    const [[packageRegistry, { install, appDid }]] = [...registries];
+    return { kind: "found", packageRegistry, install, appDid };
   }
   if (registries.size > 1) {
     return {
@@ -115,15 +121,24 @@ async function lookup(
   return { kind: "none", reason: installs > 0 ? "no-registry" : "no-install" };
 }
 
-/** The profiles' `service-discovery` link URLs, in order; a malformed one is skipped. */
-function discoveryLinks(profiles: unknown[]): string[] {
-  const links: string[] = [];
+/**
+ * The profiles' `service-discovery` link URLs, in order, with the app whose
+ * profile holds each; a malformed one is skipped.
+ */
+function discoveryLinks(
+  profiles: unknown[],
+): { url: string; appDid: string }[] {
+  const links: { url: string; appDid: string }[] = [];
   for (const profile of profiles) {
-    const own = (profile as { links?: unknown } | null)?.links;
+    const { links: own, appDid } =
+      (profile as { links?: unknown; appDid?: unknown } | null) ?? {};
     if (!Array.isArray(own)) continue;
     for (const link of own as ({ id?: unknown; url?: unknown } | null)[]) {
       if (link?.id === DISCOVERY_LINK && typeof link.url === "string") {
-        links.push(link.url);
+        links.push({
+          url: link.url,
+          appDid: typeof appDid === "string" ? appDid : "an unnamed app",
+        });
       }
     }
   }
@@ -219,9 +234,10 @@ export async function packageRegistryForInit(
   }
   const found = await installRegistryOf(renownUrl, deps);
   if (found.kind === "found") {
+    // Any app registered there can link a discovery file: name the one that did.
     return {
       packageRegistryUrl: found.packageRegistry,
-      notice: `This project publishes to ${found.packageRegistry}, the package registry of ${found.install}, which ${renownUrl} names.`,
+      notice: `This project publishes to ${found.packageRegistry}, the package registry of ${found.install}, which ${renownUrl} names through the service-discovery link of app ${found.appDid}.`,
     };
   }
   switch (found.reason) {
