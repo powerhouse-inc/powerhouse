@@ -150,6 +150,23 @@ describe("buildPowerhouseConfigTemplate", () => {
     expect(plain.connect.renown.url).toBe(DEFAULT_CONNECT_CONFIG.renown?.url);
   });
 
+  test("writes the install's package registry when ph init found one, else the default", async () => {
+    const registry = "https://registry.labs.acme.example";
+    const found = JSON.parse(
+      await buildPowerhouseConfigTemplate({
+        name: "my-app",
+        renownUrl: "https://renown.acme.example",
+        packageRegistryUrl: registry,
+      }),
+    ) as Plain;
+    expect(found.packageRegistryUrl).toBe(registry);
+
+    const plain = JSON.parse(
+      await buildPowerhouseConfigTemplate({ name: "my-app" }),
+    ) as Plain;
+    expect(plain.packageRegistryUrl).toBe(DEFAULT_REGISTRY_URL);
+  });
+
   test("emits the assistant port the assistant host reads", async () => {
     const out = await buildPowerhouseConfigTemplate({ name: NAME });
     const parsed = JSON.parse(out) as Plain;

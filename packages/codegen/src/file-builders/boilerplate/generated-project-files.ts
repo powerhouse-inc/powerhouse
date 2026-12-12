@@ -587,6 +587,8 @@ export async function writeProjectRootFiles(
     remoteDrive?: string;
     packageManager?: string;
     renownUrl?: string;
+    /** The package registry, when not the default (`ph init --renown`). */
+    packageRegistryUrl?: string;
     /** The did:key of the project's founding key (`ph init` mints it). */
     appDid?: string;
   },
@@ -597,8 +599,16 @@ export async function writeProjectRootFiles(
   // would silently change the published signature.
   _projectDir = process.cwd(),
 ) {
-  const { name, tag, version, remoteDrive, packageManager, renownUrl, appDid } =
-    args;
+  const {
+    name,
+    tag,
+    version,
+    remoteDrive,
+    packageManager,
+    renownUrl,
+    packageRegistryUrl,
+    appDid,
+  } = args;
   await writeFileEnsuringDir("LICENSE", licenseTemplate);
   await writeFileEnsuringDir("README.md", readmeTemplate);
   await writeFileEnsuringDir(".npmrc", npmrcTemplate);
@@ -616,6 +626,7 @@ export async function writeProjectRootFiles(
     version,
     remoteDrive,
     ...(renownUrl ? { renownUrl } : {}),
+    ...(packageRegistryUrl ? { packageRegistryUrl } : {}),
     ...(appDid ? { appDid } : {}),
   });
   await writeFileEnsuringDir("powerhouse.config.json", powerhouseConfig);

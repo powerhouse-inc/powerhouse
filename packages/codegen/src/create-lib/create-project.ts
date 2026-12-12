@@ -63,6 +63,8 @@ type CreateProjectArgs = {
   skipInstall?: boolean;
   /** The Renown the project signs in at (`ph init --renown`). */
   renownUrl?: string;
+  /** The package registry, when not the default: the install's that the Renown names. */
+  packageRegistryUrl?: string;
   /**
    * Path to an existing scaffolded project to clone instead of generating +
    * resolving deps from scratch. The clone's source + pnpm-lock.yaml are
@@ -86,6 +88,7 @@ export async function createProject({
   skipInstall,
   clone,
   renownUrl,
+  packageRegistryUrl,
 }: CreateProjectArgs): Promise<CreateProjectResult> {
   const appPath = path.join(process.cwd(), name);
 
@@ -105,6 +108,7 @@ export async function createProject({
       skipInstall,
       remoteDrive,
       ...(renownUrl ? { renownUrl } : {}),
+      ...(packageRegistryUrl ? { packageRegistryUrl } : {}),
     });
   }
 
@@ -134,6 +138,7 @@ export async function createProject({
     remoteDrive,
     packageManager,
     ...(renownUrl ? { renownUrl } : {}),
+    ...(packageRegistryUrl ? { packageRegistryUrl } : {}),
     ...(appDid ? { appDid } : {}),
   });
   await writeAllGeneratedProjectFiles();
@@ -189,6 +194,7 @@ async function createProjectFromClone(args: {
   skipInstall?: boolean;
   remoteDrive?: string;
   renownUrl?: string;
+  packageRegistryUrl?: string;
 }): Promise<CreateProjectResult> {
   const {
     name,
@@ -278,8 +284,12 @@ async function createProjectFromClone(args: {
     } else {
       delete config.app;
     }
-    // The clone's own Renown gives way to the one ph init was given.
+    // The clone's own Renown gives way to the one ph init was given, and its
+    // registry to that Renown's install's.
     if (args.renownUrl) config = withProjectRenown(config, args.renownUrl);
+    if (args.packageRegistryUrl) {
+      config = { ...config, packageRegistryUrl: args.packageRegistryUrl };
+    }
     fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
   }
   // seedUserOwnedFile semantics: adds hosts/ to clones that lack it,

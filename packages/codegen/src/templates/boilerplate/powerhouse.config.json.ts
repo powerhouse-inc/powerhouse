@@ -23,6 +23,8 @@ type BuildPowerhouseConfigTemplateArgs = {
   remoteDrive?: string;
   /** The Renown the project signs in at (`ph init --renown`). */
   renownUrl?: string;
+  /** The package registry, when not the default (the install's, `ph init --renown`). */
+  packageRegistryUrl?: string;
   /** The did:key of the project's founding key, minted by `ph init`. */
   appDid?: string;
 };
@@ -103,7 +105,7 @@ export async function buildPowerhouseConfigTemplate(
     studio: { port: ports.studioPort },
     reactor: { port: ports.switchboardPort },
     packages: [],
-    packageRegistryUrl: DEFAULT_REGISTRY_URL,
+    packageRegistryUrl: args.packageRegistryUrl ?? DEFAULT_REGISTRY_URL,
     connect: SCAFFOLDED_CONNECT_CONFIG,
   };
 
