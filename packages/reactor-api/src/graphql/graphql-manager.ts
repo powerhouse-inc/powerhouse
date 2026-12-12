@@ -91,7 +91,9 @@ import { callerSubject } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
 import type { RemoteSyncSource } from "./types.js";
 import { DocumentModelSubgraph } from "./document-model-subgraph.js";
-import { ReactorSubgraph } from "./reactor/subgraph.js";
+// Type only: the class's module imports its `.graphql` schema, which a
+// runner without a `.graphql` loader (ph-cli's vitest) cannot parse.
+import type { ReactorSubgraph } from "./reactor/subgraph.js";
 import { PackageScalarBindingLog } from "./document-model-schema/package-scalars.js";
 import {
   RequestClientBinder,
@@ -174,6 +176,19 @@ const NON_MODEL_TYPE_NAMES = new Set([
 const DefaultFeatureFlags = {
   enableDocumentModelSubgraphs: true,
 };
+
+/** The static that marks the core reactor subgraph's class. */
+const CORE_REMOTE_SYNC =
+  "coreRemoteSync" satisfies keyof typeof ReactorSubgraph;
+
+/**
+ * Whether a subgraph class is the core reactor subgraph itself: it owns
+ * {@link CORE_REMOTE_SYNC}. A subclass inherits the static without owning it,
+ * so a package's subclass does not match.
+ */
+function isCoreRemoteSyncSubgraph(subgraph: SubgraphClass): boolean {
+  return Object.hasOwn(subgraph, CORE_REMOTE_SYNC);
+}
 
 export type GraphqlManagerFeatureFlags = {
   enableDocumentModelSubgraphs?: boolean;
@@ -1732,9 +1747,10 @@ export class GraphQLManager {
       inspection: this.inspection,
       // A token minter for any audience: the core reactor subgraph's
       // remote-drive fields need it; no package subgraph is given it, nor a
-      // package's subclass of the reactor subgraph.
+      // subclass of the reactor subgraph (the marker is the class's own
+      // static, which a subclass inherits but does not own).
       remoteSync:
-        packageName === undefined && subgraph === ReactorSubgraph
+        packageName === undefined && isCoreRemoteSyncSubgraph(subgraph)
           ? this.remoteSync
           : undefined,
       credentials: createCredentialInvalidator(this.authService),

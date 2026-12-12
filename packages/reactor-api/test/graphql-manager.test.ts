@@ -2738,6 +2738,27 @@ describe("GraphQLManager", () => {
       expect(received).toHaveLength(2);
       for (const args of received) expect(args.remoteSync).toBeUndefined();
     });
+
+    it("is not handed to a subclass of the reactor subgraph registered without a package", async () => {
+      const { source } = remoteSync();
+      const { manager } = makeHarness({ remoteSync: source });
+      await initAndFlush(manager);
+
+      const received: SubgraphArgs[] = [];
+      class HostReactorSubgraph extends ReactorSubgraph {
+        override name = "host-r";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      // It inherits the marker static, but does not own it.
+      expect(HostReactorSubgraph.coreRemoteSync).toBe(true);
+      await manager.registerSubgraph(HostReactorSubgraph, "graphql");
+
+      expect(received).toHaveLength(1);
+      expect(received[0]?.remoteSync).toBeUndefined();
+    });
   });
 
   // ── mount path & name ownership (issue #2972) ─────────────────────────────

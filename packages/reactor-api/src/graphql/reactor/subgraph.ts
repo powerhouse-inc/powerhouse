@@ -66,6 +66,14 @@ export function asSubscriber<P, A>(
 }
 
 export class ReactorSubgraph extends BaseSubgraph {
+  /**
+   * Marks this class as the core reactor subgraph, the one registered without
+   * a package that is handed {@link SubgraphArgs.remoteSync}. The manager
+   * checks that the class owns it, so a subclass, which inherits it, is not
+   * handed the source.
+   */
+  static readonly coreRemoteSync = true;
+
   // temp
   private logger = new ConsoleLogger(["ReactorSubgraph"]);
 
