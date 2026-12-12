@@ -2,8 +2,9 @@
  * `packages.modelsOnly`: a package the switchboard loads for its document
  * models alone. The fixture ships a document model and the subgraphs the
  * mixed-subgraphs fixture serves when `packages.list` names it
- * (served-schemas-mixed-package.test.ts): its model is registered, its
- * subgraphs are not served.
+ * (served-schemas-mixed-package.test.ts): under `modelsOnly` its model is
+ * registered and its subgraphs are not served. The control boots the same
+ * fixture under `packages.list`, where the same subgraph is served.
  */
 import type { ILogger } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -31,41 +32,51 @@ function stubLogger(): ILogger {
   return logger as unknown as ILogger;
 }
 
-let tempRoot: string;
-let switchboard: Awaited<ReturnType<typeof startSwitchboard>> | undefined;
+describe.each([
+  ["packages.modelsOnly", "modelsOnly", false],
+  ["packages.list (the control)", "list", true],
+] as const)("a package in %s", (_label, key, servesSubgraphs) => {
+  let tempRoot: string;
+  let switchboard: Awaited<ReturnType<typeof startSwitchboard>> | undefined;
 
-beforeAll(async () => {
-  tempRoot = await mkdtemp(join(tmpdir(), "switchboard-models-only-"));
-  const configFile = join(tempRoot, "powerhouse.config.json");
-  await writeFile(configFile, "{}");
-  switchboard = await bootSwitchboard(
-    {
-      server: { port: 0 },
-      storage: {
-        reactor: { url: join(tempRoot, "reactor") },
-        readModel: { url: join(tempRoot, "read-model") },
-        userDataDir: tempRoot,
+  beforeAll(async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), `switchboard-${key}-`));
+    const configFile = join(tempRoot, "powerhouse.config.json");
+    await writeFile(configFile, "{}");
+    switchboard = await bootSwitchboard(
+      {
+        server: { port: 0 },
+        storage: {
+          reactor: { url: join(tempRoot, "reactor") },
+          readModel: { url: join(tempRoot, "read-model") },
+          userDataDir: tempRoot,
+        },
+        // The fixture's model copies document-model's; no generated subgraph.
+        features: {
+          workflows: false,
+          mcp: false,
+          documentModelSubgraphs: false,
+        },
+        packages:
+          key === "list"
+            ? { disableLocal: true, list: [FIXTURE] }
+            : { disableLocal: true, modelsOnly: [FIXTURE] },
+        identity: { keypairPath: join(tempRoot, "identity.json") },
+        configFile,
       },
-      // The fixture's model copies document-model's; no generated subgraph.
-      features: { workflows: false, mcp: false, documentModelSubgraphs: false },
-      packages: { disableLocal: true, modelsOnly: [FIXTURE] },
-      identity: { keypairPath: join(tempRoot, "identity.json") },
-      configFile,
-    },
-    { logger: stubLogger() },
-    {},
-  );
-}, 120_000);
+      { logger: stubLogger() },
+      {},
+    );
+  }, 120_000);
 
-afterAll(async () => {
-  try {
-    await switchboard?.shutdown();
-  } finally {
-    await rm(tempRoot, { recursive: true, force: true });
-  }
-});
+  afterAll(async () => {
+    try {
+      await switchboard?.shutdown();
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
 
-describe("a package in packages.modelsOnly", () => {
   it("registers its document models", async () => {
     const module = await switchboard!.reactor.getDocumentModelModule(
       "test/models-only-fixture",
@@ -73,21 +84,28 @@ describe("a package in packages.modelsOnly", () => {
     expect(module.documentModel.global.name).toBe("ModelsOnlyFixture");
   });
 
-  it("does not serve its subgraphs", async () => {
-    const response = await fetch(
-      `http://127.0.0.1:${switchboard!.port}/graphql`,
-      {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: '{ greeting(to: "Ada") }' }),
-      },
-    );
-    const body = (await response.json()) as {
-      data?: unknown;
-      errors?: { message: string }[];
-    };
+  it(
+    servesSubgraphs ? "serves its subgraphs" : "does not serve its subgraphs",
+    async () => {
+      const response = await fetch(
+        `http://127.0.0.1:${switchboard!.port}/graphql`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ query: '{ greeting(to: "Ada") }' }),
+        },
+      );
+      const body = (await response.json()) as {
+        data?: unknown;
+        errors?: { message: string }[];
+      };
 
-    expect(body.data ?? null).toBeNull();
-    expect(body.errors?.[0]?.message).toContain("greeting");
-  });
+      if (servesSubgraphs) {
+        expect(body).toEqual({ data: { greeting: "Hello, Ada" } });
+      } else {
+        expect(body.data ?? null).toBeNull();
+        expect(body.errors?.[0]?.message).toContain("greeting");
+      }
+    },
+  );
 });
