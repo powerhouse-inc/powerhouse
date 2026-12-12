@@ -76,6 +76,9 @@ These variables win over `auth` in `config.switchboard` and in `powerhouse.confi
 | `REQUIRE_AUTHENTICATED_CALLER` | off | Refuses anonymous callers with `401` before any subgraph sees the request. Needs caller identity on. |
 | `REQUIRE_AUTHENTICATED_CALLER_EXEMPT_PATHS` | none | A comma-separated list of paths that stay open to anonymous callers. Each is matched against the whole path. Needs `REQUIRE_AUTHENTICATED_CALLER`. |
 | `ATTACHMENT_READS_FOLLOW_DOCUMENT_POLICY` | off | Decides an attachment read by the policy of the document that references it. |
+| `PH_SWITCHBOARD_SYNC_SESSION` | unset | `data-folder`: outgoing sync to a peer signs as a session of this switchboard's data folder, labelled `<sync.label> · <peer host>`, which a person approves once at Renown's console (`syncSessionApproval`). Until then the sync goes anonymous. Unset, the sync goes anonymous: the switchboard's own key never signs it. |
+
+A `ph run` switchboard checks credentials at the project's Renown (`auth.renown.url` of its `powerhouse.config.json`) unless `RENOWN_URL`, its host's `config.switchboard.auth.renown.url`, or the config file the host names sets one.
 
 ## Attachments
 
