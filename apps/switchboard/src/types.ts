@@ -19,6 +19,7 @@ import type { IRenown } from "@renown/sdk";
 import type { DriveInput } from "@powerhousedao/shared/document-drive";
 import type { ISigner } from "@powerhousedao/shared/document-model";
 import type { ILogger } from "document-model";
+import type { SyncRemote, SyncedDrive } from "./sync-remote-drive.mjs";
 
 /**
  * Drive container document type chosen for the boot-time default drive. The
@@ -132,6 +133,12 @@ export type StartServerOptions = {
   drive?: SwitchboardDriveInput;
   packages?: string[];
   remoteDrives?: string[];
+  /**
+   * The `ph login` `remoteDrives` sync as: its bearers authenticate this
+   * switchboard's requests to remote reactors. Its own work stays signed by
+   * {@link identity}. Omit to sync anonymously.
+   */
+  syncIdentity?: { keypairPath: string; storagePath: string };
   https?:
     | {
         keyPath: string;
@@ -305,6 +312,21 @@ export type SwitchboardReactor = {
    * requested, the next free one when the requested port was in use.
    */
   port: number;
+  /**
+   * Syncs the drive at `url` (`<reactor>/d/<drive id or slug>`) with the
+   * reactor serving it, as `remoteDrives` does at start: pulls a drive only
+   * the remote holds, pushes one only this switchboard holds (the URL then
+   * names the drive's id, not a slug), and keeps one remote per drive.
+   * Rejects with a `RemoteDriveError` saying why it cannot.
+   */
+  syncRemoteDrive(url: string): Promise<SyncedDrive>;
+  /**
+   * Stops syncing a drive with the reactor it was bound to, so it can be
+   * bound to another. False when it had no remote.
+   */
+  unsyncRemoteDrive(driveId: string): Promise<boolean>;
+  /** The remotes this switchboard opened to other reactors, one per synced drive. */
+  syncRemotes(): SyncRemote[];
   /**
    * Idempotent. Owned reactor: runs the reactor module's memoized
    * `shutdown()` (kill, shutdown hooks incl. the api drain, database).

@@ -4,8 +4,8 @@ import { getConfig } from "@powerhousedao/config/node";
 import { ReactorInstrumentation } from "@powerhousedao/opentelemetry-instrumentation-reactor";
 import {
   CatchUpPriority,
+  channelFactoryTypes,
   computeProcessorTiming,
-  DriveCollectionId,
   EventBus,
   IN_MEMORY_PGLITE_STORAGE_FACTS,
   PGLITE_PATH_STORAGE_FACTS,
@@ -16,7 +16,6 @@ import {
   createHybridProjectionCoordinatorFactory,
   instrumentPgPool,
   MemoryTelemetry,
-  parseDriveUrl,
   ProcessorTimingSettings,
   parseKeyframeSettings,
   recordMigrationRelease,
@@ -168,6 +167,8 @@ import {
   getRenownSignerConfig,
   getRenownTrustPolicyConfig,
   initRenown,
+  initSyncRenown,
+  syncJwtHandler,
 } from "./renown.js";
 import type {
   StartServerOptions,
@@ -179,7 +180,16 @@ import {
   resolveUnsupportedStoredDocuments,
 } from "./unsupported-stored-documents.mjs";
 import { ensureDrive, isPostgresUrl } from "./utils.mjs";
+import { RemoteDrivesSubgraph } from "./remote-drives-subgraph.mjs";
 import { acquireStoreLocks } from "./store-lock.mjs";
+import {
+  bindWhenReachable,
+  listSyncRemotes,
+  removeLegacyRemotes,
+  syncRemoteDrive,
+  unsyncRemoteDrive,
+  type SyncRemoteDriveDeps,
+} from "./sync-remote-drive.mjs";
 import {
   defaultStoreDirs,
   resolvePhDir,
@@ -550,6 +560,16 @@ async function initServer(
     remoteDrives = [],
     logger = defaultLogger,
   } = options;
+  // The login remote drives sync as; its bearers name each remote (F3g).
+  const clientSync = syncJwtHandler(
+    options.syncIdentity
+      ? await initSyncRenown({
+          ...options.syncIdentity,
+          baseUrl: options.identity?.baseUrl,
+        })
+      : null,
+    logger,
+  );
 
   // R2 plugin pipeline: the carved subsystems run as built-in plugins through
   // the hook moments marked along this function. A caller's
@@ -897,6 +917,7 @@ async function initServer(
 
     applySwitchboardReactorDefaults(reactorBuilder, clientBuilder, {
       signalHandlers: options.signalHandlers,
+      clientSync,
       documentModels,
       upgradeManifests,
       // Always: an explicit undoV3 false enables nothing but must still reach
@@ -1522,9 +1543,12 @@ async function initServer(
   if (ownedReactorModule?.reactorModule && config.telemetry.memory.enabled) {
     memoryTelemetry.start();
   }
+  // Stops binding remote drives in the background when the server stops.
+  const remoteDriveBinding = new AbortController();
   let apiDrained: Promise<void> | undefined;
   const drainApi = () =>
     (apiDrained ??= (async () => {
+      remoteDriveBinding.abort();
       stopCatchUpLoad();
       stopTimingLog();
       memoryTelemetry.stop();
@@ -1621,6 +1645,47 @@ async function initServer(
     );
   }
 
+  // A caller's reactor may not open client channels; one that declares no
+  // channel types is taken at its word.
+  const syncChannelFactory = (options.reactor ?? ownedReactorModule)
+    ?.reactorModule?.syncModule?.channelFactory;
+  const syncChannelTypes = syncChannelFactory
+    ? channelFactoryTypes(syncChannelFactory)
+    : [];
+  const remoteDriveDeps: SyncRemoteDriveDeps = {
+    syncManager: api.syncManager,
+    client,
+    jwtHandler: clientSync.jwtHandler,
+    onRefused: clientSync.onRefused,
+    opensClientChannels:
+      syncChannelTypes.length === 0 || syncChannelTypes.includes("gql"),
+    log: logger,
+  };
+  const remoteDrivesSubgraph = new RemoteDrivesSubgraph({
+    relationalDb: undefined as never,
+    analyticsStore: undefined as never,
+    readClient: read,
+    graphqlManager,
+    syncManager: api.syncManager,
+    path: graphqlManager.getBasePath(),
+    authorizationService: graphqlManager.getAuthorizationService(),
+    http: graphqlManager.scopeForPackage("@powerhousedao/switchboard"),
+    attachments: api.attachmentClientProvider,
+    syncRemoteDrive: (url) => syncRemoteDrive(remoteDriveDeps, url),
+    unsyncRemoteDrive: (driveId) => unsyncRemoteDrive(api.syncManager, driveId),
+  });
+  lateSubgraphs.push(
+    graphqlManager
+      .registerSubgraphInstance(remoteDrivesSubgraph, "graphql", false)
+      .catch((error: unknown) => {
+        reportFailure(
+          reporting,
+          error,
+          "Failed to register remote-drives subgraph: @error",
+        );
+      }),
+  );
+
   // Create default drive if provided
   if (options.drive) {
     if (!renown) {
@@ -1670,46 +1735,32 @@ async function initServer(
     api.httpAdapter.mountRawMiddleware(vite.middlewares);
   }
 
-  // Connect to remote drives AFTER packages are loaded
-  if (remoteDrives.length > 0) {
-    for (const remoteDriveUrl of remoteDrives) {
-      let driveId: string | undefined;
-
-      try {
-        const { syncManager } = api;
-        const parsed = parseDriveUrl(remoteDriveUrl);
-        driveId = parsed.driveId;
-        const remoteName = `remote-drive-${driveId}-${crypto.randomUUID()}`;
-        await syncManager.add(remoteName, DriveCollectionId.forDrive(driveId), {
-          type: "gql",
-          parameters: { url: parsed.graphqlEndpoint },
-        });
-        logger.debug("Remote drive @remoteDriveUrl synced", remoteDriveUrl);
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          error.message.includes("already exists")
-        ) {
-          logger.debug(
-            "Remote drive already added: @remoteDriveUrl",
-            remoteDriveUrl,
-          );
-          driveId = remoteDriveUrl.split("/").pop();
-        } else {
-          logger.error(
-            "Failed to connect to remote drive @remoteDriveUrl: @error",
-            remoteDriveUrl,
-            error,
-          );
-        }
-      } finally {
-        // Construct local URL once in finally block
-        if (!defaultDriveUrl && driveId) {
-          const protocol = options.https ? "https" : "http";
-          defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${driveId}`;
-        }
+  // Before 6.4 every start stored another remote per drive, which could not
+  // sync; this switchboard would now sync through each of them.
+  const legacyRemotes = await removeLegacyRemotes(api.syncManager);
+  if (legacyRemotes.length > 0) {
+    logger.info(
+      "Removed @count remote(s) earlier starts left: @names",
+      legacyRemotes.length,
+      legacyRemotes.join(", "),
+    );
+  }
+  // Sync remote drives AFTER packages are loaded, in the background: the
+  // start waits on no remote, and one that cannot be reached yet (or a local
+  // drive seeded after the start) is tried again until the server stops.
+  for (const remoteDriveUrl of remoteDrives) {
+    if (!defaultDriveUrl) {
+      const segment = remoteDriveUrl.split("/").filter(Boolean).pop();
+      if (segment) {
+        const protocol = options.https ? "https" : "http";
+        defaultDriveUrl = `${protocol}://localhost:${serverPort}/d/${segment}`;
       }
     }
+    void bindWhenReachable(
+      remoteDriveDeps,
+      remoteDriveUrl,
+      remoteDriveBinding.signal,
+    );
   }
 
   // Drives exist (default created, remotes attached) — the barrier after the
@@ -1738,6 +1789,10 @@ async function initServer(
     inspector: api.inspection?.inspector,
     renown,
     port: serverPort,
+    syncRemoteDrive: (url: string) => syncRemoteDrive(remoteDriveDeps, url),
+    unsyncRemoteDrive: (driveId: string) =>
+      unsyncRemoteDrive(api.syncManager, driveId),
+    syncRemotes: () => listSyncRemotes(api.syncManager),
     shutdown,
   };
 }
@@ -1931,6 +1986,7 @@ function serverOptionsOf(
     drive: config.drive as StartServerOptions["drive"],
     packages: [...config.packages.list],
     remoteDrives: [...config.remoteDrives],
+    syncIdentity: config.syncIdentity,
     https: config.server.https,
     identity: config.identity,
     attachmentServiceUrl: config.attachments.serviceUrl,

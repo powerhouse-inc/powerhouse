@@ -271,6 +271,12 @@ GraphQL boundary, and every document that predates the auth scope carries an
 uninitialized policy, which allows everything. Enforcement bites only on
 documents that have emitted `INITIALIZE_AUTH`.
 
+### Remote Drives
+
+`remoteDrives` lists drive URLs (`<reactor>/d/<id or slug>`) this switchboard syncs with other reactors, both ways. It pulls a drive only the other reactor holds, and pushes one only it holds (the URL then names the drive's id). It keeps one remote per drive (`remote-drive-<id>`) across restarts. It binds them in the background and tries again until a remote answers, so the start never waits on one.
+
+`syncIdentity: { keypairPath, storagePath }` names the `ph login` these requests authenticate as; without it they go anonymously. Operators bind a drive at runtime with the `syncDriveWithRemote(url)` mutation and unbind it with `unsyncDriveFromRemote(driveId)`.
+
 ### Authentication Configuration
 
 ```typescript

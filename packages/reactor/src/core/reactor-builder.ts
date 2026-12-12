@@ -448,6 +448,10 @@ export class ReactorBuilder {
   >();
   private jwtHandler?: JwtHandler;
   private syncRefusalHandler?: SyncRefusalHandler;
+  private clientChannel?: {
+    jwtHandler?: JwtHandler;
+    onRefused?: SyncRefusalHandler;
+  };
   private documentModelLoader?: IDocumentModelLoader;
   private shutdownHooks: Array<() => Promise<void>> = [];
   private driveContainerTypes: ReadonlySet<string> =
@@ -755,6 +759,26 @@ export class ReactorBuilder {
   /** Told when a remote refuses a sync channel's request (HTTP 401 or 403). */
   withSyncRefusalHandler(handler: SyncRefusalHandler): this {
     this.syncRefusalHandler = handler;
+    return this;
+  }
+
+  /**
+   * Lets a SWITCHBOARD reactor also open client channels ("gql") to other
+   * reactors, beside its own passive "polling" channels. Each handler falls
+   * back to the builder's {@link withJwtHandler} and
+   * {@link withSyncRefusalHandler}. Build refuses it on CONNECT, which opens
+   * client channels already, and without a scheme. A "gql" factory given with
+   * {@link withAdditionalChannelFactory} serves "gql" instead.
+   */
+  withClientChannel(
+    options: { jwtHandler?: JwtHandler; onRefused?: SyncRefusalHandler } = {},
+  ): this {
+    if (this.clientChannel) {
+      throw new Error(
+        "A client channel is already registered on this ReactorBuilder",
+      );
+    }
+    this.clientChannel = { ...options };
     return this;
   }
 
@@ -1777,6 +1801,18 @@ export class ReactorBuilder {
   }
 
   private assertAdditionalChannelFactories(): void {
+    if (this.clientChannel) {
+      if (!this.channelScheme) {
+        throw new Error(
+          "withClientChannel() needs withChannelScheme(ChannelScheme.SWITCHBOARD) to compose with",
+        );
+      }
+      if (this.channelScheme !== ChannelScheme.SWITCHBOARD) {
+        throw new Error(
+          `withClientChannel() is for a "${ChannelScheme.SWITCHBOARD}" reactor: the "${this.channelScheme}" scheme already opens client channels`,
+        );
+      }
+    }
     if (this.additionalChannelFactories.size === 0) {
       return;
     }
@@ -1808,13 +1844,29 @@ export class ReactorBuilder {
       this.syncRefusalHandler,
     );
 
-    if (this.additionalChannelFactories.size === 0) {
-      return schemeFactory;
-    }
-    return new CompositeChannelFactory([
+    const entries: Array<[string, IChannelFactory]> = [
       [type, schemeFactory],
       ...this.additionalChannelFactories,
-    ]);
+    ];
+    // A host that composed its own "gql" factory keeps it.
+    if (
+      this.clientChannel &&
+      !this.additionalChannelFactories.has(GQL_CHANNEL_TYPE)
+    ) {
+      entries.push([
+        GQL_CHANNEL_TYPE,
+        new GqlRequestChannelFactory(
+          logger,
+          this.clientChannel.jwtHandler ?? this.jwtHandler,
+          queue,
+          this.clientChannel.onRefused ?? this.syncRefusalHandler,
+        ),
+      ]);
+    }
+    if (entries.length === 1) {
+      return schemeFactory;
+    }
+    return new CompositeChannelFactory(entries);
   }
 
   /**

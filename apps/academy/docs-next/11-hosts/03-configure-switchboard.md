@@ -98,9 +98,41 @@ reactor: {
 | `preferredEditor` | The drive app Connect opens it in. |
 | `documentType` | `powerhouse/document-drive`, the default, or `powerhouse/reactor-drive`. |
 | `sharingType`, `availableOffline` | The drive's sharing settings. |
-| `remote.url` | A drive another Switchboard serves, as `<switchboard>/d/<slug>`. This Switchboard syncs it. |
+| `remote.url` | A drive this Switchboard syncs with another reactor, as `<reactor>/d/<id or slug>`. See [Sync a drive with another reactor](#sync-a-drive-with-another-reactor). |
 
 Declared drives replace the default drive that Switchboard creates when nothing is declared. Drives a plugin adds, such as the Workflows drive, come after them. A declared drive with the same slug wins over a plugin's. `ph run switchboard --explain drives` prints the result.
+
+## Sync a drive with another reactor
+
+A drive with `remote.url` syncs both ways through one channel. The URL carries no credentials, query or fragment: to sync as a login, use `syncIdentity` (below). Who holds the drive when Switchboard starts decides how the sync begins:
+
+| The drive is held by | Switchboard |
+| --- | --- |
+| The other reactor only | Pulls it. The URL may name the drive's slug. |
+| This Switchboard only | Pushes it. The URL must name the drive's id, not a slug. |
+| Both | Pulls and pushes. |
+| Neither | Logs an error and tries again, in case one of them gets it. |
+
+Switchboard binds these drives in the background, so a reactor it can't reach doesn't hold up the start. It logs the first failure as an error and tries again, waiting longer each time (up to 30 seconds), until the reactor answers. A URL it can never sync is logged once, with the reason: a slug in a push, or a drive already bound to another reactor.
+
+Switchboard keeps one remote per drive, named `remote-drive-<id>`, across restarts. At start it removes the remotes that versions before 6.4 left, one per start.
+
+An operator binds a drive at runtime with the `syncDriveWithRemote(url)` mutation, and unbinds it with `unsyncDriveFromRemote(driveId)`, for example to bind it to another reactor. Code that starts Switchboard calls `syncRemoteDrive(url)` and `unsyncRemoteDrive(driveId)` on the handle `startSwitchboard` returns. Only `remote.url` drives are tried again in the background. A drive bound at runtime syncs again after a restart if its reactor answers during the start; if it doesn't, bind the drive again.
+
+Without more, Switchboard syncs anonymously. To sync as a `ph login`, point `syncIdentity` at the login's key file and login file:
+
+```js
+config: {
+  switchboard: {
+    syncIdentity: {
+      keypairPath: "/home/me/.ph/identities/renown/renown.example.com/.keypair.json",
+      storagePath: "/home/me/.ph/identities/renown/renown.example.com/.renown.json",
+    },
+  },
+},
+```
+
+Each request then carries a bearer for the login that names the other reactor's host (`aud`). Switchboard's own operations stay signed by its instance key. A missing login logs a warning, and the drives sync anonymously.
 
 ## Which value wins
 
