@@ -31,6 +31,7 @@ import type { IAuthorizationService } from "../src/services/authorization.servic
 import {
   createDataFolderSyncSession,
   readSyncCredential,
+  syncCredentialFile,
   SyncSessionRequestError,
   writeSyncCredential,
   type SyncSessionHandle,
@@ -56,16 +57,17 @@ const INSTALL = "https://labs.example";
 const AUTHORITY = "labs.example";
 const OPERATOR = "0x00000000000000000000000000000000000000aa";
 
-/** What the person's wallet signs at the console for the app key `did`. */
+/** What the person's wallet signs at the console for the app key `did`, labelled `app`. */
 function walletCredential(
   did: string,
   days = 30,
+  app = "sync",
 ): Promise<PowerhouseVerifiableCredential> {
   return buildAndSignCredential({
     signTypedData: (args) => PERSON.signTypedData(args),
     address: PERSON.address,
     chainId: 1,
-    app: "sync",
+    app,
     appId: did,
     expiresInDays: days,
   });
@@ -301,7 +303,7 @@ describe("the app key's sync session", () => {
     });
   });
 
-  it("reports an ended credential as expired and signs nothing with it", async () => {
+  it("reports an ended credential as expired, signs nothing with it, and approves anew", async () => {
     const ended = await walletCredential(appDid, -1);
     writeSyncCredential(dataDir, appDid, ended);
 
@@ -311,6 +313,16 @@ describe("the app key's sync session", () => {
       expirationDate: ended.expirationDate,
     });
     expect(await sync.jwtHandler(`${INSTALL}/graphql/r`)).toBeUndefined();
+
+    // Ended at Renown too, so the console signs a new one: no withdraw first.
+    const renewed = await approve(sync);
+    expect(renewed).toMatchObject({
+      status: "approved",
+      expirationDate: approved!.expirationDate,
+      renewal: null,
+      reason: null,
+    });
+    expect(readSyncCredential(dataDir)?.credential.id).toBe(approved!.id);
   });
 
   it("ignores a credential for another key", async () => {
@@ -322,19 +334,138 @@ describe("the app key's sync session", () => {
     expect(await session().status()).toMatchObject({ status: "none" });
   });
 
-  it("keeps a credential with more than a week left, and renews one near its end", async () => {
+  it("keeps a credential with more than a week left", async () => {
     const sync = session();
     await approve(sync, 30);
     expect(sync.startApproval({ host: INSTALL })).toMatchObject({
       status: "approved",
       approvalUrl: null,
+      renewal: null,
+    });
+  });
+
+  it("renews one near its end only as far as the console can: it hands back the credential held", async () => {
+    const near = await walletCredential(appDid, 3);
+    writeSyncCredential(dataDir, appDid, near);
+    const sync = session();
+    const asked = sync.startApproval({ host: INSTALL });
+    // It still signs while the renewal waits at the console.
+    expect(asked).toMatchObject({ status: "approved", appDid, renewal: null });
+    expect(asked.approvalUrl).toContain(`${RENOWN}/console`);
+
+    // Renown's console signs no second credential for a key with a live one.
+    approved = near;
+    expect(await sync.status()).toMatchObject({
+      status: "approved",
+      expirationDate: near.expirationDate,
+      renewal: "console-cannot-renew-yet",
+      reason: null,
+      approvalUrl: null,
+    });
+    expect(readSyncCredential(dataDir)?.credential.id).toBe(near.id);
+    expect(await sync.jwtHandler(`${INSTALL}/graphql/r`)).toBeDefined();
+
+    // Asked again, the same answer, logged once.
+    sync.startApproval({ host: INSTALL });
+    expect(await sync.status()).toMatchObject({
+      status: "approved",
+      renewal: "console-cannot-renew-yet",
+    });
+    expect(
+      logger.warn.mock.calls.filter(([message]) =>
+        String(message).includes("cannot renew one yet"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("does not keep a credential labelled agent that the console returns on the sync link", async () => {
+    const sync = session();
+    const started = sync.startApproval({ host: INSTALL });
+    // The wallet approved the app key for its agent first.
+    approved = await walletCredential(appDid, 30, "agent");
+
+    const state = await sync.status();
+    expect(state).toMatchObject({
+      status: "pending",
+      approvalUrl: started.approvalUrl,
+      code: started.code,
+    });
+    expect(state.reason).toContain(
+      'labelled "agent"; the sync needs one labelled "sync"',
+    );
+    expect(existsSync(syncCredentialFile(dataDir))).toBe(false);
+    expect(listCredentialRecords({ dataDir })).toEqual([]);
+    expect(await sync.jwtHandler(`${INSTALL}/graphql/r`)).toBeUndefined();
+
+    // Once the console returns one labelled sync, it is kept.
+    approved = await walletCredential(appDid);
+    expect(await sync.status()).toMatchObject({
+      status: "approved",
+      reason: null,
+    });
+  });
+
+  it("keeps nothing, and says why, when the console returns a credential this data folder withdrew", async () => {
+    const sync = session();
+    await approve(sync);
+    withdrawCredentialRecords({
+      dataDir,
+      ids: listCredentialRecords({ dataDir }).map((record) => record.id),
+      by: "command",
     });
 
-    writeSyncCredential(dataDir, appDid, await walletCredential(appDid, 3));
-    const renewal = session().startApproval({ host: INSTALL });
-    // It still signs while the renewal waits at the console.
-    expect(renewal).toMatchObject({ status: "approved", appDid });
-    expect(renewal.approvalUrl).toContain(`${RENOWN}/console`);
+    // Still live at Renown: the console hands the same one back.
+    sync.startApproval({ host: INSTALL });
+    const again = await sync.status();
+    expect(again).toMatchObject({
+      status: "withdrawn",
+      address: PERSON.address,
+      approvalUrl: null,
+    });
+    expect(again.reason).toMatch(/was withdrawn on .* issued before that/);
+    expect(listCredentialRecords({ dataDir })).toEqual([]);
+    expect(await sync.jwtHandler(`${INSTALL}/graphql/r`)).toBeUndefined();
+
+    // A data folder that holds the withdrawal and no file keeps no file.
+    rmSync(syncCredentialFile(dataDir));
+    const fresh = session();
+    fresh.startApproval({ host: INSTALL });
+    const refused = await fresh.status();
+    expect(refused).toMatchObject({ status: "withdrawn", approvalUrl: null });
+    expect(refused.reason).toMatch(/was withdrawn on/);
+    expect(existsSync(syncCredentialFile(dataDir))).toBe(false);
+    expect(listCredentialRecords({ dataDir })).toEqual([]);
+  });
+
+  it("returns the waiting approval when asked again for the same, and asks anew otherwise", () => {
+    const sync = session();
+    const first = sync.startApproval({ host: `${INSTALL}/d/app-drive` });
+    // A reload or a second tab: the same link and code.
+    expect(sync.startApproval({ host: INSTALL })).toMatchObject({
+      approvalUrl: first.approvalUrl,
+      code: first.code,
+    });
+
+    const days = sync.startApproval({ host: INSTALL, expiresInDays: 14 });
+    expect(days.code).not.toBe(first.code);
+    const host = sync.startApproval({
+      host: "https://other.example",
+      expiresInDays: 14,
+    });
+    expect(host).toMatchObject({ host: "other.example" });
+    expect(host.code).not.toBe(days.code);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(Date.now() + 31 * 60 * 1000);
+      const later = sync.startApproval({
+        host: "https://other.example",
+        expiresInDays: 14,
+      });
+      expect(later.code).not.toBe(host.code);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses a host that is no URL and days the console cannot sign", () => {

@@ -1035,6 +1035,8 @@ export type SyncSession = {
   readonly expirationDate?: Maybe<Scalars["String"]["output"]>;
   readonly host?: Maybe<Scalars["String"]["output"]>;
   readonly label: Scalars["String"]["output"];
+  readonly reason?: Maybe<Scalars["String"]["output"]>;
+  readonly renewal?: Maybe<Scalars["String"]["output"]>;
   readonly status: Scalars["String"]["output"];
 };
 
@@ -3465,6 +3467,8 @@ export type SyncSessionResolvers<
   >;
   host?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
   label?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  renewal?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
 }>;
 

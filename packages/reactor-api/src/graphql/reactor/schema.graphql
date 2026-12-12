@@ -662,7 +662,8 @@ type Remote {
 # What this switchboard signs its outgoing sync as (sync.session: data-folder):
 # the app's founding key, under a credential a person signed at Renown
 type SyncSession {
-  # no-app-identity, none, pending, approved, expired or withdrawn
+  # no-app-identity, none, pending, approved, expired, withdrawn or error (an
+  # approval landed, but this host could not keep its credential)
   status: String!
   # The label the credential signs ("sync")
   label: String!
@@ -678,6 +679,13 @@ type SyncSession {
   code: String
   # The install (host[:port]) the waiting approval names
   host: String
+  # Why Renown's answer was not kept: a credential not labelled "sync" (the
+  # approval stays pending), one this host withdrew (withdrawn), or a failure
+  # to keep it (error)
+  reason: String
+  # "console-cannot-renew-yet": a renewal was asked and Renown's console
+  # returned the credential held, which still ends at expirationDate
+  renewal: String
 }
 
 type Query {
@@ -843,7 +851,8 @@ type Query {
 
   # Operators only: what this host signs its outgoing sync as, and the state
   # of the person's credential for it. A waiting approval is asked at Renown
-  # once.
+  # once, and the credential is kept in the data folder when it lands: a read
+  # with a side effect, so never cache it.
   syncSessionStatus: SyncSession!
 
   # A drive's nodes, for every drive document type. Omit parentFolder for every
@@ -1065,8 +1074,11 @@ type Mutation {
   # founding key acting for the person who approves (label "sync"), naming
   # the install at host (any URL on it); the credential is asked for
   # expiresInDays days (default 30). Returns the page to approve it on. A
-  # credential that signs and has more than a week left is returned as it is;
-  # a project without a founding key gets status no-app-identity.
+  # credential that signs and has more than a week left is returned as it is,
+  # and so is an approval that waits for the same host and days; a project
+  # without a founding key gets status no-app-identity. Renown's console does
+  # not renew yet: it returns the credential held (renewal
+  # "console-cannot-renew-yet") until that one ends.
   syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 

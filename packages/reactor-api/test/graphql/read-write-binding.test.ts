@@ -66,7 +66,7 @@ const MUTATIONS_WITHOUT_WRITE_CLIENT = [
   "Mutation.addRemoteDrive",
   "Mutation.publishDrive",
   "Mutation.removeRemoteDrive",
-  // Writes the sync session's key in the data folder, no document.
+  // Starts an approval at Renown's console: no document, no write.
   "Mutation.syncSessionApproval",
 ];
 

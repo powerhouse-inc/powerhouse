@@ -1178,6 +1178,8 @@ type SyncSession {
   approvalUrl: String
   code: String
   host: String
+  reason: String
+  renewal: String
 }
 
 input TouchChannelInput {

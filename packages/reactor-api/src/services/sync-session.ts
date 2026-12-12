@@ -8,6 +8,10 @@ import {
   type CredentialLike,
 } from "@powerhousedao/shared/clis/credential-records";
 import {
+  warnNotOwnerOnly,
+  writeOwnerOnlyFile,
+} from "@powerhousedao/shared/clis/owner-only";
+import {
   approvedSessionCredential,
   credentialEndsWithin,
   SESSION_RENEW_DAYS,
@@ -40,12 +44,21 @@ type Env = Readonly<Record<string, string | undefined>>;
  */
 export type SyncSessionMode = "data-folder";
 
-/** The label the person's credential for the app key signs: bookkeeping only. */
+/**
+ * The label the person's credential for the app key signs. The sync keeps no
+ * credential with another label (`credentialSubject.app`).
+ */
 export const SYNC_SESSION_LABEL = "sync";
 /** The days a sync approval asks for when the caller names none. */
 export const SYNC_SESSION_DAYS = 30;
 /** The most days Renown's console signs a credential for. */
 export const SYNC_SESSION_MAX_DAYS = 365;
+/**
+ * {@link SyncSessionState.renewal} after a renewal Renown's console could not
+ * make: while a wallet holds a live credential for the key, the console hands
+ * that one back and signs no second one (a renown.id change).
+ */
+export const CONSOLE_CANNOT_RENEW_YET = "console-cannot-renew-yet";
 
 /** How long a bearer of the sync session lives. */
 const BEARER_SECONDS = 60;
@@ -57,7 +70,8 @@ const PENDING_MS = 30 * 60 * 1000;
  * `ph init` minted one; `ph identity app` gives it one); `none`: no approved
  * credential and none asked for; `pending`: an approval waits at Renown's
  * console; `approved`: the app key signs for the person; `expired`: the
- * credential ended; `withdrawn`: this data folder withdrew it.
+ * credential ended; `withdrawn`: this data folder withdrew it; `error`: an
+ * approval landed, but this host could not keep its credential.
  */
 export type SyncSessionStatus =
   | "no-app-identity"
@@ -65,7 +79,8 @@ export type SyncSessionStatus =
   | "pending"
   | "approved"
   | "expired"
-  | "withdrawn";
+  | "withdrawn"
+  | "error";
 
 /** The sync session, as `syncSessionStatus` reports it. */
 export type SyncSessionState = {
@@ -84,6 +99,17 @@ export type SyncSessionState = {
   code: string | null;
   /** The install (`host[:port]`) the waiting approval names. */
   host: string | null;
+  /**
+   * Why the console's answer was not kept: a credential with another label
+   * (the approval stays `pending`), one this data folder withdrew
+   * (`withdrawn`), or a failure to keep it (`error`).
+   */
+  reason: string | null;
+  /**
+   * {@link CONSOLE_CANNOT_RENEW_YET}: a renewal was asked and the console
+   * returned the credential held, which still ends at `expirationDate`.
+   */
+  renewal: string | null;
 };
 
 /** A switchboard's sync session: its bearers, and the approval behind them. */
@@ -93,10 +119,14 @@ export interface SyncSessionHandle {
   /**
    * Starts the approval of the app key for the person at Renown's console,
    * naming the install at `host` (any URL on it), unless a credential signs
-   * and has more than a week left.
+   * and has more than a week left. Asked again for the same install and days
+   * while an approval waits, it returns that one (the same link and code).
    */
   startApproval(o: { host: string; expiresInDays?: number }): SyncSessionState;
-  /** The sync session; a waiting approval is asked at Renown once. */
+  /**
+   * The sync session. A waiting approval is asked at Renown once, and the
+   * credential the console returns is kept here when it is the sync's.
+   */
   status(): Promise<SyncSessionState>;
 }
 
@@ -130,7 +160,10 @@ export function syncCredentialFile(dataDir: string): string {
   );
 }
 
-/** The app key's sync credential in `dataDir`; undefined when none or unreadable. */
+/**
+ * The app key's sync credential in `dataDir`; undefined when none, unreadable,
+ * or labelled other than {@link SYNC_SESSION_LABEL}.
+ */
 export function readSyncCredential(
   dataDir: string,
 ): SyncCredentialFile | undefined {
@@ -138,10 +171,16 @@ export function readSyncCredential(
     const value = JSON.parse(
       fs.readFileSync(syncCredentialFile(dataDir), "utf8"),
     ) as Partial<SyncCredentialFile> | null;
+    // Read from disk: any part of the credential may be missing.
+    const credential = value?.credential as
+      | { credentialSubject?: { app?: unknown } }
+      | null
+      | undefined;
     if (
       value?.format !== CREDENTIAL_FORMAT ||
       typeof value.did !== "string" ||
-      typeof value.credential !== "object"
+      typeof credential !== "object" ||
+      credential?.credentialSubject?.app !== SYNC_SESSION_LABEL
     ) {
       return undefined;
     }
@@ -151,14 +190,17 @@ export function readSyncCredential(
   }
 }
 
-/** Keeps `credential`, which a wallet signed for the app key `did`, in `dataDir`. */
+/**
+ * Keeps `credential`, which a wallet signed for the app key `did`, in
+ * `dataDir`, readable by the user alone.
+ */
 export function writeSyncCredential(
   dataDir: string,
   did: string,
   credential: CredentialLike,
 ): void {
   const file = syncCredentialFile(dataDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const kept: SyncCredentialFile = {
     format: CREDENTIAL_FORMAT,
     version: 1,
@@ -166,16 +208,50 @@ export function writeSyncCredential(
     did,
     credential,
   };
-  fs.writeFileSync(file, `${JSON.stringify(kept, null, 2)}\n`);
+  if (!writeOwnerOnlyFile(file, `${JSON.stringify(kept, null, 2)}\n`)) {
+    warnNotOwnerOnly(file);
+  }
+}
+
+/**
+ * Why `credential`, which Renown's console returned for the app key `did`, is
+ * not the sync's; undefined when it is. The console returns the newest live
+ * credential the wallet holds for the key, whatever its label.
+ */
+function notTheSyncCredential(
+  credential: CredentialLike,
+  did: string,
+): string | undefined {
+  const subject = credential.credentialSubject as
+    | Partial<CredentialLike["credentialSubject"]>
+    | undefined;
+  if (subject?.app !== SYNC_SESSION_LABEL) {
+    return `The console returned a credential labelled ${JSON.stringify(subject?.app ?? "")}; the sync needs one labelled "${SYNC_SESSION_LABEL}". The console hands back a credential the wallet holds for the app key until it ends or is withdrawn at Renown, and a console older than renown.id 2.1.0 labels every one "renown-app".`;
+  }
+  if (subject.id !== did) {
+    return `The console returned a credential for ${String(subject.id)}; the sync needs one for the app key ${did}.`;
+  }
+  return undefined;
 }
 
 type Pending = {
   sessionId: string;
   did: string;
   url: string;
+  /** The install's authority (`host[:port]`), as the state names it. */
   host: string;
+  /** The install's origin, as the console page names it. */
+  origin: string;
+  days: number;
+  /** Asked while a credential signs: a renewal. */
+  renewing: boolean;
   startedAt: number;
+  /** Why what the console returned was not kept; the approval still waits. */
+  reason?: string;
 };
+
+/** An approval that landed and was not kept, and why. */
+type Refusal = { status: "withdrawn" | "error"; reason: string };
 
 type Signer = {
   crypto: IRenownCrypto;
@@ -207,6 +283,10 @@ export function createDataFolderSyncSession(o: {
   let pending: Pending | undefined;
   let built: { did: string; crypto: IRenownCrypto } | undefined;
   let waitingFor: string | undefined;
+  /** The last approval that landed and was not kept; until one is asked again. */
+  let refused: Refusal | undefined;
+  /** The credential a renewal brought back unchanged, by id. */
+  let unrenewed: string | undefined;
 
   const pendingNow = (): Pending | undefined => {
     if (pending && Date.now() - pending.startedAt > PENDING_MS) {
@@ -214,6 +294,44 @@ export function createDataFolderSyncSession(o: {
     }
     return pending;
   };
+
+  /** Whether `credential`, for the app key `did`, signs here. */
+  const signs = (did: string, credential: CredentialLike): boolean => {
+    const session = { did, credential };
+    return (
+      approvedSessionCredential(session, { dataDir: o.dataDir, env }) !==
+        undefined && !sessionWithdrawn({ dataDir: o.dataDir, session })
+    );
+  };
+
+  /** `state` with the credential held for the app key `did`. */
+  function heldState(state: SyncSessionState, did: string): SyncSessionState {
+    const asked = pendingNow();
+    const credential = readSyncCredential(o.dataDir)?.credential;
+    if (!credential || credential.credentialSubject.id !== did) {
+      return state;
+    }
+    const signed = {
+      address: credential.issuer.ethereumAddress,
+      expirationDate: credential.expirationDate ?? null,
+    };
+    const session = { did, credential };
+    if (!approvedSessionCredential(session, { dataDir: o.dataDir, env })) {
+      // Ended, or the store's pseudonym signed it: no wallet approved it.
+      if (!credentialEndsWithin(credential, 0) || asked) return state;
+      return { ...state, ...signed, status: "expired" };
+    }
+    if (sessionWithdrawn({ dataDir: o.dataDir, session })) {
+      return asked ? state : { ...state, ...signed, status: "withdrawn" };
+    }
+    // A waiting approval renews a credential that still signs.
+    return {
+      ...state,
+      ...signed,
+      status: "approved",
+      renewal: credential.id === unrenewed ? CONSOLE_CANNOT_RENEW_YET : null,
+    };
+  }
 
   function read(): SyncSessionState {
     const key = readAppKeyFile(keyFile);
@@ -227,6 +345,8 @@ export function createDataFolderSyncSession(o: {
       approvalUrl: asked?.url ?? null,
       code: asked?.sessionId ?? null,
       host: asked?.host ?? null,
+      reason: asked?.reason ?? null,
+      renewal: null,
     };
     if (!key) {
       return {
@@ -235,27 +355,83 @@ export function createDataFolderSyncSession(o: {
         approvalUrl: null,
         code: null,
         host: null,
+        reason: null,
       };
     }
-    const credential = readSyncCredential(o.dataDir)?.credential;
-    if (!credential || credential.credentialSubject.id !== key.did) {
-      return state;
+    const current = heldState(state, key.did);
+    if (asked || !refused) return current;
+    // A credential still signing keeps signing; else the refusal is the state.
+    return current.status === "approved"
+      ? { ...current, reason: refused.reason }
+      : { ...current, status: refused.status, reason: refused.reason };
+  }
+
+  /**
+   * Keeps `credential`, which the console returned for `asked`: its record
+   * first (the store's own door takes it, `ph credentials withdraw` stops it,
+   * and a withdrawal here refuses it), then the file the sync signs with. A
+   * credential that is not the sync's leaves the approval waiting; one the
+   * record refuses leaves nothing kept. Either way the state says why.
+   */
+  function keep(asked: Pending, credential: CredentialLike): void {
+    if (readAppKeyFile(keyFile)?.did !== asked.did) {
+      // The founding key changed while the person approved the old one.
+      pending = undefined;
+      return;
     }
-    const signed = {
-      address: credential.issuer.ethereumAddress,
-      expirationDate: credential.expirationDate ?? null,
-    };
-    const session = { did: key.did, credential };
-    if (!approvedSessionCredential(session, { dataDir: o.dataDir, env })) {
-      // Ended, or the store's pseudonym signed it: no wallet approved it.
-      if (!credentialEndsWithin(credential, 0) || asked) return state;
-      return { ...state, ...signed, status: "expired" };
+    const wrong = notTheSyncCredential(credential, asked.did);
+    if (wrong) {
+      if (asked.reason !== wrong) {
+        asked.reason = wrong;
+        o.logger?.warn(
+          "Renown's console returned a credential the sync does not keep: @reason",
+          wrong,
+        );
+      }
+      return;
     }
-    if (sessionWithdrawn({ dataDir: o.dataDir, session })) {
-      return asked ? state : { ...state, ...signed, status: "withdrawn" };
+    pending = undefined;
+    const held = readSyncCredential(o.dataDir)?.credential;
+    if (held?.id === credential.id && signs(asked.did, held)) {
+      // Nothing new: the console handed back the credential held.
+      if (asked.renewing && unrenewed !== held.id) {
+        unrenewed = held.id;
+        o.logger?.warn(
+          "Renown's console returned the sync credential this host holds, which ends @end: it cannot renew one yet. Approve again once it has ended.",
+          held.expirationDate ?? "never",
+        );
+      }
+      return;
     }
-    // A waiting approval renews a credential that still signs.
-    return { ...state, ...signed, status: "approved" };
+    try {
+      writeCredentialRecord({
+        dataDir: o.dataDir,
+        credential,
+        source: "cli",
+        writtenBy: SYNC_SESSION_LABEL,
+        renownUrl,
+      });
+      writeSyncCredential(o.dataDir, asked.did, credential);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      refused =
+        error instanceof Error && error.name === "CredentialWithdrawnError"
+          ? {
+              status: "withdrawn",
+              reason: `${message} The console returned a credential issued before that (${credential.issuanceDate}): it signs here again only once Renown signs a newer one, after this one ends (${credential.expirationDate ?? "no end date"}) or is withdrawn at Renown.`,
+            }
+          : {
+              status: "error",
+              reason: `The person approved the app key, but this host could not keep the credential: ${message}`,
+            };
+      o.logger?.warn(
+        "The credential Renown's console returned for the app key was not kept: @reason",
+        refused.reason,
+      );
+      return;
+    }
+    refused = undefined;
+    unrenewed = undefined;
   }
 
   /** The app key and its approved credential, or why the sync goes anonymous. */
@@ -347,6 +523,17 @@ export function createDataFolderSyncSession(o: {
       ) {
         return current;
       }
+      const origin = new URL(host).origin;
+      const waiting = pendingNow();
+      if (
+        waiting?.did === key.did &&
+        waiting.origin === origin &&
+        waiting.days === days
+      ) {
+        // Asked again (a reload, a second tab): the link already given.
+        return current;
+      }
+      refused = undefined;
       const sessionId = randomUUID();
       pending = {
         sessionId,
@@ -356,10 +543,13 @@ export function createDataFolderSyncSession(o: {
           did: key.did,
           label: SYNC_SESSION_LABEL,
           renownUrl,
-          host: new URL(host).origin,
+          host: origin,
           expiresInDays: days,
         }),
         host: authority,
+        origin,
+        days,
+        renewing: current.status === "approved",
         startedAt: Date.now(),
       };
       return read();
@@ -368,6 +558,7 @@ export function createDataFolderSyncSession(o: {
     async status() {
       const asked = pendingNow();
       if (asked) {
+        let landed: CredentialLike | undefined;
         try {
           const result = await pollConsoleCredential({
             sessionId: asked.sessionId,
@@ -375,21 +566,8 @@ export function createDataFolderSyncSession(o: {
             renownUrl,
             timeoutMs: 0,
           });
-          if (result.status === "ready" && pending === asked) {
-            pending = undefined;
-            if (readAppKeyFile(keyFile)?.did === asked.did) {
-              const credential = result.credential as unknown as CredentialLike;
-              writeSyncCredential(o.dataDir, asked.did, credential);
-              // Its record: the store's own door takes it, and
-              // `ph credentials withdraw` stops it signing.
-              writeCredentialRecord({
-                dataDir: o.dataDir,
-                credential,
-                source: "cli",
-                writtenBy: SYNC_SESSION_LABEL,
-                renownUrl,
-              });
-            }
+          if (result.status === "ready") {
+            landed = result.credential as unknown as CredentialLike;
           }
         } catch (error) {
           o.logger?.warn(
@@ -397,6 +575,8 @@ export function createDataFolderSyncSession(o: {
             error instanceof Error ? error.message : String(error),
           );
         }
+        // A poll that ran beside this one may have kept it already.
+        if (landed && pending === asked) keep(asked, landed);
       }
       return read();
     },
