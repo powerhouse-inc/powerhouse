@@ -23,7 +23,7 @@ The verbs:
 | `run` | Starts Switchboard in production mode. It loads the project's package from its build in `dist/`. |
 | `serve` | The same as `run`. |
 | `dev` | Starts Switchboard in dev mode. It loads the project's source through Vite and reloads it when it changes. |
-| `build` | Builds the project's package, as `ph build` does, and starts nothing. |
+| `build` | Builds the project's package, as `ph build` does, and starts nothing. `ph run switchboard build --ignore-type-errors` builds despite type errors without asking. |
 
 At start, Switchboard logs the plugins it runs:
 

@@ -1,5 +1,7 @@
 import {
   probeHostsFolder,
+  runnerReads,
+  verbsReading,
   type RunnerArgsSchema,
 } from "@powerhousedao/host-core";
 import {
@@ -60,6 +62,8 @@ interface ClassicInvocation {
   host: "vetra" | "connect" | "switchboard";
   /** `ph run <host> [verb]`. */
   replacement: string;
+  /** The verb of `replacement`. */
+  verb: string;
   alias: boolean;
   /** The flags passed, by name, without their values. */
   flags: string[];
@@ -85,10 +89,12 @@ function classicInvocation(
       rest.length > 0 && Object.hasOwn(CONNECT_VERBS, rest[0])
         ? rest[0]
         : undefined;
+    const verb = CONNECT_VERBS[subcommand ?? "studio"];
     return {
       typed: subcommand ? `ph connect ${subcommand}` : "ph connect",
       host: "connect",
-      replacement: `ph run connect ${CONNECT_VERBS[subcommand ?? "studio"]}`,
+      replacement: `ph run connect ${verb}`,
+      verb,
       alias: false,
       flags,
     };
@@ -98,14 +104,20 @@ function classicInvocation(
       typed: "ph vetra",
       host: "vetra",
       replacement: "ph run vetra",
+      // `run` starts each member at its defaultVerb, `dev` in a scaffolded
+      // vetra host.
+      verb: "dev",
       alias: false,
       flags,
     };
   }
+  const verb = flags.includes("--dev") ? "dev" : "run";
   return {
     typed: `ph ${command}`,
     host: "switchboard",
-    replacement: "ph run switchboard",
+    replacement:
+      verb === "dev" ? "ph run switchboard dev" : "ph run switchboard",
+    verb,
     alias: command === "reactor",
     flags,
   };
@@ -116,7 +128,7 @@ function flagDeprecations(
   invocation: ClassicInvocation,
   schemas: ClassicArgSchemas,
 ): Deprecation[] {
-  const { typed, host, replacement } = invocation;
+  const { typed, host, replacement, verb: replacementVerb } = invocation;
   // A compound hands each member its arguments; a member option goes by its
   // member name there (`--switchboard-port`), never by its plain one.
   const members =
@@ -124,15 +136,27 @@ function flagDeprecations(
   const scoped = new Set(
     members.flatMap((schema) => Object.values(schema.memberOptions ?? {})),
   );
+  // An argument only some verbs read counts where the replacement's verb reads it.
+  const takes = (schema: RunnerArgsSchema, name: string): boolean =>
+    [...schema.options, ...schema.flags].includes(name) &&
+    runnerReads(schema, name, replacementVerb);
   const accepts = (name: string): boolean =>
     host === "vetra"
       ? members.some(
           (schema) =>
             schema.memberOptions?.[name] !== undefined ||
-            (!scoped.has(name) &&
-              [...schema.options, ...schema.flags].includes(name)),
+            (!scoped.has(name) && takes(schema, name)),
         )
-      : [...members[0].options, ...members[0].flags].includes(name);
+      : takes(members[0], name);
+  // The verbs of the replacement's host that read an argument its verb does
+  // not: there is nothing to set in a host file, only another verb to use.
+  const otherVerbs = (name: string): string[] => [
+    ...new Set(
+      members
+        .filter((schema) => [...schema.options, ...schema.flags].includes(name))
+        .flatMap((schema) => verbsReading(schema, name) ?? []),
+    ),
+  ];
   const deprecations: Deprecation[] = [];
   const unsupported: string[] = [];
   for (const name of invocation.flags) {
@@ -148,6 +172,14 @@ function flagDeprecations(
       });
     } else if (accepts(name)) {
       continue;
+    } else if (otherVerbs(name).length > 0) {
+      const uses = otherVerbs(name).map(
+        (other) => `\`ph run ${host} ${other}\``,
+      );
+      deprecations.push({
+        id: `classic:flag:${name}`,
+        text: `\`${typed} ${name}\` has no \`${replacement}\` argument: only ${uses.join(" or ")} takes it.`,
+      });
     } else if (retired !== undefined) {
       deprecations.push({
         id: `classic:flag:${name}`,
@@ -255,8 +287,8 @@ const CLASSIC_WARNED = "classic";
 async function loadArgSchemas(): Promise<ClassicArgSchemas | undefined> {
   try {
     const [switchboard, connect] = await Promise.all([
-      import("@powerhousedao/ph-run/runners/switchboard"),
-      import("@powerhousedao/ph-run/runners/connect"),
+      import("../runners/switchboard.js"),
+      import("../runners/connect.js"),
     ]);
     return {
       switchboard: switchboard.argsSchema,

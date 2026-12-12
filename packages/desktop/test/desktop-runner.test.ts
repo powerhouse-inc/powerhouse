@@ -74,9 +74,15 @@ function makeProject(): string {
 import { appendFileSync } from "node:fs";
 export const kind = "reactor";
 export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
+export const argsSchema = {
+  options: ["--label"],
+  flags: ["--only-build"],
+  onlyFor: { "--only-build": ["build"] },
+};
 export async function run() {}
-export async function build(host) {
-  appendFileSync(process.env.BUILD_SINK, JSON.stringify({ built: host.name }) + "\\n");
+export async function build(host, ctx) {
+  const argv = ctx.argv ? { argv: ctx.argv } : {};
+  appendFileSync(process.env.BUILD_SINK, JSON.stringify({ built: host.name, ...argv }) + "\\n");
 }
 `,
   );
@@ -207,6 +213,106 @@ describe("build verb", () => {
     }
     const built = readFileSync(sink, "utf8").trim();
     expect(JSON.parse(built)).toEqual({ built: "desk-connect" });
+  });
+
+  it("hands each member the arguments its runner reads at build", async () => {
+    const dir = makeProject();
+    const sink = path.join(dir, "build-sink.jsonl");
+    process.env.BUILD_SINK = sink;
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "desktop")).host);
+    try {
+      await runner.build(host, {
+        ...ctx(dir, "build"),
+        argv: ["--label", "x", "--only-build"],
+      });
+      expect(JSON.parse(readFileSync(sink, "utf8").trim())).toEqual({
+        built: "desk-connect",
+        argv: ["--label", "x", "--only-build"],
+      });
+      rmSync(sink);
+      await expect(
+        runner.build(host, { ...ctx(dir, "build"), argv: ["--bogus"] }),
+      ).rejects.toThrow(/hosts\/desktop: no member accepts --bogus\./);
+      expect(existsSync(sink)).toBe(false);
+    } finally {
+      delete process.env.BUILD_SINK;
+    }
+  });
+
+  it("refuses arguments when no member builds", async () => {
+    const dir = makeProject();
+    const d = path.join(dir, "hosts", "desk-nobuild");
+    mkdirSync(d, { recursive: true });
+    writeFileSync(
+      path.join(d, "host.js"),
+      `export default {
+        name: "desk-nobuild",
+        runner: { module: "@powerhousedao/desktop/runner" },
+        children: { sb: { host: "switchboard" } },
+        config: { runtimeRecord: false },
+      };`,
+    );
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse(
+      (await loadHost(dir, "desk-nobuild")).host,
+    );
+    await expect(
+      runner.build(host, {
+        ...ctx(dir, "build"),
+        argv: ["--ignore-type-errors"],
+      }),
+    ).rejects.toThrow(
+      "hosts/desk-nobuild: no member runs this verb, so it takes no arguments, but got: --ignore-type-errors",
+    );
+  });
+
+  it("gives each of several building members only its share", async () => {
+    const dir = makeProject();
+    // The switchboard member builds too, and takes other arguments.
+    const sbDir = path.join(dir, "node_modules", "sb-runner");
+    mkdirSync(sbDir, { recursive: true });
+    writeFileSync(
+      path.join(sbDir, "package.json"),
+      JSON.stringify({
+        name: "sb-runner",
+        type: "module",
+        exports: "./index.js",
+      }),
+    );
+    writeFileSync(
+      path.join(sbDir, "index.js"),
+      `import { appendFileSync } from "node:fs";
+export const kind = "reactor";
+export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
+export const argsSchema = { options: ["--db-path"], flags: [] };
+export async function run() {}
+export async function build(host, ctx) {
+  appendFileSync(process.env.BUILD_SINK, JSON.stringify({ built: host.name, argv: ctx.argv ?? null }) + "\\n");
+}
+`,
+    );
+    writeFileSync(
+      path.join(dir, "hosts", "switchboard", "host.js"),
+      `export default { name: "desk-switchboard", runner: { module: "sb-runner", port: 7123 } };`,
+    );
+    const sink = path.join(dir, "build-sink.jsonl");
+    process.env.BUILD_SINK = sink;
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "desktop")).host);
+    try {
+      await runner.build(host, {
+        ...ctx(dir, "build"),
+        argv: ["--db-path", "d", "--label", "x"],
+      });
+    } finally {
+      delete process.env.BUILD_SINK;
+    }
+    const lines = readFileSync(sink, "utf8").trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+      { built: "desk-switchboard", argv: ["--db-path", "d"] },
+      { built: "desk-connect", argv: ["--label", "x"] },
+    ]);
   });
 });
 

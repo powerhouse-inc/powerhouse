@@ -271,6 +271,32 @@ describe("connect bridge runner", () => {
     }
   });
 
+  it("build passes --ignore-type-errors to the package build", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectBuild } =
+      await import("../src/services/connect-build.js");
+    vi.mocked(runConnectBuild).mockClear();
+    const host = connect(connectHost());
+    await runner.build(host, { ...ctx, verb: "build" });
+    await runner.build(host, {
+      ...ctx,
+      verb: "build",
+      argv: ["--ignore-type-errors"],
+    });
+    // build reads no other argument: a value it would refuse does not stop
+    // it, as a compound's later member must not fail after an earlier built.
+    await runner.build(host, {
+      ...ctx,
+      verb: "build",
+      argv: ["--port", "abc", "--ignore-type-errors=false"],
+    });
+    expect(
+      vi
+        .mocked(runConnectBuild)
+        .mock.calls.map(([args]) => args.ignoreTypeErrors),
+    ).toEqual([false, true, false]);
+  });
+
   it("rejects a host without a name", async () => {
     const runner = await import("../src/runners/connect.js");
     expect(
@@ -390,6 +416,45 @@ describe("switchboard bridge runner", () => {
         typeof getVerb({ ...runner } as unknown as RunnerModule, spec, verb),
       ).toBe("function");
     }
+  });
+
+  it("build passes --ignore-type-errors to the package build", async () => {
+    const runner = await import("../src/runners/switchboard.js");
+    const { runBuild } = await import("../src/services/build.js");
+    const host = switchboard({
+      name: "lab-switchboard",
+      runner: { module: "m", outDir: "out" },
+    });
+    vi.mocked(runBuild).mockClear();
+    await runner.build(host, { ...ctx, verb: "build" });
+    await runner.build(host, {
+      ...ctx,
+      verb: "build",
+      argv: ["--ignore-type-errors"],
+    });
+    await runner.build(host, {
+      ...ctx,
+      verb: "build",
+      argv: ["--port", "abc", "--ignore-type-errors"],
+    });
+    await expect(
+      runner.build(host, {
+        ...ctx,
+        verb: "build",
+        argv: ["--ignore-type-errors=maybe"],
+      }),
+    ).rejects.toThrow(
+      /^hosts\/lab-switchboard\/host\.js: [\s\S]*expected value to be either "true" or "false"/,
+    );
+    expect(
+      vi
+        .mocked(runBuild)
+        .mock.calls.map(([args]) => [args.outDir, args.ignoreTypeErrors]),
+    ).toEqual([
+      ["out", false],
+      ["out", true],
+      ["out", true],
+    ]);
   });
 
   it("migrate and migrate-status call the classic service on the store run opens", async () => {
@@ -1502,13 +1567,21 @@ describe("runner arguments (ctx.argv) win over the host file", () => {
         "--remote-drives",
         "--remote-drive",
       ],
-      flags: ["--strictPort", "--https", "--interactive", "--yes", "-y"],
+      flags: [
+        "--strictPort",
+        "--https",
+        "--interactive",
+        "--yes",
+        "-y",
+        "--ignore-type-errors",
+      ],
       memberOptions: { "--switchboard-port": "--port" },
       retired: {
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed.",
         "--disable-connect": "use `ph run switchboard dev` instead.",
       },
+      onlyFor: { "--ignore-type-errors": ["build"] },
     });
   });
 
@@ -1516,12 +1589,13 @@ describe("runner arguments (ctx.argv) win over the host file", () => {
     const runner = await import("../src/runners/connect.js");
     expect(runner.argsSchema).toEqual({
       options: ["--port", "--host"],
-      flags: ["--open", "--cors", "--strictPort"],
+      flags: ["--open", "--cors", "--strictPort", "--ignore-type-errors"],
       memberOptions: { "--connect-port": "--port" },
       retired: {
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed.",
       },
+      onlyFor: { "--ignore-type-errors": ["build"] },
     });
   });
 

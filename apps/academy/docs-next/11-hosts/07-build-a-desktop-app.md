@@ -66,6 +66,8 @@ ph run desktop build
 
 The build runs each member's own build, stages the stack into the shell, and runs `cargo tauri build` for the installers of the current system: NSIS on Windows, an app and a DMG on macOS, and DEB and AppImage on Linux. It prints where they are: `hosts/desktop/tauri-shell/target/release/bundle/`.
 
+Each member's build gets the arguments after `build` that its runner reads, as in a compound host. Where the build can't ask, as in CI, a member's package build stops on type errors. Pass `--ignore-type-errors` after `build` to build despite them.
+
 With `updates` in `app.json`, set `TAURI_SIGNING_PRIVATE_KEY` for the build. Without it, the build isn't signed, can't be offered as an update, and prints a warning. Keep the private key out of the repository.
 
 Commit `app.json`, `icon.png` and the `.gitignore`. The `.gitignore` keeps the generated parts of `tauri-shell/` out of Git.

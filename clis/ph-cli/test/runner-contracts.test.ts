@@ -502,6 +502,9 @@ ${argsSchema === undefined ? "" : `export const argsSchema = ${argsSchema};`}
 export async function run(host, ctx) {
   writeFileSync(${JSON.stringify(sink)}, JSON.stringify(ctx.argv ?? null));
   return { ready: Promise.resolve(), shutdown() {} };
+}
+export async function build(host, ctx) {
+  writeFileSync(${JSON.stringify(sink)}, JSON.stringify(ctx.argv ?? null));
 }`,
     );
     return { project, sink };
@@ -535,6 +538,46 @@ export async function run(host, ctx) {
       startRun({ host: "agent", projectRoot: project, argv: ["--open"] }),
     ).rejects.toThrow(
       /hosts\/agent: its runner fake-agent does not accept --open\.[\s\S]*It accepts: --port, --strictPort\./,
+    );
+    expect(existsSync(sink)).toBe(false);
+  });
+
+  it("an argument only another verb reads fails before the verb", async () => {
+    const { project, sink } = agentProject(
+      `{ options: [], flags: ["--strictPort"], onlyFor: { "--strictPort": ["build"] } }`,
+    );
+    const { startRun } = await import("@powerhousedao/ph-run/start-run");
+    await expect(
+      startRun({ host: "agent", projectRoot: project, argv: ["--strictPort"] }),
+    ).rejects.toThrow(
+      /hosts\/agent: the verb "run" does not take --strictPort\.[\s\S]*Pass --strictPort only with build\./,
+    );
+    expect(existsSync(sink)).toBe(false);
+    await startRun({
+      host: "agent",
+      verb: "build",
+      projectRoot: project,
+      argv: ["--strictPort"],
+    });
+    expect(argvOf(sink)).toEqual(["--strictPort"]);
+  });
+
+  it("a verb typed after the arguments is pointed to its place", async () => {
+    const { project, sink } = agentProject(
+      `{ options: [], flags: ["--strictPort"], onlyFor: { "--strictPort": ["build"] } }`,
+    );
+    const { startRun } = await import("@powerhousedao/ph-run/start-run");
+    // `ph run agent --strictPort build`, as ph-cli hands it on: verb "run".
+    await expect(
+      startRun({
+        host: "agent",
+        verb: "run",
+        projectRoot: project,
+        argv: ["--strictPort", "build"],
+      }),
+    ).rejects.toThrow(
+      "hosts/agent: its runner fake-agent does not accept build.\n" +
+        "  Hint: build is a verb: it goes right after the host name. It accepts: no arguments. Pass --strictPort only with build.",
     );
     expect(existsSync(sink)).toBe(false);
   });

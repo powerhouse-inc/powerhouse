@@ -1454,7 +1454,7 @@
     {
       "path": "connect build",
       "aliases": [],
-      "description": "The Connect build command creates a production build with the project's local and\nexternal packages included.\n\nRuntime-config overrides (all combinable — last wins on collision):\n  ph connect build                                    Build with the current source config.\n  ph connect build <key> <value>                      Build with a positional override applied (e.g. ph connect build connect.renown.url https://renown.staging).\n  ph connect build --<field> <value>                  Build with a per-field flag override (e.g. --renown-url https://renown.staging).\n  ph connect build --json '{\"app\":{\"workflowsEnabled\":true}}'\n                                                      Build with a bulk override. The payload is the connect.* block\n                                                      without the \"connect\" wrapper; unknown keys are rejected.\n\nBuild has no read mode; passing only <key> without <value> errors out (use `ph connect config <key>` to read).\n",
+      "description": "The Connect build command creates a production build with the project's local and\nexternal packages included.\n\nRuntime-config overrides (all combinable — last wins on collision):\n  ph connect build                                    Build with the current source config.\n  ph connect build <key> <value>                      Build with a positional override applied (e.g. ph connect build connect.renown.url https://renown.staging).\n  ph connect build --<field> <value>                  Build with a per-field flag override (e.g. --renown-url https://renown.staging).\n  ph connect build --json '{\"app\":{\"workflowsEnabled\":true}}'\n                                                      Build with a bulk override. The payload is the connect.* block\n                                                      without the \"connect\" wrapper; unknown keys are rejected.\n\nBuild has no read mode; passing only <key> without <value> errors out (use `ph connect config <key>` to read).\n\nIt builds the project's package first, as ph build does. If tsc reports type errors the build\nasks whether to go ahead, and stops where it can't ask. --ignore-type-errors builds without\nasking; a Connect built that way can load and still fail at runtime.\n",
       "arguments": [
         {
           "name": "key",
@@ -1720,6 +1720,13 @@
           "description": "Build one bundle that serves under any subpath; base resolved at serve time from a runtime global. Overrides --base.",
           "defaults": [
             "optional"
+          ]
+        },
+        {
+          "name": "--ignore-type-errors",
+          "description": "Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime",
+          "defaults": [
+            "default: false"
           ]
         },
         {
@@ -3401,7 +3408,8 @@
       "flags": [
         "--open",
         "--cors",
-        "--strictPort"
+        "--strictPort",
+        "--ignore-type-errors"
       ],
       "memberOptions": {
         "--connect-port": "--port"
@@ -3409,6 +3417,11 @@
       "retired": {
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed."
+      },
+      "onlyFor": {
+        "--ignore-type-errors": [
+          "build"
+        ]
       }
     },
     "switchboard": {
@@ -3426,7 +3439,8 @@
         "--https",
         "--interactive",
         "--yes",
-        "-y"
+        "-y",
+        "--ignore-type-errors"
       ],
       "memberOptions": {
         "--switchboard-port": "--port"
@@ -3435,6 +3449,11 @@
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed.",
         "--disable-connect": "use `ph run switchboard dev` instead."
+      },
+      "onlyFor": {
+        "--ignore-type-errors": [
+          "build"
+        ]
       }
     }
   },

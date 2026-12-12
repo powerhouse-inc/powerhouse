@@ -116,9 +116,11 @@ setTimeout(() => {}, 30_000);
 import { appendFileSync } from "node:fs";
 export const kind = "reactor";
 export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
+export const argsSchema = { options: ["--label"], flags: [] };
 export async function run() {}
-export async function build(host) {
-  appendFileSync(${JSON.stringify(sink)}, JSON.stringify({ built: host.name }) + "\\n");
+export async function build(host, ctx) {
+  const argv = ctx.argv ? { argv: ctx.argv } : {};
+  appendFileSync(${JSON.stringify(sink)}, JSON.stringify({ built: host.name, ...argv }) + "\\n");
 }
 `,
   );
@@ -195,6 +197,64 @@ describe("clint-runner (P5.4)", () => {
     await runner.build(host, ctx(dir));
     const built = readFileSync(sink, "utf8").trim();
     expect(JSON.parse(built)).toEqual({ built: "cli-assistant" });
+  }, 30_000);
+
+  it("hands each member the build arguments its runner reads", async () => {
+    const { dir, sink } = makeProject();
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "cli")).host);
+    await runner.build(host, { ...ctx(dir), argv: ["--label", "x"] });
+    expect(JSON.parse(readFileSync(sink, "utf8").trim())).toEqual({
+      built: "cli-assistant",
+      argv: ["--label", "x"],
+    });
+    rmSync(sink);
+    await expect(
+      runner.build(host, { ...ctx(dir), argv: ["--bogus"] }),
+    ).rejects.toThrow(/no member accepts --bogus\./);
+    expect(existsSync(sink)).toBe(false);
+  }, 30_000);
+
+  it("gives each of several building members only its share", async () => {
+    const { dir, sink } = makeProject({ sibling: true });
+    // The sibling builds too, and takes other arguments.
+    const webDir = path.join(dir, "node_modules", "web-runner");
+    mkdirSync(webDir, { recursive: true });
+    writeFileSync(
+      path.join(webDir, "package.json"),
+      JSON.stringify({
+        name: "web-runner",
+        type: "module",
+        exports: "./index.js",
+      }),
+    );
+    writeFileSync(
+      path.join(webDir, "index.js"),
+      `import { appendFileSync } from "node:fs";
+export const kind = "reactor";
+export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
+export const argsSchema = { options: ["--db-path"], flags: [] };
+export async function run() {}
+export async function build(host, ctx) {
+  appendFileSync(${JSON.stringify(sink)}, JSON.stringify({ built: host.name, argv: ctx.argv ?? null }) + "\\n");
+}
+`,
+    );
+    writeFileSync(
+      path.join(dir, "hosts", "web", "host.js"),
+      `export default { name: "cli-web", runner: { module: "web-runner" } };`,
+    );
+    const { loadHost } = await import("@powerhousedao/host-core");
+    const host = runner.hostSchema.parse((await loadHost(dir, "cli")).host);
+    await runner.build(host, {
+      ...ctx(dir),
+      argv: ["--db-path", "d", "--label", "x"],
+    });
+    const lines = readFileSync(sink, "utf8").trim().split("\n");
+    expect(lines.map((line) => JSON.parse(line) as unknown)).toEqual([
+      { built: "cli-assistant", argv: ["--label", "x"] },
+      { built: "cli-web", argv: ["--db-path", "d"] },
+    ]);
   }, 30_000);
 
   /** The cli host as declared: its agent url reads the member's output. */

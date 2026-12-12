@@ -1,5 +1,15 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — a Connect build can skip the type check
+
+### 🐛 `--ignore-type-errors` works where the build suggests it
+
+`ph connect build` and `ph run <connect host> build` build the project's package before they build Connect, and `ph run <switchboard host> build` builds only the package, as `ph build` does. When tsc reports type errors and the build can't ask, as in CI, it stops with a hint to pass `--ignore-type-errors`. Only `ph build` took that flag: `ph connect build` failed with `Unknown arguments`, and `ph run` refused it. All four take it now, and `ph connect build` no longer warns that the flag stops working in 6.4. A compound host hands it to each member that builds, as in `ph run vetra build --ignore-type-errors`. Other verbs, such as `ph run connect dev`, refuse it.
+
+✅ **What to do:** nothing. To build despite type errors where the build can't ask, add `--ignore-type-errors`. A build made that way can load and still fail at runtime, so fix the errors before you deploy it.
+
+---
+
 ## 🚀 **Unreleased** — a 6.2 project upgrades without changing its zod
 
 ### 🐛 The packages accept the zod a 6.2 project has

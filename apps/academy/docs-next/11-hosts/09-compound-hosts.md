@@ -117,4 +117,4 @@ The compound stops members in the reverse order. It writes `.ph/run/<host>.json`
 - Any other verb goes to every member: `ph run stack build` builds each member.
 - `runner.defaultVerb` on the compound sets its own default. The `vetra` host sets `dev`.
 
-The compound hands each member the arguments after the verb that it accepts. An argument no member accepts fails the start. `ph host check stack` warns when two members use the same port.
+The compound hands each member the arguments after the verb that it accepts. A member gets an argument only when the verb it runs reads it. An argument no member accepts fails the start, and so does one that no member's verb reads, such as `--ignore-type-errors` when no member builds. `ph host check stack` warns when two members use the same port.
