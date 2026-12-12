@@ -678,7 +678,7 @@ What a package's host resolves where:
 | From the package | From the project |
 | --- | --- |
 | the host file and its imports (sibling hosts, `outputs.js`, a `powerhouse.config.json` import is the package's own) | the working directory and `ctx.projectRoot` |
-| `runner.module`, `runner.plugins[].module` and the package names in `config.switchboard.packages.list` (switchboard) | `${projectRoot}`, `${userData}`, relative data paths: stores stay in the project |
+| `runner.module`, `runner.plugins[].module` and the package names in `config.switchboard.packages.list` and `packages.modelsOnly` (switchboard) | `${projectRoot}`, `${userData}`, relative data paths: stores stay in the project |
 | a cli host's Cli: `config.package`, or without it the package's own `./cli` | drive ids, the `.ph/` tree, `PH_USER_DATA_DIR` |
 | `${package}`: the package's root | |
 
@@ -697,7 +697,7 @@ A package's switchboard loads the package's models, not the project's:
 its `config.switchboard` serves the package itself and `@acme/models`, found
 from the package as its own dependency (the server gets its real folder). A
 package name the package does not have installed fails the start, naming
-both.
+both. The names in `packages.modelsOnly` are found the same way.
 
 A Connect host serves files that are not in its build with
 `runner.serveFiles`, for state a process writes per project next to an

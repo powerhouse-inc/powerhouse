@@ -81,8 +81,27 @@ Switchboard always loads the project's own package. It loads more packages from 
 | `PH_PACKAGES` | A comma-separated list of installed packages. |
 | `PH_REGISTRY_PACKAGES` | A comma-separated list of packages, fetched from the package registry at start. |
 | `DYNAMIC_MODEL_LOADING=true`, or `packages: { dynamic: true }` on the host's backend | A document model the reactor doesn't have, fetched from the registry when a document of that type arrives. |
+| `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY`, or `packages: { modelsOnly: [...] }` in `config.switchboard` | Installed packages, for their document models only. |
 
 The registry settings need a registry: `PH_REGISTRY_URL`, or `packageRegistryUrl` in `powerhouse.config.json`. Switchboard caches fetched packages in `.ph/registry-packages`.
+
+### Load a package's document models only
+
+A package listed in `packages.modelsOnly` gives Switchboard its document models, their upgrades, and its scalars. Switchboard doesn't load its subgraphs, processors, or pieces, also not when the package changes while Switchboard runs. Use it to accept documents of a package's types without running its code. For example, a host that stores Vetra drives without generating code:
+
+```js
+// hosts/switchboard/host.js
+export default {
+  // name, runner and reactor as before
+  config: {
+    switchboard: {
+      packages: { modelsOnly: ["@powerhousedao/vetra"] },
+    },
+  },
+};
+```
+
+Switchboard loads a package in `modelsOnly` whether `packages.list` names it or not. A package in both lists loads its models only. Write its name the same way in both lists. In a package's host, the names are found from the package, as in `packages.list`.
 
 ## The classic command
 

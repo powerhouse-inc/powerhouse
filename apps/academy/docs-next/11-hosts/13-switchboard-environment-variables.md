@@ -50,6 +50,7 @@ See [Choose Switchboard's storage](04-choose-switchboard-storage.md).
 | `PH_PACKAGES` | unset | A comma-separated list of installed packages to load, beside the project's own. |
 | `PH_REGISTRY_URL` | `packageRegistryUrl` of `powerhouse.config.json` | The package registry. |
 | `PH_REGISTRY_PACKAGES` | unset | A comma-separated list of packages to fetch from the registry at start. |
+| `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY` | unset | A comma-separated list of installed packages to load for their document models only, without their subgraphs, processors, or pieces. See [Load a package's document models only](05-run-switchboard-on-its-own.md#load-a-packages-document-models-only). |
 | `DYNAMIC_MODEL_LOADING` | off | `true` fetches a document model the reactor doesn't have from the registry when a document of that type arrives. |
 
 ## Protocol
