@@ -1,4 +1,5 @@
 import {
+  argsSchema as phRunArgsSchema,
   callerOverride,
   connectHandle,
   connectInvocationArgs,
@@ -16,8 +17,11 @@ import type { RunnerContext, RunnerHandle } from "@powerhousedao/host-core";
 import { getConfig } from "@powerhousedao/shared/clis";
 import { join } from "node:path";
 import type { ConnectStudioArgs } from "../types.js";
+import { ignoreTypeErrorsOf, withBuildArgs } from "./build-args.js";
 
 export * from "@powerhousedao/ph-run/runners/connect";
+// This runner adds `build`, and with it the argument only `build` reads.
+export const argsSchema = withBuildArgs(phRunArgsSchema);
 
 export const verbs = ["run", "dev", "build", "serve"];
 
@@ -123,10 +127,16 @@ export async function build(
   const { classicConnectBuildArgs } =
     await import("../services/classic-args.js");
   const classic = await classicConnectBuildArgs();
+  const ignoreTypeErrors = await ignoreTypeErrorsOf(
+    ctx,
+    argsSchema,
+    `hosts/${host.name}/host.js`,
+  );
   const args = {
     ...classic,
     // Classic `ph connect`'s default: `dist/` is the package `ph build` writes.
     outDir: host.runner.outDir ?? classic.outDir,
+    ignoreTypeErrors: ignoreTypeErrors ?? classic.ignoreTypeErrors,
   };
   // The host's config bakes in: its title, favicon, manifest, base path and loading shell.
   await runConnectBuild(args, callerOverride(host, ctx, ctx.verb), {

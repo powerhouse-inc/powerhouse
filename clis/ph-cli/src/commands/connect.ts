@@ -44,6 +44,10 @@ Runtime-config overrides (all combinable — last wins on collision):
                                                       without the "connect" wrapper; unknown keys are rejected.
 
 Build has no read mode; passing only <key> without <value> errors out (use \`ph connect config <key>\` to read).
+
+It builds the project's package first, as ph build does. If tsc reports type errors the build
+asks whether to go ahead, and stops where it can't ask. --ignore-type-errors builds without
+asking; a Connect built that way can load and still fail at runtime.
 `,
   args: connectBuildArgs,
   handler: async (args) => {

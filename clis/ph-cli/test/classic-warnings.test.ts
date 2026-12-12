@@ -44,8 +44,8 @@ const MIGRATED = ["connect", "switchboard", "vetra"];
 // The runners' own schemas, as `ph run` checks arguments against them.
 async function schemas(): Promise<ClassicArgSchemas> {
   const [switchboard, connect] = await Promise.all([
-    import("@powerhousedao/ph-run/runners/switchboard"),
-    import("@powerhousedao/ph-run/runners/connect"),
+    import("../src/runners/switchboard.js"),
+    import("../src/runners/connect.js"),
   ]);
   return { switchboard: switchboard.argsSchema, connect: connect.argsSchema };
 }
@@ -164,6 +164,50 @@ describe("classic warnings: flags", () => {
     ).toHaveLength(1);
   });
 
+  it("says nothing about a flag the replacement's verb reads, and reports it for a subcommand whose verb does not", async () => {
+    const argSchemas = await schemas();
+    const project = makeProject(MIGRATED);
+    expect(
+      texts(["connect", "build", "--ignore-type-errors"], project, argSchemas),
+    ).toHaveLength(1);
+    expect(
+      texts(
+        ["connect", "studio", "--ignore-type-errors"],
+        project,
+        argSchemas,
+      )[1],
+    ).toBe(
+      "`ph connect studio --ignore-type-errors` has no `ph run connect dev` argument: only `ph run connect build` takes it.",
+    );
+    expect(
+      texts(["switchboard", "--ignore-type-errors"], project, argSchemas)[1],
+    ).toBe(
+      "`ph switchboard --ignore-type-errors` has no `ph run switchboard` argument: only `ph run switchboard build` takes it.",
+    );
+    expect(
+      texts(["vetra", "--ignore-type-errors"], project, argSchemas)[1],
+    ).toBe(
+      "`ph vetra --ignore-type-errors` has no `ph run vetra` argument: only `ph run vetra build` takes it.",
+    );
+  });
+
+  it("checks `ph vetra` and `ph switchboard --dev` flags against the dev verb", () => {
+    const devOnly = {
+      options: [],
+      flags: ["--x"],
+      onlyFor: { "--x": ["dev"] },
+    };
+    const argSchemas = { switchboard: devOnly, connect: devOnly };
+    const project = makeProject(MIGRATED);
+    expect(texts(["vetra", "--x"], project, argSchemas)).toHaveLength(1);
+    const dev = texts(["switchboard", "--dev", "--x"], project, argSchemas);
+    expect(dev).toHaveLength(2);
+    expect(dev[0]).toContain("use `ph run switchboard dev` instead");
+    expect(texts(["switchboard", "--x"], project, argSchemas)[1]).toBe(
+      "`ph switchboard --x` has no `ph run switchboard` argument: only `ph run switchboard dev` takes it.",
+    );
+  });
+
   it("passes on what the runner says about a retired flag", async () => {
     const warnings = texts(
       ["vetra", "--watch", "--disable-connect"],
@@ -267,6 +311,22 @@ describe("classic warnings: printing", () => {
     await warnClassicInvocation(["switchboard"], project, { ...env }, warn);
     expect(warnings).toHaveLength(3);
     expect(env[DEPRECATIONS_WARNED_ENV]?.split(",")).toContain("classic");
+  });
+
+  it("checks flags against the schemas of the runners that build", async () => {
+    const print = async (args: string[]) => {
+      const warnings: string[] = [];
+      await warnClassicInvocation(args, makeProject(MIGRATED), {}, (text) =>
+        warnings.push(text),
+      );
+      return warnings;
+    };
+    expect(
+      await print(["connect", "build", "--ignore-type-errors"]),
+    ).toHaveLength(1);
+    expect(
+      (await print(["connect", "studio", "--ignore-type-errors"]))[1],
+    ).toContain("only `ph run connect build` takes it.");
   });
 
   it("prints nothing and marks nothing for `ph run`", async () => {

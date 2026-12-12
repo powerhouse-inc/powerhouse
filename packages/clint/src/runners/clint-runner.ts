@@ -650,8 +650,9 @@ export async function build(
   host: ClintHost,
   ctx: RunnerContext,
 ): Promise<void> {
-  const { getVerb, resolveRunnerModule, validateHost } =
+  const { getVerb, resolveRunnerModule, splitCompoundArgv, validateHost } =
     await import("@powerhousedao/host-core");
+  const members = [];
   for (const [name, wrapper] of Object.entries(host.children)) {
     const member = await loadHost(ctx.projectRoot, wrapper.host);
     const specifier = member.host.runner.module;
@@ -663,11 +664,36 @@ export async function build(
       `hosts/${wrapper.host}/host.js`,
     );
     const fn = getVerb(runner, specifier, "build");
-    console.log(`[${host.name}] build → ${name} (${wrapper.host})`);
-    await fn(validated, {
-      ...ctx,
+    members.push({
+      name,
+      host: wrapper.host,
+      specifier,
+      runner,
+      validated,
+      fn,
+    });
+  }
+  // Each member gets the arguments its runner reads at `build`; one no
+  // member reads fails before any member builds.
+  const memberArgv = splitCompoundArgv(
+    ctx.argv ?? [],
+    host.name,
+    members.map((m) => ({
+      key: m.name,
+      runner: m.specifier,
+      schema: m.runner.argsSchema,
+      verb: "build",
+    })),
+  );
+  const { argv: _all, ...rest } = ctx;
+  for (const m of members) {
+    const argv = memberArgv.get(m.name) ?? [];
+    console.log(`[${host.name}] build → ${m.name} (${m.host})`);
+    await m.fn(m.validated, {
+      ...rest,
       verb: "build",
       parent: { host: host.name, verb: ctx.verb },
+      ...(argv.length > 0 ? { argv } : {}),
     });
   }
 }

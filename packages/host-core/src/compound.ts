@@ -28,6 +28,7 @@ import {
   CONNECT_RUNNER,
   getVerb,
   isSchemaLike,
+  listVerbs,
   ONE_SHOT_VERBS,
   resolveRunnerModule,
   RunnerError,
@@ -282,6 +283,8 @@ export async function runCompound(
       key: m.key,
       runner: m.specifier,
       schema: m.runner.argsSchema,
+      verb: memberVerbOf(verb, m.draft.runner),
+      verbs: listVerbs(m.runner),
     })),
   );
 

@@ -829,6 +829,10 @@ Runtime-config overrides (all combinable — last wins on collision):
 
 Build has no read mode; passing only <key> without <value> errors out (use `ph connect config <key>` to read).
 
+It builds the project's package first, as ph build does. If tsc reports type errors the build
+asks whether to go ahead, and stops where it can't ask. --ignore-type-errors builds without
+asking; a Connect built that way can load and still fail at runtime.
+
 ### options
 #### Out Dir <br>
 Output directory<br><br>
@@ -962,6 +966,10 @@ Value to set at <key>. Coerced against the runtime schema (string, bool, number,
 Build one bundle that serves under any subpath; base resolved at serve time from a runtime global. Overrides --base.<br><br>
 **usage:** `--dynamic-base`<br>
 
+#### Ignore Type Errors <br>
+Unsafe: build even when tsc reports type errors, without asking. The package can load and still fail at runtime<br><br>
+**usage:** `--ignore-type-errors`<br>
+**default**: `false`
 #### Ignore Local <br>
 Do not load local packages from this project<br><br>
 **usage:** `--ignore-local`<br>

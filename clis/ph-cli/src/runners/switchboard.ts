@@ -1,5 +1,6 @@
 import { VETRA_PROCESSOR_CONFIG_KEY } from "@powerhousedao/config";
 import {
+  argsSchema as phRunArgsSchema,
   dev as startDev,
   run as startRun,
   type SwitchboardHandle,
@@ -15,8 +16,11 @@ import {
   type RunnerContext,
 } from "@powerhousedao/host-core";
 import { DEFAULT_SWITCHBOARD_PORT } from "@powerhousedao/shared/clis/constants";
+import { ignoreTypeErrorsOf, withBuildArgs } from "./build-args.js";
 
 export * from "@powerhousedao/ph-run/runners/switchboard";
+// This runner adds `build`, and with it the argument only `build` reads.
+export const argsSchema = withBuildArgs(phRunArgsSchema);
 
 export const verbs = [
   "run",
@@ -32,15 +36,22 @@ export const verbs = [
  * this switchboard serves. Starts no server; orthogonal to run/serve/dev. */
 export async function build(
   host: SwitchboardHostParsed,
-  _ctx: RunnerContext,
+  ctx: RunnerContext,
 ): Promise<void> {
   const { runBuild } = await import("../services/build.js");
   const { classicBuildArgs } = await import("../services/classic-args.js");
-  // The classic `ph build` arguments, with the host's output dir over them.
+  // The classic `ph build` arguments, with the host's output dir and this
+  // invocation's arguments over them.
   const classic = await classicBuildArgs();
+  const ignoreTypeErrors = await ignoreTypeErrorsOf(
+    ctx,
+    argsSchema,
+    `hosts/${host.name}/host.js`,
+  );
   await runBuild({
     ...classic,
     outDir: host.runner.outDir ?? classic.outDir,
+    ignoreTypeErrors: ignoreTypeErrors ?? classic.ignoreTypeErrors,
   });
 }
 

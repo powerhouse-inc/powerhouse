@@ -5,7 +5,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   cleanDistExcept,
   isVendorEnabled,
@@ -14,7 +14,26 @@ import {
   runConnectBuild,
   vendorImportMapEntries,
 } from "../src/services/connect-build.js";
+import type * as BuilderTools from "@powerhousedao/builder-tools";
+import type * as Vite from "vite";
 import type { ConnectBuildArgs } from "../src/types.js";
+import { runBuild } from "../src/services/build.js";
+import { UNSAFE_BUILD_WARNING } from "../src/services/package-build/steps/typecheck.js";
+
+// Stops runConnectBuild at its package build, before vite.
+const PACKAGE_BUILD_REACHED = new Error("package build reached");
+vi.mock("../src/services/build.js", () => ({
+  runBuild: vi.fn(),
+}));
+// Only the test that runs a whole Connect build reaches these.
+vi.mock("vite", async (importOriginal) => ({
+  ...(await importOriginal<typeof Vite>()),
+  build: vi.fn(),
+}));
+vi.mock("@powerhousedao/builder-tools", async (importOriginal) => ({
+  ...(await importOriginal<typeof BuilderTools>()),
+  getConnectBaseViteConfig: vi.fn(() => ({})),
+}));
 
 function mk(partial: Partial<ConnectBuildArgs>): ConnectBuildArgs {
   return {
@@ -43,6 +62,7 @@ function mk(partial: Partial<ConnectBuildArgs>): ConnectBuildArgs {
     logLevel: "info",
     defaultDrivesUrl: "",
     drivesPreserveStrategy: "preserve-by-url-and-detach",
+    ignoreTypeErrors: false,
     ...partial,
   } as ConnectBuildArgs;
 }
@@ -59,6 +79,45 @@ describe("runConnectBuild positional guard", () => {
     ).rejects.toThrow(/use `ph connect config <key>`/);
   });
 });
+
+describe("runConnectBuild's package build", () => {
+  it.each([[true], [false]])(
+    "type-checks unless --ignore-type-errors was passed (ignoreTypeErrors: %s)",
+    async (ignoreTypeErrors) => {
+      vi.mocked(runBuild).mockReset().mockRejectedValue(PACKAGE_BUILD_REACHED);
+      await expect(runConnectBuild(mk({ ignoreTypeErrors }))).rejects.toBe(
+        PACKAGE_BUILD_REACHED,
+      );
+      expect(vi.mocked(runBuild).mock.calls[0][0]).toMatchObject({
+        outDir: "dist",
+        ignoreTypeErrors,
+      });
+    },
+  );
+
+  it.each([[false], [true]])(
+    "repeats the type-error warning last when the package built despite them (typesOk: %s)",
+    async (typesOk) => {
+      const outDir = mkdtempSync(join(tmpdir(), "ph-connect-build-"));
+      vi.stubEnv("PH_CONNECT_VENDOR", "0");
+      vi.stubEnv("PH_CONNECT_REACTOR_WORKER", "0");
+      vi.stubEnv("PH_CONNECT_PRECOMPRESS", "0");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      try {
+        vi.mocked(runBuild).mockReset().mockResolvedValue({ typesOk });
+        await runConnectBuild(mk({ outDir, ignoreTypeErrors: true }));
+        expect(warn.mock.calls.at(-1)).toEqual(
+          typesOk ? undefined : [`\n${UNSAFE_BUILD_WARNING}`],
+        );
+      } finally {
+        warn.mockRestore();
+        vi.unstubAllEnvs();
+        rmSync(outDir, { recursive: true, force: true });
+      }
+    },
+  );
+});
+
 describe("isVendorEnabled", () => {
   it("defaults to enabled when the env var is unset", () => {
     expect(isVendorEnabled({})).toBe(true);

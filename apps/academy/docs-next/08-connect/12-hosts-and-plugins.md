@@ -62,6 +62,7 @@ ph run lab dev
 ```
 
 - `build` writes to the host's `runner.outDir`, `.ph/connect-build/dist` by default, as `ph connect build` does. `serve` serves the same folder. `dist/` is the package that `ph build` writes.
+- `build` builds the package into `dist/` first, as `ph build` does. On type errors it asks in a terminal whether to build anyway, and stops where it can't ask. `ph run <host> build --ignore-type-errors` builds without asking. A Connect built that way can load and still fail at runtime. Other verbs refuse the flag.
 - Each host's dev server keeps its own Vite cache, `node_modules/.vite-<host>`, so `ph vetra` and `ph run lab dev` can run side by side.
 - A project made before 6.3 may have no `host.js` files. Write one yourself, as in the preceding examples, or run `ph migrate`.
 

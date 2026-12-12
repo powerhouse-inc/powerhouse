@@ -2,7 +2,11 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { BuildArgs } from "../types.js";
 import { BuildRefusal } from "./package-build/pipeline/steps.js";
-import { type BuildOptions, buildPackage } from "./package-build/run-build.js";
+import {
+  type BuildOptions,
+  buildPackage,
+  type PackageBuildResult,
+} from "./package-build/run-build.js";
 import { standardBuildSteps } from "./package-build/steps/standard.js";
 import { subgraphStep } from "./subgraph-build-step.js";
 
@@ -37,7 +41,7 @@ async function withSubgraphStep(options: BuildOptions): Promise<BuildOptions> {
 export async function runBuild(
   args: BuildArgs,
   options: BuildOptions = {},
-): Promise<void> {
+): Promise<PackageBuildResult> {
   try {
     return await buildPackage(args, await withSubgraphStep(options));
   } catch (error) {
