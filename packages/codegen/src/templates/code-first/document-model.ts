@@ -9,6 +9,7 @@ export type CodeFirstDocumentModelTemplateArgs = {
 
   readonly kebabName: string;
   readonly documentType: string;
+  readonly extension: string;
   readonly author: { readonly name: string; readonly website: string | null };
 };
 
@@ -34,7 +35,7 @@ export const ${v.camelName}Model = defineDocumentModel({
   id: ${JSON.stringify(v.documentType)},
   name: ${JSON.stringify(v.displayName)},
   description: "",
-  extension: ".${v.kebabName}",
+  extension: ${JSON.stringify(v.extension)},
   version: 1,
   author: {
     name: ${JSON.stringify(v.author.name)},

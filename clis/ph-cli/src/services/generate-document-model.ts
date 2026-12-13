@@ -15,7 +15,13 @@ import { join, relative } from "node:path";
 import type { GenerateDocumentModelArgs } from "../types.js";
 import { resolveModuleDirName } from "../utils/module-dir.js";
 import { warnSubgraphTypeConflicts } from "../utils/warn-subgraph-type-conflicts.js";
-import { scaffoldCodeFirstDocumentModel } from "./definitions/code-first-scaffold.js";
+import {
+  scaffoldCodeFirstDocumentModel,
+  type CodeFirstScaffoldOptions,
+} from "./definitions/code-first-scaffold.js";
+
+/** The flags of every scaffold option but the name: a new option fails to compile until the check below lists its flag. */
+type ScaffoldOnlyFlag = `--${Exclude<keyof CodeFirstScaffoldOptions, "name">}`;
 
 /** The configured documentModelsDir, package-relative, for messages and paths. */
 function modelsDirOf(projectDir: string) {
@@ -29,9 +35,23 @@ export async function startGenerateDocumentModel(
   args: GenerateDocumentModelArgs,
   projectDir: string,
 ) {
-  const { document, dir, all, extract, name, debug } = args;
+  const { document, dir, all, extract, name, id, extension, debug } = args;
   if (debug) {
     console.log({ args });
+  }
+  if (name === undefined) {
+    const scaffoldOnly: Record<ScaffoldOnlyFlag, string | undefined> = {
+      "--id": id,
+      "--extension": extension,
+    };
+    const given = Object.entries(scaffoldOnly)
+      .filter(([, value]) => value !== undefined)
+      .map(([flag]) => flag);
+    if (given.length > 0) {
+      throw new Error(
+        `${new Intl.ListFormat("en").format(given)} can only be used with --name, when creating a new document model.`,
+      );
+    }
   }
   const project = buildTsMorphProject(projectDir);
   if (name !== undefined) {
@@ -47,7 +67,7 @@ export async function startGenerateDocumentModel(
     );
     await scaffoldCodeFirstDocumentModel(
       modelGeneration,
-      name,
+      { name, id, extension },
       projectDir,
       project,
     );

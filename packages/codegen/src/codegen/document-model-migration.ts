@@ -203,6 +203,7 @@ async function convert(
     camelName: modelCamel,
     kebabName: input.dirName,
     documentType: model.id,
+    extension: model.extension,
     author: {
       name: model.author?.name ?? "",
       website: model.author?.website ?? null,

@@ -65,6 +65,8 @@ const documentModelArgs = (overrides: object) => ({
   all: false,
   extract: false,
   name: undefined,
+  id: undefined,
+  extension: undefined,
   ...overrides,
 });
 const pieceArgs = (

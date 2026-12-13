@@ -73,6 +73,9 @@ describe("generateCodeFirstDocumentModel", () => {
         "document-models/upgrade-manifests.ts",
         "powerhouse.manifest.json",
       ],
+      displayName: "Todo List",
+      documentType: "acme/todo-list",
+      extension: ".todo-list",
     });
     expect(config()).toBe(before);
     expect(
@@ -192,6 +195,29 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
       "Item item-1 is already in the list.",
     );
     expect(() => actions.addItem({ id: "item-1", label: 1 })).toThrow();
+  });
+
+  it("gives documents the extension it is given, or .<kebab-case name>", async () => {
+    await scaffold();
+    await scaffold({
+      ...todo,
+      name: "ledger",
+      documentType: "acme/ledger",
+      extension: "ldg",
+    });
+    const fileExtension = async (path: `./${string}`, exportName: string) => {
+      const module = (await importSource(dir, path)) as Record<
+        string,
+        DocumentModelModule
+      >;
+      return module[exportName].utils.fileExtension;
+    };
+    expect(
+      await fileExtension("./document-models/todo-list/index.ts", "TodoList"),
+    ).toBe(".todo-list");
+    expect(
+      await fileExtension("./document-models/ledger/index.ts", "Ledger"),
+    ).toBe("ldg");
   });
 
   it("writes files the project formatter leaves unchanged", async () => {
