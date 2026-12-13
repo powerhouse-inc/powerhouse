@@ -1,3 +1,14 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **renown:** consoleLogin and browserLogin take the label the credential signs ([253f231a30](https://github.com/powerhouse-inc/powerhouse/commit/253f231a30))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

@@ -1,3 +1,14 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **ph-cli:** ph identity app gives an existing project its identity ([7657a505e7](https://github.com/powerhouse-inc/powerhouse/commit/7657a505e7))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

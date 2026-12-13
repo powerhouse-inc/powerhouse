@@ -1,3 +1,18 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **vetra:** appDid on the package document (vetra-package v2) ([b4a0d8c004](https://github.com/powerhouse-inc/powerhouse/commit/b4a0d8c004))
+
+### 🩹 Fixes
+
+- **vetra:** an empty appDid is refused, and the drive report's finding is optional ([be4b6a7c9c](https://github.com/powerhouse-inc/powerhouse/commit/be4b6a7c9c))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

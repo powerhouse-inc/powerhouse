@@ -1,3 +1,23 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **switchboard:** sync.projectDir names the project whose app key signs the sync ([2d74e009c0](https://github.com/powerhouse-inc/powerhouse/commit/2d74e009c0))
+- **switchboard:** sync.session data-folder signs outgoing sync as a session a person approved ([0f484f6e82](https://github.com/powerhouse-inc/powerhouse/commit/0f484f6e82))
+- **switchboard:** packages.modelsOnly loads a package for its document models alone ([38016651f0](https://github.com/powerhouse-inc/powerhouse/commit/38016651f0))
+- **switchboard:** sync remote drives through a gql request channel, as its own identity ([fe5c730b4a](https://github.com/powerhouse-inc/powerhouse/commit/fe5c730b4a))
+
+### 🩹 Fixes
+
+- **switchboard:** refuse sync.session on a reactor whose channels its caller built ([2cbe01adaf](https://github.com/powerhouse-inc/powerhouse/commit/2cbe01adaf))
+- **reactor-api:** sync session keeps only a sync credential, its record first ([dc31071e67](https://github.com/powerhouse-inc/powerhouse/commit/dc31071e67))
+- **switchboard:** drop every legacy --remote-drive remote before the reactor starts sync ([8b8306bad1](https://github.com/powerhouse-inc/powerhouse/commit/8b8306bad1))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

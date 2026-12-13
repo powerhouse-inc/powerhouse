@@ -1,3 +1,27 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **reactor-api:** the sync session signs with the app's founding key under a sync credential ([0387db8107](https://github.com/powerhouse-inc/powerhouse/commit/0387db8107))
+- **reactor-api:** a data-folder sync session, its approval fields, dead letters on remotes ([843442d095](https://github.com/powerhouse-inc/powerhouse/commit/843442d095))
+- **reactor-api:** load a package's document models only ([d3124c1f4c](https://github.com/powerhouse-inc/powerhouse/commit/d3124c1f4c))
+- **reactor-api:** admit the documents a push creates in a drive the caller writes ([aa22e0f002](https://github.com/powerhouse-inc/powerhouse/commit/aa22e0f002))
+- **reactor-api:** remotes query and operator-only remote-drive mutations ([ee0449acca](https://github.com/powerhouse-inc/powerhouse/commit/ee0449acca))
+
+### 🩹 Fixes
+
+- **reactor-api:** sync session keeps only a sync credential, its record first ([dc31071e67](https://github.com/powerhouse-inc/powerhouse/commit/dc31071e67))
+- **reactor-api:** claim a pushed document's id in the store, withdraw only unqueued claims ([0dfee442ce](https://github.com/powerhouse-inc/powerhouse/commit/0dfee442ce))
+- **reactor-api:** mark the core reactor subgraph with an own static, not a value import ([873e963125](https://github.com/powerhouse-inc/powerhouse/commit/873e963125))
+- **reactor-api:** hand the remote-sync source to the core reactor subgraph only ([7b18502a08](https://github.com/powerhouse-inc/powerhouse/commit/7b18502a08))
+- **reactor-api:** addRemoteDrive checks the peer's drive info and never sends the bearer on ([65e5d96eeb](https://github.com/powerhouse-inc/powerhouse/commit/65e5d96eeb))
+- **reactor-api:** a second attach of the same drive and peer joins the one under way ([319187d3de](https://github.com/powerhouse-inc/powerhouse/commit/319187d3de))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

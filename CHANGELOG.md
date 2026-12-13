@@ -1,3 +1,53 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **codegen:** mint the app identity in ph init ([e69c38f991](https://github.com/powerhouse-inc/powerhouse/commit/e69c38f991))
+- **codegen:** createProject writes the package registry it is given ([5f252d4138](https://github.com/powerhouse-inc/powerhouse/commit/5f252d4138))
+- **ph-cli:** ph identity app gives an existing project its identity ([7657a505e7](https://github.com/powerhouse-inc/powerhouse/commit/7657a505e7))
+- **ph-cli:** ph init --renown writes the package registry of the install its Renown names ([e3c7fe49f4](https://github.com/powerhouse-inc/powerhouse/commit/e3c7fe49f4))
+- **ph-cli:** ph login labels its credential ph ([1e02e078ce](https://github.com/powerhouse-inc/powerhouse/commit/1e02e078ce))
+- **ph-run:** resolve packages.modelsOnly names from a package's host, as list ([6df0f7aa04](https://github.com/powerhouse-inc/powerhouse/commit/6df0f7aa04))
+- **ph-run:** a project's switchboard and Connect follow its Renown (auth.renown.url) ([37e6a9e684](https://github.com/powerhouse-inc/powerhouse/commit/37e6a9e684))
+- **ph-run:** a data-folder sync signs with the founding key of the project it runs in ([d1706b2638](https://github.com/powerhouse-inc/powerhouse/commit/d1706b2638))
+- **reactor:** compose a callback channel factory, refuse foreign types, list unconnected remotes ([331ba6c74c](https://github.com/powerhouse-inc/powerhouse/commit/331ba6c74c))
+- **reactor-api:** remotes query and operator-only remote-drive mutations ([ee0449acca](https://github.com/powerhouse-inc/powerhouse/commit/ee0449acca))
+- **reactor-api:** admit the documents a push creates in a drive the caller writes ([aa22e0f002](https://github.com/powerhouse-inc/powerhouse/commit/aa22e0f002))
+- **reactor-api:** load a package's document models only ([d3124c1f4c](https://github.com/powerhouse-inc/powerhouse/commit/d3124c1f4c))
+- **reactor-api:** a data-folder sync session, its approval fields, dead letters on remotes ([843442d095](https://github.com/powerhouse-inc/powerhouse/commit/843442d095))
+- **reactor-api:** the sync session signs with the app's founding key under a sync credential ([0387db8107](https://github.com/powerhouse-inc/powerhouse/commit/0387db8107))
+- **renown:** consoleLogin and browserLogin take the label the credential signs ([253f231a30](https://github.com/powerhouse-inc/powerhouse/commit/253f231a30))
+- **shared:** app founding key helper and app.did in the source config ([0f87e22d33](https://github.com/powerhouse-inc/powerhouse/commit/0f87e22d33))
+- **switchboard:** sync remote drives through a gql request channel, as its own identity ([fe5c730b4a](https://github.com/powerhouse-inc/powerhouse/commit/fe5c730b4a))
+- **switchboard:** packages.modelsOnly loads a package for its document models alone ([38016651f0](https://github.com/powerhouse-inc/powerhouse/commit/38016651f0))
+- **switchboard:** sync.session data-folder signs outgoing sync as a session a person approved ([0f484f6e82](https://github.com/powerhouse-inc/powerhouse/commit/0f484f6e82))
+- **switchboard:** sync.projectDir names the project whose app key signs the sync ([2d74e009c0](https://github.com/powerhouse-inc/powerhouse/commit/2d74e009c0))
+- **vetra:** appDid on the package document (vetra-package v2) ([b4a0d8c004](https://github.com/powerhouse-inc/powerhouse/commit/b4a0d8c004))
+
+### 🩹 Fixes
+
+- **ph-cli:** regenerate the switchboard runner schema with packages.modelsOnly ([8942de6743](https://github.com/powerhouse-inc/powerhouse/commit/8942de6743))
+- **ph-cli:** regenerate the switchboard runner schema with sync.session and sync.label ([b619bf0f43](https://github.com/powerhouse-inc/powerhouse/commit/b619bf0f43))
+- **ph-cli:** regenerate the switchboard runner schema with sync.projectDir ([afa23cd0fc](https://github.com/powerhouse-inc/powerhouse/commit/afa23cd0fc))
+- **ph-cli:** ph init --renown names the app whose link gave the registry ([6632f4ade7](https://github.com/powerhouse-inc/powerhouse/commit/6632f4ade7))
+- **ph-run:** a project's explicit connect.renown.url wins over its auth renown ([1c1b9fcee5](https://github.com/powerhouse-inc/powerhouse/commit/1c1b9fcee5))
+- **reactor:** add and an unconnected remove hold the remote's name slot ([ec0943e7d0](https://github.com/powerhouse-inc/powerhouse/commit/ec0943e7d0))
+- **reactor-api:** a second attach of the same drive and peer joins the one under way ([319187d3de](https://github.com/powerhouse-inc/powerhouse/commit/319187d3de))
+- **reactor-api:** addRemoteDrive checks the peer's drive info and never sends the bearer on ([65e5d96eeb](https://github.com/powerhouse-inc/powerhouse/commit/65e5d96eeb))
+- **reactor-api:** hand the remote-sync source to the core reactor subgraph only ([7b18502a08](https://github.com/powerhouse-inc/powerhouse/commit/7b18502a08))
+- **reactor-api:** mark the core reactor subgraph with an own static, not a value import ([873e963125](https://github.com/powerhouse-inc/powerhouse/commit/873e963125))
+- **reactor-api:** claim a pushed document's id in the store, withdraw only unqueued claims ([0dfee442ce](https://github.com/powerhouse-inc/powerhouse/commit/0dfee442ce))
+- **reactor-api:** sync session keeps only a sync credential, its record first ([dc31071e67](https://github.com/powerhouse-inc/powerhouse/commit/dc31071e67))
+- **switchboard:** drop every legacy --remote-drive remote before the reactor starts sync ([8b8306bad1](https://github.com/powerhouse-inc/powerhouse/commit/8b8306bad1))
+- **switchboard:** refuse sync.session on a reactor whose channels its caller built ([2cbe01adaf](https://github.com/powerhouse-inc/powerhouse/commit/2cbe01adaf))
+- **vetra:** an empty appDid is refused, and the drive report's finding is optional ([be4b6a7c9c](https://github.com/powerhouse-inc/powerhouse/commit/be4b6a7c9c))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

@@ -1,3 +1,7 @@
+## 6.4.0-next.15 (2026-12-13)
+
+This was a version bump only for @powerhousedao/reactor-mcp to align it with other projects, there were no code changes.
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

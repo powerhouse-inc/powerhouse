@@ -1,3 +1,24 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **ph-cli:** ph login labels its credential ph ([1e02e078ce](https://github.com/powerhouse-inc/powerhouse/commit/1e02e078ce))
+- **ph-cli:** ph init --renown writes the package registry of the install its Renown names ([e3c7fe49f4](https://github.com/powerhouse-inc/powerhouse/commit/e3c7fe49f4))
+- **ph-cli:** ph identity app gives an existing project its identity ([7657a505e7](https://github.com/powerhouse-inc/powerhouse/commit/7657a505e7))
+
+### 🩹 Fixes
+
+- **ph-cli:** ph init --renown names the app whose link gave the registry ([6632f4ade7](https://github.com/powerhouse-inc/powerhouse/commit/6632f4ade7))
+- **ph-cli:** regenerate the switchboard runner schema with sync.projectDir ([afa23cd0fc](https://github.com/powerhouse-inc/powerhouse/commit/afa23cd0fc))
+- **ph-cli:** regenerate the switchboard runner schema with sync.session and sync.label ([b619bf0f43](https://github.com/powerhouse-inc/powerhouse/commit/b619bf0f43))
+- **ph-cli:** regenerate the switchboard runner schema with packages.modelsOnly ([8942de6743](https://github.com/powerhouse-inc/powerhouse/commit/8942de6743))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

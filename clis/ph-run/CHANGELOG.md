@@ -1,3 +1,20 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **ph-run:** a data-folder sync signs with the founding key of the project it runs in ([d1706b2638](https://github.com/powerhouse-inc/powerhouse/commit/d1706b2638))
+- **ph-run:** a project's switchboard and Connect follow its Renown (auth.renown.url) ([37e6a9e684](https://github.com/powerhouse-inc/powerhouse/commit/37e6a9e684))
+- **ph-run:** resolve packages.modelsOnly names from a package's host, as list ([6df0f7aa04](https://github.com/powerhouse-inc/powerhouse/commit/6df0f7aa04))
+
+### 🩹 Fixes
+
+- **ph-run:** a project's explicit connect.renown.url wins over its auth renown ([1c1b9fcee5](https://github.com/powerhouse-inc/powerhouse/commit/1c1b9fcee5))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

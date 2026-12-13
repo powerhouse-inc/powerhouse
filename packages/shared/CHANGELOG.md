@@ -1,3 +1,14 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **shared:** app founding key helper and app.did in the source config ([0f87e22d33](https://github.com/powerhouse-inc/powerhouse/commit/0f87e22d33))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

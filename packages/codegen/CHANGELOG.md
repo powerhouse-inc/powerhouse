@@ -1,3 +1,16 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **codegen:** createProject writes the package registry it is given ([5f252d4138](https://github.com/powerhouse-inc/powerhouse/commit/5f252d4138))
+- **codegen:** mint the app identity in ph init ([e69c38f991](https://github.com/powerhouse-inc/powerhouse/commit/e69c38f991))
+
+### ❤️ Thank You
+
+- Claude Fable 5.1
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features

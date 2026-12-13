@@ -1,3 +1,18 @@
+## 6.4.0-next.15 (2026-12-13)
+
+### 🚀 Features
+
+- **reactor:** compose a callback channel factory, refuse foreign types, list unconnected remotes ([331ba6c74c](https://github.com/powerhouse-inc/powerhouse/commit/331ba6c74c))
+
+### 🩹 Fixes
+
+- **reactor:** add and an unconnected remove hold the remote's name slot ([ec0943e7d0](https://github.com/powerhouse-inc/powerhouse/commit/ec0943e7d0))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Wouter Kampmann
+
 ## 6.4.0-next.14 (2026-12-11)
 
 ### 🚀 Features
