@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/connect-core",
-  "version": "6.3.0-dev.22",
+  "version": "6.3.0-dev.23",
   "publishConfig": {
     "access": "public"
   },

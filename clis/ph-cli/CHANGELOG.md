@@ -1,3 +1,14 @@
+## 6.3.0-dev.23 (2026-12-13)
+
+### 🩹 Fixes
+
+- **ph-cli,ph-cmd:** explain 6.3 migrate options a 6.2 project's ph-cli refuses ([#3466](https://github.com/powerhouse-inc/powerhouse/pull/3466))
+- **ph-cli:** accept --ignore-type-errors where the build suggests it ([#3465](https://github.com/powerhouse-inc/powerhouse/pull/3465))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.22 (2026-12-12)
 
 ### 🩹 Fixes

@@ -1,3 +1,13 @@
+## 6.3.0-dev.23 (2026-12-13)
+
+### 🩹 Fixes
+
+- **ph-cli:** accept --ignore-type-errors where the build suggests it ([#3465](https://github.com/powerhouse-inc/powerhouse/pull/3465))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.22 (2026-12-12)
 
 ### 🩹 Fixes
