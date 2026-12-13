@@ -12,8 +12,8 @@ description: Plan a document model, scaffold it with `ph generate document-model
 Decide these before you run the command:
 
 - **Name.** Human-readable and capitalized, such as `Invoice` or `Book List`. It must start with a letter. Spaces drop out of code names: `Book List` gives the folder `book-list`, the export `BookList` and the state type `BookListState`.
-- **Type id.** The document type stored in every document, written `<organization>/<type>`, such as `acme/invoice`. The scaffold sets it to `<package>/<kebab-name>`, where `<package>` is the `name` in `package.json` without `@` and with `/` replaced by `-`. The package `@acme/things` gives `acme-things/invoice`.
-- **Extension.** The file extension of exported documents. The scaffold sets `.<kebab-name>`. You can set a shorter one, such as `.inv`.
+- **Type id.** The document type stored in every document, written `<organization>/<type>`, such as `acme/invoice`. Pass it with `--id`. Without `--id`, the scaffold sets `<package>/<kebab-name>`, where `<package>` is the `name` in `package.json` without `@` and with `/` replaced by `-`. The package `@acme/things` gives `acme-things/invoice`. An id uses letters, digits, `.`, `_` and `-`, in segments joined by `/`. Each segment starts with a letter or digit.
+- **Extension.** The file extension of exported documents. A leading dot is optional. Pass it with `--extension`, such as `--extension .inv`. Without it, the scaffold sets `.<kebab-name>`.
 - **State.** The fields of the global state and their initial values, and whether the model needs a local scope. See [Define the state](03-define-the-state.md).
 - **Modules.** Groups of related operations. Each operation has an input and errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
 
@@ -27,7 +27,13 @@ Run the command from the project root:
 ph generate document-model --name Invoice
 ```
 
-It prints each file it writes:
+To set the type id and extension, for example to match an existing model, pass them as flags:
+
+```bash
+ph generate document-model --name Invoice --id acme/invoice --extension .inv
+```
+
+It prints each file it writes, then the type id and extension it used. In the package `@acme/things`, without `--id` and `--extension`:
 
 ```text
 Wrote document-models/invoice/v1/definition.ts
@@ -41,6 +47,7 @@ Wrote document-models/index.ts
 Wrote document-models/document-models.ts
 Wrote document-models/upgrade-manifests.ts
 Wrote powerhouse.manifest.json
+Created document model "Invoice" with document type acme-things/invoice and extension .invoice
 Generated editor "Invoice Editor" in editors/invoice-editor
 ```
 
@@ -48,7 +55,8 @@ The command refuses, and writes nothing, when:
 
 - a file it would write already exists;
 - `editors/<kebab-name>-editor/` already exists;
-- `powerhouse.manifest.json` already lists the type id;
+- `powerhouse.manifest.json` already lists the type id, or another model declares it;
+- `--id` or `--extension` is not valid, or is given without `--name`;
 - `package.json` has no `name`.
 
 [How document models work](01-how-document-models-work.md) explains each file.
@@ -57,7 +65,7 @@ The command refuses, and writes nothing, when:
 
 The scaffold holds a list of items with two operations, `addItem` and `setItemDone`. Replace them:
 
-1. In `v1/definition.ts`, set `description`, `extension` and `author`. To use another type id, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too. To change the editor's type, see [Create an editor](../04-editors/01-create-an-editor.md#know-which-files-are-yours).
+1. In `v1/definition.ts`, set `description`, `extension` and `author`. To change the type id you scaffolded, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too. To change the editor's type, see [Create an editor](../04-editors/01-create-an-editor.md#know-which-files-are-yours).
 2. In `v1/definition.ts`, replace the example object type, the `scopes.global` schema and its `initialValue`. See [Define the state](03-define-the-state.md).
 3. Replace `v1/modules/items.ts` with the model's modules, one file per module. List each module in `v1/index.ts`. See [Add operations](04-add-operations.md).
 4. Replace the example tests in `v1/tests/`. See [Test a document model](06-test-a-document-model.md).

@@ -421,7 +421,7 @@ export function documentModelGeneration(
       const stored = planned.find(({ id }) => id === args.documentType);
       if (stored !== undefined) {
         throw new Error(
-          `Document type ${args.documentType} is already registered by ${stored.label}.`,
+          `Document type ${args.documentType} is already registered by ${stored.label}. Choose another name or document type.`,
         );
       }
       const declared = inventory.documentModels.find(
@@ -429,7 +429,7 @@ export function documentModelGeneration(
       );
       if (declared !== undefined) {
         throw new Error(
-          `Document type ${args.documentType} is already declared by ${declared.source.specifier}.`,
+          `Document type ${args.documentType} is already declared by ${declared.source.specifier}. Choose another name or document type.`,
         );
       }
       const names = codeFirstDocumentModelTemplateArgs(args);

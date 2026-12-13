@@ -155,6 +155,14 @@ Name of the directory of an existing document model to re-generate (my-document-
 Create a document model with this name, with its editor<br><br>
 **usage:** `--name, -n <str>`<br>
 
+#### Id <br>
+With --name: the document type id, such as acme/todo-list. Defaults to the package name and the kebab-case model name, as in my-package/todo-list<br><br>
+**usage:** `--id <str>`<br>
+
+#### Extension <br>
+With --name: the file extension of the model's documents, such as tdl; a leading dot is optional. Defaults to the kebab-case model name, as in .todo-list<br><br>
+**usage:** `--extension <str>`<br>
+
 
 ### flags
 #### All <br>
