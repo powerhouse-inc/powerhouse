@@ -74,9 +74,10 @@ function installBin(root: string, name: string, script: string): void {
   mkdirSync(bin, { recursive: true });
   const module = join(bin, `${name}.mjs`);
   writeFileSync(module, script);
-  // Since npm 11.21.3 (Node 24.23.0), npx under Git Bash on Windows runs this
-  // shim through sh with a backslash $0, whose dirname is ".": the shim names
-  // its module by absolute path, with the slashes every shell and node read.
+  // Both shims name the module by absolute path. Under the npm of Node 24.23.0
+  // on the Windows runner, `%~dp0` and `$(dirname "$0")` resolved to the
+  // package root, not to this directory ("Cannot find module …\\my package\\
+  // tsc.mjs"); an absolute path reads the same whatever %0 or $0 holds.
   const posix = join(bin, name);
   writeFileSync(
     posix,
@@ -85,7 +86,7 @@ function installBin(root: string, name: string, script: string): void {
   chmodSync(posix, 0o755);
   writeFileSync(
     join(bin, `${name}.cmd`),
-    `@echo off\r\nnode "%~dp0${name}.mjs" %*\r\n`,
+    `@echo off\r\nnode "${module}" %*\r\n`,
   );
 }
 
