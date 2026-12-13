@@ -72,11 +72,15 @@ process.stdout.write(entry.split("\\n").filter((line) => !line.startsWith("@sour
 function installBin(root: string, name: string, script: string): void {
   const bin = join(root, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, `${name}.mjs`), script);
+  const module = join(bin, `${name}.mjs`);
+  writeFileSync(module, script);
+  // Since npm 11.21.3 (Node 24.23.0), npx under Git Bash on Windows runs this
+  // shim through sh with a backslash $0, whose dirname is ".": the shim names
+  // its module by absolute path, with the slashes every shell and node read.
   const posix = join(bin, name);
   writeFileSync(
     posix,
-    `#!/bin/sh\nexec node "$(dirname "$0")/${name}.mjs" "$@"\n`,
+    `#!/bin/sh\nexec node "${module.replaceAll("\\", "/")}" "$@"\n`,
   );
   chmodSync(posix, 0o755);
   writeFileSync(
