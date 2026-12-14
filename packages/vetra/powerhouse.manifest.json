@@ -73,6 +73,11 @@
       "documentTypes": ["powerhouse/package"]
     },
     {
+      "id": "environment-editor",
+      "name": "Environment Editor",
+      "documentTypes": ["vetra-labs/environment"]
+    },
+    {
       "id": "document-editor-editor",
       "name": "Document Editor",
       "documentTypes": ["powerhouse/document-editor"]
