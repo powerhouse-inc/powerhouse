@@ -11,9 +11,9 @@ A legacy model that 6.2 generated keeps its error classes until it is regenerate
 Nothing stored changes. The reactor stores only a failed operation's `error` message, so documents read from a store, through GraphQL or by sync are the same before and after. The new code shows only where a caller reads it:
 
 - the `errorCode` of the thrown error
-- on a base-reducer 2 document only: the `errorCode` of a failed operation in the document that `reducer` returns and in a `.phd` file exported from it, and the `code` of a reducer error in a job result or a `reactor-mcp` reply
+- on a base-reducer 2 document only: the `errorCode` of a failed operation in the document that `reducer` returns and in a `.phd` file exported from it, and the `code` of a reducer error in a job result
 
-A document that 6.2 created, or that `utils.createDocument()` makes in a test, is base-reducer 2. A document that a 6.3 reactor creates is base-reducer 3 by default, and its failed operations carry no code.
+A document that 6.2 created, or that `utils.createDocument()` makes in a test, is base-reducer 2. A document that a 6.3 reactor creates is base-reducer 3 by default, and its failed operations carry no code. A `reactor-mcp` `addActions` reply takes the code from the model's spec, so it gave the declared code before you regenerate, too.
 
 ✅ **What to do:** after you regenerate, compare `errorCode` with the declared code, such as `"DUPLICATE_ITEM"`, not with the name. Where the value is typed as `ErrorCode`, `tsc` reports a comparison with the old name. To keep the name as an error's code, set its `code` in the spec to the name, or leave it empty, and regenerate.
 
