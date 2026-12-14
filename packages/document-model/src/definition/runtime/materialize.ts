@@ -31,10 +31,7 @@ import {
 import { z } from "zod";
 import type {
   CompiledDocumentModelVersion,
-  CompiledErrorClass,
-  CompiledModule,
   CompiledOperation,
-  OperationErrorClass,
 } from "../compiler/compile.js";
 import { recordModelPackageScalars } from "../../scalars/model-scalars.js";
 import { describeReceived } from "../kernel/diagnostics.js";
@@ -52,47 +49,6 @@ import type {
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function createOperationErrorClass({
-  className,
-  code,
-}: CompiledErrorClass): OperationErrorClass {
-  const named = {
-    [className]: class extends Error {
-      errorCode = code;
-
-      constructor(message: string = className) {
-        super(message);
-      }
-    },
-  };
-  return named[className];
-}
-
-function operationErrorClasses(
-  module: CompiledModule,
-): ReadonlyMap<
-  CompiledOperation,
-  Readonly<Record<string, OperationErrorClass>>
-> {
-  const classes = new Map<string, OperationErrorClass>();
-  return new Map(
-    module.operations.map((operation) => [
-      operation,
-      Object.freeze(
-        Object.fromEntries(
-          operation.errorClasses.map((errorClass) => {
-            const ErrorClass =
-              classes.get(errorClass.className) ??
-              createOperationErrorClass(errorClass);
-            classes.set(errorClass.className, ErrorClass);
-            return [errorClass.key, ErrorClass];
-          }),
-        ),
-      ),
-    ]),
-  );
 }
 
 function createActionCreator(operation: CompiledOperation) {
@@ -118,28 +74,19 @@ type RuntimeBehavior = {
 function createRuntimeBehavior(
   version: CompiledDocumentModelVersion,
 ): RuntimeBehavior {
-  type Dispatch = {
-    readonly operation: CompiledOperation;
-    readonly errors: Readonly<Record<string, OperationErrorClass>>;
-  };
-  const dispatchTable = new Map<string, Dispatch>();
+  const dispatchTable = new Map<string, CompiledOperation>();
   const modelActions: Record<string, (...args: never[]) => Action> = {};
   for (const module of version.modules) {
-    const errors = operationErrorClasses(module);
     for (const operation of module.operations) {
-      dispatchTable.set(operation.actionType, {
-        operation,
-        errors: errors.get(operation) ?? {},
-      });
+      dispatchTable.set(operation.actionType, operation);
       modelActions[operation.creatorKey] = createActionCreator(operation);
     }
   }
 
   const stateReducer: StateReducer<PHBaseState> = (state, action, dispatch) => {
     if (isDocumentAction(action)) return state;
-    const entry = dispatchTable.get(action.type);
-    if (entry === undefined) return state;
-    const { operation } = entry;
+    const operation = dispatchTable.get(action.type);
+    if (operation === undefined) return state;
     const parsed: unknown = operation.inputValidator.parse(action.input);
     const reduced = operation.parsesInput
       ? { ...action, input: parsed }
@@ -152,7 +99,7 @@ function createRuntimeBehavior(
     reduce(
       (state as unknown as Record<string, unknown>)[operation.scope],
       reduced.input,
-      { errors: entry.errors, action: reduced, dispatch },
+      { errors: operation.errorClasses, action: reduced, dispatch },
     );
     return undefined;
   };

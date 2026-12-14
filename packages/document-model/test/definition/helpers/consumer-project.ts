@@ -13,10 +13,20 @@ import { join, resolve } from "node:path";
 const packageRoot = resolve(import.meta.dirname, "../../..");
 const repositoryRoot = resolve(packageRoot, "../..");
 
-export function compileConsumer(files: {
-  readonly "consumer.ts": string;
-  readonly [name: string]: string;
-}): {
+/** The TypeScript compilers a consumer is checked with. */
+export const consumerCompilers = {
+  "7": join(repositoryRoot, "node_modules/typescript/bin/tsc"),
+  // The TypeScript 5 line that editors run, installed under an alias.
+  "5.9": join(packageRoot, "node_modules/typescript-5.9/bin/tsc"),
+} as const;
+
+export function compileConsumer(
+  files: {
+    readonly "consumer.ts": string;
+    readonly [name: string]: string;
+  },
+  compiler: keyof typeof consumerCompilers = "7",
+): {
   readonly declaration: string;
   readonly diagnostics: readonly string[];
 } {
@@ -75,7 +85,7 @@ export function compileConsumer(files: {
       const result = spawnSync(
         process.execPath,
         [
-          join(repositoryRoot, "node_modules/typescript/bin/tsc"),
+          consumerCompilers[compiler],
           "-p",
           join(root, config),
           "--pretty",

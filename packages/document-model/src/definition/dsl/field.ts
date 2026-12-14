@@ -48,6 +48,7 @@ import {
   refuseScalarFactory,
   scalarField,
 } from "./scalar-fields.js";
+import { operationError } from "./operation-error.js";
 import { buildValidator } from "./zod.js";
 
 type NamedOptions = { readonly description?: string };
@@ -310,12 +311,13 @@ function scalarFactoryGuard<T extends object>(builders: T): Readonly<T> {
  * The field and type builders of a document model:
  * scalar factories such as `ph.String()` and `ph.PHID()`, `ph.scalar` for a
  * project scalar, and `list`, `ref`, `enum`, `object`, `interface`, `input`,
- * and `union`.
+ * and `union`; `ph.error` declares an operation error.
  */
 export const ph = scalarFactoryGuard({
   ...builtInScalarFactories,
   ...catalogScalarFactories,
   scalar: scalarField,
+  error: operationError,
 
   list<
     const TItem extends AnyFieldDescriptor,

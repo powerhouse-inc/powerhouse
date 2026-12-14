@@ -3,12 +3,6 @@ import { toolingDiagnostics } from "../diagnostic-codes.js";
 
 export const checkDiagnostics = defineDiagnosticCatalog(
   {
-    "PH-DM-DUPLICATE-ERROR-CODE": {
-      severity: "error",
-      phase: "definition",
-      meaning:
-        "Two errors of one operation persist the same error code, so a caller cannot tell them apart",
-    },
     "PH-DM-ERROR-CLASS-CONFLICT": {
       severity: "error",
       phase: "definition",

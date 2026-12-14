@@ -19,6 +19,7 @@ describe("layer diagnostic catalogs", () => {
       "PH-DEF-FIELD-OPTION-UNSUPPORTED",
       "PH-DEF-TYPE-AS-FIELD",
       "PH-DEF-NAME-INVALID",
+      "PH-DEF-ERROR-CODE-INVALID",
       "PH-DEF-FIELD-INVALID",
       "PH-DEF-REFERENCE-TARGET-INVALID",
       "PH-DEF-ENUM-VALUES-INVALID",
@@ -32,6 +33,7 @@ describe("layer diagnostic catalogs", () => {
     expect(own(compilerDiagnostics.codes, dslDiagnostics.codes)).toStrictEqual([
       "PH-DM-DUPLICATE-ACTION",
       "PH-DM-DUPLICATE-NAME",
+      "PH-DM-DUPLICATE-ERROR-CODE",
       "PH-DM-IDENTITY-INVALID",
       "PH-DM-DECLARATION-INVALID",
       "PH-DM-DEFAULT-UNSUPPORTED",

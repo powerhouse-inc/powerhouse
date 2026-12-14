@@ -7,10 +7,15 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import type {
   DefinitionExampleDeclaration,
-  OperationErrorDeclaration,
   StateRootDescriptor,
 } from "../compiler/compile.js";
 import type { DocumentModelActionType } from "../compiler/naming.js";
+import type { RecordErrorDeclaration } from "../compiler/record-form-errors.js";
+import type {
+  ListedErrorClasses,
+  OperationErrorEntry,
+  UniqueErrorNames,
+} from "../dsl/operation-error.js";
 import type {
   AnyTypeDescriptor,
   InputDescriptor,
@@ -86,9 +91,12 @@ export type ModelState<
   local: LocalStateOfDescriptor<TLocal>;
 };
 
-type ErrorDeclarations = Readonly<Record<string, OperationErrorDeclaration>>;
+type ErrorDeclarations = Readonly<Record<string, RecordErrorDeclaration>>;
 
-type ErrorCodeOf<TKey extends string, TError> = TError extends {
+/** An operation's `errors`: a list of `ph.error` classes, or the record form. */
+type OperationErrors = readonly OperationErrorEntry[] | ErrorDeclarations;
+
+type RecordErrorCodeOf<TKey extends string, TError> = TError extends {
   readonly code: infer TCode extends string;
 }
   ? TCode extends ""
@@ -98,15 +106,22 @@ type ErrorCodeOf<TKey extends string, TError> = TError extends {
     : TCode
   : TKey;
 
-type OperationErrorClasses<TErrors extends ErrorDeclarations> = {
+type RecordErrorClasses<TErrors extends ErrorDeclarations> = {
   readonly [K in keyof TErrors & string]: new (
     message?: string,
-  ) => Error & { readonly errorCode: ErrorCodeOf<K, TErrors[K]> };
+  ) => Error & { readonly errorCode: RecordErrorCodeOf<K, TErrors[K]> };
 };
+
+type OperationErrorClasses<TErrors extends OperationErrors> =
+  TErrors extends readonly unknown[]
+    ? ListedErrorClasses<TErrors>
+    : TErrors extends ErrorDeclarations
+      ? RecordErrorClasses<TErrors>
+      : never;
 
 type ModelOperationContext<
   TInput extends InputDescriptor,
-  TErrors extends ErrorDeclarations,
+  TErrors extends OperationErrors,
 > = {
   readonly errors: OperationErrorClasses<TErrors>;
   /** The action being reduced; its input is the same object as `reduce`'s input. */
@@ -117,11 +132,12 @@ type ModelOperationContext<
 type ModelOperationConfig<
   TState,
   TInput extends InputDescriptor,
-  TErrors extends ErrorDeclarations,
+  TErrors extends OperationErrors,
 > = {
   readonly description?: string;
   readonly input: TInput;
-  readonly errors?: TErrors;
+  readonly errors?: TErrors &
+    (TErrors extends readonly unknown[] ? UniqueErrorNames<TErrors> : unknown);
   readonly examples?: readonly DefinitionExampleDeclaration[];
   readonly template?: string | null;
   readonly reducerTemplate?: string | null;
@@ -154,7 +170,7 @@ export interface ModelOperationBuilder<
 > {
   <
     const TInput extends InputDescriptor,
-    const TErrors extends ErrorDeclarations = Record<never, never>,
+    const TErrors extends OperationErrors = Record<never, never>,
   >(
     config: ModelOperationConfig<TState, TInput, TErrors>,
   ): ModelOperationToken<TInput, TScope>;
