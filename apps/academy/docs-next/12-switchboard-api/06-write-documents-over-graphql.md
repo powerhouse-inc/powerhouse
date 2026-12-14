@@ -60,6 +60,8 @@ Each action in `actions` takes every field of `ActionInput`:
 
 On a base-reducer 3 document, the default for new documents, the reactor runs actions in order of `timestampUtcMs`, then `id`, not in list order. Actions with the same timestamp keep their list order only when their ids sort in that order. Successive `generateActionId()` calls from `document-model` return such ids.
 
+On a base-reducer 3 document, the reactor refuses an `UNDO` or `REDO` action with `SubmittedUndoRefusedError` and stores nothing. See [Undo and redo](../03-documents-and-drives/06-undo-and-redo.md).
+
 Leave out `context`. Switchboard signs an action that arrives without a signature. All actions of one call share one scope. `branch` defaults to `main`.
 
 ## Rename or delete a document
