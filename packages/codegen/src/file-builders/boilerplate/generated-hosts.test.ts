@@ -21,6 +21,11 @@ import { writeGeneratedHostsFiles } from "./generated-project-files.js";
 
 const temporary: string[] = [];
 
+/** Text without whitespace or trailing commas: the written host files are
+ * formatted, so a snippet of the template can wrap there. */
+const unwrapped = (text: string) =>
+  text.replace(/,(?=\s*([}\]]|$))/g, "").replace(/\s+/g, "");
+
 afterEach(() => {
   for (const dir of temporary.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -94,14 +99,18 @@ describe("writeGeneratedHostsFiles", () => {
     // workflow plugins: the connect member reads the Workflows drive URL
     // from the switchboard member's outputs (an output token)
     expect(vetra).toContain("@powerhousedao/connect/plugins/workflows");
-    expect(vetra).toContain(
-      `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+    expect(unwrapped(vetra)).toContain(
+      unwrapped(
+        `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+      ),
     );
     expect(vetra).not.toContain("from:");
     // Studio is a remote client of the switchboard member, on its Vetra
     // drive, with the cookie banner off (as classic `ph vetra`)
-    expect(vetra).toContain(
-      `url: { $output: { host: "switchboard", path: ["drives", "vetra", "url"] } }`,
+    expect(unwrapped(vetra)).toContain(
+      unwrapped(
+        `url: { $output: { host: "switchboard", path: ["drives", "vetra", "url"] } }`,
+      ),
     );
     expect(vetra).toContain("protocol: connect.reactor.protocol");
     expect(vetra).toContain(
@@ -140,16 +149,22 @@ describe("writeGeneratedHostsFiles", () => {
     expect(desktop).not.toMatch(/readModel:\s*\{/);
     expect(desktop).toContain(`defaultVerb: "serve"`);
     expect(desktop).toContain("cspRegistrySync: true");
-    expect(desktop).toContain(
-      `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+    expect(unwrapped(desktop)).toContain(
+      unwrapped(
+        `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+      ),
     );
     // T4: the connect member attaches every drive the server member reports
     // (declared and plugin-created) by `$map` over its drives output
-    expect(desktop).toContain(
-      '$map: {\n            over: { $output: { host: "switchboard", path: ["drives"] } },',
+    expect(unwrapped(desktop)).toContain(
+      unwrapped(
+        '$map: {\n            over: { $output: { host: "switchboard", path: ["drives"] } },',
+      ),
     );
-    expect(desktop).toContain(
-      'to: { slug: { $key: true }, remote: { url: { $item: ["url"] } } },',
+    expect(unwrapped(desktop)).toContain(
+      unwrapped(
+        'to: { slug: { $key: true }, remote: { url: { $item: ["url"] } } },',
+      ),
     );
     expect(desktop).toContain("drives: switchboard.reactor.drives");
     expect(desktop).not.toContain("serverPort");
@@ -167,8 +182,10 @@ describe("writeGeneratedHostsFiles", () => {
       "utf-8",
     );
     expect(assistant).toContain("@powerhousedao/clint/mastra-runner");
-    expect(assistant).toContain(
-      '$output: { host: "switchboard", path: ["drives", "powerhouse", "url"] }',
+    expect(unwrapped(assistant)).toContain(
+      unwrapped(
+        '$output: { host: "switchboard", path: ["drives", "powerhouse", "url"] }',
+      ),
     );
     expect(assistant).not.toContain('path: ["endpoints", "graphql"]');
     expect(assistant).not.toContain("remote: { host");
@@ -184,19 +201,27 @@ describe("writeGeneratedHostsFiles", () => {
     expect(cli).toContain("protocol: connect.reactor.protocol");
     expect(cli).not.toContain("serverDrives");
     expect(cli).not.toMatch(/startOrder: \[/);
-    expect(cli).toContain(
-      '$map: {\n            over: { $output: { host: "switchboard", path: ["drives"] } },',
+    expect(unwrapped(cli)).toContain(
+      unwrapped(
+        '$map: {\n            over: { $output: { host: "switchboard", path: ["drives"] } },',
+      ),
     );
-    expect(cli).toContain(
-      'to: { slug: { $key: true }, remote: { url: { $item: ["url"] } } },',
+    expect(unwrapped(cli)).toContain(
+      unwrapped(
+        'to: { slug: { $key: true }, remote: { url: { $item: ["url"] } } },',
+      ),
     );
     expect(cli).toContain('"cli-switchboard": { host: "switchboard" }');
-    expect(cli).toContain(
-      `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+    expect(unwrapped(cli)).toContain(
+      unwrapped(
+        `$output: { host: "switchboard", path: ["drives", "workflows", "url"] }`,
+      ),
     );
     expect(cli).toContain(`kind: "remote"`);
-    expect(cli).toContain(
-      '$output: { host: "switchboard", path: ["drives", "powerhouse", "url"] }',
+    expect(unwrapped(cli)).toContain(
+      unwrapped(
+        '$output: { host: "switchboard", path: ["drives", "powerhouse", "url"] }',
+      ),
     );
     expect(cli).not.toContain('path: ["endpoints", "graphql"]');
     expect(cli).not.toContain("127.0.0.1");
