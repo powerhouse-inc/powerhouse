@@ -8,7 +8,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
 const packageRoot = resolve(import.meta.dirname, "../../..");
@@ -17,10 +16,8 @@ const repositoryRoot = resolve(packageRoot, "../..");
 /** The TypeScript compilers a consumer is checked with. */
 export const consumerCompilers = {
   "7": join(repositoryRoot, "node_modules/typescript/bin/tsc"),
-  // The test consumer project pins the TypeScript 5 line that editors run.
-  "5.9": createRequire(
-    join(repositoryRoot, "test/test-consumer-project/package.json"),
-  ).resolve("typescript/bin/tsc"),
+  // The TypeScript 5 line that editors run, installed under an alias.
+  "5.9": join(packageRoot, "node_modules/typescript-5.9/bin/tsc"),
 } as const;
 
 export function compileConsumer(
