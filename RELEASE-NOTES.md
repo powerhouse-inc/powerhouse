@@ -144,6 +144,10 @@ A document whose base-reducer number this build does not know is read, derived a
 
 On a version 3 document, outside its `document` and `auth` scopes, admission refuses an action id the stream already holds as `DUPLICATE_ACTION` under `signatureVerification: "log"` too: a mutation fails and a load drops the operation. Base-reducer 1 and 2 still only log it.
 
+#### A job's actions are sorted by timestamp, then action id, on base-reducer 3
+
+On a version 3 document the reactor applies a job's actions in order of `timestampUtcMs`, then action id, not list order. Actions that share a timestamp keep their list order only when their ids sort in that order, as the UUIDv7 ids from `createAction` do. Random ids, such as `crypto.randomUUID()` in a script that calls GraphQL `execute`, can reorder them.
+
 #### `IOperationStore.findReferencing`
 
 `IOperationStore` gains an optional `findReferencing(documentId, scope, branch, actionIds, signal?)`. A store without it still works, but the reactor then scans the whole stream on every base-reducer 3 write.

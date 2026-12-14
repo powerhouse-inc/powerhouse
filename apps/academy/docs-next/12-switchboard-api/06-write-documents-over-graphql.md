@@ -44,7 +44,7 @@ Each action in `actions` takes every field of `ActionInput`:
   "id": "<documentId>",
   "actions": [
     {
-      "id": "0f8c2a54-6d3e-4c51-9a7b-2e1d4f6a8b90",
+      "id": "01a226bf-4900-7c51-9a7b-2e1d4f6a8b90",
       "type": "ADD_LINE_ITEM",
       "timestampUtcMs": "2026-11-29T10:00:00.000Z",
       "input": { "id": "line-1", "description": "Design", "quantity": 2 },
@@ -54,9 +54,11 @@ Each action in `actions` takes every field of `ActionInput`:
 }
 ```
 
-- `id` is unique per action, such as a new UUID. The reactor recognizes a repeated action by it.
+- `id` is unique per action. The reactor recognizes a repeated action by it.
 - `timestampUtcMs` is an ISO 8601 date-time string.
 - `input` follows the operation's input schema, and `scope` is the operation's scope.
+
+On a base-reducer 3 document, the default for new documents, the reactor runs actions in order of `timestampUtcMs`, then `id`, not in list order. Actions with the same timestamp keep their list order only when their ids sort in that order. Successive `generateActionId()` calls from `document-model` return such ids.
 
 Leave out `context`. Switchboard signs an action that arrives without a signature. All actions of one call share one scope. `branch` defaults to `main`.
 
