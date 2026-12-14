@@ -12,6 +12,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -240,4 +241,33 @@ export function generateCodeFirstDocumentModel(
   project: Project,
 ) {
   return modelGeneration.scaffoldDocumentModel(args, project);
+}
+
+export const reactorApiDir = fileURLToPath(
+  new URL("../../../reactor-api/", import.meta.url),
+);
+
+/** A package that resolves what converted subgraphs import. */
+export async function subgraphPackage(): Promise<string> {
+  const dir = await createPackage();
+  const link = (name: string, target: string) =>
+    symlinkSync(
+      realpathSync(target),
+      join(dir, "node_modules", name),
+      "junction",
+    );
+  link("@powerhousedao/reactor-api", reactorApiDir);
+  link("graphql", dirname(require.resolve("graphql/package.json")));
+  link("typescript", dirname(require.resolve("typescript/package.json")));
+  mkdirSync(join(dir, "scalars"));
+  writeFileSync(
+    join(dir, "scalars/index.ts"),
+    'import { defineScalar } from "document-model/scalars";\nimport { z } from "zod";\n\nexport const HexColor = defineScalar({ name: "HexColor", schema: z.string() });\n',
+  );
+  symlinkSync(
+    realpathSync(dirname(require.resolve("zod/package.json"))),
+    join(dir, "node_modules", "zod"),
+    "junction",
+  );
+  return dir;
 }

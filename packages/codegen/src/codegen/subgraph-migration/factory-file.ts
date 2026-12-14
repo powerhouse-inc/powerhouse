@@ -22,6 +22,7 @@ import {
   refuse,
   sourceFile,
 } from "./context.js";
+import { type FactoryFold, factoryFold } from "./factory-fold.js";
 import type { ResolverFactory } from "./resolver-factory.js";
 import {
   isReference,
@@ -46,6 +47,8 @@ export type FactoryFilePlan = {
    */
   readonly readWhole: boolean;
   readonly notes: readonly string[];
+  /** Set when the module folds into index.ts and is removed. */
+  readonly fold?: FactoryFold;
 };
 
 /**
@@ -94,12 +97,6 @@ export function planFactoryFile(
       "Keep the location-dependent code in a separate imported helper, or pass its asset location explicitly.",
     );
   }
-  const notes =
-    file === index
-      ? []
-      : [
-          `${filePath} is kept to preserve its initialization order and shared bindings.`,
-        ];
   const reads = movedReads(index, located, filePath, [factory.node ?? map]);
   const indexBound = localBindings(index);
   const added = addedImports(
@@ -137,11 +134,53 @@ export function planFactoryFile(
     ...added.map((entry) => entry.name),
     ...keptExports.map((entry) => entry.name),
   ]);
+  if (file === index) {
+    return {
+      imports: added.map(({ text }) => text),
+      keptExports,
+      readWhole: readers.readWhole,
+      notes: [],
+    };
+  }
+  const folded = factoryFold({
+    input,
+    index,
+    located,
+    filePath,
+    otherReaders: readers.others,
+    reads: (roots) => movedReads(index, located, filePath, roots),
+    added: (names) =>
+      new Set(
+        addedImports(input, index, located, filePath, names, indexBound).map(
+          ({ name }) => name,
+        ),
+      ),
+    checkNames: (locals) => {
+      const names = keptExportsOf(located, filePath, locals, indexBound).map(
+        ({ name }) => name,
+      );
+      checkShadowedGlobals(index, filePath, names);
+    },
+    rebase: (specifier) => rebase(input, filePath, specifier),
+  });
+  if ("fold" in folded) {
+    return {
+      imports: [],
+      keptExports: [],
+      readWhole: readers.readWhole,
+      notes: [
+        `${filePath} is removed; index.ts now declares what the resolvers read from it and imports its modules where it imported ${factory.name}.`,
+      ],
+      fold: folded.fold,
+    };
+  }
   return {
     imports: added.map(({ text }) => text),
     keptExports,
     readWhole: readers.readWhole,
-    notes,
+    notes: [
+      `${filePath} is kept because ${folded.reason}, so it still loads where index.ts imported ${factory.name}. The subgraph no longer calls its ${factory.name}; once nothing else needs the file, move what index.ts imports from it into index.ts, then delete the file and the import.`,
+    ],
   };
 }
 
@@ -189,9 +228,17 @@ function factoryFileReaders(
   input: Input,
   located: ResolverFactory,
   filePath: string,
-): { readonly readWhole: boolean; readonly factoryImported: boolean } {
+): {
+  readonly readWhole: boolean;
+  readonly factoryImported: boolean;
+  /** The files besides index.ts's factory import that read the module. */
+  readonly others: readonly string[];
+} {
   const { factory } = located;
   const outside = input.importedFromOutside?.has(filePath) ?? false;
+  const others = new Set<string>(
+    outside ? ["a module outside the subgraph"] : [],
+  );
   let factoryImported = outside;
   let readWhole =
     outside && (input.readWholeFromOutside?.has(filePath) ?? true);
@@ -213,6 +260,9 @@ function factoryFileReaders(
       ) {
         continue;
       }
+      if (declaration !== located.importSpecifier?.getImportDeclaration()) {
+        others.add(path);
+      }
       if (declaration.getNamespaceImport() !== undefined) readWhole = true;
       if (
         declaration.getDefaultImport() !== undefined ||
@@ -228,6 +278,7 @@ function factoryFileReaders(
     for (const declaration of other.getExportDeclarations()) {
       const specifier = declaration.getModuleSpecifierValue();
       if (specifier === undefined || !reads(specifier)) continue;
+      others.add(path);
       if (!declaration.hasNamedExports()) readWhole = true;
       if (
         !declaration.hasNamedExports() ||
@@ -254,12 +305,13 @@ function factoryFileReaders(
         !Node.isExportDeclaration(parent) &&
         reads(literal.getLiteralValue())
       ) {
+        others.add(path);
         factoryImported = true;
         readWhole = true;
       }
     }
   }
-  return { readWhole, factoryImported };
+  return { readWhole, factoryImported, others: [...others] };
 }
 
 /**

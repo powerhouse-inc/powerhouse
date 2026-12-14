@@ -195,13 +195,10 @@ describe("ph migrate --subgraphs on a project", () => {
     expect(after["subgraphs/stats/schema.ts"]).toContain(
       'export const StatsQueries = ph.object("StatsQueries", { fields: {} });',
     );
-    // The resolvers are now the class's members; lib.ts is untouched.
-    expect(after["subgraphs/stats/resolvers.ts"]).toContain(
-      "export const getResolvers",
-    );
-    expect(after["subgraphs/stats/index.ts"]).toContain(
-      'import "./resolvers.js";',
-    );
+    // The resolvers are now the class's members, so resolvers.ts goes; the
+    // changed lib.ts is untouched.
+    expect(after["subgraphs/stats/resolvers.ts"]).toBeUndefined();
+    expect(after["subgraphs/stats/index.ts"]).not.toContain("./resolvers.js");
     expect(after["subgraphs/stats/index.ts"]).toContain(
       "resolve: ({ subgraph }) => subgraph.#stats(),",
     );
@@ -224,7 +221,11 @@ describe("ph migrate --subgraphs on a project", () => {
     );
     expect(untouched).toHaveLength(5);
     for (const path of untouched) expect(after[path]).toBe(original[path]);
-    expect(Object.keys(after).sort()).toEqual(Object.keys(original).sort());
+    expect(Object.keys(after).sort()).toEqual(
+      Object.keys(original)
+        .filter((path) => path !== "subgraphs/stats/resolvers.ts")
+        .sort(),
+    );
 
     expect(after["package.json"]).toBe(original["package.json"]);
   }, 60_000);
