@@ -89,14 +89,14 @@ Nothing else changes in 6.3: legacy document models and legacy subgraphs load an
 
 What you import to write a document model or a subgraph is no longer marked `@experimental`: `defineDocumentModel`, `defineDocumentModelFamily`, `materialize`, `ph`, `hostScalars` and `DefinitionError` from `document-model`, the `Subgraph` class, `SchemaBuilder` and `SubgraphSchemaEntry` from `@powerhousedao/reactor-api`, and the types they expose. The tag is also gone from the generation API of `@powerhousedao/codegen` (the converter aside), from the constants of `@powerhousedao/shared/clis/definition-sources`, and from `resolveOperation` in `@powerhousedao/reactor-mcp`. `ph model`, the release approval of `ph build --release` and the `document-model/tooling` entry stay experimental.
 
-⚠️ **Needs a 6.3 host:** a package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, does not load on 6.2.3. A 6.2.3 Switchboard starts without the package's document models and subgraphs, and gives no version hint:
+⚠️ **Needs a 6.3 host:** a package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, does not load on 6.2.3. A 6.2.3 Switchboard starts without the package's document models if any of them uses `defineDocumentModel`, and without its subgraphs if any of them extends `Subgraph`. Its log gives no version hint. For a package installed in `node_modules`, the line for document models reads:
 
 ```
 All package loaders failed to load document models from <package>:
   [ImportPackageLoader] The requested module 'document-model' does not provide an export named 'defineDocumentModel'
 ```
 
-For subgraphs, the line says `subgraphs` and names the export `ph`. The package's `peerDependencies` pin the platform version it was built with. npm refuses to install it next to 6.2.3 (`ERESOLVE`), pnpm only warns, and `ph install` without `--local` runs no package manager, so nothing checks. A package built with 6.3 that has only legacy document models and legacy subgraphs still loads on 6.2.3.
+A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, the line says `subgraphs` and names `Subgraph` from `@powerhousedao/reactor-api`, or `ph` from `document-model` when the package manager installed a 6.3 `reactor-api` beside the package. The package's `peerDependencies` pin the platform version it was built with. npm refuses to install it next to 6.2.3 (`ERESOLVE`), pnpm only warns, and `ph install` without `--local` only records the package in `powerhouse.config.json`, so nothing checks. A package built with 6.3 that has only legacy document models and legacy subgraphs still loads on 6.2.3.
 
 ### ⚡ Two exports have their final names
 
