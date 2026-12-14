@@ -64,7 +64,7 @@ The operation stays in the document's history with these fields:
 | `errorName` | The class name, such as `LineItemNotFound`. The reactor doesn't store it. |
 | `errorCode` | The code, such as `LINE_ITEM_NOT_FOUND`. The reactor doesn't store it. |
 
-`errorName` and `errorCode` exist on the document that `reducer` returns, and a `.phd` file exported from that document keeps them. The reactor stores only `error`, so a document read through a reactor client, GraphQL or sync has only `error`.
+On a base-reducer 2 document, such as one from `utils.createDocument()`, `errorName` and `errorCode` exist on the document that `reducer` returns, and a `.phd` file exported from that document keeps them. A base-reducer 3 document, the default for new documents, records only `error`, even in the document that `reducer` returns. The reactor stores only `error`, so a document read through a reactor client, GraphQL or sync has only `error`.
 
 - **Tests.** `reducer` does not throw. Read the recorded operation: `document.operations.global.at(-1)?.error`. See [Test a document model](06-test-a-document-model.md).
 - **Editors.** An editor learns of a rejected action through the callback it passes to `dispatch`. See [Show rejected actions](../04-editors/03-show-rejected-actions.md).
