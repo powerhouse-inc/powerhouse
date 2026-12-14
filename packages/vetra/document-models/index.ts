@@ -3,6 +3,7 @@
  * This file is auto-generated and updated by codegen
  */
 import * as codeFirstSource0 from "./agent-module/index.js";
+import * as codeFirstSource1 from "./environment/index.js";
 
 export { AppModule as AppModuleV1 } from "./app-module/v1/module.js";
 export { AudienceSheet as AudienceSheetV1 } from "./audience-sheet/v1/module.js";
@@ -18,3 +19,4 @@ export { VetraPackage as VetraPackageV2 } from "./vetra-package/v2/module.js";
 export { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "./work-breakdown-structure/v1/module.js";
 
 export const AgentV1 = codeFirstSource0.Agent;
+export const EnvironmentV1 = codeFirstSource1.Environment;
