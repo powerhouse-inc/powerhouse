@@ -15,8 +15,8 @@ Each entry gives the claim, the fact, and the source at the time the entry was w
 ## Document models
 
 - **Claim:** `errorName` and `errorCode` are never stored; a document read back keeps only `error`.
-  **Fact:** that holds for the reactor's operation store, so for `client.get`, `getOperations`, GraphQL and sync. The reducer's in-memory document and a `.phd` export keep all three.
-  **Source:** `packages/reactor/src/storage/kysely/types.ts:23`, the stored operation row, which has `error` and no `errorName` or `errorCode`.
+  **Fact:** that holds for the reactor's operation store, so for `client.get`, `getOperations`, GraphQL and sync. On a base-reducer 2 document, such as one from `utils.createDocument()`, the reducer's in-memory document and a `.phd` export keep all three. A base-reducer 3 document records only `error`, even in memory.
+  **Source:** `packages/reactor/src/storage/kysely/types.ts:23`, the stored operation row, which has `error` and no `errorName` or `errorCode`; `packages/shared/document-model/reducer.ts:740`, the base-reducer 3 path, which records only `error`.
 
 ## Documents and drives
 

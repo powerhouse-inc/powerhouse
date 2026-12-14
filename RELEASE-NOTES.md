@@ -1,5 +1,24 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — a regenerated legacy document model reports the error codes its spec declares
+
+### ⚡ `errorCode` is the declared `code`, not the class name
+
+An error that an operation declares in a document model spec has a `name` and a `code`, such as `DuplicateItemError` and `DUPLICATE_ITEM`. Codegen in 6.2 ignored the `code` and set each generated error class's `errorCode` to the class name. Codegen in 6.3 uses the declared `code`, as `defineDocumentModel` models do, and falls back to the name when the spec gives no code.
+
+A legacy model that 6.2 generated keeps its error classes until it is regenerated. `ph generate document-model` with `--document`, `--dir` or `--all`, `ph generate all`, a bare `ph migrate` and a save in Vetra Studio all regenerate it. For the error above, `gen/<module>/error.ts` changes from `errorCode = "DuplicateItemError"` to `errorCode = "DUPLICATE_ITEM"`, and the `ErrorCode` type changes to match. Class names, imports and default messages stay the same. `ph migrate --document-models` keeps the code each class reports.
+
+Nothing stored changes. The reactor stores only a failed operation's `error` message, so documents read from a store, through GraphQL or by sync are the same before and after. The new code shows only where a caller reads it:
+
+- the `errorCode` of the thrown error
+- on a base-reducer 2 document only: the `errorCode` of a failed operation in the document that `reducer` returns and in a `.phd` file exported from it, and the `code` of a reducer error in a job result
+
+A document that 6.2 created, or that `utils.createDocument()` makes in a test, is base-reducer 2. A document that a 6.3 reactor creates is base-reducer 3 by default, and its failed operations carry no code. A `reactor-mcp` `addActions` reply takes the code from the model's spec, so it gave the declared code before you regenerate, too.
+
+✅ **What to do:** after you regenerate, compare `errorCode` with the declared code, such as `"DUPLICATE_ITEM"`, not with the name. Where the value is typed as `ErrorCode`, `tsc` reports a comparison with the old name. To keep the name as an error's code, set its `code` in the spec to the name, or leave it empty, and regenerate.
+
+---
+
 ## 🚀 **Unreleased** — a Connect build can skip the type check
 
 ### 🐛 `--ignore-type-errors` works where the build suggests it
