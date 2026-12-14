@@ -574,7 +574,27 @@ The durable NodeFS subclass and the conversion live in `@powerhousedao/reactor-a
 
 ---
 
-## 🚀 **Unreleased** — action signature integrity (#2894)
+## 🚀 **Unreleased** — with documentDecisions on, a load places a late operation by timestamp, not by the sender's index
+
+### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
+
+When a reactor loaded operations from a peer, it treated a local operation as preceding the batch whenever its local index was below the batch's lowest index on the peer. After reshuffles the two index spaces are unrelated (a switchboard can run hundreds of indexes ahead of a spoke). So a late operation stamped before a spoke's own newer ones was appended behind them, and the spoke's document differed from everyone else's for good.
+
+With `documentDecisions` on (`REACTOR_DOCUMENT_DECISIONS=true`; off by default, and every replica that shares a document needs it, since each must place its own writes by timestamp):
+
+- A local operation stamped after the earliest incoming operation is now always treated as concurrent, and the load reshuffles it into timestamp order.
+- Operations on that same earliest timestamp still go by index, as before. A batch delivered whole keeps the sender's order unless the load reshuffles, which orders same-millisecond operations by action id, as before this change. When a catch-up splits a same-millisecond batch across loads, the sender's order holds only while the receiver's index for the first part is below the sender's index for the rest; otherwise the rest falls back to the reshuffle's tie-break, action id, as before this change.
+- An execute batch whose actions are stamped out of order (for example `[a@100, b@90]`) is now stored in timestamp order (`b, a`), the order a peer that receives it split or reshuffles it places it in. Actions with equal timestamps keep their batch order on the author; a peer whose load reshuffles them still orders them by action id, as before this change.
+
+With `documentDecisions` off, loads decide exactly as before.
+
+**Trade-off:** with the flag on, a peer batch whose earliest operation is stamped before local operations now reshuffles them, even when the sender's index was ahead. Where the old rule appended, such a load now costs a reshuffle. If that reshuffle moves more operations than `maxSkipThreshold` allows, for example a spoke holding over 1000 operations stamped after a long-delayed peer operation, the load fails with `EXCESSIVE_SHUFFLE` instead of appending. Same-millisecond ties between different authors are still decided by index, as before. An out-of-order execute batch now applies in timestamp order on its author too, so an action that depends on a later-stamped one in the same batch can fail there, as it already could on any peer that received the batch split or reshuffled it.
+
+---
+
+## 🚀 **v6.2.3** — action signature integrity (#2894)
+
+Shipped in 6.2.3. If every switchboard and Connect build already runs 6.2.3, skip this migration guide. Setting `CREATE_SIGNATURE_POLICY=legacy` (or Connect's `createSignaturePolicy: "legacy"`) there only makes new documents legacy (random ids, no signature requirement); it does not change their base-reducer.
 
 ### ✨ Highlights
 
@@ -675,21 +695,352 @@ A reactor with no signer stores the operations it synthesizes from `UNDO` and `R
 
 ---
 
-## 🚀 **Unreleased** — with documentDecisions on, a load places a late operation by timestamp, not by the sender's index
+## 🚀 **v6.2.2**
 
-### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
+### ✨ Highlights
 
-When a reactor loaded operations from a peer, it treated a local operation as preceding the batch whenever its local index was below the batch's lowest index on the peer. After reshuffles the two index spaces are unrelated (a switchboard can run hundreds of indexes ahead of a spoke). So a late operation stamped before a spoke's own newer ones was appended behind them, and the spoke's document differed from everyone else's for good.
+1. **Document-level authorization** — a decision model that evaluates auth as a projection, with group principals and conditional rules behind a staged flag chain, plus a preflight that answers "may I?" before an action is submitted
+2. **Attachments you can actually watch** — byte-level upload and download progress, working cancellation, and retry visibility, end to end from `IAttachmentClient` to the React hooks
+3. **AI assistant in Connect** — an opt-in in-browser chat that talks to your own OpenAI-compatible endpoint and acts on the reactor, with approval gating for destructive tools
+4. **Document version awareness** — Connect stops handing you a broken editor for a document newer than the installed model, and offers a previewed upgrade instead
 
-With `documentDecisions` on (`REACTOR_DOCUMENT_DECISIONS=true`; off by default, and every replica that shares a document needs it, since each must place its own writes by timestamp):
+---
 
-- A local operation stamped after the earliest incoming operation is now always treated as concurrent, and the load reshuffles it into timestamp order.
-- Operations on that same earliest timestamp still go by index, as before. A batch delivered whole keeps the sender's order unless the load reshuffles, which orders same-millisecond operations by action id, as before this change. When a catch-up splits a same-millisecond batch across loads, the sender's order holds only while the receiver's index for the first part is below the sender's index for the rest; otherwise the rest falls back to the reshuffle's tie-break, action id, as before this change.
-- An execute batch whose actions are stamped out of order (for example `[a@100, b@90]`) is now stored in timestamp order (`b, a`), the order a peer that receives it split or reshuffles it places it in. Actions with equal timestamps keep their batch order on the author; a peer whose load reshuffles them still orders them by action id, as before this change.
+### NEW FEATURES
 
-With `documentDecisions` off, loads decide exactly as before.
+#### 🔐 Reactor — Document Decisions and the Auth Scope
 
-**Trade-off:** with the flag on, a peer batch whose earliest operation is stamped before local operations now reshuffles them, even when the sender's index was ahead. Where the old rule appended, such a load now costs a reshuffle. If that reshuffle moves more operations than `maxSkipThreshold` allows, for example a spoke holding over 1000 operations stamped after a long-delayed peer operation, the load fails with `EXCESSIVE_SHUFFLE` instead of appending. Same-millisecond ties between different authors are still decided by index, as before. An out-of-order execute batch now applies in timestamp order on its author too, so an action that depends on a later-stamped one in the same batch can fail there, as it already could on any peer that received the batch split or reshuffled it.
+Authorization is now evaluated by a decision model that walks the operation stream, rather than by a permissions check bolted onto the write path. It ships behind a chain of feature flags, each requiring the one before it, so a deployment adopts exactly as much as it has been able to verify:
+
+```typescript
+// Each flag requires the one above it; anything unset is off.
+featureFlags: {
+  documentDecisions: true,  // evaluate decisions from the operation stream
+  authEnforcement: true,    // read the auth scope as a second projection
+  authGroups: true,         // match { group } principals via PHGroup documents
+  authConditions: true,     // evaluate `where` clauses and { match } principals
+}
+```
+
+Asking an older reactor for a later stage's flag is an unrecognized name rather than a flag that quietly does nothing — the reactor throws instead of appearing to enforce something it cannot deliver.
+
+`authGroups` folds referenced `PHGroup` documents as derived projections and re-evaluates referencing documents when a group's membership changes. `authConditions` evaluates conditions against the executing scope's state, the subject, and the action input.
+
+✅ **What to try:** turn on `documentDecisions` and `authEnforcement` in a staging reactor and watch rejected actions carry an explicit rejection reason through sync.
+
+#### 🛡️ Authorization Preflight — Ask Before You Submit
+
+A control no longer has to submit an action to discover it was not allowed. `evaluateActions` on the reactor subgraph predicts admission verdicts without submitting, and `useCanExecute` exposes that to React so a button can be disabled before it fails.
+
+```typescript
+const { canExecute } = useCanExecute(/* ... */);
+```
+
+The preflight also names the refusal when the relevant flags are off, so "denied" and "not evaluated" are distinguishable rather than both surfacing as a failure.
+
+#### 🔐 Switchboard — `REQUIRE_AUTHENTICATED_CALLER`
+
+Switchboard gained the one switch that expresses "authenticated callers allowed, anonymous not" — something neither `OPEN` (whose policy answers `true` to everything) nor `ADMIN_ONLY` (which locks out every non-admin) could express on its own.
+
+```bash
+# Admit authenticated callers, reject anonymous ones with a 401
+export REQUIRE_AUTHENTICATED_CALLER=true
+```
+
+It defaults to off, so nothing changes for existing deployments. When on, every GraphQL request without a resolved caller — subgraphs, the supergraph, and the SSE subscription endpoint alike — is answered with a `401` (`{"error": "Authentication required"}`) before any resolver runs. CORS preflights (`OPTIONS`) are still admitted, as they never carry a token.
+
+It refuses to boot without `RESOLVE_CALLER_IDENTITY=true` or `AUTH_ENABLED=true`: with identity resolution off, no bearer is ever read and it would reject every caller, including authenticated ones.
+
+#### 📎 Attachments — Byte-Level Progress, Cancellation, and Retry Visibility
+
+Upload and download progress is real now. Every single-item method on `IAttachmentClient` takes an options bag as its second parameter carrying `onProgress` and `throttleMs`, and download bytes are instrumented at a single site so presigned, switchboard, legacy and local reads all report by construction.
+
+Cancellation started working on the fetch path too: `AttachmentUploadInput.signal` was documented as "checked between stages" and then dropped entirely at the transfer — neither fetch call passed one. It is forwarded now, in Node as well as the browser.
+
+A new `XMLHttpRequest` upload transport supplies the byte events that `fetch` cannot observe for its own request body, and Connect uses it.
+
+In React, `useAttachmentUpload` routes through `client.upload({ preprocessed })` instead of reimplementing the flow, so progress, dedup reporting and cancellation are identical to the non-React path:
+
+```typescript
+const { stage, progress, cancel, reset, result } =
+  useAttachmentUpload(/* ... */);
+// stage: "idle" | "hashing" | "reserving" | "uploading" | "done" | "error"
+// progress: { percent, loaded, total, indeterminate }
+```
+
+`useAttachmentPreview` now exposes `attempt`, `maxAttempts` and `lastError` while it is still legitimately `loading`. A preview requested right after attaching used to be an indefinite spinner with no explanation, because the server's reference index only learns the document/ref pair once the operation has synced and been projected.
+
+✅ **What to try:** upload a large file in Connect and watch a real percentage, then cancel it mid-transfer.
+
+#### 🤖 Connect — In-Browser AI Assistant
+
+Connect can mount a chat assistant that talks to a user-configured OpenAI-compatible endpoint and acts on the reactor. It is **disabled by default** and opt-in per deployment:
+
+```json
+// powerhouse.config.json
+{
+  "connect": {
+    "ai": {
+      "assistantEnabled": true
+    }
+  }
+}
+```
+
+When enabled, a chat FAB appears bottom-right. The assistant is grounded in the current document id and switchboard endpoint, can introspect the switchboard GraphQL schema, and merges any `aiTools` a loaded package declares into its tool set via `DocumentModelLib.aiTools`. Tools marked with `destructiveHint` require explicit approval before they run, and the system prompt carries a secret-handling policy. Context is managed with a result budget and history compaction so long conversations stay within the model's window.
+
+#### 🔄 Document Version Awareness and Upgrades
+
+Opening a document produced by a newer document model than the one installed used to mean a broken editor. Connect now detects it and blocks the editor, showing a modal on both import paths and a warning toast with an update action.
+
+The upgrade itself is previewed before it is applied — a dry-run field diff shows what will change — and is available programmatically:
+
+```typescript
+await client.upgradeDocument(documentIdentifier, toVersion, options, signal);
+```
+
+The executor validates the action's version and revision snapshot against the state the migration actually runs on; when a concurrent edit invalidates the snapshot, the upgrade is rebuilt from a fresh read and retried before the conflict is surfaced. `useDocumentVersionStatus` exposes the status to React, and replay failures now carry a typed `UnsupportedDocumentModelVersionError` instead of a generic error.
+
+#### 🐳 Multi-Architecture Docker Images
+
+The `switchboard` and `connect` images are now published for **`linux/amd64` and `linux/arm64`**. On Apple Silicon they run natively — no `platform: linux/amd64` pin, no Rosetta or QEMU emulation.
+
+```yaml
+# This is no longer needed in your compose file:
+#   platform: linux/amd64
+services:
+  switchboard:
+    image: cr.vetra.io/powerhouse-inc-powerhouse/switchboard:latest
+```
+
+✅ **What to try:** drop the `platform:` pins from your compose file and confirm `uname -m` inside the container reports `aarch64` on an M-series Mac.
+
+#### ✍️ Renown — Server-Side Sessions and Pluggable Wallets
+
+Renown gained server-side rendering support: `@renown/sdk/node` exposes `verifyRenownSession`, `readSessionClaims` and `serializeRenownSessionCookie`, and SSR auth resolves on the first render so the address-to-name flash is gone. Wallet adapters are now pluggable (Rainbow, Privy, mock), with headless Privy email login and chain pinning for whitelabel hosts.
+
+---
+
+### BREAKING CHANGES
+
+#### Reactor — a job's operations are batched by default
+
+`batchApplies` now defaults to **on**. A batched job's writes are atomic, so a job that fails partway through leaves nothing where it used to leave the operations it had already applied.
+
+**Migration:** a half-applied job is not a state anyone asked for, so this is the better default. If a deployment depends on the old behaviour, set `batchApplies: false` in `JobExecutorConfig`.
+
+#### `reactor-attachments` — `IAttachmentClient` single-item methods take an options bag
+
+Every single-item method now takes one options bag as parameter 2 carrying `onProgress` and `throttleMs`, and the trailing positional `onStage` is gone. Arity drops from 3 to 2 everywhere.
+
+**Migration:** move `onStage` into the options bag as `onProgress`. Note that `download()` resolves with `downloading` as its last event and `loaded: 0` — byte events and the terminal `done` arrive as the caller reads the stream.
+
+#### `reactor-attachments` — `IAttachmentUpload.send(data, options?)`
+
+**Before (v6.2.1):**
+
+```typescript
+send(data: Blob): Promise<void>;
+```
+
+**After (v6.2.2):**
+
+```typescript
+send(data: Blob, options?: { onProgress?: ...; signal?: AbortSignal }): Promise<void>;
+```
+
+**Migration:** none required for most implementers. The options bag is optional, so TypeScript lets implementations keep their narrower signatures — `DirectAttachmentUpload`, `S3AttachmentUpload` and every existing `send(` call site need no edits.
+
+#### `reactor-browser` — `useAttachmentUpload` returns `stage` and an object `progress`
+
+**Before (v6.2.1):**
+
+```typescript
+const { status, progress } = useAttachmentUpload(/* ... */);
+// status: UploadStatus enum
+// progress: number, 0..1 — and a lie: 0 before the await, 1 after
+```
+
+**After (v6.2.2):**
+
+```typescript
+const { stage, progress, cancel, reset, result } =
+  useAttachmentUpload(/* ... */);
+// stage: "idle" | "hashing" | "reserving" | "uploading" | "done" | "error"
+// progress: { percent /* 0-100 */, loaded, total, indeterminate }
+```
+
+**Migration:** the `UploadStatus` enum is removed — replace it with the string union. Divide by 100 if you were feeding a 0..1 progress bar, or read `percent` directly. `cancel`, `reset` and `result` are new.
+
+#### `reactor-browser` — `useAttachmentPreview` return value grows
+
+**Migration:** none required. `stage`, `progress`, `attempt`, `maxAttempts` and `lastError` are added; the existing `url`, `header`, `loading` and `error` fields are unchanged.
+
+#### `reactor-browser` — `useRenownLoginMethods` drops its first argument
+
+**Before (v6.2.1):**
+
+```typescript
+useRenownLoginMethods(adapters, labels?)
+```
+
+**After (v6.2.2):**
+
+```typescript
+useRenownLoginMethods(labels?)
+```
+
+**Migration:** drop the first argument. The hook reads the mounted `RenownWalletProvider`'s adapters, so the provider's snapshot is now the single source of truth. A login UI no longer has to be inside the provider's subtree — and the list is empty when no provider is mounted.
+
+#### `@renown/sdk` — `build()` no longer re-authenticates a stored user
+
+**Migration:** the browser builder revalidates in the background (non-blocking, fail-open) and the node builder blocks. Callers relying on the old automatic re-auth must call `renown.revalidate()` explicitly.
+
+---
+
+### MIGRATION GUIDE
+
+1. Update every `@powerhousedao/*` dependency and `ph-cmd` to `6.2.2`.
+2. If you implement `IAttachmentClient` or call its single-item methods, move the positional `onStage` argument into the options bag as `onProgress`.
+3. Replace `UploadStatus` with the `stage` string union, and read `progress.percent` (0-100) instead of a 0..1 number.
+4. Drop the first argument from every `useRenownLoginMethods(adapters, ...)` call site.
+5. If you relied on `BaseRenownBuilder.build()` re-authenticating a stored user, add an explicit `renown.revalidate()`.
+6. If a deployment depends on a failed job leaving its already-applied operations behind, set `batchApplies: false`.
+7. Remove `platform: linux/amd64` pins for `switchboard` and `connect` from your compose files.
+
+---
+
+### BUG FIXES AND IMPROVEMENTS
+
+- **⚡ Batched job applies** — one advisory lock and one guarded insert per batch instead of per operation; the default issues 18 `Operation` inserts where forcing it off issues 909.
+- **🔄 Sync channel binding** — a channel is adopted on the first authenticated poll and the rest are refused; the address a channel is bound to is recorded, and one remote's outbox is bounded.
+- **🔍 Document id collisions** — `exists()` answers whether an id is taken, `isDocumentIdTaken` joins the client surface, and an id collision is now distinguishable from a stale-read race.
+- **📦 Connect PWA** — dynamic packages can contribute to the PWA configuration, OS-level document imports are handled, and PWA overrides are configurable via runtime config.
+- **🗂️ Local default drives** — Connect creates local default drives on first boot, `addDrive` accepts a configured id, and `connect.drives.defaultDrives` accepts local entries.
+- **🛠️ GraphiQL** — the explorer prefills from `explorerURLState`.
+- **🛠️ Reactor benchmarks** — a records CLI, JSONL benchmark and task records, and a viewer that plots runs over time and ties findings to the commits that fixed them.
+- Plus a large number of reactor, reactor-api and reactor-browser fixes across sync, replay, projections and the document-model editor.
+
+---
+
+## 🚀 **v6.1.0** — May–Jun 2026
+
+### ✨ Highlights
+
+1. **Multi-worker Reactor** — Projection and job execution can now run across a pool of worker threads with sticky per-document routing, idempotent execution, and dynamic model loading
+2. **Product analytics with OpenPanel** — Consent-gated OpenPanel analytics in Connect, tracking both UI events and document operations
+3. **Run Connect under a path prefix** — New `PH_CONNECT_BASE_PATH` lets Connect serve from a sub-path behind a reverse proxy, plus dark-mode styling and embed-friendly rendering
+4. **EIP-712 credential signing in Renown** — Verifiable, signature-checked credentials for login
+
+---
+
+### NEW FEATURES
+
+#### ⚙️ Reactor — Projection Workers & Worker Pool
+
+The reactor can now distribute document projection and job execution across a pool of worker threads instead of running everything on the main thread. This is built on a new worker protocol with a parent-side IPC wrapper, a sticky router that pins a document to a worker, idempotent execution keyed on operation id, and dynamic document-model loading inside workers.
+
+The worker pool is configured through the reactor builder. When `workerPool` is enabled it requires the document-model specs and worker DB/signature configuration:
+
+```typescript
+// enabling the worker pool requires specs + worker config on the builder
+builder
+  .withDocumentModelSpecs(specs)
+  .withWorkerDbConfig(dbConfig)
+  .withWorkerSignatureVerifierSpec(verifierSpec)
+  .withWorkerPool({ enabled: true, numWorkers: 4 });
+```
+
+The build validates this up front — enabling the pool without `withDocumentModelSpecs`, `withWorkerDbConfig`, or `withWorkerSignatureVerifierSpec` throws with an explicit message rather than failing at runtime.
+
+✅ **What to try:** Run a heavy-write benchmark with the worker pool enabled and compare reactor throughput against single-threaded mode.
+
+#### 📊 OpenPanel Analytics in Connect
+
+Connect now integrates [OpenPanel](https://openpanel.dev) analytics with consent gating and user identification. It can track both UI events and document operations (via a dedicated processor), with a pre-init event buffer so nothing is lost during startup.
+
+Configure it through environment variables:
+
+```bash
+PH_CONNECT_OPENPANEL_CLIENT_ID="your-client-id"
+PH_CONNECT_OPENPANEL_API_URL="https://your-openpanel-host"
+PH_CONNECT_OPENPANEL_TRACK_UI_EVENTS="true"
+# Track document operations via the OpenPanel processor
+PH_CONNECT_OPENPANEL_TRACK_OPERATIONS="true"
+```
+
+Analytics only mount after consent is given, and the `useOpenPanel` hook safely swallows synchronous and asynchronous tracking errors so instrumentation never breaks the app.
+
+✅ **What to try:** Set a client id, accept the consent banner, and watch UI and operation events land in your OpenPanel dashboard.
+
+#### 🧭 Serve Connect Under a Path Prefix
+
+Connect can now run under a sub-path (e.g. behind a reverse proxy at `/app`) by setting `PH_CONNECT_BASE_PATH`. The value is normalized and applied to both the Vite asset base and the client router basename, so a bare `app` or `/app` becomes `/app/` consistently.
+
+```bash
+PH_CONNECT_BASE_PATH="/app" ph connect build
+```
+
+#### 🌗 Dark Mode
+
+Connect now ships dark-mode classes across its shell and components (skeleton, banners, cookie banner, error boundary, and more), giving the app a consistent dark theme. ([#2629](https://github.com/powerhouse-inc/powerhouse/pull/2629))
+
+#### ✍️ Renown — EIP-712 Credential Signing & Verification
+
+A new credential module in `@renown/sdk` signs and verifies credentials using EIP-712 typed data (via viem):
+
+```typescript
+import {
+  buildAndSignCredential,
+  recoverCredentialSigner,
+  verifyCredentialSignature,
+} from "@renown/sdk";
+```
+
+`Renown.login` now rejects credentials whose EIP-712 proof doesn't match the issuer address, or whose proof domain `chainId` doesn't match the DID. Malformed proofs return `false` rather than throwing. The credential types are also re-exported from `@powerhousedao/reactor-browser`.
+
+#### 🗂️ Registry — CDN Hardening
+
+The package registry's CDN layer now sends explicit cache headers on responses, returns `503` on upstream errors instead of masking them, and uses a leaner warm-up path.
+
+#### 🧰 `ph init --clone <path>`
+
+`ph init` gained a fast-path flag for scaffolding a new project from an existing local project. It works with `--npm`, rejects yarn/bun, and throws on errors instead of failing silently.
+
+```bash
+ph init my-project --clone ./path/to/existing-project --npm
+```
+
+> Note: this flag was briefly named `--template` during the dev cycle and renamed to `--clone` so `--template` can later mean a project-type preset.
+
+#### 🔗 Connect Remote-Drive Improvements
+
+- **Wait for sync before URL selection** — Connect waits for a remote drive's initial sync before selecting it via URL slug, and materializes default drives before slug resolution
+- **`addRemoteDrive` await-initial-sync option** — `reactor-browser` can now await the initial sync when adding a remote drive
+- **Embed mode** — Connect suppresses its chrome when rendered inside an embed
+
+---
+
+### IMPROVEMENTS
+
+- **Lighter installs** — `rolldown`, `fastify`/`mercurius`, and `@sentry/core` are now optional peer dependencies, so consumers only pull them when needed
+- **Sentry 9 → 10 and OpenTelemetry v1 → v2** migration across switchboard, reactor-bench, and profiling
+- **document-model reducer hardening** — validates operation name format, throws on missing target id, fails on duplicate ids in error/example/move reducers, lets delete recover duplicates (validating move first), and seeds document-scope operations on create
+- **Attachment service** is now wired into the switchboard options
+- **reactor-api** correctly loads subgraphs from registry packages and surfaces real load failures instead of swallowing them
+- **codegen** dedupes `react`, `date-fns`, `vite`, and `rolldown` in generated projects
+
+---
+
+### BUG FIXES
+
+- reactor-browser: fixed renown request spam that was breaking login
+- reactor: `delete` no longer fails on orphaned documents
+- document-drive: properly handles unicode and control characters
+- switchboard: fixed fetch bindings
+- builder-tools: allow `blob:` `worker-src` in the Connect CSP so document download works
+- reactor-attachments: buffer the upload blob (browser limitation workaround)
+- ci: bump Playwright to 1.60.0 to fix install hang on Node 24.16+ ([#2669](https://github.com/powerhouse-inc/powerhouse/pull/2669))
 
 ---
 
