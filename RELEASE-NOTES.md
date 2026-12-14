@@ -138,7 +138,7 @@ The old names are deprecated and still work: each one is the same type or class 
 - `write.undo` and `write.redo` (in-process client, `GraphQLReactorClient` and the router) submit `UNDO`/`REDO` on base-reducer 1 and 2. On 3 they resolve the target and submit a `RETRACT` signed by the client.
 - `undoRedoTargets` and `undoRedoAvailability` report what an undo or redo would retract now; the Switchboard serves the targets as the `undoRedoTargets` query, and `IReactor.resolveUndoRedo` resolves them in the reactor.
 - `RemoteDocumentController.undo(count, scope)` and `redo(count, scope)` keep their signature; on 3 each step applies a `RETRACT` resolved from the controller's own log.
-- The design-system undo controls (`useUndo`, `useRedo`) and Connect's document toolbar undo a version 3 document through the reactor client, and keep dispatching `UNDO`/`REDO` for every other document.
+- The design-system undo controls (`ToolbarUndoButton`, `ToolbarRedoButton`) and Connect's document toolbar undo a version 3 document through the reactor client, and keep dispatching `UNDO`/`REDO` for every other document.
 - The workflow editors undo a version 3 document by retracting the last edit; their undo-group and redo ids on 3 are UUIDv7 (`<id>~ug:<group>`).
 - reactor-mcp `addActions` turns each `UNDO`/`REDO` step on a version 3 document into one `RETRACT`.
 
@@ -156,7 +156,31 @@ A hold covers a document, not the drive it was added to. The drive's `ADD_FILE` 
 
 #### A submitted `UNDO` or `REDO` is refused on base-reducer 3
 
-On a version 3 document the reactor refuses a write that carries an `UNDO` or `REDO` action with `SubmittedUndoRefusedError`: `UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign` (`REDO` for a redo). Nothing is stored and the job isn't retried. This covers GraphQL `execute`, `mutateDocument`, their `Async` forms and `executeBatch`, `write.execute` on any reactor client, and an editor's `dispatch(undo())` or `dispatch(redo())`. The model's reducer refuses it the same way: `reducer(document, undo())` on a version 3 document throws. Undo with `write.undo` and `write.redo`, `useUndo` and `useRedo`, or Connect's document toolbar, which submit a `RETRACT` signed by the client. `addActions` in `reactor-mcp` converts `UNDO` and `REDO` itself. Documents created before the upgrade are base-reducer 1 or 2 and still take `UNDO` and `REDO`. `undoV3=false` changes only documents created after it is set (see the next entry).
+On a version 3 document the reactor refuses a write that carries an `UNDO` or `REDO` action with `SubmittedUndoRefusedError`: `UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign` (`REDO` for a redo). Nothing is stored and the job isn't retried. This covers GraphQL `execute`, `mutateDocument`, their `Async` forms and `executeBatch`, `write.execute` on any reactor client, and an editor's `dispatch(undo())` or `dispatch(redo())`. The model's reducer refuses it the same way: `reducer(document, undo())` on a version 3 document throws. Undo with `write.undo` and `write.redo`, `useBaseReducer3UndoRedo`, `ToolbarUndoButton` and `ToolbarRedoButton`, or Connect's document toolbar, which submit a `RETRACT` signed by the client. `addActions` in `reactor-mcp` converts `UNDO` and `REDO` itself. Documents created before the upgrade are base-reducer 1 or 2 and still take `UNDO` and `REDO`. `undoV3=false` changes only documents created after it is set (see the next entry).
+
+An editor with its own undo and redo buttons that call `dispatch(undo())` and `dispatch(redo())` stops undoing documents created after the upgrade, and the user sees nothing. `dispatch` doesn't throw. It logs `Failed to dispatch actions: JobFailedError: UNDO cannot be submitted to document <id>: …` to the console, and passes the error to an `onErrors` callback only if the editor gave one. Documents created before the upgrade still undo, so the buttons fail only on new documents.
+
+**Before (v6.2.3):**
+
+```tsx
+<button onClick={() => dispatch(undo())}>Undo</button>
+```
+
+**After:**
+
+```tsx
+import { useBaseReducer3UndoRedo } from "@powerhousedao/design-system/connect";
+
+const undoRedo = useBaseReducer3UndoRedo(document);
+<button
+  disabled={undoRedo?.canUndo === false}
+  onClick={undoRedo?.undo ?? (() => dispatch(undo()))}
+>
+  Undo
+</button>
+```
+
+**Migration:** undo through `useBaseReducer3UndoRedo(document)`. On a version 3 document it returns `{ canUndo, canRedo, undo, redo }`, which call the reactor client. Below version 3 it returns `undefined`, and the editor keeps dispatching. Redo is the same with `canRedo`, `redo` and `redo()`. `ToolbarUndoButton` and `ToolbarRedoButton` with `document={document}` handle both versions themselves.
 
 #### `undoV3=false` refuses to boot over stored base-reducer 3 documents
 
