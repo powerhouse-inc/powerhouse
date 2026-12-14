@@ -84,7 +84,7 @@ Switchboard always loads the project's own package. It loads more packages from 
 
 The registry settings need a registry: `PH_REGISTRY_URL`, or `packageRegistryUrl` in `powerhouse.config.json`. Switchboard caches fetched packages in `.ph/registry-packages`.
 
-A package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, needs a Switchboard from 6.3 on. A 6.2.3 Switchboard starts without those document models or subgraphs, and logs that `document-model` or `@powerhousedao/reactor-api` does not provide an export the package needs, such as `defineDocumentModel` or `Subgraph`.
+A package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, needs a Switchboard from 6.3 on. A 6.2.3 Switchboard starts without that package's document models if any of them uses `defineDocumentModel`, and without its subgraphs if any of them extends `Subgraph`. It logs that `document-model` or `@powerhousedao/reactor-api` does not provide an export the package needs, such as `defineDocumentModel` or `Subgraph`.
 
 ## The classic command
 
