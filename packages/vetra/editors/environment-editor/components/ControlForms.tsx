@@ -3,10 +3,10 @@ import {
   EnvironmentV2,
   isTag,
   isVersion,
+  nameProblem,
   previewNameProblem,
   type EnvironmentState,
 } from "../../../document-models/environment/index.js";
-import { nameProblem } from "../../../document-models/environment/v2/modules/lifecycle.js";
 import { buttonClass, Field, inputClass, Problem, Section } from "./fields.js";
 import type { Dispatch } from "./types.js";
 

@@ -80,3 +80,4 @@ export {
   type EnvironmentV1State,
 } from "./status.js";
 export * from "./patterns.js";
+export { nameProblem } from "./v2/modules/lifecycle.js";

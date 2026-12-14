@@ -2,6 +2,8 @@ import {
   addDocument,
   dispatchActions,
   useDocumentModelModules,
+  useDocumentsByIds,
+  useRenownAuth,
   useSelectedNode,
   useSetSelectedNode,
 } from "@powerhousedao/reactor-browser";
@@ -9,10 +11,15 @@ import type {
   DocumentDriveDocument,
   Node,
 } from "@powerhousedao/shared/document-drive";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { userEvent } from "@testing-library/user-event";
 import type { DocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { layoutFolderId } from "../../drive-layout/index.js";
+import {
+  create as createEnvironment,
+  run,
+} from "../../document-models/environment/v2/tests/helpers.js";
 import {
   NO_SPECIFICATIONS,
   NOTHING_SELECTED,
@@ -41,6 +48,8 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   dispatchActions: vi.fn(),
   preloadEditorModule: vi.fn(),
   useDocumentModelModules: vi.fn(),
+  useDocumentsByIds: vi.fn(() => []),
+  useRenownAuth: vi.fn(() => ({ address: undefined })),
   useEditorModules: vi.fn(() => []),
   useSelectedNode: vi.fn(),
   useSetSelectedNode: vi.fn(),
@@ -72,6 +81,8 @@ describe("vetra explorer", () => {
     vi.mocked(dispatchActions).mockResolvedValue({} as never);
     vi.mocked(useSetSelectedNode).mockReturnValue(select);
     vi.mocked(useSelectedNode).mockReturnValue(undefined);
+    vi.mocked(useDocumentsByIds).mockReturnValue([]);
+    vi.mocked(useRenownAuth).mockReturnValue({ address: undefined } as never);
     vi.mocked(useDocumentModelModules).mockReturnValue(
       EXPLORER_DOCUMENT_TYPES.map(model),
     );
@@ -146,26 +157,141 @@ describe("vetra explorer", () => {
     expect(select).toHaveBeenLastCalledWith(undefined);
   });
 
-  it("leads from Environments to one environment and back", () => {
-    render(
-      <VetraExplorer
-        document={drive([order])}
-        pageImages={{ environments: "/e.jpg", environment: "/one.jpg" }}
-      />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Environments" }));
-    fireEvent.click(screen.getByRole("button", { name: "Open environment" }));
-    expect(
-      screen.getByRole("heading", { name: "Deploy · Environment" }),
-    ).toBeInTheDocument();
-    // The tree keeps Environments selected.
-    expect(
-      screen.getByRole("button", { name: "Environments" }),
-    ).toHaveAttribute("aria-current", "true");
-    fireEvent.click(screen.getByRole("button", { name: "← Environments" }));
-    expect(
-      screen.getByRole("heading", { name: "Deploy · Environments" }),
-    ).toBeInTheDocument();
+  describe("the Environments page", () => {
+    const OWNER = "0x00000000000000000000000000000000000000a1";
+    const envFile = (id: string, name: string): Node =>
+      ({
+        kind: "file",
+        id,
+        name,
+        documentType: "vetra-labs/environment",
+        parentFolder: null,
+      }) as Node;
+    const open = (nodes: Node[], props = {}) => {
+      render(
+        <VetraExplorer
+          document={drive(nodes)}
+          packageName="@acme/pizza"
+          {...props}
+        />,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+    };
+
+    it("lists Environment documents in deploy/environments", () => {
+      const adm = run(createEnvironment({ name: "prod", subdomain: "prod" }));
+      adm.state.global.verdicts = [
+        {
+          operationId: adm.operations.global[0].id,
+          accepted: true,
+          reason: null,
+          at: "2026-11-18T10:00:00.000Z",
+        } as never,
+      ];
+      adm.state.global.admitted = true;
+      adm.header.id = "e1";
+      const refused = run(
+        createEnvironment({ name: "stage", subdomain: "stage" }),
+      );
+      refused.state.global.verdicts = [
+        {
+          operationId: refused.operations.global[0].id,
+          accepted: false,
+          reason: "taken",
+          at: "2026-11-18T10:00:00.000Z",
+        } as never,
+      ];
+      refused.header.id = "e2";
+      const pending = run(createEnvironment({ name: "dev", subdomain: "dev" }));
+      pending.header.id = "e3";
+      vi.mocked(useDocumentsByIds).mockReturnValue([
+        adm,
+        refused,
+        pending,
+      ] as never);
+      open([
+        order,
+        envFile("e1", "prod"),
+        envFile("e2", "stage"),
+        envFile("e3", "dev"),
+      ]);
+      expect(
+        screen.getByRole("heading", { name: "Deploy · Environments" }),
+      ).toBeInTheDocument();
+      const row = (name: string) =>
+        screen.getByRole("button", { name: new RegExp(name) }).closest("li")!;
+      expect(row("prod")).toHaveTextContent("prod");
+      expect(row("prod")).toHaveTextContent("Admitted");
+      expect(row("stage")).toHaveTextContent("Refused");
+      expect(row("dev")).toHaveTextContent("Pending");
+      fireEvent.click(screen.getByRole("button", { name: /stage/ }));
+      expect(select).toHaveBeenLastCalledWith(envFile("e2", "stage"));
+    });
+
+    it("New environment creates the document there and dispatches create with the signed-in owner", async () => {
+      vi.mocked(useRenownAuth).mockReturnValue({ address: OWNER } as never);
+      const created = envFile("new", "staging");
+      const createDocument = vi.fn().mockResolvedValue(created);
+      const user = userEvent.setup();
+      open([], { createDocument });
+      await user.click(screen.getByRole("button", { name: "New environment" }));
+      await user.type(screen.getByLabelText("Name"), "staging");
+      await user.type(screen.getByLabelText("Subdomain"), "staging");
+      expect(screen.getByLabelText("Host")).toHaveValue("cli");
+      expect(screen.getByLabelText("Follow")).toHaveValue("latest");
+      expect(screen.getByLabelText("Size")).toHaveValue("SMALL");
+      expect(screen.getByLabelText("Database of its own")).not.toBeChecked();
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      await waitFor(() => expect(select).toHaveBeenCalledWith(created));
+      const folder = layoutFolderId("drive-1", "deploy/environments");
+      expect(createDocument).toHaveBeenCalledWith({
+        name: "staging",
+        documentType: "vetra-labs/environment",
+        version: 2,
+        parentFolder: folder,
+      });
+      const [action, id] = vi.mocked(dispatchActions).mock.calls.at(-1)!;
+      expect(id).toBe("new");
+      expect(action).toMatchObject({
+        type: "CREATE",
+        input: {
+          name: "staging",
+          subdomain: "staging",
+          owner: OWNER,
+          package: "@acme/pizza",
+          host: "cli",
+          followKind: "TAG",
+          followValue: "latest",
+          size: "SMALL",
+          dedicatedDatabase: false,
+        },
+      });
+    });
+
+    it("New environment asks to sign in when no one is", async () => {
+      const user = userEvent.setup();
+      open([]);
+      await user.click(screen.getByRole("button", { name: "New environment" }));
+      expect(
+        screen.getByText("Sign in to create an environment."),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    });
+
+    it("New environment shows a name problem before creating anything", async () => {
+      vi.mocked(useRenownAuth).mockReturnValue({ address: OWNER } as never);
+      const createDocument = vi.fn();
+      const user = userEvent.setup();
+      open([], { createDocument });
+      await user.click(screen.getByRole("button", { name: "New environment" }));
+      await user.type(screen.getByLabelText("Name"), "Not Valid!");
+      await user.type(screen.getByLabelText("Subdomain"), "ok");
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+      expect(
+        screen.getByText(/must be 2 to 31 characters/),
+      ).toBeInTheDocument();
+      expect(createDocument).not.toHaveBeenCalled();
+    });
   });
 
   it("limits + to the folder's types and opens what it creates", async () => {
