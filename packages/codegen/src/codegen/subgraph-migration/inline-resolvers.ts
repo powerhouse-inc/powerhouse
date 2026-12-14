@@ -46,6 +46,8 @@ export type InlinedResolvers = {
   /** The file the resolver factory came from, when it is not index.ts. */
   readonly factoryFile?: {
     readonly path: string;
+    /** The factory's name, which the subgraph no longer calls. */
+    readonly factory: string;
     readonly before: string;
     readonly after: string | null;
   };
@@ -145,8 +147,12 @@ export function inlineResolvers(
       ? undefined
       : {
           path: filePath,
+          factory: located.factory.name,
           before: factoryBefore,
-          after: keptFactoryFile(located, { ...plan, keptExports }),
+          after:
+            plan.fold === undefined
+              ? keptFactoryFile(located, { ...plan, keptExports })
+              : null,
         };
   return {
     calls: resolvers.calls,
@@ -178,7 +184,17 @@ function applyToIndex(
     readonly effects: readonly string[];
   },
 ): FactoryFilePlan["keptExports"] {
-  if (located.importSpecifier !== undefined) {
+  if (located.importSpecifier !== undefined && plan.fold !== undefined) {
+    // The fold takes over the module's imports where index.ts loaded it.
+    const declaration = located.importSpecifier.getImportDeclaration();
+    if (plan.fold.imports.length > 0) {
+      index.insertStatements(
+        declaration.getChildIndex(),
+        plan.fold.imports.join("\n"),
+      );
+    }
+    declaration.remove();
+  } else if (located.importSpecifier !== undefined) {
     const declaration = located.importSpecifier.getImportDeclaration();
     located.importSpecifier.remove();
     if (
@@ -293,13 +309,25 @@ function applyToIndex(
             ...(isTypeOnly && { isTypeOnly }),
           })),
         );
+  if (plan.fold !== undefined && plan.fold.declarations.length > 0) {
+    const after = index.getImportDeclarations().at(-1);
+    index.insertStatements(
+      after === undefined ? 0 : after.getChildIndex() + 1,
+      plan.fold.declarations.join("\n\n"),
+    );
+  }
   const read = importReferences(index);
   const references = (name: string) =>
     read.has(name) || members.called.has(name);
+  const fresh = addedNames.at(0)?.getImportDeclaration();
   for (const named of addedNames) {
     if (!references((named.getAliasNode() ?? named.getNameNode()).getText())) {
       named.remove();
     }
+  }
+  // addNamedImports declared the names in a fresh import of their own.
+  if (fresh !== undefined && fresh.getNamedImports().length === 0) {
+    fresh.remove();
   }
   for (const declaration of addedImports) {
     if (

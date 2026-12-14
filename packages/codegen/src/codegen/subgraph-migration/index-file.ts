@@ -60,6 +60,8 @@ export async function indexFileText(
   members: Members,
   model: Model,
   inlined: InlinedResolvers,
+  /** Further names index.ts imports from reactor-api. */
+  reactorApiImports: readonly ImportedName[] = [],
 ): Promise<string> {
   const className = cls.getNameOrThrow();
   const identifiersBefore = identifierCounts(index);
@@ -131,6 +133,7 @@ export async function indexFileText(
         { name: "Subgraph" },
         { name: "SchemaBuilder", isTypeOnly: true },
         { name: "SubgraphSchemaEntry", isTypeOnly: true },
+        ...reactorApiImports,
       ],
     ],
     [

@@ -586,6 +586,36 @@ Generate the scaffolding with:
 ph generate subgraph --name my-custom
 ```
 
+### Convert a subgraph with `ph migrate`
+
+`ph migrate --subgraphs` converts a subgraph that extends `BaseSubgraph` into a class that extends `Subgraph`. Preview the change first:
+
+```bash
+ph migrate --subgraphs --dry-run
+ph migrate --subgraphs
+```
+
+The converted subgraph serves the same schema. The conversion also moves the subgraph off `reactorClient`:
+
+- A resolver reads through `ctx.clients.read`. The conversion adds a `ctx: Context` parameter when the resolver has none, and reuses the context parameter it has, whatever its name. A `const` alias such as `const client = subgraph.reactorClient` that only reads takes the read half too.
+- A resolver writes through `ctx.clients.write` when its field only resolves during a mutation: a `Mutation` field, or a field of a type that only a mutation returns. A write such as `create` or `execute` becomes the write call, followed by `.document()` on its handle, so it returns the document as before.
+- Code outside the resolvers reads through `readClient`: `onSetup`, the helpers declared in the resolver factory, and a function in `index.ts` whose parameter is typed `BaseSubgraph`, `Subgraph` or the subgraph's class.
+- `resolvers.ts` is removed when nothing else imports it and it runs no code as it loads. What the resolvers read from it moves into `index.ts`, and its imports take the place of the import of `getResolvers`, so every module still loads in the same order. Otherwise the file stays, and the note says why.
+- `lib.ts` is removed when it still holds only the scaffold's comment and nothing imports it.
+
+These uses stay on `reactorClient`, and `ph migrate` lists each one in a note. Rewrite them by hand before 6.5 removes `reactorClient`:
+
+| Use | Hand step |
+| --- | --- |
+| A write in a field a query or subscription can resolve, in `onSetup`, or in a helper the resolvers call | Move the write into the resolver of a `Mutation` field, or pass the helper `ctx.clients.write` from it. `ctx.clients.write` fails outside a mutation. |
+| A write in a `Mutation` field whose context parameter is shadowed, or gathered into a rest parameter | Write through that field's `ctx.clients.write`. |
+| `reactorClient` passed to a helper, stored or compared, or an alias of it that also writes | Pass the helper `ctx.clients.read`, or `ctx.clients.write` in a mutation. |
+| A write that passes an `AbortSignal`, or an `execute` that passes a subject | Call `ctx.clients.write` with the arguments up to the signal, then read back with `handle.document(undefined, signal)`, or `handle.document({ subject }, signal)` for a subject. |
+| A method with no exact counterpart on the write half: `createAsync`, `createEmptyAsync`, `executeAsync`, `createDocumentInDrive`, `moveRelationship` | Rewrite the call with the write half's methods. |
+| `reactorClient.drives` writes | Use `ctx.clients.write.drives`. |
+| `reactorClient` in another file of the subgraph's folder, including tests | A test that constructs the subgraph with a `reactorClient` now passes `clients` on the resolver context. The note lists every line that names `reactorClient`, so it can include a test's own mock. |
+| A helper outside the subgraph's folder that the subgraph passes itself to | `ph migrate` doesn't read that code, and lists each call. If the helper reads `reactorClient`, have it take `ctx.clients.read`, `ctx.clients.write` in a mutation, or the subgraph's `readClient`. |
+
 ### Key differences
 
 | Aspect               | Legacy                          | v6                                              |
