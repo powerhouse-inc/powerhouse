@@ -1,3 +1,13 @@
+## 6.3.0-dev.24 (2026-12-14)
+
+### 🩹 Fixes
+
+- **codegen:** move migrated subgraphs off reactorClient and drop unused legacy files ([#3469](https://github.com/powerhouse-inc/powerhouse/pull/3469))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.23 (2026-12-13)
 
 ### 🩹 Fixes
