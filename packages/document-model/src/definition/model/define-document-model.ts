@@ -5,11 +5,12 @@ import {
   type DocumentModelCompilationConfig,
   type ModuleDeclaration,
   type OperationDeclaration,
-  type OperationErrorDeclaration,
+  type OperationErrorsDeclaration,
   type OperationReducer,
   type ScopeDeclaration,
   type StateRootDescriptor,
 } from "../compiler/compile.js";
+import type { RecordErrorDeclaration } from "../compiler/record-form-errors.js";
 import {
   deriveDocumentModelNames,
   deriveModuleTypeName,
@@ -377,11 +378,25 @@ function normalizeErrors(
   collector: ModelCollector,
   value: unknown,
   path: DefinitionPath,
-): Readonly<Record<string, OperationErrorDeclaration>> {
-  if (value === undefined) return {};
+): OperationErrorsDeclaration {
+  if (value === undefined) return { form: "list", entries: [] };
+  if (Array.isArray(value)) {
+    return { form: "list", entries: takeArray(collector, value, path) ?? [] };
+  }
+  return {
+    form: "record",
+    entries: normalizeRecordErrors(collector, value, path),
+  };
+}
+
+function normalizeRecordErrors(
+  collector: ModelCollector,
+  value: unknown,
+  path: DefinitionPath,
+): Readonly<Record<string, RecordErrorDeclaration>> {
   const errors = take(collector, snapshotRecord(value, undefined, path), []);
   if (errors === undefined) return {};
-  const normalized: Record<string, OperationErrorDeclaration> = {};
+  const normalized: Record<string, RecordErrorDeclaration> = {};
   for (const [key, declaration] of Object.entries(errors)) {
     const errorPath = [...path, key];
     if (key.length === 0 || !isNFC(key)) {

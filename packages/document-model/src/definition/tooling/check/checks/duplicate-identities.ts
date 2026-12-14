@@ -28,7 +28,9 @@ function effectiveErrorCode(code: string | null, className: string): string {
  * The compiler refuses duplicate module keys, action types and creator keys,
  * an action type the document runtime owns, and an error class with two codes
  * in one module, before a code-first module exists, so for those this check fires only on a stored schema-first model.
- * Two errors of one operation sharing a code pass the compiler in both modes.
+ * Two errors of one operation sharing a code reach this check from a
+ * schema-first model or the record form; the compiler refuses them in a
+ * ph.error list.
  */
 function duplicates(
   artifact: NormalizedDocumentModelArtifact,
