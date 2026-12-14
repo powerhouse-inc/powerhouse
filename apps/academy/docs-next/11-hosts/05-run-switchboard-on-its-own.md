@@ -84,6 +84,8 @@ Switchboard always loads the project's own package. It loads more packages from 
 
 The registry settings need a registry: `PH_REGISTRY_URL`, or `packageRegistryUrl` in `powerhouse.config.json`. Switchboard caches fetched packages in `.ph/registry-packages`.
 
+A package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, needs a Switchboard from 6.3 on. A 6.2.3 Switchboard starts without that package's document models and subgraphs, and logs that `document-model` does not provide an export named `defineDocumentModel` or `ph`.
+
 ## The classic command
 
 `ph switchboard`, and its alias `ph reactor`, start Switchboard the classic way. They don't read `hosts/switchboard/host.js`, they warn that they stop working in 6.4, and they name the `ph run switchboard` form of each flag. Their storage flags are in [Choose Switchboard's storage](04-choose-switchboard-storage.md). The Docker image `ph init` writes still uses `ph switchboard`. See [Deploy Switchboard with Docker](10-deploy-with-docker.md).
