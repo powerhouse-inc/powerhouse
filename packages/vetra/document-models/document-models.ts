@@ -31,4 +31,5 @@ export const documentModels = [
   WorkBreakdownStructureV1,
   codeFirstSource0.Agent,
   codeFirstSource1.Environment,
+  codeFirstSource1.EnvironmentV1,
 ] as const;

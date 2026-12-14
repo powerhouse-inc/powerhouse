@@ -19,4 +19,5 @@ export { VetraPackage as VetraPackageV2 } from "./vetra-package/v2/module.js";
 export { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "./work-breakdown-structure/v1/module.js";
 
 export const AgentV1 = codeFirstSource0.Agent;
-export const EnvironmentV1 = codeFirstSource1.Environment;
+export const EnvironmentV1 = codeFirstSource1.EnvironmentV1;
+export const EnvironmentV2 = codeFirstSource1.Environment;

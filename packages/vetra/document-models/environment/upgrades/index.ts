@@ -5,8 +5,9 @@
  * the transition here as `vN`.
  */
 import { latestVersionOf, type UpgradeManifest } from "document-model";
+import { upgradeEnvironmentToV2 } from "./v2.js";
 
-const supportedVersions = [1] as const;
+const supportedVersions = [1, 2] as const;
 
 export const environmentUpgradeManifest: UpgradeManifest<
   typeof supportedVersions
@@ -14,5 +15,5 @@ export const environmentUpgradeManifest: UpgradeManifest<
   documentType: "vetra-labs/environment",
   latestVersion: latestVersionOf(supportedVersions),
   supportedVersions,
-  upgrades: {},
+  upgrades: { v2: upgradeEnvironmentToV2 },
 };
