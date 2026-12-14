@@ -190,6 +190,7 @@ export function VetraExplorer({
   ) : page === "environments" ? (
     <EnvironmentsPage
       nodes={nodes}
+      driveId={driveId}
       packageName={packageName}
       createInFolder={createInFolder}
       onOpenDocument={openDocument}

@@ -3,8 +3,13 @@ import {
   useDocumentsByIds,
   useRenownAuth,
 } from "@powerhousedao/reactor-browser";
-import type { FileNode, Node } from "@powerhousedao/shared/document-drive";
+import {
+  deleteNode,
+  type FileNode,
+  type Node,
+} from "@powerhousedao/shared/document-drive";
 import { Suspense, useMemo, useState } from "react";
+import { findLayoutFolder } from "../../drive-layout/index.js";
 import {
   EnvironmentV2,
   isTag,
@@ -22,6 +27,9 @@ import {
 import type { CreateDocumentInput } from "./Explorer.js";
 
 export const ENVIRONMENT_DOCUMENT_TYPE = "vetra-labs/environment";
+export const NO_PACKAGE_NAME = "This drive has no package name yet.";
+const COULD_NOT_CREATE = "The environment could not be created.";
+const COULD_NOT_CREATE_WHY = "The environment could not be created: ";
 export const SIGN_IN_TO_CREATE = "Sign in to create an environment.";
 
 const { actions } = EnvironmentV2;
@@ -59,6 +67,8 @@ function followKindOf(value: string): "TAG" | "VERSION" | null {
 }
 
 export type EnvironmentsPageProps = {
+  /** The drive the environments live in. */
+  driveId: string;
   nodes: readonly Node[];
   packageName?: string;
   /** Creates a document in the layout folder of its type. */
@@ -71,18 +81,23 @@ export type EnvironmentsPageProps = {
 /** The Environment documents of the drive, and a form for a new one. */
 export function EnvironmentsPage({
   nodes,
+  driveId,
   packageName,
   createInFolder,
   onOpenDocument,
   onCreated,
 }: EnvironmentsPageProps) {
-  const files = useMemo(
-    () =>
-      nodes
-        .filter((node): node is FileNode => node.kind === "file")
-        .filter((node) => node.documentType === ENVIRONMENT_DOCUMENT_TYPE),
-    [nodes],
-  );
+  const files = useMemo(() => {
+    const folder = findLayoutFolder(nodes, "deploy/environments");
+    return nodes
+      .filter((node): node is FileNode => node.kind === "file")
+      .filter(
+        (node) =>
+          node.documentType === ENVIRONMENT_DOCUMENT_TYPE &&
+          folder !== undefined &&
+          node.parentFolder === folder.id,
+      );
+  }, [nodes]);
   const [adding, setAdding] = useState(false);
 
   return (
@@ -103,6 +118,7 @@ export function EnvironmentsPage({
       </div>
       {adding ? (
         <NewEnvironmentForm
+          driveId={driveId}
           packageName={packageName}
           createInFolder={createInFolder}
           onCreated={(node) => {
@@ -158,10 +174,12 @@ function EnvironmentList({
 }
 
 function NewEnvironmentForm({
+  driveId,
   packageName,
   createInFolder,
   onCreated,
 }: {
+  driveId: string;
   packageName?: string;
   createInFolder: EnvironmentsPageProps["createInFolder"];
   onCreated: (node: Node) => void;
@@ -174,6 +192,7 @@ function NewEnvironmentForm({
   const [size, setSize] = useState<(typeof SIZES)[number]>("SMALL");
   const [dedicatedDatabase, setDedicatedDatabase] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
   if (!owner) return <p className="text-sm">{SIGN_IN_TO_CREATE}</p>;
 
@@ -185,24 +204,34 @@ function NewEnvironmentForm({
     followKind === null
       ? `${JSON.stringify(follow)} is not a tag or a version.`
       : null;
-  const ready = problem === null && followProblem === null && !busy;
+  const packageProblem = packageName ? null : NO_PACKAGE_NAME;
+  const ready =
+    problem === null &&
+    followProblem === null &&
+    packageProblem === null &&
+    !busy;
 
   async function create() {
-    if (!ready || followKind === null || !owner) return;
+    if (!ready || followKind === null || !owner || !packageName) return;
     setBusy(true);
+    setFailure(null);
+    let node: Node | undefined;
     try {
-      const node = await createInFolder({
+      node = await createInFolder({
         name,
         documentType: ENVIRONMENT_DOCUMENT_TYPE,
         version: MODEL_VERSION,
       });
-      if (!node) return;
+      if (!node) {
+        setFailure(COULD_NOT_CREATE);
+        return;
+      }
       await dispatchActions(
         actions.create({
           name,
           subdomain,
           owner,
-          package: packageName ?? "",
+          package: packageName,
           host,
           followKind,
           followValue: follow,
@@ -215,6 +244,17 @@ function NewEnvironmentForm({
       onCreated(node);
     } catch (error) {
       console.error(error);
+      const reason = error instanceof Error ? error.message : "";
+      setFailure(
+        reason ? `${COULD_NOT_CREATE_WHY}${reason}` : COULD_NOT_CREATE,
+      );
+      // A document that never took its create is removed again.
+      if (node) {
+        const empty = node;
+        await dispatchActions(deleteNode({ id: empty.id }), driveId).catch(
+          console.error,
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -262,6 +302,8 @@ function NewEnvironmentForm({
         />
       </Field>
       <Problem text={followProblem} />
+      <Problem text={packageProblem} />
+      <Problem text={failure} />
       <Field id="new-env-size" label="Size">
         <select
           id="new-env-size"

@@ -159,18 +159,22 @@ describe("vetra explorer", () => {
 
   describe("the Environments page", () => {
     const OWNER = "0x00000000000000000000000000000000000000a1";
-    const envFile = (id: string, name: string): Node =>
+    const folders = [
+      { kind: "folder", id: "d", name: "deploy", parentFolder: null },
+      { kind: "folder", id: "envs", name: "environments", parentFolder: "d" },
+    ] as Node[];
+    const envFile = (id: string, name: string, parentFolder = "envs"): Node =>
       ({
         kind: "file",
         id,
         name,
         documentType: "vetra-labs/environment",
-        parentFolder: null,
+        parentFolder,
       }) as Node;
-    const open = (nodes: Node[], props = {}) => {
+    const open = (nodes: Node[], props: Record<string, unknown> = {}) => {
       render(
         <VetraExplorer
-          document={drive(nodes)}
+          document={drive([...folders, ...nodes])}
           packageName="@acme/pizza"
           {...props}
         />,
@@ -243,7 +247,7 @@ describe("vetra explorer", () => {
       expect(screen.getByLabelText("Database of its own")).not.toBeChecked();
       await user.click(screen.getByRole("button", { name: "Create" }));
       await waitFor(() => expect(select).toHaveBeenCalledWith(created));
-      const folder = layoutFolderId("drive-1", "deploy/environments");
+      const folder = "envs";
       expect(createDocument).toHaveBeenCalledWith({
         name: "staging",
         documentType: "vetra-labs/environment",
@@ -266,6 +270,68 @@ describe("vetra explorer", () => {
           dedicatedDatabase: false,
         },
       });
+    });
+
+    const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(screen.getByRole("button", { name: "New environment" }));
+      await user.type(screen.getByLabelText("Name"), "staging");
+      await user.type(screen.getByLabelText("Subdomain"), "staging");
+    };
+
+    it("an Environment document outside deploy/environments is not listed", () => {
+      const elsewhere = run(
+        createEnvironment({ name: "away", subdomain: "away" }),
+      );
+      elsewhere.header.id = "e9";
+      vi.mocked(useDocumentsByIds).mockReturnValue([elsewhere] as never);
+      open([envFile("e9", "away", "other")]);
+      expect(screen.queryByRole("button", { name: /away/ })).toBeNull();
+    });
+
+    it("a failed create shows its reason and leaves no empty document", async () => {
+      vi.mocked(useRenownAuth).mockReturnValue({ address: OWNER } as never);
+      const created = envFile("new", "staging");
+      const createDocument = vi.fn().mockResolvedValue(created);
+      vi.mocked(dispatchActions).mockRejectedValue(new Error("offline"));
+      const user = userEvent.setup();
+      open([], { createDocument });
+      await fill(user);
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      expect(
+        await screen.findByText(
+          "The environment could not be created: offline",
+        ),
+      ).toBeInTheDocument();
+      expect(select).not.toHaveBeenCalled();
+      expect(vi.mocked(dispatchActions).mock.calls.at(-1)).toMatchObject([
+        { type: "DELETE_NODE", input: { id: "new" } },
+        "drive-1",
+      ]);
+      expect(screen.getByLabelText("Name")).toHaveValue("staging");
+    });
+
+    it("a create that makes no document shows a problem", async () => {
+      vi.mocked(useRenownAuth).mockReturnValue({ address: OWNER } as never);
+      const createDocument = vi.fn().mockResolvedValue(undefined);
+      const user = userEvent.setup();
+      open([], { createDocument });
+      await fill(user);
+      await user.click(screen.getByRole("button", { name: "Create" }));
+      expect(
+        await screen.findByText("The environment could not be created."),
+      ).toBeInTheDocument();
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it("New environment needs the drive's package name", async () => {
+      vi.mocked(useRenownAuth).mockReturnValue({ address: OWNER } as never);
+      const user = userEvent.setup();
+      open([], { packageName: undefined });
+      await fill(user);
+      expect(
+        screen.getByText("This drive has no package name yet."),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
     });
 
     it("New environment asks to sign in when no one is", async () => {
