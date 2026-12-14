@@ -1,3 +1,4 @@
+import { useRenownAuth } from "@powerhousedao/reactor-browser";
 import { useState } from "react";
 import {
   EnvironmentV2,
@@ -17,6 +18,8 @@ export function PeopleForms({
   state: EnvironmentState;
   dispatch: Dispatch;
 }) {
+  // The person signed in is who invites; without one, nobody can.
+  const signedIn = useRenownAuth().address;
   const [address, setAddress] = useState("");
   const [admin, setAdmin] = useState(false);
   const problem =
@@ -79,12 +82,14 @@ export function PeopleForms({
                   <button
                     type="button"
                     className={buttonClass}
+                    disabled={signedIn === undefined}
                     onClick={() =>
+                      signedIn !== undefined &&
                       dispatch(
                         actions.invite({
                           address: waiting.address,
                           admin: false,
-                          by: state.owner,
+                          by: signedIn,
                           at: new Date().toISOString(),
                         }),
                       )
@@ -129,13 +134,14 @@ export function PeopleForms({
       <button
         type="button"
         className={buttonClass}
-        disabled={address === "" || problem !== null}
+        disabled={address === "" || problem !== null || signedIn === undefined}
         onClick={() => {
+          if (signedIn === undefined) return;
           dispatch(
             actions.invite({
               address,
               admin,
-              by: state.owner,
+              by: signedIn,
               at: new Date().toISOString(),
             }),
           );

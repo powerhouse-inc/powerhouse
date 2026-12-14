@@ -14,8 +14,13 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
   DocumentToolbar: () => null,
 }));
 
+const auth = vi.hoisted(() => ({
+  address: undefined as string | undefined,
+}));
+
 vi.mock("@powerhousedao/reactor-browser", () => ({
   useSetPHDocumentEditorConfig: vi.fn(),
+  useRenownAuth: () => ({ address: auth.address }),
 }));
 
 const { reducer, utils } = EnvironmentV2;
@@ -32,6 +37,7 @@ describe("Environment editor", () => {
   let dispatch: ReturnType<typeof vi.fn>;
   beforeEach(() => {
     dispatch = vi.fn();
+    auth.address = undefined;
   });
   const show = (document: Doc) =>
     render(<Editor document={document} dispatch={dispatch as never} />);
@@ -109,6 +115,39 @@ describe("Environment editor", () => {
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ type: "SET_SIZE", input: { size: "LARGE" } }),
     );
+  });
+
+  it("invite records the signed-in person as the inviter", async () => {
+    auth.address = "0x00000000000000000000000000000000000000b2";
+    show(fresh(created));
+    await userEvent.type(
+      screen.getByLabelText("Invite address"),
+      "0x00000000000000000000000000000000000000c3",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "INVITE",
+        input: expect.objectContaining({ by: auth.address }),
+      }),
+    );
+  });
+
+  it("disables the invite buttons when no one is signed in", async () => {
+    const doc = fresh(
+      created,
+      actions.addWaiting({
+        address: "0x00000000000000000000000000000000000000d4",
+        at: "2026-11-18T10:00:00.000Z",
+      }),
+    );
+    show(doc);
+    await userEvent.type(
+      screen.getByLabelText("Invite address"),
+      "0x00000000000000000000000000000000000000c3",
+    );
+    expect(screen.getByRole("button", { name: "Invite" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Let in/ })).toBeDisabled();
   });
 
   it("shows the address with the Labs domain", () => {
