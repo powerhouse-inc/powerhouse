@@ -59,6 +59,7 @@ In a project with host files, set these in `connect.reactor` of `powerhouse.conf
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `CREATE_SIGNATURE_POLICY` | `v2-required` | What new documents are created as: `v2-required` or `legacy`. Without a signer, Switchboard creates `legacy` documents and logs a warning. |
+| `REACTOR_UNDO_V3` | on | `false` makes new documents base-reducer 2. Any other value, empty included, leaves it on. With it off, Switchboard doesn't announce base-reducer 3, so peers hold their base-reducer 3 documents from it. |
 | `REACTOR_UNSUPPORTED_STORED_DOCUMENTS` | `refuse` | What Switchboard does with stored documents whose protocol version this build doesn't run: `refuse` to start, or start with them `read-only`. |
 
 ## Authentication
