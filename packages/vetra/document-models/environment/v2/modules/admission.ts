@@ -1,7 +1,7 @@
 /**
  * What Labs said about the operations a builder wrote, and the address a
- * builder may change until Labs admits the environment. `judge` is written by
- * Labs; `setAddress` by a builder.
+ * builder may change from `create` until Labs admits the environment. `judge`
+ * is written by Labs; `setAddress` by a builder.
  */
 import { ph } from "document-model";
 import { previewNameProblem } from "../../patterns.js";
@@ -55,10 +55,14 @@ export const environmentAdmission = environmentModel.module("admission", {
         },
       }),
       errors: {
+        NotCreated: { code: "NOT_CREATED" },
         AlreadyAdmitted: { code: "ALREADY_ADMITTED" },
         InvalidInput: { code: "INVALID_INPUT" },
       },
       reduce(state, input, { errors }) {
+        // A name set before `create` would make `create` refuse the document for good.
+        if (state.name === "")
+          throw new errors.NotCreated("Create the environment first.");
         if (state.admitted)
           throw new errors.AlreadyAdmitted(
             `Labs has admitted this environment as ${state.name}; its name and subdomain no longer change.`,

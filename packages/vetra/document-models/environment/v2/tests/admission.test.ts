@@ -40,13 +40,15 @@ describe("Environment v2: the address until Labs admits it", () => {
     });
   });
 
-  it("setAddress applies to an environment not created yet, as setFollow does", () => {
+  it("setAddress is refused before create", () => {
     const d = run(setAddress({ name: "other", subdomain: "elsewhere" }));
-    expect(lastError(d)).toBe("");
-    expect(d.state.global).toMatchObject({
-      name: "other",
-      subdomain: "elsewhere",
-    });
+    expect(lastErrorName(d)).toBe("NotCreated");
+    expect(d.operations.global.at(-1)?.errorCode).toBe("NOT_CREATED");
+    expect(lastError(d)).toBe("Create the environment first.");
+    expect(d.state.global).toMatchObject({ name: "", subdomain: "" });
+    expect(
+      lastError(run(setAddress({ name: "x", subdomain: "y" }), created)),
+    ).toBe("");
   });
 
   it("setAddress checks the shape as create does", () => {

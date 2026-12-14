@@ -77,5 +77,6 @@ export {
   statusOf,
   type EnvironmentState,
   type EnvironmentStatus,
+  type EnvironmentV1State,
 } from "./status.js";
 export * from "./patterns.js";
