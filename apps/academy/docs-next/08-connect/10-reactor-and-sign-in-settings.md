@@ -34,7 +34,7 @@ Connect runs a reactor in the browser, either on the main thread or in a shared 
 - A tab whose flags differ from the running shared worker's reloads onto a new worker. `instance.multiReactor` works the same way.
 - A running shared worker keeps the `createSignaturePolicy` and the Renown URLs, `renown.url` and `renown.switchboardUrl`, of the tab that started it. A change to them takes effect once every tab of Connect is closed.
 - With `authEnforcement` on, Connect accepts a signed write when a Renown credential binds its key to the wallet it claims. It accepts the signed-in user's own key without a lookup. For other keys, it reads credentials from `connect.renown.switchboardUrl`, else from the Switchboard that Renown at `connect.renown.url` advertises, else from Renown's REST API. The endpoint it reads must be reachable from the browser. With neither set, the reactor fails to build.
-- `undoV3` turns on base-reducer 3, id-targeted undo, which new documents then take. It needs no other flag. Unset, it is on. Set it `false` to create base-reducer 2 documents. A peer without it can't receive base-reducer 3 documents until it upgrades.
+- `undoV3` turns on base-reducer 3, id-targeted undo, which new documents then take. It needs no other flag. Unset, it is on. Set it `false` to create base-reducer 2 documents. A peer that doesn't run base-reducer 3, such as an older release or a Switchboard with `undoV3` off, doesn't receive base-reducer 3 documents until it does. Set `undoV3` the same way on Connect and its Switchboard.
 - A reactor with `undoV3: false` refuses to start over stored base-reducer 3 documents, unless `unsupportedStoredDocuments` is `"read-only"`.
 
 ## Choose what new documents are created as

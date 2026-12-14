@@ -143,6 +143,8 @@ The old names are deprecated and still work: each one is the same type or class 
 
 A peer below this release does not list base-reducer 3 in its sync manifest, so this release holds every version 3 document, and every operation on it, from that peer until it upgrades. A peer below this release that receives one anyway refuses it as `UNSUPPORTED_PROTOCOL`. Until the Switchboard is upgraded, documents created on an upgraded Connect or light client stay there.
 
+A hold covers a document, not the drive it was added to. The drive's `ADD_FILE` and `ADD_RELATIONSHIP` for a held document still reach the peer, so the peer lists a file it can't open until it runs base-reducer 3. An older Connect shows "Document not found" for it. So a Switchboard below this release lists the documents an upgraded Connect creates in a shared drive, and once the Switchboard upgrades, a Connect below this release lists the documents the Switchboard creates. A drive created on this release is held whole, including the default `powerhouse` drive of a Switchboard started on an empty store. A Switchboard upgraded over an existing store keeps its base-reducer 2 `powerhouse` drive. A held document reaches the peer whole once the peer announces base-reducer 3. The Switchboard's `syncHolds` query lists what it holds from each remote.
+
 #### `undoV3=false` refuses to boot over stored base-reducer 3 documents
 
 `undoV3=false` makes new documents base-reducer 2. `REACTOR_UNDO_V3` is on for any value except the literal `false`. Set it with `REACTOR_UNDO_V3=false` or `protocol.featureFlags.undoV3: false` (Switchboard), `reactor.protocol.featureFlags.undoV3: false` (ph-cli host file), `connect.reactor.featureFlags.undoV3: false` (Connect) or `withExecutorConfig({ featureFlags: { undoV3: false } })`. A host with it off that stores a base-reducer 3 document refuses to boot with `UnsupportedStoredProtocolError`, naming the version and how many stored documents need it: `N stored document(s) require base-reducer 3, which this reactor does not run`. `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` (or `withUnsupportedStoredDocuments("read-only")`) boots it and serves those documents read-only.
@@ -179,8 +181,12 @@ On a version 3 document the reactor applies a job's actions in order of `timesta
 
 ### MIGRATION GUIDE
 
-1. Upgrade every Switchboard before Connect builds and light clients.
-2. To stop creating base-reducer 3 documents, set `undoV3=false`. Once one is stored, the host also needs `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` to boot, and those documents are read-only on it.
+1. If any peer will still run a release below this one, decide how new documents reach it before the first host of this release starts:
+   - Accept holds. New documents are base-reducer 3, and each older peer gets them when it upgrades. Until then it lists them but can't open them, and a drive created on this release doesn't reach it at all.
+   - Avoid holds. Set `undoV3=false` on every reactor of this release in the fleet, Switchboards and Connect builds alike, before it first starts. A reactor with it off doesn't announce base-reducer 3, so a Connect left with it on keeps its new documents in the browser, held from its Switchboard. The GraphQL light client creates at the version its Switchboard selects and needs no setting. Turn the flag back on once every peer runs this release, Switchboards first, so that the documents Connect then creates have a Switchboard that takes them. Documents created while it was off stay base-reducer 2. To get one at version 3, copy it with `copyNode` and `protocolVersions: { "base-reducer": 3 }`. The copy is a new document that starts from the source's current state without its history, and a `ReactorDriveClient` drive refuses the option.
+
+   Once a host stores a base-reducer 3 document, turning `undoV3` off also needs `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` to boot, and those documents are read-only on it.
+2. Upgrade every Switchboard before Connect builds and light clients.
 3. To run an older build on a database this release migrated, stop the host and migrate down with this release's packages, which carry the `down()` of the newer migrations:
 
    ```typescript

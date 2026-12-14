@@ -30,7 +30,7 @@ A reactor that stores version 3 documents of a model it cannot run refuses to st
 | Library     | `ReactorBuilder.withExecutorConfig({ featureFlags: { undoV3: false } })` |
 | ph-cli host  | `reactor.protocol.featureFlags.undoV3: false` in the host file (projected to `REACTOR_UNDO_V3`) |
 
-`undoV3` has no prerequisites. A peer that runs without it is held from version 3 documents until it upgrades. Turning it off only stops new documents taking version 3: a host with it off that stores a version 3 document refuses to start, unless `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` (or `withUnsupportedStoredDocuments("read-only")`) starts it with those documents read-only. Version 1 and 2 documents behave the same with the flag on or off.
+`undoV3` has no prerequisites. A peer that runs without it is held from version 3 documents until it runs version 3. Turning it off only stops new documents taking version 3: a host with it off that stores a version 3 document refuses to start, unless `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` (or `withUnsupportedStoredDocuments("read-only")`) starts it with those documents read-only. Version 1 and 2 documents behave the same with the flag on or off.
 
 ## Versions this build does not know
 
@@ -38,7 +38,7 @@ A document whose base-reducer number this build does not know is read, derived a
 
 ## Which version a document takes
 
-A document's version is fixed when it is created, and its creator chooses it. A client chooses in one place, `newDocument` on the read half, which heads an uncreated document with the versions `getCreateProtocolVersions` selects: version 3 when `undoV3` is on and the model's reducer is built by `createReducer`, otherwise version 2. `createEmpty` is `newDocument` then `create`, and `create` takes the header as given. The members of the parent drive do not narrow the base-reducer version: a peer that cannot run it is held from the document until it upgrades. A reactor that does not run the chosen version refuses the document. A call can name a version:
+A document's version is fixed when it is created, and its creator chooses it. A client chooses in one place, `newDocument` on the read half, which heads an uncreated document with the versions `getCreateProtocolVersions` selects: version 3 when `undoV3` is on and the model's reducer is built by `createReducer`, otherwise version 2. `createEmpty` is `newDocument` then `create`, and `create` takes the header as given. The members of the parent drive do not narrow the base-reducer version: a peer that cannot run it is held from the document until it runs it. A reactor that does not run the chosen version refuses the document. A call can name a version:
 
 ```typescript
 const document = await client.read.newDocument("powerhouse/todo-list", {
