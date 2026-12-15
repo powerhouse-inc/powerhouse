@@ -17,10 +17,25 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
 const auth = vi.hoisted(() => ({
   address: undefined as string | undefined,
 }));
+/** What useDocumentOperations gives back; by default nothing, as a cache that serves no operations. */
+const history = vi.hoisted(() => ({
+  operations: [] as readonly unknown[],
+  hasNextPage: false,
+  isLoading: false,
+  fetchNextPage: (() => undefined) as () => void,
+}));
 
 vi.mock("@powerhousedao/reactor-browser", () => ({
   useSetPHDocumentEditorConfig: vi.fn(),
   useRenownAuth: () => ({ address: auth.address }),
+  useDocumentOperations: () => ({
+    operations: history.operations,
+    isLoading: history.isLoading,
+    error: undefined,
+    hasNextPage: history.hasNextPage,
+    fetchNextPage: history.fetchNextPage,
+    refetch: () => undefined,
+  }),
 }));
 
 const { reducer, utils } = EnvironmentV2;
@@ -38,6 +53,10 @@ describe("Environment editor", () => {
   beforeEach(() => {
     dispatch = vi.fn();
     auth.address = undefined;
+    history.operations = [];
+    history.hasNextPage = false;
+    history.isLoading = false;
+    history.fetchNextPage = () => undefined;
   });
   const show = (document: Doc) =>
     render(<Editor document={document} dispatch={dispatch as never} />);
@@ -55,6 +74,34 @@ describe("Environment editor", () => {
     show(refused);
     expect(screen.getByText(/refused/i)).toBeInTheDocument();
     expect(screen.getByText(/That subdomain is taken\./)).toBeInTheDocument();
+  });
+
+  it("reads the verdicts' operations from the operations cache: the document comes without them", () => {
+    const doc = fresh(created);
+    const refused = apply(
+      doc,
+      judge({
+        operationId: idOf(doc, 0),
+        accepted: false,
+        reason: "The subdomain env-test is taken.",
+      }),
+    );
+    history.operations = refused.operations.global;
+    show({
+      ...refused,
+      operations: { ...refused.operations, global: [] },
+    } as Doc);
+    expect(
+      screen.getByText(/Refused: The subdomain env-test is taken\./),
+    ).toBeInTheDocument();
+  });
+
+  it("loads every page of the history: a long one holds the builder's operations too", () => {
+    const fetchNextPage = vi.fn();
+    history.hasNextPage = true;
+    history.fetchNextPage = fetchNextPage;
+    show(fresh(created));
+    expect(fetchNextPage).toHaveBeenCalled();
   });
 
   it("shows an operation without a verdict as pending", () => {
