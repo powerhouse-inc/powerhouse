@@ -117,6 +117,8 @@ The old names are deprecated and still work: each one is the same type or class 
 
 ⚠️ **Breaking (unreleased flag):** `--code-first` is removed from both commands. It was only on the 6.3 dev channel. `--name` alone now creates what `--code-first --name` created.
 
+⚠️ **Coverage in a project upgraded without `ph migrate`:** `ph generate document-model --name` writes a model's reducers under `document-models/<name>/v<n>/modules/`. The `vitest.config.ts` that `ph init` wrote on 6.2.3 lists only `"document-models/**/src/reducers/**"` in `test.coverage.include`, so `pnpm test:coverage` leaves those reducers out. Add `"document-models/**/v*/modules/**"` to that list. `ph migrate` without flags adds it for you.
+
 ✅ **What to try:** in a project made by `ph init`, run `ph generate document-model --name Invoice` and `ph generate subgraph --name Search`, then `ph build`.
 
 ---

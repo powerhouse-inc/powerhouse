@@ -86,6 +86,8 @@ A subgraph that cannot keep the same schema is left as it is, with the reason. S
 
 1. Read `git diff`, and read each `Note:` line the conversion printed.
 2. Run `ph model check`, `npm run tsc`, `npm run lint:fix` and `npm run test:coverage`.
+
+   Coverage counts the converted reducers in `v<n>/modules/` only when `test.coverage.include` in `vitest.config.ts` lists `"document-models/**/v*/modules/**"`. `ph migrate` without flags adds it. If you upgraded the packages another way, add it yourself.
 3. Fix each resolver cast with a `// ph migrate:` comment, then remove the cast.
 4. Update code outside the project. A package that imports a converted model through `<package>/document-models/<name>` now finds only `<Name>`, `<Name>V<n>` and the upgrade manifest there. The converter rewrites imports in this project only.
 5. Run the project in development. The legacy warning lists what is left to convert.
