@@ -50,6 +50,10 @@
     {
       "id": "powerhouse/agent",
       "name": "Agent"
+    },
+    {
+      "id": "vetra-labs/environment",
+      "name": "Environment"
     }
   ],
   "apps": [
@@ -67,6 +71,11 @@
       "id": "vetra-package-editor",
       "name": "Vetra Package Editor",
       "documentTypes": ["powerhouse/package"]
+    },
+    {
+      "id": "environment-editor",
+      "name": "Environment Editor",
+      "documentTypes": ["vetra-labs/environment"]
     },
     {
       "id": "document-editor-editor",

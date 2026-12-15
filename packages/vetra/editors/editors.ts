@@ -8,6 +8,7 @@ import { AppEditor } from "./app-editor/module.js";
 import { AudienceSheetEditor } from "./audience-sheet-editor/module.js";
 import { BrandSheetEditor } from "./brand-sheet-editor/module.js";
 import { DocumentEditorEditor } from "./document-editor/module.js";
+import { EnvironmentEditor } from "./environment-editor/module.js";
 import { FeatureEditor } from "./feature-editor/module.js";
 import { ProblemSheetEditor } from "./problem-sheet-editor/module.js";
 import { ProcessorModuleEditor } from "./processor-editor/module.js";
@@ -23,6 +24,7 @@ export const editors: EditorModule[] = [
   AudienceSheetEditor,
   BrandSheetEditor,
   DocumentEditorEditor,
+  EnvironmentEditor,
   FeatureEditor,
   ProblemSheetEditor,
   ProcessorModuleEditor,

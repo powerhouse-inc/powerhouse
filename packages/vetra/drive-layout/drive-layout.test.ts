@@ -51,6 +51,12 @@ describe("package drive layout", () => {
     expect(folderForDocumentType("toString")).toBeUndefined();
   });
 
+  it("files Environment documents under deploy/environments", () => {
+    expect(folderForDocumentType("vetra-labs/environment")).toBe(
+      "deploy/environments",
+    );
+  });
+
   it("derives one folder id per drive and path", () => {
     const id = layoutFolderId(DRIVE, "specify");
     expect(id).toMatch(

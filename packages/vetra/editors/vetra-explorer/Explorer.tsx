@@ -27,6 +27,7 @@ import {
   type StageId,
   type StagePageId,
 } from "./layout.js";
+import { EnvironmentsPage } from "./EnvironmentsPage.js";
 import { Placeholder } from "./Placeholder.js";
 import { buildTree, hasSpecifications, type TreeRow } from "./tree.js";
 
@@ -186,6 +187,18 @@ export function VetraExplorer({
 
   const content = children ? (
     children
+  ) : page === "environments" ? (
+    <EnvironmentsPage
+      nodes={nodes}
+      driveId={driveId}
+      packageName={packageName}
+      createInFolder={createInFolder}
+      onOpenDocument={openDocument}
+      onCreated={(node) => {
+        setPage(null);
+        setSelectedNode(node);
+      }}
+    />
   ) : page ? (
     <Placeholder
       page={page}

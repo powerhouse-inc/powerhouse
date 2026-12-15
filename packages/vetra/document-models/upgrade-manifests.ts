@@ -14,6 +14,7 @@ import { subgraphModuleUpgradeManifest } from "document-models/subgraph-module/u
 import { vetraPackageUpgradeManifest } from "document-models/vetra-package/upgrades";
 import { workBreakdownStructureUpgradeManifest } from "document-models/work-breakdown-structure/upgrades";
 import * as codeFirstSource0 from "./agent-module/index.js";
+import * as codeFirstSource1 from "./environment/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
   appModuleUpgradeManifest,
@@ -27,4 +28,5 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
   vetraPackageUpgradeManifest,
   workBreakdownStructureUpgradeManifest,
   codeFirstSource0.agentUpgradeManifest,
+  codeFirstSource1.environmentUpgradeManifest,
 ];

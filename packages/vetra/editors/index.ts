@@ -3,6 +3,7 @@ export { AppEditor } from "./app-editor/module.js";
 export { AudienceSheetEditor } from "./audience-sheet-editor/module.js";
 export { BrandSheetEditor } from "./brand-sheet-editor/module.js";
 export { DocumentEditorEditor } from "./document-editor/module.js";
+export { EnvironmentEditor } from "./environment-editor/module.js";
 export { FeatureEditor } from "./feature-editor/module.js";
 export { ProblemSheetEditor } from "./problem-sheet-editor/module.js";
 export { ProcessorModuleEditor } from "./processor-editor/module.js";
