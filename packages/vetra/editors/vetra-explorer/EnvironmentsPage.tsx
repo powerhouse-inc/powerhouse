@@ -1,5 +1,6 @@
 import {
   dispatchActions,
+  useDocumentOperations,
   useDocumentsByIds,
   useRenownAuth,
 } from "@powerhousedao/reactor-browser";
@@ -40,19 +41,22 @@ const SIZES = ["SMALL", "MEDIUM", "LARGE"] as const;
 const MODEL_VERSION = 2;
 
 type Standing = "Pending" | "Refused" | "Admitted";
+type OperationLike = { id: string; action: { type: string } };
 type EnvironmentDocument = {
   header: { id: string };
   state: { global: EnvironmentState };
-  operations: { global: readonly { id: string; action: { type: string } }[] };
+  operations: { global: readonly OperationLike[] };
 };
+// The create is the document's first global operation: the first page holds it.
+const CREATE_PAGE = 10;
 
 /** An environment is admitted by Labs, refused by a verdict on its create, or pending. */
-function standingOf(document: EnvironmentDocument): Standing {
-  const state = document.state.global;
+function standingOf(
+  state: EnvironmentState,
+  operations: readonly OperationLike[],
+): Standing {
   if (state.admitted) return "Admitted";
-  const create = document.operations.global.find(
-    (op) => op.action.type === CREATE_TYPE,
-  );
+  const create = operations.find((op) => op.action.type === CREATE_TYPE);
   const verdict = create
     ? state.verdicts.find((v) => v.operationId === create.id)
     : undefined;
@@ -149,27 +153,55 @@ function EnvironmentList({
     );
   return (
     <ul className="divide-y divide-border rounded-md border border-border">
-      {files.map((file) => {
-        const document = documents.find((d) => d.header.id === file.id);
-        return (
-          <li key={file.id}>
-            <button
-              type="button"
-              onClick={() => onOpenDocument(file.id)}
-              className="flex w-full items-center gap-4 px-4 py-2 text-left text-sm hover:bg-accent"
-            >
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {document?.state.global.name || file.name}
-              </span>
-              <span className="truncate text-muted-foreground">
-                {document?.state.global.subdomain}
-              </span>
-              <span>{document ? standingOf(document) : "Pending"}</span>
-            </button>
-          </li>
-        );
-      })}
+      {files.map((file) => (
+        <EnvironmentRow
+          key={file.id}
+          file={file}
+          document={documents.find((d) => d.header.id === file.id)}
+          onOpenDocument={onOpenDocument}
+        />
+      ))}
     </ul>
+  );
+}
+
+/**
+ * One environment and its standing. The document cache serves a document's
+ * state without its operations, so the create comes from the operations cache;
+ * where that serves none, from the document.
+ */
+function EnvironmentRow({
+  file,
+  document,
+  onOpenDocument,
+}: {
+  file: Node;
+  document: EnvironmentDocument | undefined;
+  onOpenDocument: (nodeId: string) => void;
+}) {
+  const { operations } = useDocumentOperations(file.id, "global", {
+    limit: CREATE_PAGE,
+  });
+  const history =
+    operations.length > 0 ? operations : (document?.operations.global ?? []);
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onOpenDocument(file.id)}
+        className="flex w-full items-center gap-4 px-4 py-2 text-left text-sm hover:bg-accent"
+      >
+        <span className="min-w-0 flex-1 truncate font-medium">
+          {document?.state.global.name || file.name}
+        </span>
+        <span className="truncate text-muted-foreground">
+          {document?.state.global.subdomain}
+        </span>
+        <span>
+          {document ? standingOf(document.state.global, history) : "Pending"}
+        </span>
+      </button>
+    </li>
   );
 }
 

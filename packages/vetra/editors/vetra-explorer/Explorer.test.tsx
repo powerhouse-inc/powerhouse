@@ -2,6 +2,7 @@ import {
   addDocument,
   dispatchActions,
   useDocumentModelModules,
+  useDocumentOperations,
   useDocumentsByIds,
   useRenownAuth,
   useSelectedNode,
@@ -48,6 +49,7 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   dispatchActions: vi.fn(),
   preloadEditorModule: vi.fn(),
   useDocumentModelModules: vi.fn(),
+  useDocumentOperations: vi.fn(),
   useDocumentsByIds: vi.fn(() => []),
   useRenownAuth: vi.fn(() => ({ address: undefined })),
   useEditorModules: vi.fn(() => []),
@@ -72,6 +74,16 @@ const order = file("dm", "Order", "powerhouse/document-model");
 const pkg = file("p", "pizza-plaza", "powerhouse/package");
 const select = vi.fn();
 const modalProps = () => modal.props as ModalProps;
+/** What useDocumentOperations gives back: the operations it loaded, no more pages. */
+const loaded = (operations: readonly unknown[]) =>
+  ({
+    operations,
+    isLoading: false,
+    error: undefined,
+    hasNextPage: false,
+    fetchNextPage: vi.fn(),
+    refetch: vi.fn(),
+  }) as never;
 
 describe("vetra explorer", () => {
   beforeEach(() => {
@@ -82,6 +94,7 @@ describe("vetra explorer", () => {
     vi.mocked(useSetSelectedNode).mockReturnValue(select);
     vi.mocked(useSelectedNode).mockReturnValue(undefined);
     vi.mocked(useDocumentsByIds).mockReturnValue([]);
+    vi.mocked(useDocumentOperations).mockReturnValue(loaded([]));
     vi.mocked(useRenownAuth).mockReturnValue({ address: undefined } as never);
     vi.mocked(useDocumentModelModules).mockReturnValue(
       EXPLORER_DOCUMENT_TYPES.map(model),
@@ -230,6 +243,34 @@ describe("vetra explorer", () => {
       expect(row("dev")).toHaveTextContent("Pending");
       fireEvent.click(screen.getByRole("button", { name: /stage/ }));
       expect(select).toHaveBeenLastCalledWith(envFile("e2", "stage"));
+    });
+
+    it("reads each create's verdict from the operations cache: documents come without operations", () => {
+      const refused = run(
+        createEnvironment({ name: "stage", subdomain: "stage" }),
+      );
+      const operations = refused.operations.global;
+      refused.state.global.verdicts = [
+        {
+          operationId: operations[0].id,
+          accepted: false,
+          reason: "The subdomain stage is taken.",
+          at: "2026-11-18T10:00:00.000Z",
+        } as never,
+      ];
+      refused.header.id = "e2";
+      // As the document cache serves it: state, no operations.
+      const served = {
+        ...refused,
+        operations: { ...refused.operations, global: [] },
+      };
+      vi.mocked(useDocumentsByIds).mockReturnValue([served] as never);
+      vi.mocked(useDocumentOperations).mockImplementation((id, scope) =>
+        loaded(id === "e2" && scope === "global" ? operations : []),
+      );
+      open([order, envFile("e2", "stage")]);
+      const row = screen.getByRole("button", { name: /stage/ }).closest("li")!;
+      expect(row).toHaveTextContent("Refused");
     });
 
     it("New environment creates the document there and dispatches create with the signed-in owner", async () => {
