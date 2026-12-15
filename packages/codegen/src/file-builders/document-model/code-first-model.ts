@@ -19,6 +19,7 @@ import {
 import {
   codeFirstDefinitionTemplate,
   codeFirstDocumentModelTestTemplate,
+  codeFirstErrorsTemplate,
   codeFirstIndexTemplate,
   codeFirstItemsModuleTemplate,
   codeFirstItemsTestTemplate,
@@ -86,6 +87,7 @@ export async function generateCodeFirstDocumentModel(
   const modelDir = `${relative(projectDir, documentModelsDir).replaceAll("\\", "/")}/${v.kebabName}`;
   const files = [
     [`${modelDir}/v1/definition.ts`, codeFirstDefinitionTemplate(v)],
+    [`${modelDir}/v1/errors.ts`, codeFirstErrorsTemplate(v)],
     [`${modelDir}/v1/modules/items.ts`, codeFirstItemsModuleTemplate(v)],
     [`${modelDir}/v1/index.ts`, codeFirstVersionTemplate(v)],
     [
