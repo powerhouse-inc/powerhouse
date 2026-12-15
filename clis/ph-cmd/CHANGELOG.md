@@ -1,3 +1,7 @@
+## 6.4.0-next.16 (2026-12-15)
+
+This was a version bump only for ph-cmd to align it with other projects, there were no code changes.
+
 ## 6.4.0-next.15 (2026-12-13)
 
 This was a version bump only for ph-cmd to align it with other projects, there were no code changes.

@@ -1,3 +1,25 @@
+## 6.4.0-next.16 (2026-12-15)
+
+### 🚀 Features
+
+- **vetra:** the Environment model of Vetra Labs, vetra-labs/environment v1 ([41d5cedf8d](https://github.com/powerhouse-inc/powerhouse/commit/41d5cedf8d))
+- **vetra:** environment v2 records Labs' verdicts and changes its address until admitted ([1619f40a5d](https://github.com/powerhouse-inc/powerhouse/commit/1619f40a5d))
+- **vetra:** a package drive files Environment documents under deploy/environments ([932cac332a](https://github.com/powerhouse-inc/powerhouse/commit/932cac332a))
+- **vetra:** an editor for environment documents, with a host slot for secret values ([cd5721fdcc](https://github.com/powerhouse-inc/powerhouse/commit/cd5721fdcc))
+- **vetra:** the explorer's Environments page lists and creates Environment documents ([726e6e2a88](https://github.com/powerhouse-inc/powerhouse/commit/726e6e2a88))
+- **vetra:** environments made in Studio: the Environment model, its editor and the Environments page ([#3477](https://github.com/powerhouse-inc/powerhouse/pull/3477))
+
+### 🩹 Fixes
+
+- **vetra:** an environment's address changes only once it is created, and its state type is v2's ([23bfb5e2f8](https://github.com/powerhouse-inc/powerhouse/commit/23bfb5e2f8))
+- **vetra:** the environment editor records the signed-in person as the inviter ([fc60fb3ed4](https://github.com/powerhouse-inc/powerhouse/commit/fc60fb3ed4))
+- **vetra:** the environments page reports a failed create, needs a package name and lists only deploy/environments ([5eebd2a6ec](https://github.com/powerhouse-inc/powerhouse/commit/5eebd2a6ec))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Frank Pfeift
+
 ## 6.4.0-next.15 (2026-12-13)
 
 ### 🚀 Features
