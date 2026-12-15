@@ -1,6 +1,5 @@
 import type {
   Action,
-  CompiledErrorDefinition,
   DefinitionExample,
   DefinitionPath,
   DocumentModelDefinition,
@@ -47,12 +46,6 @@ import {
   type ErrorNameClaims,
   type ReducerErrorClass,
 } from "./operation-errors.js";
-import {
-  type ModuleRecordErrorClasses,
-  type RecordErrorDeclaration,
-  recordErrorClasses,
-  recordErrorDefinitions,
-} from "./record-form-errors.js";
 import type { ScalarDefinition } from "../../scalars/types.js";
 import { assignStoredSegments } from "./segments.js";
 import {
@@ -62,14 +55,6 @@ import {
 } from "./stored-scalar.js";
 
 export type StateRootDescriptor = ObjectDescriptor;
-
-/** An operation's errors as authored: a `ph.error` list, or the record form. */
-export type OperationErrorsDeclaration =
-  | { readonly form: "list"; readonly entries: readonly unknown[] }
-  | {
-      readonly form: "record";
-      readonly entries: Readonly<Record<string, RecordErrorDeclaration>>;
-    };
 
 export type DefinitionExampleDeclaration = {
   readonly key: string;
@@ -93,7 +78,7 @@ export type OperationDeclaration = {
   readonly scope: "global" | "local";
   readonly input: InputDescriptor;
   readonly description: string | null;
-  readonly errors: OperationErrorsDeclaration;
+  readonly errors: readonly unknown[];
   readonly examples: readonly DefinitionExampleDeclaration[];
   readonly template: string | null;
   readonly reducerTemplate: string | null;
@@ -221,42 +206,6 @@ function exampleDefinitions(
   return definitions;
 }
 
-function compileOperationErrors(
-  collector: Collector,
-  declaration: OperationErrorsDeclaration,
-  path: DefinitionPath,
-  claims: {
-    readonly names: ErrorNameClaims;
-    readonly moduleClasses: ModuleRecordErrorClasses;
-  },
-  identify: (key: string, path: DefinitionPath) => string | undefined,
-): {
-  readonly errors: readonly CompiledErrorDefinition[];
-  readonly errorClasses: Readonly<Record<string, ReducerErrorClass>>;
-} {
-  if (declaration.form === "list") {
-    const { definitions, classes } = compileListedErrors(
-      collector,
-      declaration.entries,
-      path,
-      claims.names,
-      identify,
-    );
-    return { errors: definitions, errorClasses: classes };
-  }
-  const errors = recordErrorDefinitions(declaration.entries, identify, path);
-  return {
-    errors,
-    errorClasses: recordErrorClasses(
-      collector,
-      errors,
-      path,
-      claims.moduleClasses,
-      claims.names,
-    ),
-  };
-}
-
 function nonEmptyState(
   name: string,
   initialValue: MaterializedInitialValue,
@@ -374,7 +323,6 @@ export function compileDocumentModelVersion(
 
     const operations: DraftModule["operations"][number][] = [];
     const derivedOperations: DerivedOperationNames[] = [];
-    const moduleErrorClasses: ModuleRecordErrorClasses = new Map();
     module.operations.forEach((operation, operationIndex) => {
       const operationPath: DefinitionPath = [
         ...modulePath,
@@ -453,17 +401,18 @@ export function compileDocumentModelVersion(
           },
           path,
         );
-      const { errors, errorClasses } = compileOperationErrors(
-        collector,
-        operation.errors,
-        operationPath,
-        { names: errorNames, moduleClasses: moduleErrorClasses },
-        (key, path) => {
-          const id = errorId(key, path);
-          if (id !== undefined) claimIdentity(id, [...path, "id"]);
-          return id;
-        },
-      );
+      const { definitions: errors, classes: errorClasses } =
+        compileListedErrors(
+          collector,
+          operation.errors,
+          operationPath,
+          errorNames,
+          (key, path) => {
+            const id = errorId(key, path);
+            if (id !== undefined) claimIdentity(id, [...path, "id"]);
+            return id;
+          },
+        );
       const examples = exampleDefinitions(
         collector,
         operation.examples,

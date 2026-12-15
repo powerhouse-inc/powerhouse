@@ -1,8 +1,8 @@
 {
   "coverage": {
-    "full": 37,
-    "partial": 79,
-    "excluded": 18
+    "full": 41,
+    "partial": 85,
+    "excluded": 19
   },
   "preludes": {
     "02-document-models/05-operation-errors.md": "snippets/model-actions.ts",
@@ -39,23 +39,29 @@
         "mode": "excluded",
         "reason": "an object member: it parses only inside its object"
       },
-      "a02dcc37581a": {
+      "e29c9d261cef": {
         "mode": "project-specific"
       },
-      "e29c9d261cef": {
+      "5377aeabf136": {
         "mode": "project-specific"
       }
     },
     "02-document-models/05-operation-errors.md": {
-      "eb5e12429aed": {
+      "7d151688fe03": {
+        "mode": "partial"
+      },
+      "daa8d921b58e": {
+        "mode": "project-specific"
+      },
+      "bb919ed061ef": {
+        "mode": "partial"
+      },
+      "11cf32b33420": {
         "mode": "excluded",
         "reason": "an object member: it parses only inside its object"
       },
-      "9e70f28136ef": {
-        "mode": "partial"
-      },
-      "7d151688fe03": {
-        "mode": "partial"
+      "13409591445d": {
+        "mode": "project-specific"
       }
     },
     "02-document-models/06-test-a-document-model.md": {
@@ -69,10 +75,10 @@
       "089220e7cac2": {
         "mode": "project-specific"
       },
-      "017d95822587": {
+      "7d151688fe03": {
         "mode": "partial"
       },
-      "7d151688fe03": {
+      "df5d6d67934a": {
         "mode": "partial"
       }
     },
@@ -171,6 +177,9 @@
     "04-editors/03-show-rejected-actions.md": {
       "9763ec06e38e": {
         "mode": "project-specific"
+      },
+      "ed968a1a6a1c": {
+        "mode": "project-specific"
       }
     },
     "04-editors/05-accept-file-drops.md": {
@@ -203,10 +212,6 @@
         "mode": "excluded",
         "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
       },
-      "a5b061c0e6bf": {
-        "mode": "excluded",
-        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
-      },
       "3fda1f520739": {
         "mode": "excluded",
         "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
@@ -214,8 +219,18 @@
       "37a02eb9cc49": {
         "mode": "partial"
       },
-      "c45771ba7a84": {
+      "26317c173408": {
         "mode": "project-specific"
+      },
+      "d395b9d8ad33": {
+        "mode": "excluded",
+        "reason": "an array entry with a trailing comma: it parses only inside the array getSchema returns"
+      },
+      "1a656e9a0131": {
+        "mode": "partial"
+      },
+      "2c3e68bff156": {
+        "mode": "partial"
       }
     },
     "06-subgraphs/04-authorization.md": {
@@ -412,6 +427,9 @@
       },
       "26d6c8f107f0": {
         "mode": "project-specific"
+      },
+      "3f9db5cb77de": {
+        "mode": "project-specific"
       }
     },
     "10-workflows/07-connections-and-secrets.md": {
@@ -428,6 +446,12 @@
     "13-legacy-and-migration/02-legacy-document-models.md": {
       "9636ffc74f25": {
         "mode": "partial"
+      }
+    },
+    "13-legacy-and-migration/04-migrate-to-the-current-form.md": {
+      "53331a2e22cc": {
+        "mode": "excluded",
+        "reason": "an object member: it parses only inside its object"
       }
     }
   }

@@ -37,6 +37,7 @@ It prints each file it writes, then the type id and extension it used. In the pa
 
 ```text
 Wrote document-models/invoice/v1/definition.ts
+Wrote document-models/invoice/v1/errors.ts
 Wrote document-models/invoice/v1/modules/items.ts
 Wrote document-models/invoice/v1/index.ts
 Wrote document-models/invoice/v1/tests/document-model.test.ts
@@ -67,7 +68,7 @@ The scaffold holds a list of items with two operations, `addItem` and `setItemDo
 
 1. In `v1/definition.ts`, set `description`, `extension` and `author`. To change the type id you scaffolded, change `id` now, before any document of the type exists. `upgrades/index.ts`, `v1/tests/document-model.test.ts`, `powerhouse.manifest.json` and `editors/invoice-editor/module.ts` name the type too. To change the editor's type, see [Create an editor](../04-editors/01-create-an-editor.md#know-which-files-are-yours).
 2. In `v1/definition.ts`, replace the example object type, the `scopes.global` schema and its `initialValue`. See [Define the state](03-define-the-state.md).
-3. Replace `v1/modules/items.ts` with the model's modules, one file per module. List each module in `v1/index.ts`. See [Add operations](04-add-operations.md).
+3. Replace `v1/modules/items.ts` with the model's modules, one file per module, and the example errors in `v1/errors.ts` with the errors they throw. List each module in `v1/index.ts`. See [Add operations](04-add-operations.md) and [Operation errors](05-operation-errors.md).
 4. Replace the example tests in `v1/tests/`. See [Test a document model](06-test-a-document-model.md).
 5. Build the editor in `editors/invoice-editor/editor.tsx`. See [Create an editor](../04-editors/01-create-an-editor.md).
 

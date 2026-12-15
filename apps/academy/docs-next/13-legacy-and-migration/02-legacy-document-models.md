@@ -40,13 +40,13 @@ A reducer in `src/reducers/` is a method named `<operation>Operation(state, acti
 
 ## Throw operation errors
 
-Declare each error in the model document with `ADD_OPERATION_ERROR`. Codegen writes a class for it in `gen/<module>/error.ts`. Throw the class by its name:
+Declare each error in the model document with `ADD_OPERATION_ERROR`. Set its `errorCode` in SCREAMING_SNAKE_CASE, such as `LINE_ITEM_NOT_FOUND`. Without one, the error's code is its name, and the [conversion to the current form](04-migrate-to-the-current-form.md#what-happens-to-operation-errors) refuses the model. Give an error the same code in every operation that declares it. Codegen writes a class for it in `gen/<module>/error.ts`. Throw the class by its name:
 
 ```typescript
 throw new LineItemNotFoundError(`No line item has id ${action.input.id}.`);
 ```
 
-When the reducer file names a declared error class, the next generation imports it from `../../gen/<module>/error.js`. Leave that import as it is. Tests read the error from the recorded operation, as in [Test a document model](../02-document-models/06-test-a-document-model.md).
+When the reducer file names a declared error class, the next generation imports it from `../../gen/<module>/error.js`. Leave that import as it is. Tests read `error` and `errorCode` from the recorded operation, as in [Test a document model](../02-document-models/06-test-a-document-model.md). A generated class has no `is`.
 
 ## Regenerate without Vetra
 
@@ -69,4 +69,4 @@ Regenerated document model "<Name>" in document-models/<name>
 - `npm run tsc`
 - `npm run lint:fix`
 - `npm run test:coverage`. Coverage counts `document-models/**/src/reducers/**` and must stay at 95% or more.
-- `ph model check`, which checks legacy document models too.
+- `ph model check`, which checks legacy document models too. It warns with `PH-DM-ERROR-CODE-FORMAT` about an error code that isn't in SCREAMING_SNAKE_CASE. The model keeps working.

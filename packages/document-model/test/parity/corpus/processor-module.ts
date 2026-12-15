@@ -57,6 +57,16 @@ const ProcessorModuleState = ph.object("ProcessorModuleState", {
   },
 });
 
+const UnsupportedProcessorTypeError = ph.error(
+  "UnsupportedProcessorTypeError",
+  {
+    code: "UNSUPPORTED_PROCESSOR_TYPE",
+    description:
+      "The processor type is not `analytics` or `relational`, the kinds codegen can generate.",
+    template: "",
+  },
+);
+
 const context = defineDocumentModel({
   id: "powerhouse/processor",
   name: "Processor Module",
@@ -104,15 +114,7 @@ const baseOperations = context.module("base_operations", {
           type: ph.String({ required: true }),
         },
       }),
-      errors: {
-        UnsupportedProcessorTypeError: {
-          code: "UNSUPPORTED_PROCESSOR_TYPE",
-          name: "UnsupportedProcessorTypeError",
-          description:
-            "The processor type is not `analytics` or `relational`, the kinds codegen can generate.",
-          template: "",
-        },
-      },
+      errors: [UnsupportedProcessorTypeError],
       template: "",
       reducerTemplate: "",
       reduce() {},

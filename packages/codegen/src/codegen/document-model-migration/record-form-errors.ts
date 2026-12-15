@@ -4,6 +4,7 @@
  * `ph.error` declaration per name in the errors.ts beside the version's
  * definition (v<N>/errors.ts), listed by each operation.
  */
+import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {
   type CallExpression,
@@ -53,6 +54,16 @@ import {
   type VersionErrors,
 } from "./operation-errors.js";
 
+/** @experimental One error, as its record form stored it. */
+export type RecordedError = {
+  /** The record key, which the error's id derives from. */
+  readonly key: string;
+  readonly name: string;
+  readonly code: string;
+  readonly description: string | null;
+  readonly template: string | null;
+};
+
 /** @experimental The outcome of rewriting one model's record-form errors. */
 export type RecordFormErrorsMigration =
   | { readonly kind: "unchanged"; readonly dirName: string }
@@ -68,6 +79,13 @@ export type RecordFormErrorsMigration =
       readonly documentType: string;
       readonly versions: readonly number[];
       readonly files: readonly DocumentModelMigrationFile[];
+      /**
+       * Each module file that holds a record, by path, with a list of one
+       * placeholder error in place of every record, so that the model loads.
+       */
+      readonly placeheld: ReadonlyMap<string, string>;
+      /** The errors of each record, by the name of its placeholder error. */
+      readonly recorded: ReadonlyMap<string, readonly RecordedError[]>;
       readonly notes: readonly string[];
     };
 
@@ -90,7 +108,7 @@ type RecordOperation = {
   readonly path: string;
   /** The `errors` member that holds the record. */
   readonly member: PropertyAssignment;
-  readonly errors: readonly DeclaredError[];
+  readonly errors: readonly (DeclaredError & RecordedError)[];
 };
 
 const TEXT_OPTIONS = new Set(["code", "name", "description", "template"]);
@@ -132,6 +150,25 @@ function recordMembers(file: SourceFile): PropertyAssignment[] {
         isOperationConfig(member.getParent()),
     );
 }
+
+/** Whether `statement` is `const <name> = ph.error(...)`. */
+function declaresError(statement: Node, name: string): boolean {
+  const value = Node.isVariableStatement(statement)
+    ? statement
+        .getDeclarations()
+        .find((declaration) => declaration.getName() === name)
+        ?.getInitializer()
+    : undefined;
+  if (!Node.isCallExpression(value)) return false;
+  const callee = value.getExpression();
+  return (
+    Node.isPropertyAccessExpression(callee) && callee.getName() === "error"
+  );
+}
+
+/** The object literal a {@link recordMembers} member holds. */
+const recordOf = (member: PropertyAssignment) =>
+  unwrapExpression(member.getInitializerOrThrow()) as ObjectLiteralExpression;
 
 /**
  * The `errors` members of operations that hold a record the rewrite cannot
@@ -329,12 +366,9 @@ function readRecord(
   of: string,
   operation: string,
   refusals: DocumentModelMigrationRefusal[],
-): DeclaredError[] {
-  const record = unwrapExpression(
-    member.getInitializerOrThrow(),
-  ) as ObjectLiteralExpression;
-  const errors: DeclaredError[] = [];
-  for (const entry of record.getProperties()) {
+): RecordOperation["errors"] {
+  const errors: (DeclaredError & RecordedError)[] = [];
+  for (const entry of recordOf(member).getProperties()) {
     const line = entry.getStartLineNumber();
     const key = Node.isPropertyAssignment(entry)
       ? memberName(entry)
@@ -404,6 +438,7 @@ function readRecord(
     }
     // The record form stores the key as the code when the code is absent.
     errors.push({
+      key,
       name: key,
       code: options.code ?? key,
       description: options.description ?? null,
@@ -651,6 +686,23 @@ export async function migrateRecordFormErrors(options: {
       });
     }
   }
+  const declaredAt = new Map<string, RecordOperation>();
+  for (const record of records) {
+    const { model, module, operation, path, member } = record;
+    const key = `${model.version}\0${operationKey(module, operation)}`;
+    const first = declaredAt.get(key);
+    if (first === undefined) {
+      declaredAt.set(key, record);
+      continue;
+    }
+    refusals.push({
+      file: path,
+      line: member.getStartLineNumber(),
+      reason: `${labelOf(model)}: ${operation} of module ${module} is declared twice, here and at ${first.path}:${first.member.getStartLineNumber()}, so ph migrate cannot tell which errors the operation has.`,
+      repair:
+        "Remove or rename the declaration the version does not use, then migrate again.",
+    });
+  }
   const notes: string[] = [];
   const plans = new Map<
     number,
@@ -731,6 +783,15 @@ export async function migrateRecordFormErrors(options: {
             !Node.isTypeAliasDeclaration(statement),
         );
       if (binding === undefined) continue;
+      if (declaresError(binding, name)) {
+        refusals.push({
+          file: errorsPath,
+          line: binding.getStartLineNumber(),
+          reason: `${of}: ${shown} already declares ${name} with ph.error, and an operation still declares it in a record.`,
+          repair: `Rewrite each record that declares ${name} as a list by hand, with ${name} in it, then migrate again.`,
+        });
+        continue;
+      }
       refusals.push({
         file: errorsPath,
         line: binding.getStartLineNumber(),
@@ -835,8 +896,11 @@ export async function migrateRecordFormErrors(options: {
     byFile.set(record.path, [...(byFile.get(record.path) ?? []), record]);
   }
   const after = new Map<string, string>();
+  const placeheld = new Map<string, string>();
+  const recorded = new Map<string, readonly RecordedError[]>();
   for (const [path, inFile] of byFile) {
     const { file, model } = inFile[0];
+    placeheld.set(path, withPlaceholders(file, inFile, recorded));
     const plan = plans.get(model.version)!;
     const imported = valueImportsFrom(
       input,
@@ -934,8 +998,35 @@ export async function migrateRecordFormErrors(options: {
     documentType: typeOf(models.get(versions.at(-1)!)!),
     versions,
     files,
+    placeheld,
+    recorded,
     notes,
   };
+}
+
+/**
+ * The text of `file` with a list of one placeholder error in place of each
+ * record, whose errors are added to `recorded`. An operation of the loaded
+ * model then tells which record it came from, whichever versions share it.
+ */
+function withPlaceholders(
+  file: SourceFile,
+  records: readonly RecordOperation[],
+  recorded: Map<string, readonly RecordedError[]>,
+): string {
+  // A version can list errors of several files, also of another model's.
+  const owner = createHash("sha256").update(records[0].path).digest();
+  let text = "";
+  let end = 0;
+  const whole = file.getFullText();
+  for (const [index, { member, errors }] of records.entries()) {
+    const name = `Recorded${owner.readUIntBE(0, 6)}X${index}`;
+    recorded.set(name, errors);
+    const record = recordOf(member);
+    text += `${whole.slice(end, record.getStart())}[placeholderPh.error("${name}")]`;
+    end = record.getEnd();
+  }
+  return `${text}${whole.slice(end)}\nimport { ph as placeholderPh } from "document-model";\n`;
 }
 
 /** The names any other file imports from `target`. */

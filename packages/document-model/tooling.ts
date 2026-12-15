@@ -2,6 +2,7 @@ export {
   formatDefinitionDiagnostic,
   formatDefinitionSource,
 } from "./src/definition/kernel/diagnostics.js";
+export { deriveDefinitionId } from "./src/definition/compiler/identity.js";
 export {
   deriveErrorCode,
   isScreamingSnakeCase,

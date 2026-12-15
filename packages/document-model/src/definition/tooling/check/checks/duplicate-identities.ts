@@ -20,12 +20,10 @@ type Claim = { readonly path: DefinitionPath; readonly label: string };
 /**
  * Before a code-first module exists, the compiler refuses duplicate module
  * keys, action types and creator keys, an action type the document runtime
- * owns, and one error name with two codes (in a module for the record form,
- * in the model version for a ph.error list), so for those this check fires
- * only on a stored schema-first model. Two errors of one operation that share
- * a code reach it from a stored model or the record form; the compiler
- * refuses them in a ph.error list. Error names and codes are the ones a
- * reducer error reports (`operationErrorIdentity`).
+ * owns, one error name with two codes, and two errors of one operation that
+ * share a code, so this check fires only on a stored schema-first model. Error
+ * names and codes are the ones a reducer error reports
+ * (`operationErrorIdentity`).
  */
 function duplicates(
   artifact: NormalizedDocumentModelArtifact,

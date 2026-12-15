@@ -11,6 +11,10 @@ const SampleState = ph.object("SampleState", {
   },
 });
 
+const EntryTooLong = ph.error("EntryTooLong", {
+  description: "The entry exceeds the limit.",
+});
+
 const context = defineDocumentModel({
   id: "test/sample",
   name: "Sample",
@@ -44,14 +48,7 @@ const entries = context.module("entries", {
           at: ph.DateTime(),
         },
       }),
-      errors: {
-        EntryTooLong: {
-          code: "ENTRY_TOO_LONG",
-          name: "EntryTooLong",
-          description: "The entry exceeds the limit.",
-          template: null,
-        },
-      },
+      errors: [EntryTooLong],
       examples: [
         {
           key: "add-one",

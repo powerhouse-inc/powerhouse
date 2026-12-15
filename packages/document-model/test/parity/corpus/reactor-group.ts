@@ -52,15 +52,6 @@ const group = context.module("group", {
           name: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidGroupName: {
-          code: "InvalidGroupName",
-          name: "InvalidGroupName",
-          description:
-            "The group name is empty after trimming or longer than 200 characters.",
-          template: "",
-        },
-      },
       template: "",
       reducerTemplate: "",
       reduce() {},
@@ -73,14 +64,6 @@ const group = context.module("group", {
           description: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidGroupDescription: {
-          code: "InvalidGroupDescription",
-          name: "InvalidGroupDescription",
-          description: "The group description is longer than 2000 characters.",
-          template: "",
-        },
-      },
       template: "",
       reducerTemplate: "",
       reduce() {},
@@ -93,27 +76,6 @@ const group = context.module("group", {
           address: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidMemberAddress: {
-          code: "InvalidMemberAddress",
-          name: "InvalidMemberAddress",
-          description: "The member address is empty after trimming.",
-          template: "",
-        },
-        DuplicateMember: {
-          code: "DuplicateMember",
-          name: "DuplicateMember",
-          description:
-            "The address is already a member of the group under case-insensitive comparison.",
-          template: "",
-        },
-        GroupMemberLimitExceeded: {
-          code: "GroupMemberLimitExceeded",
-          name: "GroupMemberLimitExceeded",
-          description: "The group already holds the maximum number of members.",
-          template: "",
-        },
-      },
       template: "",
       reducerTemplate: "",
       reduce() {},
@@ -126,15 +88,6 @@ const group = context.module("group", {
           address: ph.String({ required: true }),
         },
       }),
-      errors: {
-        MemberNotFound: {
-          code: "MemberNotFound",
-          name: "MemberNotFound",
-          description:
-            "The address is not a member of the group under case-insensitive comparison.",
-          template: "",
-        },
-      },
       template: "",
       reducerTemplate: "",
       reduce() {},
