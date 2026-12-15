@@ -19,6 +19,10 @@ export {
   type DocumentModelMigrationReferenceKind,
 } from "./document-model-migration.js";
 export {
+  migrateRecordFormErrors,
+  type RecordFormErrorsMigration,
+} from "./document-model-migration/record-form-errors.js";
+export {
   storedSpecification,
   type StoredSpecification,
 } from "./document-model-migration/stored-specification.js";
