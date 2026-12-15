@@ -13,6 +13,7 @@ An operation is declared in a module file, `document-models/<name>/v<n>/modules/
 // document-models/invoice/v1/modules/line-items.ts
 import { ph } from "document-model";
 import { invoiceModel } from "../definition.js";
+import { DuplicateLineItem } from "../errors.js";
 
 export const invoiceLineItems = invoiceModel.module("line-items", {
   operations: ({ global }) => ({
@@ -24,7 +25,7 @@ export const invoiceLineItems = invoiceModel.module("line-items", {
           quantity: ph.Int({ required: true }),
         },
       }),
-      errors: { DuplicateLineItem: { code: "DUPLICATE_LINE_ITEM" } },
+      errors: [DuplicateLineItem],
       reduce(state, input, { errors }) {
         if (state.lineItems.some((item) => item.id === input.id)) {
           throw new errors.DuplicateLineItem(`Line item ${input.id} exists.`);
@@ -43,7 +44,7 @@ export const invoiceLineItems = invoiceModel.module("line-items", {
 - `invoiceModel.module(key, { operations })` declares the module. The key, such as `"line-items"`, is unique in the version.
 - `global({ ... })` declares an operation on the global state. `local({ ... })` declares one on the local state: `operations: ({ global, local }) => ({ ... })`.
 - `input` is a `ph.input({ fields })`. Fields follow the rules in [Define the state](03-define-the-state.md). Through `ph.ref`, an input can use a `ph.enum` or a named `ph.input`. It cannot use a `ph.object`, so mirror a state object in a `ph.input` of its own.
-- `errors` declares the errors the reducer can throw. See [Operation errors](05-operation-errors.md).
+- `errors` lists the errors the reducer can throw. Declare each one in the version's `errors.ts` with `ph.error("DuplicateLineItem")`. See [Operation errors](05-operation-errors.md).
 - `reduce(state, input, context)` changes the scope's state, `state`, in place. It returns nothing.
 
 ## Name the operation
@@ -117,4 +118,4 @@ clearLineItems: global({
 
 ## Check the change
 
-Run `ph model check` and `npm run tsc`, then test the operation and each error it declares. See [Test a document model](06-test-a-document-model.md). Update the editor if it dispatches the operation.
+Run `ph model check` and `npm run tsc`, then test the operation and each error it lists. See [Test a document model](06-test-a-document-model.md). Update the editor if it dispatches the operation.

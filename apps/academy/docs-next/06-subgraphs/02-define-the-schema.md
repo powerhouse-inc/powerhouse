@@ -125,6 +125,8 @@ throw new GraphQLError("No todo list has this id.", {
 });
 ```
 
+A resolver can also throw an error that a document model declares. The client gets its code and name. See [Throw a model's error from a resolver](03-read-and-write-documents.md#throw-a-models-error-from-a-resolver).
+
 `SubgraphError` is the error Switchboard throws when it refuses a subgraph class or instance. The message names each problem by code. For example, `PH-SG-RESOLVER-MISSING` means an entry has no `resolve` where it needs one. `PH-SG-NAME-INVALID` means `subgraphName` is not lowercase kebab-case.
 
 `ph model check` loads the project's `Subgraph` classes and reports these problems before Switchboard does. It also reports a name another subgraph holds (`PH-SG-NAME-RESERVED`). See [Check your work](../01-get-started/07-check-your-work.md).

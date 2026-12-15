@@ -1,5 +1,85 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — operation errors are declared once with `ph.error`
+
+### ✨ Declare an error in `errors.ts` and list it on the operations that throw it
+
+A `defineDocumentModel` model declares each operation error once, and every operation that throws it lists it:
+
+```typescript
+// document-models/todo/v1/errors.ts
+import { ph } from "document-model";
+
+export const ItemNotFound = ph.error("ItemNotFound", {
+  description: "No item has the given id.",
+});
+
+// document-models/todo/v1/modules/items.ts, inside operations
+removeItem: global({
+  input: ph.input({ fields: { id: ph.OID({ required: true }) } }),
+  errors: [ItemNotFound],
+  reduce(state, input, { errors }) {
+    const index = state.items.findIndex((item) => item.id === input.id);
+    if (index === -1) throw new errors.ItemNotFound(`No item has id ${input.id}.`);
+    state.items.splice(index, 1);
+  },
+}),
+```
+
+- The code is derived from the name: `ItemNotFound` has the code `ITEM_NOT_FOUND`. Pass `code` for another one. A code must be SCREAMING_SNAKE_CASE, and one that isn't fails to compile and to load.
+- One name is one error in a model version. To word an error for one operation, list `ItemNotFound.describe("…")`.
+- `ItemNotFound.is(value)` tells whether a thrown error, a recorded operation, a job outcome or a GraphQL error reports that error. A rejection on a base-reducer 3 document, the default for documents a 6.3 reactor creates, carries only its message, so `is` returns `false` for it.
+
+`ph generate document-model --name` writes a `v1/errors.ts` like the one above.
+
+### ⚠️ Breaking (6.3 dev channel only): the record form is gone
+
+The dev releases declared errors as a record in each operation: `errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } }`. That form no longer compiles, and a model that uses it doesn't load. The load error names the fix.
+
+✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph generate all`. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
+
+### ⚡ What `ph migrate --document-models` refuses
+
+A legacy document model and a record-form model convert by the same rules. `ph migrate` never changes an error's name, code or description, so it refuses a model whose errors `ph.error` can't express, before it writes any file. The output names the version, the operations, the error and its codes.
+
+- **One error name with several codes in a model version.** Give the error one code in every operation, or split it into errors with their own names.
+- **A code that isn't SCREAMING_SNAKE_CASE**, such as `DuplicateItem` or `duplicate-item`. An error without a code has its name as the code, so it is refused too. Set a code such as `DUPLICATE_ITEM` on the error.
+- **A name that isn't PascalCase**, such as `duplicateItem`, or `InvalidDID` with its run of capitals. Rename the error to the name in the message, such as `InvalidDid`.
+- **One error name with several templates in a model version.** Give the error one template.
+
+`ph model check` warns about such a code in a legacy document model (`PH-DM-ERROR-CODE-FORMAT`), so you can find them before you migrate. The warning doesn't change the exit status, and the model keeps working.
+
+### ⚡ A migrated model can report other error codes
+
+A migrated model throws the errors it declares, so a rejection reports the declared code. Before, the code came from the class the reducer threw, and a class that a 6.2 project generated, or that an earlier `ph migrate --document-models` kept in `errors.ts`, reports its own name. For example, an error declared with the code `INVALID_APP_DID` and thrown as a plain `InvalidAppDidError` class reported `"InvalidAppDidError"`, and reports `"INVALID_APP_DID"` after the migration. `ph migrate` prints a note with each code that changes.
+
+✅ **What to do:** where your code compares `errorCode` with one of the names in that note, compare it with the declared code, or use `InvalidAppDidError.is(error)`.
+
+---
+
+## 🚀 **Unreleased** — a rejected action is an error for GraphQL clients, editors and workflows
+
+### ⚠️ Per-model GraphQL mutations return an error when the action is rejected
+
+A mutation generated for one operation of a document model, such as `mutation { Todo { removeItem(...) } }`, used to answer with the document and no error when the reducer threw. It now returns a GraphQL error with the message the reducer gave. `extensions.code` is:
+
+- the declared code, with the error's name in `extensions.errorName`
+- `OPERATION_REJECTED` when the rejection has no declared code: the reducer threw a plain `Error`, or the document is on base-reducer 3, whose rejections carry only a message
+
+`execute` and `mutateDocument` take several actions, so they still return the document. The `…Async` mutations still return a job id. Read the outcome of each action from `executeBatch` or from `jobStatus { result }`.
+
+✅ **What to do:** handle `errors` in the response of these mutations. A client that ignored a rejected action now gets an error for it.
+
+### ✨ Rejections carry the declared error
+
+- `OperationRejectedError`, which `dispatch` gives an editor, has `errorName` and `errorCode`, so `ItemNotFound.is(error)` matches on a base-reducer 2 document.
+- The error `assertActionsApplied` throws in a workflow piece lists the rejected actions in `rejected`.
+- A subgraph can forward a rejected outcome with `rejectionGraphQLError` from `@powerhousedao/reactor-api`, which sets the same codes, or throw the model's own error: a client gets its code and name in `extensions`.
+
+⚠️ **Breaking (6.3 dev channel only):** `OperationRejectedError.fromOperation` is replaced by `OperationRejectedError.fromResult(documentId, actionType, result)`, which takes an action's result from a job instead of a stored operation.
+
+---
+
 ## 🚀 **Unreleased** — `ph build` no longer builds subgraphs for the browser
 
 ### ⚠️ A 6.2 project's `./subgraphs` export names a file the build doesn't write
@@ -23,7 +103,7 @@ Subgraphs run only on a server, so `ph build` now builds them for Node only and 
 
 An error that an operation declares in a document model spec has a `name` and a `code`, such as `DuplicateItemError` and `DUPLICATE_ITEM`. Codegen in 6.2 ignored the `code` and set each generated error class's `errorCode` to the class name. Codegen in 6.3 uses the declared `code`, as `defineDocumentModel` models do, and falls back to the name when the spec gives no code.
 
-A legacy model that 6.2 generated keeps its error classes until it is regenerated. `ph generate document-model` with `--document`, `--dir` or `--all`, `ph generate all`, a bare `ph migrate` and a save in Vetra Studio all regenerate it. For the error above, `gen/<module>/error.ts` changes from `errorCode = "DuplicateItemError"` to `errorCode = "DUPLICATE_ITEM"`, and the `ErrorCode` type changes to match. Class names, imports and default messages stay the same. `ph migrate --document-models` keeps the code each class reports.
+A legacy model that 6.2 generated keeps its error classes until it is regenerated. `ph generate document-model` with `--document`, `--dir` or `--all`, `ph generate all`, a bare `ph migrate` and a save in Vetra Studio all regenerate it. For the error above, `gen/<module>/error.ts` changes from `errorCode = "DuplicateItemError"` to `errorCode = "DUPLICATE_ITEM"`, and the `ErrorCode` type changes to match. Class names, imports and default messages stay the same. `ph migrate --document-models` makes a converted model report the declared code, too.
 
 Nothing stored changes. The reactor stores only a failed operation's `error` message, so documents read from a store, through GraphQL or by sync are the same before and after. The new code shows only where a caller reads it:
 

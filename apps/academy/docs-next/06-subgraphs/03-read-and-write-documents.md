@@ -1,6 +1,6 @@
 ---
 title: Read and write documents in a resolver
-description: Read documents with `request.clients.read`, dispatch actions with `request.clients.write` in a mutation, wait for the write, create a document in a drive, resolve a slug to an id, and set up and release a subgraph. Read it when a subgraph resolver reads or changes documents.
+description: Read documents with `request.clients.read`, dispatch actions with `request.clients.write` in a mutation, wait for the write, report a rejected action as a GraphQL error, create a document in a drive, resolve a slug to an id, and set up and release a subgraph. Read it when a subgraph resolver reads or changes documents.
 ---
 
 # Read and write documents in a resolver
@@ -16,9 +16,11 @@ The examples are entries of the array that `getSchema` returns. They use the `To
 
 ```ts
 // subgraphs/todo-search/index.ts
+import { rejectionGraphQLError } from "@powerhousedao/reactor-api";
 import { ph } from "document-model";
 import { GraphQLError } from "graphql";
 import { TodoList } from "../../document-models/todo-list/index.js";
+import { DuplicateItem } from "../../document-models/todo-list/v1/errors.js";
 ```
 
 See [Use a document model in code](../02-document-models/08-use-a-document-model-in-code.md) for the model's `actions` and `utils`.
@@ -71,12 +73,8 @@ schema.mutation("todoSearchAddItem", {
     const rejected = job.result?.actions.find(
       (action) => action.kind !== "applied",
     );
-    if (rejected?.kind === "reducer-error") {
-      throw new GraphQLError(rejected.message, {
-        extensions: { code: rejected.code },
-      });
-    }
-    return rejected === undefined;
+    if (rejected) throw rejectionGraphQLError(rejected);
+    return true;
   },
 }),
 ```
@@ -89,7 +87,46 @@ schema.mutation("todoSearchAddItem", {
 | `write.readable` | The read models hold the operations, so a read sees them. |
 | `write.document()` | After `readable`, with the updated document. |
 
-A stage rejects with `JobFailedError` when the job fails. A reducer error doesn't fail the job. The operation is stored with its error, and the job completes. `job.result.actions` holds one outcome per action. `kind` is `"applied"`, `"reducer-error"` (with `message` and the error's `code`), or `"denied"` (with `reason`). `job.result.allApplied` is `false` when any action was not applied.
+A stage rejects with `JobFailedError` when the job fails. That includes a write the document's policy denies. Nothing is stored then. To answer it with `FORBIDDEN`, catch the error and check that `error.job.error?.name` is `"AuthorizationDeniedError"`.
+
+A reducer error doesn't fail the job. The operation is stored with its error, and the job completes. `job.result.actions` holds one outcome per action. `kind` is `"applied"`, or `"reducer-error"` with `message`, and a declared error's `name` and `code` when the outcome has them. The type also has `"denied"`, which a new write doesn't get. `job.result.allApplied` is `false` when any action was not applied.
+
+## Report a rejected action
+
+`rejectionGraphQLError(outcome)` makes a GraphQL error from an outcome that isn't `"applied"`. The client gets the reducer's message with these `extensions`:
+
+| Outcome | `code` | `errorName` |
+| --- | --- | --- |
+| An error the model declares | The error's code, such as `DUPLICATE_ITEM` | The error's name, such as `DuplicateItem` |
+| A reducer error without a declared code | `OPERATION_REJECTED` | None |
+
+On a base-reducer 3 document, the default for documents a reactor creates, the outcome of a declared error has only `message`, so the client gets `OPERATION_REJECTED`. See [Operation errors](../02-document-models/05-operation-errors.md).
+
+To treat one declared error differently, test the outcome with the error's `is()`. On a base-reducer 3 document it returns `false`.
+
+```ts
+// Before `throw rejectionGraphQLError(rejected)`: an item that exists is not a failure.
+if (DuplicateItem.is(rejected)) return false;
+```
+
+`is()` compares the error's name and code, not the document type. Another model can declare an error with the same name and code. Test only the outcomes of a document whose model declares the error.
+
+## Throw a model's error from a resolver
+
+To send the declared code whatever the document's base-reducer version is, check the rule before you dispatch, and throw the model's error:
+
+```ts
+// In the resolver of `todoSearchAddItem`, before `write.execute`
+const document = await request.clients.read.get(handle.fetchIdentifier);
+if (!TodoList.utils.isDocumentOfType(document)) {
+  throw new GraphQLError("The document is not a todo list.");
+}
+if (document.state.global.items.some((item) => item.id === args.id)) {
+  throw new DuplicateItem(`Item ${args.id} is already in the list.`);
+}
+```
+
+The client gets `code: "DUPLICATE_ITEM"` and `errorName: "DuplicateItem"` in `extensions`. Another write can land between the read and the dispatch, so keep the check of the outcome.
 
 ## Create a document in a drive
 

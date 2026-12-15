@@ -47,10 +47,11 @@ describe("Invoice v1 line items", () => {
 
 ## Test a rejected operation
 
-`reducer` doesn't throw when an operation's `reduce` throws. It records the operation with the error message in `error`. Read the last operation it recorded:
+`reducer` doesn't throw when an operation's `reduce` throws. It records the operation with the error. Read the last operation it recorded, and check which error rejected it with the error's `is`:
 
 ```typescript
 // document-models/invoice/v1/tests/line-items.test.ts, inside describe
+// import { LineItemNotFound } from "../errors.js";
 it("rejects a missing line item", () => {
   const document = reducer(
     utils.createDocument(),
@@ -58,10 +59,12 @@ it("rejects a missing line item", () => {
   );
   const operation = document.operations.global.at(-1);
   expect(operation?.error).toBe("No line item has id li-9.");
-  expect(operation?.errorCode).toBe("LINE_ITEM_NOT_FOUND");
+  expect(LineItemNotFound.is(operation)).toBe(true);
   expect(document.state.global.lineItems).toStrictEqual([]);
 });
 ```
+
+`is` compares the recorded name and code, which a document from `utils.createDocument()` keeps. A document that a reactor created records only the message by default, so `is` returns `false` for it. See [Recognize an error](05-operation-errors.md#recognize-an-error).
 
 Don't use `expect(() => reducer(...)).toThrow()` for a declared error. It never throws.
 
@@ -138,7 +141,7 @@ npm run test:coverage
 
 ## Reach the branches
 
-Cover the main path of each operation and every error it declares. Each error is a branch.
+Cover the main path of each operation and every error it lists. Each error is a branch.
 
 Write a few scenario tests first, each running many operations the way a user would. Then sort each uncovered branch before you write a test for it:
 

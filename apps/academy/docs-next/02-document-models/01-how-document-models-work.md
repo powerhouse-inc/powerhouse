@@ -31,7 +31,7 @@ Reducers are pure and synchronous. Every peer that holds a document replays its 
 A module is a named group of related operations. Each operation declares three things:
 
 - its input, declared with `ph.input`;
-- the errors its reducer can throw;
+- the errors its reducer can throw, a list of errors declared with `ph.error`;
 - its reducer, `reduce(state, input, context)`, which changes `state` in place.
 
 The names around an operation derive from its key. The key `addLineItem` gives the action creator `actions.addLineItem`, the action type `ADD_LINE_ITEM`, and the GraphQL input type `AddLineItemInput`. Nothing is generated from a module, so the declaration is the only place to change.
@@ -49,6 +49,7 @@ A change that existing documents cannot follow, such as a renamed field or a rem
 | File | Holds |
 | --- | --- |
 | `v1/definition.ts` | `defineDocumentModel`: id, name, extension, author, state types, and initial values. It exports `invoiceModel`. |
+| `v1/errors.ts` | The errors the operations throw, declared with `ph.error`. |
 | `v1/modules/<module>.ts` | One module, declared with `invoiceModel.module(...)`. |
 | `v1/index.ts` | The version: `invoiceModel.version({ modules: [...] })`, exported as `invoiceV1`. |
 | `v1/tests/*.test.ts` | The version's tests. |

@@ -23,6 +23,9 @@ Each entry gives the claim, the fact, and the source at the time the entry was w
 - **Claim:** the sync page tells the reader how to handle failed operations, but stops at "they move to the dead letter and the status becomes `ERROR`".
   **Fact:** recovery exists. `requeueDeadLetter` and `clearDeadLetter` are on the sync manager, the browser proxy and the admin Inspector ops. No GraphQL mutation requeues or clears a dead letter.
   **Source:** `packages/reactor/src/sync/interfaces.ts:364`, `:370`.
+- **Claim:** an action the document's policy denies is stored, its job reaches `READ_READY`, and the caller gets an outcome of kind `denied`.
+  **Fact:** a submitted action that the policy denies fails its whole job with `AuthorizationDeniedError`, and nothing is stored. `dispatch` gives `onErrors` a `JobFailedError`. Only an operation that arrives by sync, or one already stored, is stored as denied.
+  **Source:** `packages/reactor/src/executor/simple-job-executor.ts:2081-2092`, `:3070-3087`.
 
 ## Subgraphs
 
