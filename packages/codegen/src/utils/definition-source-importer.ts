@@ -46,12 +46,18 @@ type Environment = {
  * through the one TypeScript import adapter codegen already owns.
  */
 export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImportInterface {
+  readonly #sources: ReadonlyMap<string, string>;
   #revision: Sha256Digest | undefined;
   #environment: Environment = {
     server: undefined,
     cacheDir: undefined,
     sourceFiles: new Map(),
   };
+
+  /** `sources` holds the text to evaluate instead of a file's own, by package-relative path. */
+  constructor(sources: ReadonlyMap<string, string> = new Map()) {
+    this.#sources = sources;
+  }
 
   async importModule(request: {
     readonly packageRoot: string;
@@ -63,7 +69,7 @@ export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImport
       const cacheDir = mkdtempSync(join(tmpdir(), "ph-definition-vite-"));
       this.#revision = request.packageRevision;
       this.#environment = {
-        server: createViteServer(request.packageRoot, cacheDir),
+        server: createViteServer(request.packageRoot, cacheDir, this.#sources),
         cacheDir,
         sourceFiles: new Map(),
       };
@@ -156,9 +162,28 @@ const PACKAGES_SHARING_MODULE_STATE = [
   "@powerhousedao/shared",
 ];
 
+/** Serves each of `sources` in place of its file. Vite names a module by its real path. */
+function servedSources(
+  packageRoot: string,
+  sources: ReadonlyMap<string, string>,
+) {
+  const texts = new Map(
+    [...sources].map(([path, text]) => [
+      realpathSync.native(join(packageRoot, path)).replaceAll("\\", "/"),
+      text,
+    ]),
+  );
+  return {
+    name: "ph-served-sources",
+    enforce: "pre" as const,
+    load: (id: string) => texts.get(id.split("?")[0]),
+  };
+}
+
 async function createViteServer(
   packageRoot: string,
   cacheDir: string,
+  sources: ReadonlyMap<string, string>,
 ): Promise<ViteServer> {
   const { createServer } = await import("vite");
   return await createServer({
@@ -167,6 +192,9 @@ async function createViteServer(
     cacheDir,
     logLevel: "silent",
     appType: "custom",
+    ...(sources.size > 0 && {
+      plugins: [servedSources(packageRoot, sources)],
+    }),
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
     ssr: { external: PACKAGES_SHARING_MODULE_STATE },

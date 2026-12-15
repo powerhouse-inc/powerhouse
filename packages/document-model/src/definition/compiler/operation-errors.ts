@@ -19,41 +19,15 @@ export type ReducerErrorClass = new (message?: string) => Error & {
   readonly errorCode: string;
 };
 
-/**
- * Who declared each error name in a model version first: a `ph.error` class,
- * or a record-form error (whose class name is the error name).
- */
-export type ErrorNameClaims = Map<string, ErrorNameClaim>;
-
-type ErrorNameClaim =
-  | {
-      readonly form: "list";
-      readonly errorClass: ReducerErrorClass;
-      readonly code: string;
-      readonly path: DefinitionPath;
-    }
-  | {
-      readonly form: "record";
-      readonly path: DefinitionPath;
-    };
-
-/** Reports an error name that `ph.error` and the record form both declare. */
-export function reportMixedDeclaration(
-  collector: Collector,
-  name: string,
-  path: DefinitionPath,
-  first: DefinitionPath,
-): void {
-  collector.add({
-    code: "PH-DM-DUPLICATE-NAME",
-    path,
-    message: `Error name ${name} is declared by ph.error and by the record form in this model version.`,
-    expected: "one declaration per error name in a model version",
-    received: name,
-    repair: `Declare ${name} once with ph.error, and list it in every operation that throws it.`,
-    related: [{ path: first, message: "First declared here." }],
-  });
-}
+/** Who declared each error name in a model version first. */
+export type ErrorNameClaims = Map<
+  string,
+  {
+    readonly errorClass: ReducerErrorClass;
+    readonly code: string;
+    readonly path: DefinitionPath;
+  }
+>;
 
 type ListedError = {
   readonly errorClass: ReducerErrorClass;
@@ -132,10 +106,6 @@ export function compileListedErrors(
     if (error === undefined) return;
     const { name, code } = error.declaration;
     const claim = claims.get(name);
-    if (claim?.form === "record") {
-      reportMixedDeclaration(collector, name, entryPath, claim.path);
-      return;
-    }
     if (claim !== undefined && claim.errorClass !== error.errorClass) {
       collector.add({
         code: "PH-DM-DUPLICATE-NAME",
@@ -163,7 +133,6 @@ export function compileListedErrors(
     }
     if (claim === undefined) {
       claims.set(name, {
-        form: "list",
         errorClass: error.errorClass,
         code,
         path: entryPath,

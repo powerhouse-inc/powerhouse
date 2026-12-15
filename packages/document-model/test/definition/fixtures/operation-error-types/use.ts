@@ -218,14 +218,20 @@ model.module("items", {
       },
     }),
     record: global({
-      input,
+      input: ph.input({ fields: { by: ph.Int({ required: true }) } }),
+      // @ts-expect-error errors is a list, not a record
       errors: { LimitReached: { code: "LIMIT" } },
-      reduce(_state, _input, { errors: classes }) {
-        same<
-          Equal<InstanceType<typeof classes.LimitReached>["errorCode"], "LIMIT">
-        >();
+      reduce(state, { by }, { errors: classes }) {
+        same<Equal<typeof by, number>>();
+        state.count += by;
+        // @ts-expect-error a record declares no class
+        void classes.LimitReached;
       },
     }),
+    // @ts-expect-error errors is a list, not an empty record
+    emptyRecord: global({ input, errors: {}, reduce() {} }),
+    // @ts-expect-error errors is a list, not one class
+    oneClass: global({ input, errors: ItemNotFound, reduce() {} }),
     // A name typed string is left to the load diagnostic.
     wide: global({ input, errors: [WideName, WideName], reduce() {} }),
     withWide: global({

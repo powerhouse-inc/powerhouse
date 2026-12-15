@@ -5,18 +5,16 @@ import {
   type DocumentModelCompilationConfig,
   type ModuleDeclaration,
   type OperationDeclaration,
-  type OperationErrorsDeclaration,
   type OperationReducer,
   type ScopeDeclaration,
   type StateRootDescriptor,
 } from "../compiler/compile.js";
-import type { RecordErrorDeclaration } from "../compiler/record-form-errors.js";
 import {
   deriveDocumentModelNames,
   deriveModuleTypeName,
-  deriveOperationErrorClassName,
 } from "../compiler/naming.js";
 import { isTypeDescriptor } from "../dsl/descriptor-registry.js";
+import { errorListingOf } from "../dsl/operation-error-registry.js";
 import type { InputDescriptor } from "../dsl/types.js";
 import {
   rejectionReceived,
@@ -372,82 +370,39 @@ const OPERATION_KEYS = [
   "reducerTemplate",
   "reduce",
 ];
-const ERROR_KEYS = ["code", "name", "description", "template"] as const;
+
+/** Whether `errors` is a record such as `{ LimitReached: { code } }`. */
+function isErrorRecord(value: unknown): boolean {
+  return (
+    describeReceived(value) === "object" && errorListingOf(value) === undefined
+  );
+}
 
 function normalizeErrors(
   collector: ModelCollector,
   value: unknown,
   path: DefinitionPath,
-): OperationErrorsDeclaration {
-  if (value === undefined) return { form: "list", entries: [] };
-  if (Array.isArray(value)) {
-    return { form: "list", entries: takeArray(collector, value, path) ?? [] };
-  }
-  return {
-    form: "record",
-    entries: normalizeRecordErrors(collector, value, path),
-  };
-}
-
-function normalizeRecordErrors(
-  collector: ModelCollector,
-  value: unknown,
-  path: DefinitionPath,
-): Readonly<Record<string, RecordErrorDeclaration>> {
-  const errors = take(collector, snapshotRecord(value, undefined, path), []);
-  if (errors === undefined) return {};
-  const normalized: Record<string, RecordErrorDeclaration> = {};
-  for (const [key, declaration] of Object.entries(errors)) {
-    const errorPath = [...path, key];
-    if (key.length === 0 || !isNFC(key)) {
-      collector.add({
-        code: "PH-DM-IDENTITY-INVALID",
-        path: errorPath,
-        message:
-          "An error key is an identity segment, so it must be a nonempty string already in Unicode NFC.",
-        expected: "a nonempty NFC error key",
-        received: key,
-        repair: "Rewrite the error key in Unicode NFC.",
-      });
-      continue;
-    }
-    const className = deriveOperationErrorClassName(key);
-    if (className !== key) {
-      collector.add({
-        code: "PH-DM-DECLARATION-INVALID",
-        path: errorPath,
-        message: `Error key ${JSON.stringify(key)} derives the class name ${JSON.stringify(className)}, so the message a failed operation persists would differ from the one a legacy document model persists.`,
-        expected: className,
-        received: key,
-        repair: `Rename the error to ${JSON.stringify(className)}.`,
-      });
-      continue;
-    }
-    const metadata = take(
-      collector,
-      snapshotDataRecord(declaration, ERROR_KEYS, errorPath),
-      ERROR_KEYS,
-    );
-    if (metadata === undefined) continue;
-    const entry: Record<string, string | null> = {};
-    let valid = true;
-    for (const member of ERROR_KEYS) {
-      if (!Object.hasOwn(metadata, member)) continue;
-      const text = optionalString(collector, metadata[member], [
-        ...errorPath,
-        member,
-      ]);
-      if (text === undefined) valid = false;
-      else entry[member] = text;
-    }
-    if (valid) normalized[key] = entry;
-  }
-  return normalized;
+): readonly unknown[] {
+  if (value === undefined) return [];
+  const received = describeReceived(value);
+  if (received === "array") return takeArray(collector, value, path) ?? [];
+  collector.add({
+    code: "PH-DM-DECLARATION-INVALID",
+    path,
+    message: "An operation's errors must be a list.",
+    expected: "a list of ph.error classes",
+    received,
+    repair:
+      "Declare each error with ph.error and list it, as in errors: [ItemNotFound].",
+  });
+  return [];
 }
 
 type OperationStage = {
   readonly declarations: Map<object, Omit<OperationDeclaration, "key">>;
   readonly rejected: Set<object>;
+  /** Operations whose `errors` is a record. */
+  readonly errorRecords: Set<unknown>;
 };
 
 const builtTokens = new WeakSet<object>();
@@ -504,13 +459,17 @@ function operationBuilder<TState, TScope extends "global" | "local">(
       });
       return reject();
     }
+    const declaresRecord = isErrorRecord(config.errors);
+    if (declaresRecord) stage.errorRecords.add(token);
     const text = (key: string) =>
       optionalString(collector, config[key], [...path, key]) ?? null;
     stage.declarations.set(token, {
       scope,
       input: descriptor as InputDescriptor,
       description: text("description"),
-      errors: normalizeErrors(collector, config.errors, [...path, "errors"]),
+      errors: declaresRecord
+        ? []
+        : normalizeErrors(collector, config.errors, [...path, "errors"]),
       examples: normalizeExamples(collector, config.examples, [
         ...path,
         "examples",
@@ -557,6 +516,22 @@ function normalizeModuleKey(
   return moduleKey;
 }
 
+function reportErrorRecords(
+  collector: ModelCollector,
+  operationKeys: readonly string[],
+): void {
+  if (operationKeys.length === 0) return;
+  collector.add({
+    code: "PH-DM-DECLARATION-INVALID",
+    path: ["module", "operations", operationKeys[0], "errors"],
+    message: `An operation's errors must be a list of ph.error classes, and these operations declare a record: ${operationKeys.map((key) => JSON.stringify(key)).join(", ")}.`,
+    expected: "errors: [ItemNotFound]",
+    received: "object",
+    repair:
+      "Run ph migrate --document-models to rewrite them, or declare each error with ph.error and list its class, as in errors: [ItemNotFound].",
+  });
+}
+
 function normalizeModule(
   collector: ModelCollector,
   key: unknown,
@@ -590,6 +565,7 @@ function normalizeModule(
   const stage: OperationStage = {
     declarations: new Map(),
     rejected: new Set(),
+    errorRecords: new Set(),
   };
   const declared = (declaration.operations as (builders: object) => unknown)({
     global: operationBuilder(collector, stage, "global"),
@@ -601,6 +577,12 @@ function normalizeModule(
     [],
   );
   if (operationMap === undefined) return undefined;
+  reportErrorRecords(
+    collector,
+    Object.keys(operationMap).filter((operationKey) =>
+      stage.errorRecords.has(operationMap[operationKey]),
+    ),
+  );
   const operations: OperationDeclaration[] = [];
   const seen = new Map<object, string>();
   for (const [operationKey, candidate] of Object.entries(operationMap)) {

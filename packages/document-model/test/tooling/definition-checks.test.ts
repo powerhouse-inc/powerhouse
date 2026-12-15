@@ -160,8 +160,6 @@ function ledger(options: {
   readonly id?: string;
   readonly scalar?: ReturnType<typeof defineScalar>;
   readonly errors?: readonly OperationErrorEntry[];
-  /** The record form, for what a ph.error list cannot express. */
-  readonly recordErrors?: Readonly<Record<string, { readonly code: string }>>;
 }) {
   const model = defineDocumentModel({
     id: options.id ?? "test/ledger",
@@ -191,22 +189,13 @@ function ledger(options: {
         fields: { amount: ph.Int({ required: true }) },
       });
       return {
-        addAmount:
-          options.recordErrors === undefined
-            ? global({
-                input,
-                errors: options.errors ?? [],
-                reduce(state, { amount }) {
-                  state.total += amount;
-                },
-              })
-            : global({
-                input,
-                errors: options.recordErrors,
-                reduce(state, { amount }) {
-                  state.total += amount;
-                },
-              }),
+        addAmount: global({
+          input,
+          errors: options.errors ?? [],
+          reduce(state, { amount }) {
+            state.total += amount;
+          },
+        }),
       };
     },
   });
@@ -489,19 +478,30 @@ describe("duplicate-identities", () => {
     ]);
   });
 
-  it("reports two errors of one code-first operation that share a code", async () => {
+  it("reports two errors of one stored operation that share a code", async () => {
+    const stored = JSON.parse(
+      storedModel("test/shelf", "Shelf", {
+        modules: [
+          {
+            id: "main",
+            name: "main",
+            description: null,
+            operations: [
+              operation(
+                "SET_TITLE",
+                "input SetTitleInput {\n  title: String!\n}",
+                [
+                  { id: "overdrawn", name: "Overdrawn", code: "LIMIT" },
+                  { id: "frozen", name: "Frozen", code: "LIMIT" },
+                ],
+              ),
+            ],
+          },
+        ],
+      }),
+    ) as unknown;
     const diagnostics = await run("duplicate-identities", {
-      artifacts: [
-        codeFirst(
-          // The record form: the compiler refuses this in a ph.error list.
-          ledger({
-            recordErrors: {
-              Overdrawn: { code: "LIMIT" },
-              Frozen: { code: "LIMIT" },
-            },
-          }),
-        ),
-      ],
+      artifacts: [schemaFirst(stored)],
     });
     expect(
       diagnostics.map(({ code, path, message }) => ({ code, path, message })),
@@ -858,13 +858,22 @@ describe("error-code-format", () => {
     ).toStrictEqual([]);
   });
 
-  it("leaves code-first models to the compiler", async () => {
+  it("leaves code-first models to ph.error", async () => {
+    const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
+    const { definition } = artifact;
     expect(
       await run("error-code-format", {
         artifacts: [
-          codeFirst(
-            ledger({ recordErrors: { Overdrawn: { code: "Overdrawn" } } }),
-          ),
+          {
+            ...artifact,
+            definition: {
+              ...definition,
+              compatibility: {
+                ...definition.compatibility,
+                identity: "derived-v1",
+              },
+            },
+          },
         ],
       }),
     ).toStrictEqual([]);

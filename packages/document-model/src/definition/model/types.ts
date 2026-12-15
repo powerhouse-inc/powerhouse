@@ -10,7 +10,6 @@ import type {
   StateRootDescriptor,
 } from "../compiler/compile.js";
 import type { DocumentModelActionType } from "../compiler/naming.js";
-import type { RecordErrorDeclaration } from "../compiler/record-form-errors.js";
 import type {
   ListedErrorClasses,
   OperationErrorEntry,
@@ -91,39 +90,11 @@ export type ModelState<
   local: LocalStateOfDescriptor<TLocal>;
 };
 
-type ErrorDeclarations = Readonly<Record<string, RecordErrorDeclaration>>;
-
-/** An operation's `errors`: a list of `ph.error` classes, or the record form. */
-type OperationErrors = readonly OperationErrorEntry[] | ErrorDeclarations;
-
-type RecordErrorCodeOf<TKey extends string, TError> = TError extends {
-  readonly code: infer TCode extends string;
-}
-  ? TCode extends ""
-    ? TError extends { readonly name: string }
-      ? string
-      : TKey
-    : TCode
-  : TKey;
-
-type RecordErrorClasses<TErrors extends ErrorDeclarations> = {
-  readonly [K in keyof TErrors & string]: new (
-    message?: string,
-  ) => Error & { readonly errorCode: RecordErrorCodeOf<K, TErrors[K]> };
-};
-
-type OperationErrorClasses<TErrors extends OperationErrors> =
-  TErrors extends readonly unknown[]
-    ? ListedErrorClasses<TErrors>
-    : TErrors extends ErrorDeclarations
-      ? RecordErrorClasses<TErrors>
-      : never;
-
 type ModelOperationContext<
   TInput extends InputDescriptor,
-  TErrors extends OperationErrors,
+  TErrors extends readonly OperationErrorEntry[],
 > = {
-  readonly errors: OperationErrorClasses<TErrors>;
+  readonly errors: ListedErrorClasses<TErrors>;
   /** The action being reduced; its input is the same object as `reduce`'s input. */
   readonly action: Action & { readonly input: Mutable<InputOf<TInput>> };
   readonly dispatch: SignalDispatch | undefined;
@@ -132,12 +103,11 @@ type ModelOperationContext<
 type ModelOperationConfig<
   TState,
   TInput extends InputDescriptor,
-  TErrors extends OperationErrors,
+  TErrors extends readonly OperationErrorEntry[],
 > = {
   readonly description?: string;
   readonly input: TInput;
-  readonly errors?: TErrors &
-    (TErrors extends readonly unknown[] ? UniqueErrorNames<TErrors> : unknown);
+  readonly errors?: TErrors & UniqueErrorNames<TErrors>;
   readonly examples?: readonly DefinitionExampleDeclaration[];
   readonly template?: string | null;
   readonly reducerTemplate?: string | null;
@@ -170,7 +140,7 @@ export interface ModelOperationBuilder<
 > {
   <
     const TInput extends InputDescriptor,
-    const TErrors extends OperationErrors = Record<never, never>,
+    const TErrors extends readonly OperationErrorEntry[] = readonly [],
   >(
     config: ModelOperationConfig<TState, TInput, TErrors>,
   ): ModelOperationToken<TInput, TScope>;

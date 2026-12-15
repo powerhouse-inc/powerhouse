@@ -276,17 +276,16 @@ describe("a declaration that cannot be inspected", () => {
     ]);
   });
 
-  it("refuses an operation map or an error map whose keys cannot be read", () => {
+  it("refuses an operation map or an errors value that cannot be read", () => {
     const model = defineDocumentModel(config());
-    const keysThrow = () =>
-      new Proxy(
-        {},
-        {
-          ownKeys() {
-            throw new Error("ownKeys trap ran");
-          },
+    const keysThrow = new Proxy(
+      {},
+      {
+        ownKeys() {
+          throw new Error("ownKeys trap ran");
         },
-      );
+      },
+    );
     const refusal = (declare: () => unknown) =>
       diagnosticsOf(declare).map(({ code, path, received }) => [
         code,
@@ -296,14 +295,14 @@ describe("a declaration that cannot be inspected", () => {
 
     expect([
       ...refusal(() =>
-        model.module("broken", { operations: () => keysThrow() as never }),
+        model.module("broken", { operations: () => keysThrow as never }),
       ),
       ...refusal(() =>
         model.module("broken", {
           operations: ({ global }) => ({
             rename: global({
               input: ph.input({ fields: {} }),
-              errors: keysThrow() as never,
+              errors: revokedProxy() as never,
               reduce() {},
             }),
           }),

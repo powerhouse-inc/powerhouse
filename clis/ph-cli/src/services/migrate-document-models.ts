@@ -11,6 +11,7 @@ import {
 } from "@powerhousedao/codegen";
 import { documentModelsDirOf } from "@powerhousedao/codegen/utils";
 import type {
+  DefinitionDiagnostic,
   DocumentModelDefinition,
   DocumentModelModule,
   DocumentModelModuleDefinition,
@@ -22,6 +23,7 @@ import { camelCase } from "change-case";
 import { isLegacyDocumentModelModule } from "document-model";
 import {
   discoverDocumentModelDirectories,
+  formatDefinitionDiagnostic,
   inspectProjectDefinitions,
 } from "document-model/tooling";
 import { statSync } from "node:fs";
@@ -30,6 +32,11 @@ import { outdatedDependency } from "./installed-version.js";
 import { unifiedDiff } from "./migrate-subgraphs.js";
 import { readProjectDefinitions } from "@powerhousedao/codegen/utils";
 import { projectModuleReferences } from "./project-module-references.js";
+import {
+  recordFormModels,
+  withoutMigrateAdvice,
+  withRecordedErrors,
+} from "./record-form-errors.js";
 import {
   assertChangesWritable,
   errorText,
@@ -163,11 +170,19 @@ export async function migrateDocumentModels(
       rewrites.push(rewrite);
     }
   }
+  // A model with a record does not load, so each file that holds one is read
+  // with placeholder errors until the rewrite replaces it.
+  const placeheld = new Map(
+    rewrites.flatMap((rewrite) =>
+      rewrite.kind === "converted" ? [...rewrite.placeheld] : [],
+    ),
+  );
   if (rewrites.length > 0) {
     const refused = await rewriteRecordForms(
       projectDir,
       modelsDir,
       rewrites,
+      placeheld,
       options.dryRun,
       out,
     );
@@ -178,6 +193,7 @@ export async function migrateDocumentModels(
       projectDir,
       modelsDir,
       entries,
+      placeheld,
       named,
       out,
     );
@@ -230,6 +246,13 @@ export async function migrateDocumentModels(
   if (options.dryRun) {
     if (outdated !== undefined) {
       out(`Note: ${outdated} Until then, a real run converts nothing.\n`);
+    } else {
+      const unloadable = await recordFormModelsAfter(projectDir, placeheld);
+      if (unloadable.length > 0) {
+        out(
+          `Note: A real run converts no legacy document model until the record-form errors of ${unloadable.join(", ")} are rewritten.\n`,
+        );
+      }
     }
     return (await previewModels(run)) || failed ? 1 : 0;
   }
@@ -253,6 +276,7 @@ async function rewriteRecordForms(
     RecordFormErrorsMigration,
     { kind: "converted" | "refused" }
   >[],
+  placeheld: Map<string, string>,
   dryRun: boolean,
   out: (text: string) => void,
 ): Promise<boolean> {
@@ -280,7 +304,7 @@ async function rewriteRecordForms(
       failed = true;
       continue;
     }
-    const text = await rewriteRecordForm(projectDir, rewrite);
+    const text = await rewriteRecordForm(projectDir, label, rewrite, placeheld);
     if (text !== undefined) {
       out(`${label}: ${text}\n`);
       failed = true;
@@ -302,10 +326,16 @@ async function rewriteRecordForms(
   return failed;
 }
 
-/** Writes and verifies one record-form rewrite; returns why it was not kept. */
+/**
+ * Writes and verifies one record-form rewrite; returns why it was not kept.
+ * The definition it must keep is the model loaded from `placeheld`, with the
+ * errors its records declare. A file leaves `placeheld` once it is rewritten.
+ */
 async function rewriteRecordForm(
   projectDir: string,
+  label: string,
   rewrite: Extract<RecordFormErrorsMigration, { kind: "converted" }>,
+  placeheld: Map<string, string>,
 ): Promise<string | undefined> {
   const wanted = [
     {
@@ -315,15 +345,31 @@ async function rewriteRecordForm(
     },
   ];
   let before: StoredDefinitions;
+  let stored: Definitions;
   try {
-    before = await readDefinitions(projectDir, wanted);
+    before = await readDefinitions(projectDir, wanted, placeheld);
+    stored = new Map(
+      [...before.definitions.get(rewrite.dirName)!].map(
+        ([version, definition]) => [
+          version,
+          withRecordedErrors(definition, rewrite.recorded),
+        ],
+      ),
+    );
   } catch (error) {
     return `not rewritten. Loading the model failed: ${errorText(error)}`;
   }
-  const stored = before.definitions.get(rewrite.dirName)!;
   const unread = rewrite.versions.filter((version) => !stored.has(version));
+  if (
+    unread.length > 0 &&
+    before.diagnostics
+      .filter(({ severity }) => severity === "error")
+      .every(({ code }) => code === "PH-INSPECT-SELECTION-UNKNOWN")
+  ) {
+    return `not rewritten. ${label} does not export version ${unread.join(", ")} of ${rewrite.documentType}, so the rewrite could not be checked. Export it from ${label}/index.ts, or rewrite its records by hand, then migrate again.`;
+  }
   if (unread.length > 0) {
-    return `not rewritten. Version ${unread.join(", ")} of ${rewrite.documentType} could not be loaded, so the rewrite could not be checked. Run ph model check to see why.`;
+    return `not rewritten. Version ${unread.join(", ")} of ${rewrite.documentType} could not be loaded without its recorded errors, so the rewrite could not be checked:\n${indented(modelErrors(before.diagnostics, label).map((problem) => withoutMigrateAdvice(problem, label)))}`;
   }
   let backup: FileBackup;
   try {
@@ -332,14 +378,15 @@ async function rewriteRecordForm(
   } catch (error) {
     return `not rewritten; its files are unchanged. Writing them failed: ${errorText(error)}`;
   }
+  for (const path of rewrite.placeheld.keys()) placeheld.delete(path);
   let verification: Verification;
   try {
     verification = await verify(
       projectDir,
       rewrite.documentType,
       stored,
-      before.known,
-      true,
+      before.diagnostics,
+      { sameErrorIds: true, sources: placeheld },
     );
   } catch (error) {
     verification = {
@@ -349,6 +396,7 @@ async function rewriteRecordForm(
   }
   if (!verification.ok) {
     restoreChanges(projectDir, backup);
+    for (const [path, text] of rewrite.placeheld) placeheld.set(path, text);
     return `not rewritten; its files are restored. ${verification.reason}`;
   }
   return undefined;
@@ -392,6 +440,7 @@ async function reportEntryModels(
   projectDir: string,
   modelsDir: string,
   entries: ReadonlyMap<`./${string}`, string>,
+  placeheld: ReadonlyMap<string, string>,
   named: boolean,
   out: (text: string) => void,
 ): Promise<boolean> {
@@ -419,7 +468,7 @@ async function reportEntryModels(
         }
         return result;
       },
-      { allowMissingConfig: true },
+      { allowMissingConfig: true, sources: placeheld },
     );
   } catch (error) {
     out(
@@ -433,7 +482,9 @@ async function reportEntryModels(
     const file = entry.slice(2);
     const found = exported.get(dirName)!;
     if (!found.ok) {
-      out(`${label}: not checked. Loading ${file} failed: ${found.error}\n`);
+      out(
+        `${label}: not checked. Loading ${file} failed: ${withoutMigrateAdvice(found.error, label)}\n`,
+      );
       refused = true;
     } else if (found.legacy.length > 0) {
       out(
@@ -488,6 +539,25 @@ function exportedModels(
   }
   for (const entry of Object.values(record)) {
     exportedModels(entry, found, seen);
+  }
+}
+
+/**
+ * The models that would still not load for a record after the rewrites of
+ * `placeheld`. A project that does not load is left for the real run to report.
+ */
+async function recordFormModelsAfter(
+  projectDir: string,
+  placeheld: ReadonlyMap<string, string>,
+): Promise<string[]> {
+  try {
+    return await readProjectDefinitions(
+      projectDir,
+      ({ diagnostics }) => recordFormModels(diagnostics),
+      { sources: placeheld },
+    );
+  } catch {
+    return [];
   }
 }
 
@@ -553,6 +623,15 @@ async function convertModels(run: ModelRun): Promise<boolean> {
   } catch (error) {
     out(
       `No legacy document model was converted. Reading their stored definitions failed: ${errorText(error)}\n`,
+    );
+    return true;
+  }
+  // The barrels are regenerated from every model, so one that cannot load
+  // stops the run while the project is whole.
+  const unloadable = recordFormModels(before.diagnostics);
+  if (unloadable.length > 0) {
+    out(
+      `No legacy document model was converted. The document-models barrels are regenerated from every model, and ${unloadable.join(", ")} cannot load while its operations declare their errors as a record. Rewrite them first, with ph migrate --document-models or by hand.\n`,
     );
     return true;
   }
@@ -655,7 +734,7 @@ async function convertModel(
       run.projectDir,
       migration.documentType,
       renameTypes(stored, migration.renamedTypes),
-      before.known,
+      before.diagnostics,
     );
   } catch (error) {
     verification = {
@@ -696,9 +775,12 @@ function applied(
 }
 
 type StoredDefinitions = {
-  readonly definitions: ReadonlyMap<string, Definitions>;
-  /** The errors the project reported before anything was written. */
-  readonly known: ReadonlySet<string>;
+  readonly definitions: ReadonlyMap<
+    string,
+    ReadonlyMap<number, DocumentModelDefinition>
+  >;
+  /** What the project reported before anything was written. */
+  readonly diagnostics: readonly DefinitionDiagnostic[];
 };
 
 /**
@@ -759,27 +841,30 @@ function readDefinitions(
     readonly documentType: string;
     readonly versions: readonly number[];
   }[],
+  sources?: ReadonlyMap<string, string>,
 ): Promise<StoredDefinitions> {
-  return readProjectDefinitions(projectDir, (project) => {
-    const result = new Map<string, Definitions>();
-    const known = new Set<string>();
-    for (const { dirName, documentType, versions } of wanted) {
-      const definitions = new Map<number, unknown>();
-      for (const version of versions) {
-        const report = inspectProjectDefinitions(project, {
-          selection: { documentType, version },
-        });
-        if ("definition" in report) {
-          definitions.set(version, report.definition);
+  return readProjectDefinitions(
+    projectDir,
+    (project) => {
+      const result = new Map<string, Map<number, DocumentModelDefinition>>();
+      const diagnostics: DefinitionDiagnostic[] = [];
+      for (const { dirName, documentType, versions } of wanted) {
+        const definitions = new Map<number, DocumentModelDefinition>();
+        for (const version of versions) {
+          const report = inspectProjectDefinitions(project, {
+            selection: { documentType, version },
+          });
+          if (report.definition !== undefined) {
+            definitions.set(version, report.definition);
+          }
+          diagnostics.push(...report.diagnostics);
         }
-        for (const message of errorMessages(report.diagnostics)) {
-          known.add(message);
-        }
+        result.set(dirName, definitions);
       }
-      result.set(dirName, definitions);
-    }
-    return { definitions: result, known };
-  });
+      return { definitions: result, diagnostics };
+    },
+    { sources },
+  );
 }
 
 function errorMessages(
@@ -793,6 +878,23 @@ function errorMessages(
     .filter(({ severity }) => severity === "error")
     .map(({ message, repair }) => `${message} ${repair ?? ""}`.trim());
 }
+
+/** The errors as `ph model check` prints them: the model's own, or every one when it has none. */
+function modelErrors(
+  diagnostics: readonly DefinitionDiagnostic[],
+  modelDir: string,
+): string[] {
+  const errors = diagnostics.filter(({ severity }) => severity === "error");
+  const own = errors.filter(({ source }) =>
+    source?.specifier.startsWith(`./${modelDir}/`),
+  );
+  return [
+    ...new Set((own.length > 0 ? own : errors).map(formatDefinitionDiagnostic)),
+  ];
+}
+
+const indented = (lines: readonly string[]) =>
+  lines.map((line) => `  ${line}`).join("\n");
 
 type Verification =
   | { readonly ok: true }
@@ -862,27 +964,37 @@ async function verify(
   projectDir: string,
   documentType: string,
   expected: Definitions,
-  known: ReadonlySet<string>,
-  sameErrorIds = false,
+  before: readonly DefinitionDiagnostic[],
+  options: {
+    readonly sameErrorIds?: boolean;
+    readonly sources?: ReadonlyMap<string, string>;
+  } = {},
 ): Promise<Verification> {
+  const known = new Set(errorMessages(before));
   let actual: ReadonlyMap<number, unknown>;
   let problems: readonly string[];
   try {
-    [actual, problems] = await readProjectDefinitions(projectDir, (project) => {
-      const definitions = new Map<number, unknown>();
-      const errors: string[] = [];
-      for (const version of expected.keys()) {
-        const report = inspectProjectDefinitions(project, {
-          selection: { documentType, version },
-        });
-        if ("definition" in report) definitions.set(version, report.definition);
-        for (const message of errorMessages(report.diagnostics)) {
-          // Errors the project had before, such as another model's, are not this conversion's.
-          if (!known.has(message)) errors.push(message);
+    [actual, problems] = await readProjectDefinitions(
+      projectDir,
+      (project) => {
+        const definitions = new Map<number, unknown>();
+        const errors: string[] = [];
+        for (const version of expected.keys()) {
+          const report = inspectProjectDefinitions(project, {
+            selection: { documentType, version },
+          });
+          if (report.definition !== undefined) {
+            definitions.set(version, report.definition);
+          }
+          for (const message of errorMessages(report.diagnostics)) {
+            // Errors the project had before, such as another model's, are not this conversion's.
+            if (!known.has(message)) errors.push(message);
+          }
         }
-      }
-      return [definitions, errors] as const;
-    });
+        return [definitions, errors] as const;
+      },
+      { sources: options.sources },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
@@ -893,7 +1005,7 @@ async function verify(
   if (problems.length > 0) {
     return {
       ok: false,
-      reason: `The converted model does not pass ph model check:\n${[...new Set(problems)].map((problem) => `  ${problem}`).join("\n")}`,
+      reason: `The converted model does not pass ph model check:\n${indented([...new Set(problems)])}`,
     };
   }
   for (const [version, stored] of expected) {
@@ -906,15 +1018,14 @@ async function verify(
     }
     const differences = [
       ...definitionDifferences(stored, converted),
-      ...(sameErrorIds ? errorIdDifferences(stored, converted) : []),
+      ...(options.sameErrorIds === true
+        ? errorIdDifferences(stored, converted)
+        : []),
     ];
     if (differences.length > 0) {
       return {
         ok: false,
-        reason: `Version ${version} of the converted model has a different definition:\n${differences
-          .slice(0, 20)
-          .map((line) => `  ${line}`)
-          .join("\n")}`,
+        reason: `Version ${version} of the converted model has a different definition:\n${indented(differences.slice(0, 20))}`,
       };
     }
   }

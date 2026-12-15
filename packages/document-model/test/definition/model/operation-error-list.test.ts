@@ -140,35 +140,6 @@ describe("the errors list", () => {
     expect(tagsModule.operations).toHaveLength(1);
   });
 
-  it("derives the ids the record form derives for the same key", () => {
-    const recordModel = context();
-    const recordModule = recordModel.module("items", {
-      operations: ({ global }) => ({
-        addItem: global({
-          input: input(),
-          errors: { ItemExists: { code: "DUPLICATE_ITEM" } },
-          reduce() {},
-        }),
-        deleteItem: global({
-          input: input(),
-          errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } },
-          reduce() {},
-        }),
-      }),
-    });
-    const record = materialize(
-      recordModel.version({ modules: [recordModule] }),
-    );
-    const recordIds =
-      record.definition.specifications[0]!.modules[0]!.operations.map(
-        (operation) => operation.errors.map(({ id }) => id),
-      );
-    expect(recordIds).toStrictEqual([
-      errorsOf(0, 0).map(({ id }) => id),
-      errorsOf(0, 1).map(({ id }) => id),
-    ]);
-  });
-
   it("serves the stored specification with the same errors", () => {
     const stored =
       Items.documentModel.global.specifications[0]!.modules[0]!.operations[1]!;
@@ -368,57 +339,6 @@ describe("errors list diagnostics", () => {
     );
   });
 
-  it.each([
-    [
-      "the record form first",
-      { first: { ItemNotFound: {} } },
-      { second: [ItemNotFound] },
-    ],
-    [
-      "ph.error first",
-      { first: [ItemNotFound] },
-      { second: { ItemNotFound: {} } },
-    ],
-  ])(
-    "reports a name declared by ph.error and the record form, %s",
-    (_label, first, second) => {
-      expect(diagnose(first, second)).toStrictEqual([
-        {
-          code: "PH-DM-DUPLICATE-NAME",
-          path:
-            _label === "ph.error first"
-              ? "modules.1.operations.0.errors.ItemNotFound"
-              : "modules.1.operations.0.errors.0",
-          received: "ItemNotFound",
-          related: [
-            _label === "ph.error first"
-              ? "modules.0.operations.0.errors.0"
-              : "modules.0.operations.0.errors.ItemNotFound",
-          ],
-        },
-      ]);
-    },
-  );
-
-  it("keeps record-form names shared across modules", () => {
-    const model = context("test/record-names");
-    const moduleOf = (key: string, code: string) =>
-      model.module(key, {
-        operations: ({ global }) => ({
-          [`${key}Op`]: global({
-            input: input(),
-            errors: { ItemNotFound: { code } },
-            reduce() {},
-          }),
-        }),
-      });
-    expect(() =>
-      model.version({
-        modules: [moduleOf("first", "A"), moduleOf("second", "B")],
-      }),
-    ).not.toThrow();
-  });
-
   it("reports a later name clash behind a duplicate code", () => {
     const Alpha = ph.error("Alpha", { code: "SAME" });
     const Beta = ph.error("Beta", { code: "SAME" });
@@ -514,24 +434,6 @@ describe("errors list diagnostics", () => {
         received: "string",
       },
     ]);
-  });
-
-  it("still accepts the record form", () => {
-    const model = context("test/record");
-    const module = model.module("items", {
-      operations: ({ global }) => ({
-        op: global({
-          input: input(),
-          errors: { LimitReached: { code: "LIMIT" } },
-          reduce(_state, _input, ctx) {
-            expectTypeOf(
-              new ctx.errors.LimitReached().errorCode,
-            ).toEqualTypeOf<"LIMIT">();
-          },
-        }),
-      }),
-    });
-    expect(() => model.version({ modules: [module] })).not.toThrow();
   });
 });
 

@@ -211,8 +211,71 @@ const RECORDS = {
   removeItem: `{ ItemNotFoundError: { code: "ITEM_NOT_FOUND_ERROR", description: "No item to remove has the id" } }`,
 };
 
-type Loaded = {
-  TodoV1: {
+type StoredErrors = {
+  readonly name: string;
+  readonly errors: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly code: string;
+    readonly description: string | null;
+    readonly template: null;
+  }[];
+}[];
+
+/**
+ * The errors a model compiled from {@link RECORDS} holds. The ids are stored
+ * data, so they are written out rather than derived.
+ */
+const STORED: StoredErrors = [
+  {
+    name: "ADD_ITEM",
+    errors: [
+      {
+        id: "7b640f1b-a6fe-590b-b982-275d02b7bf38",
+        name: "DuplicateItemError",
+        code: "DUPLICATE_ITEM",
+        description: "The id is taken",
+        template: null,
+      },
+      {
+        id: "117e3479-8246-55da-a4bc-8198aafb90cd",
+        name: "ItemNotFoundError",
+        code: "ITEM_NOT_FOUND_ERROR",
+        description: "No item has the id",
+        template: null,
+      },
+    ],
+  },
+  {
+    name: "SET_DONE",
+    errors: [
+      {
+        id: "9df55eeb-db83-587b-9eb6-154d3f9ff6cd",
+        name: "ItemNotFoundError",
+        code: "ITEM_NOT_FOUND_ERROR",
+        description: "No item has the id",
+        template: null,
+      },
+    ],
+  },
+  {
+    name: "REMOVE_ITEM",
+    errors: [
+      {
+        id: "9bf28338-cc4a-570b-b84a-63b466531b31",
+        name: "ItemNotFoundError",
+        code: "ITEM_NOT_FOUND_ERROR",
+        description: "No item to remove has the id",
+        template: null,
+      },
+    ],
+  },
+];
+const [ADD_ITEM, SET_DONE, REMOVE_ITEM] = STORED;
+
+type Loaded = Record<
+  "TodoV1" | "Todo",
+  {
     documentModel: {
       global: {
         specifications: {
@@ -220,8 +283,8 @@ type Loaded = {
         }[];
       };
     };
-  };
-};
+  }
+>;
 
 /** Rewrites a file of the package with `edit`. */
 const edit = (path: string, change: (text: string) => string) =>
@@ -232,12 +295,14 @@ const lineOf = (path: string, text: string) =>
     .split("\n")
     .findIndex((line) => line.includes(text)) + 1;
 
-const storedErrors = async () => {
-  const { TodoV1 } = (await importSource(
+const storedErrors = async (exported: "TodoV1" | "Todo" = "TodoV1") => {
+  const loaded = (await importSource(
     dir,
     `./${MODEL}/index.ts`,
   )) as unknown as Loaded;
-  return TodoV1.documentModel.global.specifications[0].modules[0].operations.map(
+  return loaded[
+    exported
+  ].documentModel.global.specifications[0].modules[0].operations.map(
     ({ name, errors }) => ({ name, errors }),
   );
 };
@@ -291,12 +356,10 @@ describe("migrateRecordFormErrors", () => {
       "editors/todo/catch.ts",
       `import { ItemNotFoundError } from "../../${MODEL}/v1/errors.js";\n\nexport const missing = (error: unknown) => error instanceof ItemNotFoundError;\n`,
     );
-    const before = await storedErrors();
-
     const migration = await migrate();
     apply(migration);
 
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
     const errors = read(dir, ERRORS);
     // The derived code is not written; a code that differs from it is.
     expect(errors).toContain(
@@ -329,9 +392,24 @@ describe("migrateRecordFormErrors", () => {
       ...RECORDS,
       setDone: `{ ItemNotFoundError: { code: "ITEM_NOT_FOUND_ERROR", description: "No item has the id" }, NotDoneError: { code: "NOT_DONE" } }`,
     });
-    const before = await storedErrors();
     apply(await migrate());
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual([
+      ADD_ITEM,
+      {
+        name: "SET_DONE",
+        errors: [
+          ...SET_DONE.errors,
+          {
+            id: "cdb5db14-3d5d-55da-86b5-30b493ed653a",
+            name: "NotDoneError",
+            code: "NOT_DONE",
+            description: null,
+            template: null,
+          },
+        ],
+      },
+      REMOVE_ITEM,
+    ]);
     expect(read(dir, ERRORS)).toContain(
       'export const NotDoneError = ph.error("NotDoneError", { code: "NOT_DONE" });',
     );
@@ -340,6 +418,82 @@ describe("migrateRecordFormErrors", () => {
     );
     typeCheck(dir);
   }, 120_000);
+
+  it("returns each module with a placeholder error in place of every record, and the errors each one stands for", async () => {
+    writeTodo({
+      ...RECORDS,
+      setDone: `{ ItemNotFoundError: { code: "ITEM_NOT_FOUND_ERROR", name: null } } as const`,
+    });
+    const items = read(dir, ITEMS);
+
+    const migration = await migrate();
+
+    if (migration.kind !== "converted") throw new Error("not converted");
+    const [add, set, remove] = [...migration.recorded.keys()];
+    expect(migration.placeheld).toEqual(
+      new Map([
+        [
+          ITEMS,
+          `${items
+            .replace(RECORDS.addItem, `[placeholderPh.error("${add}")]`)
+            .replace(RECORDS.removeItem, `[placeholderPh.error("${remove}")]`)
+            .replace(
+              /errors: \{.*\} as const/,
+              `errors: [placeholderPh.error("${set}")] as const`,
+            )}\nimport { ph as placeholderPh } from "document-model";\n`,
+        ],
+      ]),
+    );
+    expect([...migration.recorded]).toMatchObject([
+      [
+        add,
+        [
+          {
+            key: "DuplicateItemError",
+            name: "DuplicateItemError",
+            code: "DUPLICATE_ITEM",
+            description: "The id is taken",
+            template: null,
+          },
+          { key: "ItemNotFoundError", description: "No item has the id" },
+        ],
+      ],
+      [set, [{ key: "ItemNotFoundError", description: null }]],
+      [remove, [{ key: "ItemNotFoundError" }]],
+    ]);
+  });
+
+  it("refuses two records of one operation, which it could only merge", async () => {
+    writeTodo(RECORDS);
+    const copy = `${MODEL}/v1/modules/items.draft.ts`;
+    write(
+      copy,
+      read(dir, ITEMS).replace(
+        RECORDS.setDone,
+        `{ NotDoneError: { code: "NOT_DONE" } }`,
+      ),
+    );
+
+    const migration = await migrate();
+
+    const refusals = migration.kind === "refused" ? migration.refusals : [];
+    // Which record is the first one depends on the order files are read.
+    expect(
+      refusals.map(({ reason }) => reason.replaceAll(copy, ITEMS)),
+    ).toEqual(
+      ["addItem", "setDone", "removeItem"].map(
+        (operation) =>
+          expect.stringMatching(
+            new RegExp(
+              `^Version 1 of acme/todo: ${operation} of module items is declared twice, here and at ${ITEMS}:\\d+, so ph migrate cannot tell which errors the operation has\\.$`,
+            ),
+          ) as string,
+      ),
+    );
+    expect(refusals[0].repair).toBe(
+      "Remove or rename the declaration the version does not use, then migrate again.",
+    );
+  });
 
   it("leaves a test and a mock of a module alone", async () => {
     writeTodo(RECORDS);
@@ -418,11 +572,9 @@ describe("migrateRecordFormErrors", () => {
         .replace("new ItemNotFoundError(", "new Error(")
         .replace("new DuplicateItemError(", "new Error("),
     );
-    const before = await storedErrors();
-
     apply(await migrate());
 
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
     const items = read(dir, ITEMS);
     expect(items.match(/from "\.\.\/errors\.js"/g)).toHaveLength(1);
     expect(items).toContain(
@@ -476,9 +628,8 @@ function findItem`,
         )
         .replace('id: "acme/todo",', "id: TODO_TYPE,"),
     );
-    const before = await storedErrors();
     apply(await migrate());
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
 
     writeTodo(RECORDS);
     edit(DEFINITION, (text) =>
@@ -528,20 +679,36 @@ function findItem`,
   it("rewrites a model written in one file, with errors.ts beside it", async () => {
     const entry = `${MODEL}/index.ts`;
     write(entry, ONE_FILE);
-    const stored = async () =>
-      JSON.stringify(
-        (
-          (await importSource(dir, `./${entry}`)) as unknown as {
-            Todo: { documentModel: unknown };
-          }
-        ).Todo.documentModel,
-      );
-    const before = await stored();
 
     const migration = await migrate();
     apply(migration);
 
-    expect(await stored()).toBe(before);
+    expect(await storedErrors("Todo")).toEqual([
+      {
+        name: "ADD_ITEM",
+        errors: [
+          {
+            id: "f441f120-4dbe-5fbe-9807-e7dbf633155b",
+            name: "DuplicateItem",
+            code: "DUPLICATE_ITEM",
+            description: null,
+            template: null,
+          },
+        ],
+      },
+      {
+        name: "REMOVE_ITEM",
+        errors: [
+          {
+            id: "e8921140-1a21-5ca8-ad05-d0ee686aa3ae",
+            name: "MissingItem",
+            code: "MISSING_ITEM",
+            description: "No item has the id",
+            template: null,
+          },
+        ],
+      },
+    ]);
     expect(
       migration.kind === "converted" &&
         migration.files.map(({ path }) => path).sort(),
@@ -591,15 +758,13 @@ function findItem`,
         "const model = todoModel;\n\nexport const todoItems = model.module(",
       ),
     );
-    const before = await storedErrors();
-
     const migration = await migrate();
     apply(migration);
 
     expect(migration.kind === "converted" && migration.documentType).toBe(
       "acme/todo",
     );
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
     typeCheck(dir);
   }, 120_000);
   it("reads a model through a namespace import, or the one model of its version directory", async () => {
@@ -612,9 +777,8 @@ function findItem`,
         )
         .replace("todoModel.module(", "definition.todoModel.module("),
     );
-    let before = await storedErrors();
     apply(await migrate());
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
     typeCheck(dir);
 
     // A module built by a function names the model through a parameter;
@@ -631,9 +795,8 @@ function findItem`,
           "});\n\nexport const todoItems = itemsOf(todoModel);\n",
         ),
     );
-    before = await storedErrors();
     apply(await migrate());
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
   }, 120_000);
 
   it("refuses two versions defined in one directory, which would share one errors.ts", async () => {
@@ -765,11 +928,16 @@ function findItem`,
       ...RECORDS,
       removeItem: `{ ItemNotFoundError: { code: "ITEM_NOT_FOUND_ERROR" } }`,
     });
-    const before = await storedErrors();
-
     apply(await migrate());
 
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual([
+      ADD_ITEM,
+      SET_DONE,
+      {
+        name: "REMOVE_ITEM",
+        errors: [{ ...REMOVE_ITEM.errors[0], description: null }],
+      },
+    ]);
     expect(read(dir, ERRORS)).toContain(
       'export const ItemNotFoundError = ph.error("ItemNotFoundError");',
     );
@@ -790,11 +958,9 @@ function findItem`,
         )
         .replace("new ItemNotFoundError(", "new Missing("),
     );
-    const before = await storedErrors();
-
     apply(await migrate());
 
-    expect(await storedErrors()).toEqual(before);
+    expect(await storedErrors()).toEqual(STORED);
     const items = read(dir, ITEMS);
     expect(items).toContain("errors: [DuplicateItemError, Missing],");
     expect(items).toContain(
@@ -882,17 +1048,24 @@ function findItem`,
     );
     const before = sources();
     const migration = await migrate();
-    expect(migration.kind === "refused" && migration.refusals).toEqual(
-      [
-        ["DuplicateItemError", "export function DuplicateItemError"],
-        ["ItemNotFoundError", "export const ItemNotFoundError"],
-      ].map(([name, binding]) => ({
+    expect(migration.kind === "refused" && migration.refusals).toEqual([
+      {
         file: ERRORS,
-        line: lineOf(ERRORS, binding),
-        reason: `Version 1 of acme/todo: v1/errors.ts binds ${name} to something other than an error class, and ph migrate must declare the error ${name} there.`,
-        repair: `Remove or rename that ${name} in v1/errors.ts, then migrate again. ph migrate then declares ${name} there with the code and description the operations give it.`,
-      })),
-    );
+        line: lineOf(ERRORS, "export function DuplicateItemError"),
+        reason:
+          "Version 1 of acme/todo: v1/errors.ts binds DuplicateItemError to something other than an error class, and ph migrate must declare the error DuplicateItemError there.",
+        repair:
+          "Remove or rename that DuplicateItemError in v1/errors.ts, then migrate again. ph migrate then declares DuplicateItemError there with the code and description the operations give it.",
+      },
+      {
+        file: ERRORS,
+        line: lineOf(ERRORS, "export const ItemNotFoundError"),
+        reason:
+          "Version 1 of acme/todo: v1/errors.ts already declares ItemNotFoundError with ph.error, and an operation still declares it in a record.",
+        repair:
+          "Rewrite each record that declares ItemNotFoundError as a list by hand, with ItemNotFoundError in it, then migrate again.",
+      },
+    ]);
     expect(sources()).toEqual(before);
 
     // A namespace re-export binds the name too.
@@ -926,11 +1099,24 @@ function findItem`,
         "import { DuplicateItemError, ItemNotFoundError, ItemStale }",
       ),
     );
-    const mixed = await storedErrors();
-
     apply(await migrate());
 
-    expect(await storedErrors()).toEqual(mixed);
+    expect(await storedErrors()).toEqual([
+      ADD_ITEM,
+      SET_DONE,
+      {
+        name: "REMOVE_ITEM",
+        errors: [
+          {
+            id: "38313a0b-b9c7-5ac1-8304-c9942a84cf93",
+            name: "ItemStale",
+            code: "ITEM_STALE",
+            description: null,
+            template: null,
+          },
+        ],
+      },
+    ]);
     const errors = read(dir, ERRORS);
     expect(errors.match(/export const \w+ = ph\.error\(/g)).toEqual([
       "export const ItemStale = ph.error(",
