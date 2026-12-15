@@ -3,6 +3,7 @@ import {
   DRIVE_AUTH_ERROR_MESSAGES,
   RECOVERABLE_GRAPHQL_ERROR_CODES,
 } from "@powerhousedao/reactor";
+import type { RejectedOperationOutcome } from "@powerhousedao/shared/document-model";
 
 /** Caller (authenticated or anonymous) lacks permission for the document. */
 export class ForbiddenError extends GraphQLError {
@@ -12,6 +13,30 @@ export class ForbiddenError extends GraphQLError {
       extensions: { code: "FORBIDDEN" },
     });
   }
+}
+
+/**
+ * A rejected action as a GraphQL error. A reducer error carries its declared
+ * code, or `OPERATION_REJECTED` when it has none or a blank one (a plain
+ * `Error`, or any error on base-reducer 3), and `errorName` only beside a
+ * declared code, so a `ph.error` class's `is()` matches it. A denial is
+ * `FORBIDDEN`.
+ */
+export function rejectionGraphQLError(
+  rejected: RejectedOperationOutcome,
+): GraphQLError {
+  if (rejected.kind === "denied") {
+    return new GraphQLError(rejected.reason, {
+      extensions: { code: "FORBIDDEN" },
+    });
+  }
+  const { message, code, name } = rejected;
+  return new GraphQLError(message, {
+    extensions:
+      code === undefined || code.trim() === ""
+        ? { code: "OPERATION_REJECTED" }
+        : { code, ...(name !== undefined && { errorName: name }) },
+  });
 }
 
 /** Anonymous caller on an action that requires logging in. */

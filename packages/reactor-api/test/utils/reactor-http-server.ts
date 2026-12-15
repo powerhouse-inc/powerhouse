@@ -47,6 +47,8 @@ const bearerIsAddress = {
 export type ReactorHttpServer = {
   /** The reactor subgraph's endpoint, as a GraphQL client is given it. */
   readonly url: string;
+  /** The gateway's endpoint, which serves the per-model subgraphs. */
+  readonly supergraphUrl: string;
   readonly manager: GraphQLManager;
   close(): Promise<void>;
 };
@@ -61,6 +63,7 @@ export async function startReactorHttpServer(
   authorizationService: IAuthorizationService,
   driveStore?: DriveStore,
   driveNodes?: IDriveNodeSource,
+  enableDocumentModelSubgraphs = false,
 ): Promise<ReactorHttpServer> {
   const httpAdapter = new ExpressHttpAdapter();
   const server = (await httpAdapter.listen(
@@ -82,7 +85,7 @@ export async function startReactorHttpServer(
     logger: silentLogger,
     httpAdapter,
     gatewayAdapter,
-    featureFlags: { enableDocumentModelSubgraphs: false },
+    featureFlags: { enableDocumentModelSubgraphs },
     port,
     authorizationService,
     driveStore,
@@ -95,6 +98,7 @@ export async function startReactorHttpServer(
   );
   return {
     url: `http://127.0.0.1:${port}/graphql/r`,
+    supergraphUrl: `http://127.0.0.1:${port}/graphql`,
     manager,
     close: async () => {
       await gatewayAdapter.stop();

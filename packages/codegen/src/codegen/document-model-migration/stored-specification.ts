@@ -37,11 +37,18 @@ export function storedSpecification(
     if (version > (latest?.version ?? 0)) latest = { version, path };
   }
   if (latest === undefined) return { kind: "missing", path: specFile };
-  const file = ts.createSourceFile(
-    latest.path,
-    files.get(latest.path)!,
-    ts.ScriptTarget.Latest,
-  );
+  const value = generatedDocumentModel(latest.path, files.get(latest.path)!);
+  return value === undefined
+    ? { kind: "unreadable", path: latest.path }
+    : { kind: "generated", path: latest.path, text: JSON.stringify(value) };
+}
+
+/**
+ * The `documentModel` literal a `gen/document-model.ts` exports, or
+ * undefined when it exports none of plain data.
+ */
+export function generatedDocumentModel(path: string, text: string): unknown {
+  const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest);
   for (const statement of file.statements) {
     if (
       !ts.isVariableStatement(statement) ||
@@ -58,17 +65,11 @@ export function storedSpecification(
         declaration.initializer !== undefined
       ) {
         const value = plainValue(declaration.initializer);
-        return value === UNREADABLE
-          ? { kind: "unreadable", path: latest.path }
-          : {
-              kind: "generated",
-              path: latest.path,
-              text: JSON.stringify(value),
-            };
+        return value === UNREADABLE ? undefined : value;
       }
     }
   }
-  return { kind: "unreadable", path: latest.path };
+  return undefined;
 }
 
 const UNREADABLE = Symbol("unreadable");

@@ -1190,6 +1190,10 @@ export async function createDocumentWithInitialState(
  * already coerced against `ActionInput`, so the only conversion left is the one
  * the schema cannot express: a signature travels as one string, and verification
  * reads it as the tuple it was.
+ *
+ * A rejected action does not throw here, unlike a per-model mutation: the
+ * call takes several actions, so it returns the document, and
+ * `executeBatch` or `jobStatus { result }` report each outcome.
  */
 export async function execute(
   clients: RequestClients,
@@ -1431,6 +1435,10 @@ async function settleBatch(
   return settled;
 }
 
+/**
+ * Like {@link execute}, a rejected action does not throw: the document is
+ * returned, and `jobStatus { result }` reports each outcome.
+ */
 export async function mutateDocument(
   clients: RequestClients,
   args: {

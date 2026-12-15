@@ -115,6 +115,7 @@ describe("--name", () => {
     const model = "document-models/todo-list";
     expect(output).toEqual([
       `Wrote ${model}/v1/definition.ts`,
+      `Wrote ${model}/v1/errors.ts`,
       `Wrote ${model}/v1/modules/items.ts`,
       `Wrote ${model}/v1/index.ts`,
       `Wrote ${model}/v1/tests/document-model.test.ts`,

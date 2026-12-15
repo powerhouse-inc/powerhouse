@@ -1,10 +1,5 @@
-import {
-  operationOutcome,
-  type Operation,
-  type OperationOutcome,
-} from "@powerhousedao/shared/document-model";
-
-type RejectedOutcome = Exclude<OperationOutcome, { kind: "applied" }>;
+import type { SubmittedActionResult } from "@powerhousedao/reactor";
+import type { RejectedOperationOutcome } from "@powerhousedao/shared/document-model";
 
 export class UnsupportedDocumentTypeError extends Error {
   constructor(documentType: string) {
@@ -52,37 +47,49 @@ export class NoSelectedDocumentError extends Error {
 }
 
 /** A dispatched action the document did not apply: its operation is stored at `index`, state
- * unchanged, because the reducer threw (`reducer-error`) or the write was denied (`denied`). */
+ * unchanged, because the reducer threw (`reducer-error`) or the write was denied (`denied`).
+ * `errorName` and `errorCode` are the declared error's, when the job result carries them
+ * (base-reducer 2), so `ItemNotFound.is(error)` matches. */
 export class OperationRejectedError extends Error {
   override readonly name = "OperationRejectedError";
   readonly actionId: string;
-  readonly actionType: string;
   readonly index: number;
   readonly kind: "reducer-error" | "denied";
+  declare readonly errorName?: string;
+  declare readonly errorCode?: string;
 
   private constructor(
     readonly documentId: string,
     readonly scope: string,
-    operation: Operation,
-    outcome: RejectedOutcome,
+    readonly actionType: string,
+    result: SubmittedActionResult & RejectedOperationOutcome,
   ) {
-    super(outcome.kind === "denied" ? outcome.reason : outcome.message);
-    this.actionId = operation.action.id;
-    this.actionType = operation.action.type;
-    this.index = operation.index;
-    this.kind = outcome.kind;
+    super(result.kind === "denied" ? result.reason : result.message);
+    this.actionId = result.actionId;
+    this.index = result.index;
+    this.kind = result.kind;
+    if (result.kind === "reducer-error") {
+      Object.assign(this, {
+        ...(result.name !== undefined && { errorName: result.name }),
+        ...(result.code !== undefined && { errorCode: result.code }),
+      });
+    }
   }
 
-  /** The rejection `operation` records, or undefined when it applied. */
-  static fromOperation(
+  /** The rejection a job result reports, or undefined when the action applied. */
+  static fromResult(
     documentId: string,
-    scope: string,
-    operation: Operation,
+    actionType: string,
+    result: SubmittedActionResult,
   ): OperationRejectedError | undefined {
-    const outcome = operationOutcome(operation);
-    return outcome.kind === "applied"
+    return result.kind === "applied"
       ? undefined
-      : new OperationRejectedError(documentId, scope, operation, outcome);
+      : new OperationRejectedError(
+          documentId,
+          result.scope,
+          actionType,
+          result,
+        );
   }
 
   static override isError(error: unknown): error is OperationRejectedError {

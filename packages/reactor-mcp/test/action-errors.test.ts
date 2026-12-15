@@ -21,7 +21,11 @@ import {
   ph,
 } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { addActionsTool, toMcpTool } from "../src/index.js";
+import {
+  addActionsTool,
+  getDocumentModelSchemaTool,
+  toMcpTool,
+} from "../src/index.js";
 import { createP256Signer } from "./utils/p256-signer.js";
 
 // Code generated before the model set a code used the class name.
@@ -54,10 +58,21 @@ function moduleWithError(): DocumentModelDocumentModelModule {
   const documentModel = structuredClone(
     documentModelDocumentModelModule.documentModel,
   );
-  const operation = documentModel.global.specifications
+  const operations = documentModel.global.specifications
     .at(-1)!
-    .modules.flatMap((module) => module.operations)
-    .find((op) => op.name === "SET_MODEL_DESCRIPTION")!;
+    .modules.flatMap((module) => module.operations);
+  const operation = operations.find(
+    (op) => op.name === "SET_MODEL_DESCRIPTION",
+  )!;
+  operations.find((op) => op.name === "SET_MODEL_NAME")!.errors = [
+    {
+      id: "name-taken",
+      name: "NameTakenError",
+      code: "NAME_TAKEN",
+      description: "",
+      template: "",
+    },
+  ];
   operation.errors = [
     {
       id: "description-taken",
@@ -66,6 +81,15 @@ function moduleWithError(): DocumentModelDocumentModelModule {
       description: "Another model has this description",
       template: "",
     },
+    {
+      id: "description-too-long",
+      name: "description too long",
+      code: "",
+      description: "",
+      template: "",
+    },
+    // A name that gives no class name, so no reducer reports a code for it.
+    { id: "no-class", name: "___", code: "", description: "", template: "" },
   ];
   return {
     ...documentModelDocumentModelModule,
@@ -134,6 +158,48 @@ describe("addActions results for a rejected action", () => {
     ).results[0].error;
   }
 
+  it("lists each error of the operation's schema with its stored name and code", async () => {
+    const result = await toMcpTool(getDocumentModelSchemaTool, {
+      client: module.client,
+    }).callback({
+      type: "powerhouse/document-model",
+      operation: "SET_MODEL_DESCRIPTION",
+    });
+    expect(
+      (result.structuredContent as { operation: { errors: unknown } }).operation
+        .errors,
+    ).toStrictEqual([
+      {
+        name: "DescriptionTakenError",
+        code: "DESCRIPTION_TAKEN",
+        description: "Another model has this description",
+      },
+      { name: "description too long", code: "DescriptionTooLong" },
+      { name: "___" },
+    ]);
+  });
+
+  it("lists only the asked operation's errors", async () => {
+    const errorsOf = async (operation: string) => {
+      const result = await toMcpTool(getDocumentModelSchemaTool, {
+        client: module.client,
+      }).callback({ type: "powerhouse/document-model", operation });
+      return (
+        result.structuredContent as {
+          operation: { errors?: { name: string }[] };
+        }
+      ).operation.errors;
+    };
+
+    expect(await errorsOf("SET_MODEL_NAME")).toStrictEqual([
+      { name: "NameTakenError", code: "NAME_TAKEN" },
+    ]);
+    expect(
+      (await errorsOf("SET_MODEL_DESCRIPTION"))?.map((e) => e.name),
+    ).not.toContain("NameTakenError");
+    expect(await errorsOf("SET_STATE_SCHEMA")).toBeUndefined();
+  });
+
   it("names the model's error and its code", async () => {
     expect(await describeAs(module.client, "Books")).toStrictEqual({
       kind: "reducer-error",
@@ -182,18 +248,20 @@ describe("addActions results for a code-first model's error", () => {
       local: { schema: null, initialValue: {} },
     },
   });
+  const FirstFailure = ph.error("FirstFailure", { code: "SHARED" });
+  const SecondFailure = ph.error("SecondFailure", { code: "SHARED" });
   const limits = definition.module("limits", {
     operations: ({ global }) => ({
       first: global({
         input: ph.input({ fields: {} }),
-        errors: { FirstFailure: { code: "SHARED" } },
+        errors: [FirstFailure],
         reduce(_state, _input, ctx) {
           throw new ctx.errors.FirstFailure();
         },
       }),
       second: global({
         input: ph.input({ fields: {} }),
-        errors: { SecondFailure: { code: "SHARED" } },
+        errors: [SecondFailure],
         reduce(_state, _input, ctx) {
           throw new ctx.errors.SecondFailure("second refused");
         },

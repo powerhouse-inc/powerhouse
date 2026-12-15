@@ -1,5 +1,6 @@
 import { getPHStore } from "../hooks/ph-store.js";
 import type { FileUploadProgressCallback } from "@powerhousedao/reactor-browser";
+import type { WriteReceipt } from "@powerhousedao/reactor";
 import type {
   Action,
   DocumentOperations,
@@ -12,6 +13,15 @@ export async function queueActions(
   document: PHDocument | undefined,
   actionOrActions: Action[] | Action | undefined,
 ) {
+  return (await writeActions(document, actionOrActions)).document;
+}
+
+/** Writes the actions; answers the receipt, whose `job.result` holds each action's
+ * outcome, and the document read back with it. */
+export async function writeActions(
+  document: PHDocument | undefined,
+  actionOrActions: Action[] | Action | undefined,
+): Promise<{ receipt: WriteReceipt; document: PHDocument }> {
   if (!document) {
     throw new Error("No document provided");
   }
@@ -36,7 +46,8 @@ export async function queueActions(
     "main",
     actions,
   );
-  return await handle.document();
+  const receipt = await handle.readable;
+  return { receipt, document: await handle.document() };
 }
 
 export async function queueOperations(

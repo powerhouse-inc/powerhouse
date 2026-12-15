@@ -520,4 +520,45 @@ describe("assertActionsApplied", () => {
       "Action a failed: bad; Action b was denied: no grant",
     );
   });
+
+  it("attaches the outcomes of the actions that did not apply", () => {
+    // A declared error's outcome on base-reducer 2, as the job reports it.
+    const declared = {
+      actionId: "b",
+      scope: "global",
+      index: 1,
+      kind: "reducer-error",
+      message: "No item x1",
+      name: "ItemNotFound",
+      code: "ITEM_NOT_FOUND",
+    };
+    const denied = {
+      actionId: "c",
+      scope: "global",
+      index: 2,
+      kind: "denied",
+      reason: "no grant",
+    };
+    const failed = job(
+      { actionId: "a", scope: "global", index: 0, kind: "applied" },
+      declared,
+      denied,
+    );
+
+    let thrown: unknown;
+    try {
+      assertActionsApplied(failed, [
+        { id: "a", type: "A" },
+        { id: "b", type: "B" },
+        { id: "c", type: "C" },
+        { id: "d", type: "D" },
+      ]);
+    } catch (error) {
+      thrown = error;
+    }
+
+    const error = thrown as ReactorActionsFailedError;
+    expect(error.name).toBe(ReactorActionsFailedError);
+    expect(error.rejected).toEqual([declared, denied]);
+  });
 });

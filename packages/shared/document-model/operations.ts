@@ -323,6 +323,12 @@ export type OperationOutcome =
   | { kind: "reducer-error"; message: string; name?: string; code?: string }
   | { kind: "denied"; reason: string };
 
+/** An outcome whose operation did not apply: a reducer error or a denial. */
+export type RejectedOperationOutcome = Exclude<
+  OperationOutcome,
+  { kind: "applied" }
+>;
+
 /**
  * Reads an operation's outcome. A denial takes precedence over a reducer
  * error, since a denied operation never reaches its reducer.

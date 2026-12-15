@@ -461,23 +461,24 @@ describe("the structured definition builder", () => {
   }, 60_000);
 
   it("ignores bookkeeping key insertion order", () => {
-    const build = (order: "code-first" | "description-first") => {
+    const build = (order: "description-first" | "template-first") => {
       const model = tinyModel();
       const module = model.module("orders", {
         operations: ({ global }) => ({
           place: global({
             input: ph.input({ fields: { id: ph.OID({ required: true }) } }),
-            errors:
-              order === "code-first"
-                ? { Rejected: { code: "REJECTED", description: "no" } }
-                : { Rejected: { description: "no", code: "REJECTED" } },
+            errors: [
+              order === "description-first"
+                ? ph.error("Rejected", { description: "no", template: "t" })
+                : ph.error("Rejected", { template: "t", description: "no" }),
+            ],
             reduce() {},
           }),
         }),
       });
       return materialize(model.version({ modules: [module] })).definition;
     };
-    expect(build("code-first")).toStrictEqual(build("description-first"));
+    expect(build("description-first")).toStrictEqual(build("template-first"));
   });
 
   it("changes the structured order and the digest when authored order changes", () => {

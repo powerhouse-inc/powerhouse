@@ -128,6 +128,7 @@ describe("getDocumentModelSchema on a code-first model", () => {
         errors: [
           {
             name: "NegativeAmount",
+            code: "NEGATIVE_AMOUNT",
             description: "Amounts are added, never subtracted.",
           },
         ],

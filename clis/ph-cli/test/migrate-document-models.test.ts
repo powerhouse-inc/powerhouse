@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   definitionDifferences,
+  errorIdDifferences,
   migrateDocumentModels,
 } from "../src/services/migrate-document-models.js";
 import { snapshot } from "./migrate-subgraphs-project.js";
@@ -32,9 +33,15 @@ import {
   storedModel,
 } from "./model-project.js";
 
-/** Edits the converted definition.ts, standing in for a conversion bug. */
+/**
+ * Edits the converted definition.ts, or a file a record-form rewrite writes,
+ * standing in for a conversion bug.
+ */
 const conversion = vi.hoisted(() => ({
   tamper: undefined as ((definition: string) => string) | undefined,
+  tamperRecordForm: undefined as
+    | ((path: string, text: string) => string)
+    | undefined,
 }));
 vi.mock("@powerhousedao/codegen", async (original) => {
   const codegen = await original<typeof Codegen>();
@@ -54,6 +61,23 @@ vi.mock("@powerhousedao/codegen", async (original) => {
           file.path.endsWith("/v1/definition.ts") && file.after !== null
             ? { ...file, after: tamper(file.after) }
             : file,
+        ),
+      };
+    },
+    migrateRecordFormErrors: async (
+      options: Parameters<typeof codegen.migrateRecordFormErrors>[0],
+    ) => {
+      const migration = await codegen.migrateRecordFormErrors(options);
+      const tamper = conversion.tamperRecordForm;
+      if (tamper === undefined || migration.kind !== "converted") {
+        return migration;
+      }
+      return {
+        ...migration,
+        files: migration.files.map((file) =>
+          file.after === null
+            ? file
+            : { ...file, after: tamper(file.path, file.after) },
         ),
       };
     },
@@ -118,6 +142,7 @@ export const notesNotesOperations: NotesNotesOperations = {
 let project: Project | undefined;
 afterEach(() => {
   conversion.tamper = undefined;
+  conversion.tamperRecordForm = undefined;
   vi.unstubAllEnvs();
   project?.dispose();
 });
@@ -193,6 +218,76 @@ async function addPlaces(root: string) {
     barrel,
     readFileSync(barrel, "utf8").replace('export * from "./hooks.js";\n', ""),
   );
+}
+
+/**
+ * A package whose Notes model is written with defineDocumentModel and still
+ * declares its operation errors in the record form `errors`.
+ */
+function recordFormProject(errors: string): string {
+  const model = "document-models/notes";
+  project = createModelProject("empty", {
+    [`${model}/index.ts`]: `import { materialize } from "document-model";
+import { notesV1 } from "./v1/index.js";
+
+export const Notes = materialize(notesV1);
+`,
+    [`${model}/v1/index.ts`]: `import { notesModel } from "./definition.js";
+import { notesNotes } from "./modules/notes.js";
+
+export const notesV1 = notesModel.version({ modules: [notesNotes] });
+`,
+    [`${model}/v1/definition.ts`]: `import { defineDocumentModel, ph } from "document-model";
+
+export const notesModel = defineDocumentModel({
+  id: "acme/notes",
+  name: "Notes",
+  description: "",
+  extension: "",
+  version: 1,
+  author: { name: "Acme", website: null },
+  scopes: {
+    global: {
+      schema: ph.object("NotesState", {
+        fields: { ids: ph.list(ph.String({ required: true }), { required: true }) },
+      }),
+      initialValue: { ids: [] },
+    },
+    local: { schema: null, initialValue: {} },
+  },
+});
+`,
+    [`${model}/v1/errors.ts`]: `export class NoteExistsError extends Error {
+  errorCode = "NoteExistsError";
+}
+`,
+    [`${model}/v1/modules/notes.ts`]: `import { ph } from "document-model";
+import { notesModel } from "../definition.js";
+import { NoteExistsError } from "../errors.js";
+
+export const notesNotes = notesModel.module("notes", {
+  operations: ({ global }) => ({
+    addNote: global({
+      input: ph.input("AddNoteInput", { fields: { id: ph.String({ required: true }) } }),
+      errors: ${errors},
+      reduce(state, input) {
+        if (state.ids.includes(input.id)) throw new NoteExistsError(input.id);
+        state.ids.push(input.id);
+      },
+    }),
+    removeNote: global({
+      input: ph.input("RemoveNoteInput", { fields: { id: ph.String({ required: true }) } }),
+      errors: { MissingNoteError: { code: "NO_NOTE" } },
+      reduce(state, input, { errors }) {
+        if (!state.ids.includes(input.id)) throw new errors.MissingNoteError(input.id);
+        state.ids.splice(state.ids.indexOf(input.id), 1);
+      },
+    }),
+  }),
+});
+`,
+  });
+  return project.root;
 }
 
 describe("ph migrate --document-models", () => {
@@ -602,7 +697,7 @@ describe("ph migrate --document-models", () => {
     const before = snapshot(root, join(root, "document-models"));
     const { code, output } = await run(root);
     expect(output).toContain(
-      "No document model was converted. This project has document-model",
+      "No legacy document model was converted. This project has document-model",
     );
     expect(output).toContain("Run ph migrate 999.0.0");
     expect(code).toBe(1);
@@ -625,7 +720,7 @@ describe("ph migrate --document-models", () => {
     const before = snapshot(root, join(root, "document-models"));
     const { code, output } = await run(root);
     expect(code).toBe(1);
-    expect(output).toContain("No document model was converted.");
+    expect(output).toContain("No legacy document model was converted.");
     expect(output).toContain("export const custom = 42;");
     expect(snapshot(root, join(root, "document-models"))).toEqual(before);
   }, 240_000);
@@ -665,6 +760,158 @@ describe("ph migrate --document-models", () => {
     expect(output).not.toContain("Regenerated");
     expect(code).toBe(1);
     expect(snapshot(root, join(root, "document-models"))).toEqual(files);
+  }, 240_000);
+
+  it("rewrites a model's record-form errors to ph.error declarations, keeping its definition and error ids", async () => {
+    const root = recordFormProject(
+      `{ NoteExistsError: { code: "NOTE_EXISTS", description: "The id is taken" } }`,
+    );
+    const models = join(root, "document-models");
+    const before = snapshot(root, models);
+    const preview = await run(root, true);
+    expect(preview.output).toContain(
+      "document-models/notes: would rewrite the record-form errors of acme/notes (versions 1) to ph.error declarations, if every version keeps its definition and error ids when loaded",
+    );
+    expect(preview.output).toContain(
+      "+++ b/document-models/notes/v1/errors.ts",
+    );
+    expect(preview.code).toBe(0);
+    expect(snapshot(root, models)).toEqual(before);
+
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: rewrote the record-form errors of acme/notes (versions 1) to ph.error declarations; every version keeps its definition and error ids",
+    );
+    expect(output).toContain(
+      'Note: Version 1 of acme/notes: rejections now report the codes the operations declare, where the classes in v1/errors.ts reported others: NoteExistsError "NoteExistsError" → "NOTE_EXISTS".',
+    );
+    expect(preview.output).not.toContain("No legacy document model");
+    expect(output).not.toContain("No legacy document model");
+    expect(code).toBe(0);
+    expect(readFileSync(join(models, "notes/v1/errors.ts"), "utf8")).toContain(
+      'export const NoteExistsError = ph.error("NoteExistsError"',
+    );
+    expect((await check(root, true)).code).toBe(0);
+
+    const rewritten = snapshot(root, models);
+    expect(await run(root)).toEqual({
+      code: 0,
+      output: "No legacy document models to convert.\n",
+    });
+    expect(await run(root, false, ["notes"])).toEqual({
+      code: 0,
+      output:
+        "document-models/notes: not a legacy document model; nothing to convert\n",
+    });
+    expect(snapshot(root, models)).toEqual(rewritten);
+  }, 240_000);
+
+  it("refuses a record-form code a ph.error declaration cannot keep, before writing, in the dry run too", async () => {
+    // Without a code, the record form stores the key as the code.
+    const root = recordFormProject("{ NoteExistsError: {} }");
+    const models = join(root, "document-models");
+    const before = snapshot(root, models);
+    for (const dryRun of [true, false]) {
+      const { code, output } = await run(root, dryRun);
+      expect(output).toContain(
+        'document-models/notes: not converted\n  document-models/notes/v1/modules/notes.ts:9: Version 1 of acme/notes: operation addNote declares error NoteExistsError with the code "NoteExistsError", which is not SCREAMING_SNAKE_CASE.\n    Set code: "NOTE_EXISTS_ERROR" (or another SCREAMING_SNAKE_CASE code) on NoteExistsError in each operation that declares it, then migrate again. Rejections then report that code instead of "NoteExistsError".',
+      );
+      expect(code).toBe(1);
+    }
+    expect(snapshot(root, models)).toEqual(before);
+  }, 240_000);
+
+  it("restores a record-form rewrite that changes an error id, and says why", async () => {
+    const root = recordFormProject(
+      `{ NoteExistsError: { code: "NOTE_EXISTS" } }`,
+    );
+    const models = join(root, "document-models");
+    const before = snapshot(root, models);
+    // The camelCase module key is the same, so only the derived ids change.
+    conversion.tamperRecordForm = (path, text) => {
+      if (!path.endsWith("/v1/modules/notes.ts")) return text;
+      const changed = text.replace('.module("notes",', '.module("Notes",');
+      if (changed === text) throw new Error("no notes module to rename");
+      return changed;
+    };
+
+    const { code, output } = await run(root);
+
+    expect(output).toContain(
+      "document-models/notes: not rewritten; its files are restored. Version 1 of the converted model has a different definition:",
+    );
+    expect(output).toMatch(
+      /error id of notes\.addNote\.NoteExistsError: stored "[^"]+", converted undefined/,
+    );
+    expect(output).toMatch(
+      /error id of Notes\.addNote\.NoteExistsError: stored undefined, converted "[^"]+"/,
+    );
+    expect(output).not.toContain("rewrote the record-form errors");
+    expect(code).toBe(1);
+    expect(snapshot(root, models)).toEqual(before);
+  }, 240_000);
+
+  it("refuses a record-form rewrite when a version of the model does not load", async () => {
+    const root = recordFormProject(
+      `{ NoteExistsError: { code: "NOTE_EXISTS" } }`,
+    );
+    const models = join(root, "document-models");
+    // A record-form error beside a ph.error of the same name: the module
+    // declares NoteExistsError twice, so version 1 does not load.
+    const errors = join(models, "notes/v1/errors.ts");
+    writeFileSync(
+      errors,
+      `import { ph } from "document-model";\n\nexport const Taken = ph.error("NoteExistsError", { code: "NOTE_EXISTS" });\n\n${readFileSync(errors, "utf8")}`,
+    );
+    const module = join(models, "notes/v1/modules/notes.ts");
+    writeFileSync(
+      module,
+      readFileSync(module, "utf8")
+        .replace(
+          'import { NoteExistsError } from "../errors.js";',
+          'import { NoteExistsError, Taken } from "../errors.js";',
+        )
+        .replace(
+          'errors: { MissingNoteError: { code: "NO_NOTE" } },',
+          "errors: [Taken],",
+        )
+        .replace("throw new errors.MissingNoteError(input.id)", "return"),
+    );
+    const before = snapshot(root, models);
+
+    const { code, output } = await run(root);
+
+    expect(output).toContain(
+      "document-models/notes: not rewritten. Version 1 of acme/notes could not be loaded, so the rewrite could not be checked. Run ph model check to see why.",
+    );
+    expect(code).toBe(1);
+    expect(snapshot(root, models)).toEqual(before);
+  }, 240_000);
+
+  it("rewrites nothing when the project's document-model is older than ph-cli", async () => {
+    const root = recordFormProject(
+      `{ NoteExistsError: { code: "NOTE_EXISTS" } }`,
+    );
+    vi.stubEnv("WORKSPACE_VERSION", "999.0.0");
+    const models = join(root, "document-models");
+    const before = snapshot(root, models);
+
+    const { code, output } = await run(root);
+
+    expect(output).toContain(
+      "document-models/notes: not rewritten. This project has document-model",
+    );
+    expect(output).toContain("Run ph migrate 999.0.0");
+    expect(code).toBe(1);
+    expect(snapshot(root, models)).toEqual(before);
+
+    const preview = await run(root, true);
+    expect(preview.output).toContain(
+      "Until then, a real run rewrites nothing.",
+    );
+    expect(preview.output).toContain(
+      "document-models/notes: would rewrite the record-form errors of acme/notes",
+    );
   }, 240_000);
 
   it("writes nothing with --dry-run", async () => {
@@ -966,6 +1213,48 @@ describe("definitionDifferences", () => {
       definitionDifferences(definition(["HAPPY"]), definition(["SAD"])),
     ).toEqual([
       'specifications[0].types.Mood.values[0]: stored "HAPPY", converted "SAD"',
+    ]);
+  });
+});
+
+describe("errorIdDifferences", () => {
+  const definition = (ids: Record<string, string>) => ({
+    specifications: [
+      {
+        modules: [
+          {
+            key: "notes",
+            operations: [
+              {
+                key: "addNote",
+                errors: Object.entries(ids).map(([name, id]) => ({ name, id })),
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+
+  it("reports nothing when every error keeps its id", () => {
+    expect(
+      errorIdDifferences(
+        definition({ NoteExists: "a" }),
+        definition({ NoteExists: "a" }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports an error whose id changed, or that only one side has", () => {
+    expect(
+      errorIdDifferences(
+        definition({ NoteExists: "a", Locked: "b" }),
+        definition({ NoteExists: "c", Missing: "d" }),
+      ),
+    ).toEqual([
+      'error id of notes.addNote.NoteExists: stored "a", converted "c"',
+      'error id of notes.addNote.Locked: stored "b", converted undefined',
+      'error id of notes.addNote.Missing: stored undefined, converted "d"',
     ]);
   });
 });

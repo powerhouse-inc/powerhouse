@@ -62,6 +62,7 @@ describe("generateCodeFirstDocumentModel", () => {
     expect(await scaffold()).toStrictEqual({
       written: [
         "document-models/todo-list/v1/definition.ts",
+        "document-models/todo-list/v1/errors.ts",
         "document-models/todo-list/v1/modules/items.ts",
         "document-models/todo-list/v1/index.ts",
         "document-models/todo-list/v1/tests/document-model.test.ts",
@@ -157,6 +158,40 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
           },
           "acme/todo-list",
           "Todo List",
+        ],
+      ]);
+      const [items] =
+        loaded.documentModels[0].value.documentModel.global.specifications[0]
+          .modules;
+      expect(
+        items.operations.map(({ name, errors }) => [
+          name,
+          errors.map(({ name, code, description }) => ({
+            name,
+            code,
+            description,
+          })),
+        ]),
+      ).toStrictEqual([
+        [
+          "ADD_ITEM",
+          [
+            {
+              name: "DuplicateItem",
+              code: "DUPLICATE_ITEM",
+              description: "An item with the given id is already in the list.",
+            },
+          ],
+        ],
+        [
+          "SET_ITEM_DONE",
+          [
+            {
+              name: "MissingItem",
+              code: "MISSING_ITEM",
+              description: "No item has the given id.",
+            },
+          ],
         ],
       ]);
       expect(loaded.upgradeManifests.map(({ value }) => value)).toStrictEqual([

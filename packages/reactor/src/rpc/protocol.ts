@@ -1,4 +1,5 @@
-import type { JobInfo } from "../shared/types.js";
+import type { RejectedOperationOutcome } from "@powerhousedao/shared/document-model";
+import type { JobInfo, SubmittedActionResult } from "../shared/types.js";
 import type { RemoteFilter } from "../sync/types.js";
 
 export type CorrelationId = string;
@@ -8,6 +9,8 @@ export type ErrorInfo = {
   message: string;
   stack?: string;
   cause?: ErrorInfo;
+  /** The outcomes of the actions an error reports as not applied, such as a piece's ReactorActionsFailedError. */
+  rejected?: (SubmittedActionResult & RejectedOperationOutcome)[];
 };
 
 export type RpcRequest = {
