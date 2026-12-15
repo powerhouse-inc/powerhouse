@@ -273,6 +273,12 @@ const RESERVED_NAMES = new Set([
 
 const SCREAMING_SNAKE_CASE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
 
+/** Whether `code` has the form `ph.error` requires, such as `ITEM_NOT_FOUND`. */
+export function isScreamingSnakeCase(code: string): boolean {
+  return SCREAMING_SNAKE_CASE.test(code);
+}
+
+/** The code `ph.error` derives from a name: `ItemNotFound` is `ITEM_NOT_FOUND`. */
 export function deriveErrorCode(name: string): string {
   return name.replace(/(?!^)[A-Z]/g, "_$&").toUpperCase();
 }
@@ -329,7 +335,7 @@ function errorName(value: unknown): string {
 
 function errorCode(name: string, value: unknown): string {
   if (value === undefined) return deriveErrorCode(name);
-  if (typeof value === "string" && SCREAMING_SNAKE_CASE.test(value)) {
+  if (typeof value === "string" && isScreamingSnakeCase(value)) {
     return value;
   }
   return dslDiagnostics.fail({

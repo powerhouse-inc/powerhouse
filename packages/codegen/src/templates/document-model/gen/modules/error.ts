@@ -1,21 +1,15 @@
 import type { DocumentModelModuleFileMakerArgs } from "@powerhousedao/codegen";
 import type {
   ModuleSpecification,
-  OperationErrorSpecification,
   OperationSpecification,
 } from "@powerhousedao/shared";
+import {
+  listOperationErrors,
+  operationErrorIdentity,
+} from "@powerhousedao/shared/document-model";
 import { ts } from "@tmpl/core";
 import { pascalCase } from "change-case";
 
-function getErrorName(error: OperationErrorSpecification) {
-  if (!error.name) return;
-  const pascalCaseErrorName = pascalCase(error.name);
-  return pascalCaseErrorName;
-}
-
-function getErrorNames(errors: OperationErrorSpecification[]) {
-  return errors.map(getErrorName).filter((name) => name !== undefined);
-}
 export type ModuleError = { name: string; code: string };
 
 /** A module's error classes, one per name; the code falls back to the name. */
@@ -25,28 +19,23 @@ export function resolveModuleErrors(module: ModuleSpecification) {
     ModuleError & { description: string; operation: string }
   >();
   const warnings: string[] = [];
-  for (const operation of module.operations) {
-    for (const error of operation.errors) {
-      const name = getErrorName(error);
-      if (!name) continue;
-      const code = error.code?.trim() || name;
-      const description = error.description?.trim() ?? "";
-      const operationName = operation.name ?? "";
-      const first = byName.get(name);
-      if (!first) {
-        byName.set(name, { name, code, description, operation: operationName });
-        continue;
-      }
-      if (first.code !== code) {
-        throw new Error(
-          `Module "${module.name}" defines the error ${name} with code "${first.code}" in ${first.operation} and code "${code}" in ${operationName}. Codegen generates one ${name} class per module, so give both the same code, or give one another name.`,
-        );
-      }
-      if (first.description !== description) {
-        warnings.push(
-          `Module "${module.name}" defines the error ${name} in ${first.operation} and ${operationName} with different descriptions; both throw the one ${name} class.`,
-        );
-      }
+  for (const listing of listOperationErrors({ modules: [module] })) {
+    const { name, code, operation } = listing;
+    const description = listing.description?.trim() ?? "";
+    const first = byName.get(name);
+    if (!first) {
+      byName.set(name, { name, code, description, operation });
+      continue;
+    }
+    if (first.code !== code) {
+      throw new Error(
+        `Module "${module.name}" defines the error ${name} with code "${first.code}" in ${first.operation} and code "${code}" in ${operation}. Codegen generates one ${name} class per module, so give both the same code, or give one another name.`,
+      );
+    }
+    if (first.description !== description) {
+      warnings.push(
+        `Module "${module.name}" defines the error ${name} in ${first.operation} and ${operation} with different descriptions; both throw the one ${name} class.`,
+      );
     }
   }
   const errors: ModuleError[] = [...byName.values()].map(({ name, code }) => ({
@@ -92,7 +81,10 @@ function getActionErrorsExport(operation: OperationSpecification) {
   const errors = operation.errors;
   if (errors.length === 0) return;
   const pascalCaseActionName = pascalCase(operation.name);
-  const errorNames = getErrorNames(errors).filter(Boolean).join(",\n");
+  const errorNames = errors
+    .map((error) => operationErrorIdentity(error)?.name)
+    .filter((name) => name !== undefined)
+    .join(",\n");
   return ts`
     ${pascalCaseActionName}: { ${errorNames} }
   `.raw;

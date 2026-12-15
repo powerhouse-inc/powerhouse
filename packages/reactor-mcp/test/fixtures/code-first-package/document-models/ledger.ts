@@ -26,6 +26,11 @@ const ledger = defineDocumentModel({
   },
 });
 
+const NegativeAmount = ph.error("NegativeAmount", {
+  code: "NEGATIVE_AMOUNT",
+  description: "Amounts are added, never subtracted.",
+});
+
 const entries = ledger.module("entries", {
   operations: ({ global, local }) => ({
     setTitle: global({
@@ -36,12 +41,7 @@ const entries = ledger.module("entries", {
     }),
     addAmount: global({
       input: ph.input({ fields: { amount: ph.Int({ required: true }) } }),
-      errors: {
-        NegativeAmount: {
-          code: "NEGATIVE_AMOUNT",
-          description: "Amounts are added, never subtracted.",
-        },
-      },
+      errors: [NegativeAmount],
       reduce(state, input, ctx) {
         if (input.amount < 0) throw new ctx.errors.NegativeAmount();
         state.total += input.amount;

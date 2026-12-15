@@ -2,6 +2,10 @@ export {
   formatDefinitionDiagnostic,
   formatDefinitionSource,
 } from "./src/definition/kernel/diagnostics.js";
+export {
+  deriveErrorCode,
+  isScreamingSnakeCase,
+} from "./src/definition/dsl/operation-error.js";
 export { adaptCodeFirstDocumentModelSource } from "./src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
 export type {
   NormalizedDocumentModelArtifact,

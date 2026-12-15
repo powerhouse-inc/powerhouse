@@ -9,6 +9,12 @@ export const checkDiagnostics = defineDiagnosticCatalog(
       meaning:
         "Two errors of one module generate the same error class with different codes",
     },
+    "PH-DM-ERROR-CODE-FORMAT": {
+      severity: "warning",
+      phase: "definition",
+      meaning:
+        "A stored model's error code is not SCREAMING_SNAKE_CASE, so ph migrate --document-models refuses the model until it is",
+    },
     "PH-PKG-SCALAR-CONFLICT": {
       severity: "error",
       phase: "package",

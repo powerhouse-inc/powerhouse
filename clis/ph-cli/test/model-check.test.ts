@@ -312,7 +312,8 @@ const BROKEN = [
     shape: "code-first",
     files: () =>
       ledgerWith(
-        'errors: { Overdrawn: { code: "OVERDRAWN" } }',
+        "errors: [Overdrawn]",
+        // The record form: the compiler refuses this in a ph.error list.
         'errors: { Overdrawn: { code: "LIMIT" }, Frozen: { code: "LIMIT" } }',
       ),
     exitCode: 1,
@@ -588,6 +589,67 @@ describe("ph model check on a broken project", () => {
     },
     60_000,
   );
+});
+
+describe("ph model check on a stored error code that is not SCREAMING_SNAKE_CASE", () => {
+  it("warns that ph migrate refuses the model, and exits 0", async () => {
+    const root = project(
+      "schema-first",
+      walletWith({
+        modules: [
+          storedModule("main", [
+            {
+              ...titleOperation,
+              errors: [
+                {
+                  id: "taken",
+                  name: "TitleTaken",
+                  code: "TitleTaken",
+                  description: null,
+                  template: null,
+                },
+              ],
+            },
+          ]),
+        ],
+      }),
+    );
+    const json = await check(root, true);
+    expect(json.code).toBe(0);
+    const report = parsed(json.stdout);
+    expect(report.status).toBe("ok");
+    expect(report.summary).toEqual({ errors: 0, warnings: 1 });
+    expect(report.diagnostics.map(where)).toEqual([
+      {
+        code: "PH-DM-ERROR-CODE-FORMAT",
+        phase: "definition",
+        source: { specifier: WALLET },
+        path: [
+          "specifications",
+          0,
+          "modules",
+          0,
+          "operations",
+          0,
+          "errors",
+          0,
+          "code",
+        ],
+      },
+    ]);
+
+    const human = await check(root, false);
+    expect(human.code).toBe(0);
+    const lines = human.stdout.trimEnd().split("\n");
+    expect(
+      lines.filter((text) => text.startsWith("PH-DM-ERROR-CODE-FORMAT")),
+    ).toEqual([
+      expect.stringContaining(
+        'PH-DM-ERROR-CODE-FORMAT [warning/definition] ./document-models/wallet/wallet.json document-model example/wallet@1 /specifications/0/modules/0/operations/0/errors/0/code: Error TitleTaken of operation main.SET_TITLE in example/wallet v1 has the code "TitleTaken", which is not SCREAMING_SNAKE_CASE. ph migrate --document-models refuses this model until it is; the model keeps working as it is.',
+      ),
+    ]);
+    expect(lines.at(-1)).toBe("0 errors, 1 warning");
+  }, 60_000);
 });
 
 describe("ph model check output streams", () => {
