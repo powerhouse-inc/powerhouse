@@ -1,3 +1,13 @@
+## 6.3.0-dev.25 (2026-12-15)
+
+### 🚀 Features
+
+- **document-model:** declare operation errors with ph.error ([#3479](https://github.com/powerhouse-inc/powerhouse/pull/3479))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.24 (2026-12-14)
 
 ### 🩹 Fixes
