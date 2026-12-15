@@ -1,5 +1,22 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — `ph build` no longer builds subgraphs for the browser
+
+### ⚠️ A 6.2 project's `./subgraphs` export names a file the build doesn't write
+
+Subgraphs run only on a server, so `ph build` now builds them for Node only and no longer writes `dist/browser/subgraphs/index.js`. A project created by 6.2 declares that file in the `"browser"` condition of its `./subgraphs` export. If you change the Powerhouse versions and rebuild without running `ph migrate`, the export points to a missing file, and a browser bundler that imports `<package>/subgraphs` fails to resolve it. Connect doesn't import that path, so only browser code that imports it directly breaks.
+
+✅ **What to do:** run `ph migrate`, which removes the line, or delete the `"browser"` line from the `./subgraphs` export in `package.json` yourself. Keep `types` and `node`:
+
+```json
+"./subgraphs": {
+  "types": "./dist/types/subgraphs/index.d.ts",
+  "node": "./dist/node/subgraphs/index.mjs"
+}
+```
+
+---
+
 ## 🚀 **Unreleased** — a regenerated legacy document model reports the error codes its spec declares
 
 ### ⚡ `errorCode` is the declared `code`, not the class name
