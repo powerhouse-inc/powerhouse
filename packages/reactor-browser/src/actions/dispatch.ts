@@ -1,15 +1,13 @@
 import { getPHStore } from "../hooks/ph-store.js";
-import type { PagingOptions } from "@powerhousedao/reactor";
+import type { WriteReceipt } from "@powerhousedao/reactor";
 import type {
   Action,
   DispatchOutcome,
-  DocumentOperations,
-  Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import { logger } from "document-model";
 import { OperationRejectedError } from "../errors.js";
-import { queueActions } from "./queue.js";
+import { writeActions } from "./queue.js";
 import { makeSignedActionsWithContext } from "./sign.js";
 
 async function getDocument(
@@ -23,94 +21,20 @@ async function getDocument(
   }
 }
 
-async function getOperationsSince(
-  documentId: string,
-  scope: string,
-  sinceRevision: number,
-): Promise<Operation[]> {
-  const reactorClient = getPHStore()?.reactorClient;
-  if (!reactorClient) {
-    return [];
-  }
-  const operations: Operation[] = [];
-  let paging: PagingOptions | undefined;
-  do {
-    const page = await reactorClient.getOperations(
-      documentId,
-      { branch: "main", scopes: [scope] },
-      { sinceRevision },
-      paging,
+/** An `OperationRejectedError` per action the job result reports as not applied. */
+function rejectionsOf(
+  receipt: WriteReceipt,
+  actions: readonly Action[],
+): OperationRejectedError[] {
+  const typeOf = new Map(actions.map((action) => [action.id, action.type]));
+  return (receipt.job.result?.actions ?? []).flatMap((result) => {
+    const error = OperationRejectedError.fromResult(
+      receipt.documentId,
+      typeOf.get(result.actionId) ?? "",
+      result,
     );
-    operations.push(...page.results);
-    paging =
-      page.nextCursor && page.results.length
-        ? { cursor: page.nextCursor, limit: page.options.limit }
-        : undefined;
-  } while (paging);
-  return operations;
-}
-
-/** The operations the dispatch produced in `scope`: a remote client returns them on the
- * document, the local clients do not, so they are read from the revision before it. */
-async function getDispatchedOperations(
-  before: PHDocument,
-  result: PHDocument,
-  scope: string,
-  actionIds: Set<string>,
-): Promise<readonly Operation[]> {
-  const returned = (result.operations as DocumentOperations | undefined)?.[
-    scope
-  ];
-  if (returned?.some((op) => actionIds.has(op.action.id))) {
-    return returned;
-  }
-  return getOperationsSince(
-    result.header.id,
-    scope,
-    before.header.revision[scope] ?? 0,
-  );
-}
-
-async function getActionErrors(
-  before: PHDocument,
-  result: PHDocument,
-  actions: Action[],
-): Promise<OperationRejectedError[]> {
-  const actionIds = new Set(actions.map((action) => action.id));
-  const errors: OperationRejectedError[] = [];
-  for (const scope of new Set(actions.map((action) => action.scope))) {
-    let operations: readonly Operation[];
-    try {
-      operations = await getDispatchedOperations(
-        before,
-        result,
-        scope,
-        actionIds,
-      );
-    } catch (error) {
-      logger.warn(
-        "Could not read the dispatched operations of @scope: @error",
-        scope,
-        error,
-      );
-      continue;
-    }
-    for (const action of actions) {
-      if (action.scope !== scope) continue;
-      const operation = operations.findLast((op) => op.action.id === action.id);
-      const error =
-        operation &&
-        OperationRejectedError.fromOperation(
-          result.header.id,
-          scope,
-          operation,
-        );
-      if (error) {
-        errors.push(error);
-      }
-    }
-  }
-  return errors;
+    return error ? [error] : [];
+  });
 }
 
 /** Called once the write lands; `outcome.rejected` is empty when every action applied. */
@@ -179,12 +103,12 @@ export async function dispatchActions(
     onErrors?.([new Error(message)]);
     return;
   }
-  const result = await queueActions(document, signedActionsWithContext);
+  const { receipt, document: result } = await writeActions(
+    document,
+    signedActionsWithContext,
+  );
 
-  const rejected =
-    onErrors || onSuccess
-      ? await getActionErrors(document, result, signedActionsWithContext)
-      : [];
+  const rejected = rejectionsOf(receipt, signedActionsWithContext);
   if (onErrors && rejected.length) {
     onErrors(rejected);
   }

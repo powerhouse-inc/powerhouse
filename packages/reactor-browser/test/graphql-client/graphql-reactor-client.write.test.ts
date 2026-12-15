@@ -313,13 +313,12 @@ describe("GraphQLReactorClient.execute", () => {
     });
   });
 
-  it("carries per-action errors where dispatchActions looks for them", async () => {
+  it("carries per-action errors on the returned operations", async () => {
     const sdk = createMockSdk();
     const result = await createClientWith(sdk).execute("doc-1", "main", [
       action,
     ]);
 
-    // Mirrors getActionErrors in src/actions/dispatch.ts.
     const scopeOperations = result.operations[action.scope];
     const operation = scopeOperations.findLast(
       (op) => op.action.id === action.id,

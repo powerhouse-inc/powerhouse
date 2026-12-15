@@ -1,7 +1,7 @@
 // A dispatch always answers a caller that passed a callback: with the result,
 // the actions' errors, or why nothing was dispatched.
 import type { Action, PHDocument } from "@powerhousedao/shared/document-model";
-import { withHalves } from "./utils/client-halves.js";
+import { settledHandle, withHalves } from "./utils/client-halves.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDispatch } from "../src/hooks/dispatch.js";
 
@@ -73,11 +73,27 @@ describe("createDispatch", () => {
   });
 
   it("does not call onErrors again when onErrors itself throws", async () => {
-    const failed: PHDocument = {
-      ...document,
-      operations: { global: [{ action, error: "bad input" }] },
-    } as unknown as PHDocument;
-    withReactor(() => Promise.resolve(failed));
+    const handle = settledHandle(document);
+    (await handle.readable).job.result = {
+      allApplied: false,
+      actions: [
+        {
+          actionId: action.id,
+          scope: "global",
+          index: 0,
+          kind: "reducer-error",
+          message: "bad input",
+        },
+      ],
+    };
+    vi.stubGlobal("window", {
+      ph: {
+        reactorClient: {
+          read: {},
+          write: { execute: () => Promise.resolve(handle) },
+        },
+      },
+    });
     const calls: Error[][] = [];
     const dispatch = createDispatch(() => document);
     dispatch(action, (errors) => {

@@ -9,9 +9,11 @@ import {
 import type {
   Action,
   DocumentDispatch,
+  DocumentModelModule,
   PHDocument,
   RejectedAction,
 } from "@powerhousedao/shared/document-model";
+import { defineDocumentModel, materialize, ph } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OperationRejectedError } from "../src/errors.js";
 import { createDispatch } from "../src/hooks/dispatch.js";
@@ -22,17 +24,73 @@ import {
   type InMemoryReactor,
 } from "./rpc/reactor-fixture.js";
 
+const ItemNotFound = ph.error("ItemNotFound");
+
+// The class a legacy (`gen/`) model's reducers throw, as codegen writes it: a
+// code field, `name` left as "Error", and the class name as the identity.
+class ItemMissing extends Error {
+  errorCode = "ITEM_MISSING";
+  constructor(message = "ItemMissing") {
+    super(message);
+  }
+}
+
+const itemsDefinition = defineDocumentModel({
+  id: "test/rejection-items",
+  name: "RejectionItems",
+  description: "",
+  extension: "items",
+  author: { name: "Powerhouse" },
+  version: 1,
+  scopes: {
+    global: {
+      schema: ph.object("RejectionItemsState", {
+        fields: { count: ph.Int({ required: true }) },
+      }),
+      initialValue: { count: 0 },
+    },
+    local: { schema: null, initialValue: {} },
+  },
+});
+const itemsModel = materialize(
+  itemsDefinition.version({
+    modules: [
+      itemsDefinition.module("items", {
+        operations: ({ global }) => ({
+          removeItem: global({
+            input: ph.input({ fields: { id: ph.String({ required: true }) } }),
+            errors: [ItemNotFound],
+            reduce(_state, { id }, { errors }) {
+              throw new errors.ItemNotFound(`No item ${id}`);
+            },
+          }),
+          loseItem: global({
+            input: ph.input({ fields: { id: ph.String({ required: true }) } }),
+            reduce(_state, { id }) {
+              throw new ItemMissing(`Lost item ${id}`);
+            },
+          }),
+        }),
+      }),
+    ],
+  }),
+);
+
 type Mode = {
   client: IReactorClient;
   dispose: () => Promise<void>;
 };
 
 async function inProcess(): Promise<Mode> {
-  return createInMemoryReactorClient();
+  return createInMemoryReactorClient([
+    itemsModel as unknown as DocumentModelModule,
+  ]);
 }
 
 async function overWorkerRpc(): Promise<Mode> {
-  const reactor: InMemoryReactor = await createInMemoryReactorClient();
+  const reactor: InMemoryReactor = await createInMemoryReactorClient([
+    itemsModel as unknown as DocumentModelModule,
+  ]);
   const host = new ReactorHost({
     build: () => Promise.resolve(reactor.client),
   });
@@ -177,6 +235,88 @@ describe.each([
       message: "Node with id f1 already exists!",
     });
     expect(success).toEqual([]);
+  });
+
+  it.each([
+    [2, true],
+    [3, false],
+  ] as const)(
+    "names the declared error only on base-reducer 2 (base-reducer %i)",
+    async (baseReducer, carried) => {
+      const created = await mode.client.write.createEmpty(
+        "test/rejection-items",
+        { protocolVersions: { "base-reducer": baseReducer } },
+      );
+      const document = await created.document();
+      expect(document.header.protocolVersions?.["base-reducer"]).toBe(
+        baseReducer,
+      );
+      const action = itemsModel.actions.removeItem({ id: "x1" });
+
+      const rejected = await new Promise<{
+        errors?: Error[];
+        rejected: RejectedAction[];
+      }>((resolve) => {
+        let errors: Error[] | undefined;
+        createDispatch(() => document)(
+          action,
+          (reported) => {
+            errors = reported;
+          },
+          (_, outcome) => resolve({ errors, rejected: outcome.rejected }),
+        );
+      });
+
+      expect(rejected.errors).toEqual(rejected.rejected);
+      expect(rejected.rejected).toHaveLength(1);
+      const [rejection] = rejected.rejected;
+      expect(OperationRejectedError.isError(rejection)).toBe(true);
+      expect(rejection).toMatchObject({
+        message: "No item x1",
+        kind: "reducer-error",
+        documentId: document.header.id,
+        actionId: action.id,
+        actionType: "REMOVE_ITEM",
+        scope: "global",
+        index: 0,
+      });
+      expect(ItemNotFound.is(rejection)).toBe(carried);
+      if (carried) {
+        expect(rejection).toMatchObject({
+          errorName: "ItemNotFound",
+          errorCode: "ITEM_NOT_FOUND",
+        });
+      } else {
+        expect(rejection).not.toHaveProperty("errorName");
+        expect(rejection).not.toHaveProperty("errorCode");
+      }
+    },
+  );
+
+  it("names a legacy generated error class by its class name and code on base-reducer 2", async () => {
+    const created = await mode.client.write.createEmpty(
+      "test/rejection-items",
+      { protocolVersions: { "base-reducer": 2 } },
+    );
+    const document = await created.document();
+    const action = itemsModel.actions.loseItem({ id: "x1" });
+
+    const { errors } = await dispatchTo(document, action);
+
+    expect(errors).toHaveLength(1);
+    const [rejection] = errors!;
+    expect(OperationRejectedError.isError(rejection)).toBe(true);
+    expect(rejection).toMatchObject({
+      message: "Lost item x1",
+      kind: "reducer-error",
+      actionId: action.id,
+      actionType: "LOSE_ITEM",
+      errorName: "ItemMissing",
+      errorCode: "ITEM_MISSING",
+    });
+    expect(
+      ph.error("ItemMissing", { code: "ITEM_MISSING" }).is(rejection),
+    ).toBe(true);
   });
 
   it("does not call onErrors when every action applies", async () => {
