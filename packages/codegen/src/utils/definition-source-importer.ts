@@ -5,7 +5,7 @@ import {
 import type { Sha256Digest } from "@powerhousedao/shared/document-model";
 import type { TypeScriptSourceImportInterface } from "document-model/tooling";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -162,21 +162,30 @@ const PACKAGES_SHARING_MODULE_STATE = [
   "@powerhousedao/shared",
 ];
 
-/** Serves each of `sources` in place of its file. Vite names a module by its real path. */
+/**
+ * Serves each of `sources` in place of its file. On Windows, Vite can name a
+ * module by a short (8.3) or mapped-drive path, so both sides compare as
+ * native real paths.
+ */
 function servedSources(
   packageRoot: string,
   sources: ReadonlyMap<string, string>,
 ) {
   const texts = new Map(
     [...sources].map(([path, text]) => [
-      realpathSync.native(join(packageRoot, path)).replaceAll("\\", "/"),
+      realpathSync.native(join(packageRoot, path)),
       text,
     ]),
   );
   return {
     name: "ph-served-sources",
     enforce: "pre" as const,
-    load: (id: string) => texts.get(id.split("?")[0]),
+    load(id: string) {
+      const file = id.split("?")[0];
+      return existsSync(file)
+        ? texts.get(realpathSync.native(file))
+        : undefined;
+    },
   };
 }
 
