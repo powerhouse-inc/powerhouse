@@ -1,3 +1,13 @@
+## 6.2.4 (2026-12-16)
+
+### 🩹 Fixes
+
+- **deps:** upgrade Vite to 8.3.8 and Rolldown to 1.2.19 for CVE-2026-140097 ([#3486](https://github.com/powerhouse-inc/powerhouse/pull/3486))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.2.3 (2026-09-30)
 
 This was a version bump only for @powerhousedao/vetra to align it with other projects, there were no code changes.
