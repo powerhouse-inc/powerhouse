@@ -11,19 +11,21 @@ A subgraph adds GraphQL queries and mutations to Switchboard. Every document mod
 
 `ph generate subgraph` turns the name into kebab case, so `--name "Todo Search"` gives `todo-search`. That name is the directory, the route, and the name Switchboard checks.
 
-Switchboard refuses a subgraph whose name another subgraph holds. `ph generate subgraph --name` checks first, and writes nothing when the kebab-case name is one of these:
+Switchboard refuses a subgraph whose name another subgraph holds. `ph generate subgraph` checks the name of a new subgraph first, whether you pass `--name` or `--document`. It writes nothing when the kebab-case name is one of these:
 
 - A core subgraph: `analytics`, `system`, `r`, `inspection`, `inspection-admin` or `auth`.
 - The subgraph of a document model that every Switchboard loads: `document-drive`, `document-model`, `reactor-drive` or `reactor-group`.
-- The subgraph of a [legacy document model](../13-legacy-and-migration/02-legacy-document-models.md) in the project, one with a `document-models/<name>/<name>.json` file.
+- The subgraph of a document model in the project. It has the model's name in kebab case, such as `todo-list` for a `TodoList` model.
 
 The error names the holder and suggests a free name:
 
 ```text
-Subgraph name "todo-list" is taken by a document model subgraph, so the server would refuse this one. Choose another name, such as "todo-list-api".
+Subgraph name "todo-list" is already used by the document model "Todo List", so Switchboard would refuse to serve this subgraph. Choose another name, such as "todo-list-api". To create it anyway, pass --force.
 ```
 
-The command doesn't check the names of the project's document models declared with `defineDocumentModel`. A document model's subgraph has the model's name in kebab case, such as `todo-list` for a `TodoList` model. After you generate the subgraph, run `ph model check`. It reports `PH-SG-NAME-RESERVED` for a subgraph that has the name of a built-in subgraph or of a document model's subgraph.
+With `--force`, the command writes the subgraph and prints a warning. Switchboard doesn't serve the subgraph until you rename it or the document model.
+
+The command skips a document model that fails to load. After you generate the subgraph, run `ph model check`. It reports `PH-SG-NAME-RESERVED` for a subgraph that has the name of a built-in subgraph or of a document model's subgraph.
 
 ## Generate the subgraph
 
