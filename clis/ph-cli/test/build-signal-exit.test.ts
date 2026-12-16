@@ -1,6 +1,5 @@
 // A signal-exit callback can keep the process running after a signal that
-// signal-exit's own listener would end it with. Its own file: the signal
-// unloads the signal-exit copy rolldown loaded into this process.
+// signal-exit's own listener would end it with.
 
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -24,12 +23,25 @@ const args = {
   debug: undefined,
 } as BuildArgs;
 
-/** The emitter every signal-exit copy in the process shares. */
-type SignalExitEmitter = {
-  readonly count: number;
-  on(event: "exit", listener: () => boolean): void;
-  removeListener(event: "exit", listener: () => boolean): void;
-};
+/**
+ * Leaves in this process what signal-exit does when one of its callbacks
+ * keeps the process running: a listener, counted under the symbol its copies
+ * share. Returns a function that removes both.
+ */
+function keepRunningLikeSignalExit(): () => void {
+  const key = Symbol.for("signal-exit emitter");
+  const shared = globalThis as Record<symbol, { count: number } | undefined>;
+  const loaded = shared[key];
+  const emitter = loaded ?? (shared[key] = { count: 0 });
+  const listener = () => undefined;
+  emitter.count += 1;
+  process.on("SIGTERM", listener);
+  return () => {
+    process.removeListener("SIGTERM", listener);
+    emitter.count -= 1;
+    if (!loaded) delete shared[key];
+  };
+}
 
 const originalCwd = process.cwd();
 let made: StagedProject | undefined;
@@ -60,12 +72,7 @@ it.skipIf(process.platform === "win32")(
     );
     const compiled = () =>
       treeDigest(made!.root, ["dist", "lib", "tsconfig.tsbuildinfo"]);
-    // The first build loads rolldown, whose signal-exit listens for signals.
     await buildPackage(args);
-    const emitter = (globalThis as Record<symbol, unknown>)[
-      Symbol.for("signal-exit emitter")
-    ] as SignalExitEmitter;
-    expect(emitter.count).toBe(1);
     const before = compiled();
     const late: StandardBuildStep = {
       id: "late",
@@ -77,15 +84,14 @@ it.skipIf(process.platform === "win32")(
         made!.write("lib/index.d.ts", "export declare const late: 1;\n");
       },
     };
-    const keepRunning = () => true;
-    emitter.on("exit", keepRunning);
+    const stopKeepingRunning = keepRunningLikeSignalExit();
 
     try {
       await expect(
         buildPackage(args, { steps: [...standardBuildSteps, late] }),
       ).rejects.toThrow(new BuildStopped("SIGTERM"));
     } finally {
-      emitter.removeListener("exit", keepRunning);
+      stopKeepingRunning();
     }
 
     expect(compiled()).toEqual(before);
