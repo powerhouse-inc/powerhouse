@@ -163,8 +163,8 @@ export const BOILERPLATE_ALLOWED_BUILDS = [
 // catalog for this (a re-resolution there pulls a tsc-crashing TS6 beta).
 export const BOILERPLATE_DEPENDENCY_OVERRIDES = {
   "date-fns": "4.3.0",
-  vite: "8.0.14",
-  rolldown: "1.0.2",
+  vite: "8.3.8",
+  rolldown: "1.2.19",
 } as const satisfies Record<string, string>;
 
 export const VERSIONED_DEV_DEPENDENCIES = [

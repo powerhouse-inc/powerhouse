@@ -18,8 +18,8 @@ describe("boilerplate dependency overrides", () => {
   it("maps each pin to a **/ yarn resolution key", () => {
     expect(toYarnResolutions(BOILERPLATE_DEPENDENCY_OVERRIDES)).toEqual({
       "**/date-fns": "4.3.0",
-      "**/rolldown": "1.0.2",
-      "**/vite": "8.0.14",
+      "**/rolldown": "1.2.19",
+      "**/vite": "8.3.8",
     });
   });
 
@@ -39,8 +39,8 @@ describe("boilerplate dependency overrides", () => {
     expect(parsed.devDependencies).toEqual({ vitest: "4.1.1" });
     expect(parsed.resolutions).toEqual({
       "**/date-fns": "4.3.0",
-      "**/rolldown": "1.0.2",
-      "**/vite": "8.0.14",
+      "**/rolldown": "1.2.19",
+      "**/vite": "8.3.8",
     });
   });
 
