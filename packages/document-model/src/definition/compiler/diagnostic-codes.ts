@@ -13,7 +13,13 @@ export const compilerDiagnostics = defineDiagnosticCatalog(
       severity: "error",
       phase: "definition",
       meaning:
-        "Two declarations derive the same module, GraphQL type, or creator name",
+        "Two declarations derive the same module, GraphQL type, or creator name, or a model version declares one error name twice",
+    },
+    "PH-DM-DUPLICATE-ERROR-CODE": {
+      severity: "error",
+      phase: "definition",
+      meaning:
+        "Two errors of one operation persist the same error code, so a caller cannot tell them apart",
     },
     "PH-DM-IDENTITY-INVALID": {
       severity: "error",

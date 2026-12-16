@@ -546,15 +546,17 @@ describe("a staged build", () => {
     ]);
   }, 120_000);
 
-  it("finishes despite type errors with --ignore-type-errors, and warns last", async () => {
+  it("finishes despite type errors with --ignore-type-errors, warns last, and says so", async () => {
     const made = project();
-    await buildPackage(args);
+    expect(await buildPackage(args)).toEqual({ typesOk: true });
     made.write(
       "index.ts",
       `${made.read("index.ts")}export const added = 1;\n${TYPE_ERROR}`,
     );
 
-    await buildPackage({ ...args, ignoreTypeErrors: true });
+    expect(await buildPackage({ ...args, ignoreTypeErrors: true })).toEqual({
+      typesOk: false,
+    });
 
     expect(made.read("dist/node/index.mjs")).toContain("added");
     expect(files(made.dist)).toEqual([...CLASSIC_OUTPUT, ...INDEX_MAPS].sort());
@@ -838,7 +840,7 @@ describe("a build that does not finish leaves the previous output as it was", ()
     await expect(buildPackage(args)).rejects.toThrow(BuildRefusal);
 
     expect(made.read("dist/node/index.mjs")).toBe(
-      '//#region node/index.mts\nconst value = "OLD";\n//#endregion\nexport { value };\n\n//# sourceMappingURL=index.mjs.map',
+      '// node/index.mts\nconst value = "OLD";\nexport { value };\n\n//# sourceMappingURL=index.mjs.map',
     );
     expect(previousOutput(made)).toEqual(before);
     expect(scratchLeft(made)).toEqual([]);

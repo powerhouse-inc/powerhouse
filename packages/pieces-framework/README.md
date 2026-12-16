@@ -207,6 +207,12 @@ export const archiveInvoice = createAction({
   accepted with a handle: `written`, `readable` (a receipt whose
   `job.result.actions` holds each action's outcome) and `document(view?)`. A
   reducer error is on the receipt, not thrown.
+- `assertActionsApplied(job, actions)` throws `ReactorActionsFailedError` when
+  an action did not apply. The error's `rejected` holds the outcomes of the
+  actions that did not apply, so `ItemNotFound.is(error.rejected[0])` tells
+  which error the document model declares. That matches on a base-reducer 2
+  document only: on base-reducer 3, the default for documents a reactor
+  creates, an outcome carries only its `message`.
 - The facade's writes (`create`, `createEmpty`, `execute`, `executeAsync`,
   `deleteDocument`, `drives.addFile`, `drives.addFolder`) are deprecated and
   still served, so published pieces keep working. They return once applied and
@@ -244,7 +250,8 @@ export const archiveInvoice = createAction({
 - The host serves `ctx.reactor`. Each call acts as the workflow's run user,
   within the step's reactor connection and deadline. A handle waits only for
   its own step's jobs; a failed job rejects its stages with `JobFailedError`.
-- Errors cross the worker boundary by `name` and `message`, so compare
+- Errors cross the worker boundary by `name` and `message`, and
+  `ReactorActionsFailedError` with its `rejected` outcomes too, so compare
   `error.name` against the exported constants: `ReactorAccessDeniedError`,
   `ReactorJobFailedError`, `ReactorActionsFailedError`,
   `ReactorJobPendingError`, `ReactorRequestClosedError` and

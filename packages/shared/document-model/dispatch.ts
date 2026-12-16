@@ -11,6 +11,10 @@ export type RejectedAction = Error & {
   /** The operation index the rejected action took. */
   index: number;
   kind: "reducer-error" | "denied";
+  /** The declared error's name, when the job result carries it (base-reducer 2). */
+  errorName?: string;
+  /** The declared error's code, when the job result carries it (base-reducer 2). */
+  errorCode?: string;
 };
 
 /** What `onSuccess` gets besides the document. */

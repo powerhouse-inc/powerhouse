@@ -10,31 +10,21 @@ import {
   agentModel,
   StatusType,
 } from "../definition.js";
-
-const SectionNotFoundError = {
-  code: "SECTION_NOT_FOUND",
-  description: "No instruction section has the given id.",
-};
-const SubAgentNotFoundError = {
-  code: "SUB_AGENT_NOT_FOUND",
-  description: "No sub-agent reference has the given id.",
-};
-const DuplicateSubAgentKeyError = {
-  code: "DUPLICATE_SUB_AGENT_KEY",
-  description: "Another sub-agent reference already uses the key.",
-};
-const InvalidSubAgentKeyError = {
-  code: "INVALID_SUB_AGENT_KEY",
-  description: "A sub-agent key is empty or whitespace.",
-};
-const InvalidOrderError = {
-  code: "INVALID_ORDER",
-  description: "The order does not list each existing item exactly once.",
-};
-const DuplicateSubAgentDocumentError = {
-  code: "DUPLICATE_SUB_AGENT_DOCUMENT",
-  description: "Another sub-agent reference already points at the document.",
-};
+import {
+  InvalidAgentIdError,
+  DuplicateSectionError,
+  SectionNotFoundError,
+  InvalidOrderError,
+  InvalidToolPatternError,
+  DuplicateSubAgentError,
+  DuplicateSubAgentKeyError,
+  InvalidSubAgentKeyError,
+  DuplicateSubAgentDocumentError,
+  SubAgentNotFoundError,
+  InvalidMemoryOptionError,
+  InvalidMaxStepsError,
+  IncompleteAgentError,
+} from "../errors.js";
 
 /** Whether `order` lists each of `ids` exactly once. */
 function isPermutation(order: readonly string[], ids: readonly string[]) {
@@ -87,13 +77,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           agentId: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidAgentIdError: {
-          code: "INVALID_AGENT_ID",
-          description:
-            "The agent id does not match `^[a-z][a-z0-9-]*$`: lower-case letters, digits and hyphens, starting with a letter.",
-        },
-      },
+      errors: [InvalidAgentIdError],
       reduce(state, input, { errors }) {
         if (!AGENT_ID_PATTERN.test(input.agentId)) {
           throw new errors.InvalidAgentIdError(
@@ -173,12 +157,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           content: ph.String({ required: true }),
         },
       }),
-      errors: {
-        DuplicateSectionError: {
-          code: "DUPLICATE_SECTION",
-          description: "An instruction section already has the given id.",
-        },
-      },
+      errors: [DuplicateSectionError],
       reduce(state, input, { errors }) {
         if (state.instructions.some((section) => section.id === input.id)) {
           throw new errors.DuplicateSectionError(
@@ -203,7 +182,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           content: ph.String(),
         },
       }),
-      errors: { SectionNotFoundError },
+      errors: [SectionNotFoundError],
       reduce(state, input, { errors }) {
         const section = state.instructions.find((s) => s.id === input.id);
         if (section === undefined) {
@@ -223,7 +202,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           id: ph.OID({ required: true }),
         },
       }),
-      errors: { SectionNotFoundError },
+      errors: [SectionNotFoundError],
       reduce(state, input, { errors }) {
         const index = state.instructions.findIndex((s) => s.id === input.id);
         if (index === -1) {
@@ -243,7 +222,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           order: ph.list(ph.OID({ required: true }), { required: true }),
         },
       }),
-      errors: { SectionNotFoundError, InvalidOrderError },
+      errors: [SectionNotFoundError, InvalidOrderError],
       reduce(state, input, { errors }) {
         const ids = state.instructions.map((s) => s.id);
         const unknown = input.order.find((id) => !ids.includes(id));
@@ -271,12 +250,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           }),
         },
       }),
-      errors: {
-        InvalidToolPatternError: {
-          code: "INVALID_TOOL_PATTERN",
-          description: "A tool pattern is empty or whitespace.",
-        },
-      },
+      errors: [InvalidToolPatternError],
       reduce(state, input, { errors }) {
         if (input.toolPatterns.some(isBlank)) {
           throw new errors.InvalidToolPatternError(
@@ -310,15 +284,12 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           agentDocumentId: ph.PHID({ required: true }),
         },
       }),
-      errors: {
-        DuplicateSubAgentError: {
-          code: "DUPLICATE_SUB_AGENT",
-          description: "A sub-agent reference already has the given id.",
-        },
+      errors: [
+        DuplicateSubAgentError,
         DuplicateSubAgentKeyError,
         InvalidSubAgentKeyError,
         DuplicateSubAgentDocumentError,
-      },
+      ],
       reduce(state, input, { errors }) {
         if (state.subAgents.some((ref) => ref.id === input.id)) {
           throw new errors.DuplicateSubAgentError(
@@ -362,12 +333,12 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           agentDocumentId: ph.PHID(),
         },
       }),
-      errors: {
+      errors: [
         SubAgentNotFoundError,
         DuplicateSubAgentKeyError,
         InvalidSubAgentKeyError,
         DuplicateSubAgentDocumentError,
-      },
+      ],
       reduce(state, input, { errors }) {
         const ref = state.subAgents.find((r) => r.id === input.id);
         if (ref === undefined) {
@@ -414,7 +385,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           id: ph.OID({ required: true }),
         },
       }),
-      errors: { SubAgentNotFoundError },
+      errors: [SubAgentNotFoundError],
       reduce(state, input, { errors }) {
         const index = state.subAgents.findIndex((r) => r.id === input.id);
         if (index === -1) {
@@ -434,7 +405,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           order: ph.list(ph.OID({ required: true }), { required: true }),
         },
       }),
-      errors: { SubAgentNotFoundError, InvalidOrderError },
+      errors: [SubAgentNotFoundError, InvalidOrderError],
       reduce(state, input, { errors }) {
         const ids = state.subAgents.map((r) => r.id);
         const unknown = input.order.find((id) => !ids.includes(id));
@@ -463,12 +434,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           workingMemory: ph.Boolean(),
         },
       }),
-      errors: {
-        InvalidMemoryOptionError: {
-          code: "INVALID_MEMORY_OPTION",
-          description: "lastMessages is below 1.",
-        },
-      },
+      errors: [InvalidMemoryOptionError],
       reduce(state, input, { errors }) {
         if (!isCount(input.lastMessages)) {
           throw new errors.InvalidMemoryOptionError(
@@ -504,12 +470,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           maxSteps: ph.Int(),
         },
       }),
-      errors: {
-        InvalidMaxStepsError: {
-          code: "INVALID_MAX_STEPS",
-          description: "maxSteps is below 1.",
-        },
-      },
+      errors: [InvalidMaxStepsError],
       reduce(state, input, { errors }) {
         if (!isCount(input.maxSteps)) {
           throw new errors.InvalidMaxStepsError(
@@ -528,13 +489,7 @@ export const agentBaseOperations = agentModel.module("baseOperations", {
           status: ph.ref(StatusType, { required: true }),
         },
       }),
-      errors: {
-        IncompleteAgentError: {
-          code: "INCOMPLETE_AGENT",
-          description:
-            "The specification cannot be confirmed: the name, the agent id or the first instruction section is missing, or a sub-agent has no description.",
-        },
-      },
+      errors: [IncompleteAgentError],
       reduce(state, input, { errors }) {
         if (input.status === "CONFIRMED") {
           const missing = missingForConfirm(state);

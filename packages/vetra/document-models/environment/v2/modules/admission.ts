@@ -7,6 +7,7 @@ import { ph } from "document-model";
 import { previewNameProblem } from "../../patterns.js";
 import { environmentModel, MAX_TEXT_LENGTH } from "../definition.js";
 import { nameProblem } from "./lifecycle.js";
+import { InvalidInput, NotCreated, AlreadyAdmitted } from "../errors.js";
 
 export const environmentAdmission = environmentModel.module("admission", {
   operations: ({ global }) => ({
@@ -23,7 +24,7 @@ export const environmentAdmission = environmentModel.module("admission", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: { InvalidInput: { code: "INVALID_INPUT" } },
+      errors: [InvalidInput],
       reduce(state, input, { errors }) {
         if (input.admits && !input.accepted)
           throw new errors.InvalidInput(
@@ -54,11 +55,7 @@ export const environmentAdmission = environmentModel.module("admission", {
           subdomain: ph.String({ required: true }),
         },
       }),
-      errors: {
-        NotCreated: { code: "NOT_CREATED" },
-        AlreadyAdmitted: { code: "ALREADY_ADMITTED" },
-        InvalidInput: { code: "INVALID_INPUT" },
-      },
+      errors: [NotCreated, AlreadyAdmitted, InvalidInput],
       reduce(state, input, { errors }) {
         // A name set before `create` would make `create` refuse the document for good.
         if (state.name === "")

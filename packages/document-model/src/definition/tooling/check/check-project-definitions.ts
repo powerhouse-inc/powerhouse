@@ -7,6 +7,7 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import type { DefinitionRelocation } from "../adapters/producer.js";
 import { duplicateIdentitiesCheck } from "./checks/duplicate-identities.js";
+import { errorCodeFormatCheck } from "./checks/error-code-format.js";
 import { graphqlSchemaCheck } from "./checks/graphql-schema.js";
 import { logicalCollisionsCheck } from "./checks/logical-collisions.js";
 import { packageScalarNamesCheck } from "./checks/package-scalar-names.js";
@@ -28,6 +29,7 @@ import type { DefinitionCheck } from "./types.js";
 export const documentModelChecks: readonly DefinitionCheck[] = Object.freeze([
   storedMaterializationCheck,
   duplicateIdentitiesCheck,
+  errorCodeFormatCheck,
   packageScalarNamesCheck,
   logicalCollisionsCheck,
   graphqlSchemaCheck,

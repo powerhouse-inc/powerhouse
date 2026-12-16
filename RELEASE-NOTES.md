@@ -58,6 +58,142 @@ A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it
 
 ---
 
+## 🚀 **Unreleased** — operation errors are declared once with `ph.error`
+
+### ✨ Declare an error in `errors.ts` and list it on the operations that throw it
+
+A `defineDocumentModel` model declares each operation error once, and every operation that throws it lists it:
+
+```typescript
+// document-models/todo/v1/errors.ts
+import { ph } from "document-model";
+
+export const ItemNotFound = ph.error("ItemNotFound", {
+  description: "No item has the given id.",
+});
+
+// document-models/todo/v1/modules/items.ts, inside operations
+removeItem: global({
+  input: ph.input({ fields: { id: ph.OID({ required: true }) } }),
+  errors: [ItemNotFound],
+  reduce(state, input, { errors }) {
+    const index = state.items.findIndex((item) => item.id === input.id);
+    if (index === -1) throw new errors.ItemNotFound(`No item has id ${input.id}.`);
+    state.items.splice(index, 1);
+  },
+}),
+```
+
+- The code is derived from the name: `ItemNotFound` has the code `ITEM_NOT_FOUND`. Pass `code` for another one. A code must be SCREAMING_SNAKE_CASE, and one that isn't fails to compile and to load.
+- One name is one error in a model version. To word an error for one operation, list `ItemNotFound.describe("…")`.
+- `ItemNotFound.is(value)` tells whether a thrown error, a recorded operation, a job outcome or a GraphQL error reports that error. A rejection on a base-reducer 3 document, the default for documents a 6.3 reactor creates, carries only its message, so `is` returns `false` for it.
+
+`ph generate document-model --name` writes a `v1/errors.ts` like the one above.
+
+### ⚠️ Breaking (6.3 dev channel only): the record form is gone
+
+The dev releases declared errors as a record in each operation: `errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } }`. That form no longer compiles, and a model that uses it doesn't load. The load error names the fix.
+
+✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph generate all`. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
+
+### ⚡ What `ph migrate --document-models` refuses
+
+A legacy document model and a record-form model convert by the same rules. `ph migrate` never changes an error's name, code or description, so it refuses a model whose errors `ph.error` can't express, before it writes any file. The output names the version, the operations, the error and its codes.
+
+- **One error name with several codes in a model version.** Give the error one code in every operation, or split it into errors with their own names.
+- **A code that isn't SCREAMING_SNAKE_CASE**, such as `DuplicateItem` or `duplicate-item`. An error without a code has its name as the code, so it is refused too. Set a code such as `DUPLICATE_ITEM` on the error.
+- **A name that isn't PascalCase**, such as `duplicateItem`, or `InvalidDID` with its run of capitals. Rename the error to the name in the message, such as `InvalidDid`.
+- **One error name with several templates in a model version.** Give the error one template.
+
+`ph model check` warns about such a code in a legacy document model (`PH-DM-ERROR-CODE-FORMAT`), so you can find them before you migrate. The warning doesn't change the exit status, and the model keeps working.
+
+### ⚡ A migrated model can report other error codes
+
+A migrated model throws the errors it declares, so a rejection reports the declared code. Before, the code came from the class the reducer threw, and a class that a 6.2 project generated, or that an earlier `ph migrate --document-models` kept in `errors.ts`, reports its own name. For example, an error declared with the code `INVALID_APP_DID` and thrown as a plain `InvalidAppDidError` class reported `"InvalidAppDidError"`, and reports `"INVALID_APP_DID"` after the migration. `ph migrate` prints a note with each code that changes.
+
+✅ **What to do:** where your code compares `errorCode` with one of the names in that note, compare it with the declared code, or use `InvalidAppDidError.is(error)`.
+
+---
+
+## 🚀 **Unreleased** — a rejected action is an error for GraphQL clients, editors and workflows
+
+### ⚠️ Per-model GraphQL mutations return an error when the action is rejected
+
+A mutation generated for one operation of a document model, such as `mutation { Todo { removeItem(...) } }`, used to answer with the document and no error when the reducer threw. It now returns a GraphQL error with the message the reducer gave. `extensions.code` is:
+
+- the declared code, with the error's name in `extensions.errorName`
+- `OPERATION_REJECTED` when the rejection has no declared code: the reducer threw a plain `Error`, or the document is on base-reducer 3, whose rejections carry only a message
+
+`execute` and `mutateDocument` take several actions, so they still return the document. The `…Async` mutations still return a job id. Read the outcome of each action from `executeBatch` or from `jobStatus { result }`.
+
+✅ **What to do:** handle `errors` in the response of these mutations. A client that ignored a rejected action now gets an error for it.
+
+### ✨ Rejections carry the declared error
+
+- `OperationRejectedError`, which `dispatch` gives an editor, has `errorName` and `errorCode`, so `ItemNotFound.is(error)` matches on a base-reducer 2 document.
+- The error `assertActionsApplied` throws in a workflow piece lists the rejected actions in `rejected`.
+- A subgraph can forward a rejected outcome with `rejectionGraphQLError` from `@powerhousedao/reactor-api`, which sets the same codes, or throw the model's own error: a client gets its code and name in `extensions`.
+
+⚠️ **Breaking (6.3 dev channel only):** `OperationRejectedError.fromOperation` is replaced by `OperationRejectedError.fromResult(documentId, actionType, result)`, which takes an action's result from a job instead of a stored operation.
+
+---
+
+## 🚀 **Unreleased** — `ph build` no longer builds subgraphs for the browser
+
+### ⚠️ A 6.2 project's `./subgraphs` export names a file the build doesn't write
+
+Subgraphs run only on a server, so `ph build` now builds them for Node only and no longer writes `dist/browser/subgraphs/index.js`. A project created by 6.2 declares that file in the `"browser"` condition of its `./subgraphs` export. If you change the Powerhouse versions and rebuild without running `ph migrate`, the export points to a missing file, and a browser bundler that imports `<package>/subgraphs` fails to resolve it. Connect doesn't import that path, so only browser code that imports it directly breaks.
+
+✅ **What to do:** run `ph migrate`, which removes the line, or delete the `"browser"` line from the `./subgraphs` export in `package.json` yourself. Keep `types` and `node`:
+
+```json
+"./subgraphs": {
+  "types": "./dist/types/subgraphs/index.d.ts",
+  "node": "./dist/node/subgraphs/index.mjs"
+}
+```
+
+---
+
+## 🚀 **Unreleased** — a regenerated legacy document model reports the error codes its spec declares
+
+### ⚡ `errorCode` is the declared `code`, not the class name
+
+An error that an operation declares in a document model spec has a `name` and a `code`, such as `DuplicateItemError` and `DUPLICATE_ITEM`. Codegen in 6.2 ignored the `code` and set each generated error class's `errorCode` to the class name. Codegen in 6.3 uses the declared `code`, as `defineDocumentModel` models do, and falls back to the name when the spec gives no code.
+
+A legacy model that 6.2 generated keeps its error classes until it is regenerated. `ph generate document-model` with `--document`, `--dir` or `--all`, `ph generate all`, a bare `ph migrate` and a save in Vetra Studio all regenerate it. For the error above, `gen/<module>/error.ts` changes from `errorCode = "DuplicateItemError"` to `errorCode = "DUPLICATE_ITEM"`, and the `ErrorCode` type changes to match. Class names, imports and default messages stay the same. `ph migrate --document-models` makes a converted model report the declared code, too.
+
+Nothing stored changes. The reactor stores only a failed operation's `error` message, so documents read from a store, through GraphQL or by sync are the same before and after. The new code shows only where a caller reads it:
+
+- the `errorCode` of the thrown error
+- on a base-reducer 2 document only: the `errorCode` of a failed operation in the document that `reducer` returns and in a `.phd` file exported from it, and the `code` of a reducer error in a job result
+
+A document that 6.2 created, or that `utils.createDocument()` makes in a test, is base-reducer 2. A document that a 6.3 reactor creates is base-reducer 3 by default, and its failed operations carry no code. A `reactor-mcp` `addActions` reply takes the code from the model's spec, so it gave the declared code before you regenerate, too.
+
+✅ **What to do:** after you regenerate, compare `errorCode` with the declared code, such as `"DUPLICATE_ITEM"`, not with the name. Where the value is typed as `ErrorCode`, `tsc` reports a comparison with the old name. To keep the name as an error's code, set its `code` in the spec to the name, or leave it empty, and regenerate.
+
+---
+
+## 🚀 **Unreleased** — a Connect build can skip the type check
+
+### 🐛 `--ignore-type-errors` works where the build suggests it
+
+`ph connect build` and `ph run <connect host> build` build the project's package before they build Connect, and `ph run <switchboard host> build` builds only the package, as `ph build` does. When tsc reports type errors and the build can't ask, as in CI, it stops with a hint to pass `--ignore-type-errors`. Only `ph build` took that flag: `ph connect build` failed with `Unknown arguments`, and `ph run` refused it. All four take it now, and `ph connect build` no longer warns that the flag stops working in 6.4. A compound host hands it to each member that builds, as in `ph run vetra build --ignore-type-errors`. Other verbs, such as `ph run connect dev`, refuse it.
+
+✅ **What to do:** nothing. To build despite type errors where the build can't ask, add `--ignore-type-errors`. A build made that way can load and still fail at runtime, so fix the errors before you deploy it.
+
+---
+
+## 🚀 **Unreleased** — a 6.2 project upgrades without changing its zod
+
+### 🐛 The packages accept the zod a 6.2 project has
+
+The Powerhouse packages now depend on `zod` `^4.3.6`. The 6.3 dev releases asked for `^4.5.4`, and a project created by 6.2 pins zod `4.3.6`. Changing the Powerhouse versions in that project's `package.json` installed a second zod for the packages, so `pnpm tsc`, `pnpm lint` and `ph build` failed with errors such as `TS2883 The inferred type of 'TodoListDocumentSchema' cannot be named without a reference to 'ZodObject'`. The project and the packages now share one zod, and the upgrade needs no zod change. A new project still starts on zod `4.6.5`.
+
+✅ **What to do:** nothing for a project that is still on 6.2. If you upgraded with a 6.3 dev release and see those errors, your lockfile holds two zod versions. Delete `pnpm-lock.yaml` and `tsconfig.tsbuildinfo`, then run `pnpm install`. The 6.2 `tsconfig.json` builds incrementally, and a stale `tsconfig.tsbuildinfo` keeps reporting the errors after the install is fixed.
+
+---
+
 ## 🚀 **Unreleased** — Powerhouse no longer installs agent skills
 
 ### 🧹 The docs replace the skills
@@ -108,6 +244,15 @@ Nothing else changes in 6.3: legacy document models and legacy subgraphs load an
 
 What you import to write a document model or a subgraph is no longer marked `@experimental`: `defineDocumentModel`, `defineDocumentModelFamily`, `materialize`, `ph`, `hostScalars` and `DefinitionError` from `document-model`, the `Subgraph` class, `SchemaBuilder` and `SubgraphSchemaEntry` from `@powerhousedao/reactor-api`, and the types they expose. The tag is also gone from the generation API of `@powerhousedao/codegen` (the converter aside), from the constants of `@powerhousedao/shared/clis/definition-sources`, and from `resolveOperation` in `@powerhousedao/reactor-mcp`. `ph model`, the release approval of `ph build --release` and the `document-model/tooling` entry stay experimental.
 
+⚠️ **Needs a 6.3 host:** a package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, does not load on 6.2.3. A 6.2.3 Switchboard starts without the package's document models if any of them uses `defineDocumentModel`, and without its subgraphs if any of them extends `Subgraph`. Its log gives no version hint. For a package installed in `node_modules`, the line for document models reads:
+
+```
+All package loaders failed to load document models from <package>:
+  [ImportPackageLoader] The requested module 'document-model' does not provide an export named 'defineDocumentModel'
+```
+
+A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, the line says `subgraphs` and names `Subgraph` from `@powerhousedao/reactor-api`, or `ph` from `document-model` when the package manager installed a 6.3 `reactor-api` beside the package. The package's `peerDependencies` pin the platform version it was built with. npm refuses to install it next to 6.2.3 (`ERESOLVE`), pnpm only warns, and `ph install` without `--local` only records the package in `powerhouse.config.json`, so nothing checks. A package built with 6.3 that has only legacy document models and legacy subgraphs still loads on 6.2.3.
+
 ### ⚡ Two exports have their final names
 
 - `MaterializedDocumentModelModule` replaces `CodeFirstDocumentModelModule` (`document-model`).
@@ -126,6 +271,8 @@ The old names are deprecated and still work: each one is the same type or class 
 ⚠️ **Changed from 6.2.3:** for a new subgraph, `ph generate subgraph --name` wrote a legacy subgraph: a class that extends `BaseSubgraph`, in `index.ts`, `lib.ts`, `resolvers.ts` and `schema.ts`. It now writes the `Subgraph` class. The manifest lists that class under its kebab-case name. `--name "Stock Ledger"` gives `"id": "stock-ledger", "name": "stock-ledger"`, where the legacy subgraph was listed with `"name": "Stock Ledger"`. A subgraph that already exists keeps its form, and `ph generate subgraph --document` still writes a legacy subgraph. The spec-driven modes (`--document`, `--dir`, `--all`, `--extract`, `ph generate all`) and Vetra Studio do not change.
 
 ⚠️ **Breaking (unreleased flag):** `--code-first` is removed from both commands. It was only on the 6.3 dev channel. `--name` alone now creates what `--code-first --name` created.
+
+⚠️ **Coverage in a project upgraded without `ph migrate`:** `ph generate document-model --name` writes a model's reducers under `document-models/<name>/v<n>/modules/`. The `vitest.config.ts` that `ph init` wrote on 6.2.3 lists only `"document-models/**/src/reducers/**"` in `test.coverage.include`, so `pnpm test:coverage` leaves those reducers out. Add `"document-models/**/v*/modules/**"` to that list. `ph migrate` without flags adds it for you.
 
 ✅ **What to try:** in a project made by `ph init`, run `ph generate document-model --name Invoice` and `ph generate subgraph --name Search`, then `ph build`.
 
@@ -148,7 +295,7 @@ The old names are deprecated and still work: each one is the same type or class 
 - `write.undo` and `write.redo` (in-process client, `GraphQLReactorClient` and the router) submit `UNDO`/`REDO` on base-reducer 1 and 2. On 3 they resolve the target and submit a `RETRACT` signed by the client.
 - `undoRedoTargets` and `undoRedoAvailability` report what an undo or redo would retract now; the Switchboard serves the targets as the `undoRedoTargets` query, and `IReactor.resolveUndoRedo` resolves them in the reactor.
 - `RemoteDocumentController.undo(count, scope)` and `redo(count, scope)` keep their signature; on 3 each step applies a `RETRACT` resolved from the controller's own log.
-- The design-system undo controls (`useUndo`, `useRedo`) and Connect's document toolbar undo a version 3 document through the reactor client, and keep dispatching `UNDO`/`REDO` for every other document.
+- The design-system undo controls (`ToolbarUndoButton`, `ToolbarRedoButton`) and Connect's document toolbar undo a version 3 document through the reactor client, and keep dispatching `UNDO`/`REDO` for every other document.
 - The workflow editors undo a version 3 document by retracting the last edit; their undo-group and redo ids on 3 are UUIDv7 (`<id>~ug:<group>`).
 - reactor-mcp `addActions` turns each `UNDO`/`REDO` step on a version 3 document into one `RETRACT`.
 
@@ -161,6 +308,36 @@ The old names are deprecated and still work: each one is the same type or class 
 #### Older peers are held from base-reducer 3 documents
 
 A peer below this release does not list base-reducer 3 in its sync manifest, so this release holds every version 3 document, and every operation on it, from that peer until it upgrades. A peer below this release that receives one anyway refuses it as `UNSUPPORTED_PROTOCOL`. Until the Switchboard is upgraded, documents created on an upgraded Connect or light client stay there.
+
+A hold covers a document, not the drive it was added to. The drive's `ADD_FILE` and `ADD_RELATIONSHIP` for a held document still reach the peer, so the peer lists a file it can't open until it runs base-reducer 3. An older Connect shows "Document not found" for it. So a Switchboard below this release lists the documents an upgraded Connect creates in a shared drive, and once the Switchboard upgrades, a Connect below this release lists the documents the Switchboard creates. A drive created on this release is held whole, including the default `powerhouse` drive of a Switchboard started on an empty store. A Switchboard upgraded over an existing store keeps its existing `powerhouse` drive, at base-reducer 1 or 2. A held document reaches the peer whole once the peer announces base-reducer 3. The Switchboard's `syncHolds` query lists what it holds from each remote.
+
+#### A submitted `UNDO` or `REDO` is refused on base-reducer 3
+
+On a version 3 document the reactor refuses a write that carries an `UNDO` or `REDO` action with `SubmittedUndoRefusedError`: `UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign` (`REDO` for a redo). Nothing is stored and the job isn't retried. This covers GraphQL `execute`, `mutateDocument`, their `Async` forms and `executeBatch`, `write.execute` on any reactor client, and an editor's `dispatch(undo())` or `dispatch(redo())`. The model's reducer refuses it the same way: `reducer(document, undo())` on a version 3 document throws. Undo with `write.undo` and `write.redo`, `useBaseReducer3UndoRedo`, `ToolbarUndoButton` and `ToolbarRedoButton`, or Connect's document toolbar, which submit a `RETRACT` signed by the client. `addActions` in `reactor-mcp` converts `UNDO` and `REDO` itself. Documents created before the upgrade are base-reducer 1 or 2 and still take `UNDO` and `REDO`. `undoV3=false` changes only documents created after it is set (see the next entry).
+
+An editor with its own undo and redo buttons that call `dispatch(undo())` and `dispatch(redo())` stops undoing documents created after the upgrade, and the user sees nothing. `dispatch` doesn't throw. It logs `Failed to dispatch actions: JobFailedError: UNDO cannot be submitted to document <id>: …` to the console, and passes the error to an `onErrors` callback only if the editor gave one. Documents created before the upgrade still undo, so the buttons fail only on new documents.
+
+**Before (v6.2.3):**
+
+```tsx
+<button onClick={() => dispatch(undo())}>Undo</button>
+```
+
+**After:**
+
+```tsx
+import { useBaseReducer3UndoRedo } from "@powerhousedao/design-system/connect";
+
+const undoRedo = useBaseReducer3UndoRedo(document);
+<button
+  disabled={undoRedo?.canUndo === false}
+  onClick={undoRedo?.undo ?? (() => dispatch(undo()))}
+>
+  Undo
+</button>
+```
+
+**Migration:** undo through `useBaseReducer3UndoRedo(document)`. On a version 3 document it returns `{ canUndo, canRedo, undo, redo }`, which call the reactor client. Below version 3 it returns `undefined`, and the editor keeps dispatching. Redo is the same with `canRedo`, `redo` and `redo()`. `ToolbarUndoButton` and `ToolbarRedoButton` with `document={document}` handle both versions themselves.
 
 #### `undoV3=false` refuses to boot over stored base-reducer 3 documents
 
@@ -182,6 +359,10 @@ A document whose base-reducer number this build does not know is read, derived a
 
 On a version 3 document, outside its `document` and `auth` scopes, admission refuses an action id the stream already holds as `DUPLICATE_ACTION` under `signatureVerification: "log"` too: a mutation fails and a load drops the operation. Base-reducer 1 and 2 still only log it.
 
+#### A job's actions are sorted by timestamp, then action id, on base-reducer 3
+
+On a version 3 document the reactor applies a job's actions in order of `timestampUtcMs`, then action id, not list order. Actions that share a timestamp keep their list order only when their ids sort in that order, as the UUIDv7 ids from `createAction` do. Random ids, such as `crypto.randomUUID()` in a script that calls GraphQL `execute`, can reorder them.
+
 #### `IOperationStore.findReferencing`
 
 `IOperationStore` gains an optional `findReferencing(documentId, scope, branch, actionIds, signal?)`. A store without it still works, but the reactor then scans the whole stream on every base-reducer 3 write.
@@ -194,8 +375,12 @@ On a version 3 document, outside its `document` and `auth` scopes, admission ref
 
 ### MIGRATION GUIDE
 
-1. Upgrade every Switchboard before Connect builds and light clients.
-2. To stop creating base-reducer 3 documents, set `undoV3=false`. Once one is stored, the host also needs `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` to boot, and those documents are read-only on it.
+1. If any peer will still run a release below this one, decide how new documents reach it before the first host of this release starts:
+   - Accept holds. New documents are base-reducer 3, and each older peer gets them when it upgrades. Until then it lists them but can't open them, and a drive created on this release doesn't reach it at all.
+   - Avoid holds. Set `undoV3=false` on every reactor of this release in the fleet, Switchboards and Connect builds alike, before it first starts. A reactor with it off doesn't announce base-reducer 3, so a Connect left with it on keeps its new documents in the browser, held from its Switchboard. The GraphQL light client creates at the version its Switchboard selects and needs no setting. Turn the flag back on once every peer runs this release, Switchboards first, so that the documents Connect then creates have a Switchboard that takes them. Until a Connect turns it on, it is held from the base-reducer 3 documents its Switchboard creates. Documents created while it was off stay base-reducer 2. To get one at version 3, copy it with `copyNode` and `protocolVersions: { "base-reducer": 3 }`. The copy is a new document that starts from the source's current state without its history, and a `ReactorDriveClient` drive refuses the option.
+
+   Once a host stores a base-reducer 3 document, turning `undoV3` off also needs `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` to boot, and those documents are read-only on it.
+2. Upgrade every Switchboard before Connect builds and light clients.
 3. To run an older build on a database this release migrated, stop the host and migrate down with this release's packages, which carry the `down()` of the newer migrations:
 
    ```typescript
@@ -585,7 +770,27 @@ The durable NodeFS subclass and the conversion live in `@powerhousedao/reactor-a
 
 ---
 
-## 🚀 **Unreleased** — action signature integrity (#2894)
+## 🚀 **Unreleased** — with documentDecisions on, a load places a late operation by timestamp, not by the sender's index
+
+### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
+
+When a reactor loaded operations from a peer, it treated a local operation as preceding the batch whenever its local index was below the batch's lowest index on the peer. After reshuffles the two index spaces are unrelated (a switchboard can run hundreds of indexes ahead of a spoke). So a late operation stamped before a spoke's own newer ones was appended behind them, and the spoke's document differed from everyone else's for good.
+
+With `documentDecisions` on (`REACTOR_DOCUMENT_DECISIONS=true`; off by default, and every replica that shares a document needs it, since each must place its own writes by timestamp):
+
+- A local operation stamped after the earliest incoming operation is now always treated as concurrent, and the load reshuffles it into timestamp order.
+- Operations on that same earliest timestamp still go by index, as before. A batch delivered whole keeps the sender's order unless the load reshuffles, which orders same-millisecond operations by action id, as before this change. When a catch-up splits a same-millisecond batch across loads, the sender's order holds only while the receiver's index for the first part is below the sender's index for the rest; otherwise the rest falls back to the reshuffle's tie-break, action id, as before this change.
+- An execute batch whose actions are stamped out of order (for example `[a@100, b@90]`) is now stored in timestamp order (`b, a`), the order a peer that receives it split or reshuffles it places it in. Actions with equal timestamps keep their batch order on the author; a peer whose load reshuffles them still orders them by action id, as before this change.
+
+With `documentDecisions` off, loads decide exactly as before.
+
+**Trade-off:** with the flag on, a peer batch whose earliest operation is stamped before local operations now reshuffles them, even when the sender's index was ahead. Where the old rule appended, such a load now costs a reshuffle. If that reshuffle moves more operations than `maxSkipThreshold` allows, for example a spoke holding over 1000 operations stamped after a long-delayed peer operation, the load fails with `EXCESSIVE_SHUFFLE` instead of appending. Same-millisecond ties between different authors are still decided by index, as before. An out-of-order execute batch now applies in timestamp order on its author too, so an action that depends on a later-stamped one in the same batch can fail there, as it already could on any peer that received the batch split or reshuffled it.
+
+---
+
+## 🚀 **v6.2.3** — action signature integrity (#2894)
+
+Shipped in 6.2.3. If every switchboard and Connect build already runs 6.2.3, skip this migration guide. Setting `CREATE_SIGNATURE_POLICY=legacy` (or Connect's `createSignaturePolicy: "legacy"`) there only makes new documents legacy (random ids, no signature requirement); it does not change their base-reducer.
 
 ### ✨ Highlights
 
@@ -686,21 +891,352 @@ A reactor with no signer stores the operations it synthesizes from `UNDO` and `R
 
 ---
 
-## 🚀 **Unreleased** — with documentDecisions on, a load places a late operation by timestamp, not by the sender's index
+## 🚀 **v6.2.2**
 
-### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
+### ✨ Highlights
 
-When a reactor loaded operations from a peer, it treated a local operation as preceding the batch whenever its local index was below the batch's lowest index on the peer. After reshuffles the two index spaces are unrelated (a switchboard can run hundreds of indexes ahead of a spoke). So a late operation stamped before a spoke's own newer ones was appended behind them, and the spoke's document differed from everyone else's for good.
+1. **Document-level authorization** — a decision model that evaluates auth as a projection, with group principals and conditional rules behind a staged flag chain, plus a preflight that answers "may I?" before an action is submitted
+2. **Attachments you can actually watch** — byte-level upload and download progress, working cancellation, and retry visibility, end to end from `IAttachmentClient` to the React hooks
+3. **AI assistant in Connect** — an opt-in in-browser chat that talks to your own OpenAI-compatible endpoint and acts on the reactor, with approval gating for destructive tools
+4. **Document version awareness** — Connect stops handing you a broken editor for a document newer than the installed model, and offers a previewed upgrade instead
 
-With `documentDecisions` on (`REACTOR_DOCUMENT_DECISIONS=true`; off by default, and every replica that shares a document needs it, since each must place its own writes by timestamp):
+---
 
-- A local operation stamped after the earliest incoming operation is now always treated as concurrent, and the load reshuffles it into timestamp order.
-- Operations on that same earliest timestamp still go by index, as before. A batch delivered whole keeps the sender's order unless the load reshuffles, which orders same-millisecond operations by action id, as before this change. When a catch-up splits a same-millisecond batch across loads, the sender's order holds only while the receiver's index for the first part is below the sender's index for the rest; otherwise the rest falls back to the reshuffle's tie-break, action id, as before this change.
-- An execute batch whose actions are stamped out of order (for example `[a@100, b@90]`) is now stored in timestamp order (`b, a`), the order a peer that receives it split or reshuffles it places it in. Actions with equal timestamps keep their batch order on the author; a peer whose load reshuffles them still orders them by action id, as before this change.
+### NEW FEATURES
 
-With `documentDecisions` off, loads decide exactly as before.
+#### 🔐 Reactor — Document Decisions and the Auth Scope
 
-**Trade-off:** with the flag on, a peer batch whose earliest operation is stamped before local operations now reshuffles them, even when the sender's index was ahead. Where the old rule appended, such a load now costs a reshuffle. If that reshuffle moves more operations than `maxSkipThreshold` allows, for example a spoke holding over 1000 operations stamped after a long-delayed peer operation, the load fails with `EXCESSIVE_SHUFFLE` instead of appending. Same-millisecond ties between different authors are still decided by index, as before. An out-of-order execute batch now applies in timestamp order on its author too, so an action that depends on a later-stamped one in the same batch can fail there, as it already could on any peer that received the batch split or reshuffled it.
+Authorization is now evaluated by a decision model that walks the operation stream, rather than by a permissions check bolted onto the write path. It ships behind a chain of feature flags, each requiring the one before it, so a deployment adopts exactly as much as it has been able to verify:
+
+```typescript
+// Each flag requires the one above it; anything unset is off.
+featureFlags: {
+  documentDecisions: true,  // evaluate decisions from the operation stream
+  authEnforcement: true,    // read the auth scope as a second projection
+  authGroups: true,         // match { group } principals via PHGroup documents
+  authConditions: true,     // evaluate `where` clauses and { match } principals
+}
+```
+
+Asking an older reactor for a later stage's flag is an unrecognized name rather than a flag that quietly does nothing — the reactor throws instead of appearing to enforce something it cannot deliver.
+
+`authGroups` folds referenced `PHGroup` documents as derived projections and re-evaluates referencing documents when a group's membership changes. `authConditions` evaluates conditions against the executing scope's state, the subject, and the action input.
+
+✅ **What to try:** turn on `documentDecisions` and `authEnforcement` in a staging reactor and watch rejected actions carry an explicit rejection reason through sync.
+
+#### 🛡️ Authorization Preflight — Ask Before You Submit
+
+A control no longer has to submit an action to discover it was not allowed. `evaluateActions` on the reactor subgraph predicts admission verdicts without submitting, and `useCanExecute` exposes that to React so a button can be disabled before it fails.
+
+```typescript
+const { canExecute } = useCanExecute(/* ... */);
+```
+
+The preflight also names the refusal when the relevant flags are off, so "denied" and "not evaluated" are distinguishable rather than both surfacing as a failure.
+
+#### 🔐 Switchboard — `REQUIRE_AUTHENTICATED_CALLER`
+
+Switchboard gained the one switch that expresses "authenticated callers allowed, anonymous not" — something neither `OPEN` (whose policy answers `true` to everything) nor `ADMIN_ONLY` (which locks out every non-admin) could express on its own.
+
+```bash
+# Admit authenticated callers, reject anonymous ones with a 401
+export REQUIRE_AUTHENTICATED_CALLER=true
+```
+
+It defaults to off, so nothing changes for existing deployments. When on, every GraphQL request without a resolved caller — subgraphs, the supergraph, and the SSE subscription endpoint alike — is answered with a `401` (`{"error": "Authentication required"}`) before any resolver runs. CORS preflights (`OPTIONS`) are still admitted, as they never carry a token.
+
+It refuses to boot without `RESOLVE_CALLER_IDENTITY=true` or `AUTH_ENABLED=true`: with identity resolution off, no bearer is ever read and it would reject every caller, including authenticated ones.
+
+#### 📎 Attachments — Byte-Level Progress, Cancellation, and Retry Visibility
+
+Upload and download progress is real now. Every single-item method on `IAttachmentClient` takes an options bag as its second parameter carrying `onProgress` and `throttleMs`, and download bytes are instrumented at a single site so presigned, switchboard, legacy and local reads all report by construction.
+
+Cancellation started working on the fetch path too: `AttachmentUploadInput.signal` was documented as "checked between stages" and then dropped entirely at the transfer — neither fetch call passed one. It is forwarded now, in Node as well as the browser.
+
+A new `XMLHttpRequest` upload transport supplies the byte events that `fetch` cannot observe for its own request body, and Connect uses it.
+
+In React, `useAttachmentUpload` routes through `client.upload({ preprocessed })` instead of reimplementing the flow, so progress, dedup reporting and cancellation are identical to the non-React path:
+
+```typescript
+const { stage, progress, cancel, reset, result } =
+  useAttachmentUpload(/* ... */);
+// stage: "idle" | "hashing" | "reserving" | "uploading" | "done" | "error"
+// progress: { percent, loaded, total, indeterminate }
+```
+
+`useAttachmentPreview` now exposes `attempt`, `maxAttempts` and `lastError` while it is still legitimately `loading`. A preview requested right after attaching used to be an indefinite spinner with no explanation, because the server's reference index only learns the document/ref pair once the operation has synced and been projected.
+
+✅ **What to try:** upload a large file in Connect and watch a real percentage, then cancel it mid-transfer.
+
+#### 🤖 Connect — In-Browser AI Assistant
+
+Connect can mount a chat assistant that talks to a user-configured OpenAI-compatible endpoint and acts on the reactor. It is **disabled by default** and opt-in per deployment:
+
+```json
+// powerhouse.config.json
+{
+  "connect": {
+    "ai": {
+      "assistantEnabled": true
+    }
+  }
+}
+```
+
+When enabled, a chat FAB appears bottom-right. The assistant is grounded in the current document id and switchboard endpoint, can introspect the switchboard GraphQL schema, and merges any `aiTools` a loaded package declares into its tool set via `DocumentModelLib.aiTools`. Tools marked with `destructiveHint` require explicit approval before they run, and the system prompt carries a secret-handling policy. Context is managed with a result budget and history compaction so long conversations stay within the model's window.
+
+#### 🔄 Document Version Awareness and Upgrades
+
+Opening a document produced by a newer document model than the one installed used to mean a broken editor. Connect now detects it and blocks the editor, showing a modal on both import paths and a warning toast with an update action.
+
+The upgrade itself is previewed before it is applied — a dry-run field diff shows what will change — and is available programmatically:
+
+```typescript
+await client.upgradeDocument(documentIdentifier, toVersion, options, signal);
+```
+
+The executor validates the action's version and revision snapshot against the state the migration actually runs on; when a concurrent edit invalidates the snapshot, the upgrade is rebuilt from a fresh read and retried before the conflict is surfaced. `useDocumentVersionStatus` exposes the status to React, and replay failures now carry a typed `UnsupportedDocumentModelVersionError` instead of a generic error.
+
+#### 🐳 Multi-Architecture Docker Images
+
+The `switchboard` and `connect` images are now published for **`linux/amd64` and `linux/arm64`**. On Apple Silicon they run natively — no `platform: linux/amd64` pin, no Rosetta or QEMU emulation.
+
+```yaml
+# This is no longer needed in your compose file:
+#   platform: linux/amd64
+services:
+  switchboard:
+    image: cr.vetra.io/powerhouse-inc-powerhouse/switchboard:latest
+```
+
+✅ **What to try:** drop the `platform:` pins from your compose file and confirm `uname -m` inside the container reports `aarch64` on an M-series Mac.
+
+#### ✍️ Renown — Server-Side Sessions and Pluggable Wallets
+
+Renown gained server-side rendering support: `@renown/sdk/node` exposes `verifyRenownSession`, `readSessionClaims` and `serializeRenownSessionCookie`, and SSR auth resolves on the first render so the address-to-name flash is gone. Wallet adapters are now pluggable (Rainbow, Privy, mock), with headless Privy email login and chain pinning for whitelabel hosts.
+
+---
+
+### BREAKING CHANGES
+
+#### Reactor — a job's operations are batched by default
+
+`batchApplies` now defaults to **on**. A batched job's writes are atomic, so a job that fails partway through leaves nothing where it used to leave the operations it had already applied.
+
+**Migration:** a half-applied job is not a state anyone asked for, so this is the better default. If a deployment depends on the old behaviour, set `batchApplies: false` in `JobExecutorConfig`.
+
+#### `reactor-attachments` — `IAttachmentClient` single-item methods take an options bag
+
+Every single-item method now takes one options bag as parameter 2 carrying `onProgress` and `throttleMs`, and the trailing positional `onStage` is gone. Arity drops from 3 to 2 everywhere.
+
+**Migration:** move `onStage` into the options bag as `onProgress`. Note that `download()` resolves with `downloading` as its last event and `loaded: 0` — byte events and the terminal `done` arrive as the caller reads the stream.
+
+#### `reactor-attachments` — `IAttachmentUpload.send(data, options?)`
+
+**Before (v6.2.1):**
+
+```typescript
+send(data: Blob): Promise<void>;
+```
+
+**After (v6.2.2):**
+
+```typescript
+send(data: Blob, options?: { onProgress?: ...; signal?: AbortSignal }): Promise<void>;
+```
+
+**Migration:** none required for most implementers. The options bag is optional, so TypeScript lets implementations keep their narrower signatures — `DirectAttachmentUpload`, `S3AttachmentUpload` and every existing `send(` call site need no edits.
+
+#### `reactor-browser` — `useAttachmentUpload` returns `stage` and an object `progress`
+
+**Before (v6.2.1):**
+
+```typescript
+const { status, progress } = useAttachmentUpload(/* ... */);
+// status: UploadStatus enum
+// progress: number, 0..1 — and a lie: 0 before the await, 1 after
+```
+
+**After (v6.2.2):**
+
+```typescript
+const { stage, progress, cancel, reset, result } =
+  useAttachmentUpload(/* ... */);
+// stage: "idle" | "hashing" | "reserving" | "uploading" | "done" | "error"
+// progress: { percent /* 0-100 */, loaded, total, indeterminate }
+```
+
+**Migration:** the `UploadStatus` enum is removed — replace it with the string union. Divide by 100 if you were feeding a 0..1 progress bar, or read `percent` directly. `cancel`, `reset` and `result` are new.
+
+#### `reactor-browser` — `useAttachmentPreview` return value grows
+
+**Migration:** none required. `stage`, `progress`, `attempt`, `maxAttempts` and `lastError` are added; the existing `url`, `header`, `loading` and `error` fields are unchanged.
+
+#### `reactor-browser` — `useRenownLoginMethods` drops its first argument
+
+**Before (v6.2.1):**
+
+```typescript
+useRenownLoginMethods(adapters, labels?)
+```
+
+**After (v6.2.2):**
+
+```typescript
+useRenownLoginMethods(labels?)
+```
+
+**Migration:** drop the first argument. The hook reads the mounted `RenownWalletProvider`'s adapters, so the provider's snapshot is now the single source of truth. A login UI no longer has to be inside the provider's subtree — and the list is empty when no provider is mounted.
+
+#### `@renown/sdk` — `build()` no longer re-authenticates a stored user
+
+**Migration:** the browser builder revalidates in the background (non-blocking, fail-open) and the node builder blocks. Callers relying on the old automatic re-auth must call `renown.revalidate()` explicitly.
+
+---
+
+### MIGRATION GUIDE
+
+1. Update every `@powerhousedao/*` dependency and `ph-cmd` to `6.2.2`.
+2. If you implement `IAttachmentClient` or call its single-item methods, move the positional `onStage` argument into the options bag as `onProgress`.
+3. Replace `UploadStatus` with the `stage` string union, and read `progress.percent` (0-100) instead of a 0..1 number.
+4. Drop the first argument from every `useRenownLoginMethods(adapters, ...)` call site.
+5. If you relied on `BaseRenownBuilder.build()` re-authenticating a stored user, add an explicit `renown.revalidate()`.
+6. If a deployment depends on a failed job leaving its already-applied operations behind, set `batchApplies: false`.
+7. Remove `platform: linux/amd64` pins for `switchboard` and `connect` from your compose files.
+
+---
+
+### BUG FIXES AND IMPROVEMENTS
+
+- **⚡ Batched job applies** — one advisory lock and one guarded insert per batch instead of per operation; the default issues 18 `Operation` inserts where forcing it off issues 909.
+- **🔄 Sync channel binding** — a channel is adopted on the first authenticated poll and the rest are refused; the address a channel is bound to is recorded, and one remote's outbox is bounded.
+- **🔍 Document id collisions** — `exists()` answers whether an id is taken, `isDocumentIdTaken` joins the client surface, and an id collision is now distinguishable from a stale-read race.
+- **📦 Connect PWA** — dynamic packages can contribute to the PWA configuration, OS-level document imports are handled, and PWA overrides are configurable via runtime config.
+- **🗂️ Local default drives** — Connect creates local default drives on first boot, `addDrive` accepts a configured id, and `connect.drives.defaultDrives` accepts local entries.
+- **🛠️ GraphiQL** — the explorer prefills from `explorerURLState`.
+- **🛠️ Reactor benchmarks** — a records CLI, JSONL benchmark and task records, and a viewer that plots runs over time and ties findings to the commits that fixed them.
+- Plus a large number of reactor, reactor-api and reactor-browser fixes across sync, replay, projections and the document-model editor.
+
+---
+
+## 🚀 **v6.1.0** — May–Jun 2026
+
+### ✨ Highlights
+
+1. **Multi-worker Reactor** — Projection and job execution can now run across a pool of worker threads with sticky per-document routing, idempotent execution, and dynamic model loading
+2. **Product analytics with OpenPanel** — Consent-gated OpenPanel analytics in Connect, tracking both UI events and document operations
+3. **Run Connect under a path prefix** — New `PH_CONNECT_BASE_PATH` lets Connect serve from a sub-path behind a reverse proxy, plus dark-mode styling and embed-friendly rendering
+4. **EIP-712 credential signing in Renown** — Verifiable, signature-checked credentials for login
+
+---
+
+### NEW FEATURES
+
+#### ⚙️ Reactor — Projection Workers & Worker Pool
+
+The reactor can now distribute document projection and job execution across a pool of worker threads instead of running everything on the main thread. This is built on a new worker protocol with a parent-side IPC wrapper, a sticky router that pins a document to a worker, idempotent execution keyed on operation id, and dynamic document-model loading inside workers.
+
+The worker pool is configured through the reactor builder. When `workerPool` is enabled it requires the document-model specs and worker DB/signature configuration:
+
+```typescript
+// enabling the worker pool requires specs + worker config on the builder
+builder
+  .withDocumentModelSpecs(specs)
+  .withWorkerDbConfig(dbConfig)
+  .withWorkerSignatureVerifierSpec(verifierSpec)
+  .withWorkerPool({ enabled: true, numWorkers: 4 });
+```
+
+The build validates this up front — enabling the pool without `withDocumentModelSpecs`, `withWorkerDbConfig`, or `withWorkerSignatureVerifierSpec` throws with an explicit message rather than failing at runtime.
+
+✅ **What to try:** Run a heavy-write benchmark with the worker pool enabled and compare reactor throughput against single-threaded mode.
+
+#### 📊 OpenPanel Analytics in Connect
+
+Connect now integrates [OpenPanel](https://openpanel.dev) analytics with consent gating and user identification. It can track both UI events and document operations (via a dedicated processor), with a pre-init event buffer so nothing is lost during startup.
+
+Configure it through environment variables:
+
+```bash
+PH_CONNECT_OPENPANEL_CLIENT_ID="your-client-id"
+PH_CONNECT_OPENPANEL_API_URL="https://your-openpanel-host"
+PH_CONNECT_OPENPANEL_TRACK_UI_EVENTS="true"
+# Track document operations via the OpenPanel processor
+PH_CONNECT_OPENPANEL_TRACK_OPERATIONS="true"
+```
+
+Analytics only mount after consent is given, and the `useOpenPanel` hook safely swallows synchronous and asynchronous tracking errors so instrumentation never breaks the app.
+
+✅ **What to try:** Set a client id, accept the consent banner, and watch UI and operation events land in your OpenPanel dashboard.
+
+#### 🧭 Serve Connect Under a Path Prefix
+
+Connect can now run under a sub-path (e.g. behind a reverse proxy at `/app`) by setting `PH_CONNECT_BASE_PATH`. The value is normalized and applied to both the Vite asset base and the client router basename, so a bare `app` or `/app` becomes `/app/` consistently.
+
+```bash
+PH_CONNECT_BASE_PATH="/app" ph connect build
+```
+
+#### 🌗 Dark Mode
+
+Connect now ships dark-mode classes across its shell and components (skeleton, banners, cookie banner, error boundary, and more), giving the app a consistent dark theme. ([#2629](https://github.com/powerhouse-inc/powerhouse/pull/2629))
+
+#### ✍️ Renown — EIP-712 Credential Signing & Verification
+
+A new credential module in `@renown/sdk` signs and verifies credentials using EIP-712 typed data (via viem):
+
+```typescript
+import {
+  buildAndSignCredential,
+  recoverCredentialSigner,
+  verifyCredentialSignature,
+} from "@renown/sdk";
+```
+
+`Renown.login` now rejects credentials whose EIP-712 proof doesn't match the issuer address, or whose proof domain `chainId` doesn't match the DID. Malformed proofs return `false` rather than throwing. The credential types are also re-exported from `@powerhousedao/reactor-browser`.
+
+#### 🗂️ Registry — CDN Hardening
+
+The package registry's CDN layer now sends explicit cache headers on responses, returns `503` on upstream errors instead of masking them, and uses a leaner warm-up path.
+
+#### 🧰 `ph init --clone <path>`
+
+`ph init` gained a fast-path flag for scaffolding a new project from an existing local project. It works with `--npm`, rejects yarn/bun, and throws on errors instead of failing silently.
+
+```bash
+ph init my-project --clone ./path/to/existing-project --npm
+```
+
+> Note: this flag was briefly named `--template` during the dev cycle and renamed to `--clone` so `--template` can later mean a project-type preset.
+
+#### 🔗 Connect Remote-Drive Improvements
+
+- **Wait for sync before URL selection** — Connect waits for a remote drive's initial sync before selecting it via URL slug, and materializes default drives before slug resolution
+- **`addRemoteDrive` await-initial-sync option** — `reactor-browser` can now await the initial sync when adding a remote drive
+- **Embed mode** — Connect suppresses its chrome when rendered inside an embed
+
+---
+
+### IMPROVEMENTS
+
+- **Lighter installs** — `rolldown`, `fastify`/`mercurius`, and `@sentry/core` are now optional peer dependencies, so consumers only pull them when needed
+- **Sentry 9 → 10 and OpenTelemetry v1 → v2** migration across switchboard, reactor-bench, and profiling
+- **document-model reducer hardening** — validates operation name format, throws on missing target id, fails on duplicate ids in error/example/move reducers, lets delete recover duplicates (validating move first), and seeds document-scope operations on create
+- **Attachment service** is now wired into the switchboard options
+- **reactor-api** correctly loads subgraphs from registry packages and surfaces real load failures instead of swallowing them
+- **codegen** dedupes `react`, `date-fns`, `vite`, and `rolldown` in generated projects
+
+---
+
+### BUG FIXES
+
+- reactor-browser: fixed renown request spam that was breaking login
+- reactor: `delete` no longer fails on orphaned documents
+- document-drive: properly handles unicode and control characters
+- switchboard: fixed fetch bindings
+- builder-tools: allow `blob:` `worker-src` in the Connect CSP so document download works
+- reactor-attachments: buffer the upload blob (browser limitation workaround)
+- ci: bump Playwright to 1.60.0 to fix install hang on Node 24.16+ ([#2669](https://github.com/powerhouse-inc/powerhouse/pull/2669))
 
 ---
 

@@ -24,6 +24,24 @@ export const generateDocumentModelCmd = command({
       short: "n",
       description: "Create a document model with this name, with its editor",
     }),
+    id: option({
+      type: optional(string),
+      long: "id",
+      description:
+        "With --name: the document type id, such as acme/todo-list. Defaults to the package name and the kebab-case model name, as in my-package/todo-list",
+    }),
+    extension: option({
+      type: optional(string),
+      long: "extension",
+      description:
+        "With --name: the file extension of the model's documents, such as tdl; a leading dot is optional. Defaults to the kebab-case model name, as in .todo-list",
+    }),
+    force: flag({
+      long: "force",
+      short: "f",
+      description:
+        "With --name: create the document model even if a subgraph of the project already uses its name",
+    }),
     ...debugArgs,
   },
   handler: async (args) => {

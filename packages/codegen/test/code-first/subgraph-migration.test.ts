@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   castResolverTypeErrors,
@@ -27,43 +26,14 @@ import {
   ViteTypeScriptSourceImportAdapter,
 } from "../../src/utils/definition-source-importer.js";
 import {
-  createPackage,
   inProject,
   importSource,
+  reactorApiDir,
   removePackage,
+  subgraphPackage,
   tree,
   typeCheck,
 } from "./package.js";
-
-const require = createRequire(import.meta.url);
-const reactorApiDir = fileURLToPath(
-  new URL("../../../reactor-api/", import.meta.url),
-);
-
-/** A package that resolves what converted subgraphs import. */
-async function subgraphPackage(): Promise<string> {
-  const dir = await createPackage();
-  const link = (name: string, target: string) =>
-    symlinkSync(
-      realpathSync(target),
-      join(dir, "node_modules", name),
-      "junction",
-    );
-  link("@powerhousedao/reactor-api", reactorApiDir);
-  link("graphql", dirname(require.resolve("graphql/package.json")));
-  link("typescript", dirname(require.resolve("typescript/package.json")));
-  mkdirSync(join(dir, "scalars"));
-  writeFileSync(
-    join(dir, "scalars/index.ts"),
-    'import { defineScalar } from "document-model/scalars";\nimport { z } from "zod";\n\nexport const HexColor = defineScalar({ name: "HexColor", schema: z.string() });\n',
-  );
-  symlinkSync(
-    realpathSync(dirname(require.resolve("zod/package.json"))),
-    join(dir, "node_modules", "zod"),
-    "junction",
-  );
-  return dir;
-}
 
 /** Writes the converted files and removes the ones the conversion folded away. */
 function writeMigration(
@@ -309,9 +279,8 @@ export const getResolvers = (subgraph: BaseSubgraph) => {
     },
     served: "type Query { sdlLength: Int count: Int }",
     contains: [
-      'import "./resolvers.js";',
+      'import "./polyfill.js";',
       "readonly #client = this.reactorClient;",
-      "void this.#client;",
       "subgraph.#sdlLength(parent, args, request, info),",
     ],
   },
@@ -2554,18 +2523,20 @@ describe("a scaffolded schema-first subgraph", () => {
       });
       expect(migration.kind).toBe("converted");
       if (migration.kind !== "converted") return;
-      // The resolvers become members; their original import graph stays loaded.
+      // The resolvers become members, and the scaffold's resolvers.ts and
+      // untouched lib.ts go.
       expect(
         migration.files.map(({ path, after }) => [path, after === null]),
       ).toEqual([
         ["subgraphs/foo/index.ts", false],
+        ["subgraphs/foo/resolvers.ts", true],
         ["subgraphs/foo/schema.ts", false],
+        ["subgraphs/foo/lib.ts", true],
       ]);
       writeMigration(dir, migration.files);
       expect(diagnosticsOf(dir)).toBe("");
       const after = tree(join(dir, "subgraphs/foo"));
-      expect(after["resolvers.ts"]).toBe(before["resolvers.ts"]);
-      expect(after["lib.ts"]).toBe(before["lib.ts"]);
+      expect(Object.keys(after).sort()).toEqual(["index.ts", "schema.ts"]);
       const index = readFileSync(join(dir, "subgraphs/foo/index.ts"), "utf8");
       expect(index).toContain('static override readonly subgraphName = "foo";');
       expect(index).not.toContain("getResolvers");
@@ -2684,7 +2655,7 @@ describe("a resolver factory folded into the class", () => {
       migration.files.map(({ path, after }) => [path, after === null]),
     ).toEqual([
       ["subgraphs/ledger/index.ts", false],
-      ["subgraphs/ledger/resolvers.ts", false],
+      ["subgraphs/ledger/resolvers.ts", true],
       ["subgraphs/ledger/schema.ts", false],
     ]);
     writeMigration(dir, migration.files);
@@ -2705,12 +2676,11 @@ describe("a resolver factory folded into the class", () => {
     ]) {
       expect(index).toContain(line);
     }
-    const retained = readFileSync(
-      join(dir, "subgraphs/ledger/resolvers.ts"),
-      "utf8",
+    // What the factory's module declared moves into index.ts with it.
+    expect(index).toContain(
+      "type EntryRecord = { id: string; amount: number; ownerName: string | null };",
     );
-    expect(retained).toContain("export type EntryRecord");
-    expect(retained).toContain('export const PREFIX = "e";');
+    expect(index).toContain('\nconst PREFIX = "e";');
     expect(index).toContain(
       '// The name the ledger reports.\nconst label = "ledger";',
     );
@@ -2796,9 +2766,7 @@ describe("a subgraph whose other files import the SDL", () => {
     );
     expect(after.get("subgraphs/row/schema.ts")).not.toContain("gql");
     expect(migration.notes).toEqual([
-      expect.stringContaining(
-        "subgraphs/row/resolvers.ts is kept to preserve its initialization order",
-      ),
+      "subgraphs/row/resolvers.ts is removed; index.ts now declares what the resolvers read from it and imports its modules where it imported getResolvers.",
       expect.stringContaining(
         "subgraphs/row/schema-sdl.ts keeps the subgraph's original SDL for subgraphs/row/tests/schema.test.ts",
       ),

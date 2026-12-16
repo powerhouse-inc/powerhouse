@@ -18,6 +18,7 @@ import { documentModelSchemaSource } from "./document-model-schema/source.js";
 import { getDocumentModelSchemaName } from "./model-schema-templates.js";
 import type { CanonicalDocumentId } from "../services/authorization.service.js";
 import { BaseSubgraph } from "./base-subgraph.js";
+import { rejectionGraphQLError } from "./errors.js";
 import { toGqlPhDocument } from "./reactor/adapters.js";
 import type {
   PhDocument,
@@ -687,6 +688,12 @@ export class DocumentModelSubgraph extends BaseSubgraph {
                   ? error.message
                   : `Failed to ${op.storedName}`,
               );
+            }
+            const rejected = receipt.job.result?.actions.find(
+              (outcome) => outcome.kind !== "applied",
+            );
+            if (rejected !== undefined) {
+              throw rejectionGraphQLError(rejected);
             }
             const updatedDoc = await readAsCaller(
               clients.read,

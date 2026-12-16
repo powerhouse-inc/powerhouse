@@ -12,7 +12,9 @@ export default defineConfig([
     clean: true,
     minify: true,
     sourcemap: false,
-    dts: { generator: "tsgo" },
+    // The d.ts plugin otherwise takes declarationMap from tsconfig and turns
+    // source maps on for this whole build.
+    dts: { generator: "tsgo", sourcemap: false },
     plugins: [dtsExportList(), cssText()],
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     deps: { alwaysBundle: [/./] },

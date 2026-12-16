@@ -15,20 +15,17 @@ Each entry gives the claim, the fact, and the source at the time the entry was w
 ## Document models
 
 - **Claim:** `errorName` and `errorCode` are never stored; a document read back keeps only `error`.
-  **Fact:** that holds for the reactor's operation store, so for `client.get`, `getOperations`, GraphQL and sync. The reducer's in-memory document and a `.phd` export keep all three.
-  **Source:** `packages/reactor/src/storage/kysely/types.ts:23`, the stored operation row, which has `error` and no `errorName` or `errorCode`.
+  **Fact:** that holds for the reactor's operation store, so for `client.get`, `getOperations`, GraphQL and sync. On a base-reducer 2 document, such as one from `utils.createDocument()`, the reducer's in-memory document and a `.phd` export keep all three. A base-reducer 3 document records only `error`, even in memory.
+  **Source:** `packages/reactor/src/storage/kysely/types.ts:23`, the stored operation row, which has `error` and no `errorName` or `errorCode`; `packages/shared/document-model/reducer.ts:740`, the base-reducer 3 path, which records only `error`.
 
 ## Documents and drives
 
 - **Claim:** the sync page tells the reader how to handle failed operations, but stops at "they move to the dead letter and the status becomes `ERROR`".
   **Fact:** recovery exists. `requeueDeadLetter` and `clearDeadLetter` are on the sync manager, the browser proxy and the admin Inspector ops. No GraphQL mutation requeues or clears a dead letter.
   **Source:** `packages/reactor/src/sync/interfaces.ts:364`, `:370`.
-
-## Subgraphs
-
-- **Claim:** `ph generate subgraph --name todo-list` refuses the kebab name of a project document model.
-  **Fact:** the name check reads only legacy `<dir>/<dir>.json` models, so for a `defineDocumentModel` model it exits 0 and writes the subgraph. Switchboard refuses the clash at startup. This is a code bug; until it is fixed, don't promise the generator's refusal.
-  **Source:** `packages/vetra/codegen/subgraph-type-lint.ts:95-98`, `packages/codegen/src/utils/syntax-getters.ts:124`.
+- **Claim:** an action the document's policy denies is stored, its job reaches `READ_READY`, and the caller gets an outcome of kind `denied`.
+  **Fact:** a submitted action that the policy denies fails its whole job with `AuthorizationDeniedError`, and nothing is stored. `dispatch` gives `onErrors` a `JobFailedError`. Only an operation that arrives by sync, or one already stored, is stored as denied.
+  **Source:** `packages/reactor/src/executor/simple-job-executor.ts:2081-2092`, `:3070-3087`.
 
 ## Connect
 

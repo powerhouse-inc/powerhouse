@@ -32,13 +32,14 @@ import {
   precompressAssets,
 } from "../utils/precompress.js";
 import { runBuild } from "./build.js";
+import { UNSAFE_BUILD_WARNING } from "./package-build/steps/typecheck.js";
 
 export async function runConnectBuild(
   args: ConnectBuildArgs,
   callerOverride?: PHConnectRuntimeConfig,
   { routes }: { routes?: string | false } = {},
 ) {
-  const { outDir, debug, dynamicBase, favicon } = args;
+  const { outDir, debug, dynamicBase, favicon, ignoreTypeErrors } = args;
 
   const mode = "production";
   const dirname = process.cwd();
@@ -68,13 +69,13 @@ export async function runConnectBuild(
     ? deepMerge(callerOverride, cli.connectOverride ?? {})
     : cli.connectOverride;
 
-  await runBuild({
+  const packageBuild = await runBuild({
     outDir: "dist",
     debug,
     // Local packages built for Connect share deps with the app vendor, same
     // as a plain `ph build`.
     noSharedDeps: false,
-    ignoreTypeErrors: false,
+    ignoreTypeErrors,
     release: false,
   });
 
@@ -226,6 +227,9 @@ export async function runConnectBuild(
         `(${r.written} .gz written, ${(r.outputBytes / 1e6).toFixed(1)} MB) in ${(r.ms / 1000).toFixed(1)}s`,
     );
   }
+  // The package build warned before vite's output; say it again where a
+  // finished build leaves the screen.
+  if (!packageBuild.typesOk) console.warn(`\n${UNSAFE_BUILD_WARNING}`);
 }
 
 /**

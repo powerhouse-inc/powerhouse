@@ -124,8 +124,7 @@ and repro configs. That is where "edit a document, get a file" is actually verif
 
 ### Operational scripts
 
-`generate`, `reactor`, `service`, `migrate` all delegate to `ph-cli`;
-`service-startup` / `service-unstartup` shell into `ph-cli`'s scripts.
+`generate`, `reactor` and `migrate` all delegate to `ph-cli`.
 
 ---
 

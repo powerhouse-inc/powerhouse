@@ -18,7 +18,12 @@ export const dslDiagnostics = defineDiagnosticCatalog(
       severity: "error",
       phase: "definition",
       meaning:
-        "An authored GraphQL type, field, or enum value name is lexically invalid or reserved",
+        "An authored GraphQL type, field, enum value, or operation error name is lexically invalid or reserved",
+    },
+    "PH-DEF-ERROR-CODE-INVALID": {
+      severity: "error",
+      phase: "definition",
+      meaning: "A ph.error code is not SCREAMING_SNAKE_CASE",
     },
     "PH-DEF-FIELD-INVALID": {
       severity: "error",

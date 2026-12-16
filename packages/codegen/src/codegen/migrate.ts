@@ -31,6 +31,7 @@ import {
   writeAllGeneratedProjectFiles,
 } from "file-builders";
 import npmFetch from "npm-registry-fetch";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "path";
 import { type PackageJson, readPackage } from "read-pkg";
 import {
@@ -46,7 +47,11 @@ import {
   prop,
 } from "remeda";
 import { toYarnResolutions } from "templates";
-import { buildTsMorphProject, fixGenerateMockImports } from "utils";
+import {
+  buildTsMorphProject,
+  fixGenerateMockImports,
+  formatFileText,
+} from "utils";
 import { writePackage } from "write-package";
 import { detectFeatures, type Feature } from "./features.js";
 import { modelGeneration } from "./document-model-generation.js";
@@ -581,7 +586,7 @@ export async function migrate(
     const hasHost = (name: string) => hosts.get(name) ?? false;
     console.log("Updating package.json...");
     await projectFiles.writeWith(join(projectDir, "package.json"), (target) =>
-      writePackage(
+      writeFormattedPackage(
         target,
         migratedPackageJson(
           packageJson,
@@ -678,6 +683,13 @@ export async function migrate(
   await modelGeneration.generateAll(project);
   await project.save();
   return { changes: [], notRun: [] };
+}
+
+/** writePackage, then oxfmt, which also sorts `resolutions` and `overrides`. */
+async function writeFormattedPackage(path: string, packageJson: PackageJson) {
+  await writePackage(path, packageJson);
+  const written = await readFile(path, "utf-8");
+  await writeFile(path, await formatFileText("package.json", written));
 }
 
 function removeLegacyLintFormatFiles(projectDir: string) {

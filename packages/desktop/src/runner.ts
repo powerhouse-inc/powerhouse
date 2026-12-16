@@ -9,6 +9,7 @@ import {
   loadHost,
   refineStartOrder,
   resolveRunnerModule,
+  splitCompoundArgv,
   validateHost,
   type RunnerContext,
   type RunnerHandle,
@@ -342,11 +343,20 @@ export async function dev(
 }
 
 /** Forward `build` to members that export it (packaging builds what is
- * buildable — unlike the generic compound's uniform fail-loud forwarding). */
+ * buildable — unlike the generic compound's uniform fail-loud forwarding).
+ * Each member gets the arguments its runner reads at `build`, as in the
+ * generic compound; one no member reads fails before any member builds. */
 async function buildMembers(
   host: DesktopHost,
   ctx: RunnerContext,
 ): Promise<void> {
+  const builds: {
+    name: string;
+    host: string;
+    specifier: string;
+    runner: Awaited<ReturnType<typeof resolveRunnerModule>>;
+    validated: unknown;
+  }[] = [];
   for (const [name, wrapper] of Object.entries(host.children)) {
     const member = await loadHost(ctx.projectRoot, wrapper.host);
     const specifier = member.host.runner.module;
@@ -366,12 +376,28 @@ async function buildMembers(
       );
       continue;
     }
-    const fn = getVerb(runner, specifier, "build");
-    console.log(`[${host.name}] build → ${name} (${wrapper.host})`);
-    await fn(validated, {
-      ...ctx,
+    builds.push({ name, host: wrapper.host, specifier, runner, validated });
+  }
+  const memberArgv = splitCompoundArgv(
+    ctx.argv ?? [],
+    host.name,
+    builds.map((m) => ({
+      key: m.name,
+      runner: m.specifier,
+      schema: m.runner.argsSchema,
+      verb: "build",
+    })),
+  );
+  const { argv: _all, ...rest } = ctx;
+  for (const m of builds) {
+    const fn = getVerb(m.runner, m.specifier, "build");
+    const argv = memberArgv.get(m.name) ?? [];
+    console.log(`[${host.name}] build → ${m.name} (${m.host})`);
+    await fn(m.validated, {
+      ...rest,
       verb: "build",
       parent: { host: host.name, verb: ctx.verb },
+      ...(argv.length > 0 ? { argv } : {}),
     });
   }
 }

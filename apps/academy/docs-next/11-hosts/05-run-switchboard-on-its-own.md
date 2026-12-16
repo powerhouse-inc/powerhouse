@@ -23,7 +23,7 @@ The verbs:
 | `run` | Starts Switchboard in production mode. It loads the project's package from its build in `dist/`. |
 | `serve` | The same as `run`. |
 | `dev` | Starts Switchboard in dev mode. It loads the project's source through Vite and reloads it when it changes. |
-| `build` | Builds the project's package, as `ph build` does, and starts nothing. |
+| `build` | Builds the project's package, as `ph build` does, and starts nothing. `ph run switchboard build --ignore-type-errors` builds despite type errors without asking. |
 
 At start, Switchboard logs the plugins it runs:
 
@@ -84,6 +84,8 @@ Switchboard always loads the project's own package. It loads more packages from 
 | `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY`, or `packages: { modelsOnly: [...] }` in `config.switchboard` | Installed packages or package paths, for their document models only. |
 
 The registry settings need a registry: `PH_REGISTRY_URL`, or `packageRegistryUrl` in `powerhouse.config.json`. Switchboard caches fetched packages in `.ph/registry-packages`.
+
+A package whose document models use `defineDocumentModel`, or whose subgraphs extend `Subgraph`, needs a Switchboard from 6.3 on. A 6.2.3 Switchboard starts without that package's document models if any of them uses `defineDocumentModel`, and without its subgraphs if any of them extends `Subgraph`. It logs that `document-model` or `@powerhousedao/reactor-api` does not provide an export the package needs, such as `defineDocumentModel` or `Subgraph`.
 
 ### Load a package's document models only
 

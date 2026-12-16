@@ -816,6 +816,94 @@
 - **ph-cli:** a project without hosts is an error  ([33b90cff3d](https://github.com/powerhouse-inc/powerhouse/commit/33b90cff3d))
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
+
+## 6.3.0-dev.26 (2026-12-16)
+
+### 🚀 Features
+
+- **document-model:** keep ph.error as the only way to declare operation errors ([#3485](https://github.com/powerhouse-inc/powerhouse/pull/3485))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.25 (2026-12-15)
+
+### 🚀 Features
+
+- report declared operation errors to callers and migrate models to ph.error ([#3484](https://github.com/powerhouse-inc/powerhouse/pull/3484))
+- **document-model:** declare operation errors with ph.error ([#3479](https://github.com/powerhouse-inc/powerhouse/pull/3479))
+
+### 🩹 Fixes
+
+- **codegen:** format the files ph migrate writes ([#3478](https://github.com/powerhouse-inc/powerhouse/pull/3478))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.24 (2026-12-14)
+
+### 🚀 Features
+
+- **ph-cli,codegen:** add --id and --extension to ph generate document-model --name ([#3468](https://github.com/powerhouse-inc/powerhouse/pull/3468))
+
+### 🩹 Fixes
+
+- **codegen:** move migrated subgraphs off reactorClient and drop unused legacy files ([#3469](https://github.com/powerhouse-inc/powerhouse/pull/3469))
+- **devtools:** stop the mount bundle from naming source maps it does not ship ([#3467](https://github.com/powerhouse-inc/powerhouse/pull/3467))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.23 (2026-12-13)
+
+### 🩹 Fixes
+
+- **ph-cli:** accept --ignore-type-errors where the build suggests it ([#3465](https://github.com/powerhouse-inc/powerhouse/pull/3465))
+- **ph-cli,ph-cmd:** explain 6.3 migrate options a 6.2 project's ph-cli refuses ([#3466](https://github.com/powerhouse-inc/powerhouse/pull/3466))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.22 (2026-12-12)
+
+### 🩹 Fixes
+
+- **codegen:** retire the template's service script in ph migrate ([#3463](https://github.com/powerhouse-inc/powerhouse/pull/3463))
+- **deps:** accept the zod a 6.2 project pins ([94b2e0909b](https://github.com/powerhouse-inc/powerhouse/commit/94b2e0909b))
+- **deps:** accept the zod a 6.2 project pins ([#3461](https://github.com/powerhouse-inc/powerhouse/pull/3461))
+- **ph-cmd:** keep ph use and ph update from normalizing package.json ([#3462](https://github.com/powerhouse-inc/powerhouse/pull/3462))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.21 (2026-12-11)
+
+### 🩹 Fixes
+
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+- **codegen:** make ph migrate --document-models output pass lint and format checks ([7e12cd363a](https://github.com/powerhouse-inc/powerhouse/commit/7e12cd363a))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([e0a2bca6b3](https://github.com/powerhouse-inc/powerhouse/commit/e0a2bca6b3))
+- **codegen:** list check-circular-imports and the manifest update in the init README ([#3457](https://github.com/powerhouse-inc/powerhouse/pull/3457))
+- **codegen,ci:** clean tsconfig after install and lint-clean ph migrate --document-models output ([#3452](https://github.com/powerhouse-inc/powerhouse/pull/3452))
+- **desktop:** stage the dependencies that host plugin files load ([bb434cb2fe](https://github.com/powerhouse-inc/powerhouse/commit/bb434cb2fe))
+- **desktop:** stage the dependencies that host plugin files load ([#3455](https://github.com/powerhouse-inc/powerhouse/pull/3455))
+- **ph-cli,codegen:** trace from the file's own drive; restore test env in place ([bf138d7b20](https://github.com/powerhouse-inc/powerhouse/commit/bf138d7b20))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([5bf766e286](https://github.com/powerhouse-inc/powerhouse/commit/5bf766e286))
+- **shared:** add allowImportingTsExtensions with the linked router mapping ([#3456](https://github.com/powerhouse-inc/powerhouse/pull/3456))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([76d752594e](https://github.com/powerhouse-inc/powerhouse/commit/76d752594e))
+- **shared:** classify symlinked node_modules, document-models and scalars folders ([#3458](https://github.com/powerhouse-inc/powerhouse/pull/3458))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([38d6fe660b](https://github.com/powerhouse-inc/powerhouse/commit/38d6fe660b))
+- **shared,ph-cmd:** type-check a linked Connect's routes against the project's router ([#3453](https://github.com/powerhouse-inc/powerhouse/pull/3453))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.20 (2026-12-09)
 
 ### 🚀 Features

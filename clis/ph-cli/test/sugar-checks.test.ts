@@ -70,8 +70,8 @@ const LEGACY_SCAFFOLD = ["connect", "switchboard", "vetra"];
 // The runners' own schemas, as `ph run` checks arguments against them.
 async function schemas(): Promise<SugarArgSchemas> {
   const [switchboard, connect] = await Promise.all([
-    import("@powerhousedao/ph-run/runners/switchboard"),
-    import("@powerhousedao/ph-run/runners/connect"),
+    import("../src/runners/switchboard.js"),
+    import("../src/runners/connect.js"),
   ]);
   return { switchboard: switchboard.argsSchema, connect: connect.argsSchema };
 }
@@ -272,6 +272,20 @@ describe("sugarError", () => {
     await expect(
       sugarError(["dev", "--strictPort"], makeProject(SCAFFOLD)),
     ).resolves.toBeUndefined();
+  });
+
+  it("passes --ignore-type-errors, which the stock runners read at build", async () => {
+    for (const args of [
+      ["connect", "build"],
+      ["switchboard", "build"],
+      ["dev", "build"],
+      // `ph run` refuses it here, and names the verb that takes it.
+      ["connect", "studio"],
+    ]) {
+      await expect(
+        sugarError([...args, "--ignore-type-errors"], makeProject(SCAFFOLD)),
+      ).resolves.toBeUndefined();
+    }
   });
 
   it("leaves the flags of a host on a runner of its own to that runner", async () => {

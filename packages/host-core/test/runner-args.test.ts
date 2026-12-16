@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   checkRunnerArgv,
   isRunnerArgsSchema,
+  runnerReads,
   splitCompoundArgv,
   splitRunArgv,
   type RunnerArgsSchema,
@@ -26,9 +27,29 @@ const connect: RunnerArgsSchema = {
 };
 
 const members = [
-  { key: "vetra-switchboard", runner: "sb-runner", schema: switchboard },
-  { key: "vetra-studio", runner: "connect-runner", schema: connect },
+  {
+    key: "vetra-switchboard",
+    runner: "sb-runner",
+    schema: switchboard,
+    verb: "run",
+  },
+  {
+    key: "vetra-studio",
+    runner: "connect-runner",
+    schema: connect,
+    verb: "run",
+  },
 ];
+
+/** A runner whose build alone reads a switch. */
+const builds = (schema: RunnerArgsSchema): RunnerArgsSchema => ({
+  ...schema,
+  flags: [...schema.flags, "--ignore-type-errors"],
+  onlyFor: { "--ignore-type-errors": ["build"] },
+});
+
+const buildingMembers = (verb: string) =>
+  members.map((m) => ({ ...m, schema: builds(m.schema), verb }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -114,7 +135,7 @@ describe("isRunnerArgsSchema", () => {
 });
 
 describe("checkRunnerArgv", () => {
-  const target = { host: "switchboard", runner: "sb-runner" };
+  const target = { host: "switchboard", runner: "sb-runner", verb: "run" };
 
   it("returns the accepted arguments as typed", () => {
     expect(
@@ -165,6 +186,7 @@ describe("checkRunnerArgv", () => {
         host: "cli",
         runner: "cli-runner",
         schema: { options: [], flags: [], passthrough: true },
+        verb: "run",
       }),
     ).toEqual(argv);
   });
@@ -184,7 +206,176 @@ describe("checkRunnerArgv", () => {
   });
 });
 
+describe("checkRunnerArgv with arguments only some verbs read", () => {
+  const target = {
+    host: "connect",
+    runner: "connect-runner",
+    schema: builds(connect),
+  };
+
+  it("hands the argument to a verb that reads it", () => {
+    expect(
+      checkRunnerArgv(["--ignore-type-errors", "--port", "1"], {
+        ...target,
+        verb: "build",
+      }),
+    ).toEqual(["--ignore-type-errors", "--port", "1"]);
+  });
+
+  it("refuses it for any other verb, naming the verbs that read it", () => {
+    for (const verb of ["dev", "run", "serve"]) {
+      const check = () =>
+        checkRunnerArgv(["--port", "1", "--ignore-type-errors"], {
+          ...target,
+          verb,
+        });
+      expect(check).toThrow(RunnerError);
+      expect(check).toThrow(
+        `hosts/connect: the verb "${verb}" does not take --ignore-type-errors.`,
+      );
+      expect(check).toThrow(/Pass --ignore-type-errors only with build\./);
+    }
+  });
+
+  it("reads an inherited name such as constructor at every verb", () => {
+    const schema: RunnerArgsSchema = {
+      options: [],
+      flags: ["constructor", "toString", "--ignore-type-errors"],
+      onlyFor: { "--ignore-type-errors": ["build"] },
+    };
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      expect(runnerReads(schema, name, "dev")).toBe(true);
+    }
+    expect(
+      checkRunnerArgv(["constructor"], { ...target, schema, verb: "dev" }),
+    ).toEqual(["constructor"]);
+  });
+
+  it("ignores onlyFor of another shape, as before the field existed, and warns once", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const onlyFor of [["build", "dev"], null, { "--open": "build" }]) {
+      warn.mockClear();
+      const schema = { ...connect, onlyFor };
+      expect(isRunnerArgsSchema(schema)).toBe(true);
+      for (let i = 0; i < 2; i++) {
+        expect(
+          checkRunnerArgv(["--open"], { ...target, schema, verb: "dev" }),
+        ).toEqual(["--open"]);
+      }
+      expect(warn.mock.calls).toEqual([
+        [
+          "connect-runner: argsSchema.onlyFor must map argument names to lists of verbs; ignored.",
+        ],
+      ]);
+    }
+  });
+
+  it("ignores an onlyFor name the schema does not accept, and warns once", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Keyed as a cmd-ts argument key, not as typed: no restriction applies.
+    const schema = {
+      ...connect,
+      flags: [...connect.flags, "--ignore-type-errors"],
+      onlyFor: { ignoreTypeErrors: ["build"], "--open": ["build"] },
+    };
+    for (let i = 0; i < 2; i++) {
+      expect(
+        checkRunnerArgv(["--ignore-type-errors"], {
+          ...target,
+          schema,
+          verb: "dev",
+        }),
+      ).toEqual(["--ignore-type-errors"]);
+    }
+    expect(() =>
+      checkRunnerArgv(["--open"], { ...target, schema, verb: "dev" }),
+    ).toThrow('the verb "dev" does not take --open');
+    expect(warn.mock.calls).toEqual([
+      [
+        "connect-runner: argsSchema.onlyFor names ignoreTypeErrors, which its options and flags do not; ignored.",
+      ],
+    ]);
+  });
+
+  it("says where a verb typed after the arguments goes", () => {
+    const check = (argv: string[]) => () =>
+      checkRunnerArgv(argv, {
+        ...target,
+        verb: "run",
+        verbs: ["build", "dev", "run"],
+      });
+    expect(check(["--ignore-type-errors", "build"])).toThrow(
+      "does not accept build.\n" +
+        "  Hint: build is a verb: it goes right after the host name. It accepts: --port, --host, --strictPort, --open. Pass --ignore-type-errors only with build.",
+    );
+    // Not a verb: no such hint.
+    expect(check(["true"])).toThrow(
+      /does not accept true\.\n {2}Hint: It accepts: /,
+    );
+  });
+
+  it("names a misplaced argument beside an unknown one", () => {
+    expect(() =>
+      checkRunnerArgv(["--ignore-type-errors", "--bogus"], {
+        ...target,
+        verb: "dev",
+      }),
+    ).toThrow(
+      /does not accept --bogus\.\n {2}Hint: It accepts: --port, --host, --strictPort, --open\. Pass --ignore-type-errors only with build\.$/,
+    );
+  });
+
+  it("leaves out of the accepted list what the verb does not read", () => {
+    const check = (verb: string) => () =>
+      checkRunnerArgv(["--bogus"], { ...target, verb });
+    expect(check("dev")).toThrow(
+      /It accepts: --port, --host, --strictPort, --open\.$/,
+    );
+    expect(check("build")).toThrow(
+      /It accepts: --port, --host, --strictPort, --open, --ignore-type-errors\.$/,
+    );
+  });
+
+  it("names every misplaced argument, and says when no verb takes one", () => {
+    const schema: RunnerArgsSchema = {
+      options: [],
+      flags: ["--a", "--b"],
+      onlyFor: { "--a": ["build", "serve"], "--b": [] },
+    };
+    const check = () =>
+      checkRunnerArgv(["--a", "--b"], { ...target, schema, verb: "dev" });
+    expect(check).toThrow(
+      'hosts/connect: the verb "dev" does not take --a, --b.\n' +
+        "  Hint: Pass --a only with build or serve. No verb takes --b.",
+    );
+  });
+});
+
 describe("splitCompoundArgv", () => {
+  it("refuses arguments when no member runs the verb", () => {
+    expect(splitCompoundArgv([], "desk", [])).toEqual(new Map());
+    expect(() =>
+      splitCompoundArgv(["--ignore-type-errors"], "desk", []),
+    ).toThrow(
+      "hosts/desk: no member runs this verb, so it takes no arguments, but got: --ignore-type-errors",
+    );
+  });
+
+  it("says where a verb typed after the arguments goes", () => {
+    expect(() =>
+      splitCompoundArgv(
+        ["--ignore-type-errors", "build"],
+        "vetra",
+        buildingMembers("run").map((m) => ({
+          ...m,
+          verbs: ["build", "dev", "run"],
+        })),
+      ),
+    ).toThrow(
+      /no member accepts build\.[\s\S]*\n {2}Hint: build is a verb: it goes right after the host name\. Pass --ignore-type-errors only with build\.$/,
+    );
+  });
+
   it("gives every member nothing when there are no arguments", () => {
     expect(splitCompoundArgv([], "vetra", members)).toEqual(
       new Map([
@@ -230,7 +421,12 @@ describe("splitCompoundArgv", () => {
     const split = () =>
       splitCompoundArgv(["--open", "--interactive"], "vetra", [
         ...members,
-        { key: "worker", runner: "plain-runner", schema: undefined },
+        {
+          key: "worker",
+          runner: "plain-runner",
+          schema: undefined,
+          verb: "run",
+        },
       ]);
     expect(split).toThrow(/hosts\/vetra: no member accepts --interactive\./);
     expect(split).toThrow(
@@ -255,17 +451,118 @@ describe("splitCompoundArgv", () => {
   it("refuses a member name that two members answer to", () => {
     expect(() =>
       splitCompoundArgv(["--switchboard-port", "1"], "pair", [
-        { key: "a", runner: "sb-runner", schema: switchboard },
-        { key: "b", runner: "sb-runner", schema: switchboard },
+        { key: "a", runner: "sb-runner", schema: switchboard, verb: "run" },
+        { key: "b", runner: "sb-runner", schema: switchboard, verb: "run" },
       ]),
     ).toThrow(/--switchboard-port matches the members a, b\./);
+  });
+
+  it("forwards an argument only some verbs read to each member whose verb reads it", () => {
+    const split = splitCompoundArgv(
+      ["--ignore-type-errors"],
+      "vetra",
+      buildingMembers("build"),
+    );
+    expect(split.get("vetra-switchboard")).toEqual(["--ignore-type-errors"]);
+    expect(split.get("vetra-studio")).toEqual(["--ignore-type-errors"]);
+  });
+
+  it("refuses it when no member's verb reads it, naming each member's verb", () => {
+    const split = () =>
+      splitCompoundArgv(
+        ["--ignore-type-errors"],
+        "vetra",
+        buildingMembers("dev"),
+      );
+    expect(split).toThrow(
+      'hosts/vetra: no member reads --ignore-type-errors at the verb it runs (vetra-switchboard runs "dev", vetra-studio runs "dev").',
+    );
+    expect(split).toThrow(/Pass --ignore-type-errors only with build\./);
+  });
+
+  it("gives it only to the members whose verb reads it", () => {
+    const [sb, studio] = buildingMembers("build");
+    const split = splitCompoundArgv(["--ignore-type-errors"], "mixed", [
+      sb,
+      { ...studio, verb: "serve" },
+    ]);
+    expect(split.get("vetra-switchboard")).toEqual(["--ignore-type-errors"]);
+    expect(split.get("vetra-studio")).toEqual([]);
+  });
+
+  it("gives it to a member that reads it at every verb, beside one that reads it only at build", () => {
+    const [sb] = buildingMembers("dev");
+    const other = {
+      key: "other",
+      runner: "other-runner",
+      schema: { options: [], flags: ["--ignore-type-errors"] },
+      verb: "dev",
+    };
+    const split = splitCompoundArgv(["--ignore-type-errors"], "mixed", [
+      other,
+      sb,
+    ]);
+    expect(split.get("other")).toEqual(["--ignore-type-errors"]);
+    expect(split.get("vetra-switchboard")).toEqual([]);
+  });
+
+  it("refuses a member option its member's verb does not read", () => {
+    const schema: RunnerArgsSchema = {
+      ...switchboard,
+      onlyFor: { "--port": ["dev"] },
+    };
+    const member = { key: "sb", runner: "sb-runner", schema, verb: "build" };
+    expect(() =>
+      splitCompoundArgv(["--switchboard-port", "1"], "pair", [member]),
+    ).toThrow(
+      'hosts/pair: no member reads --switchboard-port at the verb it runs (sb runs "build").\n' +
+        "  Hint: Pass --switchboard-port only with dev.",
+    );
+    expect(
+      splitCompoundArgv(["--switchboard-port=1"], "pair", [
+        { ...member, verb: "dev" },
+      ]).get("sb"),
+    ).toEqual(["--port=1"]);
+  });
+
+  it("reports an unknown argument first, then every argument no member's verb reads", () => {
+    const split = (argv: string[]) => () =>
+      splitCompoundArgv(argv, "vetra", buildingMembers("dev"));
+    expect(split(["--ignore-type-errors", "--bogus"])).toThrow(
+      /no member accepts --bogus\.[\s\S]*\n {2}Hint: Pass --ignore-type-errors only with build\.$/,
+    );
+    const both = buildingMembers("dev").map((m) => ({
+      ...m,
+      schema: {
+        ...m.schema,
+        flags: [...m.schema.flags, "--other"],
+        onlyFor: { ...m.schema.onlyFor, "--other": ["serve"] },
+      },
+    }));
+    expect(() =>
+      splitCompoundArgv(["--other", "--ignore-type-errors"], "vetra", both),
+    ).toThrow(
+      'hosts/vetra: no member reads --other, --ignore-type-errors at the verb it runs (vetra-switchboard runs "dev", vetra-studio runs "dev").\n' +
+        "  Hint: Pass --other only with serve. Pass --ignore-type-errors only with build.",
+    );
+  });
+
+  it("leaves out of each member's accepted list what its verb does not read", () => {
+    const split = (verb: string) => () =>
+      splitCompoundArgv(["--bogus"], "vetra", buildingMembers(verb));
+    expect(split("dev")).toThrow(
+      /- vetra-studio \(connect-runner\): --connect-port, --host, --strictPort, --open$/m,
+    );
+    expect(split("build")).toThrow(
+      /- vetra-studio \(connect-runner\): --connect-port, --host, --strictPort, --open, --ignore-type-errors$/m,
+    );
   });
 
   describe("with a foreground member", () => {
     const cli: RunnerArgsSchema = { options: [], flags: [], passthrough: true };
     const stack = [
       ...members,
-      { key: "cli", runner: "cli-runner", schema: cli },
+      { key: "cli", runner: "cli-runner", schema: cli, verb: "run" },
     ];
     const split = (argv: string[]) =>
       Object.fromEntries(splitCompoundArgv(argv, "studio", stack, "cli"));
@@ -318,10 +615,39 @@ describe("splitCompoundArgv", () => {
         splitCompoundArgv(
           ["--nope"],
           "studio",
-          [...members, { key: "fg", runner: "fg-runner", schema: switchboard }],
+          [
+            ...members,
+            {
+              key: "fg",
+              runner: "fg-runner",
+              schema: switchboard,
+              verb: "run",
+            },
+          ],
           "fg",
         ),
       ).toThrow(/its runner fg-runner does not accept --nope/);
+    });
+
+    it("refuses a member option its member's verb does not read", () => {
+      const schema: RunnerArgsSchema = {
+        ...switchboard,
+        onlyFor: { "--port": ["dev"] },
+      };
+      expect(() =>
+        splitCompoundArgv(
+          ["--switchboard-port", "1", "hello"],
+          "studio",
+          [
+            { key: "sb", runner: "sb-runner", schema, verb: "run" },
+            { key: "cli", runner: "cli-runner", schema: cli, verb: "run" },
+          ],
+          "cli",
+        ),
+      ).toThrow(
+        'hosts/studio: no member reads --switchboard-port at the verb it runs (sb runs "run").\n' +
+          "  Hint: Pass --switchboard-port only with dev.",
+      );
     });
   });
 });

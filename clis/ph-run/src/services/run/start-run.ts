@@ -213,6 +213,9 @@ export async function startRun(args: StartRunArgs): Promise<unknown> {
     host: args.host,
     runner: specifier,
     schema: runner.argsSchema,
+    verb,
+    // A verb typed after the arguments lands among them.
+    verbs: listVerbs(runner),
   });
   const ctx = {
     projectRoot,

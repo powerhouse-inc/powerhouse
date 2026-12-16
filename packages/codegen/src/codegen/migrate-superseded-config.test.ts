@@ -378,7 +378,7 @@ describe("ph migrate on superseded config keys", { timeout: 90_000 }, () => {
       "openBrowser: false,",
     );
     expect(changes.get("hosts/switchboard/host.js")?.after).toContain(
-      `https: ${JSON.stringify(HTTPS)}`,
+      'https: { keyPath: "certs/key.pem", certPath: "certs/cert.pem" }',
     );
   });
 

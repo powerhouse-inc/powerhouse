@@ -1,4 +1,5 @@
 import {
+  argsSchema as phRunArgsSchema,
   callerOverride,
   connectBuildInvocationArgs,
   connectHandle,
@@ -20,8 +21,15 @@ import { getConfig } from "@powerhousedao/shared/clis";
 import { deepMerge } from "@powerhousedao/shared/connect";
 import { join } from "node:path";
 import type { ConnectStudioArgs } from "../types.js";
+import {
+  ignoreTypeErrorsOf,
+  withBuildArgs,
+  withoutBuildArgs,
+} from "./build-args.js";
 
 export * from "@powerhousedao/ph-run/runners/connect";
+// This runner adds `build`, and with it the argument only `build` reads.
+export const argsSchema = withBuildArgs(phRunArgsSchema);
 
 export const verbs = ["run", "dev", "build", "serve"];
 
@@ -166,7 +174,15 @@ export async function build(
   const { connectBuildServiceArgs } =
     await import("../services/service-args.js");
   const classic = await connectBuildServiceArgs();
-  const passed = await connectBuildInvocationArgs(host, ctx);
+  const passed = await connectBuildInvocationArgs(
+    host,
+    withoutBuildArgs(ctx, argsSchema),
+  );
+  const ignoreTypeErrors = await ignoreTypeErrorsOf(
+    ctx,
+    argsSchema,
+    `hosts/${host.name}/host.js`,
+  );
   const args = {
     ...classic,
     // The default of the build arguments: `dist/` is the package `ph build` writes.
@@ -174,6 +190,7 @@ export async function build(
     // `--packages-registry`: the top-level packageRegistryUrl of the build.
     packagesRegistry: passed.packagesRegistry ?? classic.packagesRegistry,
     connectBasePath: passed.connectBasePath ?? classic.connectBasePath,
+    ignoreTypeErrors: ignoreTypeErrors ?? classic.ignoreTypeErrors,
   };
   // The host's config bakes in: its title, favicon, manifest, base path and loading shell.
   const hostConfig = callerOverride(host, ctx, ctx.verb);

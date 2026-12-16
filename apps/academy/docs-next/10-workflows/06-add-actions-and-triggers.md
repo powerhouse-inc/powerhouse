@@ -106,6 +106,31 @@ export const crmSyncStatusAction = createAction({
 
 `write.execute` answers once Switchboard accepts the job. `handle.readable` waits until reads see the change, and `handle.document()` reads the document back. A reducer error doesn't throw. `assertActionsApplied` throws for it. The other errors of `context.reactor` cross the worker as a `name`: compare `error.name` with the exported `ReactorAccessDeniedError`, `ReactorJobFailedError`, `ReactorActionsFailedError`, `ReactorJobPendingError`, `ReactorRequestClosedError` and `DocumentModelUnavailableError`.
 
+The error that `assertActionsApplied` throws has `rejected`, the outcome of each action its reducer rejected. A write the run's user may not make throws `ReactorAccessDeniedError` instead. To go on after an error the model declares, test the outcomes with the error's `is()`. Here `InvoicePaid` is an error that `SET_STATUS` declares:
+
+```ts
+// pieces/crm/lib/actions/sync-status.ts, the lines that change
+import {
+  assertActionsApplied,
+  type ReactorActionsFailedError,
+} from "@powerhousedao/pieces-framework";
+import { InvoicePaid } from "../../../../document-models/invoice/v1/errors.js";
+
+// In `run`, around the call of `assertActionsApplied`
+let skipped = false;
+try {
+  assertActionsApplied(receipt.job, [action]);
+} catch (error) {
+  const { rejected } = error as ReactorActionsFailedError;
+  if (!rejected.some(InvoicePaid.is)) throw error;
+  skipped = true;
+}
+```
+
+Then return `{ documentId: handle.documentId, skipped }`.
+
+On a base-reducer 3 document, the default for documents a reactor creates, an outcome carries only the error's `message`, so `is()` returns `false` and the step fails. To skip such a document, read it with `context.reactor.get` and check its state before the write. See [Operation errors](../02-document-models/05-operation-errors.md).
+
 ## Generate a trigger
 
 ```sh

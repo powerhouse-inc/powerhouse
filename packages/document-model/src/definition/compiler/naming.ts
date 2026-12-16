@@ -58,12 +58,6 @@ type DocumentModelOperationNames = {
   readonly reducerMethod: string;
 };
 
-type DocumentModelErrorNames = {
-  readonly key: string;
-  readonly storedName: string;
-  readonly storedCode: string;
-};
-
 export function deriveDocumentModelNames(
   model: { readonly id: string; readonly name: string },
   overrides: Partial<DocumentModelNames> = {},
@@ -137,24 +131,6 @@ export const PLATFORM_ACTION_TYPES: ReadonlySet<string> = new Set([
   "UPDATE_RELATIONSHIP",
   "PURGE_DOCUMENT",
 ]);
-
-export function deriveOperationErrorClassName(errorKey: string): string {
-  return pascalCase(errorKey);
-}
-
-export function deriveDocumentModelErrorNames(
-  errorKey: string,
-  authored: {
-    readonly name?: string | null;
-    readonly code?: string | null;
-  } = {},
-): DocumentModelErrorNames {
-  return {
-    key: errorKey,
-    storedName: authored.name ?? errorKey,
-    storedCode: authored.code ?? errorKey,
-  };
-}
 
 export type DerivedOperationNames = {
   readonly key: string;

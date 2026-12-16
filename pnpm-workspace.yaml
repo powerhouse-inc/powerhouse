@@ -79,7 +79,7 @@ catalog:
   "@vitejs/plugin-react": 6.1.1
   "graphql": ^16
   "graphql-request": 7.4.0
-  "vite": 8.3.4
+  "vite": 8.3.8
   "vite-plugin-html": 3.2.2
   "vite-plugin-pwa": 1.3.0
   "workbox-cacheable-response": 7.4.1
@@ -92,7 +92,9 @@ catalog:
   "tailwind-merge": 3.4.0
   "@tailwindcss/cli": 4.2.2
   "@tailwindcss/node": 4.2.2
-  "zod": ^4.5.4
+  # The floor is the zod a 6.2 project pins. A higher one installs a second zod
+  # beside that project's, and its generated code stops type-checking.
+  "zod": ^4.3.6
   "@sindresorhus/fnv1a": 3.1.0
   "mutative": 1.3.0
   "read-pkg": 10.1.0
@@ -161,7 +163,7 @@ catalog:
   "@preact/preset-vite": 2.10.5
   "tsdown": 0.23.0
   "@tsdown/css": 0.23.0
-  "rolldown": 1.2.9
+  "rolldown": 1.2.19
   "remeda": 2.33.7
   "type-fest": 5.6.0
   "fake-indexeddb": 6.2.5

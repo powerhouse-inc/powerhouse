@@ -1,6 +1,6 @@
 ---
 title: Write documents over GraphQL
-description: Create documents, apply actions with `execute` or `executeAsync`, follow a job with `jobStatus`, rename, delete and relate documents through Switchboard's reactor subgraph at `/graphql/r`. Read it when a client outside the project changes documents.
+description: Create documents, apply actions with `execute` or `executeAsync`, follow a job with `jobStatus`, see whether an action was rejected, rename, delete and relate documents through Switchboard's reactor subgraph at `/graphql/r`. Read it when a client outside the project changes documents.
 ---
 
 # Write documents over GraphQL
@@ -44,7 +44,7 @@ Each action in `actions` takes every field of `ActionInput`:
   "id": "<documentId>",
   "actions": [
     {
-      "id": "0f8c2a54-6d3e-4c51-9a7b-2e1d4f6a8b90",
+      "id": "01a226bf-4900-7c51-9a7b-2e1d4f6a8b90",
       "type": "ADD_LINE_ITEM",
       "timestampUtcMs": "2026-11-29T10:00:00.000Z",
       "input": { "id": "line-1", "description": "Design", "quantity": 2 },
@@ -54,11 +54,17 @@ Each action in `actions` takes every field of `ActionInput`:
 }
 ```
 
-- `id` is unique per action, such as a new UUID. The reactor recognizes a repeated action by it.
+- `id` is unique per action. The reactor recognizes a repeated action by it.
 - `timestampUtcMs` is an ISO 8601 date-time string.
 - `input` follows the operation's input schema, and `scope` is the operation's scope.
 
+On a base-reducer 3 document, the default for new documents, the reactor runs actions in order of `timestampUtcMs`, then `id`, not in list order. Actions with the same timestamp keep their list order only when their ids sort in that order. Successive `generateActionId()` calls from `document-model` return such ids.
+
+On a base-reducer 3 document, the reactor refuses an `UNDO` or `REDO` action with `SubmittedUndoRefusedError` and stores nothing. See [Undo and redo](../03-documents-and-drives/06-undo-and-redo.md).
+
 Leave out `context`. Switchboard signs an action that arrives without a signature. All actions of one call share one scope. `branch` defaults to `main`.
+
+When a reducer rejects an action, `execute` still returns the document, with no GraphQL error. The deprecated `mutateDocument` does the same. To see the outcome, use `executeBatch`, or `executeAsync` and `jobStatus`. See [Read each action's outcome](#read-each-actions-outcome).
 
 ## Rename or delete a document
 
@@ -72,6 +78,7 @@ Leave out `context`. Switchboard signs an action that arrives without a signatur
 query Job($jobId: String!) {
   jobStatus(jobId: $jobId) {
     status
+    result
     error
     errorName
     completedAt
@@ -82,6 +89,71 @@ query Job($jobId: String!) {
 `status` moves through `PENDING`, `RUNNING` and `WRITE_READY` to `READ_READY`, or to `FAILED` with `error` and `errorName`. Only `READ_READY` and `FAILED` are final. To be told instead of polling, subscribe to `jobChanges`. See [Subscribe to changes](04-subscribe-to-changes.md) and [How the reactor stores documents](../03-documents-and-drives/01-how-the-reactor-stores-documents.md).
 
 `executeBatch` runs several jobs in the order their `dependsOn` keys set. It isn't a transaction: each job commits on its own.
+
+## Read each action's outcome
+
+A rejected action doesn't fail its job. The job ends as `READ_READY` with no `error`, and its `result` holds one outcome per action. `executeBatch` waits for its jobs and returns them, so one request applies actions and reports their outcomes:
+
+```graphql
+mutation AddLineItems($jobs: [ExecutionJobInput!]!) {
+  executeBatch(jobs: $jobs) {
+    jobs {
+      key
+      job {
+        status
+        result
+        error
+      }
+    }
+  }
+}
+```
+
+```json
+{
+  "jobs": [
+    {
+      "key": "add",
+      "documentIdOrSlug": "<documentId>",
+      "scope": "global",
+      "branch": "main",
+      "actions": [
+        {
+          "id": "01a226bf-4900-7c51-9a7b-2e1d4f6a8b90",
+          "type": "ADD_LINE_ITEM",
+          "timestampUtcMs": "2026-11-29T10:00:00.000Z",
+          "input": { "id": "line-1", "description": "Design", "quantity": 2 },
+          "scope": "global"
+        }
+      ],
+      "dependsOn": []
+    }
+  ]
+}
+```
+
+When `line-1` exists, the job's `result` is:
+
+```json
+{
+  "actions": [
+    {
+      "actionId": "01a226bf-4900-7c51-9a7b-2e1d4f6a8b90",
+      "scope": "global",
+      "index": 1,
+      "kind": "reducer-error",
+      "message": "Line item line-1 exists."
+    }
+  ],
+  "allApplied": false
+}
+```
+
+- `kind` is `applied` or `reducer-error`.
+- On a base-reducer 2 document, the outcome of an error the model declares also has its `name` and `code`, such as `DuplicateLineItem` and `DUPLICATE_LINE_ITEM`. A base-reducer 3 document, the default for documents a reactor creates, reports only `message`. See [Operation errors](../02-document-models/05-operation-errors.md).
+- The job's own `error` and `errorName` describe a job that failed, not a rejected action. An action that the document's policy denies fails its whole job: `status` is `FAILED`, `result` is `null`, `errorName` is `AuthorizationDeniedError`, and none of the job's actions are stored.
+
+The generated subgraph of a document model returns a GraphQL error for a rejected action instead. See [Document model subgraphs](03-document-model-subgraphs.md#handle-a-rejected-action).
 
 ## Relate documents
 

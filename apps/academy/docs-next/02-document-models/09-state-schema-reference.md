@@ -96,6 +96,6 @@ These rules run when the declaration's file is imported, so `ph model check` rep
 | A scalar builder is called: `ph.String()`, not `ph.String`. | `PH-SCALAR-FACTORY-AS-FIELD` |
 | A named type used as a field is wrapped: `ph.ref(LineItem)`. | `PH-DEF-TYPE-AS-FIELD` |
 
-The rules for operation keys and error keys are in [Add operations](04-add-operations.md) and [Operation errors](05-operation-errors.md).
+The rules for operation keys and for errors are in [Add operations](04-add-operations.md) and [Operation errors](05-operation-errors.md).
 
 `auxiliaryTypes` in `scopes` lists named types to add to the model's schema that no state field references.

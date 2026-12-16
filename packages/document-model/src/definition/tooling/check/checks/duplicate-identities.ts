@@ -1,11 +1,9 @@
-import type {
-  DefinitionDiagnostic,
-  DefinitionPath,
-} from "@powerhousedao/shared/document-model";
 import {
-  deriveOperationErrorClassName,
-  PLATFORM_ACTION_TYPES,
-} from "../../../compiler/naming.js";
+  operationErrorIdentity,
+  type DefinitionDiagnostic,
+  type DefinitionPath,
+} from "@powerhousedao/shared/document-model";
+import { PLATFORM_ACTION_TYPES } from "../../../compiler/naming.js";
 import type { NormalizedDocumentModelArtifact } from "../../adapters/types.js";
 import {
   type CheckDiagnosticCode,
@@ -19,16 +17,13 @@ import type { DefinitionCheck } from "../types.js";
 
 type Claim = { readonly path: DefinitionPath; readonly label: string };
 
-/** Codegen's rule: an empty or absent code falls back to the class name. */
-function effectiveErrorCode(code: string | null, className: string): string {
-  return code?.trim() || className;
-}
-
 /**
- * The compiler refuses duplicate module keys, action types and creator keys,
- * an action type the document runtime owns, and an error class with two codes
- * in one module, before a code-first module exists, so for those this check fires only on a stored schema-first model.
- * Two errors of one operation sharing a code pass the compiler in both modes.
+ * Before a code-first module exists, the compiler refuses duplicate module
+ * keys, action types and creator keys, an action type the document runtime
+ * owns, one error name with two codes, and two errors of one operation that
+ * share a code, so this check fires only on a stored schema-first model. Error
+ * names and codes are the ones a reducer error reports
+ * (`operationErrorIdentity`).
  */
 function duplicates(
   artifact: NormalizedDocumentModelArtifact,
@@ -148,10 +143,12 @@ function duplicates(
           path: [...operationPath, "errors", errorIndex],
           label: `error ${JSON.stringify(error.key)}`,
         };
-        const className = deriveOperationErrorClassName(
-          error.name ?? error.key,
-        );
-        const code = effectiveErrorCode(error.code, className);
+        const identity = operationErrorIdentity({
+          name: error.name ?? error.key,
+          code: error.code,
+        });
+        if (identity === undefined) return;
+        const { name: className, code } = identity;
         const sameKey = errorKeys.get(error.key);
         const sameCode = errorCodes.get(code);
         const sameClass = errorClasses.get(className);

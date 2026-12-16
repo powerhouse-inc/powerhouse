@@ -148,8 +148,9 @@ export function withoutHostError(
 /**
  * The flags `ph run <host>` has no argument for, as one error. A flag the
  * runner takes passes, under its member name for `ph dev`
- * (`--switchboard-port`); a flag the runner retired passes too, and the
- * runner says so. Undefined when every flag passes.
+ * (`--switchboard-port`); a flag the runner retired, or one only another
+ * verb reads, passes too, and the runner says so. Undefined when every flag
+ * passes.
  */
 export function removedFlagsError(
   args: readonly string[],
@@ -209,8 +210,8 @@ export function removedFlagsError(
   return errors.length > 0 ? errors.join("\n") : undefined;
 }
 
-/** The runners the scaffold's hosts name, whose schemas the flags are
- * checked against. ph-cli's are the ph-run ones, re-exported. */
+/** The runners the scaffold's hosts name. The flags are checked against
+ * ph-cli's schemas: ph-run's, with the argument only `build` reads. */
 const STOCK_RUNNERS: Readonly<Record<string, readonly string[]>> = {
   connect: [
     "@powerhousedao/ph-cli/runners/connect",
@@ -280,8 +281,8 @@ export async function runsStockRunner(
 async function loadArgSchemas(): Promise<SugarArgSchemas | undefined> {
   try {
     const [switchboard, connect] = await Promise.all([
-      import("@powerhousedao/ph-run/runners/switchboard"),
-      import("@powerhousedao/ph-run/runners/connect"),
+      import("../runners/switchboard.js"),
+      import("../runners/connect.js"),
     ]);
     return {
       switchboard: switchboard.argsSchema,

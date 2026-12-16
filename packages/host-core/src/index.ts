@@ -66,8 +66,10 @@ export {
 export {
   checkRunnerArgv,
   isRunnerArgsSchema,
+  runnerReads,
   splitCompoundArgv,
   splitRunArgv,
+  verbsReading,
   type CompoundArgvMember,
   type RunnerArgsSchema,
   type RunnerArgvTarget,

@@ -308,22 +308,52 @@ const BROKEN = [
     line: 'PH-DM-DUPLICATE-ACTION [error/definition] ./document-models/wallet/wallet.json document-model example/wallet@1 /specifications/0/modules/1/operations/0: operation "extra.setTitle" and operation "main.setTitle" share the action type SET_TITLE.',
   },
   {
-    name: "two errors of a code-first operation with one code",
-    shape: "code-first",
+    name: "two errors of a stored operation with one code",
+    shape: "schema-first",
     files: () =>
-      ledgerWith(
-        'errors: { Overdrawn: { code: "OVERDRAWN" } }',
-        'errors: { Overdrawn: { code: "LIMIT" }, Frozen: { code: "LIMIT" } }',
-      ),
+      walletWith({
+        modules: [
+          storedModule("main", [
+            {
+              ...storedOperation("SET_TITLE", null),
+              errors: ["Overdrawn", "Frozen"].map((name) => ({
+                id: name,
+                name,
+                code: "LIMIT",
+                description: null,
+                template: null,
+              })),
+            },
+          ]),
+        ],
+      }),
     exitCode: 1,
     status: "invalid",
     found: {
       code: "PH-DM-DUPLICATE-ERROR-CODE",
       phase: "definition",
-      source: { specifier: LEDGER, exportPath: ["Ledger"] },
+      source: { specifier: WALLET },
       path: ["specifications", 0, "modules", 0, "operations", 0, "errors", 1],
     },
-    line: 'PH-DM-DUPLICATE-ERROR-CODE [error/definition] ./document-models/ledger/index.ts#/Ledger document-model example/ledger@1 /specifications/0/modules/0/operations/0/errors/1: error "Frozen" and error "Overdrawn" share the code LIMIT.',
+    line: 'PH-DM-DUPLICATE-ERROR-CODE [error/definition] ./document-models/wallet/wallet.json document-model example/wallet@1 /specifications/0/modules/0/operations/0/errors/1: error "Frozen" and error "Overdrawn" share the code LIMIT.',
+  },
+  {
+    name: "a record of operation errors",
+    shape: "code-first",
+    files: () =>
+      ledgerWith(
+        "errors: [Overdrawn]",
+        'errors: { Overdrawn: { code: "OVERDRAWN" } }',
+      ),
+    exitCode: 1,
+    status: "invalid",
+    found: {
+      code: "PH-DM-DECLARATION-INVALID",
+      phase: "definition",
+      source: { specifier: LEDGER },
+      path: ["module", "operations", "addAmount", "errors"],
+    },
+    line: `PH-DM-DECLARATION-INVALID [error/definition] ./document-models/ledger/index.ts document-model example/ledger@1 /module/operations/addAmount/errors: An operation's errors must be a list of ph.error classes, and these operations declare a record: "addAmount". Expected: errors: [ItemNotFound] Received: object Repair: Run ph migrate --document-models to rewrite them, or declare each error with ph.error and list its class, as in errors: [ItemNotFound].`,
   },
   {
     name: "a stored type that does not implement its interface",
@@ -588,6 +618,67 @@ describe("ph model check on a broken project", () => {
     },
     60_000,
   );
+});
+
+describe("ph model check on a stored error code that is not SCREAMING_SNAKE_CASE", () => {
+  it("warns that ph migrate refuses the model, and exits 0", async () => {
+    const root = project(
+      "schema-first",
+      walletWith({
+        modules: [
+          storedModule("main", [
+            {
+              ...titleOperation,
+              errors: [
+                {
+                  id: "taken",
+                  name: "TitleTaken",
+                  code: "TitleTaken",
+                  description: null,
+                  template: null,
+                },
+              ],
+            },
+          ]),
+        ],
+      }),
+    );
+    const json = await check(root, true);
+    expect(json.code).toBe(0);
+    const report = parsed(json.stdout);
+    expect(report.status).toBe("ok");
+    expect(report.summary).toEqual({ errors: 0, warnings: 1 });
+    expect(report.diagnostics.map(where)).toEqual([
+      {
+        code: "PH-DM-ERROR-CODE-FORMAT",
+        phase: "definition",
+        source: { specifier: WALLET },
+        path: [
+          "specifications",
+          0,
+          "modules",
+          0,
+          "operations",
+          0,
+          "errors",
+          0,
+          "code",
+        ],
+      },
+    ]);
+
+    const human = await check(root, false);
+    expect(human.code).toBe(0);
+    const lines = human.stdout.trimEnd().split("\n");
+    expect(
+      lines.filter((text) => text.startsWith("PH-DM-ERROR-CODE-FORMAT")),
+    ).toEqual([
+      expect.stringContaining(
+        'PH-DM-ERROR-CODE-FORMAT [warning/definition] ./document-models/wallet/wallet.json document-model example/wallet@1 /specifications/0/modules/0/operations/0/errors/0/code: Error TitleTaken of operation main.SET_TITLE in example/wallet v1 has the code "TitleTaken", which is not SCREAMING_SNAKE_CASE. ph migrate --document-models refuses this model until it is; the model keeps working as it is.',
+      ),
+    ]);
+    expect(lines.at(-1)).toBe("0 errors, 1 warning");
+  }, 60_000);
 });
 
 describe("ph model check output streams", () => {

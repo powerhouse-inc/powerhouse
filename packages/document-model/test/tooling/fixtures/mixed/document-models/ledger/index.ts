@@ -22,13 +22,15 @@ const model = defineDocumentModel({
   },
 });
 
+const Overdrawn = ph.error("Overdrawn", { code: "OVERDRAWN" });
+
 const entries = model.module("entries", {
   operations: ({ global }) => ({
     addAmount: global({
       input: ph.input("AddAmountInput", {
         fields: { amount: ph.Int({ required: true }) },
       }),
-      errors: { Overdrawn: { code: "OVERDRAWN" } },
+      errors: [Overdrawn],
       reduce(state, input) {
         state.total += input.amount;
       },

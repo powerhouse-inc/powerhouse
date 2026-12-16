@@ -262,6 +262,55 @@ describe("the CLI check", () => {
     ]);
   });
 
+  it("checks a runner flag only some verbs read against the verb", () => {
+    const builds = {
+      options: [],
+      flags: ["--x"],
+      onlyFor: { "--x": ["build"] },
+    };
+    const cli: Cli = {
+      lists: [
+        {
+          cli: "ph-cli",
+          commands: [
+            {
+              path: "run",
+              aliases: [],
+              arguments: [],
+              options: [],
+              flags: [],
+              forwardsUnknownFlags: false,
+            },
+          ],
+          runners: { connect: builds, switchboard: builds },
+          hosts: {
+            connect: ["connect"],
+            vetra: ["switchboard", "connect"],
+          },
+        },
+      ],
+    };
+    expect(
+      findings(
+        fence(
+          [
+            "ph run connect build --x",
+            "ph run vetra --x",
+            "ph run connect <verb> --x",
+            "ph run connect dev --x",
+            "ph run connect --x",
+            "ph run vetra dev --x",
+          ].join("\n"),
+        ),
+        cli,
+      ),
+    ).toEqual([
+      "error 12: `ph run connect dev`: --x is read only with build",
+      "error 13: `ph run connect`: --x is read only with build",
+      "error 14: `ph run vetra dev`: --x is read only with build",
+    ]);
+  });
+
   it("checks inline code that runs ph", () => {
     expect(
       findings("Run `ph build --relase`, not `ph build` or `phase`."),

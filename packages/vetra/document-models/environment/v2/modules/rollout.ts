@@ -9,6 +9,7 @@
 import { ph } from "document-model";
 import { isImage, isImageTag, isVersion } from "../../patterns.js";
 import { environmentModel, MAX_TEXT_LENGTH } from "../definition.js";
+import { RolloutUnderWay, InvalidInput, WrongPhase } from "../errors.js";
 
 const cut = (s: string) => s.slice(0, MAX_TEXT_LENGTH);
 
@@ -23,10 +24,7 @@ export const environmentRollout = environmentModel.module("rollout", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        RolloutUnderWay: { code: "ROLLOUT_UNDER_WAY" },
-        InvalidInput: { code: "INVALID_INPUT" },
-      },
+      errors: [RolloutUnderWay, InvalidInput],
       reduce(state, input, { errors }) {
         if (state.rollout.phase !== "IDLE")
           throw new errors.RolloutUnderWay("A rollout is already under way.");
@@ -52,7 +50,7 @@ export const environmentRollout = environmentModel.module("rollout", {
 
     dumpDone: global({
       input: ph.input({ fields: { at: ph.DateTime({ required: true }) } }),
-      errors: { WrongPhase: { code: "WRONG_PHASE" } },
+      errors: [WrongPhase],
       reduce(state, input, { errors }) {
         if (state.rollout.phase !== "DUMPING")
           throw new errors.WrongPhase("There is no dump under way.");
@@ -63,7 +61,7 @@ export const environmentRollout = environmentModel.module("rollout", {
 
     rolloutSucceeded: global({
       input: ph.input({ fields: { at: ph.DateTime({ required: true }) } }),
-      errors: { WrongPhase: { code: "WRONG_PHASE" } },
+      errors: [WrongPhase],
       reduce(state, input, { errors }) {
         if (state.rollout.phase !== "APPLYING" || state.rollout.target == null)
           throw new errors.WrongPhase("Right now nothing is being rolled out.");
@@ -82,7 +80,7 @@ export const environmentRollout = environmentModel.module("rollout", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: { WrongPhase: { code: "WRONG_PHASE" } },
+      errors: [WrongPhase],
       reduce(state, input, { errors }) {
         const { phase, target, running } = state.rollout;
         if ((phase !== "DUMPING" && phase !== "APPLYING") || target == null)
@@ -110,7 +108,7 @@ export const environmentRollout = environmentModel.module("rollout", {
 
     revertSucceeded: global({
       input: ph.input({ fields: { at: ph.DateTime({ required: true }) } }),
-      errors: { WrongPhase: { code: "WRONG_PHASE" } },
+      errors: [WrongPhase],
       reduce(state, input, { errors }) {
         if (state.rollout.phase !== "REVERTING")
           throw new errors.WrongPhase(
@@ -129,7 +127,7 @@ export const environmentRollout = environmentModel.module("rollout", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: { WrongPhase: { code: "WRONG_PHASE" } },
+      errors: [WrongPhase],
       reduce(state, input, { errors }) {
         if (state.rollout.phase !== "REVERTING")
           throw new errors.WrongPhase(

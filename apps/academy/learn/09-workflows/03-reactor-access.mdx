@@ -107,7 +107,29 @@ A write-half method answers once its jobs are accepted, with a write handle:
 - **`written`** resolves when the operations are in the log, before the read models.
 - **`document(view?)`** waits for `readable` and reads the document back as the run user, at the receipt's token.
 
-A reducer error does not throw. The job still finishes, and `receipt.job.result.actions` holds one outcome per action: `{ kind: "applied" }`, `{ kind: "reducer-error", message, name?, code? }` or `{ kind: "denied", reason }`. `job.result.allApplied` is false when any action erred or was denied. Check it when the step must fail on a rejected action. The facade's `execute` throws `ReactorActionsFailedError` instead.
+A reducer error does not throw. The job still finishes, and `receipt.job.result.actions` holds one outcome per action: `{ kind: "applied" }`, `{ kind: "reducer-error", message, name?, code? }` or `{ kind: "denied", reason }`. `job.result.allApplied` is false when any action erred or was denied. To fail the step on a rejected action, pass the receipt's job to `assertActionsApplied`. It throws `ReactorActionsFailedError`, as the facade's `execute` does, and the error's `rejected` holds the outcomes that did not apply.
+
+`name` and `code` identify an error the document model declares, and the error's `is()` compares both. They are there on a base-reducer 2 document only. On a base-reducer 3 document, the default for documents a reactor creates, an outcome carries `message` alone and `is()` returns false, so keep a path for an error you don't recognize:
+
+```typescript
+import {
+  assertActionsApplied,
+  type ReactorActionsFailedError,
+} from "@powerhousedao/pieces-framework";
+import { InvoicePaid } from "../../../document-models/invoice/v1/errors.js";
+
+const handle = await ctx.reactor.write.execute(ctx.propsValue.id, "main", [
+  action,
+]);
+const { job } = await handle.readable;
+try {
+  assertActionsApplied(job, [action]);
+} catch (error) {
+  const { rejected } = error as ReactorActionsFailedError;
+  if (!rejected.some(InvoicePaid.is)) throw error;
+  return { skipped: true };
+}
+```
 
 A handle reads only its own step's jobs, within the step's deadline. A job that fails rejects `readable` and `written` with an error named `JobFailedError`, carrying the job. A job still running at the deadline rejects with `ReactorJobPendingError`.
 
@@ -164,13 +186,13 @@ A wait lasts until the step's deadline, which is the step's `timeoutSeconds` or 
 
 ### Errors
 
-Errors cross from the host to the worker by `name` and `message`, so test `error.name`, never `instanceof`. `@powerhousedao/pieces-framework` exports each name as a string constant:
+Errors cross from the host to the worker by `name` and `message`, so test `error.name`, never `instanceof`. A `ReactorActionsFailedError` also keeps `rejected`. `@powerhousedao/pieces-framework` exports each name as a string constant:
 
 | `error.name`                    | Meaning                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------- |
 | `ReactorAccessDeniedError`      | The declaration, the reactor connection or the document's auth refused the call.      |
 | `ReactorJobFailedError`         | A deprecated write's job failed.                                                      |
-| `ReactorActionsFailedError`     | A deprecated write's job finished, but some of its actions failed.                    |
+| `ReactorActionsFailedError`     | A deprecated write or `assertActionsApplied` found actions that failed.               |
 | `JobFailedError`                | A write handle's job failed. Not exported: compare the string.                        |
 | `ReactorJobPendingError`        | A write's job was still running at the step deadline. Its actions may yet be written. |
 | `ReactorRequestClosedError`     | A `ctx.reactor`, or a page's `next`, was used after its step settled.                 |

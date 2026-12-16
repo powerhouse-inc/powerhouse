@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -255,6 +256,41 @@ describe("project tsconfig paths", () => {
 });
 
 describe("revisions", () => {
+  it("evaluates a given source in place of its file, named through a link or imported with a query", async () => {
+    write(dir, "real/limit.ts", "export const limit = 1;\n");
+    write(dir, "real/name.ts", 'export const name = "file";\n');
+    symlinkSync(join(dir, "real"), join(dir, "linked"), "junction");
+    write(
+      dir,
+      "entry.ts",
+      `export { limit } from "./linked/limit.js";\nexport { name } from "./real/name.ts?fresh";\n`,
+    );
+    const read = async (sources?: ReadonlyMap<string, string>) => {
+      const importer = new ViteTypeScriptSourceImportAdapter(sources);
+      try {
+        return {
+          ...(await importer.importModule({
+            packageRoot: dir,
+            specifier: "./entry.ts",
+            packageRevision: revision("1"),
+          })),
+        };
+      } finally {
+        await importer.disposeRevision();
+      }
+    };
+
+    expect(
+      await read(
+        new Map([
+          ["linked/limit.ts", "export const limit: number = 2;\n"],
+          ["real/name.ts", 'export const name: string = "given";\n'],
+        ]),
+      ),
+    ).toEqual({ limit: 2, name: "given" });
+    expect(await read()).toEqual({ limit: 1, name: "file" });
+  });
+
   it("keeps the current evaluation when a stale revision is disposed, and evaluates afresh after the current one is", async () => {
     write(dir, "src/state.ts", "export const state = {};\n");
     const importer = new ViteTypeScriptSourceImportAdapter();
