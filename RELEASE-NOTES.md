@@ -114,6 +114,8 @@ A document that 6.2 created, or that `utils.createDocument()` makes in a test, i
 
 ✅ **What to do:** after you regenerate, compare `errorCode` with the declared code, such as `"DUPLICATE_ITEM"`, not with the name. Where the value is typed as `ErrorCode`, `tsc` reports a comparison with the old name. To keep the name as an error's code, set its `code` in the spec to the name, or leave it empty, and regenerate.
 
+⚠️ **One error name with several codes in a module:** 6.2 generated one class for the name and ignored the codes. Codegen in 6.3 refuses the model, because that class can report only one code. `ph generate` stops before it writes the model. `ph migrate` stops at "Re-generating code...", after it has updated `package.json` and installed the dependencies. The message names only the first two operations that disagree, so run `ph model check`, which lists every conflict in the project as `PH-DM-ERROR-CLASS-CONFLICT`. Then give the error one code in every operation that declares it, such as `ITEM_NOT_FOUND` for `ItemNotFoundError`, or split it into errors with their own names. Make the change in the model's `<name>.json`, or in the model document if you edit it in Vetra Studio. If `ph migrate` stopped, commit the files it changed before you run it again.
+
 ---
 
 ## 🚀 **Unreleased** — a Connect build can skip the type check
