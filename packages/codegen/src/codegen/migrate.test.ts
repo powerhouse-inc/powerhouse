@@ -522,15 +522,15 @@ describe(
         devDependencies: { "date-fns": "^4.1.0" },
         resolutions: {
           "**/date-fns": "4.3.0",
-          "**/rolldown": "1.0.2",
-          "**/vite": "8.0.14",
+          "**/rolldown": "1.2.19",
+          "**/vite": "8.3.8",
           "left-pad": "1.3.0",
         },
       });
       expect(result.devDependencies).toMatchObject({
         "date-fns": "4.3.0",
-        rolldown: "1.0.2",
-        vite: "8.0.14",
+        rolldown: "1.2.19",
+        vite: "8.3.8",
       });
       for (const name of Object.keys(SOLANA)) {
         expect(result.devDependencies).not.toHaveProperty(name);
@@ -538,8 +538,8 @@ describe(
       expect(result.resolutions).toEqual({
         "date-fns": "4.3.0",
         "left-pad": "1.3.0",
-        rolldown: "1.0.2",
-        vite: "8.0.14",
+        rolldown: "1.2.19",
+        vite: "8.3.8",
         ...SOLANA,
       });
       expect(result.overrides).toEqual({
@@ -556,8 +556,8 @@ describe(
       });
       expect(result.devDependencies["date-fns"]).toBe("^2.30.0");
       expect(result.resolutions).toEqual({
-        rolldown: "1.0.2",
-        vite: "8.0.14",
+        rolldown: "1.2.19",
+        vite: "8.3.8",
         ...SOLANA,
       });
       expect(result.overrides).toEqual({
@@ -583,7 +583,7 @@ describe(
 
     it("pins vite after replacing a spec it does not keep, in one run", async () => {
       const result = await migrated({ devDependencies: { vite: "latest" } });
-      expect(result.devDependencies.vite).toBe("8.0.14");
+      expect(result.devDependencies.vite).toBe("8.3.8");
       expect(result.overrides).toMatchObject({ vite: "$vite" });
     });
 
@@ -595,8 +595,8 @@ describe(
       expect(result.devDependencies["date-fns"]).toBe("^4.1.0");
       expect(result.resolutions).toEqual({
         "date-fns": "4.2.0",
-        rolldown: "1.0.2",
-        vite: "8.0.14",
+        rolldown: "1.2.19",
+        vite: "8.3.8",
         ...SOLANA,
       });
       expect(result.overrides).toEqual({

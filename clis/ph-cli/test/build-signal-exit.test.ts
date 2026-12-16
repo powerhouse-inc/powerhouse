@@ -1,8 +1,9 @@
 // A signal-exit callback can keep the process running after a signal that
 // signal-exit's own listener would end it with. Its own file: the signal
-// unloads the signal-exit copy rolldown loaded into this process.
+// unloads the signal-exit copies loaded into this process.
 
 import { setTimeout as sleep } from "node:timers/promises";
+import { onExit } from "signal-exit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BuildStopped } from "../src/services/package-build/pipeline/steps.js";
 import { buildPackage } from "../src/services/package-build/run-build.js";
@@ -23,13 +24,6 @@ const args = {
   release: false,
   debug: undefined,
 } as BuildArgs;
-
-/** The emitter every signal-exit copy in the process shares. */
-type SignalExitEmitter = {
-  readonly count: number;
-  on(event: "exit", listener: () => boolean): void;
-  removeListener(event: "exit", listener: () => boolean): void;
-};
 
 const originalCwd = process.cwd();
 let made: StagedProject | undefined;
@@ -60,12 +54,7 @@ it.skipIf(process.platform === "win32")(
     );
     const compiled = () =>
       treeDigest(made!.root, ["dist", "lib", "tsconfig.tsbuildinfo"]);
-    // The first build loads rolldown, whose signal-exit listens for signals.
     await buildPackage(args);
-    const emitter = (globalThis as Record<symbol, unknown>)[
-      Symbol.for("signal-exit emitter")
-    ] as SignalExitEmitter;
-    expect(emitter.count).toBe(1);
     const before = compiled();
     const late: StandardBuildStep = {
       id: "late",
@@ -77,15 +66,14 @@ it.skipIf(process.platform === "win32")(
         made!.write("lib/index.d.ts", "export declare const late: 1;\n");
       },
     };
-    const keepRunning = () => true;
-    emitter.on("exit", keepRunning);
+    const removeKeepRunning = onExit(() => true);
 
     try {
       await expect(
         buildPackage(args, { steps: [...standardBuildSteps, late] }),
       ).rejects.toThrow(new BuildStopped("SIGTERM"));
     } finally {
-      emitter.removeListener("exit", keepRunning);
+      removeKeepRunning();
     }
 
     expect(compiled()).toEqual(before);

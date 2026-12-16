@@ -190,8 +190,8 @@ export const BOILERPLATE_ALLOWED_BUILDS = [
 // pulls a tsc-crashing TS6 beta).
 export const BOILERPLATE_DEPENDENCY_OVERRIDES = {
   "date-fns": "4.3.0",
-  vite: "8.0.14",
-  rolldown: "1.0.2",
+  vite: "8.3.8",
+  rolldown: "1.2.19",
 } as const satisfies Record<string, string>;
 
 // Pins on packages a generated project only gets through its dependencies,

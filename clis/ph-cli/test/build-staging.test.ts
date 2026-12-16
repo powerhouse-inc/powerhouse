@@ -840,7 +840,7 @@ describe("a build that does not finish leaves the previous output as it was", ()
     await expect(buildPackage(args)).rejects.toThrow(BuildRefusal);
 
     expect(made.read("dist/node/index.mjs")).toBe(
-      '//#region node/index.mts\nconst value = "OLD";\n//#endregion\nexport { value };\n\n//# sourceMappingURL=index.mjs.map',
+      '// node/index.mts\nconst value = "OLD";\nexport { value };\n\n//# sourceMappingURL=index.mjs.map',
     );
     expect(previousOutput(made)).toEqual(before);
     expect(scratchLeft(made)).toEqual([]);
