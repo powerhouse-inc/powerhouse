@@ -94,7 +94,6 @@
     "@types/npm-registry-fetch": "^8.0.9",
     "@types/pg": "catalog:",
     "copyfiles": "catalog:",
-    "signal-exit": "4.1.0",
     "write-package": "catalog:",
     "yaml": "^2.9.0",
     "zod": "catalog:",

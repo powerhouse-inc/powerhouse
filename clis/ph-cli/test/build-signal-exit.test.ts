@@ -1,9 +1,7 @@
 // A signal-exit callback can keep the process running after a signal that
-// signal-exit's own listener would end it with. Its own file: the signal
-// unloads the signal-exit copies loaded into this process.
+// signal-exit's own listener would end it with.
 
 import { setTimeout as sleep } from "node:timers/promises";
-import { onExit } from "signal-exit";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BuildStopped } from "../src/services/package-build/pipeline/steps.js";
 import { buildPackage } from "../src/services/package-build/run-build.js";
@@ -24,6 +22,26 @@ const args = {
   release: false,
   debug: undefined,
 } as BuildArgs;
+
+/**
+ * Leaves in this process what signal-exit does when one of its callbacks
+ * keeps the process running: a listener, counted under the symbol its copies
+ * share. Returns a function that removes both.
+ */
+function keepRunningLikeSignalExit(): () => void {
+  const key = Symbol.for("signal-exit emitter");
+  const shared = globalThis as Record<symbol, { count: number } | undefined>;
+  const loaded = shared[key];
+  const emitter = loaded ?? (shared[key] = { count: 0 });
+  const listener = () => undefined;
+  emitter.count += 1;
+  process.on("SIGTERM", listener);
+  return () => {
+    process.removeListener("SIGTERM", listener);
+    emitter.count -= 1;
+    if (!loaded) delete shared[key];
+  };
+}
 
 const originalCwd = process.cwd();
 let made: StagedProject | undefined;
@@ -66,14 +84,14 @@ it.skipIf(process.platform === "win32")(
         made!.write("lib/index.d.ts", "export declare const late: 1;\n");
       },
     };
-    const removeKeepRunning = onExit(() => true);
+    const stopKeepingRunning = keepRunningLikeSignalExit();
 
     try {
       await expect(
         buildPackage(args, { steps: [...standardBuildSteps, late] }),
       ).rejects.toThrow(new BuildStopped("SIGTERM"));
     } finally {
-      removeKeepRunning();
+      stopKeepingRunning();
     }
 
     expect(compiled()).toEqual(before);
