@@ -60,6 +60,9 @@ ph migrate --subgraphs
 - `--dry-run` prints the diff of every file it would change, and writes nothing.
 - `--subgraph <name>` converts only `subgraphs/<name>`. Pass the directory name, not a path. Repeat it for more.
 - A subgraph that can't keep the same schema stays as it is. The command prints the reason and the repair for each, and exits with code 1.
+- Resolvers read through `ctx.clients.read`, and resolvers of fields that only a mutation resolves write through `ctx.clients.write`. Other code of the subgraph reads through `readClient`.
+- `resolvers.ts` is removed when nothing else imports it and it runs no code as it loads. A scaffold `lib.ts` that nobody changed or imports is removed.
+- Each use of `reactorClient` the conversion cannot rewrite with the same behavior stays, and a `Note:` line names it. Rewrite these uses before 6.5 removes `reactorClient`.
 - Subgraphs that already extend `Subgraph` are skipped.
 
 See [Migrate to the current form](04-migrate-to-the-current-form.md) for the resolver casts the conversion adds and how to check the result.

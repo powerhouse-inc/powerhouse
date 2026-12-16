@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   checkDerivedNameCollisions,
   type DerivedModuleNames,
-  deriveDocumentModelErrorNames,
   deriveDocumentModelModuleNames,
   deriveDocumentModelNames,
   deriveDocumentModelOperationNames,
@@ -223,31 +222,6 @@ describe("deriveDocumentModelNames", () => {
       globalStateRootName: "BillState",
       localStateRootName: "BillLocalState",
     });
-  });
-});
-
-describe("deriveDocumentModelErrorNames", () => {
-  it("uses the authored name and code, otherwise the key", () => {
-    expect(deriveDocumentModelErrorNames("InvoiceAlreadyIssued")).toStrictEqual(
-      {
-        key: "InvoiceAlreadyIssued",
-        storedName: "InvoiceAlreadyIssued",
-        storedCode: "InvoiceAlreadyIssued",
-      },
-    );
-    expect(
-      deriveDocumentModelErrorNames("InvoiceAlreadyIssued", {
-        name: null,
-        code: "INVOICE_ALREADY_ISSUED",
-      }),
-    ).toStrictEqual({
-      key: "InvoiceAlreadyIssued",
-      storedName: "InvoiceAlreadyIssued",
-      storedCode: "INVOICE_ALREADY_ISSUED",
-    });
-    expect(
-      deriveDocumentModelErrorNames("issued", { name: "", code: "" }),
-    ).toStrictEqual({ key: "issued", storedName: "", storedCode: "" });
   });
 });
 

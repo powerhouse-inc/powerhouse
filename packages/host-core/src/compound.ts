@@ -59,6 +59,7 @@ import {
   CONNECT_RUNNER,
   getVerb,
   isSchemaLike,
+  listVerbs,
   ONE_SHOT_VERBS,
   packageBuildRefusal,
   resolveRunnerModule,
@@ -629,16 +630,25 @@ export async function runCompound(
     }
 
     // This invocation's arguments, per member: one no member accepts fails
-    // with nothing running.
+    // with nothing running. A one-shot verb (build) skips the foreground
+    // member, so none of them are its own there.
+    const terminal = oneShotCompound ? undefined : foreground;
     memberArgv = splitCompoundArgv(
       ctx.argv ?? [],
       hostInput.name,
-      prepared.map((m) => ({
-        key: m.key,
-        runner: m.specifier,
-        schema: m.runner.argsSchema,
-      })),
-      foreground,
+      prepared
+        .filter((m) => m.key !== foreground || m.key === terminal)
+        .map((m) => ({
+          key: m.key,
+          runner: m.specifier,
+          schema: m.runner.argsSchema,
+          verb:
+            m.key === terminal
+              ? (m.draft.runner.defaultVerb ?? "run")
+              : memberVerbOf(verb, m.draft.runner),
+          verbs: listVerbs(m.runner),
+        })),
+      terminal,
     );
   } catch (error) {
     // A running instance is what stands in the way, whatever else is wrong.

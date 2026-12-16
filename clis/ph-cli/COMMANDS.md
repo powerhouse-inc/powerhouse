@@ -162,11 +162,23 @@ Name of the directory of an existing document model to re-generate (my-document-
 Create a document model with this name, with its editor<br><br>
 **usage:** `--name, -n <str>`<br>
 
+#### Id <br>
+With --name: the document type id, such as acme/todo-list. Defaults to the package name and the kebab-case model name, as in my-package/todo-list<br><br>
+**usage:** `--id <str>`<br>
+
+#### Extension <br>
+With --name: the file extension of the model's documents, such as tdl; a leading dot is optional. Defaults to the kebab-case model name, as in .todo-list<br><br>
+**usage:** `--extension <str>`<br>
+
 
 ### flags
 #### All <br>
 Re-generate all existing document models in the current project<br><br>
 **usage:** `--all, -a`<br>
+
+#### Force <br>
+With --name: create the document model even if a subgraph of the project already uses its name<br><br>
+**usage:** `--force, -f`<br>
 
 #### Debug <br>
 Log arguments passed to this command<br><br>
@@ -299,6 +311,10 @@ Name of the directory of an existing subgraph to re-generate (my-subgraph or sub
 #### All <br>
 Re-generate all existing subgraphs in the current project<br><br>
 **usage:** `--all, -a`<br>
+
+#### Force <br>
+With --name: create the subgraph even if Switchboard would refuse its name<br><br>
+**usage:** `--force, -f`<br>
 
 #### Skip Install <br>
 Don't install the dependencies the command adds to package.json<br><br>
@@ -1112,7 +1128,7 @@ Run migrate from the bundled codegen even if the target version cannot be resolv
 **usage:** `--force, -f`<br>
 
 #### Subgraphs <br>
-Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly, and each separate resolver factory module stays loaded in its original order to preserve initialization and shared bindings. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.<br><br>
+Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.<br><br>
 **usage:** `--subgraphs`<br>
 
 #### Strict Resolvers <br>
@@ -1120,7 +1136,7 @@ With --subgraphs or --subgraph: leave the resolver calls tsc rejects without a c
 **usage:** `--strict-resolvers`<br>
 
 #### Document Models <br>
-Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies.<br><br>
+Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. A model written with defineDocumentModel whose operations declare errors in the record form (errors: { Name: {…} }) has them rewritten to ph.error declarations in the errors.ts beside each version's definition (v<N>/errors.ts), keeping each error's id, code and description. Upgrades no dependencies.<br><br>
 **usage:** `--document-models`<br>
 
 #### Rename Conflicting Types <br>

@@ -243,7 +243,7 @@ above it, and switchboard refuses to start on a set that skips one — a partial
 enforcing reactor would apply less than the operator asked for.
 `REACTOR_UNDO_V3` has no prerequisites and is on unless set to the literal
 `false` (an empty value counts as on). New documents then take base-reducer 3,
-and a peer without it is held from those documents until it upgrades.
+and a peer without it is held from those documents until it runs base-reducer 3.
 Programmatically: `protocol.featureFlags.undoV3`.
 
 The enforcement flags change replay outcomes, which are consensus outcomes, so

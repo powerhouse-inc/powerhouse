@@ -88,7 +88,7 @@ Each action has a `type`, an `input` shaped by the operation's input schema, and
       "type": "ADD_LINE_ITEM",
       "scope": "global",
       "operationIndex": 5,
-      "error": { "kind": "reducer-error", "message": "A line item with id line-2 exists", "name": "DuplicateLineItemError" }
+      "error": { "kind": "reducer-error", "message": "Line item line-2 exists." }
     }
   ]
 }
@@ -96,7 +96,7 @@ Each action has a `type`, an `input` shaped by the operation's input schema, and
 
 | `error.kind` | Meaning |
 | --- | --- |
-| `reducer-error` | The reducer threw. The action is stored as an operation that changes nothing, and the rest of the batch applies. `name` and `code` identify the error. See [Operation errors](../02-document-models/05-operation-errors.md). |
+| `reducer-error` | The reducer threw. The action is stored as an operation, and the rest of the batch applies. On a base-reducer 3 document, the default, the operation changes nothing, and the result has only `message`, unless the message is the error's name. On a base-reducer 2 document, `name` and `code` identify the error, and changes the reducer made before it threw stay. See [Operation errors](../02-document-models/05-operation-errors.md). |
 | `denied` | A policy refused the action. The reactor refuses the whole batch. |
 | `not-applied` | The reactor didn't write the action, for example because another action of the batch was denied. |
 
@@ -114,7 +114,7 @@ Without options, `getDocumentModelSchema` returns the document model's name, des
 
 | Option | Returns |
 | --- | --- |
-| `operation` | One action's `name`, `module`, `scope`, `description`, input schema as GraphQL SDL, and `errors`. For example, `{ "type": "acme/invoice", "operation": "ADD_LINE_ITEM" }`. An unknown name fails and lists the valid action types. |
+| `operation` | One action's `name`, `module`, `scope`, `description`, input schema as GraphQL SDL, and `errors`, each with its `name`, `code` and `description`. Read them before you call `addActions` to learn why the operation can reject an action. For example, `{ "type": "acme/invoice", "operation": "ADD_LINE_ITEM" }`. An unknown name fails and lists the valid action types. |
 | `state` | The state schema of `"global"` or `"local"`, as GraphQL SDL, with its `initialValue`. |
 | `filter` | The match of a JSONPath over the latest specification, in `value`. `$.modules[*].name` lists the module names. |
 | `definition` | With no other option, the summary plus the structured definition of a document model declared in code. Change that definition in the project's source, not through actions. |

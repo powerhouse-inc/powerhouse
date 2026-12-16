@@ -163,6 +163,10 @@
       "source": "./clis/unsigned-writes.ts",
       "import": "./dist/clis/unsigned-writes.mjs"
     },
+    "./clis/migrate-options": {
+      "source": "./clis/migrate-options.ts",
+      "import": "./dist/clis/migrate-options.mjs"
+    },
     "./clis/deprecations": {
       "source": "./clis/deprecations.ts",
       "import": "./dist/clis/deprecations.mjs"

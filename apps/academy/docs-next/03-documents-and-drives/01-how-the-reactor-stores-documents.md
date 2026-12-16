@@ -36,7 +36,9 @@ A job is in one of five states:
 
 `READ_READY` and `FAILED` are the two final states. `WRITE_READY` is not final: wait for `READ_READY` before you read.
 
-A reducer error doesn't fail the job, and neither does an action that the authorization policy denies. The operation is stored with its outcome, the other actions of the job still apply, and the job reaches `READ_READY`. `job.result.actions` holds the outcome of each action. A job fails when it cannot run at all, for example because its document was deleted. The executor retries some failures before it gives up.
+A reducer error doesn't fail the job. The operation is stored with its error, the other actions of the job still apply, and the job reaches `READ_READY`. `job.result.actions` holds the outcome of each action. The outcome of a reducer error has the message. On a base-reducer 2 document it also has the `name` and `code` of the [declared error](../02-document-models/05-operation-errors.md#recognize-an-error). The operation store keeps the message only.
+
+A job fails when it cannot run, for example because its document was deleted, or when the document's policy denies one of its actions. Then none of its actions are stored. An operation that arrives by sync is different: when the policy denies it, the reactor stores it with a `deniedReason`, and it changes nothing. The executor retries some failures before it gives up.
 
 Code that writes waits for a stage in one of two ways:
 

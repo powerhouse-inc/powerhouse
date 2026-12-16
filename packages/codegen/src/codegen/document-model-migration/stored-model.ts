@@ -500,7 +500,7 @@ const scope = z.looseObject({
 });
 
 /** The shape of a stored `<name>.json`; unknown keys are kept. */
-const storedModelSchema: z.ZodType<StoredModel> = z.looseObject({
+export const storedModelSchema: z.ZodType<StoredModel> = z.looseObject({
   id: text,
   name: text,
   description: optionalText,

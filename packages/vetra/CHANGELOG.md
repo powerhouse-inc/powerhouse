@@ -260,6 +260,67 @@ This was a version bump only for @powerhousedao/vetra to align it with other pro
 - **ph-cli:** a project without hosts is an error  ([33b90cff3d](https://github.com/powerhouse-inc/powerhouse/commit/33b90cff3d))
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
+
+## 6.3.0-dev.26 (2026-12-16)
+
+### 🚀 Features
+
+- **document-model:** keep ph.error as the only way to declare operation errors ([#3485](https://github.com/powerhouse-inc/powerhouse/pull/3485))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.25 (2026-12-15)
+
+### 🚀 Features
+
+- **document-model:** declare operation errors with ph.error ([#3479](https://github.com/powerhouse-inc/powerhouse/pull/3479))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.24 (2026-12-14)
+
+### 🩹 Fixes
+
+- **codegen:** move migrated subgraphs off reactorClient and drop unused legacy files ([#3469](https://github.com/powerhouse-inc/powerhouse/pull/3469))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.23 (2026-12-13)
+
+### 🩹 Fixes
+
+- **ph-cli:** accept --ignore-type-errors where the build suggests it ([#3465](https://github.com/powerhouse-inc/powerhouse/pull/3465))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.22 (2026-12-12)
+
+### 🩹 Fixes
+
+- **deps:** accept the zod a 6.2 project pins ([94b2e0909b](https://github.com/powerhouse-inc/powerhouse/commit/94b2e0909b))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.21 (2026-12-11)
+
+### 🩹 Fixes
+
+- **ci:** fail the commit check when pnpm install rewrites a tsconfig ([a9a5dbecea](https://github.com/powerhouse-inc/powerhouse/commit/a9a5dbecea))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.20 (2026-12-09)
 
 ### 🚀 Features

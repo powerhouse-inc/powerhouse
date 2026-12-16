@@ -1,5 +1,6 @@
 import {
   loadDocumentModelInDir,
+  readProjectDefinitions,
   subgraphDirStyle,
 } from "@powerhousedao/codegen/utils";
 import {
@@ -92,13 +93,28 @@ function describe(name: string, conflict: PackageSubgraphConflicts): string {
   return `Subgraph "${name}" defines ${claims}, so the supergraph leaves it out. Rename them in its schema.ts.`;
 }
 
-function loadModels(projectDir: string) {
-  return directories(join(projectDir, "document-models"))
+async function loadModels(projectDir: string) {
+  const models = directories(join(projectDir, "document-models"))
     .map(loadDocumentModelInDir)
     .filter((model) => model !== undefined);
+  const storedIds = new Set(models.map((model) => model.id));
+  try {
+    await readProjectDefinitions(
+      projectDir,
+      ({ artifacts }) => {
+        for (const { documentType, documentModel } of artifacts) {
+          if (!storedIds.has(documentType)) models.push(documentModel.global);
+        }
+      },
+      { allowMissingConfig: true },
+    );
+  } catch {
+    // A project whose definitions don't load is checked against its stored models.
+  }
+  return models;
 }
 
-/** Why the server would refuse a new subgraph scaffolded as `name`, if it
+/** Why Switchboard would refuse a new subgraph scaffolded as `name`, if it
  * would; an existing one is left to {@link lintSubgraphTypes}. */
 export async function findSubgraphNameConflict(
   projectDir: string,
@@ -108,6 +124,7 @@ export async function findSubgraphNameConflict(
   if (existsSync(join(projectDir, "subgraphs", subgraphName, "index.ts"))) {
     return undefined;
   }
+  const models = await loadModels(projectDir);
   const { conflicts } = await findPackageSubgraphConflicts(
     [
       {
@@ -115,11 +132,35 @@ export async function findSubgraphNameConflict(
         typeDefs: { kind: Kind.DOCUMENT, definitions: [] },
       },
     ],
-    loadModels(projectDir),
+    models,
   );
   const holder = conflicts.get(subgraphName)?.nameHeldBy;
   if (!holder || holder === "package") return undefined;
-  return `Subgraph name "${subgraphName}" is taken by a ${holder} subgraph, so the server would refuse this one. Choose another name, such as "${subgraphName}-api".`;
+  const model =
+    holder === "document model"
+      ? models.find(({ name }) => kebabCase(name) === subgraphName)
+      : undefined;
+  const owner = model
+    ? `the document model "${model.name}"`
+    : `a built-in ${holder === "core" ? "subgraph" : holder}`;
+  return `Subgraph name "${subgraphName}" is already used by ${owner}, so Switchboard would refuse to serve this subgraph. Choose another name, such as "${subgraphName}-api".`;
+}
+
+/** Why Switchboard would stop serving one of the project's subgraphs once a
+ * document model is scaffolded as `name`, if it would. */
+export function findModelNameConflict(
+  projectDir: string,
+  name: string,
+): string | undefined {
+  const modelSubgraph = kebabCase(name);
+  const subgraphsDir = join(projectDir, "subgraphs");
+  const dir = subgraphDirs(subgraphsDir).find(
+    (dir) =>
+      existsSync(join(subgraphsDir, dir, "index.ts")) &&
+      subgraphNameIn(subgraphsDir, dir) === modelSubgraph,
+  );
+  if (dir === undefined) return undefined;
+  return `Document model "${name}" needs the subgraph name "${modelSubgraph}", which subgraphs/${dir} already uses, so Switchboard would serve the model and stop serving that subgraph. Rename the subgraph or choose another model name.`;
 }
 
 function codeFirstName(dir: string): string | undefined {
@@ -136,28 +177,33 @@ function codeFirstName(dir: string): string | undefined {
   return undefined;
 }
 
+function subgraphNameIn(subgraphsDir: string, dir: string): string | undefined {
+  const path = join(subgraphsDir, dir);
+  if (subgraphDirStyle(subgraphsDir, dir) === "code-first") {
+    return codeFirstName(path);
+  }
+  return SUBGRAPH_NAME.exec(read(join(path, "index.ts")) ?? "")?.[1] ?? dir;
+}
+
 /** A warning per model or subgraph the server would refuse or leave out. */
 export async function lintSubgraphTypes(projectDir: string): Promise<string[]> {
-  const models = loadModels(projectDir);
+  const models = await loadModels(projectDir);
   const subgraphsDir = join(projectDir, "subgraphs");
   const subgraphs: PackageSubgraph[] = [];
   for (const dir of subgraphDirs(subgraphsDir)) {
+    const name = subgraphNameIn(subgraphsDir, dir);
+    if (name === undefined) continue;
     if (subgraphDirStyle(subgraphsDir, dir) === "code-first") {
       // Its schema is `ph` descriptors, which `ph model check` reads; this
       // lint checks only its name, in index.ts or a module of its directory.
-      const name = codeFirstName(join(subgraphsDir, dir));
-      if (name !== undefined) {
-        subgraphs.push({
-          name,
-          typeDefs: { kind: Kind.DOCUMENT, definitions: [] },
-        });
-      }
+      subgraphs.push({
+        name,
+        typeDefs: { kind: Kind.DOCUMENT, definitions: [] },
+      });
       continue;
     }
     const typeDefs = readSchema(join(subgraphsDir, dir, "schema.ts"));
-    if (!typeDefs) continue;
-    const index = read(join(subgraphsDir, dir, "index.ts")) ?? "";
-    subgraphs.push({ name: SUBGRAPH_NAME.exec(index)?.[1] ?? dir, typeDefs });
+    if (typeDefs) subgraphs.push({ name, typeDefs });
   }
   if (subgraphs.length === 0 && models.length === 0) return [];
 

@@ -2,6 +2,14 @@
 import { ph } from "document-model";
 import { isAddress } from "../../patterns.js";
 import { environmentModel, MAX_PEOPLE, MAX_WAITING } from "../definition.js";
+import {
+  InvalidAddress,
+  IsOwner,
+  AlreadyInvited,
+  TooManyPeople,
+  UnknownPerson,
+  AlreadyOwner,
+} from "../errors.js";
 
 const lower = (s: string) => s.toLowerCase();
 
@@ -16,12 +24,7 @@ export const environmentPeople = environmentModel.module("people", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        InvalidAddress: { code: "INVALID_ADDRESS" },
-        IsOwner: { code: "IS_OWNER" },
-        AlreadyInvited: { code: "ALREADY_INVITED" },
-        TooManyPeople: { code: "TOO_MANY_PEOPLE" },
-      },
+      errors: [InvalidAddress, IsOwner, AlreadyInvited, TooManyPeople],
       reduce(state, input, { errors }) {
         const address = lower(input.address);
         if (!isAddress(address))
@@ -53,7 +56,7 @@ export const environmentPeople = environmentModel.module("people", {
           admin: ph.Boolean({ required: true }),
         },
       }),
-      errors: { UnknownPerson: { code: "UNKNOWN_PERSON" } },
+      errors: [UnknownPerson],
       reduce(state, input, { errors }) {
         const person = state.people.find(
           (p) => p.address === lower(input.address),
@@ -68,10 +71,7 @@ export const environmentPeople = environmentModel.module("people", {
 
     removePerson: global({
       input: ph.input({ fields: { address: ph.String({ required: true }) } }),
-      errors: {
-        IsOwner: { code: "IS_OWNER" },
-        UnknownPerson: { code: "UNKNOWN_PERSON" },
-      },
+      errors: [IsOwner, UnknownPerson],
       reduce(state, input, { errors }) {
         const address = lower(input.address);
         if (address === state.owner)
@@ -91,7 +91,7 @@ export const environmentPeople = environmentModel.module("people", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: { InvalidAddress: { code: "INVALID_ADDRESS" } },
+      errors: [InvalidAddress],
       reduce(state, input, { errors }) {
         const address = lower(input.address);
         if (!isAddress(address))
@@ -125,10 +125,7 @@ export const environmentPeople = environmentModel.module("people", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        InvalidAddress: { code: "INVALID_ADDRESS" },
-        AlreadyOwner: { code: "ALREADY_OWNER" },
-      },
+      errors: [InvalidAddress, AlreadyOwner],
       reduce(state, input, { errors }) {
         const to = lower(input.to);
         if (!isAddress(to))

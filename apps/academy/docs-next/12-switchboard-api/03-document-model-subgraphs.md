@@ -1,6 +1,6 @@
 ---
 title: Document model subgraphs
-description: The subgraph Switchboard generates for each document model, its path, its typed queries and mutations, and how to turn the generated subgraphs off with `DOCUMENT_MODEL_SUBGRAPHS_ENABLED`. Read it to call a document model's operations over GraphQL with typed inputs.
+description: The subgraph Switchboard generates for each document model, its path, its typed queries and mutations, the error a rejected action returns, and how to turn the generated subgraphs off with `DOCUMENT_MODEL_SUBGRAPHS_ENABLED`. Read it to call a document model's operations over GraphQL with typed inputs.
 ---
 
 # Document model subgraphs
@@ -58,7 +58,7 @@ Every mutation hangs off the model's field too:
 | `createDocument(name, parentIdOrSlug, slug, preferredEditor, initialState)` | Creates a document with a name, under a parent such as a drive, with an optional initial state per scope. |
 | `createEmptyDocument(parentIdOrSlug)` | Creates a document with the model's initial state. |
 | `<operation>(documentIdOrSlug, input)` | Applies one action of the operation and returns the document. The field is the operation's name in camel case: `ADD_ITEM` becomes `addItem`. |
-| `<operation>Async(documentIdOrSlug, input)` | Submits the action and returns the job id. Follow it with `jobStatus` on `/graphql/r`. See [Write documents over GraphQL](06-write-documents-over-graphql.md). |
+| `<operation>Async(documentIdOrSlug, input)` | Submits the action and returns the job id. Follow it with `jobStatus` on `/graphql/r`, whose `result` holds the action's outcome. See [Write documents over GraphQL](06-write-documents-over-graphql.md#read-each-actions-outcome). |
 
 `input` takes the operation's input type, so Switchboard checks it against the schema before it applies anything:
 
@@ -79,6 +79,38 @@ mutation AddItem($id: String, $input: TodoList_AddItemInput!) {
 The input type's name is the model's name, an underscore, and the input type of the operation's definition. Read the exact names in `/explorer`, or with the `reactor-mcp` tool `getDocumentModelSchema`. See [Work with documents through `reactor-mcp`](../01-get-started/05-work-with-documents.md).
 
 Each field checks the caller as the reactor subgraph does. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
+
+## Handle a rejected action
+
+When the operation's reducer throws, `<operation>` returns a GraphQL error with the reducer's message. The document's history keeps the operation. Adding an item whose id exists to a base-reducer 3 document, the default for documents a reactor creates, returns:
+
+```json
+{
+  "errors": [
+    {
+      "message": "Item item-1 is already in the list.",
+      "path": ["TodoList", "addItem"],
+      "extensions": {
+        "code": "OPERATION_REJECTED",
+        "serviceName": ":graphql/todo-list"
+      }
+    }
+  ],
+  "data": null
+}
+```
+
+On a base-reducer 2 document, `extensions` names the error that the model declares:
+
+```json
+{
+  "code": "DUPLICATE_ITEM",
+  "errorName": "DuplicateItem",
+  "serviceName": ":graphql/todo-list"
+}
+```
+
+A reducer error without a declared code is `OPERATION_REJECTED` on both. `serviceName` is there when the request goes to the supergraph at `/graphql`. In TypeScript, the error's `is()` matches the second form, as in `DuplicateItem.is(errors[0])`. See [Operation errors](../02-document-models/05-operation-errors.md).
 
 ## Turn the generated subgraphs off
 

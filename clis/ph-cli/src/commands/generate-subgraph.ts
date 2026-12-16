@@ -25,6 +25,12 @@ export const generateSubgraphCmd = command({
       short: "a",
       description: "Re-generate all existing subgraphs in the current project",
     }),
+    force: flag({
+      long: "force",
+      short: "f",
+      description:
+        "With --name: create the subgraph even if Switchboard would refuse its name",
+    }),
     ...skipInstallArgs,
     ...debugArgs,
   },

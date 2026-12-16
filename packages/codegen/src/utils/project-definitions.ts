@@ -37,7 +37,8 @@ function refusingImportsAfterAbort(
  * Loads the package's definitions with codegen's Vite importer, hands them to
  * `read`, then disposes the loader. The package's own modules are imported
  * into the calling process. Aborting `signal` disposes the loader at once, for a
- * caller that cannot wait for an import that never settles.
+ * caller that cannot wait for an import that never settles. `sources` holds
+ * texts to load in place of the files at their package-relative paths.
  */
 export async function readProjectDefinitions<R>(
   projectRoot: string,
@@ -48,9 +49,10 @@ export async function readProjectDefinitions<R>(
   options: {
     readonly allowMissingConfig?: boolean;
     readonly signal?: AbortSignal;
+    readonly sources?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<R> {
-  const importer = new ViteTypeScriptSourceImportAdapter();
+  const importer = new ViteTypeScriptSourceImportAdapter(options.sources);
   const { signal } = options;
   const loader = new DefinitionSourceLoader(
     signal === undefined

@@ -103,6 +103,7 @@ await build({
     "clis/command-names.ts",
     "clis/retired-flags.ts",
     "clis/unsigned-writes.ts",
+    "clis/migrate-options.ts",
     "clis/deprecations.ts",
     "clis/services/telemetry.ts",
     "clis/build-config.mts",

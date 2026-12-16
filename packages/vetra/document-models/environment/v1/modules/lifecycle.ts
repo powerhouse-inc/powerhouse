@@ -15,6 +15,7 @@ import {
   previewNameProblem,
 } from "../../patterns.js";
 import { Access, environmentModel, FollowKind, Size } from "../definition.js";
+import { AlreadyCreated, InvalidInput } from "../errors.js";
 
 /** Why this cannot be followed, or null when it can. */
 export const followProblem = (
@@ -63,10 +64,7 @@ export const environmentLifecycle = environmentModel.module("lifecycle", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        AlreadyCreated: { code: "ALREADY_CREATED" },
-        InvalidInput: { code: "INVALID_INPUT" },
-      },
+      errors: [AlreadyCreated, InvalidInput],
       reduce(state, input, { errors }) {
         if (state.name !== "")
           throw new errors.AlreadyCreated(
@@ -115,7 +113,7 @@ export const environmentLifecycle = environmentModel.module("lifecycle", {
           value: ph.String({ required: true }),
         },
       }),
-      errors: { InvalidInput: { code: "INVALID_INPUT" } },
+      errors: [InvalidInput],
       reduce(state, input, { errors }) {
         if (state.preview != null)
           throw new errors.InvalidInput(

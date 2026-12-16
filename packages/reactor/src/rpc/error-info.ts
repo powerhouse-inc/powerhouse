@@ -18,6 +18,13 @@ export function toErrorInfo(err: unknown, depth = 0): ErrorInfo {
     if (err.cause !== undefined) {
       info.cause = toErrorInfo(err.cause, depth + 1);
     }
+    const { rejected } = err as { rejected?: unknown };
+    if (Array.isArray(rejected)) {
+      info.rejected = rejected.flatMap((entry) => {
+        const outcome = rejectedActionResultOf(entry);
+        return outcome === undefined ? [] : [outcome];
+      });
+    }
     return info;
   }
   if (typeof err === "string") {
@@ -34,6 +41,41 @@ export function toErrorInfo(err: unknown, depth = 0): ErrorInfo {
     };
   }
   return { name: "Error", message: safeStringify(err) };
+}
+
+/**
+ * Copies the known fields of a rejected action's outcome, so that only
+ * cloneable values cross the hop. Anything else gives `undefined`.
+ */
+function rejectedActionResultOf(
+  value: unknown,
+): NonNullable<ErrorInfo["rejected"]>[number] | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const entry = value as Record<string, unknown>;
+  const { actionId, scope, index, kind } = entry;
+  if (
+    typeof actionId !== "string" ||
+    typeof scope !== "string" ||
+    typeof index !== "number"
+  ) {
+    return undefined;
+  }
+  const position = { actionId, scope, index };
+  if (kind === "denied") {
+    return typeof entry.reason === "string"
+      ? { ...position, kind, reason: entry.reason }
+      : undefined;
+  }
+  if (kind !== "reducer-error" || typeof entry.message !== "string") {
+    return undefined;
+  }
+  return {
+    ...position,
+    kind,
+    message: entry.message,
+    ...(typeof entry.name === "string" && { name: entry.name }),
+    ...(typeof entry.code === "string" && { code: entry.code }),
+  };
 }
 
 function safeStringify(value: unknown): string {
@@ -70,6 +112,9 @@ export function fromErrorInfo(info: ErrorInfo): Error {
       configurable: true,
       writable: true,
     });
+  }
+  if (info.rejected !== undefined) {
+    Object.assign(err, { rejected: info.rejected });
   }
   return err;
 }

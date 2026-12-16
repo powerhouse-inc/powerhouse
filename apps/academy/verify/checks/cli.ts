@@ -40,6 +40,8 @@ type RunnerArgs = {
   flags: string[];
   memberOptions?: Record<string, string>;
   retired?: Record<string, string>;
+  /** Arguments only some verbs read, and those verbs. */
+  onlyFor?: Record<string, string[]>;
 };
 
 type CommandList = {
@@ -552,16 +554,17 @@ function checkRun(cli: Cli, path: string[], args: string[], ctx: Context) {
       if (optionNamed(run.options, name) && !token.includes("=")) i++;
       continue;
     }
-    const host = positionals[0];
-    const takesValue = runnerFlag(ph, host, name, ctx);
+    const [host, verb] = positionals;
+    const takesValue = runnerFlag(ph, host, verb, name, ctx);
     if (takesValue && !token.includes("=")) i++;
   }
 }
 
-/** Checks a flag `ph run <host>` passes to the host's runners. Returns whether it takes a value. */
+/** Checks a flag `ph run <host> [verb]` passes to the host's runners. Returns whether it takes a value. */
 function runnerFlag(
   ph: CommandList,
   host: string | undefined,
+  typedVerb: string | undefined,
   name: string,
   ctx: Context,
 ): boolean {
@@ -610,11 +613,39 @@ function runnerFlag(
     );
     return true;
   }
+  // Unknown for a placeholder, and for a compound without a verb: its
+  // members run their own defaultVerb, which COMMANDS.json does not record.
+  const verb =
+    typedVerb !== undefined
+      ? isPlaceholder(typedVerb)
+        ? undefined
+        : typedVerb
+      : members.length === 1 && !anyHost
+        ? "run"
+        : undefined;
+  const reading = accepting.filter(
+    ({ args }) =>
+      verb === undefined ||
+      !Object.hasOwn(args.onlyFor ?? {}, name) ||
+      (args.onlyFor?.[name] ?? []).includes(verb),
+  );
+  if (accepting.length > 0 && reading.length === 0) {
+    const verbs = [
+      ...new Set(accepting.flatMap(({ args }) => args.onlyFor?.[name] ?? [])),
+    ];
+    add(
+      ctx,
+      "error",
+      `\`ph run ${[host, typedVerb].filter(Boolean).join(" ")}\`: ${name} is read only with ${verbs.join(" or ") || "no verb"}`,
+      { kind: "flag", text: name, note: "another verb's argument" },
+    );
+    return accepting.some(({ args }) => args.options.includes(name));
+  }
   if (accepting.length > 0) {
     claim(ctx, {
       kind: "flag",
       text: name,
-      resolution: accepting
+      resolution: reading
         .map(({ member }) => `runner ${member} ${name}`)
         .join(", "),
     });

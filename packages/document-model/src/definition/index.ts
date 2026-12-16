@@ -6,6 +6,14 @@ export { projectDocumentModelGraphQL } from "./compiler/graphql-projection.js";
 /** @experimental The GraphQL documents a host serves for a specification. */
 export type { DocumentModelGraphQLProjection } from "./compiler/graphql-projection.js";
 export { ph } from "./dsl/field.js";
+export type {
+  ErrorCodeOf,
+  ErrorListing,
+  OperationError,
+  OperationErrorClass,
+  OperationErrorExtensions,
+  OperationErrorReport,
+} from "./dsl/operation-error.js";
 export { hostScalarFactories as hostScalars } from "./dsl/scalar-fields.js";
 export { DefinitionError } from "./kernel/diagnostics.js";
 export type { Ph } from "./dsl/field.js";

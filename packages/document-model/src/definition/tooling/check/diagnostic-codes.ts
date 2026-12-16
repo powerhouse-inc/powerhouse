@@ -3,17 +3,17 @@ import { toolingDiagnostics } from "../diagnostic-codes.js";
 
 export const checkDiagnostics = defineDiagnosticCatalog(
   {
-    "PH-DM-DUPLICATE-ERROR-CODE": {
-      severity: "error",
-      phase: "definition",
-      meaning:
-        "Two errors of one operation persist the same error code, so a caller cannot tell them apart",
-    },
     "PH-DM-ERROR-CLASS-CONFLICT": {
       severity: "error",
       phase: "definition",
       meaning:
         "Two errors of one module generate the same error class with different codes",
+    },
+    "PH-DM-ERROR-CODE-FORMAT": {
+      severity: "warning",
+      phase: "definition",
+      meaning:
+        "A stored model's error code is not SCREAMING_SNAKE_CASE, so ph migrate --document-models refuses the model until it is",
     },
     "PH-PKG-SCALAR-CONFLICT": {
       severity: "error",

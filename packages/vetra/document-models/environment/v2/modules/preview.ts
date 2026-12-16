@@ -23,6 +23,7 @@ import {
 } from "../../patterns.js";
 import { environmentModel } from "../definition.js";
 import { nameProblem } from "./lifecycle.js";
+import { AlreadyCreated, InvalidInput, NotAPreview } from "../errors.js";
 
 /** Why this is not a push of a pull request, or null when it is. */
 function pushProblem(input: {
@@ -57,10 +58,7 @@ export const environmentPreview = environmentModel.module("preview", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        AlreadyCreated: { code: "ALREADY_CREATED" },
-        InvalidInput: { code: "INVALID_INPUT" },
-      },
+      errors: [AlreadyCreated, InvalidInput],
       reduce(state, input, { errors }) {
         if (state.name !== "")
           throw new errors.AlreadyCreated(
@@ -124,10 +122,7 @@ export const environmentPreview = environmentModel.module("preview", {
           at: ph.DateTime({ required: true }),
         },
       }),
-      errors: {
-        NotAPreview: { code: "NOT_A_PREVIEW" },
-        InvalidInput: { code: "INVALID_INPUT" },
-      },
+      errors: [NotAPreview, InvalidInput],
       reduce(state, input, { errors }) {
         if (state.preview == null)
           throw new errors.NotAPreview(

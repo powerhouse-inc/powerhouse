@@ -2,15 +2,18 @@
 import { customSubgraphSchemaTemplate } from "@powerhousedao/codegen/templates";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  findModelNameConflict,
   findSubgraphNameConflict,
   lintSubgraphTypes,
 } from "../processors/codegen/subgraph-type-lint.js";
@@ -89,6 +92,65 @@ function writeModel(
         },
       ],
     }),
+  );
+}
+
+// A model written with defineDocumentModel, with no stored JSON: one version per
+// list of state fields.
+function writeCodeFirstModel(
+  root: string,
+  name: string,
+  versions: string[][],
+): void {
+  const modules = join(root, "node_modules");
+  if (!existsSync(modules)) {
+    mkdirSync(modules);
+    symlinkSync(
+      join(import.meta.dirname, "../../document-model"),
+      join(modules, "document-model"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "@acme/things", type: "module" }),
+    );
+  }
+  const dir = join(root, "document-models", name.toLowerCase());
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "index.ts"),
+    `import { defineDocumentModel, materialize, ph } from "document-model";
+
+const version = (version: number, fields: string[]) => {
+  const model = defineDocumentModel({
+    id: "acme/${name.toLowerCase()}",
+    name: "${name}",
+    description: "",
+    extension: "",
+    version,
+    author: { name: "Acme", website: null },
+    scopes: {
+      global: {
+        schema: ph.object("${name}State", {
+          fields: Object.fromEntries(fields.map((field) => [field, ph.String()])),
+        }),
+        initialValue: Object.fromEntries(fields.map((field) => [field, null])),
+      },
+    },
+  });
+  const base = model.module("base", {
+    operations: ({ global }) => ({
+      touch: global({
+        input: ph.input({ fields: { at: ph.String() } }),
+        reduce() {},
+      }),
+    }),
+  });
+  return materialize(model.version({ modules: [base] }));
+};
+
+${versions.map((fields, index) => `export const ${name}V${index + 1} = version(${index + 1}, ${JSON.stringify(fields)});`).join("\n")}
+`,
   );
 }
 
@@ -274,6 +336,71 @@ describe("lintSubgraphTypes", () => {
       'Subgraph "system" has the name of a core subgraph, so the server refuses it. Rename the subgraph.',
     ]);
   });
+
+  it("warns on a subgraph named like a defineDocumentModel model", async () => {
+    const root = makeProject({ invoice: template("Invoice", "invoice") });
+    writeCodeFirstModel(root, "Invoice", [["title"]]);
+
+    expect(await lintSubgraphTypes(root)).toEqual([
+      'Subgraph "invoice" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+    ]);
+  });
+
+  it("warns on a type any version of a defineDocumentModel model generates", async () => {
+    const root = makeProject({
+      billing: schemaFile(`
+        type Invoice_InvoiceState {
+          id: ID
+        }
+        type Query {
+          billing: Invoice_InvoiceState
+        }
+      `),
+      tools: template("Tools", "tools"),
+    });
+    writeCodeFirstModel(root, "Invoice", [["title"], ["title", "note"]]);
+
+    expect(await lintSubgraphTypes(root)).toEqual([
+      'Subgraph "billing" defines Invoice_InvoiceState (owned by "invoice"), so the supergraph leaves it out. Rename them in its schema.ts.',
+    ]);
+  });
+
+  it("checks stored and defineDocumentModel models of one project together", async () => {
+    const root = makeProject({
+      "subgraph-module": template("SubgraphModule", "subgraphModule"),
+      invoice: template("Invoice", "invoice"),
+    });
+    writeModel(root, "Broken", { operationSchema: "input BrokenInput {" });
+    writeCodeFirstModel(root, "Invoice", [["title"]]);
+
+    const warnings = await lintSubgraphTypes(root);
+
+    expect(warnings.sort()).toEqual([
+      'Document model "Broken" is refused by the server: has an unusable schema: Unknown type "Broken_BrokenState".',
+      'Subgraph "invoice" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+      'Subgraph "subgraph-module" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+    ]);
+  });
+
+  it("checks the models that load when a model module throws", async () => {
+    const root = makeProject({
+      "subgraph-module": template("SubgraphModule", "subgraphModule"),
+      invoice: template("Invoice", "invoice"),
+    });
+    writeCodeFirstModel(root, "Invoice", [["title"]]);
+    mkdirSync(join(root, "document-models", "failing"));
+    writeFileSync(
+      join(root, "document-models", "failing", "index.ts"),
+      'import { defineDocumentModel } from "document-model";\n\nexport const Failing = defineDocumentModel;\nthrow new Error("not ready");\n',
+    );
+
+    const warnings = await lintSubgraphTypes(root);
+
+    expect(warnings.sort()).toEqual([
+      'Subgraph "invoice" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+      'Subgraph "subgraph-module" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+    ]);
+  });
 });
 
 describe("findSubgraphNameConflict", () => {
@@ -281,7 +408,16 @@ describe("findSubgraphNameConflict", () => {
     const root = makeProject({});
 
     expect(await findSubgraphNameConflict(root, "SubgraphModule")).toBe(
-      'Subgraph name "subgraph-module" is taken by a document model subgraph, so the server would refuse this one. Choose another name, such as "subgraph-module-api".',
+      'Subgraph name "subgraph-module" is already used by the document model "Subgraph Module", so Switchboard would refuse to serve this subgraph. Choose another name, such as "subgraph-module-api".',
+    );
+  });
+
+  it("refuses a new subgraph named like a defineDocumentModel model", async () => {
+    const root = makeProject({});
+    writeCodeFirstModel(root, "Invoice", [["title"]]);
+
+    expect(await findSubgraphNameConflict(root, "Invoice")).toBe(
+      'Subgraph name "invoice" is already used by the document model "Invoice", so Switchboard would refuse to serve this subgraph. Choose another name, such as "invoice-api".',
     );
   });
 
@@ -289,7 +425,7 @@ describe("findSubgraphNameConflict", () => {
     const root = makeProject({});
 
     expect(await findSubgraphNameConflict(root, "system")).toBe(
-      'Subgraph name "system" is taken by a core subgraph, so the server would refuse this one. Choose another name, such as "system-api".',
+      'Subgraph name "system" is already used by a built-in subgraph, so Switchboard would refuse to serve this subgraph. Choose another name, such as "system-api".',
     );
   });
 
@@ -310,5 +446,37 @@ describe("findSubgraphNameConflict", () => {
     expect(
       await findSubgraphNameConflict(root, "subgraph-module"),
     ).toBeUndefined();
+  });
+});
+
+describe("findModelNameConflict", () => {
+  it("names the subgraph that has the model's name, in either form", () => {
+    const root = makeProject({
+      sales: template("Orders", "orders"),
+      billing: template("Billing", "billing"),
+    });
+    writeFileSync(
+      join(root, "subgraphs", "sales", "index.ts"),
+      'export class OrdersSubgraph extends BaseSubgraph {\n  name = "orders";\n}\n',
+    );
+    writeFileSync(
+      join(root, "subgraphs", "billing", "index.ts"),
+      'import { Subgraph } from "@powerhousedao/reactor-api";\n\nexport class BillingSubgraph extends Subgraph {\n  static override readonly subgraphName = "bill-of-sale";\n}\n',
+    );
+
+    expect(findModelNameConflict(root, "Orders")).toContain(
+      'needs the subgraph name "orders", which subgraphs/sales already uses',
+    );
+    expect(findModelNameConflict(root, "BillOfSale")).toContain(
+      'needs the subgraph name "bill-of-sale", which subgraphs/billing already uses',
+    );
+    expect(findModelNameConflict(root, "Billing")).toBeUndefined();
+  });
+
+  it("ignores a directory without an index.ts, and a project without subgraphs", () => {
+    const root = makeProject({ orders: template("Orders", "orders") });
+
+    expect(findModelNameConflict(root, "Orders")).toBeUndefined();
+    expect(findModelNameConflict(makeProject({}), "Orders")).toBeUndefined();
   });
 });

@@ -232,6 +232,22 @@
           "defaults": [
             "optional"
           ]
+        },
+        {
+          "name": "--id",
+          "value": "<str>",
+          "description": "With --name: the document type id, such as acme/todo-list. Defaults to the package name and the kebab-case model name, as in my-package/todo-list",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--extension",
+          "value": "<str>",
+          "description": "With --name: the file extension of the model's documents, such as tdl; a leading dot is optional. Defaults to the kebab-case model name, as in .todo-list",
+          "defaults": [
+            "optional"
+          ]
         }
       ],
       "flags": [
@@ -239,6 +255,14 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing document models in the current project",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--force",
+          "short": "-f",
+          "description": "With --name: create the document model even if a subgraph of the project already uses its name",
           "defaults": [
             "optional"
           ]
@@ -500,6 +524,14 @@
           "name": "--all",
           "short": "-a",
           "description": "Re-generate all existing subgraphs in the current project",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--force",
+          "short": "-f",
+          "description": "With --name: create the subgraph even if Switchboard would refuse its name",
           "defaults": [
             "optional"
           ]
@@ -1753,7 +1785,7 @@
         },
         {
           "name": "--subgraphs",
-          "description": "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly, and each separate resolver factory module stays loaded in its original order to preserve initialization and shared bindings. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
+          "description": "Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else.",
           "defaults": [
             "optional"
           ]
@@ -1767,7 +1799,7 @@
         },
         {
           "name": "--document-models",
-          "description": "Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. Upgrades no dependencies.",
+          "description": "Convert every legacy document model into one written with defineDocumentModel, keeping each version's definition, reducers and exported names. A model without <name>.json is read from its latest v<N>/gen/document-model.ts. Per version, definition.ts declares the state and inputs, modules/ holds the operations and version.ts lists them; index.ts, schema.ts and names.ts export the names the generated code exported. family.ts materializes every version, and the model's index.ts exports the family and the latest version's names. The custom code of src/ moves into the version's directory. The generated code, src/ and <name>.json are removed, imports of removed files are rewritten, and the document-models barrels are regenerated. A model that cannot keep the same definition, or one without generated code, such as a model written by hand, is left as it is, with the reason. A model written with defineDocumentModel whose operations declare errors in the record form (errors: { Name: {…} }) has them rewritten to ph.error declarations in the errors.ts beside each version's definition (v<N>/errors.ts), keeping each error's id, code and description. Upgrades no dependencies.",
           "defaults": [
             "optional"
           ]
@@ -3081,7 +3113,8 @@
       "flags": [
         "--open",
         "--cors",
-        "--strictPort"
+        "--strictPort",
+        "--ignore-type-errors"
       ],
       "memberOptions": {
         "--connect-port": "--port"
@@ -3089,6 +3122,11 @@
       "retired": {
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed."
+      },
+      "onlyFor": {
+        "--ignore-type-errors": [
+          "build"
+        ]
       }
     },
     "switchboard": {
@@ -3106,7 +3144,8 @@
         "--https",
         "--interactive",
         "--yes",
-        "-y"
+        "-y",
+        "--ignore-type-errors"
       ],
       "memberOptions": {
         "--switchboard-port": "--port"
@@ -3115,6 +3154,11 @@
         "--watch": "it is no longer needed.",
         "-w": "it is no longer needed.",
         "--disable-connect": "use `ph run switchboard dev` instead."
+      },
+      "onlyFor": {
+        "--ignore-type-errors": [
+          "build"
+        ]
       }
     }
   },

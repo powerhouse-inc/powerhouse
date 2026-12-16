@@ -11,6 +11,16 @@ import {
   MAX_SETTINGS,
   MAX_VALUE_LENGTH,
 } from "../definition.js";
+import {
+  InvalidName,
+  InvalidValue,
+  TooMany,
+  UnknownSetting,
+  UnknownSecret,
+  InvalidFile,
+  UnknownFile,
+  InvalidRevision,
+} from "../errors.js";
 
 export const environmentSettings = environmentModel.module("settings", {
   operations: ({ global }) => ({
@@ -21,11 +31,7 @@ export const environmentSettings = environmentModel.module("settings", {
           value: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidName: { code: "INVALID_NAME" },
-        InvalidValue: { code: "INVALID_VALUE" },
-        TooMany: { code: "TOO_MANY" },
-      },
+      errors: [InvalidName, InvalidValue, TooMany],
       reduce(state, input, { errors }) {
         const problem = checkSettingName(input.name);
         if (problem !== null) throw new errors.InvalidName(problem);
@@ -54,7 +60,7 @@ export const environmentSettings = environmentModel.module("settings", {
 
     removeSetting: global({
       input: ph.input({ fields: { name: ph.String({ required: true }) } }),
-      errors: { UnknownSetting: { code: "UNKNOWN_SETTING" } },
+      errors: [UnknownSetting],
       reduce(state, input, { errors }) {
         if (!state.settings.some((s) => s.name === input.name))
           throw new errors.UnknownSetting(`There is no setting ${input.name}.`);
@@ -64,10 +70,7 @@ export const environmentSettings = environmentModel.module("settings", {
 
     declareSecret: global({
       input: ph.input({ fields: { name: ph.String({ required: true }) } }),
-      errors: {
-        InvalidName: { code: "INVALID_NAME" },
-        TooMany: { code: "TOO_MANY" },
-      },
+      errors: [InvalidName, TooMany],
       reduce(state, input, { errors }) {
         const problem = checkSettingName(input.name);
         if (problem !== null) throw new errors.InvalidName(problem);
@@ -86,7 +89,7 @@ export const environmentSettings = environmentModel.module("settings", {
 
     removeSecret: global({
       input: ph.input({ fields: { name: ph.String({ required: true }) } }),
-      errors: { UnknownSecret: { code: "UNKNOWN_SECRET" } },
+      errors: [UnknownSecret],
       reduce(state, input, { errors }) {
         if (!state.secrets.includes(input.name))
           throw new errors.UnknownSecret(`There is no secret ${input.name}.`);
@@ -101,10 +104,7 @@ export const environmentSettings = environmentModel.module("settings", {
           mountPath: ph.String({ required: true }),
         },
       }),
-      errors: {
-        InvalidFile: { code: "INVALID_FILE" },
-        TooMany: { code: "TOO_MANY" },
-      },
+      errors: [InvalidFile, TooMany],
       reduce(state, input, { errors }) {
         if (!isFileKey(input.key))
           throw new errors.InvalidFile(
@@ -137,7 +137,7 @@ export const environmentSettings = environmentModel.module("settings", {
 
     removeFile: global({
       input: ph.input({ fields: { key: ph.String({ required: true }) } }),
-      errors: { UnknownFile: { code: "UNKNOWN_FILE" } },
+      errors: [UnknownFile],
       reduce(state, input, { errors }) {
         if (!state.files.some((f) => f.key === input.key))
           throw new errors.UnknownFile(`There is no file ${input.key}.`);
@@ -147,7 +147,7 @@ export const environmentSettings = environmentModel.module("settings", {
 
     setSettingsRevision: global({
       input: ph.input({ fields: { revision: ph.String({ required: true }) } }),
-      errors: { InvalidRevision: { code: "INVALID_REVISION" } },
+      errors: [InvalidRevision],
       reduce(state, input, { errors }) {
         if (!/^[0-9a-f]{1,64}$/.test(input.revision))
           throw new errors.InvalidRevision(

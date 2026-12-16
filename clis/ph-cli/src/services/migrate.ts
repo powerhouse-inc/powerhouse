@@ -3,19 +3,22 @@ import {
   injectPnpmAllowBuilds,
   spawnAsync,
 } from "@powerhousedao/shared/clis";
+import {
+  handOffMigrateHint,
+  PRERELEASE_TAGS,
+  sameVersionNotice,
+  unsupportedMigrateOptions,
+} from "@powerhousedao/shared/clis/migrate-options";
 import { ALL_POWERHOUSE_DEPENDENCIES } from "@powerhousedao/shared/constants";
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { detect, resolveCommand } from "package-manager-detector";
-import { compare, minVersion, prerelease, rcompare, valid } from "semver";
+import { compare, lt, minVersion, prerelease, rcompare, valid } from "semver";
 import type { MigrateArgs } from "../types.js";
 import { findNodeProjectRoot, isPowerhouseProject } from "../utils.js";
 import { unifiedDiff } from "./migrate-subgraphs.js";
-
-// Dist-tags a prerelease version can name its channel by.
-const PRERELEASE_TAGS = ["dev", "staging", "rc", "next"];
 
 // Set on the re-executed migrate, so the version check runs once.
 const VERSION_CHECKED_ENV = "PH_MIGRATE_VERSION_CHECKED";
@@ -209,6 +212,8 @@ export type MigrateTarget = {
   packageJson: ProjectPackageJson;
   /** As asked, or the channel inferred. */
   requested: string;
+  /** No version was asked, so `requested` is the channel inferred. */
+  versionInferred: boolean;
   /** From the npm registry; unset when it could not be resolved under --force. */
   targetVersion: string | undefined;
 };
@@ -231,6 +236,7 @@ export async function resolveMigrateTarget({
   if (debug) console.log(`[migrate] project directory: ${projectDir}`);
   const packageJson = readProjectPackageJson(projectDir);
   let requested = versionPositional ?? version;
+  const versionInferred = requested === undefined;
   if (requested === undefined) {
     const inferred = inferReleaseTag(packageJson);
     requested = inferred.tag;
@@ -263,12 +269,18 @@ export async function resolveMigrateTarget({
   if (targetVersion && !process.env[VERSION_CHECKED_ENV]) {
     await warnIfOlderRelease(packageJson, targetVersion);
   }
-  return { projectDir, packageJson, requested, targetVersion };
+  return {
+    projectDir,
+    packageJson,
+    requested,
+    versionInferred,
+    targetVersion,
+  };
 }
 
 export async function startMigrate(args: MigrateArgs, target?: MigrateTarget) {
   const { force, debug, dryRun } = args;
-  const { projectDir, requested, targetVersion } =
+  const { projectDir, packageJson, requested, versionInferred, targetVersion } =
     target ?? (await resolveMigrateTarget(args));
 
   const bundledVersion = getBundledPhCliVersion();
@@ -302,6 +314,36 @@ export async function startMigrate(args: MigrateArgs, target?: MigrateTarget) {
     );
     if (dryRun) process.stdout.write(dryRunReport(projectDir, result));
     return;
+  }
+
+  const unsupported = unsupportedMigrateOptions(
+    dryRun ? ["--dry-run"] : [],
+    targetVersion,
+  );
+  const bundled = valid(bundledVersion);
+  if (
+    versionInferred &&
+    bundled &&
+    targetVersion === newestPowerhouseVersion(packageJson)?.version &&
+    lt(targetVersion, bundled)
+  ) {
+    console.log(
+      sameVersionNotice({
+        tag: requested,
+        version: targetVersion,
+        runningVersion: bundled,
+        migrating: unsupported.length === 0,
+      }),
+    );
+  }
+  if (unsupported.length > 0) {
+    throw new Error(
+      handOffMigrateHint({
+        phCliVersion: targetVersion,
+        unsupported,
+        runningVersion: bundledVersion ?? "unknown",
+      }),
+    );
   }
 
   const agent = (await detect({ cwd: projectDir }))?.agent ?? "npm";

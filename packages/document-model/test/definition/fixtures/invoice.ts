@@ -104,6 +104,10 @@ export const invoice = defineDocumentModel({
   },
 });
 
+export const InvoiceAlreadyIssued = ph.error("InvoiceAlreadyIssued", {
+  description: "The invoice has left DRAFT and cannot be edited.",
+});
+
 export const lineItems = invoice.module("lineItems", {
   description: "Add and remove invoice line items.",
   operations: ({ global }) => ({
@@ -116,13 +120,7 @@ export const lineItems = invoice.module("lineItems", {
           unitPrice: ph.Money({ required: true }),
         },
       }),
-      errors: {
-        InvoiceAlreadyIssued: {
-          code: "INVOICE_ALREADY_ISSUED",
-          description: "The invoice has left DRAFT and cannot be edited.",
-          template: "",
-        },
-      },
+      errors: [InvoiceAlreadyIssued],
       examples: [
         {
           key: "item",
@@ -152,12 +150,11 @@ export const lineItems = invoice.module("lineItems", {
     }),
     removeLineItem: global({
       input: ph.input({ fields: { id: ph.OID({ required: true }) } }),
-      errors: {
-        InvoiceAlreadyIssued: {
-          code: "INVOICE_ALREADY_ISSUED",
-          description: "A different occurrence of the same reducer key.",
-        },
-      },
+      errors: [
+        InvoiceAlreadyIssued.describe(
+          "A different occurrence of the same reducer key.",
+        ),
+      ],
       reduce(state, input) {
         state.lineItems = state.lineItems.filter(
           (item) => item.id !== input.id,

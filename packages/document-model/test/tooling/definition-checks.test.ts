@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineDocumentModel, materialize, ph } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
+import type { OperationErrorEntry } from "../../src/definition/dsl/operation-error.js";
 import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
 import { adaptCodeFirstDocumentModelSource } from "../../src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
@@ -63,6 +64,26 @@ function schemaFirst(
   expect(result.diagnostics).toEqual([]);
   storedFiles.add(result.artifacts[0]);
   return result.artifacts[0];
+}
+
+/**
+ * The artifact with every error named `name` left nameless. Both adapters
+ * refuse a nameless error, but a check takes any artifact, so it must still
+ * skip one rather than fail.
+ */
+function withoutName(
+  artifact: NormalizedDocumentModelArtifact,
+  name: string,
+): NormalizedDocumentModelArtifact {
+  const strip = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (typeof value !== "object" || value === null) return value;
+    const copy = Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, strip(entry)]),
+    );
+    return copy.name === name ? { ...copy, name: "", key: "" } : copy;
+  };
+  return strip(artifact) as NormalizedDocumentModelArtifact;
 }
 
 const check = (name: string): DefinitionCheck => {
@@ -138,7 +159,7 @@ const STORED_SPECIFICATION = [
 function ledger(options: {
   readonly id?: string;
   readonly scalar?: ReturnType<typeof defineScalar>;
-  readonly errors?: Record<string, { readonly code: string }>;
+  readonly errors?: readonly OperationErrorEntry[];
 }) {
   const model = defineDocumentModel({
     id: options.id ?? "test/ledger",
@@ -163,15 +184,20 @@ function ledger(options: {
     },
   });
   const entries = model.module("entries", {
-    operations: ({ global }) => ({
-      addAmount: global({
-        input: ph.input({ fields: { amount: ph.Int({ required: true }) } }),
-        errors: options.errors ?? {},
-        reduce(state, input) {
-          state.total += input.amount;
-        },
-      }),
-    }),
+    operations: ({ global }) => {
+      const input = ph.input({
+        fields: { amount: ph.Int({ required: true }) },
+      });
+      return {
+        addAmount: global({
+          input,
+          errors: options.errors ?? [],
+          reduce(state, { amount }) {
+            state.total += amount;
+          },
+        }),
+      };
+    },
   });
   return materialize(model.version({ modules: [entries] }));
 }
@@ -181,6 +207,7 @@ describe("the default check registry", () => {
     expect(documentModelChecks.map(({ name }) => name)).toEqual([
       "stored-materialization",
       "duplicate-identities",
+      "error-code-format",
       "package-scalar-names",
       "logical-collisions",
       "graphql-schema",
@@ -451,15 +478,30 @@ describe("duplicate-identities", () => {
     ]);
   });
 
-  it("reports two errors of one code-first operation that share a code", async () => {
+  it("reports two errors of one stored operation that share a code", async () => {
+    const stored = JSON.parse(
+      storedModel("test/shelf", "Shelf", {
+        modules: [
+          {
+            id: "main",
+            name: "main",
+            description: null,
+            operations: [
+              operation(
+                "SET_TITLE",
+                "input SetTitleInput {\n  title: String!\n}",
+                [
+                  { id: "overdrawn", name: "Overdrawn", code: "LIMIT" },
+                  { id: "frozen", name: "Frozen", code: "LIMIT" },
+                ],
+              ),
+            ],
+          },
+        ],
+      }),
+    ) as unknown;
     const diagnostics = await run("duplicate-identities", {
-      artifacts: [
-        codeFirst(
-          ledger({
-            errors: { Overdrawn: { code: "LIMIT" }, Frozen: { code: "LIMIT" } },
-          }),
-        ),
-      ],
+      artifacts: [schemaFirst(stored)],
     });
     expect(
       diagnostics.map(({ code, path, message }) => ({ code, path, message })),
@@ -547,25 +589,66 @@ describe("duplicate-identities", () => {
         ],
       }),
     ) as unknown;
+    const errors = [
+      "specifications",
+      0,
+      "modules",
+      0,
+      "operations",
+      0,
+      "errors",
+    ];
     expect(await checked(schemaFirst(stored))).toEqual({
       status: "invalid",
       diagnostics: [
         {
+          code: "PH-DM-ERROR-CODE-FORMAT",
+          path: [...errors, 0, "code"],
+          source: STORED,
+        },
+        {
           code: "PH-DM-DUPLICATE-ERROR-CODE",
-          path: [
-            "specifications",
-            0,
-            "modules",
-            0,
-            "operations",
-            0,
-            "errors",
-            1,
-          ],
+          path: [...errors, 1],
+          source: STORED,
+        },
+        {
+          code: "PH-DM-ERROR-CODE-FORMAT",
+          path: [...errors, 1, "code"],
           source: STORED,
         },
       ],
     });
+  });
+
+  it("skips an error with no name, which codegen generates no class for", async () => {
+    const stored = JSON.parse(
+      storedModel("test/shelf", "Shelf", {
+        modules: [
+          {
+            id: "main",
+            name: "main",
+            description: null,
+            operations: [
+              operation(
+                "SET_TITLE",
+                "input SetTitleInput {\n  title: String!\n}",
+                [
+                  { id: "first", name: "Unnamed", code: "TITLE_TAKEN" },
+                  { id: "second", name: "Unnamed", code: "TITLE_TAKEN" },
+                  { id: "taken", name: "TitleTaken", code: "TITLE_TAKEN" },
+                ],
+              ),
+            ],
+          },
+        ],
+      }),
+    ) as unknown;
+
+    expect(
+      await run("duplicate-identities", {
+        artifacts: [withoutName(schemaFirst(stored), "Unnamed")],
+      }),
+    ).toStrictEqual([]);
   });
 
   it("keeps operations apart whose names generate different action creators", async () => {
@@ -608,16 +691,192 @@ describe("duplicate-identities", () => {
         artifacts: [
           codeFirst(
             ledger({
-              errors: {
-                Overdrawn: { code: "OVER" },
-                Frozen: { code: "FROZEN" },
-              },
+              errors: [
+                ph.error("Overdrawn", { code: "OVER" }),
+                ph.error("Frozen", { code: "FROZEN" }),
+              ],
             }),
           ),
           schemaFirst(schemaFirstParity.documentModel.global),
         ],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("error-code-format", () => {
+  const stored = (
+    errors: readonly (readonly {
+      readonly name: string;
+      readonly code: string;
+    }[])[],
+  ) =>
+    schemaFirst(
+      JSON.parse(
+        storedModel("test/shelf", "Shelf", {
+          modules: [
+            {
+              id: "main",
+              name: "main",
+              description: null,
+              operations: errors.map((list, index) => ({
+                ...operation(
+                  index === 0 ? "SET_TITLE" : `CLEAR_${index}`,
+                  index === 0
+                    ? "input SetTitleInput {\n  title: String!\n}"
+                    : null,
+                  list.map((error) => ({
+                    ...error,
+                    id: `${error.name}-${index}`,
+                  })),
+                ),
+                id: `operation-${index}`,
+              })),
+            },
+          ],
+        }),
+      ) as unknown,
+    );
+
+  it("warns about a stored code that is not SCREAMING_SNAKE_CASE, as the Vetra editor writes it", async () => {
+    const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
+    expect(await checked(artifact)).toEqual({
+      status: "ok",
+      diagnostics: [
+        {
+          code: "PH-DM-ERROR-CODE-FORMAT",
+          path: [
+            "specifications",
+            0,
+            "modules",
+            0,
+            "operations",
+            0,
+            "errors",
+            0,
+            "code",
+          ],
+          source: STORED,
+        },
+      ],
+    });
+    expect(
+      await run("error-code-format", { artifacts: [artifact] }),
+    ).toStrictEqual([
+      {
+        code: "PH-DM-ERROR-CODE-FORMAT",
+        severity: "warning",
+        phase: "definition",
+        source: STORED,
+        definition: { kind: "document-model", key: "test/shelf", version: 1 },
+        path: [
+          "specifications",
+          0,
+          "modules",
+          0,
+          "operations",
+          0,
+          "errors",
+          0,
+          "code",
+        ],
+        message:
+          'Error TitleTaken of operation main.SET_TITLE in test/shelf v1 has the code "TitleTaken", which is not SCREAMING_SNAKE_CASE. ph migrate --document-models refuses this model until it is; the model keeps working as it is.',
+        expected: "a SCREAMING_SNAKE_CASE code, such as ITEM_NOT_FOUND",
+        received: "TitleTaken",
+        repair:
+          "Set the code to SCREAMING_SNAKE_CASE in the model, then migrate again.",
+      },
+    ]);
+
+    // An empty code reports the name.
+    const [empty] = await run("error-code-format", {
+      artifacts: [stored([[{ name: "TitleTaken", code: "" }]])],
+    });
+    expect(empty.message).toBe(
+      'Error TitleTaken of operation main.SET_TITLE in test/shelf v1 has no code, so it reports its name "TitleTaken", which is not SCREAMING_SNAKE_CASE. ph migrate --document-models refuses this model until it is; the model keeps working as it is.',
+    );
+  });
+
+  it("accepts SCREAMING_SNAKE_CASE codes", async () => {
+    expect(
+      await run("error-code-format", {
+        artifacts: [
+          stored([
+            [
+              { name: "TitleTaken", code: "TITLE_TAKEN" },
+              { name: "TitleMissing", code: " TITLE_MISSING " },
+            ],
+          ]),
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it("warns once per error name and code, and reads an empty code as the error name", async () => {
+    const diagnostics = await run("error-code-format", {
+      artifacts: [
+        stored([
+          [{ name: "TitleTaken", code: "TitleTaken" }],
+          [
+            { name: "TitleTaken", code: "TitleTaken" },
+            { name: "title missing", code: "" },
+          ],
+          [{ name: "TitleMissing", code: "" }],
+        ]),
+      ],
+    });
+    expect(
+      diagnostics.map(({ path, received }) => ({
+        path: path.slice(4),
+        received,
+      })),
+    ).toStrictEqual([
+      { path: ["operations", 0, "errors", 0, "code"], received: "TitleTaken" },
+      {
+        path: ["operations", 1, "errors", 1, "code"],
+        received: "TitleMissing",
+      },
+    ]);
+  });
+
+  it("skips an error with no name, which codegen generates no class for", async () => {
+    expect(
+      await run("error-code-format", {
+        artifacts: [
+          withoutName(
+            stored([
+              [
+                { name: "Unnamed", code: "lower" },
+                { name: "Unnamed", code: "" },
+              ],
+            ]),
+            "Unnamed",
+          ),
+        ],
+      }),
+    ).toStrictEqual([]);
+  });
+
+  it("leaves code-first models to ph.error", async () => {
+    const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
+    const { definition } = artifact;
+    expect(
+      await run("error-code-format", {
+        artifacts: [
+          {
+            ...artifact,
+            definition: {
+              ...definition,
+              compatibility: {
+                ...definition.compatibility,
+                identity: "derived-v1",
+              },
+            },
+          },
+        ],
+      }),
+    ).toStrictEqual([]);
   });
 });
 

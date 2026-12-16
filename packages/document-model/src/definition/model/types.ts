@@ -7,10 +7,14 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import type {
   DefinitionExampleDeclaration,
-  OperationErrorDeclaration,
   StateRootDescriptor,
 } from "../compiler/compile.js";
 import type { DocumentModelActionType } from "../compiler/naming.js";
+import type {
+  ListedErrorClasses,
+  OperationErrorEntry,
+  UniqueErrorNames,
+} from "../dsl/operation-error.js";
 import type {
   AnyTypeDescriptor,
   InputDescriptor,
@@ -86,29 +90,11 @@ export type ModelState<
   local: LocalStateOfDescriptor<TLocal>;
 };
 
-type ErrorDeclarations = Readonly<Record<string, OperationErrorDeclaration>>;
-
-type ErrorCodeOf<TKey extends string, TError> = TError extends {
-  readonly code: infer TCode extends string;
-}
-  ? TCode extends ""
-    ? TError extends { readonly name: string }
-      ? string
-      : TKey
-    : TCode
-  : TKey;
-
-type OperationErrorClasses<TErrors extends ErrorDeclarations> = {
-  readonly [K in keyof TErrors & string]: new (
-    message?: string,
-  ) => Error & { readonly errorCode: ErrorCodeOf<K, TErrors[K]> };
-};
-
 type ModelOperationContext<
   TInput extends InputDescriptor,
-  TErrors extends ErrorDeclarations,
+  TErrors extends readonly OperationErrorEntry[],
 > = {
-  readonly errors: OperationErrorClasses<TErrors>;
+  readonly errors: ListedErrorClasses<TErrors>;
   /** The action being reduced; its input is the same object as `reduce`'s input. */
   readonly action: Action & { readonly input: Mutable<InputOf<TInput>> };
   readonly dispatch: SignalDispatch | undefined;
@@ -117,11 +103,11 @@ type ModelOperationContext<
 type ModelOperationConfig<
   TState,
   TInput extends InputDescriptor,
-  TErrors extends ErrorDeclarations,
+  TErrors extends readonly OperationErrorEntry[],
 > = {
   readonly description?: string;
   readonly input: TInput;
-  readonly errors?: TErrors;
+  readonly errors?: TErrors & UniqueErrorNames<TErrors>;
   readonly examples?: readonly DefinitionExampleDeclaration[];
   readonly template?: string | null;
   readonly reducerTemplate?: string | null;
@@ -154,7 +140,7 @@ export interface ModelOperationBuilder<
 > {
   <
     const TInput extends InputDescriptor,
-    const TErrors extends ErrorDeclarations = Record<never, never>,
+    const TErrors extends readonly OperationErrorEntry[] = readonly [],
   >(
     config: ModelOperationConfig<TState, TInput, TErrors>,
   ): ModelOperationToken<TInput, TScope>;

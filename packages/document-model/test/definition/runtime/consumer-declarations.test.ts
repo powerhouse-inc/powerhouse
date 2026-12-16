@@ -37,6 +37,10 @@ export const TodoLocalState = ph.object("TodoLocalState", {
   fields: { draft: ph.String() },
 });
 
+const EmptyTitle = ph.error("EmptyTitle", {
+  description: "The title is empty.",
+});
+
 export const todo = defineDocumentModel({
   id: "consumer/todo",
   name: "Todo",
@@ -65,7 +69,7 @@ export const items = todo.module("items", {
   operations: ({ global, local }) => ({
     setTitle: global({
       input: ph.input({ fields: { title: ph.String({ required: true }) } }),
-      errors: { EmptyTitle: { description: "The title is empty." } },
+      errors: [EmptyTitle],
       reduce(state, input, ctx) {
         if (input.title === "") throw new ctx.errors.EmptyTitle();
         state.title = input.title;
@@ -164,6 +168,8 @@ const Member = ph.union("Member", {
   ],
 });
 
+const Duplicate = ph.error("Duplicate", { description: "The person exists." });
+
 const model = defineDocumentModel({
   id: "consumer/ledger",
   name: "Ledger",
@@ -230,7 +236,7 @@ const items = model.module("items", {
           tags: ph.list(ph.String({ required: true })),
         },
       }),
-      errors: { Duplicate: { description: "The person exists." } },
+      errors: [Duplicate],
       reduce(state, input, ctx) {
         if (state.people.some((person) => person.name === input.name)) {
           throw new ctx.errors.Duplicate();

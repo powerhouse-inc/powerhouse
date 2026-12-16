@@ -57,7 +57,7 @@ export function History({ document }: { document: PHDocument }) {
 - `options.enabled: false` loads nothing. Use it until the history is needed.
 - To load the whole history, call `fetchNextPage` while `hasNextPage` is `true`.
 - When the document changes, the hook loads the first page again.
-- An operation has `index`, `action.type`, `action.input` and `timestampUtcMs`. A rejected action's operation also has `error`, the reducer's message.
+- An operation has `index`, `action.type`, `action.input` and `timestampUtcMs`. A rejected action's operation also has `error`, the reducer's message. The reactor doesn't store a declared error's name or code, so the error's `is()` returns `false` for an operation read here. To recognize a declared error, use the callbacks of `dispatch`. See [Show rejected actions](03-show-rejected-actions.md).
 - Always pass the scope. The form without a scope, `useDocumentOperations(documentId)`, is deprecated.
 
 ## Count the operations

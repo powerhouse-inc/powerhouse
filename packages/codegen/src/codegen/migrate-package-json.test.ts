@@ -218,8 +218,8 @@ describe("the dependencies of a migrated project with a Cli", () => {
 describe("a project's dependency pins", () => {
   const pins = {
     "date-fns": "4.3.0",
-    rolldown: "1.0.2",
-    vite: "8.0.14",
+    rolldown: "1.2.19",
+    vite: "8.3.8",
     "@solana/kit": "5.5.1",
     "@solana-program/system": "0.10.0",
     "@solana-program/token": "0.9.0",
@@ -239,8 +239,8 @@ describe("a project's dependency pins", () => {
         ...generatedBefore,
         resolutions: {
           "**/date-fns": "4.3.0",
-          "**/rolldown": "1.0.2",
-          "**/vite": "8.0.14",
+          "**/rolldown": "1.2.19",
+          "**/vite": "8.3.8",
           "left-pad": "1.3.0",
         },
         overrides: { "left-pad": "1.3.0" },

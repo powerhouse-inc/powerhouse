@@ -10,7 +10,7 @@ import {
   createOrUpdateManifest,
 } from "file-builders";
 import { loadJsonFile } from "load-json-file";
-import { join } from "path";
+import { basename, join } from "path";
 import { isDeepStrictEqual } from "util";
 import { writeHostsTypesDts } from "../../codegen/generate-hosts.js";
 import {
@@ -64,7 +64,7 @@ import {
   HOST_STYLESHEET,
   localPackageNames,
 } from "@powerhousedao/shared/clis/package-style";
-import { formatFileText, formatSafe } from "utils";
+import { formatFileText, formatJson, formatSafe } from "utils";
 import {
   connectThemeMessages,
   migratedStyle,
@@ -340,7 +340,10 @@ export async function writeModuleFiles(projectDir = process.cwd()) {
  */
 async function seedUserOwnedFile(filePath: string, contents: string) {
   if (projectFiles.exists(filePath)) return;
-  await writeFileEnsuringDir(filePath, contents);
+  await writeFileEnsuringDir(
+    filePath,
+    await formatFileText(basename(filePath), contents),
+  );
 }
 
 /** Hosts scaffold, written by every `ph init` and by `ph migrate` for a
@@ -425,9 +428,7 @@ async function writeHostsTypingFiles(projectDir: string) {
   const tsc = withHostsTscScript(scripts.tsc);
   if (scripts.tsc === tsc) return;
   pkg.scripts = { ...scripts, tsc };
-  await projectFiles.writeWith(pkgPath, (target) =>
-    writeJsonFile(target, pkg, { indent: 2 }),
-  );
+  await writeFileEnsuringDir(pkgPath, await formatJson("package.json", pkg));
 }
 
 /** The project's package.json as this run left it; undefined when there is
@@ -574,9 +575,7 @@ async function addMcpScript(projectDir: string) {
   const scripts = (pkg.scripts ?? {}) as Record<string, string>;
   if (scripts.mcp) return;
   pkg.scripts = { ...scripts, mcp: packageScripts.mcp };
-  await projectFiles.writeWith(pkgPath, (target) =>
-    writeJsonFile(target, pkg, { indent: 2 }),
-  );
+  await writeFileEnsuringDir(pkgPath, await formatJson("package.json", pkg));
 }
 
 export async function writeProjectRootFiles(

@@ -1,29 +1,24 @@
 import { camelCase, constantCase, pascalCase } from "change-case";
 import { Kind } from "graphql";
 import { posix } from "node:path";
-import {
-  ModuleKind,
-  ModuleResolutionKind,
-  Node,
-  Project,
-  QuoteKind,
-  type SourceFile,
-  SyntaxKind,
-  ts,
-} from "ts-morph";
+import { Node, type Project, type SourceFile, SyntaxKind, ts } from "ts-morph";
 import {
   codeFirstIndexTemplate,
   type CodeFirstDocumentModelTemplateArgs,
   codeFirstUpgradesTemplate,
   codeFirstVersionTemplate,
 } from "../templates/code-first/document-model.js";
-import type { FormatConfig } from "oxfmt";
 import { formatFileText } from "../utils/format-with-prettier.js";
 import {
-  errorsFileText,
   MODEL_UTILS,
   namesFilesText,
 } from "./document-model-migration/names-files.js";
+import {
+  type ConvertedErrors,
+  convertedErrors,
+  errorsFileText,
+} from "./document-model-migration/errors-file.js";
+import { refuseAll } from "./document-model-migration/operation-errors.js";
 import {
   CODE_FILE,
   checkMovedSource,
@@ -31,10 +26,15 @@ import {
   type DocumentModelMigrationFile,
   type DocumentModelMigrationReference,
   type DocumentModelMigrationReferenceKind,
+  type DocumentModelMigrationRefusal,
   exportedNames,
+  formatOptionsOf,
   GENERATED_HEADER,
   type Input,
+  isTestFile,
   literal,
+  migrationInput,
+  migrationProject,
   moduleKey,
   type ModulePlan,
   refuse,
@@ -100,21 +100,7 @@ export async function migrateDocumentModel(options: {
   /** Renames a type named like a scalar instead of refusing the model. */
   readonly renameConflictingTypes?: boolean;
 }): Promise<DocumentModelMigration> {
-  const modelsDir = options.documentModelsDir
-    .replace(/^\.\//, "")
-    .replace(/\/$/, "");
-  const packageName = packageNameOf(options.files.get("package.json"));
-  const input: Input = {
-    files: new Map(options.files),
-    moduleReferences: options.moduleReferences ?? [],
-    modelsDir,
-    aliases: [
-      "document-models",
-      ...(packageName === undefined ? [] : [`${packageName}/${modelsDir}`]),
-    ],
-    dirName: options.dirName,
-    renameConflictingTypes: options.renameConflictingTypes ?? false,
-  };
+  const input = migrationInput(options);
   try {
     return await convert(input, options.files);
   } catch (error) {
@@ -127,63 +113,12 @@ export async function migrateDocumentModel(options: {
   }
 }
 
-/**
- * The project's `.oxfmtrc.json`, which `oxfmt --check` reads, or undefined
- * when it has none or it does not parse. oxfmt ignores the keys that are not
- * format options.
- */
-function formatOptionsOf(
-  files: ReadonlyMap<string, string>,
-): FormatConfig | undefined {
-  const text = files.get(".oxfmtrc.json");
-  if (text === undefined) return undefined;
-  // Like oxfmt, it allows comments and trailing commas.
-  const parsed = ts.parseConfigFileTextToJson(".oxfmtrc.json", text);
-  const config: unknown = parsed.config;
-  return parsed.error === undefined &&
-    typeof config === "object" &&
-    config !== null &&
-    !Array.isArray(config)
-    ? (config as FormatConfig)
-    : undefined;
-}
-
-/** The `name` of a package.json, which the package imports itself by. */
-function packageNameOf(text: string | undefined): string | undefined {
-  if (text === undefined) return undefined;
-  try {
-    const { name } = JSON.parse(text) as { name?: unknown };
-    return typeof name === "string" && name !== "" ? name : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 async function convert(
   input: Input,
   original: ReadonlyMap<string, string>,
 ): Promise<DocumentModelMigration> {
   const root = `${input.modelsDir}/${input.dirName}`;
-  const project = new Project({
-    useInMemoryFileSystem: true,
-    manipulationSettings: { quoteKind: QuoteKind.Double },
-    compilerOptions: {
-      moduleResolution: ModuleResolutionKind.Bundler,
-      module: ModuleKind.ESNext,
-      baseUrl: "/",
-      paths: Object.fromEntries(
-        input.aliases.map((alias) => [`${alias}/*`, [`/${input.modelsDir}/*`]]),
-      ),
-      // Custom code may be JavaScript. Without allowJs it stays out of the
-      // program, and reading a symbol inside one of its class bodies throws.
-      allowJs: true,
-    },
-  });
-  for (const [path, text] of input.files) {
-    if (path.startsWith(`${root}/`) && /\.tsx?$/.test(path)) {
-      project.createSourceFile(`/${path}`, text);
-    }
-  }
+  const project = migrationProject(input);
   const { model, specFile } = readModel(input);
   for (const specification of model.specifications) {
     checkOperationScopes(specFile, specification);
@@ -206,6 +141,7 @@ async function convert(
     camelName: modelCamel,
     kebabName: input.dirName,
     documentType: model.id,
+    extension: model.extension,
     author: {
       name: model.author?.name ?? "",
       website: model.author?.website ?? null,
@@ -233,6 +169,25 @@ async function convert(
   const rewritten = new Map<string, string>();
   /** Each name a version's index.ts exports, and the file that defines it. */
   const versionNames = new Map<number, ReadonlyMap<string, string>>();
+
+  // Every error refusal of every version is reported at once.
+  const errorPlans = new Map<number, ConvertedErrors>();
+  const errorRefusals: DocumentModelMigrationRefusal[] = [];
+  for (const specification of model.specifications) {
+    const planned = convertedErrors({
+      input,
+      project,
+      root,
+      dir: `${root}/v${specification.version}`,
+      documentType: model.id,
+      specification,
+      specFile,
+    });
+    errorPlans.set(specification.version, planned.errors);
+    errorRefusals.push(...planned.refusals);
+    notes.push(...planned.notes);
+  }
+  refuseAll(errorRefusals);
 
   for (const version of versions.slice(1)) {
     const path = `${root}/upgrades/v${version}.ts`;
@@ -312,43 +267,11 @@ async function convert(
       globalRoot,
       localRoot,
       renamed,
-      errorsNeeded: new Set(),
+      errors: errorPlans.get(version)!,
       notes,
     };
 
-    // A class another file imports stays a class.
     const byBinding = reducerFiles(project, input, dir);
-    const reducerPaths = new Set(byBinding.values());
-    for (const [path, text] of input.files) {
-      if (
-        !CODE_FILE.test(path) ||
-        path.startsWith(`${dir}/gen/`) ||
-        reducerPaths.has(path) ||
-        !text.includes("error")
-      ) {
-        continue;
-      }
-      const file = sourceFile(project, input, path);
-      for (const declaration of file.getImportDeclarations()) {
-        const target = resolveSpecifier(
-          input.files,
-          input,
-          path,
-          declaration.getModuleSpecifierValue(),
-        );
-        if (
-          target === undefined ||
-          !target.startsWith(`${dir}/gen/`) ||
-          !target.endsWith("/error.ts")
-        ) {
-          continue;
-        }
-        for (const named of declaration.getNamedImports()) {
-          context.errorsNeeded.add(named.getName());
-        }
-      }
-    }
-
     const takenFiles = new Set<string>();
     const plans: ModulePlan[] = specification.modules.map((module) => {
       const pascal = pascalCase(module.name);
@@ -564,7 +487,7 @@ async function convert(
     }
 
     // Generated files go; the names they exported move to schema.ts and
-    // names.ts, and the error classes still needed to errors.ts.
+    // names.ts, and the error classes to errors.ts.
     const generated = [...input.files.keys()].filter(
       (path) =>
         path.startsWith(`${dir}/gen/`) ||
@@ -589,11 +512,8 @@ async function convert(
         legacyNames.set(name, node);
       }
     }
-    const errors = errorsFileText(
-      context,
-      generated.filter((path) => /\/gen\/[^/]+\/error\.ts$/.test(path)),
-    );
-    if (errors !== undefined) written.set(`${dir}/errors.ts`, errors.text);
+    const errorsText = errorsFileText(model.id, version, context.errors);
+    if (errorsText !== undefined) written.set(`${dir}/errors.ts`, errorsText);
 
     const utilsRemoval = removals.get(`${dir}/src/utils.ts`);
     const customUtils =
@@ -643,7 +563,7 @@ async function convert(
         for (const name of exportedNames(
           sourceFile(project, input, path),
         ).keys()) {
-          if (errors?.names.has(name) && path.endsWith("/error.ts")) {
+          if (context.errors.names.has(name) && path.endsWith("/error.ts")) {
             homes.set(name, `${dir}/errors.ts`);
           } else if (exported.has(name)) {
             homes.set(name, exported.get(name)!);
@@ -1094,14 +1014,6 @@ function stringNote(
             ? `The names it exported now come from ${homes.join(", ")}.`
             : "";
   return `${file}:${line} names ${specifier} as a string. The migration ${removal?.kind === "moved" ? "moves" : "replaces"} ${target}, so check what the string is used for.${now === "" ? "" : ` ${now}`}`;
-}
-
-/** Whether `path` is a test or lives in a tests directory, which the model never loads. */
-function isTestFile(path: string): boolean {
-  return (
-    /(?:^|\/)(?:tests?|__tests__|__mocks__)\//.test(path) ||
-    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
-  );
 }
 
 /** A version's index.ts: the names its generated code exported, from the files that now declare them. */

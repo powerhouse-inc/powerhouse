@@ -1,6 +1,5 @@
 import type {
   Action,
-  CompiledErrorDefinition,
   DefinitionExample,
   DefinitionPath,
   DocumentModelDefinition,
@@ -22,7 +21,6 @@ import type {
 } from "../dsl/types.js";
 import { DefinitionDiagnosticCollector } from "../kernel/diagnostic-collector.js";
 import { printSchemaSegment } from "../kernel/printer.js";
-import { isAuthoredSchemaName } from "../kernel/primitives.js";
 import { nameAnonymousInput } from "./anonymous-input.js";
 import { DescriptorWalk } from "./descriptor-walk.js";
 import {
@@ -38,13 +36,16 @@ import {
   checkDerivedNameCollisions,
   type DerivedModuleNames,
   type DerivedOperationNames,
-  deriveDocumentModelErrorNames,
   deriveDocumentModelModuleNames,
   deriveDocumentModelOperationNames,
-  deriveOperationErrorClassName,
   type DocumentModelNames,
   PLATFORM_ACTION_TYPES,
 } from "./naming.js";
+import {
+  compileListedErrors,
+  type ErrorNameClaims,
+  type ReducerErrorClass,
+} from "./operation-errors.js";
 import type { ScalarDefinition } from "../../scalars/types.js";
 import { assignStoredSegments } from "./segments.js";
 import {
@@ -55,24 +56,13 @@ import {
 
 export type StateRootDescriptor = ObjectDescriptor;
 
-export type OperationErrorClass = new (message?: string) => Error & {
-  readonly errorCode: string;
-};
-
-export type OperationErrorDeclaration = {
-  readonly code?: string | null;
-  readonly name?: string | null;
-  readonly description?: string | null;
-  readonly template?: string | null;
-};
-
 export type DefinitionExampleDeclaration = {
   readonly key: string;
   readonly value: string;
 };
 
 type OperationReducerContext = {
-  readonly errors: Readonly<Record<string, OperationErrorClass>>;
+  readonly errors: Readonly<Record<string, ReducerErrorClass>>;
   readonly action: Action;
   readonly dispatch: SignalDispatch | undefined;
 };
@@ -88,7 +78,7 @@ export type OperationDeclaration = {
   readonly scope: "global" | "local";
   readonly input: InputDescriptor;
   readonly description: string | null;
-  readonly errors: Readonly<Record<string, OperationErrorDeclaration>>;
+  readonly errors: readonly unknown[];
   readonly examples: readonly DefinitionExampleDeclaration[];
   readonly template: string | null;
   readonly reducerTemplate: string | null;
@@ -135,14 +125,9 @@ export type CompiledOperation = {
   readonly inputSchema: string;
   readonly inputValidator: z.ZodType;
   readonly parsesInput: boolean;
-  readonly errorClasses: readonly CompiledErrorClass[];
+  /** The reducer's `ctx.errors`. */
+  readonly errorClasses: Readonly<Record<string, ReducerErrorClass>>;
   readonly definition: DocumentModelOperationDefinition;
-};
-
-export type CompiledErrorClass = {
-  readonly key: string;
-  readonly className: string;
-  readonly code: string;
 };
 
 export type CompiledModule = {
@@ -219,100 +204,6 @@ function exampleDefinitions(
     definitions.push({ id, key: example.key, value: example.value });
   });
   return definitions;
-}
-
-function errorDefinitions(
-  collector: Collector,
-  documentType: string,
-  moduleKey: string,
-  operation: OperationDeclaration,
-  path: DefinitionPath,
-): CompiledErrorDefinition[] {
-  return Object.entries(operation.errors).flatMap(([key, declaration]) => {
-    const id = deriveId(
-      collector,
-      {
-        kind: "error",
-        documentType,
-        moduleKey,
-        operationKey: operation.key,
-        errorKey: key,
-      },
-      [...path, "errors", key],
-    );
-    if (id === undefined) return [];
-    const names = deriveDocumentModelErrorNames(key, declaration);
-    return [
-      {
-        id,
-        key,
-        code: names.storedCode,
-        name: names.storedName,
-        description: declaration.description ?? null,
-        template: declaration.template ?? null,
-      },
-    ];
-  });
-}
-
-function errorClasses(
-  collector: Collector,
-  errors: readonly CompiledErrorDefinition[],
-  path: DefinitionPath,
-  moduleClasses: Map<
-    string,
-    { readonly code: string; readonly path: DefinitionPath }
-  >,
-): CompiledErrorClass[] {
-  return errors.flatMap((error) => {
-    const errorPath = [...path, "errors", error.key];
-    const name = error.name ?? "";
-    const className = deriveOperationErrorClassName(name);
-    if (!isAuthoredSchemaName(className)) {
-      collector.add({
-        code: "PH-DM-DECLARATION-INVALID",
-        path: [...errorPath, "name"],
-        message: `Error name ${JSON.stringify(name)} derives the class name ${JSON.stringify(className)}, so codegen could not generate its class.`,
-        expected: "a name whose PascalCase spelling is a GraphQL name",
-        received: name,
-        repair:
-          "Give the error a name such as LimitReached, or remove name so the key names the class.",
-      });
-      return [];
-    }
-    const codePath = [...errorPath, "code"];
-    if (error.code !== null && error.code !== error.code.trim()) {
-      collector.add({
-        code: "PH-DM-DECLARATION-INVALID",
-        path: codePath,
-        message: `Error code ${JSON.stringify(error.code)} has whitespace around it.`,
-        expected: "a code without leading or trailing whitespace",
-        received: error.code,
-        repair:
-          "Remove the whitespace around the code, or leave the code empty so the class name is the code.",
-      });
-      return [];
-    }
-    const code = error.code || className;
-    const first = moduleClasses.get(className);
-    if (first === undefined) {
-      moduleClasses.set(className, { code, path: codePath });
-    } else if (first.code !== code) {
-      collector.add({
-        code: "PH-DM-DECLARATION-INVALID",
-        path: codePath,
-        message: `The error class ${className} has the code ${JSON.stringify(first.code)} elsewhere in this module, and a module has one ${className} class.`,
-        expected: first.code,
-        received: code,
-        repair: `Give both ${className} errors the same code, or give one another name.`,
-        related: [
-          { path: first.path, message: "The first code was declared here." },
-        ],
-      });
-      return [];
-    }
-    return [{ key: error.key, className, code }];
-  });
 }
 
 function nonEmptyState(
@@ -396,6 +287,7 @@ export function compileDocumentModelVersion(
   );
 
   const moduleKeys = new Map<string, number>();
+  const errorNames: ErrorNameClaims = new Map();
   const derivedNames: DerivedModuleNames[] = [];
   const draftModules: DraftModule[] = [];
 
@@ -431,10 +323,6 @@ export function compileDocumentModelVersion(
 
     const operations: DraftModule["operations"][number][] = [];
     const derivedOperations: DerivedOperationNames[] = [];
-    const moduleErrorClasses = new Map<
-      string,
-      { readonly code: string; readonly path: DefinitionPath }
-    >();
     module.operations.forEach((operation, operationIndex) => {
       const operationPath: DefinitionPath = [
         ...modulePath,
@@ -501,16 +389,30 @@ export function compileDocumentModelVersion(
       });
       if (input === undefined || input.kind !== "input") return;
 
-      const errors = errorDefinitions(
-        collector,
-        documentType,
-        module.key,
-        operation,
-        operationPath,
-      );
-      errors.forEach((error) =>
-        claimIdentity(error.id, [...operationPath, "errors", error.key, "id"]),
-      );
+      const errorId = (errorKey: string, path: DefinitionPath) =>
+        deriveId(
+          collector,
+          {
+            kind: "error",
+            documentType,
+            moduleKey: module.key,
+            operationKey: operation.key,
+            errorKey,
+          },
+          path,
+        );
+      const { definitions: errors, classes: errorClasses } =
+        compileListedErrors(
+          collector,
+          operation.errors,
+          operationPath,
+          errorNames,
+          (key, path) => {
+            const id = errorId(key, path);
+            if (id !== undefined) claimIdentity(id, [...path, "id"]);
+            return id;
+          },
+        );
       const examples = exampleDefinitions(
         collector,
         operation.examples,
@@ -545,12 +447,7 @@ export function compileDocumentModelVersion(
         scope: operation.scope,
         input,
         inputValidator: namedInput.validator,
-        errorClasses: errorClasses(
-          collector,
-          errors,
-          operationPath,
-          moduleErrorClasses,
-        ),
+        errorClasses,
         definition: {
           id: operationId,
           key: operation.key,

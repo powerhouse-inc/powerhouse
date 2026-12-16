@@ -3,6 +3,7 @@ import type {
   DocumentSpecification,
   OperationSpecification,
 } from "@powerhousedao/shared/document-model";
+import { operationErrorIdentity } from "@powerhousedao/shared/document-model";
 import { z } from "zod";
 import { ReactorToolError } from "./errors.js";
 import { operationsByActionType } from "./model-operations.js";
@@ -188,7 +189,13 @@ export function documentModelSummary(
 
 export const operationSliceSchema = modelOperationSchema.extend({
   errors: z
-    .array(z.object({ name: z.string(), description: z.string().optional() }))
+    .array(
+      z.object({
+        name: z.string(),
+        code: z.string().optional(),
+        description: z.string().optional(),
+      }),
+    )
     .optional(),
 });
 
@@ -217,12 +224,18 @@ export function operationSchemaSlice(
   const spec = latestSpecification(module)
     ?.modules.flatMap((m) => m.operations)
     .find((op) => op.name === operation.name);
+  // The stored name, as the model lists it, and the code a reducer reports,
+  // which an error with no class name has none of.
   const errors = (spec?.errors ?? [])
     .filter((e) => e.name)
-    .map((e) => ({
-      name: e.name as string,
-      ...(e.description ? { description: e.description } : {}),
-    }));
+    .map((e) => {
+      const identity = operationErrorIdentity(e);
+      return {
+        name: e.name as string,
+        ...(identity !== undefined && { code: identity.code }),
+        ...(e.description ? { description: e.description } : {}),
+      };
+    });
   return {
     ...presentedScope(operation),
     ...(errors.length ? { errors } : {}),

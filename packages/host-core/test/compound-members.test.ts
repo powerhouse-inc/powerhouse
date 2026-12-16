@@ -101,6 +101,8 @@ interface ForegroundCall {
 declare global {
   // The fake foreground runner reports here: it runs in this process.
   var __fakeForeground: ForegroundCall[] | undefined;
+  // The fake runner's builds report here.
+  var __fakeBuilds: { name: string; argv: string[] }[] | undefined;
 }
 
 const temporary: string[] = [];
@@ -108,6 +110,7 @@ const results: RunCompoundResult[] = [];
 afterEach(async () => {
   for (const result of results.splice(0)) await result.shutdown();
   globalThis.__fakeForeground = undefined;
+  globalThis.__fakeBuilds = undefined;
   for (const dir of temporary.splice(0)) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
   }
@@ -147,7 +150,12 @@ function makeProject(opts: {
     `import { z } from "zod";
 export const kind = "reactor";
 export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
-export const argsSchema = { options: [], flags: [], memberOptions: { "--sb-port": "--port" } };
+export const argsSchema = {
+  options: [],
+  flags: ["--only-build"],
+  memberOptions: { "--sb-port": "--port" },
+  onlyFor: { "--only-build": ["build"] },
+};
 export const outputsSchema = z.strictObject({
   origin: z.url(),
   drives: z.record(z.string(), z.strictObject({ id: z.string(), url: z.url() })).optional(),
@@ -156,7 +164,9 @@ export async function run(host) {
   const origin = "http://localhost:" + host.runner.port;
   return { outputs: { origin, drives: { lab: { id: "lab-id", url: origin + "/d/lab" } } } };
 }
-export async function build() {}
+export async function build(host, ctx) {
+  (globalThis.__fakeBuilds ??= []).push({ name: host.name, argv: ctx.argv ?? [] });
+}
 `,
   );
   // Outputs JSON would change: a Date, as a zod schema may parse one.
@@ -631,6 +641,20 @@ describe("the foreground member", () => {
     await start(dir, { verb: "build" });
     expect(foregroundCalls()).toEqual([]);
     expect(logsOf(dir, "switchboard")).toEqual([]);
+  });
+
+  it("leaves a one-shot verb's arguments to the members that run it", async () => {
+    const dir = stack();
+    await start(dir, { verb: "build", argv: ["--only-build"] });
+    const builds = globalThis.__fakeBuilds ?? [];
+    expect(builds.length).toBeGreaterThan(0);
+    for (const { argv } of builds) expect(argv).toEqual(["--only-build"]);
+
+    globalThis.__fakeBuilds = undefined;
+    await expect(
+      start(dir, { verb: "build", argv: ["--bogus"] }),
+    ).rejects.toThrow(/no member accepts --bogus\./);
+    expect(globalThis.__fakeBuilds).toBeUndefined();
   });
 
   describe("beside a running stack", () => {

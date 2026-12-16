@@ -14,13 +14,13 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import {
   creationState,
+  listOperationErrors,
   operationOutcome,
   stateReducerOf,
   undoCapabilitiesOf,
   undoNeedsTargets,
   undoRedoBatch,
 } from "@powerhousedao/shared/document-model";
-import { pascalCase } from "change-case";
 import type { ReactorToolClient, ReactorToolReadClient } from "./client.js";
 import {
   DEFAULT_BRANCH,
@@ -32,7 +32,7 @@ import {
   toReactorToolError,
   type ActionFailure,
 } from "./errors.js";
-import { resolveOperation } from "./schema.js";
+import { latestSpecification, resolveOperation } from "./schema.js";
 import { unknownValueMessage } from "./suggest.js";
 import {
   actionFailuresError,
@@ -324,20 +324,13 @@ function modelErrorFinder(
   module: DocumentModelModule,
   actionType: string,
 ): (name?: string, code?: string, message?: string) => ModelError | undefined {
-  const operations = (
-    module.documentModel.global.specifications.at(-1)?.modules ?? []
-  ).flatMap((m) => m.operations);
-  const declared = (errors: { name: string | null; code: string | null }[]) =>
-    errors.flatMap(({ name, code }) => {
-      if (!name) return [];
-      const className = pascalCase(name);
-      return [{ name: className, code: code?.trim() || className }];
-    });
+  const latest = latestSpecification(module);
+  const listings = latest ? listOperationErrors(latest) : [];
   // The action's own operation first, as two operations may share an error name.
   const ownName = resolveOperation(module, actionType)?.operation.name;
   const candidates = [
-    ...declared(operations.find((o) => o.name === ownName)?.errors ?? []),
-    ...declared(operations.flatMap((o) => o.errors)),
+    ...listings.filter((e) => e.operation === ownName),
+    ...listings,
   ];
   return (name, code, message) =>
     candidates.find((e) => code !== undefined && e.code === code) ??

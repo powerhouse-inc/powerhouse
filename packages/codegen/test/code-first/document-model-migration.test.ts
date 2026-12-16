@@ -724,13 +724,22 @@ describe("migrateDocumentModel", () => {
       "entries.map((entry) => ({ ...entry, note: null }))",
     );
 
-    // Version 1's reducer throws its declared error from the context; version
-    // 2's helper keeps a class, so only version 2 has an errors.ts.
-    expect(existsSync(join(dir, model(1), "errors.ts"))).toBe(false);
+    // Each version declares its errors once in errors.ts, writing the code
+    // because it differs from the one the name derives. The reducer and the
+    // helper throw the declared class, which the operation lists.
+    for (const version of [1, 2]) {
+      expect(read(dir, `${model(version)}/errors.ts`)).toContain(
+        'export const DuplicateEntryError = ph.error("DuplicateEntryError", {\n  code: "DUPLICATE_ENTRY",\n  description: "The id is taken",\n});',
+      );
+      const entries = read(dir, `${model(version)}/modules/entries.ts`);
+      expect(entries).toContain(
+        'import { DuplicateEntryError } from "../errors.js";',
+      );
+      expect(entries).toContain("errors: [DuplicateEntryError],");
+    }
     expect(read(dir, `${model(1)}/modules/entries.ts`)).toContain(
-      "{ action: { input }, errors: { DuplicateEntryError } },",
+      "reduce(state, _input, { action: { input } }) {",
     );
-    expect(existsSync(join(dir, model(2), "errors.ts"))).toBe(true);
 
     // The reducer body and its helper move unchanged; parameters bind from the context.
     const module = read(dir, `${model(2)}/modules/entries.ts`);
@@ -738,11 +747,7 @@ describe("migrateDocumentModel", () => {
     expect(module).toContain("reduce(state, _input, { action: { input } }) {");
     // The reducer declares _input itself, so the input parameter takes another name.
     expect(module).toContain("reduce(ledger, _input2, { action }) {");
-    expect(module).toContain(
-      'import { DuplicateEntryError } from "../errors.js";',
-    );
     expect(module).toContain('import { trimmed } from "../rules.js";');
-    expect(module).toContain('code: "DUPLICATE_ENTRY"');
 
     // A test under src/ keeps running, and a lazy import of the generated
     // barrel names the version's index.ts.
@@ -863,13 +868,18 @@ describe("migrateDocumentModel", () => {
     expect(duplicate.operations.global.at(-1)?.error).toBe("Entry e1 exists");
   }, 240_000);
 
-  it("keeps a class that another file imports or whose errorCode would change, and moves src/ files beside the existing ones", async () => {
+  it("points other files at the declared errors, notes their instanceof checks and changed codes, and moves src/ files beside the existing ones", async () => {
     await implementLedger(dir);
     // Another file catches version 2's class; version 1's generated class
     // reports its name, which the declared code does not.
     write(
       "editors/ledger/catch.ts",
       'import { DuplicateEntryError } from "../../document-models/ledger/v2/gen/entries/error.js";\nexport const isDuplicate = (error: unknown) => error instanceof DuplicateEntryError;\n',
+    );
+    // v2/errors.ts keeps the types another file imports.
+    write(
+      "editors/ledger/codes.ts",
+      'import type { ErrorCode, ReducerError } from "../../document-models/ledger/v2/gen/entries/error.js";\n\nexport const code: ErrorCode = "DUPLICATE_ENTRY";\nexport type Rejection = ReducerError;\n',
     );
     const error = `${model(1)}/gen/entries/error.ts`;
     write(
@@ -880,18 +890,31 @@ describe("migrateDocumentModel", () => {
       ),
     );
     write(`${model(2)}/rules.ts`, "export const kept = true;\n");
-    apply(await migrate());
+    const migration = await migrate();
+    apply(migration);
     await regenerateDocumentModelBarrels(dir);
     for (const version of [1, 2]) {
       expect(read(dir, `${model(version)}/modules/entries.ts`)).toContain(
         'import { DuplicateEntryError } from "../errors.js";',
       );
-      expect(read(dir, `${model(version)}/modules/entries.ts`)).not.toContain(
-        "errors: { DuplicateEntryError }",
+      expect(read(dir, `${model(version)}/modules/entries.ts`)).toContain(
+        "errors: [DuplicateEntryError]",
       );
     }
     expect(read(dir, "editors/ledger/catch.ts")).toContain(
       'from "../../document-models/ledger/v2/errors.js"',
+    );
+    expect(read(dir, "editors/ledger/codes.ts")).toContain(
+      'from "../../document-models/ledger/v2/errors.js"',
+    );
+    expect(read(dir, `${model(2)}/errors.ts`)).toContain(
+      'export type ErrorCode = "DUPLICATE_ENTRY";\n\nexport interface ReducerError {\n  errorCode: ErrorCode;\n}',
+    );
+    expect(migration.kind === "converted" && migration.notes).toEqual(
+      expect.arrayContaining([
+        'Version 1 of acme/ledger: rejections now report the codes the model declares, where the generated error classes reported others: DuplicateEntryError "DuplicateEntryError" → "DUPLICATE_ENTRY".',
+        "editors/ledger/catch.ts:2 uses instanceof DuplicateEntryError, which matches only an instance thrown in the same process. To recognize a rejection, use DuplicateEntryError.is(value).",
+      ]),
     );
     expect(read(dir, `${model(2)}/rules.ts`)).toBe(
       "export const kept = true;\n",
@@ -904,6 +927,256 @@ describe("migrateDocumentModel", () => {
     );
     typeCheck(dir);
   }, 240_000);
+
+  it("declares a shared error once and describes each operation whose wording differs", async () => {
+    await implementLedger(dir);
+    editSpecification((specification) => {
+      const [addEntry, setTitle] = specification.modules[0].operations;
+      setTitle.errors.push(
+        {
+          ...addEntry.errors[0],
+          id: "duplicate-title",
+          description: "The title names an existing entry",
+        },
+        {
+          id: "too-long",
+          name: "TitleTooLong",
+          code: "TITLE_TOO_LONG",
+          description: "",
+          template: "",
+        },
+      );
+    });
+    const stored = (
+      JSON.parse(read(dir, SPEC)) as StoredLedger
+    ).specifications[0].modules[0].operations.map(({ errors }) =>
+      errors.map(({ name, code, description }) => ({
+        name,
+        code,
+        description: description || null,
+      })),
+    );
+    apply(await migrate());
+    const errors = read(dir, `${model(1)}/errors.ts`);
+    // Two listings, two wordings: no description is the declaration's.
+    expect(errors).toContain(
+      'export const DuplicateEntryError = ph.error("DuplicateEntryError", {\n  code: "DUPLICATE_ENTRY",\n});',
+    );
+    // A code the name derives is not written.
+    expect(errors).toContain(
+      'export const TitleTooLong = ph.error("TitleTooLong");',
+    );
+    const entries = read(dir, `${model(1)}/modules/entries.ts`);
+    expect(entries).toContain(
+      'errors: [DuplicateEntryError.describe("The id is taken")],',
+    );
+    expect(entries).toContain(
+      'DuplicateEntryError.describe("The title names an existing entry"),\n        TitleTooLong,',
+    );
+    expect(entries).toContain(
+      'import { TitleTooLong, DuplicateEntryError } from "../errors.js";',
+    );
+    const { LedgerV1 } = (await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    )) as {
+      LedgerV1: {
+        documentModel: {
+          global: {
+            specifications: {
+              modules: {
+                operations: {
+                  errors: {
+                    name: string;
+                    code: string;
+                    description: string | null;
+                  }[];
+                }[];
+              }[];
+            }[];
+          };
+        };
+      };
+    };
+    expect(
+      LedgerV1.documentModel.global.specifications[0].modules[0].operations.map(
+        ({ errors }) =>
+          errors.map(({ name, code, description }) => ({
+            name,
+            code,
+            description,
+          })),
+      ),
+    ).toEqual(stored);
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+  }, 240_000);
+
+  it("lists each error by the reducer's own binding, and imports one under a free name when the reducer binds none", async () => {
+    await implementLedger(dir);
+    // Version 1 imports the class under an alias.
+    editFile(
+      REDUCER,
+      "import { DuplicateEntryError } from",
+      "import { DuplicateEntryError as Duplicate } from",
+    );
+    editFile(REDUCER, "throw new DuplicateEntryError(", "throw new Duplicate(");
+    // Version 2 imports it as a type only, which binds no value.
+    const reducer2 = `${model(2)}/src/reducers/entries.ts`;
+    editFile(
+      reducer2,
+      "import { DuplicateEntryError } from",
+      "import type { DuplicateEntryError } from",
+    );
+    editFile(reducer2, "throw new DuplicateEntryError(", "throw new Error(");
+
+    apply(await migrate());
+
+    const entries1 = read(dir, `${model(1)}/modules/entries.ts`);
+    expect(entries1).toContain("errors: [Duplicate]");
+    expect(entries1).toContain(
+      'import { DuplicateEntryError as Duplicate } from "../errors.js";',
+    );
+    const entries2 = read(dir, `${model(2)}/modules/entries.ts`);
+    expect(entries2).toContain("errors: [DuplicateEntryError2]");
+    expect(entries2).toContain(
+      'import { DuplicateEntryError as DuplicateEntryError2 } from "../errors.js";',
+    );
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+  }, 240_000);
+
+  it("declares a type beside each error a reducer, a helper file or another file of the project uses as a type", async () => {
+    await implementLedger(dir);
+    // Version 1's reducer names the class under an alias.
+    editFile(
+      REDUCER,
+      "import { DuplicateEntryError } from",
+      "import { DuplicateEntryError as Duplicate } from",
+    );
+    editFile(REDUCER, "throw new DuplicateEntryError(", "throw new Duplicate(");
+    editFile(
+      REDUCER,
+      "export const ledgerEntriesOperations",
+      "export const describeDuplicate = (error: Duplicate) => error.message;\n\nexport const ledgerEntriesOperations",
+    );
+    // A helper of version 2 imports it as a type only, in a generic argument.
+    write(
+      `${model(2)}/src/describe.ts`,
+      'import type { DuplicateEntryError } from "../gen/entries/error.js";\n\nexport const messages = (errors: Array<DuplicateEntryError>) => errors.map((error) => error.message);\n',
+    );
+    // A file outside the model checks a value against it.
+    write(
+      "editors/ledger/sample.ts",
+      'import * as errors from "../../document-models/ledger/v1/gen/entries/error.js";\n\nexport const sample = new errors.DuplicateEntryError("Entry e1 exists") satisfies errors.DuplicateEntryError;\n',
+    );
+
+    apply(await migrate());
+
+    for (const version of [1, 2]) {
+      // The type follows the declaration.
+      expect(read(dir, `${model(version)}/errors.ts`)).toMatch(
+        /export const DuplicateEntryError = ph\.error\([^;]*\);\nexport type DuplicateEntryError = InstanceType<typeof DuplicateEntryError>;\n/,
+      );
+    }
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+  }, 240_000);
+
+  it("declares no type beside an error no file uses as a type, though another symbol of its name is one", async () => {
+    await implementLedger(dir);
+    // A type parameter of the class's name, and the class's own type.
+    editFile(
+      REDUCER,
+      "export const ledgerEntriesOperations",
+      "export const firstOf = <DuplicateEntryError,>(list: readonly DuplicateEntryError[]) => list[0];\nexport const errorClass: typeof DuplicateEntryError = DuplicateEntryError;\n\nexport const ledgerEntriesOperations",
+    );
+
+    apply(await migrate());
+
+    for (const version of [1, 2]) {
+      expect(read(dir, `${model(version)}/errors.ts`)).not.toContain(
+        "export type DuplicateEntryError",
+      );
+    }
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+  }, 240_000);
+
+  it("declares a class the reducers throw that no operation lists, with the code its generated declaration gives", async () => {
+    await implementLedger(dir);
+    // The stored model dropped the error after ph generate wrote the code.
+    editSpecification((specification) => {
+      specification.modules[0].operations[0].errors = [];
+    });
+    const migration = await migrate();
+    apply(migration);
+    expect(read(dir, `${model(1)}/errors.ts`)).toContain(
+      'export const DuplicateEntryError = ph.error("DuplicateEntryError", {\n  code: "DUPLICATE_ENTRY",\n});',
+    );
+    expect(read(dir, `${model(1)}/modules/entries.ts`)).not.toContain(
+      "errors:",
+    );
+    expect(migration.kind === "converted" && migration.notes).toContain(
+      "Version 1 of acme/ledger: the project's code imports DuplicateEntryError from a generated error file, and no operation of the stored model declares it. v1/errors.ts declares it with the code DUPLICATE_ENTRY from v1/gen/document-model.ts, which lists it on addEntry; list it on the operations that throw it.",
+    );
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+  }, 240_000);
+
+  it("refuses a thrown class no declaration gives a code, with every other error refusal of the model", async () => {
+    await implementLedger(dir);
+    editSpecification((specification) => {
+      specification.modules[0].operations[0].errors = [];
+    });
+    const generated = `${model(1)}/gen/document-model.ts`;
+    write(
+      generated,
+      read(dir, generated).replace(
+        /name: "DuplicateEntryError"/,
+        'name: "Other"',
+      ),
+    );
+    const stored = JSON.parse(read(dir, SPEC)) as StoredLedger;
+    stored.specifications[1].modules[0].operations[0].errors[0].code = "dup";
+    write(SPEC, JSON.stringify(stored, null, 2));
+    const migration = await migrate();
+    expect(migration.kind === "refused" && migration.refusals).toEqual([
+      {
+        file: generated,
+        reason:
+          "Version 1 of acme/ledger: no operation declares DuplicateEntryError, a class of a generated error file that the project's code imports, and v1/gen/document-model.ts declares no code for it.",
+        repair:
+          "Declare DuplicateEntryError with a SCREAMING_SNAKE_CASE code on the operations that throw it, or remove DuplicateEntryError if nothing throws it, then migrate again.",
+      },
+      {
+        file: SPEC,
+        reason:
+          'Version 2 of acme/ledger: operation addEntry declares error DuplicateEntryError with the code "dup", which is not SCREAMING_SNAKE_CASE.',
+        repair:
+          'Set the code to SCREAMING_SNAKE_CASE in the model, such as "DUPLICATE_ENTRY_ERROR", then migrate again.',
+      },
+    ]);
+  }, 120_000);
+
+  it("refuses a thrown class whose generated declaration gives a code that is not SCREAMING_SNAKE_CASE", async () => {
+    await implementLedger(dir);
+    editSpecification((specification) => {
+      specification.modules[0].operations[0].errors = [];
+    });
+    const generated = `${model(1)}/gen/document-model.ts`;
+    editFile(generated, 'code: "DUPLICATE_ENTRY"', 'code: "duplicate"');
+    const migration = await migrate();
+    expect(migration.kind === "refused" && migration.refusals).toEqual([
+      {
+        file: generated,
+        reason:
+          'Version 1 of acme/ledger: no operation declares DuplicateEntryError, a class of a generated error file that the project\'s code imports, and v1/gen/document-model.ts gives it the code "duplicate", which is not SCREAMING_SNAKE_CASE.',
+        repair:
+          "Declare DuplicateEntryError with a SCREAMING_SNAKE_CASE code on the operations that throw it, or remove DuplicateEntryError if nothing throws it, then migrate again.",
+      },
+    ]);
+  }, 120_000);
 
   it("refuses a reducer helper that reads a value of the model from the version's index.ts", async () => {
     await implementLedger(dir);
@@ -2368,7 +2641,70 @@ describe("migrateDocumentModel refusals", () => {
           specification.modules[0].operations[0].errors[0].name = " ";
         }),
       file: SPEC,
-      reason: "An error of addEntry in version 1 has no name",
+      reason: "Version 1 of acme/ledger: an error of addEntry has no name.",
+    },
+    {
+      case: "an error code that is not SCREAMING_SNAKE_CASE",
+      change: () =>
+        editSpecification((specification) => {
+          specification.modules[0].operations[0].errors[0].code =
+            "DuplicateEntry";
+        }),
+      file: SPEC,
+      reason:
+        'Version 1 of acme/ledger: operation addEntry declares error DuplicateEntryError with the code "DuplicateEntry", which is not SCREAMING_SNAKE_CASE.',
+      repair:
+        'Set the code to SCREAMING_SNAKE_CASE in the model, such as "DUPLICATE_ENTRY_ERROR", then migrate again.',
+    },
+    {
+      case: "an error without a code, whose code is its name",
+      change: () =>
+        editSpecification((specification) => {
+          specification.modules[0].operations[0].errors[0].code = "";
+        }),
+      file: SPEC,
+      reason:
+        'Version 1 of acme/ledger: operation addEntry declares error DuplicateEntryError with the code "DuplicateEntryError", which is not SCREAMING_SNAKE_CASE.',
+    },
+    {
+      case: "an error name with two codes",
+      change: () =>
+        editSpecification((specification) => {
+          specification.modules[0].operations[1].errors.push({
+            ...specification.modules[0].operations[0].errors[0],
+            code: "DUPLICATE",
+          });
+        }),
+      file: SPEC,
+      reason:
+        'Version 1 of acme/ledger: error DuplicateEntryError has 2 codes, "DUPLICATE_ENTRY" in operation addEntry; "DUPLICATE" in operation SET_TITLE. A ph.error declaration has one code, and an error name is one error per model version.',
+      repair:
+        "Give DuplicateEntryError one code in every operation, or split it into errors with their own names, then migrate again.",
+    },
+    {
+      case: "an error name with two templates",
+      change: () =>
+        editSpecification((specification) => {
+          specification.modules[0].operations[1].errors.push({
+            ...specification.modules[0].operations[0].errors[0],
+            template: "Entry {id} exists",
+          });
+        }),
+      file: SPEC,
+      reason:
+        'Version 1 of acme/ledger: error DuplicateEntryError has 2 templates, no template, "Entry {id} exists".',
+    },
+    {
+      case: "an error name that is not PascalCase",
+      change: () =>
+        editSpecification((specification) => {
+          specification.modules[0].operations[0].errors[0].name =
+            "duplicateEntryError";
+        }),
+      file: SPEC,
+      reason:
+        'Version 1 of acme/ledger: addEntry declares the error "duplicateEntryError", and a ph.error name is PascalCase',
+      repair: "Rename the error to DuplicateEntryError in the model",
     },
     {
       case: "an initial value that is not JSON",

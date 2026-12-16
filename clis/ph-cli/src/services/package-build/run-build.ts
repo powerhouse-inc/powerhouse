@@ -79,6 +79,13 @@ function stopOnSignal(session: BuildSession, ownsProcess: boolean): () => void {
   return remove;
 }
 
+/** What a finished package build found. */
+export interface PackageBuildResult {
+  /** False when tsc failed (type errors, or no tsconfig) and the build went
+   * on despite it. */
+  typesOk: boolean;
+}
+
 /**
  * Builds the package in the current directory: every step writes to a stage,
  * which replaces the output directory only when all of them succeed. A
@@ -88,7 +95,7 @@ function stopOnSignal(session: BuildSession, ownsProcess: boolean): () => void {
 export async function buildPackage(
   args: BuildArgs,
   options: BuildOptions = {},
-): Promise<void> {
+): Promise<PackageBuildResult> {
   const { outDir } = args;
   const projectRoot = process.cwd();
   const steps = options.steps ?? standardBuildSteps;
@@ -127,6 +134,7 @@ export async function buildPackage(
     await runBuildSteps(steps, ctx, session);
     // Last, so it is the line a finished build leaves on screen.
     if (!ctx.findings.typesOk) console.warn(`\n${UNSAFE_BUILD_WARNING}`);
+    return { typesOk: ctx.findings.typesOk };
   } finally {
     stopListening();
     session.rollback();

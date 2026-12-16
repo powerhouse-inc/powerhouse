@@ -28,8 +28,9 @@ it("scaffolds a document model under Node's own module resolution", async () => 
       ],
       { cwd: dir, encoding: "utf8", env },
     );
-    expect(stdout.trim().split("\n").slice(-2)).toEqual([
+    expect(stdout.trim().split("\n").slice(-3)).toEqual([
       "Wrote powerhouse.manifest.json",
+      'Created document model "Todo List" with document type acme-things/todo-list and extension .todo-list',
       'Generated editor "Todo List Editor" in editors/todo-list-editor',
     ]);
     expect(readJson(dir, "powerhouse.manifest.json")).toMatchObject({

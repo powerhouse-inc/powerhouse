@@ -84,7 +84,11 @@ const sink = ${JSON.stringify(sink)};
 const log = (entry) => appendFileSync(sink, JSON.stringify(entry) + "\\n");
 export const kind = "reactor";
 export const hostSchema = { safeParse: (host) => ({ success: true, data: host }) };
-export const argsSchema = { options: ["--label"], flags: ["--strictPort"] };
+export const argsSchema = {
+  options: ["--label"],
+  flags: ["--strictPort", "--only-dev"],
+  onlyFor: { "--only-dev": ["dev"] },
+};
 export const outputsSchema = z.strictObject({
   origin: z.url(),
   tier: z.string().default("dev"),
@@ -793,6 +797,37 @@ describe("runCompound arguments", () => {
     const result = await run(dir);
     expect(argvCalls(sink)).toEqual([]);
     await result.shutdown();
+  });
+
+  it("checks an argument only some verbs read against each member's own verb", async () => {
+    const { dir, sink } = makeProject({
+      connectRunner: { defaultVerb: "dev" },
+    });
+    const host = await appHost(dir);
+    const result = await runCompound(
+      host,
+      { ...ctx(dir), verb: "run", argv: ["--only-dev"] },
+      { projectName: "lab", installSignalHandlers: false },
+    );
+    expect(argvCalls(sink)).toEqual([
+      { name: "lab-connect", argv: ["--only-dev"] },
+    ]);
+    await result.shutdown();
+  });
+
+  it("fails on an argument no member's verb reads, before any member starts", async () => {
+    const { dir, sink } = makeProject();
+    const host = await appHost(dir);
+    await expect(
+      runCompound(
+        host,
+        { ...ctx(dir), verb: "run", argv: ["--only-dev"] },
+        { projectName: "lab", installSignalHandlers: false },
+      ),
+    ).rejects.toThrow(
+      'hosts/app: no member reads --only-dev at the verb it runs (app-connect runs "run", app-switchboard runs "run").',
+    );
+    expect(calls(sink)).toEqual([]);
   });
 
   it("fails on an argument no member accepts, before any member starts", async () => {

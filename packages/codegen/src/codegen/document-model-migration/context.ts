@@ -1,8 +1,17 @@
 /** The result types of a document-model migration, its refusals, and what each version's conversion reads. */
 import { camelCase } from "change-case";
-import type { Project } from "ts-morph";
-import { Node, type SourceFile } from "ts-morph";
+import type { FormatConfig } from "oxfmt";
+import {
+  ModuleKind,
+  ModuleResolutionKind,
+  Node,
+  Project,
+  QuoteKind,
+  type SourceFile,
+  ts,
+} from "ts-morph";
 import { directEvalCall, importMetaRead } from "../migration-ast.js";
+import type { ConvertedErrors } from "./errors-file.js";
 import {
   type DeclaredType,
   type StoredModel,
@@ -143,6 +152,97 @@ export type Input = ModelsLayout & {
   readonly renameConflictingTypes: boolean;
 };
 
+/** What a migration of the model in `<documentModelsDir>/<dirName>/` reads. */
+export function migrationInput(options: {
+  readonly documentModelsDir: string;
+  readonly dirName: string;
+  readonly files: ReadonlyMap<string, string>;
+  readonly moduleReferences?: readonly DocumentModelMigrationReference[];
+  readonly renameConflictingTypes?: boolean;
+}): Input {
+  const modelsDir = options.documentModelsDir
+    .replace(/^\.\//, "")
+    .replace(/\/$/, "");
+  const packageName = packageNameOf(options.files.get("package.json"));
+  return {
+    files: new Map(options.files),
+    moduleReferences: options.moduleReferences ?? [],
+    modelsDir,
+    aliases: [
+      "document-models",
+      ...(packageName === undefined ? [] : [`${packageName}/${modelsDir}`]),
+    ],
+    dirName: options.dirName,
+    renameConflictingTypes: options.renameConflictingTypes ?? false,
+  };
+}
+
+/**
+ * The project's `.oxfmtrc.json`, which `oxfmt --check` reads, or undefined
+ * when it has none or it does not parse. oxfmt ignores the keys that are not
+ * format options.
+ */
+export function formatOptionsOf(
+  files: ReadonlyMap<string, string>,
+): FormatConfig | undefined {
+  const text = files.get(".oxfmtrc.json");
+  if (text === undefined) return undefined;
+  // Like oxfmt, it allows comments and trailing commas.
+  const parsed = ts.parseConfigFileTextToJson(".oxfmtrc.json", text);
+  const config: unknown = parsed.config;
+  return parsed.error === undefined &&
+    typeof config === "object" &&
+    config !== null &&
+    !Array.isArray(config)
+    ? (config as FormatConfig)
+    : undefined;
+}
+
+/** The `name` of a package.json, which the package imports itself by. */
+function packageNameOf(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  try {
+    const { name } = JSON.parse(text) as { name?: unknown };
+    return typeof name === "string" && name !== "" ? name : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An in-memory project holding the model's TypeScript files, which resolves the models directory's aliases. */
+export function migrationProject(input: Input): Project {
+  const root = `${input.modelsDir}/${input.dirName}`;
+  const project = new Project({
+    useInMemoryFileSystem: true,
+    manipulationSettings: { quoteKind: QuoteKind.Double },
+    compilerOptions: {
+      moduleResolution: ModuleResolutionKind.Bundler,
+      module: ModuleKind.ESNext,
+      baseUrl: "/",
+      paths: Object.fromEntries(
+        input.aliases.map((alias) => [`${alias}/*`, [`/${input.modelsDir}/*`]]),
+      ),
+      // Custom code may be JavaScript. Without allowJs it stays out of the
+      // program, and reading a symbol inside one of its class bodies throws.
+      allowJs: true,
+    },
+  });
+  for (const [path, text] of input.files) {
+    if (path.startsWith(`${root}/`) && /\.tsx?$/.test(path)) {
+      project.createSourceFile(`/${path}`, text);
+    }
+  }
+  return project;
+}
+
+/** Whether `path` is a test or lives in a tests directory, which the model never loads. */
+export function isTestFile(path: string): boolean {
+  return (
+    /(?:^|\/)(?:tests?|__tests__|__mocks__)\//.test(path) ||
+    /\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path)
+  );
+}
+
 /** Whether `identifier` names a property (`a.name`, `{ name: 1 }`) rather than a binding. */
 export function isPropertyName(identifier: Node): boolean {
   const parent = identifier.getParent();
@@ -200,8 +300,8 @@ export type VersionContext = {
   readonly localRoot: string | undefined;
   /** Old name to new name, for each type renamed off a scalar's name. */
   readonly renamed: ReadonlyMap<string, string>;
-  /** Error classes some code uses outside a reducer that declares them. */
-  readonly errorsNeeded: Set<string>;
+  /** The version's operation errors, as v<N>/errors.ts declares them. */
+  readonly errors: ConvertedErrors;
   readonly notes: string[];
 };
 

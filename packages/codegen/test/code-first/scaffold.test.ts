@@ -62,6 +62,7 @@ describe("generateCodeFirstDocumentModel", () => {
     expect(await scaffold()).toStrictEqual({
       written: [
         "document-models/todo-list/v1/definition.ts",
+        "document-models/todo-list/v1/errors.ts",
         "document-models/todo-list/v1/modules/items.ts",
         "document-models/todo-list/v1/index.ts",
         "document-models/todo-list/v1/tests/document-model.test.ts",
@@ -73,6 +74,9 @@ describe("generateCodeFirstDocumentModel", () => {
         "document-models/upgrade-manifests.ts",
         "powerhouse.manifest.json",
       ],
+      displayName: "Todo List",
+      documentType: "acme/todo-list",
+      extension: ".todo-list",
     });
     expect(config()).toBe(before);
     expect(
@@ -156,6 +160,40 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
           "Todo List",
         ],
       ]);
+      const [items] =
+        loaded.documentModels[0].value.documentModel.global.specifications[0]
+          .modules;
+      expect(
+        items.operations.map(({ name, errors }) => [
+          name,
+          errors.map(({ name, code, description }) => ({
+            name,
+            code,
+            description,
+          })),
+        ]),
+      ).toStrictEqual([
+        [
+          "ADD_ITEM",
+          [
+            {
+              name: "DuplicateItem",
+              code: "DUPLICATE_ITEM",
+              description: "An item with the given id is already in the list.",
+            },
+          ],
+        ],
+        [
+          "SET_ITEM_DONE",
+          [
+            {
+              name: "MissingItem",
+              code: "MISSING_ITEM",
+              description: "No item has the given id.",
+            },
+          ],
+        ],
+      ]);
       expect(loaded.upgradeManifests.map(({ value }) => value)).toStrictEqual([
         {
           documentType: "acme/todo-list",
@@ -192,6 +230,29 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
       "Item item-1 is already in the list.",
     );
     expect(() => actions.addItem({ id: "item-1", label: 1 })).toThrow();
+  });
+
+  it("gives documents the extension it is given, or .<kebab-case name>", async () => {
+    await scaffold();
+    await scaffold({
+      ...todo,
+      name: "ledger",
+      documentType: "acme/ledger",
+      extension: "ldg",
+    });
+    const fileExtension = async (path: `./${string}`, exportName: string) => {
+      const module = (await importSource(dir, path)) as Record<
+        string,
+        DocumentModelModule
+      >;
+      return module[exportName].utils.fileExtension;
+    };
+    expect(
+      await fileExtension("./document-models/todo-list/index.ts", "TodoList"),
+    ).toBe(".todo-list");
+    expect(
+      await fileExtension("./document-models/ledger/index.ts", "Ledger"),
+    ).toBe("ldg");
   });
 
   it("writes files the project formatter leaves unchanged", async () => {

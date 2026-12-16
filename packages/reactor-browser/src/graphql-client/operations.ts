@@ -49,8 +49,8 @@ export const ReactorOperationFieldsFragmentDoc = gql`
  * `mutateDocument` plus the operations the mutation produced.
  *
  * The generated `MutateDocument` only selects the document fields, but
- * `dispatchActions` reads per-action failures out of `result.operations[scope]`
- * (`src/actions/dispatch.ts`), so the reducer-level errors would be lost.
+ * `GraphQLReactorClient.execute` returns the operations with the document, so
+ * the reducer-level errors they carry would be lost.
  *
  * The operations filter keeps the extra selection to the operations this call
  * could have appended rather than the whole history. All three of its fields

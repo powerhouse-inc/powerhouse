@@ -1,5 +1,6 @@
 import { loadHost } from "@powerhousedao/host-core";
 import { packageJsonExports } from "@powerhousedao/shared/clis/constants";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -9,6 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { tsConfigTemplate } from "templates";
@@ -238,6 +240,29 @@ describe("ph migrate on a project without hosts/", { timeout: 60_000 }, () => {
       expect(pkg.devDependencies).not.toHaveProperty(name);
       expect(pkg.peerDependencies).not.toHaveProperty(name);
     }
+  });
+
+  it("leaves a formatted project formatted", async () => {
+    const dir = writeProject(makeTemp(), {}, { resolutions: { zod: "4.1.0" } });
+    write(dir, ".oxfmtrc.json", '{ "printWidth": 80 }\n');
+    const bin = join(
+      dirname(createRequire(import.meta.url).resolve("oxfmt/package.json")),
+      "bin/oxfmt",
+    );
+    const oxfmt = (...args: string[]) => {
+      const { stdout, stderr } = spawnSync(process.execPath, [bin, ...args], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      return stdout + stderr;
+    };
+    oxfmt();
+
+    await migrate(VERSION, dir, { skipInstall: true });
+
+    expect(oxfmt("--check")).toContain(
+      "All matched files use the correct format",
+    );
   });
 });
 

@@ -19,6 +19,7 @@ import {
 import {
   codeFirstDefinitionTemplate,
   codeFirstDocumentModelTestTemplate,
+  codeFirstErrorsTemplate,
   codeFirstIndexTemplate,
   codeFirstItemsModuleTemplate,
   codeFirstItemsTestTemplate,
@@ -34,16 +35,23 @@ export type GenerateCodeFirstDocumentModelArgs = {
   readonly name: string;
 
   readonly documentType: string;
+  /** The documents' file extension; defaults to `.<kebab-case name>`. */
+  readonly extension?: string;
   readonly author: { readonly name: string; readonly website: string | null };
 };
 
+/** The files written, and the model metadata written into them. */
 export type CodeFirstGenerationResult = {
   readonly written: readonly string[];
+  readonly displayName: string;
+  readonly documentType: string;
+  readonly extension: string;
 };
 
 export function codeFirstDocumentModelTemplateArgs({
   name,
   documentType,
+  extension,
   author,
 }: GenerateCodeFirstDocumentModelArgs): CodeFirstDocumentModelTemplateArgs {
   const pascalName = pascalCase(name);
@@ -52,12 +60,14 @@ export function codeFirstDocumentModelTemplateArgs({
       `"${name}" cannot name a document model: it must start with a letter.`,
     );
   }
+  const kebabName = kebabCase(name);
   return {
     displayName: capitalCase(name),
     pascalName,
     camelName: camelCase(name),
-    kebabName: kebabCase(name),
+    kebabName,
     documentType,
+    extension: extension ?? `.${kebabName}`,
     author,
   };
 }
@@ -77,6 +87,7 @@ export async function generateCodeFirstDocumentModel(
   const modelDir = `${relative(projectDir, documentModelsDir).replaceAll("\\", "/")}/${v.kebabName}`;
   const files = [
     [`${modelDir}/v1/definition.ts`, codeFirstDefinitionTemplate(v)],
+    [`${modelDir}/v1/errors.ts`, codeFirstErrorsTemplate(v)],
     [`${modelDir}/v1/modules/items.ts`, codeFirstItemsModuleTemplate(v)],
     [`${modelDir}/v1/index.ts`, codeFirstVersionTemplate(v)],
     [
@@ -103,7 +114,7 @@ export async function generateCodeFirstDocumentModel(
     );
     if (manifest.documentModels?.some(({ id }) => id === args.documentType)) {
       throw new Error(
-        `Document type ${args.documentType} is already registered in ${manifestPath}.`,
+        `Document type ${args.documentType} is already registered in powerhouse.manifest.json. Choose another name or document type.`,
       );
     }
   }
@@ -176,5 +187,8 @@ export async function generateCodeFirstDocumentModel(
       ),
       "powerhouse.manifest.json",
     ],
+    displayName: v.displayName,
+    documentType: v.documentType,
+    extension: v.extension,
   };
 }

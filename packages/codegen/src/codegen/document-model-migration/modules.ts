@@ -3,7 +3,6 @@ import { camelCase, pascalCase } from "change-case";
 import type { Project } from "ts-morph";
 import {
   type ObjectLiteralExpression,
-  type ImportSpecifier,
   Node,
   type SourceFile,
   SyntaxKind,
@@ -28,14 +27,19 @@ import {
   type VersionContext,
 } from "./context.js";
 import { rebaseText, resolveSpecifier } from "./imports.js";
-import { type StoredOperation } from "./stored-model.js";
+import {
+  entriesText,
+  GENERATED_ERROR_FILE,
+  operationKey,
+  valueImportsFrom,
+} from "./operation-errors.js";
 
 /**
  * Every name a reducer file declares or uses, globals such as Error included,
  * which a name the module file adds at the top level must not shadow.
  */
 function usedNames(file: SourceFile): Set<string> {
-  const names = topLevelNames(file);
+  const names = new Set(topLevelBindings(file).keys());
   for (const identifier of file.getDescendantsOfKind(SyntaxKind.Identifier)) {
     if (!isPropertyName(identifier)) names.add(identifier.getText());
   }
@@ -58,30 +62,51 @@ export function operationsObject(file: SourceFile, binding: string) {
   return undefined;
 }
 
-/** Identifiers the file's top level declares, imports included. */
-export function topLevelNames(file: SourceFile): Set<string> {
-  const names = new Set<string>();
+/**
+ * Each name the file's top level binds, with the statements that bind it:
+ * imports, variables (with the property names a destructuring pattern
+ * reads), functions, classes, interfaces, type aliases, enums, namespaces,
+ * `import X = …`, and the names an export declaration exports. A name can
+ * have several statements, such as an interface and a class it merges with.
+ */
+export function topLevelBindings(file: SourceFile): Map<string, Node[]> {
+  const bindings = new Map<string, Node[]>();
+  const bind = (name: string | undefined, statement: Node) => {
+    if (name === undefined) return;
+    const statements = bindings.get(name) ?? [];
+    if (!statements.includes(statement)) statements.push(statement);
+    bindings.set(name, statements);
+  };
   for (const statement of file.getStatements()) {
     if (Node.isImportDeclaration(statement)) {
       for (const { local } of importBindings(statement)) {
-        names.add(local.getText());
+        bind(local.getText(), statement);
       }
     } else if (Node.isVariableStatement(statement)) {
       for (const declaration of statement.getDeclarations()) {
-        for (const name of variableNames(declaration)) names.add(name);
+        for (const name of variableNames(declaration)) bind(name, statement);
       }
     } else if (
       Node.isFunctionDeclaration(statement) ||
       Node.isClassDeclaration(statement) ||
       Node.isInterfaceDeclaration(statement) ||
       Node.isTypeAliasDeclaration(statement) ||
-      Node.isEnumDeclaration(statement)
+      Node.isEnumDeclaration(statement) ||
+      Node.isModuleDeclaration(statement) ||
+      Node.isImportEqualsDeclaration(statement)
     ) {
-      const name = statement.getName();
-      if (name !== undefined) names.add(name);
+      bind(statement.getName(), statement);
+    } else if (Node.isExportDeclaration(statement)) {
+      bind(statement.getNamespaceExport()?.getName(), statement);
+      for (const named of statement.getNamedExports()) {
+        bind(
+          (named.getAliasNode() ?? named.getNameNode()).getText(),
+          statement,
+        );
+      }
     }
   }
-  return names;
+  return bindings;
 }
 
 export type OperationReducer = {
@@ -90,45 +115,6 @@ export type OperationReducer = {
   /** The reducer function the operation calls by name, its action cast. */
   readonly referenced?: string;
 };
-
-/** The errorCode the generated class of `name` reported, if it says. */
-export function generatedErrorCode(
-  context: VersionContext,
-  name: string,
-): string | undefined {
-  for (const path of context.input.files.keys()) {
-    if (
-      !path.startsWith(`${context.dir}/gen/`) ||
-      !path.endsWith("/error.ts")
-    ) {
-      continue;
-    }
-    const property = sourceFile(context.project, context.input, path)
-      .getClass(name)
-      ?.getProperty("errorCode");
-    const initializer = property?.getInitializer();
-    const value =
-      initializer === undefined ? undefined : unwrapExpression(initializer);
-    if (value !== undefined && Node.isStringLiteral(value)) {
-      return value.getLiteralValue();
-    }
-  }
-  return undefined;
-}
-
-/**
- * Whether the class an operation's context passes for `name` reports the
- * errorCode its generated class reported. Otherwise the generated class stays.
- */
-export function sameErrorCode(context: VersionContext, name: string): boolean {
-  const stored = context.specification.modules
-    .flatMap((module) => module.operations)
-    .flatMap((operation) => operation.errors ?? [])
-    .find((error) => error.name === name);
-  if (stored === undefined) return false;
-  const next = stored.code ? stored.code : pascalCase(name);
-  return generatedErrorCode(context, name) === next;
-}
 
 /** The function an operation property holds, when it holds one inline. */
 export function operationFunction(
@@ -144,103 +130,6 @@ export function operationFunction(
     Node.isFunctionExpression(initializer)
     ? initializer
     : undefined;
-}
-
-/**
- * The error classes a reducer file imports from the generated error files,
- * and which of them its operations' contexts can provide: every use is in
- * the reducer of an operation that declares the error. The others stay
- * classes in errors.ts.
- */
-export function contextErrors(
-  context: VersionContext,
-  reducer: SourceFile,
-  reducerPath: string,
-  object: ObjectLiteralExpression,
-  operations: readonly StoredOperation[],
-): {
-  readonly byOperation: ReadonlyMap<string, readonly string[]>;
-  readonly imported: ReadonlySet<string>;
-} {
-  const imported = new Map<string, ImportSpecifier>();
-  for (const declaration of reducer.getImportDeclarations()) {
-    const target = resolveSpecifier(
-      context.input.files,
-      context.input,
-      reducerPath,
-      declaration.getModuleSpecifierValue(),
-    );
-    if (target === undefined || !/\/gen\/[^/]+\/error\.ts$/.test(target)) {
-      continue;
-    }
-    for (const named of declaration.getNamedImports()) {
-      if (named.getAliasNode() !== undefined) continue;
-      imported.set(named.getName(), named);
-    }
-  }
-  const functions = new Map<Node, StoredOperation>();
-  for (const operation of operations) {
-    const fn = operationFunction(
-      object,
-      `${camelCase(operation.name)}Operation`,
-    );
-    if (fn !== undefined) functions.set(fn, operation);
-  }
-  const byOperation = new Map<string, string[]>();
-  const bound = new Set<string>();
-  for (const name of imported.keys()) {
-    const owners = reducer
-      .getDescendantsOfKind(SyntaxKind.Identifier)
-      .filter(
-        (identifier) =>
-          identifier.getText() === name &&
-          identifier.getFirstAncestorByKind(SyntaxKind.ImportDeclaration) ===
-            undefined &&
-          !isPropertyName(identifier),
-      )
-      .map((identifier) =>
-        identifier.getFirstAncestor((node) => functions.has(node)),
-      );
-    const declaredByOwner = owners.every(
-      (owner) =>
-        owner !== undefined &&
-        (functions.get(owner)!.errors ?? []).some(
-          (error) => error.name === name,
-        ),
-    );
-    // Another file imports the class, or the context's class would report
-    // another errorCode: the reducer keeps throwing the class it threw.
-    if (
-      !declaredByOwner ||
-      owners.length === 0 ||
-      context.errorsNeeded.has(name) ||
-      !sameErrorCode(context, name)
-    ) {
-      context.errorsNeeded.add(name);
-      continue;
-    }
-    bound.add(name);
-    for (const owner of new Set(owners)) {
-      const key = camelCase(functions.get(owner!)!.name);
-      byOperation.set(key, [...(byOperation.get(key) ?? []), name]);
-    }
-  }
-  // The context provides these now, so the file no longer imports them.
-  for (const name of bound) {
-    const specifier = imported.get(name)!;
-    const declaration = specifier.getFirstAncestorByKindOrThrow(
-      SyntaxKind.ImportDeclaration,
-    );
-    specifier.remove();
-    if (
-      declaration.getNamedImports().length === 0 &&
-      declaration.getDefaultImport() === undefined &&
-      declaration.getNamespaceImport() === undefined
-    ) {
-      declaration.remove();
-    }
-  }
-  return { byOperation, imported: bound };
 }
 
 /**
@@ -289,7 +178,6 @@ export function operationReducer(
   object: ObjectLiteralExpression,
   operationsName: string,
   methodName: string,
-  errorNames: readonly string[],
 ): OperationReducer {
   const property = object.getProperty(methodName);
   if (property === undefined) {
@@ -429,7 +317,6 @@ export function operationReducer(
       (action === "action" ? "action" : `action: ${action}`),
     dispatch !== undefined &&
       (dispatch === "dispatch" ? "dispatch" : `dispatch: ${dispatch}`),
-    errorNames.length > 0 && `errors: { ${errorNames.join(", ")} }`,
   ].filter(Boolean);
   const bodyText = Node.isBlock(body)
     ? body.getText()
@@ -448,12 +335,59 @@ export function operationReducer(
   };
 }
 
+/**
+ * The local name of each error the module's operations list: the binding of
+ * the reducer file's import from a generated error file, which ph migrate
+ * points at errors.ts, or a name the module file imports from errors.ts.
+ */
+function errorBindings(
+  context: VersionContext,
+  plan: ModulePlan,
+  reducer: { readonly file: SourceFile; readonly path: string } | undefined,
+  taken: Set<string>,
+): { readonly local: (name: string) => string; readonly text: string } {
+  const bound =
+    reducer === undefined
+      ? new Map<string, string>()
+      : valueImportsFrom(
+          context.input,
+          reducer.file,
+          reducer.path,
+          (target) =>
+            target.startsWith(`${context.dir}/gen/`) &&
+            GENERATED_ERROR_FILE.test(target),
+        );
+  const locals = new Map<string, string>();
+  const added: string[] = [];
+  for (const operation of plan.stored.operations) {
+    for (const { name } of context.errors.entries.get(
+      operationKey(plan.stored.name, operation.name),
+    ) ?? []) {
+      if (locals.has(name)) continue;
+      let local = bound.get(name);
+      if (local === undefined) {
+        local = freeName(taken, name);
+        taken.add(local);
+        added.push(local === name ? name : `${name} as ${local}`);
+      }
+      locals.set(name, local);
+    }
+  }
+  return {
+    local: (name) => locals.get(name)!,
+    text:
+      added.length === 0
+        ? ""
+        : `import { ${added.join(", ")} } from "../errors.js";\n`,
+  };
+}
+
 /** A module file, and the helper names it took over from its reducer file. */
 export function moduleFileText(
   context: VersionContext,
   plan: ModulePlan,
 ): { readonly text: string; readonly helpers: ReadonlyMap<string, string> } {
-  const { input, project, modelCamel, specification } = context;
+  const { input, project, modelCamel } = context;
   const reducer =
     plan.reducerFile === undefined
       ? undefined
@@ -534,16 +468,7 @@ export function moduleFileText(
       );
     }
   }
-  const boundErrors =
-    source === undefined
-      ? undefined
-      : contextErrors(
-          context,
-          source.file,
-          source.path,
-          source.object,
-          plan.stored.operations,
-        );
+  const errorImports = errorBindings(context, plan, source, taken);
   const moduleConst = freeName(taken, plan.constName);
   const scopes = freeName(taken, "scopes");
   taken.add(moduleConst).add(scopes);
@@ -567,36 +492,16 @@ export function moduleFileText(
         from.object,
         from.declaration.getName(),
         methodName,
-        boundErrors?.byOperation.get(key) ?? [],
       );
       if (reduce.referenced !== undefined) {
         context.notes.push(
           `Version ${context.version}: the ${operation.name} reducer calls ${reduce.referenced} through Reflect.apply, preserving its signature from the legacy document model and all three arguments.`,
         );
       }
-      const errors = (operation.errors ?? []).map((error) => {
-        if (error.name.trim() === "") {
-          refuse(
-            context.specFile,
-            undefined,
-            `An error of ${operation.name} in version ${specification.version} has no name.`,
-            "Name the error in the document model editor, then migrate again.",
-          );
-        }
-        const entries = [
-          error.code !== undefined &&
-            error.code !== null &&
-            error.code !== "" &&
-            `code: ${literal(error.code)}`,
-          typeof error.description === "string" &&
-            error.description !== "" &&
-            `description: ${literal(error.description)}`,
-          typeof error.template === "string" &&
-            error.template !== "" &&
-            `template: ${literal(error.template)}`,
-        ].filter(Boolean);
-        return `${literal(error.name)}: { ${entries.join(", ")} }`;
-      });
+      const errors =
+        context.errors.entries.get(
+          operationKey(plan.stored.name, operation.name),
+        ) ?? [];
       const examples = (operation.examples ?? []).map(
         (example) =>
           `{ key: ${literal(example.id)}, value: ${literal(example.value)} }`,
@@ -606,7 +511,8 @@ export function moduleFileText(
           operation.description !== "" &&
           `description: ${literal(operation.description)}`,
         `input: ${fromDefinition(`${pascalCase(key)}Input`)}`,
-        errors.length > 0 && `errors: { ${errors.join(", ")} }`,
+        errors.length > 0 &&
+          `errors: ${entriesText(errors, errorImports.local)}`,
         examples.length > 0 && `examples: [${examples.join(", ")}]`,
         reduce.text,
       ].filter(Boolean);
@@ -673,7 +579,7 @@ export function moduleFileText(
   const definitionImports = [...imported]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, local]) => (name === local ? name : `${name} as ${local}`));
-  const text = `${header}\nimport { ${definitionImports.join(", ")} } from "../definition.js";\n\n${
+  const text = `${header}\nimport { ${definitionImports.join(", ")} } from "../definition.js";\n${errorImports.text}\n${
     plan.reducerFile === undefined
       ? moved
       : rebaseText(moved, plan.reducerFile, plan.path)

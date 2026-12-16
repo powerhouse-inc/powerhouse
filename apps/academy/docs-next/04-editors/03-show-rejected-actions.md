@@ -1,11 +1,13 @@
 ---
 title: Show rejected actions
-description: Pass `dispatch` an `onErrors` and an `onSuccess` callback to learn which actions a document rejected, and read the fields of `OperationRejectedError`. Read it when an editor must tell the user that a change did not apply.
+description: Pass `dispatch` an `onErrors` and an `onSuccess` callback to learn which actions a document rejected, read the fields of `OperationRejectedError`, and recognize an error the model declares. Read it when an editor must tell the user that a change did not apply.
 ---
 
 # Show rejected actions
 
-A document rejects a dispatched action when its reducer throws or the document's policy denies the write. The reactor stores the action as an operation with the error. A denied write leaves the state as it was, and so does a reducer that throws on a base-reducer 3 document, the default for new documents. On a base-reducer 2 document, the changes a reducer made before it threw stay, so a reducer checks its rules before its first change. See [Operation errors](../02-document-models/05-operation-errors.md). The editor learns about a rejected action only through the callbacks it passes to `dispatch`.
+A document rejects a dispatched action when its reducer throws. The reactor stores the action as an operation with the error. On a base-reducer 3 document, the default for new documents, the state stays as it was. On a base-reducer 2 document, the changes a reducer made before it threw stay, so a reducer checks its rules before its first change. See [Operation errors](../02-document-models/05-operation-errors.md). The editor learns about a rejected action only through the callbacks it passes to `dispatch`.
+
+When the document's policy denies a write, the dispatch fails instead. Nothing is stored, and the other actions of the batch don't apply either.
 
 ## Show the error next to the input
 
@@ -61,7 +63,7 @@ The generated `editor.tsx` handles `setName` the same way. The messages come fro
 - `onErrors(errors)` runs first, once the write lands. It gets one `OperationRejectedError` per rejected action. It doesn't run when every action applied.
 - `onSuccess(document, { rejected })` runs next, also when an action was rejected. `rejected` holds the same errors as `onErrors`, and is empty only when every action applied. Clear a form only when `rejected` is empty.
 - If `onErrors` throws, `onSuccess` doesn't run.
-- When nothing lands, because there is no document or the write failed, only `onErrors` runs. It gets the error that stopped the dispatch.
+- When nothing lands, because there is no document, the policy denied the write, or the write failed, only `onErrors` runs. It gets the error that stopped the dispatch, not an `OperationRejectedError`.
 - When a reducer rejects one action of a batch, the other actions still apply.
 - The callbacks work with every reactor Connect runs: in the page, in a shared worker, or remote.
 
@@ -71,13 +73,15 @@ The generated `editor.tsx` handles `setName` the same way. The messages come fro
 
 | Field | Value |
 | --- | --- |
-| `message` | The reducer's error message, or the reason for a denial. |
-| `kind` | `"reducer-error"`, or `"denied"` for a write the document's policy refused. |
+| `message` | The reducer's error message. |
+| `kind` | `"reducer-error"`. The type also has `"denied"`, which a new action doesn't get, because a denied write fails the dispatch. |
 | `actionType` | The action's type, for example `ADD_ITEM`. |
 | `actionId` | The action's id. |
 | `documentId` | The document's id. |
 | `scope` | The scope of the operation, for example `global`. |
 | `index` | The index of the operation that stores the rejected action. |
+| `errorName` | The declared error's name, such as `DuplicateItem`. Only on a base-reducer 2 document. |
+| `errorCode` | The declared error's code, such as `DUPLICATE_ITEM`. Only on a base-reducer 2 document. |
 
 `OperationRejectedError.isError(error)` tells a rejected action apart from an error that stopped the dispatch:
 
@@ -85,12 +89,32 @@ The generated `editor.tsx` handles `setName` the same way. The messages come fro
 import { OperationRejectedError } from "@powerhousedao/reactor-browser";
 
 function errorText(error: Error) {
-  if (!OperationRejectedError.isError(error)) return error.message;
-  return error.kind === "denied"
-    ? `Not allowed: ${error.message}`
+  return OperationRejectedError.isError(error)
+    ? error.message
+    : `The change was not saved: ${error.message}`;
+}
+```
+
+To disable a control that the policy would refuse, see [Check permissions](08-check-permissions.md).
+
+## Recognize a declared error
+
+To replace the message of one error, test the rejection with the `is()` of the error the model declares:
+
+```tsx
+// editors/todo-editor/error-text.ts
+import { DuplicateItem } from "../../document-models/todo/v1/errors.js";
+
+export function addItemErrorText(error: Error) {
+  return DuplicateItem.is(error)
+    ? "This item is already in the list."
     : error.message;
 }
 ```
+
+Call it in `onErrors`, as in `(errors) => setError(addItemErrorText(errors[0]))`.
+
+On a base-reducer 3 document, the default for documents a reactor creates, a rejection carries only its message, so `is()` returns `false`. Always fall back to `error.message`. To tell the errors apart there, check the rule against `document.state.global` before you dispatch. See [Operation errors](../02-document-models/05-operation-errors.md).
 
 ## Find the types
 

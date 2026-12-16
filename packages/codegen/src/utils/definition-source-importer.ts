@@ -5,7 +5,7 @@ import {
 import type { Sha256Digest } from "@powerhousedao/shared/document-model";
 import type { TypeScriptSourceImportInterface } from "document-model/tooling";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -46,12 +46,18 @@ type Environment = {
  * through the one TypeScript import adapter codegen already owns.
  */
 export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImportInterface {
+  readonly #sources: ReadonlyMap<string, string>;
   #revision: Sha256Digest | undefined;
   #environment: Environment = {
     server: undefined,
     cacheDir: undefined,
     sourceFiles: new Map(),
   };
+
+  /** `sources` holds the text to evaluate instead of a file's own, by package-relative path. */
+  constructor(sources: ReadonlyMap<string, string> = new Map()) {
+    this.#sources = sources;
+  }
 
   async importModule(request: {
     readonly packageRoot: string;
@@ -63,7 +69,7 @@ export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImport
       const cacheDir = mkdtempSync(join(tmpdir(), "ph-definition-vite-"));
       this.#revision = request.packageRevision;
       this.#environment = {
-        server: createViteServer(request.packageRoot, cacheDir),
+        server: createViteServer(request.packageRoot, cacheDir, this.#sources),
         cacheDir,
         sourceFiles: new Map(),
       };
@@ -156,9 +162,37 @@ const PACKAGES_SHARING_MODULE_STATE = [
   "@powerhousedao/shared",
 ];
 
+/**
+ * Serves each of `sources` in place of its file. On Windows, Vite can name a
+ * module by a short (8.3) or mapped-drive path, so both sides compare as
+ * native real paths.
+ */
+function servedSources(
+  packageRoot: string,
+  sources: ReadonlyMap<string, string>,
+) {
+  const texts = new Map(
+    [...sources].map(([path, text]) => [
+      realpathSync.native(join(packageRoot, path)),
+      text,
+    ]),
+  );
+  return {
+    name: "ph-served-sources",
+    enforce: "pre" as const,
+    load(id: string) {
+      const file = id.split("?")[0];
+      return existsSync(file)
+        ? texts.get(realpathSync.native(file))
+        : undefined;
+    },
+  };
+}
+
 async function createViteServer(
   packageRoot: string,
   cacheDir: string,
+  sources: ReadonlyMap<string, string>,
 ): Promise<ViteServer> {
   const { createServer } = await import("vite");
   return await createServer({
@@ -167,6 +201,9 @@ async function createViteServer(
     cacheDir,
     logLevel: "silent",
     appType: "custom",
+    ...(sources.size > 0 && {
+      plugins: [servedSources(packageRoot, sources)],
+    }),
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
     ssr: { external: PACKAGES_SHARING_MODULE_STATE },
