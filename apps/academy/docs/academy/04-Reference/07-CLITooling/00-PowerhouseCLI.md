@@ -381,6 +381,8 @@ Generate a document model
 
 **Extract** - Write a powerhouse/document-model spec for each existing document model into specs/document-models/ - Usage: `--extract, -x`
 
+**Force** - With --name: create the document model even if a subgraph of the project already uses its name - Usage: `--force, -f`
+
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
 **Help** - show help - Usage: `--help, -h`
@@ -498,6 +500,8 @@ Generate a subgraph
 **All** - Re-generate all existing subgraphs in the current project - Usage: `--all, -a`
 
 **Extract** - Write a powerhouse/subgraph spec for each existing subgraph into specs/subgraphs/ - Usage: `--extract, -x`
+
+**Force** - With --name or --document: create the subgraph even if Switchboard would refuse its name - Usage: `--force, -f`
 
 **Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 

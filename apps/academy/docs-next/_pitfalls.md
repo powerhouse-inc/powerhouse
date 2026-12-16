@@ -27,12 +27,6 @@ Each entry gives the claim, the fact, and the source at the time the entry was w
   **Fact:** a submitted action that the policy denies fails its whole job with `AuthorizationDeniedError`, and nothing is stored. `dispatch` gives `onErrors` a `JobFailedError`. Only an operation that arrives by sync, or one already stored, is stored as denied.
   **Source:** `packages/reactor/src/executor/simple-job-executor.ts:2081-2092`, `:3070-3087`.
 
-## Subgraphs
-
-- **Claim:** `ph generate subgraph --name todo-list` refuses the kebab name of a project document model.
-  **Fact:** the name check reads only legacy `<dir>/<dir>.json` models, so for a `defineDocumentModel` model it exits 0 and writes the subgraph. Switchboard refuses the clash at startup. This is a code bug; until it is fixed, don't promise the generator's refusal.
-  **Source:** `packages/vetra/codegen/subgraph-type-lint.ts:95-98`, `packages/codegen/src/utils/syntax-getters.ts:124`.
-
 ## Connect
 
 - **Claim:** `navigate({ to: "/orders" })` in a route example.

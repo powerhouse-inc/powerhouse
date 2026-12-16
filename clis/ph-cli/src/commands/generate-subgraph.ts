@@ -38,6 +38,12 @@ export const generateSubgraphCmd = command({
       description:
         "Write a powerhouse/subgraph spec for each existing subgraph into specs/subgraphs/",
     }),
+    force: flag({
+      long: "force",
+      short: "f",
+      description:
+        "With --name or --document: create the subgraph even if Switchboard would refuse its name",
+    }),
     ...skipInstallArgs,
     ...debugArgs,
   },

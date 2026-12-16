@@ -67,6 +67,7 @@ const documentModelArgs = (overrides: object) => ({
   name: undefined,
   id: undefined,
   extension: undefined,
+  force: false,
   ...overrides,
 });
 const pieceArgs = (
@@ -88,6 +89,7 @@ const subgraphArgs = (overrides: object) => ({
   name: undefined,
   all: false,
   extract: false,
+  force: false,
   skipInstall: true,
   ...overrides,
 });
@@ -462,7 +464,7 @@ describe("ph-cli generate subgraph", () => {
     await expect(
       startGenerateSubgraph(subgraphArgs({ name: "Subgraph Module" }), root),
     ).rejects.toThrow(
-      'Subgraph name "subgraph-module" is taken by a document model subgraph',
+      'Subgraph name "subgraph-module" is already used by the document model "Subgraph Module"',
     );
     expect(existsSync(join(root, "subgraphs", "subgraph-module"))).toBe(false);
   });

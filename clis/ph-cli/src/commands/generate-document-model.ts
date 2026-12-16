@@ -49,6 +49,12 @@ export const generateDocumentModelCmd = command({
       description:
         "With --name: the file extension of the model's documents, such as tdl; a leading dot is optional. Defaults to the kebab-case model name, as in .todo-list",
     }),
+    force: flag({
+      long: "force",
+      short: "f",
+      description:
+        "With --name: create the document model even if a subgraph of the project already uses its name",
+    }),
     ...debugArgs,
   },
   handler: async (args) => {

@@ -57,7 +57,9 @@ The command refuses, and writes nothing, when:
 - a file it would write already exists;
 - `editors/<kebab-name>-editor/` already exists;
 - `powerhouse.manifest.json` already lists the type id, or another model declares it;
-- `--id` or `--extension` is not valid, or is given without `--name`;
+- a subgraph of the project already has the model's name in kebab case, unless you pass `--force`. Switchboard then serves the model's subgraph and refuses yours;
+- `--id` or `--extension` is not valid;
+- `--id`, `--extension` or `--force` is given without `--name`;
 - `package.json` has no `name`.
 
 [How document models work](01-how-document-models-work.md) explains each file.
