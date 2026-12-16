@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { driveAddressMessage, switchboardOfDrive } from "./drive-address.js";
+import {
+  connectConfigSwitchboards,
+  driveAddressMessage,
+  switchboardOfDrive,
+} from "./drive-address.js";
 
 describe("switchboardOfDrive", () => {
   it("splits a drive address into its switchboard and slug", () => {
@@ -70,5 +74,46 @@ describe("driveAddressMessage", () => {
     expect(driveAddressMessage("http://x")).toBe(
       "http://x is not a switchboard drive address (<switchboard>/d/<slug>): use one of the switchboard's drives, e.g. http://localhost:4001/d/powerhouse.",
     );
+  });
+});
+
+describe("connectConfigSwitchboards", () => {
+  it("names a config's backends, then its remote default drives, once each", () => {
+    expect(
+      connectConfigSwitchboards(
+        {
+          instance: {
+            remoteBackends: [
+              { url: "http://localhost:4001/d/powerhouse" },
+              { url: "https://sb.example.com/prefix/d/vetra" },
+            ],
+          },
+          drives: {
+            defaultDrives: [
+              { url: "http://localhost:4001/d/other" },
+              { local: true, id: "here" },
+              { url: "https://drives.example.org/some/path" },
+              { url: "not a url" },
+            ],
+          },
+        },
+        "http://localhost:3000",
+      ),
+    ).toEqual([
+      "http://localhost:4001",
+      "https://sb.example.com/prefix",
+      "https://drives.example.org",
+    ]);
+  });
+
+  it("puts a proxied switchboard on the page's own origin", () => {
+    expect(
+      connectConfigSwitchboards(
+        { instance: { remoteBackends: [{ url: "${origin}/d/vetra" }] } },
+        "http://localhost:3001/",
+      ),
+    ).toEqual(["http://localhost:3001"]);
+    expect(connectConfigSwitchboards(undefined, "http://x")).toEqual([]);
+    expect(connectConfigSwitchboards({}, "http://x")).toEqual([]);
   });
 });

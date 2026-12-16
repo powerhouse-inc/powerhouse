@@ -4,7 +4,10 @@ import { ReactorBuilder } from "../../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../../src/core/types.js";
 import type { ISyncCursorStorage } from "../../../src/storage/interfaces.js";
 import type { IChannelFactory } from "../../../src/sync/interfaces.js";
-import { InvalidDeadLetterCursorError } from "../../../src/sync/errors.js";
+import {
+  GraphQLRequestError,
+  InvalidDeadLetterCursorError,
+} from "../../../src/sync/errors.js";
 import { SyncBuilder } from "../../../src/sync/sync-builder.js";
 import {
   ChannelErrorSource,
@@ -175,4 +178,156 @@ describe("sync inspection", () => {
       ).rejects.toThrow(InvalidDeadLetterCursorError);
     },
   );
+});
+
+describe("sync inspection of remotes that did not connect", () => {
+  let module: InProcessReactorModule | undefined;
+  /** By remote name: what that remote's channel init rejects with. */
+  const failures = new Map<string, Error>();
+  const gql = (url: string): ChannelConfig => ({
+    type: "gql",
+    parameters: { url },
+  });
+
+  afterEach(() => {
+    module?.reactor.kill();
+    module = undefined;
+    failures.clear();
+  });
+
+  async function build(): Promise<InProcessReactorModule> {
+    const channelFactory: IChannelFactory = {
+      instance: (
+        remoteId: string,
+        remoteName: string,
+        _config: ChannelConfig,
+        cursorStorage: ISyncCursorStorage,
+      ) => {
+        const channel = new TestChannel(
+          remoteId,
+          remoteName,
+          cursorStorage,
+          () => {},
+        );
+        const failure = failures.get(remoteName);
+        if (failure) channel.init = () => Promise.reject(failure);
+        return channel;
+      },
+    };
+    module = await new ReactorBuilder()
+      .withSync(new SyncBuilder().withChannelFactory(channelFactory))
+      .buildModule();
+    return module;
+  }
+
+  it("lists a remote refused at its first contact as an error that requires auth", async () => {
+    const sync = (await build()).syncModule!;
+    failures.set("refused", new GraphQLRequestError("HTTP 401", "http", 401));
+
+    await expect(
+      sync.syncManager.add(
+        "refused",
+        DriveCollectionId.forDrive("drive-1"),
+        gql("http://peer/graphql/r"),
+      ),
+    ).rejects.toThrow("HTTP 401");
+
+    expect(sync.syncManager.list()).toEqual([]);
+    const [inspection] = await sync.syncInspector!.inspectRemotes();
+    expect(inspection).toMatchObject({
+      remoteName: "refused",
+      mailboxDepths: { inbox: 0, outbox: 0, deadLetter: 0 },
+      connection: { snapshot: { state: "error", requiresAuth: true } },
+      unconnected: {
+        collectionId: DriveCollectionId.forDrive("drive-1").key,
+        channelType: "gql",
+        url: "http://peer/graphql/r",
+        error: "HTTP 401",
+      },
+    });
+    expect(await sync.syncInspector!.inspectRemote("refused")).toEqual(
+      inspection,
+    );
+  });
+
+  it("lists an unreachable remote as an error that does not require auth", async () => {
+    const sync = (await build()).syncModule!;
+    failures.set("away", new GraphQLRequestError("fetch failed", "network"));
+
+    await expect(
+      sync.syncManager.add(
+        "away",
+        DriveCollectionId.forDrive("drive-1"),
+        gql("http://away/graphql/r"),
+      ),
+    ).rejects.toThrow("fetch failed");
+
+    expect(await sync.syncInspector!.inspectRemote("away")).toMatchObject({
+      connection: { snapshot: { state: "error", requiresAuth: false } },
+      unconnected: { error: "fetch failed" },
+    });
+  });
+
+  it("clears the entry when a re-add connects", async () => {
+    const sync = (await build()).syncModule!;
+    failures.set("peer", new GraphQLRequestError("HTTP 403", "http", 403));
+    await expect(
+      sync.syncManager.add(
+        "peer",
+        DriveCollectionId.forDrive("drive-1"),
+        gql("http://peer/graphql/r"),
+      ),
+    ).rejects.toThrow();
+    failures.delete("peer");
+
+    await sync.syncManager.add(
+      "peer",
+      DriveCollectionId.forDrive("drive-1"),
+      gql("http://peer/graphql/r"),
+    );
+
+    const inspections = await sync.syncInspector!.inspectRemotes();
+    expect(inspections).toHaveLength(1);
+    expect(inspections[0]?.unconnected).toBeUndefined();
+    expect(sync.syncManager.list().map((r) => r.meta.name)).toEqual(["peer"]);
+  });
+
+  it("removes an unconnected remote and its stored record", async () => {
+    const sync = (await build()).syncModule!;
+    failures.set("refused", new GraphQLRequestError("HTTP 401", "http", 401));
+    await expect(
+      sync.syncManager.add(
+        "refused",
+        DriveCollectionId.forDrive("drive-1"),
+        gql("http://peer/graphql/r"),
+      ),
+    ).rejects.toThrow();
+    expect((await sync.remoteStorage.list()).map((r) => r.name)).toEqual([
+      "refused",
+    ]);
+
+    await sync.syncManager.remove("refused");
+
+    expect(await sync.remoteStorage.list()).toEqual([]);
+    expect(await sync.syncInspector!.inspectRemotes()).toEqual([]);
+    await expect(sync.syncManager.remove("refused")).rejects.toThrow(
+      "Remote with name 'refused' does not exist",
+    );
+  });
+
+  it("does not list a remote whose failure drops its record", async () => {
+    const sync = (await build()).syncModule!;
+    failures.set("broken", new Error("unusable config"));
+
+    await expect(
+      sync.syncManager.add(
+        "broken",
+        DriveCollectionId.forDrive("drive-1"),
+        gql("http://peer/graphql/r"),
+      ),
+    ).rejects.toThrow("unusable config");
+
+    expect(await sync.remoteStorage.list()).toEqual([]);
+    expect(await sync.syncInspector!.inspectRemotes()).toEqual([]);
+  });
 });

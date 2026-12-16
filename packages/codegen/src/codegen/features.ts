@@ -1,11 +1,14 @@
 import {
+  AGENT_FACTORY_SUFFIX,
+  AGENTS_DIR,
   ANALYTICS_ENGINE_CORE_PACKAGE,
   buildPnpmLink,
+  CLI_ENTRY,
   FEATURE_DEPENDENCIES,
   REACTOR_API_PACKAGE,
   RELATIONAL_DB_PROCESSOR_CLASS,
 } from "@powerhousedao/shared/clis";
-import { readdirSync, readFileSync, statSync } from "fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { type PackageJson, readPackage } from "read-pkg";
 import { writePackage } from "write-package";
@@ -87,6 +90,20 @@ export function detectFeatures(projectDir: string): Feature[] {
   const piecesStat = statSync(piecesDir, { throwIfNoEntry: false });
   if (piecesStat?.isDirectory() && hasPiece(piecesDir)) {
     features.push("piece");
+  }
+  // The test `ph build`'s Cli pass makes, so detection and the build agree.
+  if (existsSync(join(projectDir, CLI_ENTRY))) {
+    features.push("cli");
+  }
+  // An agent factory (`ph generate agent` writes agents/<name>.agent.ts)
+  // imports the Mastra framework; the assembly file agents/agent.ts is not one.
+  const agentsDir = join(projectDir, AGENTS_DIR);
+  const agentsStat = statSync(agentsDir, { throwIfNoEntry: false });
+  if (
+    agentsStat?.isDirectory() &&
+    readdirSync(agentsDir).some((name) => name.endsWith(AGENT_FACTORY_SUFFIX))
+  ) {
+    features.push("agent");
   }
   return features;
 }

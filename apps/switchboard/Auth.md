@@ -406,7 +406,7 @@ still exists. `auth.renown` says which instance answers that question:
 | Field | Env override | Meaning |
 | --- | --- | --- |
 | `source` | `RENOWN_SOURCE` | `remote` (default) queries another instance; `self` reads this switchboard's own `renown-read-model` subgraph in-process. |
-| `url` | `RENOWN_URL` | Renown base URL, used for discovery and the REST fallback. Defaults to `https://www.renown.id`. |
+| `url` | `RENOWN_URL` | Renown base URL, used for discovery and the REST fallback. Defaults to `DEFAULT_RENOWN_URL` (`@powerhousedao/shared`). |
 | `switchboardUrl` | `SWITCHBOARD_URL` | A switchboard's GraphQL endpoint to read credentials from directly, skipping discovery. |
 
 Env vars win over the config file field by field; a blank value counts as unset.
@@ -477,6 +477,28 @@ closed with code `4403` and reason `credential-revoked`. A re-check that fails
 because the verifier is unreachable keeps the connection open. SSE subscription
 streams are not re-checked.
 
+The credential records in the data folder (`.ph/credentials/`) answer at the
+door without a call to Renown. In the background the host re-checks them at
+the Renown that holds each credential every `PH_CREDENTIAL_REFRESH_INTERVAL`
+(`auth.credentialRefreshMs` in the config; a bare number is milliseconds, or a
+duration such as `30s`, `5m`, `1h`; default a minute; `0` turns the refresh
+off; any other value is at least `10s` and at most `24h`, one outside clamped
+to the bound with a warning that names the value), at most 25 records a pass,
+the longest unasked first.
+A record no Renown can hold (a pseudonym's, a page's, the desktop's, an
+enrolled one, a host session's a pseudonym approved) is never asked about.
+Only a switchboard read model's word about the record's own credential, by its
+id, counts: a credential it lists as revoked is withdrawn here (the tombstone a
+withdrawal writes; the record is read again first, and one replaced meanwhile
+is left alone), and the door refuses it from the next request with the reason
+`withdrawn-at-renown`; one it does not list is absent there, whatever it says
+of the key's other credentials; a Renown that does not answer, or has no read
+model, leaves the record as it is until the next pass; a record's own expiry
+is the door's to refuse. A record naming no Renown that no Renown holds is asked
+again after ten intervals, doubling each time, a day at most. No request waits
+on the refresh. The boot says
+`Recorded credentials are re-checked at their Renown every <interval>.`
+
 A package built against an older `reactor-api` sees `this.credentials` as
 `undefined`; call it as `this.credentials?.invalidateCredential(...)` when the
 package must support such hosts.
@@ -488,7 +510,7 @@ identity — the `ph login` keypair it uses to authenticate *outbound* to remote
 drives and services. It authenticates against `auth.renown.url` too, so one
 setting covers both directions. Pass `identity.baseUrl` when starting the server
 to point it somewhere else; unset everywhere, it falls back to
-`https://www.renown.id`.
+`DEFAULT_RENOWN_URL`.
 
 ### 2. **Frontend Integration**
 
@@ -552,7 +574,10 @@ const authService = new AuthService({
 // AuthContext ({ user?, admins, auth_enabled }) or a Response (e.g. 401) when
 // the token is invalid, expired, or revoked.
 app.use(async (req, res, next) => {
-  const result = await authService.verifyBearer(req.headers.authorization);
+  // `request`: the token must name this host (its `aud`).
+  const result = await authService.verifyBearer(req.headers.authorization, {
+    request: req,
+  });
 
   if (result instanceof Response) {
     // Invalid / expired / revoked token — forward the 401.
@@ -685,6 +710,11 @@ app.post("/admin/users", requireAdmin, (req, res) => {
 2. **"Verification failed"**
    - Token may be expired or malformed
    - Check token validity and renewal
+
+   A 401 names its reason in `WWW-Authenticate` (`error_description`) and
+   the body's `reason`. `audience-mismatch`: the token names another host
+   in `aud`; mint it for this host's URL, and set `PUBLIC_URL` on a host
+   behind a proxy. `audience-missing`: a 6.4 token that names no host.
 
 3. **"Credentials no longer valid"**
    - User's Renown credentials may have been revoked

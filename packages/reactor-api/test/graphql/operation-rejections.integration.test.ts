@@ -8,6 +8,7 @@ import {
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { defineDocumentModel, materialize, ph } from "document-model";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -16,7 +17,6 @@ import {
   startReactorHttpServer,
   type ReactorHttpServer,
 } from "../utils/reactor-http-server.js";
-import { createTestSigner } from "../utils/test-signer.js";
 
 const ItemNotFound = ph.error("ItemNotFound");
 
@@ -141,7 +141,7 @@ function rawAction(type: string) {
 
 beforeAll(async () => {
   module = await new ReactorClientBuilder()
-    .withSigner(await createTestSigner())
+    .withSigner(await testSigner())
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
         itemsModel(),
@@ -154,6 +154,7 @@ beforeAll(async () => {
     openAuthorization,
     undefined,
     undefined,
+    {},
     true,
   );
 });

@@ -12,6 +12,8 @@
 import {
   type IReactorClient,
   type IRelationalDb,
+  type ISyncInspector,
+  type ISyncManager,
   type JobInfo,
   JobStatus,
 } from "@powerhousedao/reactor";
@@ -707,7 +709,7 @@ describe("GraphQLManager", () => {
       expect(httpAdapter.mount).toHaveBeenCalledWith(
         "/graphql/stream",
         expect.any(Function),
-        { exact: true },
+        { prefix: true },
       );
     });
 
@@ -719,7 +721,7 @@ describe("GraphQLManager", () => {
       expect(httpAdapter.mount).toHaveBeenCalledWith(
         "/api/v1/graphql/stream",
         expect.any(Function),
-        { exact: true },
+        { prefix: true },
       );
     });
 
@@ -2655,6 +2657,107 @@ describe("GraphQLManager", () => {
         address: "0xabc",
         key: undefined,
       });
+    });
+  });
+
+  // ── remote sync source ───────────────────────────────────────────────────
+
+  describe("remote sync source", () => {
+    const OPERATOR = "0x00000000000000000000000000000000000000aa";
+
+    function remoteSync() {
+      const inspectRemotes = vi.fn(() => Promise.resolve([]));
+      return {
+        inspectRemotes,
+        source: {
+          inspector: { inspectRemotes } as unknown as ISyncInspector,
+          jwtHandler: () => Promise.resolve("host-bearer"),
+        },
+      };
+    }
+
+    it("reaches the core reactor subgraph's remote-drive fields", async () => {
+      const { inspectRemotes, source } = remoteSync();
+      const { manager } = makeHarness({
+        remoteSync: source,
+        syncManager: { list: () => [] } as unknown as ISyncManager,
+        authorizationService: createAuthorizationService({
+          admins: [OPERATOR],
+          defaultProtection: false,
+          policy: AuthorizationPolicy.OPEN,
+        }),
+      });
+      await initAndFlush(manager, [ReactorSubgraph]);
+
+      const reactor = manager.getSubgraphByName("r") as ReactorSubgraph;
+      const query = reactor.resolvers.Query as unknown as Record<
+        string,
+        (parent: unknown, args: unknown, ctx: Context) => Promise<unknown>
+      >;
+      expect(
+        await query.remotes(undefined, {}, {
+          user: { address: OPERATOR },
+        } as Context),
+      ).toEqual([]);
+      expect(inspectRemotes).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not handed to a package subgraph, nor to a package's reactor subgraph", async () => {
+      const { source } = remoteSync();
+      const { manager } = makeHarness({ remoteSync: source });
+      await initAndFlush(manager);
+
+      const received: SubgraphArgs[] = [];
+      class CapturingSubgraph extends BaseSubgraph {
+        override name = "capturing";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      class PackageReactorSubgraph extends ReactorSubgraph {
+        override name = "package-r";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      await manager.registerSubgraph(
+        CapturingSubgraph,
+        "graphql",
+        false,
+        "pkg",
+      );
+      await manager.registerSubgraph(
+        PackageReactorSubgraph,
+        "graphql",
+        false,
+        "pkg",
+      );
+
+      expect(received).toHaveLength(2);
+      for (const args of received) expect(args.remoteSync).toBeUndefined();
+    });
+
+    it("is not handed to a subclass of the reactor subgraph registered without a package", async () => {
+      const { source } = remoteSync();
+      const { manager } = makeHarness({ remoteSync: source });
+      await initAndFlush(manager);
+
+      const received: SubgraphArgs[] = [];
+      class HostReactorSubgraph extends ReactorSubgraph {
+        override name = "host-r";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      // It inherits the marker static, but does not own it.
+      expect(HostReactorSubgraph.coreRemoteSync).toBe(true);
+      await manager.registerSubgraph(HostReactorSubgraph, "graphql");
+
+      expect(received).toHaveLength(1);
+      expect(received[0]?.remoteSync).toBeUndefined();
     });
   });
 

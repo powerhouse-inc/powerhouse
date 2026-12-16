@@ -28,6 +28,7 @@ import type { PHToastFn } from "./toast.js";
 import type { IPackageManager } from "./vetra.js";
 import type { DraggingNode } from "../hooks/node-drag-and-drop.js";
 import type { DriveNodesCache } from "../hooks/drive-nodes.js";
+import type { AccessTokenService } from "../renown/access-tokens.js";
 import type { IWorkerAdminClient } from "../rpc/admin-client.js";
 import type { IInspectorProxy } from "../rpc/inspector-proxy.js";
 import type { WorkerPackageSource } from "@powerhousedao/reactor/rpc";
@@ -126,9 +127,60 @@ export type BackendAuthState = {
   status: 401 | 403 | null;
   /** The backend's name or URL, for the message. */
   backend?: string;
+  /**
+   * The reason the refusal named, when it named one: `audience-mismatch`
+   * says the page reached the backend under a name that is not its public
+   * URL (F3g), which signing in again does not fix.
+   */
+  reason?: string;
+  /**
+   * With `audience-mismatch`, what the backend takes bearers for, when it
+   * said: its PUBLIC_URL (`publicUrl`), else the name it takes instead
+   * (`expected`). Neither: an older backend, or a sync channel's refusal.
+   */
+  publicUrl?: string;
+  expected?: string;
   /** When it was refused, ISO. */
   at: string;
 };
+
+/**
+ * Sign-in by link to this computer's identity (`#ph-sign-in=`, F3d), when it
+ * needs the person: the key's password, a link the server refused, a
+ * sign-in that ended, or a page opened without its link that is about to
+ * sign. Unset while there is nothing to say.
+ */
+export type LocalSignInState =
+  | {
+      /**
+       * A page this computer serves, opened without its sign-in link, is
+       * about to sign with nobody signed in: it writes as the person only
+       * once it is opened by the link `ph dev` (or `ph vetra`) prints.
+       */
+      status: "needs-link";
+      dismiss: () => void;
+    }
+  | {
+      status: "password";
+      /** Wrong passwords left before the link is used up. */
+      triesLeft?: number;
+      /** Sends the password to the server that serves this page. */
+      submit: (password: string) => Promise<void>;
+      dismiss: () => void;
+    }
+  | {
+      status: "failed";
+      /** `used-code`, `expired-code`, `bad-code`, `renown-login`, ... */
+      reason: string;
+      /** A Renown login's name, for `renown-login`. */
+      label?: string;
+      dismiss: () => void;
+    }
+  | {
+      status: "ended";
+      /** Why the credential was dropped: `expired`, `withdrawn-here`, ... */
+      reason: string;
+    };
 
 export type PHGlobal = PHGlobalConfig & {
   navigation?: PHNavigation;
@@ -153,6 +205,13 @@ export type PHGlobal = PHGlobalConfig & {
    * sign-in gate instead of the drives. See `hooks/backend-auth.ts`.
    */
   backendAuth?: BackendAuthState;
+  /** Sign-in by link, when it needs the person; see `renown/local-sign-in.ts`. */
+  localSignIn?: LocalSignInState;
+  /**
+   * Access tokens (host sessions) at the switchboards that issue them, once
+   * found after boot; see `renown/access-tokens.ts`.
+   */
+  accessTokens?: AccessTokenService;
   /** Per-drive node caches; see `hooks/drive-nodes.ts`. */
   driveNodes?: DriveNodesCache;
   documentCache?: IDocumentCache;

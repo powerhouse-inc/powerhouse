@@ -5,6 +5,10 @@ import {
 import { childLogger, type ILogger } from "document-model";
 import type { GatewayAdapterType } from "./graphql/gateway/factory.js";
 import { resolveWsCredentialRecheckIntervalMs } from "./graphql/ws-credential-monitor.js";
+import {
+  parseCredentialRefreshInterval,
+  resolveCredentialRefreshIntervalMs,
+} from "./services/credential-refresh.js";
 import { DEFAULT_PERMISSION_CACHE_TTL_MS } from "./services/permission-cache.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -15,8 +19,26 @@ export type ReactorApiConfig = {
     /** Route prefix for GraphQL, the explorer, package routes and webhooks. */
     basePath?: string;
     gatewayAdapter?: GatewayAdapterType;
-    /** Origin advertised in webhook URLs; a bare domain gets `https://`. */
+    /**
+     * The URL clients reach the host at (PUBLIC_URL): bearers must name it,
+     * it is the OAuth issuer (host session tokens off loopback), the origin
+     * of webhook URLs, and the credential and OAuth routes' limits read
+     * `X-Forwarded-For` with it. A bare domain gets `https://`.
+     */
     publicUrl?: string;
+    /**
+     * The name bearers and enrolments must give when `publicUrl` is unset
+     * (Switchboard's PH_SWITCHBOARD_PUBLIC_URL). It binds bearers to the host
+     * and turns on nothing else: no OAuth issuer, webhook origin or
+     * `X-Forwarded-For` comes with it. A bare domain gets `https://`.
+     */
+    audienceUrl?: string;
+    /**
+     * The other names the host answers under (PUBLIC_URL_ALIASES,
+     * comma-separated origins: `www` and apex, another domain): a bearer
+     * and an enrolment may name any of them, as they may `publicUrl`.
+     */
+    publicUrlAliases?: string[];
     /** Address to bind; unset binds every interface. */
     host?: string;
   };
@@ -32,12 +54,24 @@ export type ReactorApiConfig = {
     skipCredentialVerification?: boolean;
     credentialCacheTtlMs?: number;
     wsRecheckMs?: number;
-    /** The first verified caller becomes the admin of a host with none. */
+    /** How often recorded credentials are re-checked at their Renown in the
+     *  background (`PH_CREDENTIAL_REFRESH_INTERVAL`); `0` turns it off, else
+     *  within [10 s, 24 h]. */
+    credentialRefreshMs?: number;
+    /** No longer read (warned when on): no caller becomes the owner. */
     ownerClaim?: boolean;
-    /** Keep verified credentials, and rely on them while Renown is away. */
+    /** Who operates the host besides `admins`, as its launcher says
+     *  (`PH_OPERATOR`): `os-user`, addresses, or both. */
+    operator?: string;
+    /** No longer read: Renown's answers are always kept. */
     offlineCredentials?: boolean;
+    /** Renown unreachable: refuse a credential the host has no record of and
+     *  no answer for (`REFUSE_UNSEEN_CREDENTIALS_OFFLINE`). */
+    refuseUnseenOffline?: boolean;
     /** Who may use the host beyond its admins; see {@link ReactorApiAccessConfig}. */
     access?: ReactorApiAccessConfig;
+    /** Sessions callers delegate to the host (`phs_` tokens); see {@link ReactorApiHostSessionsConfig}. */
+    hostSessions?: ReactorApiHostSessionsConfig;
   };
   inspection?: { admin?: boolean };
   attachments?: { storage?: AttachmentStorageConfig };
@@ -63,6 +97,18 @@ export type ReactorApiAccessConfig = {
   graceMs?: number;
 };
 
+/**
+ * Host sessions: a caller delegates a session to the host (OAuth device
+ * grant), and the host signs that caller's document writes with it for a
+ * `phs_` token. On wherever the host's own credential check runs; `enabled:
+ * false` (`HOST_SESSIONS=false`) turns it off. `maxDays` caps a session's
+ * life below the 30 days it may have at most.
+ */
+export type ReactorApiHostSessionsConfig = {
+  enabled?: boolean;
+  maxDays?: number;
+};
+
 const defaultLogger = childLogger(["reactor-api", "config"]);
 
 /** The reactor-api settings `env` names; keys it does not set stay undefined. */
@@ -78,10 +124,12 @@ export function reactorApiConfigFromEnv(
         (env.PUBLIC_URL ?? env.RENDER_EXTERNAL_URL) ||
         env.HEROKU_APP_DEFAULT_DOMAIN_NAME ||
         undefined,
+      publicUrlAliases: listOf(env.PUBLIC_URL_ALIASES),
     }),
     auth: pruned({
       enabled: exactlyTrue(env.AUTH_ENABLED),
       admins: env.ADMINS?.split(",").map((a) => a.toLowerCase()),
+      operator: env.PH_OPERATOR || undefined,
       resolveIdentity: exactlyTrue(env.RESOLVE_CALLER_IDENTITY),
       requireAuthenticatedCaller: exactlyTrue(env.REQUIRE_AUTHENTICATED_CALLER),
       requireAuthenticatedCallerExemptPaths:
@@ -106,6 +154,7 @@ export function reactorApiConfigFromEnv(
           : undefined,
       }),
       skipCredentialVerification: exactlyTrue(env.SKIP_CREDENTIAL_VERIFICATION),
+      refuseUnseenOffline: exactlyTrue(env.REFUSE_UNSEEN_CREDENTIALS_OFFLINE),
       credentialCacheTtlMs: parseCredentialCacheTtlMs(
         env.CREDENTIAL_VERIFICATION_CACHE_TTL_MS,
         logger,
@@ -118,6 +167,14 @@ export function reactorApiConfigFromEnv(
               (raw) => resolveWsCredentialRecheckIntervalMs(raw, logger),
               isWsRecheckMs,
             ),
+      credentialRefreshMs:
+        env.PH_CREDENTIAL_REFRESH_INTERVAL === undefined
+          ? undefined
+          : validOrUnset(
+              env.PH_CREDENTIAL_REFRESH_INTERVAL,
+              (raw) => resolveCredentialRefreshIntervalMs(raw, logger),
+              (raw) => parseCredentialRefreshInterval(raw) !== undefined,
+            ),
       access: pruned({
         mode: env.ACCESS?.trim().toLowerCase() || undefined,
         gateUrl: env.VETRA_GATE_URL?.trim() || undefined,
@@ -125,6 +182,7 @@ export function reactorApiConfigFromEnv(
         appId: env.VETRA_APP_ID?.trim() || undefined,
         graceMs: parseAccessGateGraceMs(env.ACCESS_GATE_GRACE_MS, logger),
       }),
+      hostSessions: pruned({ enabled: onUnlessOff(env.HOST_SESSIONS) }),
     }),
     inspection: pruned({ admin: exactlyTrue(env.INSPECTION_ADMIN_ENABLED) }),
     attachments: pruned({
@@ -135,6 +193,15 @@ export function reactorApiConfigFromEnv(
     }),
   };
   return pruned(config) ?? {};
+}
+
+/** A comma-separated list: trimmed, blanks dropped; unset when nothing is left. */
+function listOf(raw: string | undefined): string[] | undefined {
+  const items = raw
+    ?.split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
+  return items && items.length > 0 ? items : undefined;
 }
 
 function pruned<T extends object>(value: T): T | undefined {
@@ -164,6 +231,12 @@ function isWsRecheckMs(raw: string): boolean {
 
 function exactlyTrue(value: string | undefined): boolean | undefined {
   return value === undefined ? undefined : value === "true";
+}
+
+/** A switch that is on by default: `false`, `0`, `off` or `no` turn it off. */
+function onUnlessOff(value: string | undefined): boolean | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  return !["false", "0", "off", "no"].includes(value.trim().toLowerCase());
 }
 
 function parseAccessGateGraceMs(

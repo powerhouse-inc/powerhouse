@@ -99,7 +99,8 @@ describe("a code-first twin served from its definition", () => {
       "sample",
       "versioned-todo.v1",
       "versioned-todo.v2",
-      "vetra-package",
+      "vetra-package.v1",
+      "vetra-package.v2",
     ]);
   });
 

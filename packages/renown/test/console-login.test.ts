@@ -44,6 +44,17 @@ describe("consoleLogin", () => {
     expect(login).toHaveBeenCalledWith(USER_DID);
   });
 
+  it("asks the console to sign the label it is given", async () => {
+    fetchSpy.mockResolvedValue(ready());
+    const open = vi.fn();
+
+    await consoleLogin(renown, { renownUrl: RENOWN, open, label: "ph" });
+
+    const url = new URL(open.mock.calls[0][0] as string);
+    expect(url.searchParams.get("connect")).toBe(DID);
+    expect(url.searchParams.get("app")).toBe("ph");
+  });
+
   it("goes on polling when the page could not be opened", async () => {
     fetchSpy.mockResolvedValue(ready());
     const onOpenFailed = vi.fn();

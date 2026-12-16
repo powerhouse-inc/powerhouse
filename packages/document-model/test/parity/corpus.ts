@@ -66,7 +66,15 @@ export const PARITY_PAIRS: readonly ParityPair[] = [
   ),
   vetra("app-module", appModule),
   vetra("processor-module", processorModule),
-  vetra("vetra-package", vetraPackage),
+  {
+    name: "vetra-package",
+    original: `${VETRA}/vetra-package/vetra-package.json`,
+    versions: [1, 2].map((version) => ({
+      version,
+      twin: vetraPackage.at(version as 1 | 2),
+      zod: `${VETRA}/vetra-package/v${version}/gen/schema/zod.ts`,
+    })),
+  },
   {
     name: "versioned-todo",
     original: `${VERSIONED_TODO}/todo.json`,

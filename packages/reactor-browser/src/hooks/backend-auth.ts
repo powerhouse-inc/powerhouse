@@ -1,3 +1,10 @@
+import { ORIGIN_PLACEHOLDER } from "@powerhousedao/shared/connect/origin-placeholder";
+import { switchboardOfDrive } from "@powerhousedao/shared/host-tokens";
+import {
+  answerCredentialRefusal,
+  bearerRefusalOf,
+} from "../graphql-client/auth.js";
+import { GQL_CHANNEL_SUFFIX } from "../utils/gql-channel.js";
 import type {
   BackendAuthState,
   SetPHGlobalValue,
@@ -79,6 +86,73 @@ export function isBackendAuthError(error: unknown): boolean {
   return backendAuthStatusOf(error) !== null;
 }
 
+/** A switchboard's base, `${origin}` resolved against the page, without a trailing slash. */
+function switchboardBaseOf(url: string): string {
+  const drive = switchboardOfDrive(url);
+  let base = drive
+    ? drive.base
+    : url.endsWith(GQL_CHANNEL_SUFFIX)
+      ? url.slice(0, -GQL_CHANNEL_SUFFIX.length)
+      : url.replace(/\/graphql\/?$/, "");
+  if (base.startsWith(ORIGIN_PLACEHOLDER) && typeof location !== "undefined") {
+    base = location.origin + base.slice(ORIGIN_PLACEHOLDER.length);
+  }
+  return base.replace(/\/+$/, "").toLowerCase();
+}
+
+/**
+ * Whether the sync channel `url` is one of `backend`'s: the app's own
+ * switchboard, named by a drive address or its GraphQL endpoint.
+ */
+export function isOwnBackend(
+  url: string,
+  backend: string | undefined,
+): boolean {
+  if (!backend) return false;
+  return switchboardBaseOf(url) === switchboardBaseOf(backend);
+}
+
+/**
+ * The app's answer to a sync channel's refusal (`withSyncRefusalHandler`):
+ * a refused credential goes to the app's credential refusal handler (dropped
+ * or enrolled, as a GraphQL request's would). A refusal by the app's own
+ * backend (`ownBackend`) is recorded for the full-page sign-in gate, naming
+ * it; one by another switchboard, a drive the person added, is not.
+ */
+export function handleSyncRefusal(
+  url: string,
+  refusal: { status: 401 | 403; reason?: string },
+  ownBackend?: string,
+): void {
+  if (refusal.reason) {
+    void answerCredentialRefusal({ reason: refusal.reason, url });
+  }
+  if (!isOwnBackend(url, ownBackend)) return;
+  // A sync channel's refusal names no more than its reason: what the same
+  // backend said it takes, refusing for the same reason, stays.
+  const before = backendAuthEventFunctions.getSnapshot();
+  setBackendAuth({
+    requiresAuth: true,
+    status: refusal.status,
+    backend: url,
+    ...(refusal.reason ? { reason: refusal.reason } : {}),
+    ...(refusal.reason && before?.reason === refusal.reason
+      ? namesOf(before)
+      : {}),
+    at: new Date().toISOString(),
+  });
+}
+
+/** The names of what a backend takes bearers for, of a refusal or a state. */
+function namesOf(
+  from: Pick<BackendAuthState, "publicUrl" | "expected">,
+): Pick<BackendAuthState, "publicUrl" | "expected"> {
+  return {
+    ...(from.publicUrl ? { publicUrl: from.publicUrl } : {}),
+    ...(from.expected ? { expected: from.expected } : {}),
+  };
+}
+
 /** Records the refusal `error` carries, if it is one; returns whether it was. */
 export function recordBackendAuthError(
   error: unknown,
@@ -86,10 +160,13 @@ export function recordBackendAuthError(
 ): boolean {
   const status = backendAuthStatusOf(error);
   if (status === null) return false;
+  const refusal = bearerRefusalOf(error);
   setBackendAuth({
     requiresAuth: true,
     status,
     backend,
+    ...(refusal?.reason ? { reason: refusal.reason } : {}),
+    ...(refusal ? namesOf(refusal) : {}),
     at: new Date().toISOString(),
   });
   return true;

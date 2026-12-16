@@ -30,6 +30,12 @@
       "path": "../reactor-browser"
     },
     {
+      "path": "../reactor-mcp"
+    },
+    {
+      "path": "../renown"
+    },
+    {
       "path": "../shared"
     }
   ]

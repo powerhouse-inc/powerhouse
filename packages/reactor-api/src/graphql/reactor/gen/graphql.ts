@@ -378,6 +378,7 @@ export type MoveRelationshipResult = {
 
 export type Mutation = {
   readonly addRelationship: PhDocument;
+  readonly addRemoteDrive: Remote;
   readonly createDocument: PhDocument;
   readonly createEmptyDocument: PhDocument;
   readonly deleteDocument: Scalars["Boolean"]["output"];
@@ -430,10 +431,13 @@ export type Mutation = {
   readonly mutateDocument: PhDocument;
   /** @deprecated Use executeAsync, which is typed and returns the job rather than only its id. */
   readonly mutateDocumentAsync: Scalars["String"]["output"];
+  readonly publishDrive: Remote;
   readonly pushSyncEnvelopes: Scalars["Boolean"]["output"];
   readonly removeRelationship: PhDocument;
+  readonly removeRemoteDrive: Scalars["Boolean"]["output"];
   readonly renameDocument: PhDocument;
   readonly setPreferredEditor: PhDocument;
+  readonly syncSessionApproval: SyncSession;
   readonly touchChannel: TouchChannelResult;
   readonly updateRelationship: PhDocument;
 };
@@ -446,6 +450,10 @@ export type MutationAddRelationshipArgs = {
   sourceIdentifier?: InputMaybe<Scalars["String"]["input"]>;
   targetIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   targetIdentifier?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationAddRemoteDriveArgs = {
+  url: Scalars["String"]["input"];
 };
 
 export type MutationCreateDocumentArgs = {
@@ -464,12 +472,14 @@ export type MutationDeleteDocumentArgs = {
   idOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   identifier?: InputMaybe<Scalars["String"]["input"]>;
   propagate?: InputMaybe<PropagationMode>;
+  signedDelete?: InputMaybe<ActionInput>;
 };
 
 export type MutationDeleteDocumentsArgs = {
   identifiers?: InputMaybe<ReadonlyArray<Scalars["String"]["input"]>>;
   idsOrSlugs?: InputMaybe<ReadonlyArray<Scalars["String"]["input"]>>;
   propagate?: InputMaybe<PropagationMode>;
+  signedDeletes?: InputMaybe<ReadonlyArray<ActionInput>>;
 };
 
 export type MutationExecuteArgs = {
@@ -513,6 +523,10 @@ export type MutationMutateDocumentAsyncArgs = {
   view?: InputMaybe<ViewFilterInput>;
 };
 
+export type MutationPublishDriveArgs = {
+  url: Scalars["String"]["input"];
+};
+
 export type MutationPushSyncEnvelopesArgs = {
   envelopes: ReadonlyArray<SyncEnvelopeInput>;
   peerManifestRevision?: InputMaybe<Scalars["String"]["input"]>;
@@ -527,6 +541,10 @@ export type MutationRemoveRelationshipArgs = {
   targetIdentifier?: InputMaybe<Scalars["String"]["input"]>;
 };
 
+export type MutationRemoveRemoteDriveArgs = {
+  name: Scalars["String"]["input"];
+};
+
 export type MutationRenameDocumentArgs = {
   branch?: InputMaybe<Scalars["String"]["input"]>;
   documentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
@@ -539,6 +557,11 @@ export type MutationSetPreferredEditorArgs = {
   documentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   documentIdentifier?: InputMaybe<Scalars["String"]["input"]>;
   preferredEditor?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationSyncSessionApprovalArgs = {
+  expiresInDays?: InputMaybe<Scalars["Int"]["input"]>;
+  host: Scalars["String"]["input"];
 };
 
 export type MutationTouchChannelArgs = {
@@ -726,7 +749,9 @@ export type Query = {
    * would stop receiving those too.
    */
   readonly pollSyncEnvelopes: PollSyncEnvelopesResult;
+  readonly remotes: ReadonlyArray<Remote>;
   readonly syncHolds: ReadonlyArray<SyncHold>;
+  readonly syncSessionStatus: SyncSession;
   readonly undoRedoTargets: UndoRedoTargets;
 };
 
@@ -903,6 +928,18 @@ export type ReactorSignerUserInput = {
   readonly networkId: Scalars["String"]["input"];
 };
 
+/** A sync remote of this host: one drive collection synced with one peer. */
+export type Remote = {
+  readonly collectionId: Scalars["String"]["output"];
+  readonly deadLetters: Scalars["Int"]["output"];
+  readonly error?: Maybe<Scalars["String"]["output"]>;
+  readonly lastSyncedAtUtcMs?: Maybe<Scalars["String"]["output"]>;
+  readonly name: Scalars["String"]["output"];
+  readonly peerSeenAtUtcMs?: Maybe<Scalars["String"]["output"]>;
+  readonly state: Scalars["String"]["output"];
+  readonly url?: Maybe<Scalars["String"]["output"]>;
+};
+
 export type RemoteCursor = {
   readonly cursorOrdinal: Scalars["Int"]["output"];
   readonly lastSyncedAtUtcMs?: Maybe<Scalars["String"]["output"]>;
@@ -988,6 +1025,19 @@ export type SyncRefusalInput = {
   readonly branch: Scalars["String"]["input"];
   readonly documentId: Scalars["String"]["input"];
   readonly kind?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type SyncSession = {
+  readonly address?: Maybe<Scalars["String"]["output"]>;
+  readonly appDid?: Maybe<Scalars["String"]["output"]>;
+  readonly approvalUrl?: Maybe<Scalars["String"]["output"]>;
+  readonly code?: Maybe<Scalars["String"]["output"]>;
+  readonly expirationDate?: Maybe<Scalars["String"]["output"]>;
+  readonly host?: Maybe<Scalars["String"]["output"]>;
+  readonly label: Scalars["String"]["output"];
+  readonly reason?: Maybe<Scalars["String"]["output"]>;
+  readonly renewal?: Maybe<Scalars["String"]["output"]>;
+  readonly status: Scalars["String"]["output"];
 };
 
 export type TouchChannelInput = {
@@ -1884,6 +1934,14 @@ export type DeleteDocumentMutationVariables = Exact<{
 
 export type DeleteDocumentMutation = { readonly deleteDocument: boolean };
 
+export type DeleteDocumentSignedMutationVariables = Exact<{
+  idOrSlug: Scalars["String"]["input"];
+  propagate?: InputMaybe<PropagationMode>;
+  signedDelete: ActionInput;
+}>;
+
+export type DeleteDocumentSignedMutation = { readonly deleteDocument: boolean };
+
 export type DeleteDocumentsMutationVariables = Exact<{
   idsOrSlugs: ReadonlyArray<Scalars["String"]["input"]>;
   propagate?: InputMaybe<PropagationMode>;
@@ -2242,6 +2300,7 @@ export type ResolversTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ResolverTypeWrapper<ReactorSignerUser>;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  Remote: ResolverTypeWrapper<Remote>;
   RemoteCursor: ResolverTypeWrapper<RemoteCursor>;
   RemoteCursorInput: RemoteCursorInput;
   RemoteFilterInput: RemoteFilterInput;
@@ -2255,6 +2314,7 @@ export type ResolversTypes = ResolversObject<{
   SyncHold: ResolverTypeWrapper<SyncHold>;
   SyncHoldReason: ResolverTypeWrapper<SyncHoldReason>;
   SyncRefusalInput: SyncRefusalInput;
+  SyncSession: ResolverTypeWrapper<SyncSession>;
   TouchChannelInput: TouchChannelInput;
   TouchChannelResult: ResolverTypeWrapper<TouchChannelResult>;
   UndoRedoTargets: ResolverTypeWrapper<UndoRedoTargets>;
@@ -2327,6 +2387,7 @@ export type ResolversParentTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ReactorSignerUser;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  Remote: Remote;
   RemoteCursor: RemoteCursor;
   RemoteCursorInput: RemoteCursorInput;
   RemoteFilterInput: RemoteFilterInput;
@@ -2339,6 +2400,7 @@ export type ResolversParentTypes = ResolversObject<{
   SyncHold: SyncHold;
   SyncHoldReason: SyncHoldReason;
   SyncRefusalInput: SyncRefusalInput;
+  SyncSession: SyncSession;
   TouchChannelInput: TouchChannelInput;
   TouchChannelResult: TouchChannelResult;
   UndoRedoTargets: UndoRedoTargets;
@@ -2761,6 +2823,12 @@ export type MutationResolvers<
     ContextType,
     RequireFields<MutationAddRelationshipArgs, "relationshipType">
   >;
+  addRemoteDrive?: Resolver<
+    ResolversTypes["Remote"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationAddRemoteDriveArgs, "url">
+  >;
   createDocument?: Resolver<
     ResolversTypes["PHDocument"],
     ParentType,
@@ -2824,6 +2892,12 @@ export type MutationResolvers<
       "actions" | "documentIdentifier"
     >
   >;
+  publishDrive?: Resolver<
+    ResolversTypes["Remote"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationPublishDriveArgs, "url">
+  >;
   pushSyncEnvelopes?: Resolver<
     ResolversTypes["Boolean"],
     ParentType,
@@ -2836,6 +2910,12 @@ export type MutationResolvers<
     ContextType,
     RequireFields<MutationRemoveRelationshipArgs, "relationshipType">
   >;
+  removeRemoteDrive?: Resolver<
+    ResolversTypes["Boolean"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationRemoveRemoteDriveArgs, "name">
+  >;
   renameDocument?: Resolver<
     ResolversTypes["PHDocument"],
     ParentType,
@@ -2847,6 +2927,12 @@ export type MutationResolvers<
     ParentType,
     ContextType,
     Partial<MutationSetPreferredEditorArgs>
+  >;
+  syncSessionApproval?: Resolver<
+    ResolversTypes["SyncSession"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationSyncSessionApprovalArgs, "host">
   >;
   touchChannel?: Resolver<
     ResolversTypes["TouchChannelResult"],
@@ -3136,11 +3222,21 @@ export type QueryResolvers<
       "channelId" | "outboxAck" | "outboxLatest"
     >
   >;
+  remotes?: Resolver<
+    ReadonlyArray<ResolversTypes["Remote"]>,
+    ParentType,
+    ContextType
+  >;
   syncHolds?: Resolver<
     ReadonlyArray<ResolversTypes["SyncHold"]>,
     ParentType,
     ContextType,
     Partial<QuerySyncHoldsArgs>
+  >;
+  syncSessionStatus?: Resolver<
+    ResolversTypes["SyncSession"],
+    ParentType,
+    ContextType
   >;
   undoRedoTargets?: Resolver<
     ResolversTypes["UndoRedoTargets"],
@@ -3227,6 +3323,29 @@ export type ReactorSignerUserResolvers<
   address?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
   chainId?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
   networkId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+}>;
+
+export type RemoteResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["Remote"] =
+    ResolversParentTypes["Remote"],
+> = ResolversObject<{
+  collectionId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  deadLetters?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  lastSyncedAtUtcMs?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  name?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  peerSeenAtUtcMs?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  state?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  url?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
 }>;
 
 export type RemoteCursorResolvers<
@@ -3328,6 +3447,31 @@ export type SyncHoldReasonResolvers<
   version?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
 }>;
 
+export type SyncSessionResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["SyncSession"] =
+    ResolversParentTypes["SyncSession"],
+> = ResolversObject<{
+  address?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  appDid?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  approvalUrl?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  code?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  expirationDate?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  host?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  label?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  renewal?: Resolver<Maybe<ResolversTypes["String"]>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+}>;
+
 export type TouchChannelResultResolvers<
   ContextType = Context,
   ParentType extends ResolversParentTypes["TouchChannelResult"] =
@@ -3403,12 +3547,14 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   ReactorSigner?: ReactorSignerResolvers<ContextType>;
   ReactorSignerApp?: ReactorSignerAppResolvers<ContextType>;
   ReactorSignerUser?: ReactorSignerUserResolvers<ContextType>;
+  Remote?: RemoteResolvers<ContextType>;
   RemoteCursor?: RemoteCursorResolvers<ContextType>;
   Revision?: RevisionResolvers<ContextType>;
   Subscription?: SubscriptionResolvers<ContextType>;
   SyncEnvelope?: SyncEnvelopeResolvers<ContextType>;
   SyncHold?: SyncHoldResolvers<ContextType>;
   SyncHoldReason?: SyncHoldReasonResolvers<ContextType>;
+  SyncSession?: SyncSessionResolvers<ContextType>;
   TouchChannelResult?: TouchChannelResultResolvers<ContextType>;
   UndoRedoTargets?: UndoRedoTargetsResolvers<ContextType>;
 }>;
@@ -4284,6 +4430,19 @@ export const DeleteDocumentDocument = gql`
     deleteDocument(idOrSlug: $idOrSlug, propagate: $propagate)
   }
 `;
+export const DeleteDocumentSignedDocument = gql`
+  mutation DeleteDocumentSigned(
+    $idOrSlug: String!
+    $propagate: PropagationMode
+    $signedDelete: ActionInput!
+  ) {
+    deleteDocument(
+      idOrSlug: $idOrSlug
+      propagate: $propagate
+      signedDelete: $signedDelete
+    )
+  }
+`;
 export const DeleteDocumentsDocument = gql`
   mutation DeleteDocuments(
     $idsOrSlugs: [String!]!
@@ -4772,6 +4931,19 @@ export function getSdk<C>(requester: Requester<C>) {
         variables,
         options,
       ) as Promise<DeleteDocumentMutation>;
+    },
+    DeleteDocumentSigned(
+      variables: DeleteDocumentSignedMutationVariables,
+      options?: C,
+    ): Promise<DeleteDocumentSignedMutation> {
+      return requester<
+        DeleteDocumentSignedMutation,
+        DeleteDocumentSignedMutationVariables
+      >(
+        DeleteDocumentSignedDocument,
+        variables,
+        options,
+      ) as Promise<DeleteDocumentSignedMutation>;
     },
     DeleteDocuments(
       variables: DeleteDocumentsMutationVariables,

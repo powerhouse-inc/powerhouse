@@ -1,5 +1,10 @@
-import { ConsoleLogger } from "document-model";
-import { DriveCollectionId } from "@powerhousedao/reactor";
+import { childLogger, ConsoleLogger } from "document-model";
+import {
+  DriveCollectionId,
+  parseDriveUrl,
+  type DeleteAuthorizer,
+} from "@powerhousedao/reactor";
+import { logAdministration } from "@powerhousedao/shared/processors";
 import { GraphQLError } from "graphql";
 import { optionalOneOf, requireOneOf } from "../argument-aliases.js";
 import { ForbiddenError } from "../errors.js";
@@ -13,7 +18,7 @@ import {
 import { INHERITING_RELATIONSHIP } from "../../services/get-parent-ids.js";
 import { BaseSubgraph } from "../base-subgraph.js";
 import { isNotFoundError } from "./resolvers.js";
-import type { Context, SubgraphArgs } from "../types.js";
+import type { Context, RemoteSyncSource, SubgraphArgs } from "../types.js";
 import {
   collectChangedDocumentIds,
   matchesJobFilter,
@@ -30,7 +35,11 @@ import {
   requireDriveNodeSource,
   type DriveNodeGate,
 } from "./drive-nodes.js";
-import type { Resolvers } from "./gen/graphql.js";
+import type {
+  ActionInput,
+  Resolvers,
+  SyncEnvelopeInput,
+} from "./gen/graphql.js";
 import {
   DocumentChangeFeed,
   ensureJobSubscription,
@@ -40,8 +49,32 @@ import {
   type JobChangesPayload,
 } from "./pubsub.js";
 import * as resolvers from "./resolvers.js";
+import { runAsCaller } from "../../services/host-session-scope.js";
+import type { SyncSessionState } from "../../services/sync-session.js";
+
+const administrationLogger = childLogger(["reactor-api", "administration"]);
+
+/**
+ * A subscription filter decided as its subscriber: it runs when an event is
+ * published, outside the subscriber's request, so a host session's scope is
+ * entered here.
+ */
+export function asSubscriber<P, A>(
+  filter: (payload: P, args: A, ctx: Context | undefined) => Promise<boolean>,
+): (payload: P, args: A, ctx: Context | undefined) => Promise<boolean> {
+  return (payload, args, ctx) =>
+    runAsCaller(ctx?.user, () => filter(payload, args, ctx));
+}
 
 export class ReactorSubgraph extends BaseSubgraph {
+  /**
+   * Marks this class as the core reactor subgraph, the one registered without
+   * a package that is handed {@link SubgraphArgs.remoteSync}. The manager
+   * checks that the class owns it, so a subclass, which inherits it, is not
+   * handed the source.
+   */
+  static readonly coreRemoteSync = true;
+
   // temp
   private logger = new ConsoleLogger(["ReactorSubgraph"]);
 
@@ -56,8 +89,12 @@ export class ReactorSubgraph extends BaseSubgraph {
     else this.logger.error(message, ...replacements);
   }
 
+  /** See {@link SubgraphArgs.remoteSync}. */
+  readonly #remoteSync: RemoteSyncSource;
+
   constructor(args: SubgraphArgs) {
     super(args);
+    this.#remoteSync = args.remoteSync ?? {};
     this.logger.verbose(`constructor()`);
   }
 
@@ -154,6 +191,46 @@ export class ReactorSubgraph extends BaseSubgraph {
         }
       },
     };
+  }
+
+  /**
+   * The door's check that the caller may delete the document `idOrSlug`
+   * names, signed delete or not: today the host's policy, the write check.
+   */
+  private assertMayDelete(
+    idOrSlug: string,
+    ctx: Context,
+  ): Promise<AuthorizedDocumentHandle> {
+    return this.assertCanWrite(idOrSlug, ctx);
+  }
+
+  /**
+   * Stage G's seam: whether the signer of a signed delete may delete one
+   * document it removes, by that document's own rules. The reactor asks it
+   * for the document the delete names and for each document its CASCADE
+   * removes, before anything is written; a throw refuses the whole delete.
+   * Until document rules are enforced the door's host-policy check
+   * ({@link assertMayDelete}) decides alone, so every document is allowed.
+   */
+  #documentRulesMayDelete: DeleteAuthorizer = () => Promise.resolve();
+
+  /** Refuses a signed delete that is not the DELETE_DOCUMENT of `idOrSlug`'s document. */
+  async #assertSignedDeleteOf(
+    idOrSlug: string,
+    signedDelete: ActionInput,
+    ctx: Context,
+  ): Promise<void> {
+    const deletes = resolvers.signedDeleteTarget(signedDelete);
+    const documentId = (await this.clientsOf(ctx).write.describe(idOrSlug))
+      .documentId;
+    if (deletes !== documentId) {
+      throw new GraphQLError(
+        deletes === undefined
+          ? `signedDelete is a ${signedDelete.type}, not the DELETE_DOCUMENT of ${documentId}`
+          : `signedDelete deletes ${deletes}, not ${documentId}`,
+        { extensions: { code: "BAD_USER_INPUT" } },
+      );
+    }
   }
 
   /**
@@ -311,6 +388,222 @@ export class ReactorSubgraph extends BaseSubgraph {
     return this.syncServingGate ? ctx.user?.address : undefined;
   }
 
+  /**
+   * Admits the documents a push creates in a drive the caller may write, by
+   * writing their rows before the push's checks run.
+   *
+   * A document a push creates has no rows here: under `defaultProtection` it
+   * is protected, it has no owner, and the edge from its drive is unapplied in
+   * the same push or in a later one (a pusher may page a document and its edge
+   * apart). The checks would refuse it, and the whole push with it. A push is
+   * for one collection, a drive's, and that drive is the new document's parent
+   * by construction. A caller who may write the drive may create documents in
+   * it, as `createDocument` under a parent allows, so each new document gets
+   * the rows a GraphQL create writes, owned by the caller: the bearer, not the
+   * signer of the operations. The per-operation checks and the check on an
+   * edge's target then pass through the owner row. A caller who cannot write
+   * the drive gets nothing written and is refused by those checks.
+   *
+   * Only an id that does not exist in storage is new (a deleted document
+   * exists), so a CREATE_DOCUMENT cannot claim an existing document. An id
+   * that already has any row here, a protection row or a grant (an earlier
+   * push of the same document, an operator's pre-grant), is not new: its rows
+   * are left as they are, and the checks decide the push on them. The rows
+   * are claimed in the store (`DocumentPermissionService.claimNewDocument`),
+   * so of two concurrent pushes of one new id one claims it and the other is
+   * decided on the winner's rows. The collection's drive itself is not
+   * admitted here: a drive created by a push is admitted only when its id
+   * already has rows that let the caller write it (a host such as Vetra Labs
+   * pre-grants it) or the caller is an operator, as before.
+   *
+   * Returns the ids this call claimed, for {@link #withdrawAdmission}.
+   */
+  async #admitNewDocuments(
+    envelopes: ReadonlyArray<SyncEnvelopeInput>,
+    ctx: Context,
+  ): Promise<string[]> {
+    const owner = ctx.user?.address;
+    const permissions = this.documentPermissionService;
+    if (!owner || !permissions) return [];
+
+    // Each new document's id, with the drive of every channel that carries it.
+    const drivesOf = new Map<string, Set<string>>();
+    for (const envelope of envelopes) {
+      const creates = (envelope.operations ?? []).filter(
+        (op) =>
+          op.operation.action.type === "CREATE_DOCUMENT" &&
+          writtenDocumentId(
+            "CREATE_DOCUMENT",
+            op.operation.action.input,
+            op.context.documentId,
+          ) === op.context.documentId,
+      );
+      if (creates.length === 0) continue;
+      const driveId = this.#collectionDriveOf(envelope.channelMeta.id);
+      if (driveId === undefined) continue;
+      for (const op of creates) {
+        const documentId = op.context.documentId;
+        if (documentId === driveId) continue;
+        const drives = drivesOf.get(documentId) ?? new Set<string>();
+        drives.add(driveId);
+        drivesOf.set(documentId, drives);
+      }
+    }
+    if (drivesOf.size === 0) return [];
+
+    const writable = new Map<string, boolean>();
+    const canWriteDrive = async (driveId: string): Promise<boolean> => {
+      let allowed = writable.get(driveId);
+      if (allowed === undefined) {
+        allowed = await this.authorizationService.canWrite(
+          driveId as CanonicalDocumentId,
+          owner,
+        );
+        writable.set(driveId, allowed);
+      }
+      return allowed;
+    };
+
+    const admitted: string[] = [];
+    for (const [documentId, drives] of drivesOf) {
+      let allowed = true;
+      for (const driveId of drives) {
+        if (!(await canWriteDrive(driveId))) {
+          allowed = false;
+          break;
+        }
+      }
+      if (!allowed) continue;
+      if (await this.clientsOf(ctx).write.isDocumentIdTaken(documentId)) {
+        continue;
+      }
+      admitted.push(documentId);
+    }
+
+    const claimed: string[] = [];
+    try {
+      for (const documentId of admitted) {
+        if (
+          await permissions.claimNewDocument(
+            documentId,
+            owner,
+            this.authorizationService.config.defaultProtection,
+          )
+        ) {
+          claimed.push(documentId);
+        }
+      }
+    } catch (error) {
+      await this.#withdrawAdmission(claimed, ctx);
+      throw error;
+    }
+    return claimed;
+  }
+
+  /**
+   * Withdraws the claims {@link #admitNewDocuments} made, for documents whose
+   * operations never reached an inbox: the two rows each claim inserted, the
+   * owner's grant and the protection row naming the owner. A failure is
+   * logged, so the push's own error is the one its caller hears.
+   */
+  async #withdrawAdmission(
+    documentIds: readonly string[],
+    ctx: Context,
+  ): Promise<void> {
+    const owner = ctx.user?.address;
+    const permissions = this.documentPermissionService;
+    if (!owner || !permissions) return;
+    for (const documentId of documentIds) {
+      try {
+        await permissions.releaseDocumentClaim(documentId, owner);
+      } catch (error) {
+        this.logger.error(
+          "Could not remove the rows written for @documentId, whose push failed: @error",
+          documentId,
+          error,
+        );
+      }
+    }
+  }
+
+  /** The drive of the collection a sync channel is for; undefined without the channel. */
+  #collectionDriveOf(channelId: string): string | undefined {
+    try {
+      return this.syncManager.getById(channelId).meta.collectionId.driveId;
+    } catch {
+      // No such channel: the push is refused when it is queued.
+      return undefined;
+    }
+  }
+
+  /**
+   * The app key's session this host signs its outgoing sync as, its
+   * requests' refusals as GraphQL errors; refused on a host that has none.
+   */
+  #syncSession(): {
+    status(): Promise<SyncSessionState>;
+    startApproval(o: {
+      host: string;
+      expiresInDays?: number;
+    }): SyncSessionState;
+  } {
+    const session = this.#remoteSync.session;
+    if (!session) {
+      throw new GraphQLError(
+        "This host does not sign its sync with the app's key: set its switchboard's sync.session to data-folder (PH_SWITCHBOARD_SYNC_SESSION).",
+      );
+    }
+    // A refused request (`SyncSessionRequestError`) is the caller's to read.
+    const asGraphQLError = (error: unknown): never => {
+      if (error instanceof Error && error.name === "SyncSessionRequestError") {
+        throw new GraphQLError(error.message);
+      }
+      throw error;
+    };
+    return {
+      status: () => session.status().catch(asGraphQLError),
+      startApproval: (o) => {
+        try {
+          return session.startApproval(o);
+        } catch (error) {
+          return asGraphQLError(error);
+        }
+      },
+    };
+  }
+
+  /**
+   * The canonical id of the local drive a publish URL's last segment names
+   * (an id or a slug here); a publish of anything else is refused.
+   */
+  async #localDriveId(url: string, ctx: Context): Promise<string> {
+    let segment: string;
+    try {
+      segment = parseDriveUrl(url).driveId;
+    } catch {
+      throw new GraphQLError(`Not a drive URL: ${url}`);
+    }
+    let drive;
+    try {
+      drive = await ctx.clients.read.get(segment, {
+        subject: this.viewSubject(ctx),
+      });
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        throw new GraphQLError(
+          `There is no drive "${segment}" here to publish`,
+        );
+      }
+      throw error;
+    }
+    if (!isDriveContainerType(drive.header.documentType)) {
+      throw new GraphQLError(
+        `"${segment}" is a ${drive.header.documentType}, not a drive`,
+      );
+    }
+    return drive.header.id;
+  }
+
   override typeDefs = gql(schemaSource);
 
   override resolvers: Resolvers = {
@@ -318,7 +611,8 @@ export class ReactorSubgraph extends BaseSubgraph {
       __resolveType: (node) => driveNodeTypeName(node),
     },
 
-    // Field resolver for PHDocument.operations - fetches operations on demand
+    // Field resolver for PHDocument.operations - fetches operations on demand,
+    // pinned to the write when a mutation returned the document
     PHDocument: {
       operations: async (parent, args, ctx: Context) => {
         this.logger.debug(
@@ -348,6 +642,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             this.clientsOf(ctx).read,
             { filter, paging: args.paging },
             this.viewSubject(ctx),
+            resolvers.readBackOf(parent)?.token,
           );
         } catch (error) {
           this.logFailure("Error in PHDocument.operations: @Error", error);
@@ -764,6 +1059,30 @@ export class ReactorSubgraph extends BaseSubgraph {
         return resolvers.peerAgreement(this.syncManager, args);
       },
 
+      // Instance administration: an operator's, whatever the policy (under
+      // OPEN isSupremeAdmin admits everyone).
+      remotes: async (_parent: unknown, _args: unknown, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to list sync remotes");
+        }
+        try {
+          return await resolvers.remotes(
+            this.syncManager,
+            this.#remoteSync.inspector,
+          );
+        } catch (error) {
+          this.logFailure("Error in remotes: @Error", error);
+          throw error;
+        }
+      },
+
+      syncSessionStatus: async (_parent, _args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to read the sync session");
+        }
+        return await this.#syncSession().status();
+      },
+
       pollSyncEnvelopes: async (
         _parent: unknown,
         args: {
@@ -919,7 +1238,6 @@ export class ReactorSubgraph extends BaseSubgraph {
           const result = await resolvers.createDocument(
             this.clientsOf(ctx),
             { document: args.document, parentIdOrSlug },
-            this.graphqlManager.reactorDriveClient,
             this.viewSubject(ctx),
           );
 
@@ -971,7 +1289,6 @@ export class ReactorSubgraph extends BaseSubgraph {
           const result = await resolvers.createEmptyDocument(
             this.clientsOf(ctx),
             { documentType: args.documentType, parentIdOrSlug },
-            this.graphqlManager.reactorDriveClient,
             this.viewSubject(ctx),
           );
 
@@ -1396,22 +1713,26 @@ export class ReactorSubgraph extends BaseSubgraph {
       deleteDocument: async (_parent, args, ctx: Context) => {
         this.logger.debug("deleteDocument(@args)", args);
         try {
-          const handle = await this.assertCanWrite(
+          const handle = await this.assertMayDelete(
             requireOneOf<string>(args, "idOrSlug", "identifier"),
             ctx,
           );
           const idOrSlug = handle.fetchIdentifier;
+          if (args.signedDelete) {
+            await this.#assertSignedDeleteOf(idOrSlug, args.signedDelete, ctx);
+          }
 
           // Resolve identifier (id or slug) to detect drive deletes for cache
           // invalidation. Only one read; no-op for non-drive callers via the
           // catch.
           const driveIdToInvalidate = await this.#resolveDriveId(idOrSlug, ctx);
 
-          const result = await resolvers.deleteDocument(
-            this.clientsOf(ctx),
-            { idOrSlug, propagate: args.propagate },
-            this.graphqlManager.reactorDriveClient,
-          );
+          const result = await resolvers.deleteDocument(this.clientsOf(ctx), {
+            idOrSlug,
+            propagate: args.propagate,
+            signedDelete: args.signedDelete,
+            mayDelete: this.#documentRulesMayDelete,
+          });
 
           if (result && driveIdToInvalidate) {
             this.graphqlManager.driveOwnershipCache.remove(driveIdToInvalidate);
@@ -1439,12 +1760,30 @@ export class ReactorSubgraph extends BaseSubgraph {
             "idsOrSlugs",
             "identifiers",
           )) {
-            const handle = await this.assertCanWrite(idOrSlug, ctx);
+            const handle = await this.assertMayDelete(idOrSlug, ctx);
             idsOrSlugs.push(handle.fetchIdentifier);
+          }
+          const { signedDeletes } = args;
+          if (signedDeletes) {
+            if (signedDeletes.length !== idsOrSlugs.length) {
+              throw new GraphQLError(
+                "signedDeletes needs one signed DELETE_DOCUMENT per document, in the order of idsOrSlugs",
+                { extensions: { code: "BAD_USER_INPUT" } },
+              );
+            }
+            for (const [index, idOrSlug] of idsOrSlugs.entries()) {
+              await this.#assertSignedDeleteOf(
+                idOrSlug,
+                signedDeletes[index],
+                ctx,
+              );
+            }
           }
           return await resolvers.deleteDocuments(this.clientsOf(ctx).write, {
             idsOrSlugs,
             propagate: args.propagate,
+            signedDeletes,
+            mayDelete: this.#documentRulesMayDelete,
           });
         } catch (error) {
           this.logFailure(
@@ -1502,6 +1841,13 @@ export class ReactorSubgraph extends BaseSubgraph {
 
       pushSyncEnvelopes: async (_parent, args, ctx: Context) => {
         this.logger.debug("pushSyncEnvelopes(@args)", args);
+        // The ids this push claimed for the documents it creates, and the ids
+        // whose operations an inbox took: a document whose operations did not
+        // arrive leaves no rows behind, one already queued keeps them.
+        const admission = {
+          documentIds: [] as string[],
+          queued: new Set<string>(),
+        };
 
         try {
           // A push claims or proves ownership exactly as a poll does. It has to
@@ -1520,6 +1866,13 @@ export class ReactorSubgraph extends BaseSubgraph {
               action: "push to",
             });
           }
+
+          // A document this push creates in a drive the caller writes gets its
+          // rows now, so the checks below pass through its owner row.
+          admission.documentIds = await this.#admitNewDocuments(
+            args.envelopes,
+            ctx,
+          );
 
           // The rules assertCanApplyActions follows: canMutate per distinct
           // (document, action type) for the operation's own document and, for a
@@ -1613,8 +1966,17 @@ export class ReactorSubgraph extends BaseSubgraph {
           return await resolvers.pushSyncEnvelopes(
             this.syncManager,
             mutableArgs,
+            (documentIds) => {
+              for (const documentId of documentIds) {
+                admission.queued.add(documentId);
+              }
+            },
           );
         } catch (error) {
+          await this.#withdrawAdmission(
+            admission.documentIds.filter((id) => !admission.queued.has(id)),
+            ctx,
+          );
           this.logFailure(
             "Error in pushSyncEnvelopes(@args): @Error",
             args,
@@ -1622,6 +1984,92 @@ export class ReactorSubgraph extends BaseSubgraph {
           );
           throw error;
         }
+      },
+
+      addRemoteDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to add a remote drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `added remote drive ${args.url}`,
+          ctx.user,
+        );
+        try {
+          return await resolvers.addRemoteDrive(
+            this.syncManager,
+            this.#remoteSync,
+            args,
+          );
+        } catch (error) {
+          this.logFailure(
+            "Error in addRemoteDrive(@args): @Error",
+            args,
+            error,
+          );
+          throw error;
+        }
+      },
+
+      publishDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to publish a drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `published drive to ${args.url}`,
+          ctx.user,
+        );
+        try {
+          const driveId = await this.#localDriveId(args.url, ctx);
+          return await resolvers.publishDrive(
+            this.syncManager,
+            this.#remoteSync.inspector,
+            { url: args.url, driveId },
+          );
+        } catch (error) {
+          this.logFailure("Error in publishDrive(@args): @Error", args, error);
+          throw error;
+        }
+      },
+
+      removeRemoteDrive: async (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to remove a remote drive");
+        }
+        logAdministration(
+          administrationLogger,
+          `removed remote ${args.name}`,
+          ctx.user,
+        );
+        try {
+          return await resolvers.removeRemoteDrive(this.syncManager, args);
+        } catch (error) {
+          this.logFailure(
+            "Error in removeRemoteDrive(@args): @Error",
+            args,
+            error,
+          );
+          throw error;
+        }
+      },
+
+      syncSessionApproval: (_parent, args, ctx: Context) => {
+        if (!this.authorizationService.isOperator(ctx.user?.address)) {
+          throw new ForbiddenError("to approve the sync session");
+        }
+        const session = this.#syncSession();
+        logAdministration(
+          administrationLogger,
+          `asked for the approval of the app key's sync credential for ${args.host}`,
+          ctx.user,
+        );
+        return session.startApproval({
+          host: args.host,
+          ...(args.expiresInDays == null
+            ? {}
+            : { expiresInDays: args.expiresInDays }),
+        });
       },
     },
 
@@ -1650,7 +2098,8 @@ export class ReactorSubgraph extends BaseSubgraph {
             Context
           >(
             () => this.documentChanges.subscribe(this.viewSubject(ctx)),
-            async (payload, filterArgs, filterCtx) => {
+            // Decided as the subscriber: a host session's in its scope.
+            asSubscriber(async (payload, filterArgs, filterCtx) => {
               if (!payload) return false;
 
               const search = {
@@ -1681,7 +2130,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 if (!canRead) return false;
               }
               return true;
-            },
+            }),
           );
           return filtered(rootValue as DocumentChangesPayload, args, ctx, info);
         },
@@ -1710,7 +2159,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 SUBSCRIPTION_TRIGGERS.JOB_CHANGES,
               );
             },
-            async (payload, filterArgs, filterCtx) => {
+            asSubscriber(async (payload, filterArgs, filterCtx) => {
               if (!payload || !filterArgs) return false;
               if (!matchesJobFilter(payload, filterArgs)) return false;
               if (
@@ -1735,7 +2184,7 @@ export class ReactorSubgraph extends BaseSubgraph {
                 payload.documentId as CanonicalDocumentId,
                 filterCtx as Context,
               );
-            },
+            }),
           );
           return filtered(rootValue as JobChangesPayload, args, ctx, info);
         },

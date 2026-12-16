@@ -2,9 +2,11 @@ import { command } from "cmd-ts";
 import type { phCliCommandNames } from "../command-names.js";
 import { accessTokenArgs } from "./access-token.js";
 import { debugArgs } from "./common.js";
-import { connectArgs } from "./connect.js";
+import { connectConfigArgs } from "./connect.js";
+import { credentialsListArgs } from "./credentials.js";
 import { generateArgs } from "./generate.js";
 import { hostCheckArgs } from "./host.js";
+import { identityPasswordArgs, logoutArgs, whoamiArgs } from "./identity.js";
 import { inspectArgs } from "./inspect.js";
 import { installArgs } from "./install.js";
 import { keyframesArgs } from "./keyframes.js";
@@ -13,12 +15,12 @@ import { loginArgs } from "./login.js";
 import { mcpArgs } from "./mcp.js";
 import { migrateArgs } from "./migrate.js";
 import { modelCheckArgs } from "./model.js";
+import { mutateArgs } from "./mutate.js";
 import { publishArgs } from "./publish.js";
 import { registryLoginArgs } from "./registry.js";
 import { runArgs } from "./run.js";
-import { switchboardArgs } from "./switchboard.js";
+import { tokenCreateArgs } from "./token.js";
 import { uninstallArgs } from "./uninstall.js";
-import { vetraArgs } from "./vetra.js";
 
 // Thin wrapper around `command()` that preserves the literal types of
 // `name` and `aliases` on the return value.
@@ -60,17 +62,25 @@ export const phCliHelpCommands = {
     description: "Generate powerhouse code",
     handler: () => {},
   }),
+  dev: helpCommand({
+    name: "dev",
+    args: debugArgs,
+    description:
+      "Run the project's dev host (hosts/dev) in dev mode: the same as `ph run dev`. A project with hosts/vetra and no hosts/dev runs that host",
+    handler: () => {},
+  }),
   vetra: helpCommand({
     name: "vetra",
-    args: vetraArgs,
+    args: debugArgs,
     description:
-      "Starts Vetra development environment with switchboard, reactor, and connect",
+      "Open Vetra Studio: `ph run @powerhousedao/vetra-cli/studio`, installing @powerhousedao/vetra-cli first when the project lacks it. The dev mode is `ph dev`",
     handler: () => {},
   }),
   connect: helpCommand({
     name: "connect",
-    args: connectArgs,
-    description: "Powerhouse Connect commands",
+    args: connectConfigArgs,
+    description:
+      "Run the project's connect host: `ph connect [studio|build|preview]` is `ph run connect dev|build|serve`. `ph connect config` reads and writes Connect's runtime configuration",
     handler: () => {},
   }),
   build: helpCommand({
@@ -116,7 +126,7 @@ export const phCliHelpCommands = {
     name: "mcp",
     args: mcpArgs,
     description:
-      "Serve the project's reactor-mcp tools over stdio, starting Vetra on the first tool call",
+      "Serve the project's reactor-mcp tools over stdio, starting the project's dev host on the first tool call",
     handler: () => {},
   }),
   keyframes: helpCommand({
@@ -130,7 +140,7 @@ export const phCliHelpCommands = {
     name: "migrate",
     args: migrateArgs,
     description:
-      "Run migrations. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
+      "Run migrations. `ph migrate` runs the identity step first (what a project kept of identities before Powerhouse 6.4; `--identity` runs it alone), then moves the project to a version. --document-models and --subgraphs convert legacy document models and legacy subgraphs.",
     handler: () => {},
   }),
   model: helpCommand({
@@ -140,23 +150,59 @@ export const phCliHelpCommands = {
       "Check or inspect this package's document models (experimental): `ph model check|inspect`",
     handler: () => {},
   }),
+  mutate: helpCommand({
+    name: "mutate",
+    args: mutateArgs,
+    description:
+      "Send a signed change to a document on a switchboard, as you: an action, a file of actions, a create or a delete",
+    handler: () => {},
+  }),
   switchboard: helpCommand({
     name: "switchboard",
-    aliases: ["reactor"],
-    args: switchboardArgs,
-    description: "Starts local Switchboard",
+    args: debugArgs,
+    description:
+      "Run the project's switchboard host (hosts/switchboard): the same as `ph run switchboard`",
     handler: () => {},
   }),
   login: helpCommand({
     name: "login",
     args: loginArgs,
-    description: "Authenticate with Renown using your Ethereum wallet",
+    description:
+      "Log in with Renown using your Ethereum wallet, at this project's Renown (auth.renown.url, else PH_CONNECT_RENOWN_URL, else the default); one login per Renown, kept in your home folder",
     handler: () => {},
   }),
   logout: helpCommand({
     name: "logout",
-    args: loginArgs,
-    description: "Deletes an existing session created with 'ph login'",
+    args: logoutArgs,
+    description:
+      "Withdraw the login at Renown and delete it; your pseudonym acts again",
+    handler: () => {},
+  }),
+  whoami: helpCommand({
+    name: "whoami",
+    args: whoamiArgs,
+    description: "Show who acts here: your Renown login, or your pseudonym",
+    handler: () => {},
+  }),
+  identity: helpCommand({
+    name: "identity",
+    args: identityPasswordArgs,
+    description:
+      "Your pseudonym and identities for services: `ph identity password` sets, changes or removes your pseudonym's password; `ph identity new` makes a key a service signs with (PH_IDENTITY_KEY)",
+    handler: () => {},
+  }),
+  credentials: helpCommand({
+    name: "credentials",
+    args: credentialsListArgs,
+    description:
+      "List the credentials this store's host accepts, and withdraw them: `list`, `withdraw`",
+    handler: () => {},
+  }),
+  token: helpCommand({
+    name: "token",
+    args: tokenCreateArgs,
+    description:
+      "Host session tokens for tools that sign nothing themselves: `create`, `approve`, `list`, `withdraw`",
     handler: () => {},
   }),
   install: helpCommand({

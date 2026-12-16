@@ -16,7 +16,8 @@ function SettingsTabLink({ tab }: { tab: SettingsTabEntry }) {
     <a
       {...link}
       className={twMerge(
-        "flex h-9 w-48 items-center gap-x-2 rounded-md pl-3 text-left text-foreground",
+        // A row of tabs on a narrow screen, a 12rem column from `sm` up.
+        "flex h-9 shrink-0 items-center gap-x-2 rounded-md px-3 text-left whitespace-nowrap text-foreground sm:w-48 sm:pr-0",
         current ? "cursor-default bg-accent" : "hover:bg-accent",
         tab.destructive && "text-destructive",
       )}
@@ -57,18 +58,24 @@ export function SettingsPage() {
           <Icon name="XmarkLight" size={24} />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Settings" className="flex flex-col p-3 pt-6">
-          <div className="flex flex-col gap-y-1">
+      {/* Below `sm` the tabs stack above the open one, as a wrapping row;
+          from `sm` up they are a column beside it (the design system's
+          settings modal does the same). */}
+      <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+        <nav
+          aria-label="Settings"
+          className="flex shrink-0 flex-col border-b border-border p-3 sm:border-b-0 sm:pt-6"
+        >
+          <div className="flex flex-wrap gap-1 sm:flex-col sm:flex-nowrap">
             {tabs.map((tab) => (
               <SettingsTabLink key={tab.id} tab={tab} />
             ))}
           </div>
-          <div className="mt-auto border-t border-border pt-2">
+          <div className="mt-2 border-t border-border pt-2 sm:mt-auto">
             <ThemeSwitch horizontal />
           </div>
         </nav>
-        <main className="m-6 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
+        <main className="m-3 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background sm:m-6">
           <Suspense name="SettingsTab">
             <Outlet />
           </Suspense>

@@ -97,6 +97,9 @@ describe.skipIf(process.platform === "win32")("spawnHost (real ph-cli)", () => {
       host: "sb",
       dataDir,
       readyTimeoutMs: 150_000,
+      // The child gets a whitelist of the env, not vitest's: no credential
+      // record re-checked at a real Renown in the background.
+      env: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
     });
     expect(host.record.host).toBe(HOST_NAME);
     expect(existsSync(path.join(projectRoot, ".ph"))).toBe(false);

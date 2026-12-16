@@ -231,6 +231,13 @@ type RehydratedRemote = {
   unheard: SyncOperation[];
 };
 
+/** A stored remote whose channel failed to connect, and why. */
+type UnconnectedRemote = {
+  meta: RemoteMeta;
+  error: unknown;
+  failedAtUtcMs: number;
+};
+
 const holdKey = (documentId: string, branch: string): string =>
   `${documentId}\u0000${branch}`;
 
@@ -357,6 +364,8 @@ export class SyncManager
   private derivingOutboxes = 0;
   private pruneDrainDeferred = false;
   private readonly removing = new Set<string>();
+  /** Names an add() has claimed and not registered yet: its record is being written. */
+  private readonly adding = new Set<string>();
   private readonly resets = new Map<string, Promise<void>>();
   // remote name -> the rebuild queued behind its running reset
   private readonly queuedResets = new Map<string, Promise<void>>();
@@ -381,6 +390,13 @@ export class SyncManager
   private readonly holds: ISyncHoldStorage;
   private readonly heldKeys = new Map<string, Map<string, SyncHoldRecord>>();
   private readonly records = new Map<string, RemoteMeta>();
+  /**
+   * Stored remotes whose channel did not connect (refused or unreachable), by
+   * name: their records stay for a re-add or the next startup, and the
+   * inspector lists them so a refusal is not silent. A re-add or a remove
+   * clears the entry.
+   */
+  private readonly unconnected = new Map<string, UnconnectedRemote>();
   private readonly versionCache = new Map<string, ProtocolVersions>();
   private readonly protocolVersionsOf: (
     documentId: string,
@@ -570,7 +586,7 @@ export class SyncManager
           record.name,
           error instanceof Error ? error.message : String(error),
         );
-        await this.dropRemoteAfterFailedInit(remote, false);
+        await this.dropRemoteAfterFailedInit(remote, false, error);
         continue;
       }
       if (unheard.length > 0) this.handleInboxAdded(remote, unheard);
@@ -1314,9 +1330,18 @@ export class SyncManager
       throw new Error("SyncManager is shutdown and cannot add remotes");
     }
 
-    if (this.remotes.has(name)) {
+    // The slot is claimed before the first await and held until the registry
+    // entry takes over, so a second add of the name cannot also pass this
+    // check while the first one's record is being written. A remove still
+    // deleting the name's rows holds it too (see remove()).
+    if (
+      this.remotes.has(name) ||
+      this.adding.has(name) ||
+      this.removing.has(name)
+    ) {
       throw new Error(`Remote with name '${name}' already exists`);
     }
+    this.adding.add(name);
 
     this.logger.debug(
       "Adding remote (@name, @collectionId, @channelConfig, @filter, @options, @id)",
@@ -1347,22 +1372,29 @@ export class SyncManager
     // The factory validates the config, so it runs BEFORE the record is
     // persisted: a config the factory rejects must not leave a durable remote
     // behind that every later startup would then try (and fail) to rehydrate.
-    const channel = this.channelFactory.instance(
-      remoteId,
-      name,
-      channelConfig,
-      this.cursorStorage,
-      collectionId,
-      filter,
-      this.operationIndex,
-      options,
-    );
-
-    await this.remoteStorage.upsert(this.recordOf(meta));
+    let channel: IChannel;
+    try {
+      channel = this.channelFactory.instance(
+        remoteId,
+        name,
+        channelConfig,
+        this.cursorStorage,
+        collectionId,
+        filter,
+        this.operationIndex,
+        options,
+      );
+      await this.remoteStorage.upsert(this.recordOf(meta));
+    } catch (error) {
+      this.adding.delete(name);
+      throw error;
+    }
+    this.unconnected.delete(name);
 
     const remote: Remote = { meta, channel };
 
     this.remotes.set(name, remote);
+    this.adding.delete(name);
     this.records.set(name, meta);
     const unheard = await this.wireRemote(remote);
 
@@ -1376,6 +1408,7 @@ export class SyncManager
       await this.dropRemoteAfterFailedInit(
         remote,
         !isCredentialOrNetworkError(error),
+        error,
       );
 
       throw error;
@@ -1394,7 +1427,15 @@ export class SyncManager
   }
 
   async remove(name: string): Promise<void> {
+    // Its record is being written: deleting the rows now would race that.
+    if (this.adding.has(name)) {
+      throw new Error(`Remote with name '${name}' is being added`);
+    }
     const remote = this.remotes.get(name);
+    if (!remote && this.unconnected.has(name)) {
+      await this.removeUnconnected(name);
+      return;
+    }
     if (!remote) {
       throw new Error(`Remote with name '${name}' does not exist`);
     }
@@ -1421,6 +1462,7 @@ export class SyncManager
       // finally still guarantees the slot is freed if one of them throws.
       this.remotes.delete(name);
       this.removing.delete(name);
+      this.unconnected.delete(name);
     }
   }
 
@@ -1501,6 +1543,19 @@ export class SyncManager
     this.connectionStateUnsubscribes.delete(record.name);
 
     if (recordKept) {
+      this.unconnected.set(record.name, {
+        meta: {
+          id: record.id,
+          name: record.name,
+          collectionId: record.collectionId,
+          channelConfig: record.channelConfig,
+          filter: record.filter,
+          options: record.options,
+          peer: record.peer,
+        },
+        error,
+        failedAtUtcMs: Date.now(),
+      });
       return;
     }
 
@@ -1539,11 +1594,19 @@ export class SyncManager
   private async dropRemoteAfterFailedInit(
     remote: Remote,
     removeStorageRecord: boolean,
+    error: unknown,
   ): Promise<void> {
     const name = remote.meta.name;
     // Same guard remove() takes: the remote is registered before init() runs,
     // so a batch could derive into mailboxes this teardown is closing.
     this.removing.add(name);
+    if (!removeStorageRecord) {
+      this.unconnected.set(name, {
+        meta: remote.meta,
+        error,
+        failedAtUtcMs: Date.now(),
+      });
+    }
     try {
       await this.teardownRemoteResources(remote);
       if (removeStorageRecord) {
@@ -1558,6 +1621,26 @@ export class SyncManager
       );
     } finally {
       this.remotes.delete(name);
+      this.removing.delete(name);
+    }
+  }
+
+  /**
+   * Deletes a stored remote that has no channel. Holds the slot as remove()
+   * does for a connected one: until its rows are gone, an add of the same name
+   * is refused, so a record that add writes cannot be deleted under it.
+   */
+  private async removeUnconnected(name: string): Promise<void> {
+    if (this.removing.has(name)) {
+      throw new Error(`Remote with name '${name}' is being removed`);
+    }
+    this.removing.add(name);
+    try {
+      await this.remoteStorage.remove(name);
+      await this.cursorStorage.remove(name);
+      await this.forgetRemote(name);
+    } finally {
+      this.unconnected.delete(name);
       this.removing.delete(name);
     }
   }
@@ -1616,6 +1699,10 @@ export class SyncManager
   }
 
   async inspectRemote(remoteName: string): Promise<RemoteSyncInspection> {
+    const unconnected = this.remotes.has(remoteName)
+      ? undefined
+      : this.unconnected.get(remoteName);
+    if (unconnected) return this.unconnectedInspectionOf(unconnected);
     const remote = this.getByName(remoteName);
     return this.inspectionOf(remote);
   }
@@ -1624,6 +1711,10 @@ export class SyncManager
     const out: RemoteSyncInspection[] = [];
     for (const remote of [...this.remotes.values()]) {
       out.push(await this.inspectionOf(remote));
+    }
+    for (const [name, unconnected] of [...this.unconnected]) {
+      if (this.remotes.has(name)) continue;
+      out.push(await this.unconnectedInspectionOf(unconnected));
     }
     return out;
   }
@@ -1678,6 +1769,48 @@ export class SyncManager
         deadLetter: channel.deadLetter.items.length,
       },
       connection: deriveConnectionHealth(channel.getConnectionState()),
+    };
+  }
+
+  /** A remote without a channel: its stored cursors, nothing live, the failure as an `error` connection. */
+  private async unconnectedInspectionOf(
+    unconnected: UnconnectedRemote,
+  ): Promise<RemoteSyncInspection> {
+    const { meta, error, failedAtUtcMs } = unconnected;
+    const cursors = await this.cursorStorage.list(meta.name);
+    const cursorInfo = (cursorType: "inbox" | "outbox"): RemoteCursorInfo => {
+      const stored = cursors.find((c) => c.cursorType === cursorType);
+      return {
+        cursorType,
+        cursorOrdinal: stored?.cursorOrdinal ?? 0,
+        lastSyncedAtUtcMs: stored?.lastSyncedAtUtcMs,
+        liveAckOrdinal: 0,
+        liveLatestOrdinal: 0,
+      };
+    };
+    const url = meta.channelConfig.parameters.url;
+    return {
+      remoteName: meta.name,
+      remoteId: meta.id,
+      inboxCursor: cursorInfo("inbox"),
+      outboxCursor: cursorInfo("outbox"),
+      mailboxDepths: { inbox: 0, outbox: 0, deadLetter: 0 },
+      connection: deriveConnectionHealth({
+        state: "error",
+        failureCount: 1,
+        lastSuccessUtcMs: 0,
+        lastFailureUtcMs: failedAtUtcMs,
+        pushBlocked: false,
+        pushFailureCount: 0,
+        receivingPages: false,
+        requiresAuth: isDriveAuthError(error),
+      }),
+      unconnected: {
+        collectionId: meta.collectionId.key,
+        channelType: meta.channelConfig.type,
+        ...(typeof url === "string" ? { url } : {}),
+        error: error instanceof Error ? error.message : String(error),
+      },
     };
   }
 
@@ -1749,6 +1882,9 @@ export class SyncManager
     if (this.removing.has(name)) {
       throw new Error(`Remote with name '${name}' is being removed`);
     }
+    if (this.adding.has(name)) {
+      throw new Error(`Remote with name '${name}' is being added`);
+    }
     const live = this.remotes.get(name);
     const meta = live?.meta ?? this.records.get(name);
     if (!meta) {
@@ -1814,6 +1950,7 @@ export class SyncManager
       await this.failReset(fresh, error);
       throw error;
     }
+    this.unconnected.delete(name);
 
     await this.activateRemote(fresh, unheard, channel.outbox.ackOrdinal);
   }
@@ -1845,11 +1982,15 @@ export class SyncManager
     this.logResetFailure(name, error);
     this.remotes.delete(name);
     this.removing.delete(name);
+    const meta = this.records.get(name);
+    if (meta) {
+      this.unconnected.set(name, { meta, error, failedAtUtcMs: Date.now() });
+    }
   }
 
   private async failReset(fresh: Remote, error: unknown): Promise<void> {
     this.logResetFailure(fresh.meta.name, error);
-    await this.dropRemoteAfterFailedInit(fresh, false);
+    await this.dropRemoteAfterFailedInit(fresh, false, error);
   }
 
   private logResetFailure(name: string, error: unknown): void {

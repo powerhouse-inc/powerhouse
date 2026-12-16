@@ -188,7 +188,7 @@ describe("inspection subgraph: dead-letter cursor", () => {
       .buildModule();
     const sync = module.reactorModule!.syncModule!;
     await sync.syncManager.add("r", DriveCollectionId.forDrive("d"), {
-      type: "gql",
+      type: "polling",
       parameters: {},
     });
     for (let i = 0; i < 3; i++) {

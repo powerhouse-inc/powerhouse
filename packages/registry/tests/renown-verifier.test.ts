@@ -10,6 +10,7 @@ const mockVerifyAuthCredential = vi.fn();
 vi.mock("@renown/sdk", () => ({
   verifyAuthCredential: (...args: unknown[]): unknown =>
     mockVerifyAuthCredential(...args) as unknown,
+  bearerAudienceOf: (url: string) => new URL(url).host,
 }));
 
 const DID = "did:pkh:eip155:1:0xabc";
@@ -86,9 +87,10 @@ describe("renown issuer list", () => {
     mockVerifyAuthCredential.mockResolvedValue({ did: DID });
     await make([A, B])("t");
     expect(mockVerifyAuthCredential).toHaveBeenCalledTimes(1);
+    // The registry's authority: a bearer may name its URL or the authority.
     expect(mockVerifyAuthCredential.mock.calls[0][1]).toMatchObject({
       renownUrl: A,
-      audience: "https://reg.test",
+      audiences: ["reg.test"],
     });
   });
 

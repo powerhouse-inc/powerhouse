@@ -78,6 +78,12 @@ export const initArgs = {
     description:
       "Deprecated: no longer needed, `ph init` always scaffolds the hosts/ folder. Accepted with a warning; will be removed in a future release.",
   }),
+  renown: option({
+    type: optional(string),
+    long: "renown",
+    description:
+      "The Renown this project signs in at, written to auth.renown.url and connect.renown.url. You must be logged in there: ph login --renown-url <url>.",
+  }),
   clone: option({
     type: optional(string),
     long: "clone",

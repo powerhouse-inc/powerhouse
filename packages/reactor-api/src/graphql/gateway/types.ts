@@ -52,17 +52,37 @@ export type WsHandlers<TContext = unknown> = {
 export const WS_CLOSE_REASON_AUTHENTICATION_REQUIRED =
   "authentication-required";
 
-/** A bearer was sent and could not be verified. */
+/**
+ * A bearer was sent and could not be verified: what a host before F3g closes
+ * every bearer refusal with. A client that sent a bearer naming the host
+ * reads it as such a host's answer, and connects once more without `aud`.
+ */
 export const WS_CLOSE_REASON_BEARER_REJECTED = "bearer-rejected";
+
+/**
+ * A bearer was sent and refused for a reason that is not about the host it
+ * names (a bad signature, a refused credential, no licence): an F3g host's
+ * answer, which no retry without `aud` would change.
+ */
+export const WS_CLOSE_REASON_BEARER_REFUSED = "bearer-refused";
 
 /** An admitted connection's credential was revoked or no longer verifies. */
 export const WS_CLOSE_REASON_CREDENTIAL_REVOKED = "credential-revoked";
+
+/** The bearer is for another host (its `aud`, F3g). */
+export const WS_CLOSE_REASON_AUDIENCE_MISMATCH = "audience-mismatch";
+
+/** The bearer names no host though its client marks it as naming one (F3g). */
+export const WS_CLOSE_REASON_AUDIENCE_MISSING = "audience-missing";
 
 /** Every reason a refusal closes with, for a client matching on the set. */
 export const WS_AUTH_CLOSE_REASONS = [
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
   WS_CLOSE_REASON_BEARER_REJECTED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   WS_CLOSE_REASON_CREDENTIAL_REVOKED,
+  WS_CLOSE_REASON_AUDIENCE_MISMATCH,
+  WS_CLOSE_REASON_AUDIENCE_MISSING,
 ] as const;
 
 export type WsDisposer = { dispose: () => void | Promise<void> };
@@ -178,8 +198,8 @@ export interface IHttpAdapter {
 
   /**
    * Mount a Fetch API handler. Returns a handle whose `dispose()` removes it.
-   * - exact = false (default): exact path match.
-   * - exact = true: prefix match - handler also receives all sub-paths.
+   * - prefix = false (default): exact path match.
+   * - prefix = true: prefix match - handler also receives all sub-paths.
    *
    * Mounting a path that already holds a fetch mount of the same kind
    * replaces the previous one (last write wins).
@@ -187,11 +207,7 @@ export interface IHttpAdapter {
   mount(
     path: string,
     handler: FetchHandler,
-    options?: {
-      prefix?: boolean;
-      /** @deprecated Misleading name: this always meant *prefix*, not exact. */
-      exact?: boolean;
-    },
+    options?: { prefix?: boolean },
   ): AdapterRouteHandle;
 
   /**

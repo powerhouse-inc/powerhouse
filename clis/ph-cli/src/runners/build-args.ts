@@ -28,26 +28,44 @@ export function withBuildArgs(schema: RunnerArgsSchema): RunnerArgsSchema {
   };
 }
 
+/** `argv` split into `--ignore-type-errors` and everything else. */
+function splitBuildArgs(argv: readonly string[], schema: RunnerArgsSchema) {
+  const options = new Set(schema.options);
+  const own: string[] = [];
+  const rest: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token.split("=")[0] === IGNORE_TYPE_ERRORS) {
+      own.push(token);
+      continue;
+    }
+    rest.push(token);
+    // An option's value is not an argument.
+    if (options.has(token) && i + 1 < argv.length) rest.push(argv[++i]);
+  }
+  return { own, rest };
+}
+
+/** `ctx` without `--ignore-type-errors`, for ph-run's parser, which does not
+ * know it. */
+export function withoutBuildArgs(
+  ctx: RunnerContext,
+  schema: RunnerArgsSchema,
+): RunnerContext {
+  return { ...ctx, argv: splitBuildArgs(ctx.argv ?? [], schema).rest };
+}
+
 /**
  * `--ignore-type-errors` as this invocation passed it, or undefined when it
- * did not. `build` reads no other argument, so another one's value is not
- * parsed here: a compound's later member must not fail on it after an earlier
- * one built.
+ * did not. Another argument's value is not parsed here: a compound's later
+ * member must not fail on it after an earlier one built.
  */
 export async function ignoreTypeErrorsOf(
   ctx: RunnerContext,
   schema: RunnerArgsSchema,
   hostFile: string,
 ): Promise<boolean | undefined> {
-  const argv = ctx.argv ?? [];
-  const options = new Set(schema.options);
-  const own: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const token = argv[i];
-    if (token.split("=")[0] === IGNORE_TYPE_ERRORS) own.push(token);
-    // An option's value is not an argument.
-    else if (options.has(token)) i++;
-  }
+  const { own } = splitBuildArgs(ctx.argv ?? [], schema);
   if (own.length === 0) return undefined;
   const result = await runSafely(invocation, own);
   if (result._tag === "error") {

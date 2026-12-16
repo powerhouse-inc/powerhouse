@@ -600,7 +600,27 @@ export function envTokenable<S extends z.ZodType>(
 }
 
 export {
+  connectConfigSwitchboards,
   driveAddressMessage,
   switchboardOfDrive,
+  type ConnectSwitchboardConfig,
   type SwitchboardDrive,
 } from "./drive-address.js";
+
+export {
+  HOST_SESSION_LABEL_MAX,
+  HOST_SESSION_LABEL_RULES,
+  HOST_SESSION_LABEL_SEPARATOR,
+  HOST_SESSION_MAX_DAYS,
+  holdsUnshowable,
+  hostSessionAskedLabelProblem,
+  hostSessionAuthority,
+  hostSessionDaysProblem,
+  hostSessionGrantProblem,
+  hostSessionLabel,
+  hostSessionLabelParts,
+  hostSessionLabelProblem,
+  hostSessionLabelRoom,
+  showableText,
+  signedCredentialProblem,
+} from "./host-session-grant.js";

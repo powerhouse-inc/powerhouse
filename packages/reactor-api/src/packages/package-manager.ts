@@ -216,12 +216,21 @@ export class PackageManager implements IPackageManager {
     return { logger: this.logger, report: this.options.reportError };
   }
 
+  /** See {@link IPackageManagerOptions.modelsOnly}. */
+  private readonly modelsOnly: ReadonlySet<string>;
+
   constructor(
     loaders: IPackageLoader[],
     protected options: IPackageManagerOptions,
   ) {
     this.loaders = loaders;
+    this.modelsOnly = new Set(options.modelsOnly ?? []);
     this.eventEmitter.setMaxListeners(0);
+  }
+
+  /** The packages whose code loads too: subgraphs, processors and pieces. */
+  private withCode(packages: string[]): string[] {
+    return packages.filter((pkg) => !this.modelsOnly.has(pkg));
   }
 
   public async init(): Promise<PackageManagerResult> {
@@ -271,19 +280,22 @@ export class PackageManager implements IPackageManager {
       ),
       ...this.settle("document models", documentModelLoads, this.docModelsMap),
     ]);
+    // A models-only package is not asked for these at all, so nothing of it
+    // is reported missing either.
+    const withCode = this.withCode(requested);
     const subgraphsMap = this.settle(
       "subgraphs",
-      await this.loadSubgraphs(requested),
+      await this.loadSubgraphs(withCode),
       this.subgraphsMap,
     );
     const processorsMap = this.settle(
       "processors",
-      await this.loadProcessors(requested),
+      await this.loadProcessors(withCode),
       this.processorMap,
     );
     const piecesMap = this.settle(
       "pieces",
-      await this.loadPieces(requested),
+      await this.loadPieces(withCode),
       this.piecesMap,
     );
 
@@ -636,6 +648,7 @@ export class PackageManager implements IPackageManager {
   }
 
   private async updateSubgraphsForPackage(pkg: string): Promise<void> {
+    if (this.modelsOnly.has(pkg)) return;
     this.logger.debug(`Updating subgraphs for package: ${pkg}`);
     const load = (await this.loadSubgraphs([pkg])).get(pkg);
     if (!this.subscribedPackages.has(pkg)) return;
@@ -661,6 +674,7 @@ export class PackageManager implements IPackageManager {
   }
 
   private async updateProcessorsForPackage(pkg: string): Promise<void> {
+    if (this.modelsOnly.has(pkg)) return;
     this.logger.debug(`Updating processors for package: ${pkg}`);
     const load = (await this.loadProcessors([pkg])).get(pkg);
     if (!this.subscribedPackages.has(pkg)) return;
@@ -669,6 +683,7 @@ export class PackageManager implements IPackageManager {
   }
 
   private async updatePiecesForPackage(pkg: string): Promise<void> {
+    if (this.modelsOnly.has(pkg)) return;
     this.logger.debug(`Updating pieces for package: ${pkg}`);
     const load = (await this.loadPieces([pkg])).get(pkg);
     if (!this.subscribedPackages.has(pkg)) return;
@@ -742,20 +757,22 @@ export class PackageManager implements IPackageManager {
         this.updatePiecesForPackage(pkg),
       );
 
+      // A models-only package's code is never loaded, so its changes are not followed.
+      const withCode = !this.modelsOnly.has(pkg);
       for (const loader of this.loaders) {
         if (loader.onDocumentModelsChange) {
           unsubs.push(loader.onDocumentModelsChange(pkg, onDocumentModels));
         }
-        if (loader.onSubgraphsChange) {
+        if (withCode && loader.onSubgraphsChange) {
           unsubs.push(loader.onSubgraphsChange(pkg, onSubgraphs));
         }
         if (loader.onScalarsChange) {
           unsubs.push(loader.onScalarsChange(pkg, onScalars));
         }
-        if (loader.onProcessorsChange) {
+        if (withCode && loader.onProcessorsChange) {
           unsubs.push(loader.onProcessorsChange(pkg, onProcessors));
         }
-        if (loader.onPiecesChange) {
+        if (withCode && loader.onPiecesChange) {
           unsubs.push(loader.onPiecesChange(pkg, onPieces));
         }
       }
@@ -769,7 +786,10 @@ export class PackageManager implements IPackageManager {
   }
 
   private getAllPackageNames(): string[] {
-    const packageNames = new Set(this.options.packages);
+    const packageNames = new Set([
+      ...(this.options.packages ?? []),
+      ...this.modelsOnly,
+    ]);
     if (this.options.configFile) {
       for (const name of this.getPackageNamesFromConfigFile(
         this.options.configFile,

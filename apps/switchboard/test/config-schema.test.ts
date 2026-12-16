@@ -62,18 +62,16 @@ describe("switchboardConfigSchema", () => {
       documentModelSubgraphs: true,
       privacy: { enabled: false },
     });
-    // Unset is its own state: the plugin host with the default composition.
-    expect(config.features.pluginHost).toBeUndefined();
     expect(config.attachments).toEqual({ storage: { kind: "filesystem" } });
     expect(config.auth.documentPermissions).toEqual({ enabled: false });
     expect(config.auth.access).toEqual({ mode: "open" });
   });
 
-  it("refuses ACCESS=members, pointing at licensed", () => {
+  it("refuses ACCESS=members like any other unknown value", () => {
     expect(() =>
       switchboardConfigSchema.parse({ auth: { access: { mode: "members" } } }),
     ).toThrow(
-      "ACCESS=members is not supported; use ACCESS=licensed with Vetra's gate",
+      "ACCESS=members is not supported: use ACCESS=open (the default) or ACCESS=licensed",
     );
   });
 
@@ -135,13 +133,54 @@ describe("switchboardConfigSchema", () => {
       { protocol: { createSignaturePolicy: "v3" as "legacy" } },
     ],
     ["a PG major it does not ship", { storage: { forcePgVersion: 15 as 16 } }],
+    [
+      "a models-only package that is not a list",
+      { packages: { modelsOnly: "@powerhousedao/vetra" as never } },
+    ],
+    [
+      "a sync session that is not the data folder's",
+      { sync: { session: "instance" as never } },
+    ],
+    ["an empty sync project dir", { sync: { projectDir: "" } }],
   ])("refuses %s", (_name, layer) => {
     expect(switchboardConfigSchema.safeParse(layer).success).toBe(false);
+  });
+
+  it("loads no package for its models only unless packages.modelsOnly names it", () => {
+    expect(switchboardConfigSchema.parse({}).packages.modelsOnly).toEqual([]);
+    expect(
+      switchboardConfigSchema.parse({
+        packages: {
+          list: ["@acme/app"],
+          modelsOnly: ["@powerhousedao/vetra", "/pkgs/models"],
+        },
+      }).packages,
+    ).toMatchObject({
+      list: ["@acme/app"],
+      modelsOnly: ["@powerhousedao/vetra", "/pkgs/models"],
+    });
+  });
+
+  it("signs outgoing sync with the app key only when sync.session names it", () => {
+    expect(switchboardConfigSchema.parse({}).sync).toEqual({});
+    expect(
+      switchboardConfigSchema.parse({
+        sync: { session: "data-folder", projectDir: "/work/app" },
+      }).sync,
+    ).toEqual({ session: "data-folder", projectDir: "/work/app" });
+    const refused = switchboardConfigSchema.safeParse({
+      sync: { session: "instance" },
+    });
+    expect(refused.error?.issues[0]?.message).toBe(
+      'sync.session (PH_SWITCHBOARD_SYNC_SESSION) "instance" is not supported: use data-folder, or leave it unset',
+    );
   });
 });
 
 describe("the config modules", () => {
-  it("load without the server", async () => {
+  // The env mapping loads reactor-api from source: about 8 s on Windows
+  // when no other test file has transformed it yet.
+  it("load without the server", { timeout: 60_000 }, async () => {
     vi.doMock("../src/server.mjs", () => {
       throw new Error("the server was loaded");
     });
@@ -171,6 +210,20 @@ describe("switchboardConfigLayerSchema", () => {
     expect(layer.safeParse({ server: { port: 1 } }).success).toBe(false);
     expect(layer.safeParse({ drive: {} }).success).toBe(false);
     expect(layer.safeParse({ server: { basePath: "/x" } }).success).toBe(true);
+  });
+
+  it("takes the identity's Renown user file next to its keypair", () => {
+    const identity = {
+      keypairPath: "/id/.keypair.json",
+      storagePath: "/id/.renown.json",
+    };
+    expect(layer.parse({ identity })).toEqual({ identity });
+    expect(switchboardConfigSchema.parse({ identity }).identity).toEqual(
+      identity,
+    );
+    expect(layer.safeParse({ identity: { storagePath: 1 } }).success).toBe(
+      false,
+    );
   });
 
   it("emits a JSON Schema once the map key is omitted", () => {

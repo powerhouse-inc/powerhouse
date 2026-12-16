@@ -11,7 +11,7 @@ A subgraph adds GraphQL queries and mutations to Switchboard. Every document mod
 
 `ph generate subgraph` turns the name into kebab case, so `--name "Todo Search"` gives `todo-search`. That name is the directory, the route, and the name Switchboard checks.
 
-Switchboard refuses a subgraph whose name another subgraph holds. `ph generate subgraph` checks the name of a new subgraph first, whether you pass `--name` or `--document`. It writes nothing when the kebab-case name is one of these:
+Switchboard refuses a subgraph whose name another subgraph holds. `ph generate subgraph --name` checks the name of a new subgraph first. It writes nothing when the kebab-case name is one of these:
 
 - A core subgraph: `analytics`, `system`, `r`, `inspection`, `inspection-admin` or `auth`.
 - The subgraph of a document model that every Switchboard loads: `document-drive`, `document-model`, `reactor-drive` or `reactor-group`.

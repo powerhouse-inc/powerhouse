@@ -352,6 +352,79 @@ function issuedTo(
   );
 }
 
+/**
+ * A GraphQL error answer: the messages joined, as before, and the
+ * `extensions.code` of each error that named one, so a caller can tell an
+ * answer apart by its code instead of its wording.
+ */
+export class SwitchboardRequestError extends Error {
+  readonly codes: readonly string[];
+  /** The HTTP status the answer came with, when it came over HTTP. */
+  readonly status?: number;
+  /** Why a host refused the request's bearer (F3g), when it named a reason. */
+  readonly reason?: string;
+
+  constructor(
+    errors: readonly { message: string; extensions?: unknown }[],
+    http: { status?: number; reason?: string } = {},
+  ) {
+    super(errors.map((e) => e.message).join("; "));
+    this.name = "SwitchboardRequestError";
+    this.codes = errors.flatMap((e) => {
+      const code = (e.extensions as { code?: unknown } | undefined)?.code;
+      return typeof code === "string" ? [code] : [];
+    });
+    if (http.status !== undefined) this.status = http.status;
+    if (http.reason !== undefined) this.reason = http.reason;
+  }
+}
+
+/** An HTTP answer that was no GraphQL answer: its status, and the reason a refusal named. */
+export class SwitchboardHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly reason?: string,
+  ) {
+    super(`Switchboard request failed: ${status}`);
+    this.name = "SwitchboardHttpError";
+  }
+}
+
+/**
+ * The status and reason of a request a switchboard refused (F3g's refusals
+ * name a reason; a pre-F3g host's do not), for the retry without `aud`.
+ */
+export function switchboardRefusalOf(
+  error: unknown,
+): { status: number; reason?: string } | undefined {
+  const { status, reason } = (error ?? {}) as {
+    status?: unknown;
+    reason?: unknown;
+  };
+  if (typeof status !== "number") return undefined;
+  return typeof reason === "string" ? { status, reason } : { status };
+}
+
+/** The reason a refused answer names: its body's `reason`, an error's, else `WWW-Authenticate`'s. */
+function refusalReasonOf(
+  response: Response,
+  body: { reason?: unknown; errors?: { extensions?: unknown }[] } | undefined,
+): string | undefined {
+  if (typeof body?.reason === "string") return body.reason;
+  for (const error of body?.errors ?? []) {
+    const reason = (error.extensions as { reason?: unknown } | undefined)
+      ?.reason;
+    if (typeof reason === "string") return reason;
+  }
+  const challenge =
+    typeof response.headers?.get === "function"
+      ? response.headers.get("www-authenticate")
+      : null;
+  return challenge
+    ? /error_description="([^"]*)"/.exec(challenge)?.[1]
+    : undefined;
+}
+
 /** Per-request options: `token` is a Renown bearer token that authenticates
  * the request (sent as `Authorization: Bearer <token>` over HTTP). */
 export interface SwitchboardRequestOptions {
@@ -369,6 +442,52 @@ export type SwitchboardRequestFn = (
 /** Where a SwitchboardClient reads from: an HTTP endpoint or a local executor. */
 export type SwitchboardSource = string | SwitchboardRequestFn;
 
+/** One issued credential as the read model lists it: its id, and whether revoked there. */
+export type IssuedCredentialStatus = { id: string; revoked: boolean };
+
+/**
+ * A credential as the renown-package's credential document takes it: the
+ * input of `renown_issueCredential`, and of its document's INIT action.
+ */
+export function renownCredentialInput(
+  credential: PowerhouseVerifiableCredential,
+): Record<string, unknown> {
+  return {
+    id: credential.id,
+    context: credential["@context"],
+    type: credential.type,
+    issuer: {
+      id: credential.issuer.id,
+      ethereumAddress: credential.issuer.ethereumAddress,
+    },
+    credentialSubject: {
+      id: credential.credentialSubject.id,
+      app: credential.credentialSubject.app,
+    },
+    credentialSchema: {
+      id: credential.credentialSchema.id,
+      type: credential.credentialSchema.type,
+    },
+    issuanceDate: credential.issuanceDate,
+    expirationDate: credential.expirationDate || undefined,
+    proof: {
+      type: credential.proof.type,
+      created: credential.proof.created,
+      verificationMethod: credential.proof.verificationMethod,
+      proofPurpose: credential.proof.proofPurpose,
+      proofValue: credential.proof.proofValue,
+      ethereumAddress: credential.proof.ethereumAddress,
+      eip712: {
+        domain: {
+          version: credential.proof.eip712.domain.version,
+          chainId: credential.proof.eip712.domain.chainId,
+        },
+        primaryType: credential.proof.eip712.primaryType,
+      },
+    },
+  };
+}
+
 // Reads and writes a Switchboard reactor's `renown-read-model` subgraph and
 // document mutations over GraphQL, replacing the Renown Next.js REST proxy.
 export class SwitchboardClient {
@@ -377,11 +496,18 @@ export class SwitchboardClient {
   // Set once the switchboard has rejected `execute`, so later writes skip the probe.
   #legacyMutate = false;
 
-  constructor(source: SwitchboardSource) {
+  /** `timeoutMs` bounds each HTTP request; a local executor is not bounded. */
+  constructor(source: SwitchboardSource, options: { timeoutMs?: number } = {}) {
     if (typeof source === "string") {
       this.#endpoint = source;
-      this.#transport = (query, variables, options) =>
-        this.#post(source, query, variables, options?.token);
+      this.#transport = (query, variables, requestOptions) =>
+        this.#post(
+          source,
+          query,
+          variables,
+          requestOptions?.token,
+          options.timeoutMs,
+        );
     } else {
       this.#transport = source;
     }
@@ -397,6 +523,7 @@ export class SwitchboardClient {
     query: string,
     variables: Record<string, unknown>,
     token?: string,
+    timeoutMs?: number,
   ): Promise<unknown> {
     const response = await fetch(endpoint, {
       method: "POST",
@@ -405,18 +532,30 @@ export class SwitchboardClient {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: JSON.stringify({ query, variables }),
+      ...(timeoutMs !== undefined
+        ? { signal: AbortSignal.timeout(timeoutMs) }
+        : {}),
     });
     /* A validation failure comes back as 400 WITH a GraphQL error body, so read
        it before judging the status: the messages say what was wrong, the code
        only that something was. */
     const body = (await response.json().catch(() => undefined)) as
-      | { data?: unknown; errors?: { message: string }[] }
+      | {
+          data?: unknown;
+          reason?: unknown;
+          errors?: { message: string; extensions?: unknown }[];
+        }
       | undefined;
+    const reason = response.ok ? undefined : refusalReasonOf(response, body);
+    const http = {
+      status: response.status,
+      ...(reason !== undefined ? { reason } : {}),
+    };
     if (body?.errors?.length) {
-      throw new Error(body.errors.map((e) => e.message).join("; "));
+      throw new SwitchboardRequestError(body.errors, http);
     }
     if (!response.ok || !body) {
-      throw new Error(`Switchboard request failed: ${response.status}`);
+      throw new SwitchboardHttpError(response.status, reason);
     }
     // `#request` rejects an empty `data` for every transport, HTTP or local.
     return body.data;
@@ -469,13 +608,13 @@ export class SwitchboardClient {
     return mostRecent ? reshapeCredential(mostRecent) : undefined;
   }
 
-  // Every credential (address, chainId) issued to `appDid`, revoked and expired
-  // included: that the address once delegated to the key does not change.
-  async getIssuedCredentials(params: {
+  // The read model's rows for every credential (address, chainId) issued to
+  // `appDid`, revoked and expired included, the binding re-checked.
+  async #issuedRows(params: {
     address: string;
     chainId: number;
     appDid: string;
-  }): Promise<PowerhouseVerifiableCredential[]> {
+  }): Promise<ReadRenownCredential[]> {
     const { address, chainId, appDid } = params;
     const { renownCredentials } = await this.#request<{
       renownCredentials: ReadRenownCredential[];
@@ -487,10 +626,20 @@ export class SwitchboardClient {
         includeRevoked: true,
       },
     });
+    return renownCredentials.filter((row) =>
+      issuedTo(row, address, chainId, appDid),
+    );
+  }
 
+  // Every credential (address, chainId) issued to `appDid`, revoked and expired
+  // included: that the address once delegated to the key does not change.
+  async getIssuedCredentials(params: {
+    address: string;
+    chainId: number;
+    appDid: string;
+  }): Promise<PowerhouseVerifiableCredential[]> {
     const credentials: PowerhouseVerifiableCredential[] = [];
-    for (const row of renownCredentials) {
-      if (!issuedTo(row, address, chainId, appDid)) continue;
+    for (const row of await this.#issuedRows(params)) {
       try {
         credentials.push(reshapeCredential(row));
       } catch {
@@ -498,6 +647,25 @@ export class SwitchboardClient {
       }
     }
     return credentials;
+  }
+
+  /**
+   * Of every credential (address, chainId) issued to `appDid`, revoked and
+   * expired included, its id and whether the read model revoked it. For a
+   * caller holding one of them this says of that credential alone: a row with
+   * its id, not revoked, means it is held; revoked, withdrawn; no row with its
+   * id, that this read model never held it (or has not indexed it yet), what
+   * the rows for the key's other credentials say notwithstanding.
+   */
+  async getIssuedCredentialStatuses(params: {
+    address: string;
+    chainId: number;
+    appDid: string;
+  }): Promise<IssuedCredentialStatus[]> {
+    return (await this.#issuedRows(params)).map((row) => ({
+      id: row.credentialId,
+      revoked: row.revoked,
+    }));
   }
 
   // Look up a Renown profile by ethereum address via the `renownUsers` query.
@@ -576,40 +744,7 @@ export class SwitchboardClient {
     credential: PowerhouseVerifiableCredential,
     parentIdentifier?: string,
   ): Promise<string> {
-    const input: Record<string, unknown> = {
-      id: credential.id,
-      context: credential["@context"],
-      type: credential.type,
-      issuer: {
-        id: credential.issuer.id,
-        ethereumAddress: credential.issuer.ethereumAddress,
-      },
-      credentialSubject: {
-        id: credential.credentialSubject.id,
-        app: credential.credentialSubject.app,
-      },
-      credentialSchema: {
-        id: credential.credentialSchema.id,
-        type: credential.credentialSchema.type,
-      },
-      issuanceDate: credential.issuanceDate,
-      expirationDate: credential.expirationDate || undefined,
-      proof: {
-        type: credential.proof.type,
-        created: credential.proof.created,
-        verificationMethod: credential.proof.verificationMethod,
-        proofPurpose: credential.proof.proofPurpose,
-        proofValue: credential.proof.proofValue,
-        ethereumAddress: credential.proof.ethereumAddress,
-        eip712: {
-          domain: {
-            version: credential.proof.eip712.domain.version,
-            chainId: credential.proof.eip712.domain.chainId,
-          },
-          primaryType: credential.proof.eip712.primaryType,
-        },
-      },
-    };
+    const input = renownCredentialInput(credential);
     try {
       const { renown_issueCredential } = await this.#request<{
         renown_issueCredential: string;
@@ -617,7 +752,8 @@ export class SwitchboardClient {
       return renown_issueCredential;
     } catch (error) {
       // Fallback for a switchboard on an older renown-package without the
-      // issuance subgraph: write via the generic reactor mutations instead.
+      // issuance subgraph: write via the generic reactor mutations instead,
+      // which a switchboard that signs no writes for its callers refuses.
       if (
         !isUnknownSchemaError(
           error,

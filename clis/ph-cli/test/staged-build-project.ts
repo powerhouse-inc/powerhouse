@@ -72,31 +72,21 @@ process.stdout.write(entry.split("\\n").filter((line) => !line.startsWith("@sour
 function installBin(root: string, name: string, script: string): void {
   const bin = join(root, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
-  writeFileSync(join(bin, `${name}.mjs`), script);
+  const module = join(bin, `${name}.mjs`);
+  writeFileSync(module, script);
+  // Both shims name the module by absolute path. Under the npm of Node 24.23.0
+  // on the Windows runner, `%~dp0` and `$(dirname "$0")` resolved to the
+  // package root, not to this directory ("Cannot find module …\\my package\\
+  // tsc.mjs"); an absolute path reads the same whatever %0 or $0 holds.
   const posix = join(bin, name);
   writeFileSync(
     posix,
-    `#!/bin/sh\nexec node "$(dirname "$0")/${name}.mjs" "$@"\n`,
+    `#!/bin/sh\nexec node "${module.replaceAll("\\", "/")}" "$@"\n`,
   );
   chmodSync(posix, 0o755);
-  // npx (npm 11.21, Node 24.23) runs a local bin as a quoted bare name, and
-  // cmd.exe then expands a top-level %~dp0 to the working directory. Inside a
-  // CALLed label it is this file's directory, which is how npm's own shims
-  // read it.
   writeFileSync(
     join(bin, `${name}.cmd`),
-    [
-      "@ECHO off",
-      "GOTO start",
-      ":find_dp0",
-      "SET dp0=%~dp0",
-      "EXIT /b",
-      ":start",
-      "SETLOCAL",
-      "CALL :find_dp0",
-      `node "%dp0%\\${name}.mjs" %*`,
-      "",
-    ].join("\r\n"),
+    `@echo off\r\nnode "${module}" %*\r\n`,
   );
 }
 

@@ -1,10 +1,10 @@
 import type { ModelGeneration } from "@powerhousedao/codegen";
-import { findModelNameConflict } from "@powerhousedao/vetra/codegen";
 import { capitalCase, kebabCase } from "change-case";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readPackage } from "read-pkg";
 import type { Project } from "ts-morph";
+import { findModelNameConflict } from "../../utils/subgraph-type-lint.js";
 
 export type CodeFirstScaffoldOptions = {
   readonly name: string;

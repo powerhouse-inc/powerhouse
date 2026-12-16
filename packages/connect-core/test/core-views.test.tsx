@@ -592,6 +592,46 @@ describe("core's settings", () => {
     expect(document.title).toBe("Settings · Inventory · Connect");
   });
 
+  it("lists a tab whose `enabled` reads the store once the store says so, without a reload", async () => {
+    const found = (routes: ConnectRoutes) => [
+      createRoute({
+        getParentRoute: () => routes.settingsRoute,
+        path: "tokens",
+        staticData: {
+          settings: {
+            label: "Tokens",
+            order: 30,
+            // As Connect's Access Tokens: found after boot.
+            enabled: ({ store: own }) => own.accessTokens !== undefined,
+          },
+        },
+        component: () => <p data-testid="tokens">tokens</p>,
+      }) as AnyRoute,
+    ];
+    mount("/settings/appearance", found);
+    const nav = await screen.findByRole("navigation", { name: "Settings" });
+    // Tabs an earlier test registered stay in the tree: only "Tokens" counts.
+    const labels = () =>
+      Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
+    expect(labels()).not.toContain("Tokens");
+    try {
+      act(() => {
+        store.accessTokens = { hosts: [] } as unknown as NonNullable<
+          PHStore["accessTokens"]
+        >;
+      });
+      await vi.waitFor(() => expect(labels()).toContain("Tokens"));
+      expect(labels().indexOf("Tokens")).toBe(
+        labels().indexOf("Appearance") + 1,
+      );
+    } finally {
+      act(() => {
+        store.accessTokens = undefined;
+      });
+    }
+    await vi.waitFor(() => expect(labels()).not.toContain("Tokens"));
+  });
+
   it("lists the loaded packages' models, editors and drive apps", async () => {
     store.vetraPackageManager = {
       packages: [

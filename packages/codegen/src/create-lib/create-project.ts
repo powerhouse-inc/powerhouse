@@ -1,8 +1,12 @@
 import { runCmd, writeFileEnsuringDir } from "@powerhousedao/shared/clis";
+import {
+  ensureAppKey,
+  NotOwnerOnlyError,
+} from "@powerhousedao/shared/clis/app-identity";
 import chalk from "chalk";
 import fs from "node:fs";
 import path from "path";
-import { gitIgnoreTemplate } from "templates";
+import { gitIgnoreTemplate, withAppDid, withProjectRenown } from "templates";
 import { runOxfmt } from "utils";
 import {
   applyProjectCustomizations,
@@ -30,6 +34,25 @@ const CLONE_RECIPES: Record<string, CloneRecipe | undefined> = {
   },
 };
 
+/**
+ * Mints the project's founding key in `<projectDir>/.ph/app.key.json` and
+ * returns its DID. Where the key cannot be made owner-only (exFAT, no
+ * `icacls`), init goes on without an identity: it warns and returns undefined.
+ */
+function mintAppIdentity(projectDir: string): string | undefined {
+  try {
+    return ensureAppKey(projectDir).did;
+  } catch (error) {
+    if (!(error instanceof NotOwnerOnlyError)) throw error;
+    console.warn(
+      chalk.yellow(
+        `⚠️ Could not limit .ph/app.key.json to your user, so this project has no app identity yet. Run \`ph identity app\` in it on a disk that can.\n`,
+      ),
+    );
+    return undefined;
+  }
+}
+
 type CreateProjectArgs = {
   name: string;
   packageManager: string;
@@ -38,6 +61,10 @@ type CreateProjectArgs = {
   remoteDrive?: string;
   skipGitInit?: boolean;
   skipInstall?: boolean;
+  /** The Renown the project signs in at (`ph init --renown`). */
+  renownUrl?: string;
+  /** The package registry, when not the default: the install's that the Renown names. */
+  packageRegistryUrl?: string;
   /**
    * Path to an existing scaffolded project to clone instead of generating +
    * resolving deps from scratch. The clone's source + pnpm-lock.yaml are
@@ -60,6 +87,8 @@ export async function createProject({
   skipGitInit,
   skipInstall,
   clone,
+  renownUrl,
+  packageRegistryUrl,
 }: CreateProjectArgs): Promise<CreateProjectResult> {
   const appPath = path.join(process.cwd(), name);
 
@@ -78,6 +107,8 @@ export async function createProject({
       skipGitInit,
       skipInstall,
       remoteDrive,
+      ...(renownUrl ? { renownUrl } : {}),
+      ...(packageRegistryUrl ? { packageRegistryUrl } : {}),
     });
   }
 
@@ -88,6 +119,9 @@ export async function createProject({
   console.log(chalk.green(`✅ Project directory created\n`));
 
   await writeFileEnsuringDir(".gitignore", gitIgnoreTemplate);
+  // The app's founding key, before the config that names it. `.ph` is in the
+  // .gitignore just written, so the private half is never committed.
+  const appDid = mintAppIdentity(appPath);
   if (!skipGitInit) {
     // Create a .gitignore file, then initialize the git repository
     console.log(chalk.blue(`▶️ Initializing git repository...\n`));
@@ -103,6 +137,9 @@ export async function createProject({
     version,
     remoteDrive,
     packageManager,
+    ...(renownUrl ? { renownUrl } : {}),
+    ...(packageRegistryUrl ? { packageRegistryUrl } : {}),
+    ...(appDid ? { appDid } : {}),
   });
   await writeAllGeneratedProjectFiles();
   // Must run last: it edits files `writeAllGeneratedProjectFiles` just created.
@@ -156,6 +193,8 @@ async function createProjectFromClone(args: {
   skipGitInit?: boolean;
   skipInstall?: boolean;
   remoteDrive?: string;
+  renownUrl?: string;
+  packageRegistryUrl?: string;
 }): Promise<CreateProjectResult> {
   const {
     name,
@@ -194,6 +233,8 @@ async function createProjectFromClone(args: {
   fs.cpSync(clonePath, appPath, {
     recursive: true,
     filter: (src) => {
+      // The source's `.ph` holds its identity and stores: the clone is a new app.
+      if (src === path.join(clonePath, ".ph")) return false;
       const base = path.basename(src);
       // Skip deps (rebuilt from the lockfile), git history (re-init'd), and
       // build artifacts (regenerated) so the new project starts clean.
@@ -215,6 +256,42 @@ async function createProjectFromClone(args: {
 
   console.log(chalk.blue(`▶️ Applying project customizations...\n`));
   await applyProjectCustomizations({ name, projectDir: appPath, remoteDrive });
+  {
+    // A clone is a new app: it gets a founding key of its own, and the
+    // source's `app.did` gives way to it (or goes, when no key can be made).
+    const appDid = mintAppIdentity(appPath);
+    // The private half must never reach the initial commit, whatever the
+    // source's .gitignore says.
+    const ignoreFile = path.join(appPath, ".gitignore");
+    const ignored = fs.existsSync(ignoreFile)
+      ? fs.readFileSync(ignoreFile, "utf8")
+      : "";
+    if (
+      !ignored.split(/\r?\n/).some((line) => /^\/?\.ph\/?$/.test(line.trim()))
+    ) {
+      fs.appendFileSync(
+        ignoreFile,
+        `${ignored === "" || ignored.endsWith("\n") ? "" : "\n"}.ph\n`,
+      );
+    }
+    const file = path.join(appPath, "powerhouse.config.json");
+    let config = JSON.parse(fs.readFileSync(file, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    if (appDid) {
+      config = withAppDid(config, appDid);
+    } else {
+      delete config.app;
+    }
+    // The clone's own Renown gives way to the one ph init was given, and its
+    // registry to that Renown's install's.
+    if (args.renownUrl) config = withProjectRenown(config, args.renownUrl);
+    if (args.packageRegistryUrl) {
+      config = { ...config, packageRegistryUrl: args.packageRegistryUrl };
+    }
+    fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+  }
   // seedUserOwnedFile semantics: adds hosts/ to clones that lack it,
   // preserves it where the clone source already carried one.
   await writeGeneratedHostsFiles(appPath, name);

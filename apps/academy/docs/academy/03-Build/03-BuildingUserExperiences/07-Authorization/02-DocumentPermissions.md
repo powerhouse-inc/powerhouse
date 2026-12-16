@@ -144,8 +144,8 @@ Here's the complete flow to set up and use document permissions:
    # Login via Renown
    ph login
 
-   # Generate an access token
-   ph access-token --expiry 7d
+   # Generate an access token for your switchboard: it names that host
+   ph access-token --expiry 7d --audience http://localhost:4001
    ```
 
 3. **Grant yourself admin access to a drive** (via GraphQL or programmatically when creating the drive)
@@ -841,7 +841,7 @@ Now authenticate and generate a bearer token for API requests:
 ph login
 
 # Generate access token (valid for 7 days)
-ph access-token --expiry 7d
+ph access-token --expiry 7d --audience http://localhost:4001
 ```
 
 Copy the access token and include it in your GraphQL requests as: `Authorization: Bearer <your-token>`
@@ -1075,7 +1075,7 @@ First, logout and login as Bob (Financial Analyst):
 ```bash
 ph login --logout
 ph login  # Login with Bob's wallet (0xbob...analyst)
-ph access-token --expiry 7d
+ph access-token --expiry 7d --audience http://localhost:4001
 ```
 
 **Mutation:**
@@ -1113,7 +1113,7 @@ Logout and login as Alice (Finance Manager):
 ```bash
 ph login --logout
 ph login  # Login with Alice's wallet (0xalice...finance)
-ph access-token --expiry 7d
+ph access-token --expiry 7d --audience http://localhost:4001
 ```
 
 **Mutation:**
@@ -1150,7 +1150,7 @@ Switch back to Bob (Financial Analyst):
 ```bash
 ph login --logout
 ph login  # Login with Bob's wallet
-ph access-token --expiry 7d
+ph access-token --expiry 7d --audience http://localhost:4001
 ```
 
 **Mutation:**
@@ -1575,7 +1575,7 @@ The document permission system integrates with the **Renown authentication flow*
 
 ```bash
 # Generate access token (valid for 7 days)
-TOKEN="$(ph access-token --expiry 7d)"
+TOKEN="$(ph access-token --expiry 7d --audience http://localhost:4001)"
 
 # Make authenticated request to query your permissions
 curl -X POST http://localhost:4001/graphql \

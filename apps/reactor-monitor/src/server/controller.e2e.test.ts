@@ -207,6 +207,9 @@ describe.skipIf(process.platform === "win32")(
         projectRoots: [project, readerProject],
         tmpDir: path.join(base, "tmp"),
         readyTimeoutMs: READY_TIMEOUT_MS,
+        // The hosts it launches get a whitelist of the env, not this one's:
+        // no credential record re-checked at a real Renown in the background.
+        serverEnv: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
       });
       const handler = createControllerHandler({ controller, token: TOKEN });
       server = http.createServer((req, res) =>

@@ -17,6 +17,7 @@ const mockVerifyAuthBearerToken = vi.fn();
 vi.mock("@renown/sdk", () => ({
   verifyAuthBearerToken: (...args: unknown[]) =>
     mockVerifyAuthBearerToken(...args),
+  carriedCredentialOf: () => undefined,
 }));
 
 const { createClient } = await import("graphql-ws");
@@ -25,6 +26,7 @@ const { createWsAuthHandlers } =
   await import("../../src/graphql/graphql-manager.js");
 const {
   WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
+  WS_CLOSE_REASON_BEARER_REFUSED,
   WS_CLOSE_REASON_BEARER_REJECTED,
 } = await import("../../src/graphql/gateway/types.js");
 const { SubgraphWsRouter } =
@@ -323,11 +325,13 @@ describe("WebSocket auth close codes", () => {
 
     // Refused whatever REQUIRE_AUTHENTICATED_CALLER says, as HTTP 401s it.
 
-    // Retryable, so a client can reconnect with a fresh token.
+    // Retryable, so a client can reconnect with a fresh token. Not
+    // `bearer-rejected`: that is a pre-F3g host's answer, which a client
+    // retries once without `aud` (F3g).
     expect(outcome).toEqual({
       kind: "closed",
       code: 4403,
-      reason: WS_CLOSE_REASON_BEARER_REJECTED,
+      reason: WS_CLOSE_REASON_BEARER_REFUSED,
     });
     expect(consoleError).not.toHaveBeenCalled();
     expect(harness.logger.error).not.toHaveBeenCalled();
@@ -382,9 +386,12 @@ describe("WebSocket auth close codes", () => {
     expect(badBearer).toEqual({
       kind: "closed",
       code: 4403,
-      reason: WS_CLOSE_REASON_BEARER_REJECTED,
+      reason: WS_CLOSE_REASON_BEARER_REFUSED,
     });
     expect(WS_CLOSE_REASON_AUTHENTICATION_REQUIRED).not.toBe(
+      WS_CLOSE_REASON_BEARER_REFUSED,
+    );
+    expect(WS_CLOSE_REASON_BEARER_REFUSED).not.toBe(
       WS_CLOSE_REASON_BEARER_REJECTED,
     );
   });
@@ -395,6 +402,7 @@ describe("the 4403 close reasons", () => {
     for (const reason of [
       WS_CLOSE_REASON_AUTHENTICATION_REQUIRED,
       WS_CLOSE_REASON_BEARER_REJECTED,
+      WS_CLOSE_REASON_BEARER_REFUSED,
     ]) {
       expect(new TextEncoder().encode(reason).length).toBeLessThanOrEqual(123);
     }
@@ -404,5 +412,6 @@ describe("the 4403 close reasons", () => {
   it("are distinct from the reason graphql-ws would have sent", () => {
     expect(WS_CLOSE_REASON_AUTHENTICATION_REQUIRED).not.toBe("Forbidden");
     expect(WS_CLOSE_REASON_BEARER_REJECTED).not.toBe("Forbidden");
+    expect(WS_CLOSE_REASON_BEARER_REFUSED).not.toBe("Forbidden");
   });
 });

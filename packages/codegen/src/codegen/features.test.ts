@@ -1,7 +1,15 @@
 import {
+  AGENT_FACTORY_SUFFIX,
+  AGENTS_DIR,
   ANALYTICS_ENGINE_CORE_PACKAGE,
+  CLI_ENTRY,
+  CLINT_PACKAGE,
   FEATURE_DEPENDENCIES,
   KYSELY_PACKAGE,
+  MASTRA_CORE_PACKAGE,
+  MASTRA_LIBSQL_PACKAGE,
+  MASTRA_MCP_PACKAGE,
+  MASTRA_MEMORY_PACKAGE,
   PIECES_FRAMEWORK_PACKAGE,
   REACTOR_API_PACKAGE,
   VERSIONED_DEV_DEPENDENCIES,
@@ -212,6 +220,61 @@ describe("migrate and connect-core", () => {
   });
 });
 
+function writeCli(dir: string): void {
+  mkdirSync(join(dir, "cli"), { recursive: true });
+  writeFileSync(join(dir, CLI_ENTRY), "export const cli = {};\n");
+}
+
+describe("cli feature", () => {
+  // The dev pin every project gets (VERSIONED_DEV_DEPENDENCIES), at a version
+  // of its own so the test tells it from the document-model pin.
+  const DEV_PIN = "6.2.3-dev.9";
+
+  it("is not detected without a cli/index.ts", () => {
+    const dir = makeProject();
+    mkdirSync(join(dir, "cli"));
+    writeFileSync(join(dir, "cli", "commands.ts"), "export {};\n");
+    expect(detectFeatures(dir)).not.toContain("cli");
+  });
+
+  it("is detected from a cli/index.ts", () => {
+    const dir = makeProject();
+    writeCli(dir);
+    expect(detectFeatures(dir)).toEqual(["cli"]);
+  });
+
+  it("declares clint as a versioned peer", () => {
+    expect(FEATURE_DEPENDENCIES.cli).toEqual({
+      peerVersioned: [CLINT_PACKAGE],
+      peerExternal: {},
+      devVersioned: [],
+    });
+  });
+
+  it("adds clint as a peer at the document-model pin and keeps the dev pin", async () => {
+    const dir = makeProject({
+      devDependencies: { "document-model": PIN, [CLINT_PACKAGE]: DEV_PIN },
+    });
+    writeCli(dir);
+
+    expect(await syncFeatureDependencies(detectFeatures(dir), dir)).toEqual([
+      CLINT_PACKAGE,
+    ]);
+    const manifest = readManifest(dir);
+    expect(manifest.peerDependencies?.[CLINT_PACKAGE]).toBe(PIN);
+    expect(manifest.devDependencies?.[CLINT_PACKAGE]).toBe(DEV_PIN);
+  });
+
+  it("leaves the package.json untouched on a second run", async () => {
+    const dir = makeProject();
+    writeCli(dir);
+    await syncFeatureDependencies(detectFeatures(dir), dir);
+    const afterFirst = readFileSync(join(dir, "package.json"), "utf-8");
+    expect(await syncFeatureDependencies(detectFeatures(dir), dir)).toEqual([]);
+    expect(readFileSync(join(dir, "package.json"), "utf-8")).toBe(afterFirst);
+  });
+});
+
 async function scaffoldSubgraph(dir: string, name: string) {
   writeFileSync(
     join(dir, "tsconfig.json"),
@@ -342,6 +405,65 @@ describe("relational db processor feature", () => {
     const manifest = readManifest(dir);
     expect(manifest.peerDependencies?.[KYSELY_PACKAGE]).toBe("^0.28");
     expect(manifest.devDependencies?.[KYSELY_PACKAGE]).toBe("0.28.16");
+  });
+});
+
+describe("agent feature", () => {
+  const MASTRA_PEERS = [
+    MASTRA_CORE_PACKAGE,
+    MASTRA_MEMORY_PACKAGE,
+    MASTRA_LIBSQL_PACKAGE,
+    MASTRA_MCP_PACKAGE,
+  ];
+
+  it("is detected from an agents/<name>.agent.ts, not from agents/agent.ts", () => {
+    const dir = makeProject();
+    expect(detectFeatures(dir)).not.toContain("agent");
+    mkdirSync(join(dir, AGENTS_DIR));
+    writeFileSync(join(dir, AGENTS_DIR, "agent.ts"), "export {};\n");
+    writeFileSync(join(dir, AGENTS_DIR, "index.ts"), "export {};\n");
+    expect(detectFeatures(dir)).not.toContain("agent");
+    writeFileSync(
+      join(dir, AGENTS_DIR, `main${AGENT_FACTORY_SUFFIX}`),
+      "export {};\n",
+    );
+    expect(detectFeatures(dir)).toEqual(["agent"]);
+  });
+
+  it("declares the Mastra peers external, at the catalog's pins", () => {
+    const spec = FEATURE_DEPENDENCIES.agent;
+    expect(spec.peerVersioned).toEqual([]);
+    expect(spec.devVersioned).toEqual([]);
+    expect(Object.keys(spec.peerExternal).sort()).toEqual(
+      [...MASTRA_PEERS].sort(),
+    );
+    for (const { peer, dev } of Object.values(spec.peerExternal)) {
+      expect(dev).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(peer).toBe(`^${dev}`);
+    }
+  });
+
+  it("adds the Mastra peers as peer ranges and pinned dev dependencies", async () => {
+    const dir = makeProject();
+    mkdirSync(join(dir, AGENTS_DIR));
+    writeFileSync(
+      join(dir, AGENTS_DIR, `main${AGENT_FACTORY_SUFFIX}`),
+      "export {};\n",
+    );
+
+    expect(
+      (await syncFeatureDependencies(detectFeatures(dir), dir)).sort(),
+    ).toEqual([...MASTRA_PEERS].sort());
+    const manifest = readManifest(dir);
+    for (const pkg of MASTRA_PEERS) {
+      const { peer, dev } =
+        FEATURE_DEPENDENCIES.agent.peerExternal[
+          pkg as keyof typeof FEATURE_DEPENDENCIES.agent.peerExternal
+        ];
+      expect(manifest.peerDependencies?.[pkg]).toBe(peer);
+      expect(manifest.devDependencies?.[pkg]).toBe(dev);
+    }
+    expect(manifest.dependencies).toBeUndefined();
   });
 });
 

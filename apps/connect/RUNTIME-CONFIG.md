@@ -52,7 +52,7 @@ After that, `getRuntimeConfig()` returns the cached config synchronously. A relo
 | `apps/connect/src/store/reactor.ts` | `packageRegistryUrl` for `BrowserPackageManager`, `connect.renown.chainId` and `namespace`, and `connect.reactor.featureFlags`, `createSignaturePolicy` and `unsupportedStoredDocuments` for the reactor. |
 | `apps/connect/src/components/app.tsx` | `connect.app.offline`, to register or unregister the service worker. |
 | `apps/connect/src/utils/storage-namespace.ts` | `connect.instance.namespace` and `storage`. |
-| `packages/connect-core/src/runtime/` | `connect.instance.multiReactor`, `reactorWorker` and the reactor client mode. |
+| `packages/connect-core/src/runtime/` | `connect.instance.reactorClient`, the reactor client mode. The `multiReactor` and `reactorWorker` booleans only trigger a console warning. |
 | `packages/connect-core/src/plugins/composition.ts` | `connect.composition`. |
 
 `git grep -n "getRuntimeConfig()" apps/connect/src packages/connect-core/src` lists the rest.

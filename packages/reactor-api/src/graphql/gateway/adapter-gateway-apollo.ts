@@ -19,6 +19,7 @@ import type { ILogger } from "document-model";
 import type { GraphQLSchema } from "graphql";
 import type http from "node:http";
 import type { Context } from "../types.js";
+import { HANDED_AUTH_HEADER, handOverContextAuth } from "./auth-middleware.js";
 import type {
   FetchHandler,
   GatewayContextFactory,
@@ -56,7 +57,24 @@ export function filterComposableSubgraphs(
   });
 }
 
-// Forwards the incoming authorization header to federated subgraph requests.
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Whether a sub-request to `url` stays on this computer (the host's own mount). */
+function loopbackUrl(url: string | undefined): boolean {
+  try {
+    return url !== undefined && LOOPBACK_HOSTNAMES.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Forwards the incoming authorization header to federated subgraph requests,
+ * and, to the host's own mount, the door's verdict on the front request
+ * ({@link HANDED_AUTH_HEADER}): the sub-request comes over loopback, so a
+ * second check of the bearer would judge it by `localhost` rather than by
+ * the name the client used (F3g).
+ */
 class AuthenticatedDataSource extends RemoteGraphQLDataSource {
   constructor(
     config?: ConstructorParameters<typeof RemoteGraphQLDataSource>[0],
@@ -73,8 +91,12 @@ class AuthenticatedDataSource extends RemoteGraphQLDataSource {
     const { authorization } = options.context.headers as {
       authorization: string;
     };
-    if (authorization && options?.request.http) {
-      options.request.http.headers.set("authorization", authorization);
+    const http = options?.request.http;
+    if (!http) return;
+    if (authorization) http.headers.set("authorization", authorization);
+    if (loopbackUrl(http.url)) {
+      const handle = handOverContextAuth(options.context);
+      if (handle) http.headers.set(HANDED_AUTH_HEADER, handle);
     }
   }
 }
