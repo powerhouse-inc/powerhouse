@@ -276,6 +276,14 @@
           ]
         },
         {
+          "name": "--force",
+          "short": "-f",
+          "description": "With --name: create the document model even if a subgraph of the project already uses its name",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
           "name": "--debug",
           "description": "Log arguments passed to this command",
           "defaults": [
@@ -600,6 +608,14 @@
           "name": "--extract",
           "short": "-x",
           "description": "Write a powerhouse/subgraph spec for each existing subgraph into specs/subgraphs/",
+          "defaults": [
+            "optional"
+          ]
+        },
+        {
+          "name": "--force",
+          "short": "-f",
+          "description": "With --name or --document: create the subgraph even if Switchboard would refuse its name",
           "defaults": [
             "optional"
           ]

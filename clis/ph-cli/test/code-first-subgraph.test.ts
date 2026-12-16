@@ -5,6 +5,7 @@ import {
 } from "@powerhousedao/vetra/codegen";
 import { parse } from "cmd-ts";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -19,7 +20,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateSubgraphCmd } from "../src/commands/generate-subgraph.js";
 import { startGenerateSubgraph } from "../src/services/generate-subgraph.js";
 import type { GenerateSubgraphArgs } from "../src/types.js";
-import { read, readJson, writeJson } from "./code-first-project.js";
+import {
+  createProject,
+  read,
+  readJson,
+  writeJson,
+} from "./code-first-project.js";
 import { copyLegacySubgraph } from "./subgraph-project.js";
 
 const PIN = "6.0.0";
@@ -36,6 +42,7 @@ const args = (
   dir: undefined,
   all: false,
   extract: false,
+  force: false,
   skipInstall: true,
   debug: undefined,
   ...overrides,
@@ -60,15 +67,19 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-function project(config?: object) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ph-cli-subgraph-")));
-  projects.push(dir);
+function writePackageJson(dir: string) {
   writeJson(dir, "package.json", {
     name: "@acme/stockroom",
     type: "module",
     peerDependencies: { "document-model": PIN },
     devDependencies: { "document-model": PIN },
   });
+}
+
+function project(config?: object) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "ph-cli-subgraph-")));
+  projects.push(dir);
+  writePackageJson(dir);
   writeJson(dir, "tsconfig.json", { compilerOptions: { module: "nodenext" } });
   if (config) writeJson(dir, "powerhouse.config.json", config);
   return dir;
@@ -196,6 +207,83 @@ describe(
     );
   },
 );
+
+describe("a name a defineDocumentModel model has", { timeout: 60_000 }, () => {
+  const REFUSAL =
+    'Subgraph name "invoice" is already used by the document model "Invoice", so Switchboard would refuse to serve this subgraph. Choose another name, such as "invoice-api". To create it anyway, pass --force.';
+
+  async function projectWithInvoice() {
+    const dir = await createProject();
+    projects.push(dir);
+    writePackageJson(dir);
+    mkdirSync(join(dir, "document-models", "invoice"));
+    writeFileSync(
+      join(dir, "document-models", "invoice", "index.ts"),
+      `import { defineDocumentModel, materialize, ph } from "document-model";
+
+const model = defineDocumentModel({
+  id: "acme/invoice",
+  name: "Invoice",
+  description: "",
+  extension: ".invoice",
+  version: 1,
+  author: { name: "Acme", website: null },
+  scopes: {
+    global: {
+      schema: ph.object("InvoiceState", { fields: { title: ph.String() } }),
+      initialValue: { title: null },
+    },
+  },
+});
+
+const base = model.module("base", {
+  operations: ({ global }) => ({
+    setTitle: global({
+      input: ph.input({ fields: { title: ph.String() } }),
+      reduce(state, input) {
+        state.title = input.title ?? null;
+      },
+    }),
+  }),
+});
+
+export const Invoice = materialize(model.version({ modules: [base] }));
+`,
+    );
+    return dir;
+  }
+
+  it("--name and --document refuse it before writing", async () => {
+    const dir = await projectWithInvoice();
+    await expect(
+      startGenerateSubgraph(args({ name: "Invoice" }), dir),
+    ).rejects.toThrow(REFUSAL);
+    const document = await subgraphSpec("Invoice");
+    await expect(
+      startGenerateSubgraph(args({ document }), dir),
+    ).rejects.toThrow(REFUSAL);
+    expect(existsSync(join(dir, "subgraphs"))).toBe(false);
+  });
+
+  it("--force creates it and warns, and --all then only warns", async () => {
+    const warning =
+      '⚠ Subgraph "invoice" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.';
+    const dir = await projectWithInvoice();
+    await startGenerateSubgraph(args({ name: "Invoice", force: true }), dir);
+    expect(files(dir, "invoice")).toEqual(["index.ts", "schema.ts"]);
+    expect(warned).toContain(warning);
+
+    warned = [];
+    await startGenerateSubgraph(args({ all: true }), dir);
+    expect(warned).toContain(warning);
+  });
+
+  it("--force needs --name or --document", async () => {
+    await expect(
+      startGenerateSubgraph(args({ all: true, force: true }), project()),
+    ).rejects.toThrow("--force can only be used with --name or --document");
+  });
+});
 
 describe("ph generate subgraph regeneration", { timeout: 60_000 }, () => {
   it("--all regenerates both forms and warns on an unreadable Subgraph class directory", async () => {

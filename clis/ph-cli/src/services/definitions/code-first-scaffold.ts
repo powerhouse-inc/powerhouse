@@ -1,4 +1,5 @@
 import type { ModelGeneration } from "@powerhousedao/codegen";
+import { findModelNameConflict } from "@powerhousedao/vetra/codegen";
 import { capitalCase, kebabCase } from "change-case";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +10,8 @@ export type CodeFirstScaffoldOptions = {
   readonly name: string;
   readonly id?: string;
   readonly extension?: string;
+  /** Create the model even if a subgraph of the project loses its name to it. */
+  readonly force?: boolean;
 };
 
 const DOCUMENT_TYPE_ID = /^[A-Za-z0-9][\w.-]*(?:\/[A-Za-z0-9][\w.-]*)*$/;
@@ -44,6 +47,10 @@ export async function scaffoldCodeFirstDocumentModel(
     throw new Error(
       `editors/${editorDirName} already exists. Choose another --name, or move that editor first.`,
     );
+  }
+  const conflict = findModelNameConflict(projectDir, modelName);
+  if (conflict && !options.force) {
+    throw new Error(`${conflict} To create it anyway, pass --force.`);
   }
 
   const result = await generation.scaffoldDocumentModel(

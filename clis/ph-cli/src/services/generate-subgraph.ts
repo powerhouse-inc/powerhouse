@@ -34,7 +34,9 @@ const INDEX_FILE_EXPECTATION = {
 
 async function assertSubgraphNameFree(projectDir: string, name: string) {
   const conflict = await findSubgraphNameConflict(projectDir, name);
-  if (conflict) throw new Error(conflict);
+  if (conflict) {
+    throw new Error(`${conflict} To create it anyway, pass --force.`);
+  }
 }
 
 /** Codegen reads a directory's form from its index.ts. When that file is
@@ -49,9 +51,14 @@ export async function startGenerateSubgraph(
   args: GenerateSubgraphArgs,
   projectDir: string,
 ) {
-  const { name, document, dir, all, extract, debug } = args;
+  const { name, document, dir, all, extract, force, debug } = args;
   if (debug) {
     console.log({ args });
+  }
+  if (force && !name && !document) {
+    throw new Error(
+      "--force can only be used with --name or --document, when creating a new subgraph.",
+    );
   }
   const project = buildTsMorphProject(projectDir);
   if (extract) {
@@ -82,10 +89,12 @@ export async function startGenerateSubgraph(
     }
   } else if (document) {
     const doc = (await getDocument(document)) as SubgraphModuleDocument;
-    await assertSubgraphNameFree(projectDir, doc.state.global.name);
+    if (!force) {
+      await assertSubgraphNameFree(projectDir, doc.state.global.name);
+    }
     await generateSubgraphFromDocument(doc, project);
   } else if (name) {
-    await assertSubgraphNameFree(projectDir, name);
+    if (!force) await assertSubgraphNameFree(projectDir, name);
     await generateSubgraph(name, project, {
       codeFirst: !holdsLegacySubgraphFiles(projectDir, name),
     });

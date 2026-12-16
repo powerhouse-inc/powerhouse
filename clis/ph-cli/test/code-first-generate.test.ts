@@ -1,7 +1,13 @@
 import { parse } from "cmd-ts";
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateDocumentModelCmd } from "../src/commands/generate-document-model.js";
 import { startGenerateAll } from "../src/services/generate-all.js";
 import { startGenerateDocumentModel } from "../src/services/generate-document-model.js";
@@ -25,6 +31,7 @@ const modelArgs = (
   name: undefined,
   id: undefined,
   extension: undefined,
+  force: false,
   debug: undefined,
   ...overrides,
 });
@@ -183,6 +190,48 @@ describe("--name", () => {
   });
 });
 
+describe("--name that an existing subgraph has", () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await project();
+    mkdirSync(join(dir, "subgraphs", "sales"), { recursive: true });
+    writeFileSync(
+      join(dir, "subgraphs", "sales", "index.ts"),
+      'import { Subgraph } from "@powerhousedao/reactor-api";\n\nexport class OrdersSubgraph extends Subgraph {\n  static override readonly subgraphName = "orders";\n}\n',
+    );
+  });
+
+  it("is refused before writing", async () => {
+    await expect(
+      startGenerateDocumentModel(modelArgs({ name: "Orders" }), dir),
+    ).rejects.toThrow(
+      'Document model "Orders" needs the subgraph name "orders", which subgraphs/sales already uses, so Switchboard would serve the model and stop serving that subgraph. Rename the subgraph or choose another model name. To create it anyway, pass --force.',
+    );
+    expect(existsSync(join(dir, "document-models/orders"))).toBe(false);
+    expect(existsSync(join(dir, "editors/orders-editor"))).toBe(false);
+  }, 120_000);
+
+  it("is created with a warning under --force", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      await printed(() =>
+        startGenerateDocumentModel(
+          modelArgs({ name: "Orders", force: true }),
+          dir,
+        ),
+      );
+      expect(warn.mock.calls).toEqual([
+        [
+          '⚠ Subgraph "orders" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(existsSync(join(dir, "document-models/orders/index.ts"))).toBe(true);
+  }, 120_000);
+});
+
 describe("--name with --id and --extension", () => {
   let dir: string;
   let output: string[];
@@ -276,7 +325,7 @@ describe("--id and --extension values", () => {
   );
 });
 
-describe("--id and --extension refusals", () => {
+describe("--id, --extension and --force refusals", () => {
   let dir: string;
 
   beforeAll(async () => {
@@ -312,6 +361,10 @@ describe("--id and --extension refusals", () => {
     [
       { id: "acme/todo-list", extension: "tdl", all: true },
       "--id and --extension can only be used with --name, when creating a new document model.",
+    ],
+    [
+      { force: true, all: true },
+      "--force can only be used with --name, when creating a new document model.",
     ],
     [{ name: "todo", id: "  " }, "--id needs a value."],
     [{ name: "todo", extension: "" }, "--extension needs a value."],

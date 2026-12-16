@@ -35,14 +35,16 @@ export async function startGenerateDocumentModel(
   args: GenerateDocumentModelArgs,
   projectDir: string,
 ) {
-  const { document, dir, all, extract, name, id, extension, debug } = args;
+  const { document, dir, all, extract, name, id, extension, force, debug } =
+    args;
   if (debug) {
     console.log({ args });
   }
   if (name === undefined) {
-    const scaffoldOnly: Record<ScaffoldOnlyFlag, string | undefined> = {
+    const scaffoldOnly: Record<ScaffoldOnlyFlag, string | true | undefined> = {
       "--id": id,
       "--extension": extension,
+      "--force": force || undefined,
     };
     const given = Object.entries(scaffoldOnly)
       .filter(([, value]) => value !== undefined)
@@ -67,10 +69,11 @@ export async function startGenerateDocumentModel(
     );
     await scaffoldCodeFirstDocumentModel(
       modelGeneration,
-      { name, id, extension },
+      { name, id, extension, force },
       projectDir,
       project,
     );
+    await warnSubgraphTypeConflicts(projectDir);
     return;
   }
   if (extract) {
