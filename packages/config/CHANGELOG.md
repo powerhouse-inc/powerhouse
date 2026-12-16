@@ -1,3 +1,13 @@
+## 6.3.0-dev.26 (2026-12-16)
+
+### 🚀 Features
+
+- **document-model:** keep ph.error as the only way to declare operation errors ([#3485](https://github.com/powerhouse-inc/powerhouse/pull/3485))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.25 (2026-12-15)
 
 ### 🚀 Features
