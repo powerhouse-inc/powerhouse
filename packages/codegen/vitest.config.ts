@@ -24,6 +24,7 @@ export default defineConfig({
       "src/utils/source-files.test.ts",
       "src/create-lib/initial-commit.test.ts",
       "src/create-lib/create-project-app-identity.test.ts",
+      "src/create-lib/create-project-labs-release.test.ts",
       "src/codegen/generate-apps.test.ts",
       "src/codegen/generate-processors.test.ts",
       "src/codegen/generate.test.ts",

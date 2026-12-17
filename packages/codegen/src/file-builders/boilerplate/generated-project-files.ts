@@ -56,6 +56,7 @@ import {
   subgraphsIndexTemplate,
   switchboardEntrypointTemplate,
   syncAndPublishWorkflowTemplate,
+  vetraLabsReleaseWorkflowTemplate,
   tsConfigTemplate,
   upgradeManifestsTemplate,
   vitestConfigTemplate,
@@ -719,6 +720,21 @@ export async function writeCIFiles(projectDir = process.cwd()) {
     "docker/switchboard-entrypoint.sh",
     switchboardEntrypointTemplate,
     "docker/switchboard-entrypoint.sh.ts",
+  );
+}
+
+/** Writes the caller of Vetra Labs' shared release workflow, at `ph init`
+ * only: `ph migrate` (writeAllGeneratedProjectFiles) brings it to no project
+ * that was made without it. One the project has stays. */
+export async function writeVetraLabsReleaseCaller(
+  projectDir: string,
+  options: { pnpmVersion?: string } = {},
+) {
+  await seedProjectFile(
+    projectDir,
+    ".github/workflows/vetra-labs-release.yml",
+    vetraLabsReleaseWorkflowTemplate(options),
+    "github/vetra-labs-release.yml.ts",
   );
 }
 

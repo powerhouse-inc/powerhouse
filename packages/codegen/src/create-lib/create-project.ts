@@ -12,12 +12,14 @@ import {
   applyProjectCustomizations,
   writeAllGeneratedProjectFiles,
   writeGeneratedHostsFiles,
+  writeVetraLabsReleaseCaller,
   writeProjectRootFiles,
 } from "file-builders";
 import {
   commitInitialProjectAndReport,
   type InitialCommitResult,
 } from "./initial-commit.js";
+import { currentPnpmVersion } from "./utils.js";
 
 // Install recipes for `--clone`. Only managers with a cache-miss-fails
 // offline mode are listed; yarn needs an opt-in offline mirror and bun has
@@ -145,6 +147,7 @@ export async function createProject({
   // Must run last: it edits files `writeAllGeneratedProjectFiles` just created.
   await applyProjectCustomizations({ name, projectDir: appPath, remoteDrive });
   await writeGeneratedHostsFiles(appPath, name);
+  await writeReleaseCaller(appPath, packageManager);
   console.log(chalk.green(`✅ Project boilerplate files created\n`));
 
   if (!skipInstall) {
@@ -295,6 +298,7 @@ async function createProjectFromClone(args: {
   // seedUserOwnedFile semantics: adds hosts/ to clones that lack it,
   // preserves it where the clone source already carried one.
   await writeGeneratedHostsFiles(appPath, name);
+  await writeReleaseCaller(appPath, packageManager);
   console.log(chalk.green(`✅ Project customizations applied\n`));
 
   if (!skipInstall) {
@@ -314,4 +318,14 @@ async function createProjectFromClone(args: {
     chalk.bold(`🎉 Successfully cloned project "${name}" from "${clone}" 🎉\n`),
   );
   return { initialCommit };
+}
+
+/** The Vetra Labs release caller, with the pnpm the project uses. */
+async function writeReleaseCaller(appPath: string, packageManager: string) {
+  const pnpmVersion =
+    packageManager === "pnpm" ? currentPnpmVersion() : undefined;
+  await writeVetraLabsReleaseCaller(
+    appPath,
+    pnpmVersion ? { pnpmVersion } : {},
+  );
 }
