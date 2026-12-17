@@ -222,7 +222,7 @@ async function convert(
         `${dir}/gen/index.ts`,
         1,
         `Version ${version} has no generated code in ${dir}/gen.`,
-        "Run ph generate (or ph migrate to update an unversioned layout) so every version has its generated code, then migrate again.",
+        "Run ph generate so every version has its generated code, then migrate again.",
       );
     }
     const { types, renamed } = declaredTypes(specification, specFile, {

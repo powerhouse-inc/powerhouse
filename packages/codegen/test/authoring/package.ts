@@ -1,4 +1,5 @@
 import {
+  generateDocumentModel,
   modelGeneration,
   type ScaffoldDocumentModelArgs,
 } from "../../src/codegen/index.js";
@@ -20,6 +21,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadDocumentModel } from "../../src/codegen/utils.js";
 import { createOrUpdateManifest } from "../../src/file-builders/manifest.js";
 import {
   documentModelsIndexTemplate,
@@ -127,6 +129,33 @@ export function writeConfig(dir: string, config: unknown) {
 export function copySchemaFirstSpec(dir: string) {
   copyFileSync(schemaFirstSpecPath, join(dir, "subgraph-module.json"));
   return join(dir, "subgraph-module.json");
+}
+
+/**
+ * Moves the generated Subgraph Module model to the 5.x layout: `src/` and
+ * `gen/` in the model folder, and no `v1/`. `partialV1` adds the `v1/` that a
+ * 6.2 `ph generate` left behind when it failed on the layout.
+ */
+export async function createUnversionedModel(
+  dir: string,
+  { partialV1 = false } = {},
+): Promise<string> {
+  const state = await loadDocumentModel(copySchemaFirstSpec(dir));
+  await inProject(dir, (project) => generateDocumentModel(state, project));
+  const model = join(dir, "document-models/subgraph-module");
+  cpSync(join(model, "v1"), model, { recursive: true });
+  rmSync(join(model, "v1"), { recursive: true });
+  rmSync(join(model, "upgrades"), { recursive: true });
+  if (partialV1) {
+    cpSync(join(model, "gen/schema"), join(model, "v1/gen/schema"), {
+      recursive: true,
+    });
+  }
+  writeFileSync(
+    join(dir, "document-models/index.ts"),
+    'export { SubgraphModule } from "./subgraph-module/module.js";\n',
+  );
+  return model;
 }
 
 export async function inProject<T>(

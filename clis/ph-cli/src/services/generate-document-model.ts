@@ -1,4 +1,8 @@
-import { loadDocumentModel, modelGeneration } from "@powerhousedao/codegen";
+import {
+  assertVersionedDocumentModels,
+  loadDocumentModel,
+  modelGeneration,
+} from "@powerhousedao/codegen";
 import {
   buildTsMorphProject,
   documentModelsDirOf,
@@ -126,6 +130,7 @@ export async function startGenerateDocumentModel(
     );
     const specPath = join(projectDir, modelsDir, dirName, `${dirName}.json`);
     if (!existsSync(specPath)) {
+      assertVersionedDocumentModels(projectDir);
       throw new Error(`${modelsDir}/${dirName} has no ${dirName}.json.`);
     }
     const state = await loadDocumentModel(specPath);

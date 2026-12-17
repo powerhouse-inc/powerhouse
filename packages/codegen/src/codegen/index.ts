@@ -6,6 +6,7 @@ export * from "./graphql.js";
 export * from "./install-added-dependencies.js";
 export * from "./kysely.js";
 export * from "./migrate.js";
+export { assertVersionedDocumentModels } from "./migrate-layout-floor.js";
 export {
   assertDocumentModelBarrelsWritable,
   regenerateDocumentModelBarrels,

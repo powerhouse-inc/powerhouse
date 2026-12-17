@@ -423,6 +423,19 @@ describe("a package without models", () => {
   });
 });
 
+it("says how to move a 5.x model given with --dir when its JSON is missing", async () => {
+  const dir = await project();
+  const model = join(dir, "document-models/note-doc");
+  mkdirSync(join(model, "gen"), { recursive: true });
+  writeFileSync(join(model, "gen/document-model.ts"), "export {};\n");
+  await expect(
+    startGenerateDocumentModel(modelArgs({ dir: "note-doc" }), dir),
+  ).rejects.toThrow(
+    /5\.x layout[\s\S]*Restore the missing note-doc\/note-doc\.json/,
+  );
+  expect(readdirSync(model)).toEqual(["gen"]);
+});
+
 it("refuses malformed config before generating anything", async () => {
   const dir = await createProject();
   try {

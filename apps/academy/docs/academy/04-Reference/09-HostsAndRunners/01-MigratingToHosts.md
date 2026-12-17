@@ -97,12 +97,14 @@ ph migrate 6.3.0
 7. Installs the dependencies and re-generates the code.
 
 A project that still has document models on the 5.x layout (no `v1/` folder)
-is refused with the names of those models. Run the 6.2.2 migration first, then
-this one again:
+is refused with the names of those models. Run the 6.2.4 migration first and
+commit what it changed, then run this one again:
 
 ```bash
-npx @powerhousedao/ph-cli@6.2.2 migrate 6.2.2
+pnpm dlx @powerhousedao/ph-cli@6.2.4 migrate 6.2.4
 ```
+
+Without pnpm, use `npx` or `bunx` in place of `pnpm dlx`.
 
 ### 4. Review the host files
 
