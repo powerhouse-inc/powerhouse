@@ -387,6 +387,25 @@ describe("migrateRecordFormErrors", () => {
     expect(await migrate()).toEqual({ kind: "unchanged", dirName: "todo" });
   }, 120_000);
 
+  it("rewrites the errors of an operation whose input is an object of fields, and keeps the input", async () => {
+    writeTodo(RECORDS);
+    edit(ITEMS, (text) =>
+      text.replaceAll(
+        /input: ph\.input\(\{ fields: (\{.*?\}\) \}) \}\)/g,
+        "input: $1",
+      ),
+    );
+    expect(read(dir, ITEMS)).not.toContain("ph.input");
+    apply(await migrate());
+
+    expect(await storedErrors()).toEqual(STORED);
+    const items = read(dir, ITEMS);
+    expect(items).toContain(
+      "input: { id: ph.String({ required: true }) },\n      errors: [DuplicateItemError, ItemNotFoundError],",
+    );
+    expect(items).not.toContain("ph.input");
+  }, 120_000);
+
   it("adds a declaration for a recorded error that errors.ts has no class for, and imports it", async () => {
     writeTodo({
       ...RECORDS,

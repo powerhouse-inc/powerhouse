@@ -16,7 +16,7 @@ The `ph` object from `document-model` declares the types of a document model's s
 | `ph.union(name, { members, description? })` | `union` | One or more `ph.object` members, each listed once. |
 | `ph.enum(name, { values, description? })` | `enum` | One or more values. A value is a string or `{ name, description?, deprecated? }`. `true`, `false` and `null` are refused. |
 | `ph.input(name, { fields, description? })` | `input` | A named input type. |
-| `ph.input({ fields })` | `input <Operation>Input` | An operation's inline input, named after the operation. |
+| `ph.input({ fields, description? })` | `input <Operation>Input` | An operation's inline input, named after the operation. The fields alone are a [shortcut](04-add-operations.md#shorten-an-input) for it. |
 
 ## Field uses
 

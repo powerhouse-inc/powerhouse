@@ -1,5 +1,26 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — shortcuts for an operation's `ph.input`
+
+### ✨ Pass the fields of an operation's input directly
+
+In a `defineDocumentModel` model, an operation's `input` can be the fields alone, written as an object or taken from a type:
+
+```typescript
+addItem: global({
+  input: { id: ph.OID({ required: true }), label: ph.String() },
+  // ...
+}),
+replaceItem: global({
+  input: Item.fields,
+  // ...
+}),
+```
+
+Both are shortcuts for `ph.input({ fields: ... })`. `global` and `local` build the `ph.input` from the fields, so the model is the same and existing models need no change. An input that has a description or a name still needs `ph.input`.
+
+---
+
 ## 🚀 **Unreleased** — `drives.listNodes` returns one page of nodes on Switchboard
 
 ### ⚠️ `drives.listNodes` returns 100 nodes by default on Switchboard

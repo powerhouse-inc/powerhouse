@@ -270,7 +270,7 @@ describe("the structured definition builder", () => {
       expected: "FirstInput",
       received: "PagingInput",
     });
-    expect(diagnostics[0]?.repair).toContain("ph.input({ fields: { ... } })");
+    expect(diagnostics[0]?.repair).toContain("input: PagingInput.fields");
     const named = model.module("named", {
       operations: ({ global }) => ({
         first: global({
@@ -1185,9 +1185,9 @@ describe("operation input defaults", () => {
         code: "PH-DEF-OPTION-INVALID",
         path: [
           "modules",
-          0,
+          "defaults",
           "operations",
-          0,
+          "setValue",
           "input",
           "fields",
           "value",
@@ -1384,7 +1384,15 @@ describe("project scalars in the stored SDL", () => {
     ).toStrictEqual([
       {
         code: "PH-SCALAR-DUPLICATE-NAME",
-        path: ["modules", 0, "operations", 1, "input", "fields", "value"],
+        path: [
+          "modules",
+          "main",
+          "operations",
+          "b",
+          "input",
+          "fields",
+          "value",
+        ],
         received: "SharedScalar",
       },
     ]);
