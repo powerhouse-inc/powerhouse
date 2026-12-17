@@ -15,7 +15,7 @@ import {
   projectDocumentModelGraphQL,
 } from "../../../src/definition/index.js";
 import { printSchemaSegment } from "../../../src/definition/kernel/printer.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { TaskFamily } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
 import { declaredParity } from "../fixtures/parity-model.js";
@@ -82,14 +82,14 @@ const board = defineDocumentModel({
           entries: ph.list(ph.ref(Entry, { required: true }), {
             required: true,
           }),
-          owner: ph.scalar(Iban),
+          owner: Iban(),
         },
       }),
       initialValue: { tasks: [], entries: [], owner: null },
     },
     local: {
       schema: ph.object("BoardLocalState", {
-        fields: { draft: ph.String(), bank: ph.scalar(Bic) },
+        fields: { draft: ph.String(), bank: Bic() },
       }),
       initialValue: { draft: null, bank: null },
     },
@@ -121,7 +121,7 @@ const tasks = board.module("tasks", {
     clear: global({ input: ph.input({ fields: {} }), reduce() {} }),
     setDraft: local({
       input: ph.input({
-        fields: { draft: ph.String(), bank: ph.scalar(Bic) },
+        fields: { draft: ph.String(), bank: Bic() },
       }),
       reduce() {},
     }),

@@ -6,7 +6,7 @@ import {
   ph,
   projectSubgraphGraphQL,
 } from "document-model";
-import { defineScalar } from "document-model/scalars";
+import { type CustomScalar, defineScalar } from "document-model/scalars";
 import { type DocumentNode, parse, type TypeDefinitionNode } from "graphql";
 import { z } from "zod";
 import {
@@ -49,7 +49,7 @@ export function checkStaticParity(
       defaultValue: field.defaultValue,
     }),
   });
-  const standIns = new Map<string, unknown>();
+  const standIns = new Map<string, CustomScalar>();
   const resolver = () => undefined;
   let compiled: ReturnType<typeof compileSubgraph>;
   try {
@@ -72,7 +72,7 @@ export function checkStaticParity(
           });
           standIns.set(scalar.exportName, standIn);
         }
-        return phRecord.scalar(standIn, fieldOptions(field));
+        return standIn(fieldOptions(field));
       },
       ref(typeName, _declared, field) {
         return phRecord.ref(() => built.get(typeName), fieldOptions(field));

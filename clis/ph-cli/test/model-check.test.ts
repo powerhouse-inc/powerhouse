@@ -556,9 +556,9 @@ const BROKEN = [
       code: "PH-SCALAR-INTERNAL",
       phase: "definition",
       source: { specifier: LEDGER },
-      path: ["definition"],
+      path: ["JSONObject"],
     },
-    line: "PH-SCALAR-INTERNAL [error/definition] ./document-models/ledger/index.ts scalar JSONObject /definition: JSONObject is internal to the reactor host. A document model cannot use it.",
+    line: "PH-SCALAR-INTERNAL [error/definition] ./document-models/ledger/index.ts scalar JSONObject /JSONObject: JSONObject is internal to the reactor host. A document model cannot use it.",
   },
   {
     name: "a module that throws while it loads",

@@ -458,6 +458,16 @@ type Subscription { ticked: Tick! raw: Tick! }`,
 type Swatch { id: OID! color: HexColor at: DateTime }
 type Query { swatch(id: OID!, color: HexColor = "#000000"): Swatch }`,
     resolvers: "{ Query: { swatch: () => null } }",
+    contains: ['color: HexColor({ defaultValue: "#000000" })'],
+  },
+  {
+    case: "root fields that use only scalars ph does not declare",
+    sdl: `scalar HexColor
+type Query { mix(a: HexColor!): HexColor! raw: JSONObject }`,
+    resolvers: '{ Query: { mix: () => "#000000", raw: () => null } }',
+    served: `scalar HexColor scalar JSONObject
+type Query { mix(a: HexColor!): HexColor! raw: JSONObject }`,
+    contains: ['import { hostScalars } from "document-model";'],
   },
   {
     case: "recursive and mutually recursive types",

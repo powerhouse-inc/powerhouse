@@ -1,11 +1,24 @@
 import { z } from "zod";
-import { scalarCatalog } from "./catalog.js";
-import { defineCatalogScalar } from "./define-catalog-scalar.js";
+import { scalarCatalog } from "../../scalars/catalog.js";
+import { defineCatalogScalar } from "../../scalars/define-catalog-scalar.js";
 import {
   type JsonRepresentation,
   statedRepresentation,
-} from "./representation.js";
-import type { DescribedScalarDefinition } from "./types.js";
+} from "../../scalars/representation.js";
+import type { DescribedScalarDefinition } from "../../scalars/types.js";
+import {
+  registerScalarFactory,
+  scalarFactoryRole,
+} from "./descriptor-registry.js";
+import { createScalarField } from "./field-options.js";
+import type { ScalarBuilder, ScalarBuilderOptions } from "./types.js";
+
+/**
+ * A scalar made with `defineScalar`. Call it to declare a field, as in
+ * `Iban({ required: true })`.
+ */
+export interface CustomScalar<TName extends string = string, TValue = unknown>
+  extends DescribedScalarDefinition<TName, TValue>, ScalarBuilder<TValue> {}
 
 type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 
@@ -113,9 +126,14 @@ const refusals: readonly Refusal[] = [
       : undefined,
 ];
 
+/**
+ * Defines a scalar of your own. Call the result to declare a field, as in
+ * `Iban({ required: true })`, and export it from `scalars/index.ts` under its
+ * own name so that hosts can register it.
+ */
 export function defineScalar<TName extends string, S extends z.ZodType>(
   input: ScalarInput<TName, S>,
-): DescribedScalarDefinition<TName, z.output<S>> {
+): CustomScalar<TName, z.output<S>> {
   for (const refusal of refusals) {
     const reason = refusal(input);
     if (reason !== undefined) {
@@ -134,14 +152,30 @@ export function defineScalar<TName extends string, S extends z.ZodType>(
       `Cannot define scalar "${input.name}": the example fails the schema: ${z.prettifyError(parsedExample.error)}`,
     );
   }
-  return defineCatalogScalar({
-    ...definition,
-    schema,
-    ...(parsedExample && { example: parsedExample.data }),
-    typescriptType: null,
-    zodSource: null,
-    representation: scalarRepresentation(input.name, schema, representation),
+  return callable(
+    defineCatalogScalar({
+      ...definition,
+      schema,
+      ...(parsedExample && { example: parsedExample.data }),
+      typescriptType: null,
+      zodSource: null,
+      representation: scalarRepresentation(input.name, schema, representation),
+    }),
+  );
+}
+
+function callable<TName extends string, TValue>(
+  definition: DescribedScalarDefinition<TName, TValue>,
+): CustomScalar<TName, TValue> {
+  const factory = (options?: ScalarBuilderOptions) =>
+    createScalarField(definition.name, definition.schema, options, scalar);
+  // A function's own `name` is read-only, so assigning the definition's throws.
+  Object.defineProperties(factory, {
+    ...Object.getOwnPropertyDescriptors(definition),
+    role: { value: scalarFactoryRole(definition.name) },
   });
+  const scalar = factory as unknown as CustomScalar<TName, TValue>;
+  return registerScalarFactory(Object.freeze(scalar));
 }
 
 function scalarRepresentation(

@@ -26,7 +26,7 @@ The `ph` object from `document-model` declares the types of a document model's s
 | `ph.list(item, options?)` | `[Item]` | an array of the item's type |
 | `ph.ref(Type, options?)` | `Type` | the type's value |
 | `ph.ref(() => Type, options?)` | `Type` | the same, for a type declared later in the file |
-| `ph.scalar(definition, options?)` | the project scalar | the scalar's value type |
+| `MyScalar(options?)` | a scalar of your own, made with `defineScalar` | the scalar's value type |
 
 `required: true` adds `!` in GraphQL. In TypeScript, a required field has its type and an optional field has `T | null | undefined`. In a state object every field is present. In an input object a caller may omit an optional field.
 
@@ -74,7 +74,7 @@ A list item takes `required` only. Put the other options on the `ph.list(...)` c
 
 `ph.<Name>` with any other name fails with `PH-SCALAR-UNKNOWN`, except `ph.JSONObject`, which fails with `PH-SCALAR-INTERNAL`. `hostScalars` from `document-model`, such as `hostScalars.JSONObject()`, is for subgraphs only. A document model that uses one fails with `PH-SCALAR-INTERNAL`.
 
-A project scalar is declared with `defineScalar` from `document-model/scalars` and used as `ph.scalar(HexColor)`. Export it from `scalars/index.ts` under its own name, so hosts can register it.
+Declare a scalar of your own with `defineScalar` from `document-model/scalars`, and call it like the others: `HexColor({ required: true })`. Export it from `scalars/index.ts` under its own name, so hosts can register it.
 
 ## Rules checked when a model loads
 

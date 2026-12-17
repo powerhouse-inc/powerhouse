@@ -151,8 +151,8 @@ describe("package scalars", () => {
     static override getSchema(schema: SchemaBuilder<IbanSubgraph>) {
       return [
         schema.query("checkIban", {
-          args: { iban: ph.scalar(Iban, { required: true }) },
-          type: ph.scalar(Iban, { required: true }),
+          args: { iban: Iban({ required: true }) },
+          type: Iban({ required: true }),
           resolve: ({ args }) => args.iban,
         }),
       ];

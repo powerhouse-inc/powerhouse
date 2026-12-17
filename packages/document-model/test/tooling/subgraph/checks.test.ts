@@ -5,7 +5,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ph } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import type { NormalizedDocumentModelArtifact } from "../../../src/definition/tooling/adapters/types.js";
 import {
   checkProjectDefinitions,
@@ -263,7 +263,7 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
 
   describe("package scalars", () => {
     const Iban = defineScalar({ name: "Iban", schema: z.string() });
-    const Account = ph.object("Account", { fields: { iban: ph.scalar(Iban) } });
+    const Account = ph.object("Account", { fields: { iban: Iban() } });
     const accounts = subgraphClass("accounts", (schema) => [
       schema.query("account", { type: ph.ref(Account), resolve: () => null }),
     ]);

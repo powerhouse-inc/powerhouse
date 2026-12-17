@@ -17,6 +17,7 @@ import {
 import {
   isFieldDescriptor,
   isScalarFactory,
+  scalarFactoryCall,
   isTypeDescriptor,
   registerFieldDescriptor,
 } from "./descriptor-registry.js";
@@ -182,14 +183,13 @@ export function assertFieldUse(
 ): asserts value is AnyFieldDescriptor {
   if (isFieldDescriptor(value)) return;
   if (isScalarFactory(value)) {
-    const role = (value as { readonly role: string }).role;
     dslDiagnostics.fail({
       code: "PH-SCALAR-FACTORY-AS-FIELD",
       path,
       message: "A scalar factory was used as a field without being called.",
       expected: FIELD_USE_ROLE,
-      received: role,
-      repair: role.slice(role.indexOf("call it, as ") + "call it, as ".length),
+      received: value.role,
+      repair: scalarFactoryCall(value),
     });
   }
   if (isTypeDescriptor(value)) {

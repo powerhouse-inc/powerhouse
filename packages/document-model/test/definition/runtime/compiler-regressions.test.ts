@@ -6,7 +6,7 @@ import {
   materialize,
   ph,
 } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { emitDeclaration } from "../dsl/helpers/declaration-emit.js";
 
 const operationTypes = [
@@ -159,7 +159,7 @@ ${operationTypes.map(([key, type]) => `const ${key}: "${type}" = model.actions.$
       schema: z.string().transform((value) => value.toUpperCase()),
     });
     const Entry = ph.input("EntryInput", {
-      fields: { shout: ph.scalar(Shout, { required: true }) },
+      fields: { shout: Shout({ required: true }) },
     });
     const context = defineDocumentModel({
       id: "test/transformed",
@@ -172,7 +172,7 @@ ${operationTypes.map(([key, type]) => `const ${key}: "${type}" = model.actions.$
         global: {
           schema: ph.object("TransformedState", {
             fields: {
-              value: ph.scalar(Shout, { required: true }),
+              value: Shout({ required: true }),
               entries: ph.list(ph.String({ required: true }), {
                 required: true,
               }),
@@ -189,7 +189,7 @@ ${operationTypes.map(([key, type]) => `const ${key}: "${type}" = model.actions.$
       operations: ({ global }) => ({
         setValue: global({
           input: ph.input({
-            fields: { value: ph.scalar(Shout, { required: true }) },
+            fields: { value: Shout({ required: true }) },
           }),
           reduce(state, input, { action }) {
             seen.setValue = { input, actionInput: action.input };

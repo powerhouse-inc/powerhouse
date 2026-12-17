@@ -232,8 +232,8 @@ export type CodeText = {
   /** Types and project scalars the text names, to import. */
   readonly types: readonly string[];
   readonly scalars: readonly string[];
-  /** Whether the text calls `hostScalars`. */
-  readonly host: boolean;
+  /** Which of `hostScalars` and `ph` the text calls, to import. */
+  readonly builders: readonly string[];
   readonly annotation?: string;
 };
 
@@ -265,12 +265,16 @@ export function codeBackend(
   // then takes what they named.
   let types = new Set<string>();
   let scalars = new Set<string>();
-  let host = false;
+  let builders = new Set<string>();
   const take = () => {
-    const named = { types: [...types], scalars: [...scalars], host };
+    const named = {
+      types: [...types],
+      scalars: [...scalars],
+      builders: [...builders],
+    };
     types = new Set();
     scalars = new Set();
-    host = false;
+    builders = new Set();
     return named;
   };
   const members = (entries: readonly (readonly [string, string])[]) =>
@@ -299,21 +303,24 @@ export function codeBackend(
   return {
     scalar(scalar, field) {
       if (scalar.kind === "host") {
-        host = true;
+        builders.add("hostScalars");
         return `hostScalars.${scalar.builder}(${withOptions("", field)})`;
       }
       if (scalar.kind !== "project") {
+        builders.add("ph");
         return `ph.${scalar.builder}(${withOptions("", field)})`;
       }
       scalars.add(scalar.exportName);
-      return `ph.scalar(${withOptions(scalar.exportName, field)})`;
+      return `${scalar.exportName}(${withOptions("", field)})`;
     },
     ref(typeName, declared, field) {
       types.add(typeName);
+      builders.add("ph");
       const name = local(typeName);
       return `ph.ref(${withOptions(declared ? name : `() => ${name}`, field)})`;
     },
     list(item, field) {
+      builders.add("ph");
       return `ph.list(${withOptions(item, field)})`;
     },
     type(definition, { fields, values, related }, thunked) {
@@ -360,7 +367,7 @@ export function codeBackend(
           text: `schema.type(${local(entry.typeName)})`,
           types: [entry.typeName],
           scalars: [],
-          host: false,
+          builders: [],
         };
       }
       if (entry.kind === "resolve-type") {
@@ -369,7 +376,7 @@ export function codeBackend(
           text: `schema.resolveType(${local(entry.typeName)}, ${delegate([entry.typeName, "__resolveType"], "type")})`,
           types: [entry.typeName],
           scalars: [],
-          host: false,
+          builders: [],
         };
       }
       if (entry.kind === "root") {
@@ -378,7 +385,7 @@ export function codeBackend(
           text: `schema.root(${literal(entry.root)}, { description: ${literal(entry.description)} })`,
           types: [],
           scalars: [],
-          host: false,
+          builders: [],
         };
       }
       if (entry.kind === "entity") {
@@ -387,7 +394,7 @@ export function codeBackend(
           text: `schema.entity(${local(entry.typeName)}, { key: ${literal(entry.key)} })`,
           types: [entry.typeName],
           scalars: [],
-          host: false,
+          builders: [],
         };
       }
       const spec = [
@@ -424,7 +431,7 @@ export function codeBackend(
             ? [...named.types, entry.typeName]
             : named.types,
         scalars: named.scalars,
-        host: named.host,
+        builders: named.builders,
       };
     },
   };
@@ -441,9 +448,12 @@ export function schemaFileText(model: Model, subgraphName: string): string {
   if (types.length === 0) {
     return `/**\n * The ${subgraphName} subgraph declares no types of its own.\n */\nexport {};\n`;
   }
-  const host = types.some((type) => type.host) ? ["hostScalars"] : [];
+  const builders = sortedUnique([
+    ...types.flatMap((type) => type.builders),
+    "ph",
+  ]);
   const imports = [
-    `import { ${[...annotations.map((name) => `type ${name}`), ...host, "ph"].join(", ")} } from "document-model";`,
+    `import { ${[...annotations.map((name) => `type ${name}`), ...builders].join(", ")} } from "document-model";`,
     ...(scalars.length === 0
       ? []
       : [`import { ${scalars.join(", ")} } from "../../scalars/index.js";`]),

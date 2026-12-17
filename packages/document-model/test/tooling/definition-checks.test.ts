@@ -174,7 +174,7 @@ function ledger(options: {
           fields: {
             total: ph.Int({ required: true }),
             ...(options.scalar !== undefined && {
-              iban: ph.scalar(options.scalar),
+              iban: options.scalar(),
             }),
           },
         }),

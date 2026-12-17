@@ -301,7 +301,7 @@ describe("ph model check --release", () => {
         'import { Iban } from "../../scalars/index.js";\n',
         "",
       )
-        .replace("          iban: ph.scalar(Iban),\n", "")
+        .replace("          iban: Iban(),\n", "")
         .replace(", iban: null", ""),
     });
     rmSync(join(root, "scalars"), { recursive: true });
