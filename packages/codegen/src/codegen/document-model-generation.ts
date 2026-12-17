@@ -30,6 +30,7 @@ import {
   generateAllPieces,
   generateAllProcessors,
 } from "./generate.js";
+import { assertVersionedDocumentModels } from "./migrate-layout-floor.js";
 import { generateAllSubgraphs } from "./subgraph-generation.js";
 import type {
   ModelGenerationSource,
@@ -50,6 +51,7 @@ async function inventoryOf(
 ) {
   const projectDir = projectPath(project, ".");
   const inventory = await loadDocumentModelInventory(projectDir);
+  assertVersionedDocumentModels(projectDir);
   assertDocumentModelAggregatesWritable(
     project,
     projectDir,

@@ -1,5 +1,6 @@
 import {
   assertDocumentModelBarrelsWritable,
+  assertVersionedDocumentModels,
   type DocumentModelMigration,
   type DocumentModelMigrationFile,
   type DocumentModelMigrationReference,
@@ -70,7 +71,8 @@ type Definitions = ReadonlyMap<number, unknown>;
  * version must keep the definition it had: the same state, operations,
  * inputs and errors. Otherwise its files are restored. Returns the exit
  * code: 0 when every requested model converted or was already converted, 1
- * otherwise.
+ * otherwise. Throws before any write in a project with 5.x-layout models, so
+ * `ph migrate --document-models --subgraphs` converts no subgraph either.
  */
 export async function migrateDocumentModels(
   options: MigrateDocumentModelsOptions,
@@ -85,6 +87,7 @@ export async function migrateDocumentModels(
     out(`${errorText(error)}\n`);
     return 1;
   }
+  assertVersionedDocumentModels(projectDir);
   const modelsDir = toPosix(relative(projectDir, resolved.path));
   const directories = new Map(
     discoverDocumentModelDirectories(projectDir, resolved.path).directories.map(

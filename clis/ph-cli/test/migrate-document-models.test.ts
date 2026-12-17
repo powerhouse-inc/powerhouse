@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -781,6 +782,34 @@ describe("ph migrate --document-models", () => {
     );
     expect(preview.output).toContain("would convert acme/notes");
   }, 240_000);
+
+  it.each([
+    { dirs: [], dryRun: false },
+    { dirs: ["notes"], dryRun: false },
+    { dirs: ["places"], dryRun: false },
+    { dirs: [], dryRun: true },
+  ])(
+    "stops before any write when a model is on the unversioned (5.x) layout, with %o",
+    async ({ dirs, dryRun }) => {
+      const root = await notesProject();
+      await addPlaces(root);
+      const places = join(root, "document-models/places");
+      for (const name of ["src", "gen"]) {
+        renameSync(join(places, "v1", name), join(places, name));
+      }
+      rmSync(join(places, "v1"), { recursive: true });
+      const before = snapshot(root);
+
+      const refused = run(root, dryRun, dirs);
+
+      await expect(refused).rejects.toThrow(
+        "5.x layout (no v1/src/ folder): places.",
+      );
+      await expect(refused).rejects.toThrow("ph-cli@6.2.4 migrate 6.2.4");
+      expect(snapshot(root)).toEqual(before);
+    },
+    240_000,
+  );
 
   it("converts nothing when a barrel holds a statement codegen did not write", async () => {
     const root = await notesProject();

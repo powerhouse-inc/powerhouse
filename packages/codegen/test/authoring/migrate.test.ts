@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generateDocumentModel } from "../../src/codegen/index.js";
@@ -13,6 +7,7 @@ import { loadDocumentModel } from "../../src/codegen/utils.js";
 import {
   copySchemaFirstSpec,
   createPackage,
+  createUnversionedModel,
   inProject,
   read,
   removePackage,
@@ -30,29 +25,22 @@ describe("ph migrate", () => {
     Object.assign(globalThis, { WORKSPACE_PACKAGES: [] });
   });
 
-  it.each([{ dryRun: false }, { dryRun: true }])(
+  it.each([
+    { dryRun: false, partialV1: false },
+    { dryRun: true, partialV1: false },
+    { dryRun: false, partialV1: true },
+  ])(
     "refuses an unversioned (5.x) layout before any write, with %o",
-    async ({ dryRun }) => {
-      const state = await loadDocumentModel(copySchemaFirstSpec(dir));
-      await inProject(dir, (project) => generateDocumentModel(state, project));
-      const model = join(dir, "document-models/subgraph-module");
-      for (const name of readdirSync(join(model, "v1"))) {
-        renameSync(join(model, "v1", name), join(model, name));
-      }
-      rmSync(join(model, "v1"), { recursive: true });
-      writeFileSync(
-        join(dir, "document-models/index.ts"),
-        'export { SubgraphModule } from "./subgraph-module/module.js";\n',
-      );
+    async ({ dryRun, partialV1 }) => {
+      await createUnversionedModel(dir, { partialV1 });
       const before = tree(dir);
       const refused = migrate("6.2.3-dev.90", dir, {
         skipInstall: true,
         dryRun,
       });
       await expect(refused).rejects.toThrow("subgraph-module");
-      await expect(refused).rejects.toThrow("Run the 6.2.2 `ph migrate` first");
+      await expect(refused).rejects.toThrow("ph-cli@6.2.4 migrate 6.2.4");
       expect(tree(dir)).toStrictEqual(before);
-      expect(existsSync(join(model, "v1"))).toBe(false);
     },
   );
 
