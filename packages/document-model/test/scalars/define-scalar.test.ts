@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
 import {
-  type DescribedScalarDefinition,
+  type CustomScalar,
   defineScalar,
   type ScalarDefinition,
   type ScalarValue,
@@ -18,7 +18,7 @@ describe("defineScalar", () => {
       schema: ibanSchema,
       example: "DE89370400440532013000",
     });
-    expect(Iban).toEqual({
+    expect({ ...Iban }).toEqual({
       [Symbol.for("powerhouse.scalar-definition")]: 1,
       name: "Iban",
       description: "International bank account number",
@@ -87,9 +87,6 @@ describe("defineScalar", () => {
 describe("ScalarDefinition", () => {
   it("assigns to Record<string, unknown>", () => {
     expectTypeOf<ScalarDefinition>().toExtend<Record<string, unknown>>();
-    expectTypeOf(defineScalar({ name: "Iban", schema: ibanSchema })).toExtend<
-      Record<string, unknown>
-    >();
     expectTypeOf(scalarCatalog[0]).toExtend<Record<string, unknown>>();
   });
 });
@@ -122,7 +119,7 @@ describe("ScalarValue", () => {
         // @ts-expect-error the example must match the schema's input type
         example: "three",
       }),
-    ).returns.toEqualTypeOf<DescribedScalarDefinition<"Count", number>>();
+    ).returns.toEqualTypeOf<CustomScalar<"Count", number>>();
   });
 });
 
@@ -162,38 +159,35 @@ describe("defineScalar schema", () => {
     >();
     expectTypeOf(
       defineScalar({ name: "Count", schema: z.coerce.number() }),
-    ).toEqualTypeOf<DescribedScalarDefinition<"Count", number>>();
+    ).toEqualTypeOf<CustomScalar<"Count", number>>();
     expectTypeOf(
       defineScalar({
         name: "Code",
         schema: z.preprocess((value) => String(value), z.string()),
       }),
-    ).toEqualTypeOf<DescribedScalarDefinition<"Code", string>>();
+    ).toEqualTypeOf<CustomScalar<"Code", string>>();
     expectTypeOf(
       defineScalar({ name: "Fallback", schema: z.string().catch("") }),
-    ).toEqualTypeOf<DescribedScalarDefinition<"Fallback", string>>();
+    ).toEqualTypeOf<CustomScalar<"Fallback", string>>();
     expectTypeOf(
       defineScalar({
         name: "Shout",
         schema: z.string().transform((value) => value.toUpperCase()),
       }),
-    ).toEqualTypeOf<DescribedScalarDefinition<"Shout", string>>();
+    ).toEqualTypeOf<CustomScalar<"Shout", string>>();
     expectTypeOf(
       defineScalar({
         name: "Even",
         schema: z.number().refine((value) => value % 2 === 0),
       }),
-    ).toEqualTypeOf<DescribedScalarDefinition<"Even", number>>();
+    ).toEqualTypeOf<CustomScalar<"Even", number>>();
     expectTypeOf(
       defineScalar({
         name: "Measure",
         schema: z.object({ unit: z.string(), note: z.string().optional() }),
       }),
     ).toEqualTypeOf<
-      DescribedScalarDefinition<
-        "Measure",
-        { unit: string; note?: string | undefined }
-      >
+      CustomScalar<"Measure", { unit: string; note?: string | undefined }>
     >();
   });
 

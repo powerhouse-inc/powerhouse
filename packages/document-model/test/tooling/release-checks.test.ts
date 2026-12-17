@@ -58,7 +58,7 @@ function ledgerModule(version: number, iban: boolean) {
         schema: ph.object("LedgerState", {
           fields: {
             total: ph.Int({ required: true }),
-            ...(iban && { iban: ph.scalar(Iban) }),
+            ...(iban && { iban: Iban() }),
           },
         }),
         initialValue: { total: 0 },

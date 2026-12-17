@@ -7,7 +7,7 @@ import {
 } from "../../../src/definition/dsl/descriptor-registry.js";
 import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
 import { ph } from "../../../src/definition/dsl/field.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import {
   type AnyFieldDescriptor,
   type AnyTypeDescriptor,
@@ -290,9 +290,9 @@ describe("the named-type / field-use split", () => {
       ph.ref(InvoiceStatus),
       ph.ref(InvoiceStatus, { defaultValue: "DRAFT" }),
     ];
-    const packaged: ReturnType<typeof ph.scalar>[] = [
-      ph.scalar(Probe),
-      ph.scalar(Probe, { defaultValue: "x" }),
+    const packaged: ReturnType<typeof Probe>[] = [
+      Probe(),
+      Probe({ defaultValue: "x" }),
     ];
     const satisfied = ph.Int({ defaultValue: 1 }) satisfies ReturnType<
       typeof ph.Int

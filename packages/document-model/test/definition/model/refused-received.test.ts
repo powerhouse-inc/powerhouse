@@ -8,7 +8,7 @@ import {
   materialize,
   ph,
 } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 function receivedAt(
@@ -458,7 +458,7 @@ describe("a legitimate declaration", () => {
               global: Object.freeze({
                 schema: ph.object("SampleState", {
                   fields: Object.freeze({
-                    title: ph.scalar(Probe),
+                    title: Probe(),
                     tags: ph.list(ph.String()),
                   }),
                 }),

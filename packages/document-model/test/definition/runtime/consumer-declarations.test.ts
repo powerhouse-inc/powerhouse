@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { compileConsumer } from "../helpers/consumer-project.js";
+import {
+  compileConsumer,
+  consumerCompilers,
+} from "../helpers/consumer-project.js";
 
 const consumer = `
 import {
@@ -153,7 +156,7 @@ const Person = ph.object("Person", {
   implements: [
     ph.interface("Named", { fields: { name: ph.String({ required: true }) } }),
   ],
-  fields: { name: ph.String({ required: true }), iban: ph.scalar(Iban) },
+  fields: { name: ph.String({ required: true }), iban: Iban() },
 });
 const Named = Person.implements[0];
 const Member = ph.union("Member", {
@@ -198,7 +201,7 @@ const model = defineDocumentModel({
           owner: ph.ref(Named),
           member: ph.ref(Member),
           team: ph.ref(Member.members[1]),
-          iban: ph.scalar(Iban, { required: true }),
+          iban: Iban({ required: true }),
         },
       }),
       initialValue: {
@@ -229,7 +232,7 @@ const items = model.module("items", {
       input: ph.input({
         fields: {
           name: ph.String({ required: true }),
-          iban: ph.scalar(Iban),
+          iban: Iban(),
           filter: ph.ref(
             ph.input({ fields: { status: ph.ref(Status) } }),
           ),
@@ -355,6 +358,49 @@ export {
 };
 `;
 
+const scalarConsumer = `
+import { ph } from "document-model";
+import { defineScalar } from "document-model/scalars";
+import { z } from "zod";
+
+export const Iban = defineScalar({ name: "Iban", schema: z.string() });
+export const Measure = defineScalar({
+  name: "Measure",
+  schema: z.object({ unit: z.string(), value: z.number() }),
+});
+export const Account = ph.object("Account", {
+  fields: {
+    iban: Iban({ required: true }),
+    others: ph.list(Iban({ required: true })),
+    balance: Measure(),
+  },
+});
+`;
+
+const scalarUse = `
+import { ph } from "document-model";
+import type { SourceOf } from "document-model";
+import type { ScalarValue } from "document-model/scalars";
+import { Account, Iban, Measure } from "./consumer.js";
+
+const name: "Iban" = Iban.name;
+const measure: ScalarValue<typeof Measure> = { unit: "kg", value: 1 };
+const account: SourceOf<typeof Account> = {
+  iban: "DE00",
+  others: ["DE01"],
+  balance: measure,
+};
+
+// @ts-expect-error the scalar is not called
+ph.object("Wallet", { fields: { iban: Iban } });
+// @ts-expect-error no field takes this option
+Iban({ requird: true });
+// @ts-expect-error a required field is not null
+const wrongAccount: SourceOf<typeof Account> = { ...account, iban: null };
+
+export { account, name, wrongAccount };
+`;
+
 describe("a consumer's declaration emit", () => {
   const { declaration, diagnostics } = compileConsumer({
     "consumer.ts": consumer,
@@ -386,5 +432,21 @@ describe("a consumer's declaration emit with inline descriptors", () => {
     expect(declaration).toContain("export declare const v1:");
     expect(declaration).toContain("export declare const Ledger:");
     expect(declaration).not.toMatch(/\bany\b/);
+  });
+});
+
+describe.each(
+  Object.keys(consumerCompilers) as (keyof typeof consumerCompilers)[],
+)("a consumer's exported scalars on TypeScript %s", (compiler) => {
+  const { declaration, diagnostics } = compileConsumer(
+    { "consumer.ts": scalarConsumer, "use.ts": scalarUse },
+    compiler,
+  );
+
+  it("emits them by name and type-checks the fields they make", () => {
+    expect(diagnostics).toStrictEqual([]);
+    expect(declaration).toContain(
+      'export declare const Iban: import("document-model/scalars").CustomScalar<"Iban", string>;',
+    );
   });
 });

@@ -82,14 +82,14 @@ export function boardModel(): DocumentModelModule {
             entries: ph.list(ph.ref(Entry, { required: true }), {
               required: true,
             }),
-            owner: ph.scalar(Iban),
+            owner: Iban(),
           },
         }),
         initialValue: { tasks: [], entries: [], owner: null },
       },
       local: {
         schema: ph.object("BoardLocalState", {
-          fields: { draft: ph.String(), bank: ph.scalar(Bic) },
+          fields: { draft: ph.String(), bank: Bic() },
         }),
         initialValue: { draft: null, bank: null },
       },
@@ -129,7 +129,7 @@ export function boardModel(): DocumentModelModule {
         },
       }),
       setOwner: global({
-        input: ph.input({ fields: { owner: ph.scalar(Iban) } }),
+        input: ph.input({ fields: { owner: Iban() } }),
         reduce(state, input) {
           state.owner = input.owner ?? null;
         },
@@ -142,7 +142,7 @@ export function boardModel(): DocumentModelModule {
       }),
       setDraft: local({
         input: ph.input({
-          fields: { draft: ph.String(), bank: ph.scalar(Bic) },
+          fields: { draft: ph.String(), bank: Bic() },
         }),
         reduce(state, input) {
           state.draft = input.draft ?? null;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import {
   defineDocumentModel,
   materialize,
@@ -422,7 +422,7 @@ describe("defineDocumentModel initial values", () => {
       fields: {
         dropped: ph.Unknown(),
         nonFinite: ph.Float(),
-        serialized: ph.scalar(JsonRecord),
+        serialized: JsonRecord(),
         nested: ph.list(ph.String()),
       },
     });

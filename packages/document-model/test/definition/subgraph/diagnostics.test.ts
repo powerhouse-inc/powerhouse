@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import {
   compileSubgraph,
   createSubgraphEntryBuilders,
@@ -278,7 +278,7 @@ describe("compileSubgraph diagnostics", () => {
     const type =
       kind === "types"
         ? ph.ref(ph.object(name, { fields: { id: ph.ID() } }))
-        : ph.scalar(defineScalar({ name, schema: z.string() }));
+        : defineScalar({ name, schema: z.string() })();
     const entries = [schema.mutation("make", { type, resolve: none })];
     const result = compileSubgraph({ name: "shop", entries });
     expect([codes(result), result.diagnostics[0]?.message]).toStrictEqual([

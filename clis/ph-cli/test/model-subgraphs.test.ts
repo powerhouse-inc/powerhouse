@@ -276,7 +276,7 @@ describe(
                 name: "accounts",
                 field: "accounts",
                 type: "Account",
-                typeFields: "iban: ph.scalar(Iban)",
+                typeFields: "iban: Iban()",
                 preamble: scalarImport,
               }),
             },

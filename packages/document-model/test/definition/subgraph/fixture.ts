@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ph } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 
 export type Request = { readonly user: string | null };
 export type Info = { readonly path: string };
@@ -32,7 +32,7 @@ export const Invoice = ph.object("Invoice", {
     id: ph.OID({ required: true }),
     status: ph.ref(Status, { required: true }),
     lines: ph.list(ph.ref(Line, { required: true }), { required: true }),
-    iban: ph.scalar(Iban),
+    iban: Iban(),
     note: ph.String({ deprecated: "Use lines." }),
   },
 });
@@ -42,7 +42,7 @@ export const Card = ph.object("CardPayment", {
 });
 
 const Transfer = ph.object("TransferPayment", {
-  fields: { iban: ph.scalar(Iban, { required: true }) },
+  fields: { iban: Iban({ required: true }) },
 });
 
 export const Payment = ph.union("Payment", { members: [Card, Transfer] });
