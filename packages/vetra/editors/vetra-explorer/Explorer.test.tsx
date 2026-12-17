@@ -311,6 +311,20 @@ describe("vetra explorer", () => {
       );
     });
 
+    it("says why Labs holds an admitted environment back", () => {
+      const env = run(createEnvironment({ name: "prod", subdomain: "prod" }));
+      env.state.global.admitted = true;
+      env.state.global.rollout.waitingFor =
+        "The image of 1.0.3 is not in Harbor yet.";
+      env.header.id = "e1";
+      vi.mocked(useDocumentsByIds).mockReturnValue([env] as never);
+      open([order, envFile("e1", "prod")]);
+      const row = screen.getByRole("button", { name: /prod/ }).closest("li")!;
+      expect(row).toHaveTextContent("Waiting");
+      expect(row).not.toHaveTextContent("Starting");
+      expect(row).toHaveTextContent("The image of 1.0.3 is not in Harbor yet.");
+    });
+
     it("gives no address without the domain environments are served under", () => {
       const env = run(createEnvironment({ name: "prod", subdomain: "prod" }));
       env.state.global.admitted = true;

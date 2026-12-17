@@ -183,7 +183,12 @@ function shownOf(state: EnvironmentState, standing: Standing): Shown {
     STOPPED: { tone: "off", label: "Stopped" },
     REMOVING: { tone: "off", label: "Removing" },
   };
-  return shown[statusOf(state)];
+  const status = statusOf(state);
+  // Labs holds it back (nothing released yet, an image not in Harbor):
+  // nothing is under way, so it says Waiting, not Starting.
+  if (status === "CREATING" && state.rollout.waitingFor)
+    return { tone: "off", label: "Waiting" };
+  return shown[status];
 }
 
 /** What runs, or what it runs and what it is moving to. */
@@ -228,6 +233,8 @@ function EnvironmentRow({
   const versions =
     state && standing === "Admitted" ? versionsOf(state) : undefined;
   const failed = state?.rollout.failed;
+  const waitingFor =
+    standing === "Admitted" ? state?.rollout.waitingFor : undefined;
   const host =
     labsDomain && state?.subdomain && standing === "Admitted"
       ? `${state.subdomain}.${labsDomain}`
@@ -257,6 +264,10 @@ function EnvironmentRow({
         {failed ? (
           <span className="col-span-3 col-start-2 text-xs text-destructive">
             {`${failed.version} failed: ${failed.message}`}
+          </span>
+        ) : waitingFor ? (
+          <span className="col-span-3 col-start-2 text-xs text-muted-foreground">
+            {waitingFor}
           </span>
         ) : null}
       </button>

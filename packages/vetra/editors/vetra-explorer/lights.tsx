@@ -27,7 +27,7 @@ export function Light({ tone, label }: { tone: Tone; label: string }) {
 }
 
 const pillClass = {
-  latest: "bg-vetra-primary/15 text-vetra-primary",
+  latest: "bg-vetra-primary/15 text-foreground dark:text-vetra-primary",
   removed: "bg-destructive/10 text-destructive",
   quiet: "bg-muted text-muted-foreground",
 } as const;
@@ -51,29 +51,40 @@ export function Pill({
 
 const COPIED_FOR_MS = 1500;
 
-/** Copies `text`; says Copied for a moment after. `label` names what it copies. */
+/**
+ * Copies `text`; says Copied, or Copy failed when the browser refuses, for a
+ * moment after. Left out where the browser has no clipboard (outside a secure
+ * context): the text can still be selected. `label` names what it copies.
+ */
 export function CopyButton({ text, label }: { text: string; label: string }) {
-  const [copied, setCopied] = useState(false);
+  const [outcome, setOutcome] = useState<"idle" | "copied" | "failed">("idle");
   useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), COPIED_FOR_MS);
+    if (outcome === "idle") return;
+    const timer = setTimeout(() => setOutcome("idle"), COPIED_FOR_MS);
     return () => clearTimeout(timer);
-  }, [copied]);
+  }, [outcome]);
+  // Missing outside a secure context, whatever its type says.
+  const clipboard = (navigator as { clipboard?: Clipboard }).clipboard;
+  if (!clipboard) return null;
   return (
     <button
       type="button"
       aria-label={label}
       onClick={() => {
-        // Missing outside a secure context, whatever its type says.
-        if (!("clipboard" in navigator)) return;
-        void navigator.clipboard
-          .writeText(text)
-          .then(() => setCopied(true))
-          .catch(() => setCopied(false));
+        clipboard.writeText(text).then(
+          () => setOutcome("copied"),
+          () => setOutcome("failed"),
+        );
       }}
       className="rounded-sm px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
     >
-      <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+      <span aria-live="polite">
+        {outcome === "copied"
+          ? "Copied"
+          : outcome === "failed"
+            ? "Copy failed"
+            : "Copy"}
+      </span>
     </button>
   );
 }

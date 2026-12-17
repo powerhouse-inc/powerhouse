@@ -454,13 +454,17 @@ export function ImagesPage({ nodes, labsUrl }: ReleasesPageProps) {
         render={(state) => {
           const images = imagesByName(state.versions.flatMap((v) => v.images));
           if (images.length === 0) return <Empty>{NONE}</Empty>;
-          // The newest push of each repository; images come newest first.
+          // Each repository's image of the newest version still published:
+          // what Latest means on every page, whatever was pushed last.
           const newest = new Set<string>();
           const seen = new Set<string>();
-          for (const { name, latest } of images) {
-            if (seen.has(latest.repository)) continue;
-            seen.add(latest.repository);
-            newest.add(name);
+          for (const version of newestFirst(state.versions)) {
+            if (version.removedAt) continue;
+            for (const image of version.images) {
+              if (seen.has(image.repository)) continue;
+              seen.add(image.repository);
+              newest.add(imageName(image));
+            }
           }
           return (
             <Table heads={["Image", "Digest", "Size", "Pushed"]}>
@@ -472,7 +476,7 @@ export function ImagesPage({ nodes, labsUrl }: ReleasesPageProps) {
                         tone={newest.has(name) ? "lit" : "off"}
                         label={
                           newest.has(name)
-                            ? `${name}: the newest image of ${latest.repository}`
+                            ? `${name}: the image of the latest version`
                             : `${name}: an older image`
                         }
                       />
@@ -554,12 +558,15 @@ export function InstallersPage({ nodes, labsUrl }: ReleasesPageProps) {
             (v) => v.installers.length > 0,
           );
           if (versions.length === 0) return <Empty>{NONE}</Empty>;
+          // The newest version still published opens; a newer removed one stays folded.
+          const opened =
+            versions.find((v) => !v.removedAt)?.version ?? versions[0].version;
           return (
             <div className="space-y-3">
-              {versions.map((v, index) => (
+              {versions.map((v) => (
                 <details
                   key={v.version}
-                  open={index === 0}
+                  open={v.version === opened}
                   aria-label={`Version ${v.version}`}
                   className="group rounded-lg border border-border bg-card"
                 >

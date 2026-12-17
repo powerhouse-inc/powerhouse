@@ -345,13 +345,44 @@ describe("the releases pages", () => {
     expect(screen.getByText("cli:1.0.4")).toBeInTheDocument();
   });
 
-  it("Images marks the newest image of each repository Latest", () => {
+  const imageRow = (name: string) =>
+    screen.getByText(name).closest("tr") as HTMLElement;
+
+  it("Images marks each repository's image of the latest version Latest", () => {
     render(<ImagesPage nodes={withDoc} />);
-    const row = (name: string) =>
-      screen.getByText(name).closest("tr") as HTMLElement;
-    expect(within(row("cli:1.0.4")).getByText("Latest")).toBeInTheDocument();
-    expect(within(row("web:1.0.3")).getByText("Latest")).toBeInTheDocument();
-    expect(within(row("cli:1.0.3")).queryByText("Latest")).toBeNull();
+    expect(
+      within(imageRow("cli:1.0.4")).getByText("Latest"),
+    ).toBeInTheDocument();
+    // web's only image is of 1.0.3, which was removed.
+    expect(within(imageRow("web:1.0.3")).queryByText("Latest")).toBeNull();
+    expect(within(imageRow("cli:1.0.3")).queryByText("Latest")).toBeNull();
+  });
+
+  it("Images keeps Latest on the latest version when an older one is pushed again", () => {
+    const [newest, older, oldest] = state.versions;
+    serve({
+      ...state,
+      versions: [
+        newest,
+        {
+          ...older,
+          removedAt: null,
+          images: [
+            image(
+              "1.0.3",
+              "sha256:rebuilt00000000",
+              "2026-12-13T10:00:00.000Z",
+            ),
+          ],
+        },
+        oldest,
+      ],
+    });
+    render(<ImagesPage nodes={withDoc} />);
+    expect(
+      within(imageRow("cli:1.0.4")).getByText("Latest"),
+    ).toBeInTheDocument();
+    expect(within(imageRow("cli:1.0.3")).queryByText("Latest")).toBeNull();
   });
 
   it("Installers groups the files by version and system, kinds in plain words", () => {
@@ -394,6 +425,53 @@ describe("the releases pages", () => {
     const older = screen.getByRole("group", { name: /1\.0\.2/ });
     expect(older).not.toHaveAttribute("open");
     expect(within(older).getByText("AppImage")).toBeInTheDocument();
+  });
+
+  it("Installers opens the Latest version, not a newer removed one", () => {
+    const [newest, removed, oldest] = state.versions;
+    serve({
+      ...state,
+      versions: [
+        { ...newest, removedAt: "2026-12-13T10:00:00.000Z" },
+        removed,
+        {
+          ...oldest,
+          installers: [installer("linux", "app.AppImage", "appimage")],
+        },
+      ],
+    });
+    render(<InstallersPage nodes={withDoc} />);
+    expect(screen.getByRole("group", { name: /1\.0\.4/ })).not.toHaveAttribute(
+      "open",
+    );
+    expect(screen.getByRole("group", { name: /1\.0\.2/ })).toHaveAttribute(
+      "open",
+    );
+  });
+
+  it("a copy the browser refuses says so", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<InstallersPage nodes={withDoc} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the SHA-256 of setup.exe" }),
+    );
+    expect(await screen.findByText("Copy failed")).toBeInTheDocument();
+  });
+
+  it("offers no copy where the browser has no clipboard", () => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: undefined,
+      configurable: true,
+    });
+    render(<PackagesPage nodes={withDoc} />);
+    expect(
+      screen.getByText("ph install launchframe-env-test@1.0.4"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Copy/ })).toBeNull();
   });
 
   it("Installers copies a file's full SHA-256", async () => {
