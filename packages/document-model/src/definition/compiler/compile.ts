@@ -323,11 +323,12 @@ export function compileDocumentModelVersion(
 
     const operations: DraftModule["operations"][number][] = [];
     const derivedOperations: DerivedOperationNames[] = [];
-    module.operations.forEach((operation, operationIndex) => {
+    module.operations.forEach((operation) => {
       const operationPath: DefinitionPath = [
-        ...modulePath,
+        "modules",
+        module.key,
         "operations",
-        operationIndex,
+        operation.key,
       ];
       const names = deriveDocumentModelOperationNames(operation.key);
       derivedOperations.push({ key: operation.key, names });

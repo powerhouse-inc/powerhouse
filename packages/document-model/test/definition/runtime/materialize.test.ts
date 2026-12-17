@@ -102,11 +102,11 @@ describe("a materialized module", () => {
     });
 
     expect(
-      diagnosticsOf(() =>
-        materialize(model.version({ modules: [module] })),
-      ).map(({ code, received }) => [code, received]),
+      diagnosticsOf(() => materialize(model.version({ modules: [module] })))
+        .map(({ code, received }) => [code, received])
+        .sort(),
     ).toStrictEqual(
-      platformTypes.map((type) => ["PH-DM-DUPLICATE-ACTION", type]),
+      platformTypes.map((type) => ["PH-DM-DUPLICATE-ACTION", type]).sort(),
     );
   });
 
