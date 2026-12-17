@@ -6,14 +6,14 @@ import {
   schemaFirstSdlConflicts,
   type SchemaFirstSubgraphSource,
 } from "../../../src/definition/tooling/subgraph/schema-first/sdl-conflicts.js";
-import { codeFirst } from "./fixture.js";
+import { subgraphClass } from "./fixture.js";
 
 const Item = ph.object("Item", {
   fields: { id: ph.OID({ required: true }), label: ph.String() },
 });
 
-const codeFirstItems = readSubgraphDefinitions({
-  ItemsSubgraph: codeFirst("items", (schema) => [
+const describedItems = readSubgraphDefinitions({
+  ItemsSubgraph: subgraphClass("items", (schema) => [
     schema.query("items", {
       type: ph.list(ph.ref(Item, { required: true }), { required: true }),
       resolve: () => [],
@@ -44,7 +44,7 @@ function schemaFirst(
 }
 
 const conflicts = (...sources: SchemaFirstSubgraphSource[]) =>
-  schemaFirstSdlConflicts({ codeFirst: codeFirstItems, schemaFirst: sources });
+  schemaFirstSdlConflicts({ described: describedItems, schemaFirst: sources });
 
 const summary = (diagnostics: readonly DefinitionDiagnostic[]) =>
   diagnostics.map(({ code, severity, received }) => ({
@@ -137,10 +137,10 @@ describe("schemaFirstSdlConflicts", () => {
     expect(warning.received).toMatch(/^its SDL does not parse: Syntax Error/);
   });
 
-  it("checks nothing without a code-first subgraph", () => {
+  it("checks nothing without a Subgraph class", () => {
     expect(
       schemaFirstSdlConflicts({
-        codeFirst: [],
+        described: [],
         schemaFirst: [schemaFirst(null)],
       }),
     ).toEqual([]);

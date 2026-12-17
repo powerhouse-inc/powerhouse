@@ -97,7 +97,7 @@ function writeModel(
 
 // A model written with defineDocumentModel, with no stored JSON: one version per
 // list of state fields.
-function writeCodeFirstModel(
+function writeDeclaredModel(
   root: string,
   name: string,
   versions: string[][],
@@ -293,7 +293,7 @@ describe("lintSubgraphTypes", () => {
     expect(await lintSubgraphTypes(root)).toEqual([]);
   });
 
-  it("checks only the name of a code-first subgraph, and the schema-first one beside it", async () => {
+  it("checks only the name of a Subgraph class, and the legacy one beside it", async () => {
     const root = makeProject({
       "subgraph-module": template("SubgraphModule", "subgraphModule"),
       ledger: schemaFile(`
@@ -317,7 +317,7 @@ describe("lintSubgraphTypes", () => {
       'Subgraph "subgraph-module" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
     ]);
   });
-  it("reads a code-first subgraph's name from a module in a subfolder that its index.ts re-exports", async () => {
+  it("reads a Subgraph class's name from a module in a subfolder that its index.ts re-exports", async () => {
     const root = makeProject({
       tools: template("Tools", "tools"),
     });
@@ -339,7 +339,7 @@ describe("lintSubgraphTypes", () => {
 
   it("warns on a subgraph named like a defineDocumentModel model", async () => {
     const root = makeProject({ invoice: template("Invoice", "invoice") });
-    writeCodeFirstModel(root, "Invoice", [["title"]]);
+    writeDeclaredModel(root, "Invoice", [["title"]]);
 
     expect(await lintSubgraphTypes(root)).toEqual([
       'Subgraph "invoice" has the name of a document model subgraph, so the server refuses it. Rename the subgraph.',
@@ -358,7 +358,7 @@ describe("lintSubgraphTypes", () => {
       `),
       tools: template("Tools", "tools"),
     });
-    writeCodeFirstModel(root, "Invoice", [["title"], ["title", "note"]]);
+    writeDeclaredModel(root, "Invoice", [["title"], ["title", "note"]]);
 
     expect(await lintSubgraphTypes(root)).toEqual([
       'Subgraph "billing" defines Invoice_InvoiceState (owned by "invoice"), so the supergraph leaves it out. Rename them in its schema.ts.',
@@ -371,7 +371,7 @@ describe("lintSubgraphTypes", () => {
       invoice: template("Invoice", "invoice"),
     });
     writeModel(root, "Broken", { operationSchema: "input BrokenInput {" });
-    writeCodeFirstModel(root, "Invoice", [["title"]]);
+    writeDeclaredModel(root, "Invoice", [["title"]]);
 
     const warnings = await lintSubgraphTypes(root);
 
@@ -387,7 +387,7 @@ describe("lintSubgraphTypes", () => {
       "subgraph-module": template("SubgraphModule", "subgraphModule"),
       invoice: template("Invoice", "invoice"),
     });
-    writeCodeFirstModel(root, "Invoice", [["title"]]);
+    writeDeclaredModel(root, "Invoice", [["title"]]);
     mkdirSync(join(root, "document-models", "failing"));
     writeFileSync(
       join(root, "document-models", "failing", "index.ts"),
@@ -414,7 +414,7 @@ describe("findSubgraphNameConflict", () => {
 
   it("refuses a new subgraph named like a defineDocumentModel model", async () => {
     const root = makeProject({});
-    writeCodeFirstModel(root, "Invoice", [["title"]]);
+    writeDeclaredModel(root, "Invoice", [["title"]]);
 
     expect(await findSubgraphNameConflict(root, "Invoice")).toBe(
       'Subgraph name "invoice" is already used by the document model "Invoice", so Switchboard would refuse to serve this subgraph. Choose another name, such as "invoice-api".',

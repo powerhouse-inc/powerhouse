@@ -12,7 +12,7 @@ import {
 } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
 import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
-import { adaptCodeFirstDocumentModelSource } from "../../src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
+import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import {
   checkProjectDefinitions,
@@ -83,7 +83,7 @@ function artifact(
   module: unknown,
   source: DefinitionSource,
 ): NormalizedDocumentModelArtifact {
-  const result = adaptCodeFirstDocumentModelSource(module, source);
+  const result = adaptDocumentModelSource(module, source);
   expect(result.diagnostics).toEqual([]);
   return result.artifacts[0];
 }

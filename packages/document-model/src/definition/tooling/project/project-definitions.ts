@@ -4,7 +4,7 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { adaptCodeFirstDocumentModelSource } from "../adapters/code-first-document-model-source-adapter.js";
+import { adaptDocumentModelSource } from "../adapters/document-model-source-adapter.js";
 import type {
   DefinitionProducer,
   ProducedDefinitions,
@@ -21,8 +21,7 @@ import { findUnregisteredDefinitions } from "./unregistered-definitions.js";
 
 /**
  * @experimental A package's document models, loaded once and read by both
- * `ph model check` and `ph model inspect`. Experimental while code-first
- * projects are introduced.
+ * `ph model check` and `ph model inspect`.
  */
 export type ProjectDefinitions = LoadedDefinitionProject & {
   /** Absolute. No report carries it. */
@@ -34,10 +33,10 @@ export type ProjectDefinitions = LoadedDefinitionProject & {
   readonly legacyDocumentModels: readonly LegacyDocumentModel[];
 };
 
-/** Code-first sources are authored in normalized coordinates, so they need no relocation. */
+/** Entry modules are authored in normalized coordinates, so they need no relocation. */
 const adaptSelectedModules: DefinitionProducer = ({ loaded }) => {
   const results = loaded.documentModels.map(({ value, source }) => {
-    const result = adaptCodeFirstDocumentModelSource(value, source);
+    const result = adaptDocumentModelSource(value, source);
     return {
       artifacts: result.artifacts,
       diagnostics: result.diagnostics.map((diagnostic) =>
@@ -54,7 +53,7 @@ const adaptSelectedModules: DefinitionProducer = ({ loaded }) => {
   };
 };
 
-/** The readers a project loads with unless a caller passes its own: code-first modules, then stored specifications. */
+/** The readers a project loads with unless a caller passes its own: entry modules, then stored specifications. */
 export const defaultDefinitionProducers: readonly DefinitionProducer[] =
   Object.freeze([adaptSelectedModules, readStoredDocumentModels]);
 
@@ -94,13 +93,13 @@ function packageRelative(
 }
 
 /**
- * @experimental Loads the code-first model directories discovery finds and
- * the package's stored schema-first models, and scans for code-first
+ * @experimental Loads the `defineDocumentModel` directories discovery finds and
+ * the package's stored legacy models, and scans for `defineDocumentModel`
  * declarations no entry module reaches. Artifacts and diagnostics are
  * sorted and package relative. `producers` replaces the default readers.
  * `importedFiles` names the absolute paths of every module the loader's
  * import of a discovered specifier evaluated, so reach follows whatever the
- * importer resolved. Experimental while code-first projects are introduced.
+ * importer resolved.
  */
 export async function loadProjectDefinitions(request: {
   readonly loader: DefinitionSourceLoader;

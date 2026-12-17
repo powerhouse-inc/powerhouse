@@ -16,7 +16,7 @@ export const COMMONJS_DEFINITION_SOURCE_REPAIR =
   "Rename the module to .ts, .mts, .js or .mjs and declare its definitions with ES module exports.";
 
 /**
- * The entry file names a code-first model directory may use,
+ * The entry file names a `defineDocumentModel` model directory may use,
  * in the order a reader lists them. A directory with more than one is
  * ambiguous.
  */

@@ -454,7 +454,7 @@ const builders = Object.freeze({
 });
 
 /**
- * @experimental The builders a code-first subgraph declares its entries
+ * @experimental The builders a `Subgraph` class declares its entries
  * with. Each call returns a frozen entry; `compileSubgraph` reports what is
  * wrong with it instead of the builder throwing.
  */

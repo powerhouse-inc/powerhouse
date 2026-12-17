@@ -42,7 +42,7 @@ type Environment = {
 };
 
 /**
- * ph-cli's `ph model` commands import code-first sources
+ * ph-cli's `ph model` commands import model sources
  * through the one TypeScript import adapter codegen already owns.
  */
 export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImportInterface {

@@ -46,7 +46,7 @@
         "packages/codegen/src/codegen/model-generation*.ts",
         "packages/codegen/src/codegen/document-model-generation.ts",
         "packages/codegen/src/codegen/project-scalars.ts",
-        "packages/codegen/src/templates/code-first/**",
+        "packages/codegen/src/templates/scaffold/**",
         "packages/codegen/src/templates/document-model/**",
         "clis/ph-cli/src/services/generate-document-model.ts",
         "clis/ph-cli/src/services/generate-migration-file.ts",

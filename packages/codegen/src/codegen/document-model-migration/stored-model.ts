@@ -1,4 +1,4 @@
-/** Reading a stored schema-first model: its specifications, their SDL, and what a code-first model cannot keep. */
+/** Reading a stored legacy model: its specifications, their SDL, and what a `defineDocumentModel` model cannot keep. */
 import { camelCase, constantCase, pascalCase } from "change-case";
 import { ph } from "document-model";
 import {
@@ -152,7 +152,7 @@ export const namedTypeOf = (type: TypeNode): string =>
 
 /**
  * Reads every named type the specification's SDL segments declare: the state
- * scopes and each operation's input. Refuses SDL a code-first declaration
+ * scopes and each operation's input. Refuses SDL a `defineDocumentModel` declaration
  * cannot spell.
  */
 export function declaredTypes(

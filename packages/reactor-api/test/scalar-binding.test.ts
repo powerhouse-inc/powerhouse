@@ -9,7 +9,7 @@ import { z } from "zod";
 import { packageScalarFindings } from "../src/graphql/document-model-schema/package-scalars.js";
 import { StitchingGatewayAdapter } from "../src/graphql/gateway/adapter-gateway-stitching.js";
 import type { ScalarRegistry } from "../src/utils/scalar-types.js";
-import { asStored, Bic, boardModel, Iban } from "./utils/code-first-models.js";
+import { asStored, Bic, boardModel, Iban } from "./utils/declared-models.js";
 import {
   makeDriveModule,
   makeHarness,
@@ -88,7 +88,7 @@ const registry = (
 const warnings = (logger: ILogger) =>
   vi.mocked(logger.warn).mock.calls.map((call) => call.slice(1));
 
-describe("a code-first model's package scalars", () => {
+describe("a defineDocumentModel model's package scalars", () => {
   it("serves the registered binding, whose validator rejects a bad value", async () => {
     const { post, executed, logger } = await serveBoard(
       registry(["Iban", Iban], ["Bic", Bic]),

@@ -13,7 +13,7 @@ import { standardBuildSteps } from "../src/services/package-build/steps/standard
 import type { BuildArgs } from "../src/types.js";
 import { LEDGER_SOURCE } from "./model-project.js";
 import {
-  addCodeFirstLedger,
+  addDeclaredLedger,
   createStagedProject,
   PH_CLI,
   previousOutput,
@@ -49,10 +49,10 @@ afterEach(() => {
   for (const made of projects.splice(0)) made.dispose();
 });
 
-function codeFirstProject(ledger: string): StagedProject {
+function declaredProject(ledger: string): StagedProject {
   const made = createStagedProject();
   projects.push(made);
-  addCodeFirstLedger(made, ledger);
+  addDeclaredLedger(made, ledger);
   process.chdir(made.root);
   return made;
 }
@@ -80,7 +80,7 @@ describe("a module that exits the process at import", () => {
     "The definition check could not run: the check exited with code 0 before it reported";
 
   it("leaves `ph build` to bundle, warn and exit 0", () => {
-    const made = codeFirstProject(exiting);
+    const made = declaredProject(exiting);
     expect(cliBuild(made, []).status).toBe(0);
     const unaffected = bundles(made);
     rmSync(join(made.dist, "browser"), { recursive: true });
@@ -104,7 +104,7 @@ describe("a module whose top-level await never settles", () => {
     "The definition check could not run: the check did not finish within 8 seconds";
 
   it("times out, and `--release` refuses with the previous output", async () => {
-    const made = codeFirstProject(hanging);
+    const made = declaredProject(hanging);
     await buildPackage(editArgs, { steps });
     const before = previousOutput(made);
 
@@ -135,7 +135,7 @@ ${LEDGER_SOURCE}`;
   };
 
   it("dies with the build when only the build is told to stop", async () => {
-    const made = codeFirstProject(blocking);
+    const made = declaredProject(blocking);
     const build = spawn(process.execPath, [PH_CLI, "build"], {
       cwd: made.root,
       env: {

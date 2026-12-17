@@ -197,24 +197,15 @@ All package loaders failed to load document models from <package>:
 
 A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, the line says `subgraphs` and names `Subgraph` from `@powerhousedao/reactor-api`, or `ph` from `document-model` when the package manager installed a 6.3 `reactor-api` beside the package. The package's `peerDependencies` pin the platform version it was built with. npm refuses to install it next to 6.2.3 (`ERESOLVE`), pnpm only warns, and `ph install` without `--local` only records the package in `powerhouse.config.json`, so nothing checks. A package built with 6.3 that has only legacy document models and legacy subgraphs still loads on 6.2.3.
 
-### ⚡ Two exports have their final names
-
-- `MaterializedDocumentModelModule` replaces `CodeFirstDocumentModelModule` (`document-model`).
-- `SubgraphError` replaces `CodeFirstSubgraphError` (`@powerhousedao/reactor-api`).
-
-The old names are deprecated and still work: each one is the same type or class as its replacement. Both were only on the 6.3 dev channel. The error's `name` is now `"SubgraphError"`, so code that compares that string must accept the new value.
-
 ---
 
-## 🚀 **Unreleased** — `ph generate subgraph --name` writes a `Subgraph` class, and `--code-first` is gone
+## 🚀 **Unreleased** — `ph generate subgraph --name` writes a `Subgraph` class
 
 ### ✨ `--name` creates a document model or a subgraph
 
 `ph generate document-model --name <name>` creates a document model declared with `defineDocumentModel`, with its editor. `ph generate subgraph --name <name>` creates a class that extends `Subgraph`, in `index.ts` and `schema.ts` under `subgraphs/<kebab-case name>/`. Neither command needs a flag.
 
 ⚠️ **Changed from 6.2.3:** for a new subgraph, `ph generate subgraph --name` wrote a legacy subgraph: a class that extends `BaseSubgraph`, in `index.ts`, `lib.ts`, `resolvers.ts` and `schema.ts`. It now writes the `Subgraph` class. The manifest lists that class under its kebab-case name. `--name "Stock Ledger"` gives `"id": "stock-ledger", "name": "stock-ledger"`, where the legacy subgraph was listed with `"name": "Stock Ledger"`. A subgraph that already exists keeps its form, and `ph generate subgraph --document` still writes a legacy subgraph. The spec-driven modes (`--document`, `--dir`, `--all`, `--extract`, `ph generate all`) and Vetra Studio do not change.
-
-⚠️ **Breaking (unreleased flag):** `--code-first` is removed from both commands. It was only on the 6.3 dev channel. `--name` alone now creates what `--code-first --name` created.
 
 ⚠️ **Coverage in a project upgraded without `ph migrate`:** `ph generate document-model --name` writes a model's reducers under `document-models/<name>/v<n>/modules/`. The `vitest.config.ts` that `ph init` wrote on 6.2.3 lists only `"document-models/**/src/reducers/**"` in `test.coverage.include`, so `pnpm test:coverage` leaves those reducers out. Add `"document-models/**/v*/modules/**"` to that list. `ph migrate` without flags adds it for you.
 

@@ -107,7 +107,7 @@ function familyLines(family: FamilyInspection): string[] {
 }
 
 function subgraphLines(subgraph: SubgraphInspection): string[] {
-  if (subgraph.style === "schema-first") {
+  if (subgraph.style === "legacy") {
     return [
       `  ${subgraph.name ?? "(unnamed)"} legacy subgraph ${formatDefinitionSource(subgraph.source)}`,
     ];

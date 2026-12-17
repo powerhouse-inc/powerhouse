@@ -70,8 +70,8 @@ describe("ph model inspect", () => {
   }, 60_000);
 
   it.each([
-    ["schema-first", [`example/wallet@1 ${WALLET}`]],
-    ["code-first", [`example/ledger@1 ${LEDGER}`]],
+    ["legacy", [`example/wallet@1 ${WALLET}`]],
+    ["current", [`example/ledger@1 ${LEDGER}`]],
   ] as const)(
     "describes a %s project in one deterministic JSON report",
     async (shape, models) => {
@@ -167,7 +167,7 @@ describe("ph model inspect", () => {
   });
 
   it("exits 2 when a module cannot be imported", async () => {
-    const root = project("code-first", {
+    const root = project("current", {
       "document-models/ledger/index.ts": 'throw new Error("boom");\n',
     });
     const result = await inspect(root, false);

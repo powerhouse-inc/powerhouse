@@ -5,12 +5,12 @@ import type { LoadedDefinitionProject } from "../../../src/definition/tooling/re
 import { subgraphCheckInput } from "../../../src/definition/tooling/subgraph/input.js";
 import { withSubgraphInspection } from "../../../src/definition/tooling/subgraph/inspection.js";
 import { readSubgraphDefinitions } from "../../../src/definition/tooling/subgraph/read.js";
-import { codeFirst, sourceSet } from "./fixture.js";
+import { subgraphClass, sourceSet } from "./fixture.js";
 
 const Item = ph.object("Item", { fields: { id: ph.OID({ required: true }) } });
 const Shape = ph.union("Shape", { members: [Item] });
 
-const items = codeFirst("items", (schema) => [
+const items = subgraphClass("items", (schema) => [
   schema.query("items", {
     type: ph.list(ph.ref(Item, { required: true }), { required: true }),
     resolve: () => [],
@@ -48,7 +48,7 @@ describe("withSubgraphInspection", () => {
     expect(inspected.status).toBe("ok");
     expect(inspected.subgraphs).toEqual([
       {
-        style: "code-first",
+        style: "current",
         name: "items",
         source: {
           specifier: "./subgraphs/index.ts",
@@ -61,7 +61,7 @@ describe("withSubgraphInspection", () => {
         scalars: [{ name: "OID", implementation: "powerhouse.catalog#OID" }],
       },
       {
-        style: "schema-first",
+        style: "legacy",
         name: "sdl",
         source: { specifier: "./subgraphs/sdl/schema.ts" },
       },
@@ -69,7 +69,7 @@ describe("withSubgraphInspection", () => {
   });
 
   it("carries the subgraph read diagnostics and their status", () => {
-    const thrown = codeFirst("thrown", () => {
+    const thrown = subgraphClass("thrown", () => {
       throw new Error("boom");
     });
     const { input } = subgraphCheckInput({

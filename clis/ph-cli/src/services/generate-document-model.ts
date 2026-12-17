@@ -16,12 +16,12 @@ import type { GenerateDocumentModelArgs } from "../types.js";
 import { resolveModuleDirName } from "../utils/module-dir.js";
 import { warnSubgraphTypeConflicts } from "../utils/warn-subgraph-type-conflicts.js";
 import {
-  scaffoldCodeFirstDocumentModel,
-  type CodeFirstScaffoldOptions,
-} from "./definitions/code-first-scaffold.js";
+  scaffoldDocumentModel,
+  type ScaffoldOptions,
+} from "./definitions/scaffold.js";
 
 /** The flags of every scaffold option but the name: a new option fails to compile until the check below lists its flag. */
-type ScaffoldOnlyFlag = `--${Exclude<keyof CodeFirstScaffoldOptions, "name">}`;
+type ScaffoldOnlyFlag = `--${Exclude<keyof ScaffoldOptions, "name">}`;
 
 /** The configured documentModelsDir, package-relative, for messages and paths. */
 function modelsDirOf(projectDir: string) {
@@ -67,7 +67,7 @@ export async function startGenerateDocumentModel(
       },
       "generation mode",
     );
-    await scaffoldCodeFirstDocumentModel(
+    await scaffoldDocumentModel(
       modelGeneration,
       { name, id, extension, force },
       projectDir,
@@ -85,20 +85,20 @@ export async function startGenerateDocumentModel(
     return;
   }
   if (all) {
-    const { documentModels, unreadableDirs, codeFirstDocumentModels } =
+    const { documentModels, unreadableDirs, declaredDocumentModels } =
       await modelGeneration.generateAllDocumentModels(project);
     await project.save();
     if (
       documentModels.length === 0 &&
       unreadableDirs.length === 0 &&
-      codeFirstDocumentModels.length === 0
+      declaredDocumentModels.length === 0
     ) {
       console.log(`No document models found in ${modelsDirOf(projectDir)}/.`);
     }
     for (const { name } of documentModels) {
       console.log(`Regenerated document model "${name}"`);
     }
-    for (const { name } of codeFirstDocumentModels) {
+    for (const { name } of declaredDocumentModels) {
       console.log(`Updated the exports of document model "${name}"`);
     }
     for (const dirName of unreadableDirs) {

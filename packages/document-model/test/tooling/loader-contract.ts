@@ -326,7 +326,7 @@ export const LOADER_CONTRACT_CASES: readonly LoaderContractCase[] = [
     },
   },
   {
-    name: "discovers a conventional code-first entry beside a stored model",
+    name: "discovers a conventional model entry beside a stored model",
     fixture: "mixed",
     expected: {
       status: "ready",

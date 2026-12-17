@@ -18,7 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { LEDGER_SOURCE } from "./model-project.js";
 import {
-  addCodeFirstLedger,
+  addDeclaredLedger,
   createStagedProject,
   PH_CLI,
   previousOutput,
@@ -446,7 +446,7 @@ describe("two builds of one package started together", () => {
 describe("a build that loaded the package's own modules", () => {
   it("exits when it is done, though a module keeps a timer running", () => {
     const made = project();
-    addCodeFirstLedger(made, `setInterval(() => {}, 1000);\n${LEDGER_SOURCE}`);
+    addDeclaredLedger(made, `setInterval(() => {}, 1000);\n${LEDGER_SOURCE}`);
 
     const result = spawnSync(process.execPath, [PH_CLI, "build"], {
       cwd: made.root,

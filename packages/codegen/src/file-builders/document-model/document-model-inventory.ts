@@ -2,7 +2,7 @@ import { POWERHOUSE_CONFIG_FILE } from "@powerhousedao/shared/clis";
 import type { DefinitionSource } from "@powerhousedao/shared/clis/definition-sources";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import {
-  adaptCodeFirstDocumentModelSource,
+  adaptDocumentModelSource,
   DefinitionSourceLoader,
   type DocumentModelDirectory,
   formatDefinitionDiagnostic,
@@ -19,24 +19,24 @@ import {
   ViteTypeScriptSourceImportAdapter,
 } from "../../utils/definition-source-importer.js";
 
-export type CodeFirstBinding = {
+export type ModelBinding = {
   readonly specifier: `./${string}`;
   readonly exportName: string;
 };
 
-export type CodeFirstModel = {
+export type DeclaredModel = {
   readonly documentType: string;
   readonly name: string;
   readonly version: number;
   readonly aggregateExportName: string;
 
   readonly source: DefinitionSource;
-  readonly binding: CodeFirstBinding | undefined;
+  readonly binding: ModelBinding | undefined;
 };
 
 /**
  * Every document model of a package, read through discovery: the classified
- * model directories, and the code-first models their entry modules export.
+ * model directories, and the `defineDocumentModel` models their entry modules export.
  * Schema-first models stay files on disk; generation reads their stored
  * specifications itself.
  */
@@ -51,9 +51,9 @@ export type DocumentModelInventory = {
    * that re-exports another entry's is one of them, though `documentModels`
    * and `upgradeManifests` name each value under its first entry only.
    */
-  readonly codeFirstEntries: readonly DefinitionSource["specifier"][];
+  readonly modelEntries: readonly DefinitionSource["specifier"][];
   readonly sourceFiles: ReadonlyMap<string, DefinitionSource["specifier"]>;
-  readonly documentModels: readonly CodeFirstModel[];
+  readonly documentModels: readonly DeclaredModel[];
   readonly upgradeManifests: readonly {
     readonly documentType: string;
     readonly source: DefinitionSource;
@@ -69,7 +69,7 @@ const isImportableName = (name: string) =>
   name !== "default" && /^[A-Za-z_$][\w$]*$/.test(name);
 
 /**
- * Discovers the package's model directories and loads every code-first
+ * Discovers the package's model directories and loads every
  * entry module. Throws, before anything is written, when discovery or a
  * load fails, so no caller prunes or rewrites from a partial inventory.
  */
@@ -135,7 +135,7 @@ export async function loadDocumentModelInventory(
     }
 
     const { sources } = loaded.sourceSet;
-    const bindings = new Map<unknown, CodeFirstBinding>();
+    const bindings = new Map<unknown, ModelBinding>();
     const specifiers = unique([
       ...loaded.documentModels.map(({ source }) => source.specifier),
       ...sources.map(({ specifier }) => specifier),
@@ -175,7 +175,7 @@ export async function loadDocumentModelInventory(
       documentModelsDir,
       directories,
       sources,
-      codeFirstEntries: loaded.sourcesWithDefinitions.map(
+      modelEntries: loaded.sourcesWithDefinitions.map(
         ({ specifier }) => specifier,
       ),
       sourceFiles: new Map(
@@ -228,7 +228,7 @@ function refuseGeneratedAggregates(
 }
 
 function identityOf({ source, value }: LoadedDefinition<DocumentModelModule>) {
-  const result = adaptCodeFirstDocumentModelSource(value, source);
+  const result = adaptDocumentModelSource(value, source);
   const artifact = result.artifacts.at(0);
   if (
     artifact === undefined ||

@@ -5,10 +5,7 @@ import {
   operationsByActionType,
 } from "../../../src/definition/index.js";
 import { TaskFamily } from "../fixtures/family-model.js";
-import {
-  codeFirstParity,
-  schemaFirstParity,
-} from "../fixtures/parity-model.js";
+import { declaredParity, schemaFirstParity } from "../fixtures/parity-model.js";
 
 const summary = (diagnostics: readonly { code: string; path: unknown }[]) =>
   diagnostics.map(({ code, path }) => ({ code, path }));
@@ -36,8 +33,8 @@ describe("inspectDocumentModelDefinition", () => {
 
   it("refuses a malformed definition with the wire-shape diagnostics", () => {
     const inspection = inspectDocumentModelDefinition({
-      ...codeFirstParity,
-      definition: { ...codeFirstParity.definition, formatVersion: 2 },
+      ...declaredParity,
+      definition: { ...declaredParity.definition, formatVersion: 2 },
     });
     expect(inspection.kind).toBe("stored");
     expect(
@@ -55,7 +52,7 @@ describe("inspectDocumentModelDefinition", () => {
     "reads the non-object definition %j as invalid without throwing",
     (definition) => {
       const inspection = inspectDocumentModelDefinition({
-        ...codeFirstParity,
+        ...declaredParity,
         definition,
       });
       expect(
@@ -70,10 +67,10 @@ describe("inspectDocumentModelDefinition", () => {
 
   it("reports a definition of another document type as a mismatch", () => {
     const inspection = inspectDocumentModelDefinition({
-      ...codeFirstParity,
+      ...declaredParity,
       documentModel: {
-        ...codeFirstParity.documentModel,
-        global: { ...codeFirstParity.documentModel.global, id: "test/other" },
+        ...declaredParity.documentModel,
+        global: { ...declaredParity.documentModel.global, id: "test/other" },
       },
     });
     expect(inspection).toMatchObject({
@@ -110,7 +107,7 @@ describe("inspectDocumentModelDefinition", () => {
   });
 
   it("reads a module without a numeric version by its definition alone", () => {
-    const { version: _version, ...unversioned } = codeFirstParity;
+    const { version: _version, ...unversioned } = declaredParity;
     const inspection = inspectDocumentModelDefinition(unversioned);
     expect(
       inspection.kind === "structured" && inspection.specification.version,
@@ -120,7 +117,7 @@ describe("inspectDocumentModelDefinition", () => {
   it.each([
     [
       "explicit-schema-first serialization",
-      (definition: typeof codeFirstParity.definition) => ({
+      (definition: typeof declaredParity.definition) => ({
         ...definition,
         compatibility: {
           ...definition.compatibility,
@@ -130,7 +127,7 @@ describe("inspectDocumentModelDefinition", () => {
     ],
     [
       "a retained GraphQL document",
-      (definition: typeof codeFirstParity.definition) => ({
+      (definition: typeof declaredParity.definition) => ({
         ...definition,
         specifications: definition.specifications.map((specification) => ({
           ...specification,
@@ -145,8 +142,8 @@ describe("inspectDocumentModelDefinition", () => {
   ])("serves a definition with %s from its stored model", (_, retain) => {
     expect(
       inspectDocumentModelDefinition({
-        ...codeFirstParity,
-        definition: retain(codeFirstParity.definition),
+        ...declaredParity,
+        definition: retain(declaredParity.definition),
       }),
     ).toStrictEqual({ kind: "stored", reason: "retained" });
   });
@@ -154,7 +151,7 @@ describe("inspectDocumentModelDefinition", () => {
   it("reads a definition the shape check cannot walk as invalid", () => {
     const definition: {
       specifications: { types: { fields?: { type: unknown }[] }[] }[];
-    } = structuredClone(codeFirstParity.definition) as never;
+    } = structuredClone(declaredParity.definition) as never;
     const cyclic: Record<string, unknown> = { kind: "list", required: false };
     cyclic.item = cyclic;
     const type = definition.specifications[0].types.find(
@@ -162,7 +159,7 @@ describe("inspectDocumentModelDefinition", () => {
     )!;
     type.fields![0].type = cyclic;
     const inspection = inspectDocumentModelDefinition({
-      ...codeFirstParity,
+      ...declaredParity,
       definition,
     });
     expect(
@@ -192,7 +189,7 @@ describe("inspectDocumentModelDefinition", () => {
     "reads a definition whose getter throws %s as invalid",
     (thrown, described, received) => {
       const module = {
-        ...codeFirstParity,
+        ...declaredParity,
         get definition(): unknown {
           throw thrown;
         },
@@ -218,21 +215,21 @@ describe("inspectDocumentModelDefinition", () => {
   );
 
   it("reads a proxy definition as invalid", () => {
-    const definition = new Proxy(structuredClone(codeFirstParity.definition), {
+    const definition = new Proxy(structuredClone(declaredParity.definition), {
       get(target, key, receiver) {
         if (key === "model") throw new Error("definition proxy read");
         return Reflect.get(target, key, receiver) as unknown;
       },
     });
     expect(
-      inspectDocumentModelDefinition({ ...codeFirstParity, definition }),
+      inspectDocumentModelDefinition({ ...declaredParity, definition }),
     ).toMatchObject({ kind: "stored", reason: "invalid" });
   });
 
   it("returns a frozen snapshot that later edits to the module's definition cannot reach", () => {
-    const definition = structuredClone(codeFirstParity.definition);
+    const definition = structuredClone(declaredParity.definition);
     const inspection = inspectDocumentModelDefinition({
-      ...codeFirstParity,
+      ...declaredParity,
       definition,
     });
     if (inspection.kind !== "structured") throw new Error(inspection.kind);
@@ -246,8 +243,8 @@ describe("inspectDocumentModelDefinition", () => {
   });
 
   it("checks a definition object once and a replacement afresh", () => {
-    const definition = structuredClone(codeFirstParity.definition);
-    const module = { ...codeFirstParity, definition };
+    const definition = structuredClone(declaredParity.definition);
+    const module = { ...declaredParity, definition };
     const first = inspectDocumentModelDefinition(module);
     const again = inspectDocumentModelDefinition({ ...module });
     expect(first.kind === "structured" && again.kind === "structured").toBe(
@@ -266,7 +263,7 @@ describe("inspectDocumentModelDefinition", () => {
 });
 
 describe("operationsByActionType", () => {
-  it("names each code-first operation's stored name and creator by action type", () => {
+  it("names each operation's stored name and creator by action type", () => {
     expect([...operationsByActionType(TaskFamily.at(1))]).toStrictEqual([
       ["ADD_TASK", { storedName: "ADD_TASK", creatorKey: "addTask" }],
       ["SET_TITLE", { storedName: "SET_TITLE", creatorKey: "setTitle" }],
@@ -275,7 +272,7 @@ describe("operationsByActionType", () => {
 
   it.each([
     ["a schema-first module", schemaFirstParity],
-    ["an invalid definition", { ...codeFirstParity, definition: [] }],
+    ["an invalid definition", { ...declaredParity, definition: [] }],
   ])("is empty for %s, served from its stored model", (_, module) => {
     expect(operationsByActionType(module).size).toBe(0);
   });
@@ -287,10 +284,10 @@ describe("isLegacyDocumentModelModule", () => {
   });
 
   it.each([
-    ["a module with its definition", codeFirstParity],
+    ["a module with its definition", declaredParity],
     [
       "a definition that cannot be served",
-      { ...codeFirstParity, definition: [] },
+      { ...declaredParity, definition: [] },
     ],
     [
       "a definition that cannot be read",

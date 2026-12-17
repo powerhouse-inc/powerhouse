@@ -91,9 +91,9 @@ export function checkInChild<P extends DefinitionsProfile>(
 /**
  * Checks the package's definitions after tsc and before any bundle, when
  * `ph build` asks or with `--release`. Without `--release` it checks the
- * package when discovery finds a code-first model directory or cannot read
+ * package when discovery finds a `defineDocumentModel` model directory or cannot read
  * the models directory, never stops the build, and skips without a word a
- * package with no code-first model. With `--release`
+ * package with no `defineDocumentModel` model. With `--release`
  * (experimental) it runs the release profile over every model, stored ones
  * included, and stops the build when the check is invalid or cannot run, a
  * configuration error included. The package's modules load only in the

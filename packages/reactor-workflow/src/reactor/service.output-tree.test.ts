@@ -129,15 +129,11 @@ describe("document block output trees", () => {
 
   it.each([
     [
-      "roots a code-first input at the action type it dispatches",
+      "roots an input at the action type it dispatches",
       "SET_TITLE",
       [{ name: "title", type: "String!" }],
     ],
-    [
-      "gives a type no code-first operation dispatches no input",
-      "SetTitle",
-      undefined,
-    ],
+    ["gives a type no operation dispatches no input", "SetTitle", undefined],
   ])("%s", async (_, actionType, children) => {
     const tree = await service.blockOutputTree(
       block("trigger", "document-event"),

@@ -118,8 +118,7 @@ function unknownSelection(
 /**
  * @experimental Describes the loaded models without running checks. With a
  * selection it answers for that model only, and adds its full definition
- * when exactly one model serves it. Experimental while code-first projects
- * are introduced.
+ * when exactly one model serves it.
  */
 export function inspectProjectDefinitions(
   project: LoadedDefinitionProject,
@@ -145,7 +144,7 @@ export function inspectProjectDefinitions(
   ]);
   return {
     kind: "powerhouse.definition-inspection",
-    formatVersion: 2,
+    formatVersion: 3,
     status: definitionStatus({
       ...(project.skipReason !== undefined && {
         skipReason: project.skipReason,

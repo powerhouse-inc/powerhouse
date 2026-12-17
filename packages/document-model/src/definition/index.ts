@@ -61,7 +61,6 @@ export { isLegacyDocumentModelModule } from "./runtime/inspection.js";
 export { materialize } from "./runtime/materialize.js";
 export type {
   ActionOf,
-  CodeFirstDocumentModelModule,
   DocumentModelFamily,
   DocumentOf,
   GlobalStateOf,

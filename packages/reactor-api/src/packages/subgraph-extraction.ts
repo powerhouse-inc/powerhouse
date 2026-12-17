@@ -1,5 +1,5 @@
 import type { SubgraphClass } from "@powerhousedao/reactor-api";
-import { isCodeFirstBase } from "../graphql/code-first/admission.js";
+import { isSubgraphBase } from "../graphql/subgraph-class/admission.js";
 import { isSubgraphClass } from "../graphql/utils.js";
 
 /**
@@ -27,7 +27,7 @@ import { isSubgraphClass } from "../graphql/utils.js";
  * class directly, which the direct branch accepts. A class reached through
  * both branches is returned once.
  *
- * A code-first base (a `Subgraph` subclass without `subgraphName`) that
+ * An unnamed `Subgraph` base (a `Subgraph` subclass without `subgraphName`) that
  * another accepted export extends is dropped: it is shared code, not a
  * subgraph. A base nothing extends stays, and the host refuses it by name.
  */
@@ -50,7 +50,7 @@ export function extractSubgraphs(
   }
   return found.filter(
     (candidate) =>
-      !isCodeFirstBase(candidate) ||
+      !isSubgraphBase(candidate) ||
       !found.some((other) =>
         Object.prototype.isPrototypeOf.call(candidate, other),
       ),

@@ -51,7 +51,7 @@ describe("inspectProjectDefinitions", () => {
     const report = inspectProjectDefinitions(project);
     expect(report).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 2,
+      formatVersion: 3,
       status: "ok",
       sourceSet: project.sourceSet,
       families: [{ ...WALLET_FAMILY, digest: project.artifacts[0].digest }],
@@ -59,7 +59,7 @@ describe("inspectProjectDefinitions", () => {
     });
   });
 
-  it("describes each served version of a code-first family under one digest", async () => {
+  it("describes each served version of a family under one digest", async () => {
     const { project } = await loadFixture("control", {
       files: CONTROL_INVOICE_ENTRY,
     });
@@ -138,7 +138,7 @@ describe("inspectProjectDefinitions", () => {
     const wallet = project.artifacts[1];
     expect(selected).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 2,
+      formatVersion: 3,
       status: "ok",
       sourceSet: project.sourceSet,
       families: [{ ...WALLET_FAMILY, digest: wallet.digest }],
@@ -155,7 +155,7 @@ describe("inspectProjectDefinitions", () => {
       }),
     ).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 2,
+      formatVersion: 3,
       status: "failed",
       sourceSet: project.sourceSet,
       families: [],

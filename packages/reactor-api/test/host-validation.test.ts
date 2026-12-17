@@ -23,7 +23,7 @@ import {
   boardModel,
   Iban,
   ledgerModel,
-} from "./utils/code-first-models.js";
+} from "./utils/declared-models.js";
 import {
   makeDriveModule,
   makeHarness,

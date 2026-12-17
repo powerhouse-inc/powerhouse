@@ -17,7 +17,7 @@ import {
   type Shape,
 } from "./model-project.js";
 import {
-  codeFirstSubgraph,
+  subgraphModule,
   DUPLICATE_ITEMS,
   gqlModule,
   installSubgraphDependencies,
@@ -82,7 +82,7 @@ const ITEMS = {
 };
 
 const ITEMS_ONLY = subgraphFiles(
-  { items: { "index.ts": codeFirstSubgraph() } },
+  { items: { "index.ts": subgraphModule() } },
   { ItemsSubgraph: "items" },
 );
 
@@ -93,7 +93,7 @@ const IMPORTED_MARKER = "imported-a-schema-first-subgraph";
  * Schema-first subgraphs that break, or leave a trace, when a tool imports
  * them, with SDL a text reader cannot always read and two subgraphs that
  * already conflict. One mentions `Subgraph` in a comment and a string, and
- * imports a helper from a module that also holds a code-first base. A tool
+ * imports a helper from a module that also holds an unnamed `Subgraph` base. A tool
  * that imported them would change the report.
  */
 const SCHEMA_FIRST_TRAPS = {
@@ -136,7 +136,7 @@ const SCHEMA_FIRST_TRAPS = {
 };
 
 describe(
-  "ph model check on a project without a code-first subgraph",
+  "ph model check on a project without a Subgraph class",
   { timeout: 60_000 },
   () => {
     it("prints what it prints without the subgraphs, and imports none of them", async () => {
@@ -146,9 +146,9 @@ describe(
         "subgraphs/shared/schema.ts": gqlModule("type Account { id: ID! }"),
       });
       const withoutBarrel = project("mixed", {
-        "subgraphs/draft/index.ts": codeFirstSubgraph(),
+        "subgraphs/draft/index.ts": subgraphModule(),
       });
-      expect(scanSubgraphs(withSchemaFirst).hasCodeFirst).toBe(false);
+      expect(scanSubgraphs(withSchemaFirst).hasSubgraphClass).toBe(false);
       for (const root of [withSchemaFirst, withoutBarrel]) {
         for (const json of [true, false]) {
           const expected = await check(withoutSubgraphs, json);
@@ -172,7 +172,7 @@ describe(
 );
 
 describe(
-  "ph model check on a project with a code-first subgraph",
+  "ph model check on a project with a Subgraph class",
   { timeout: 60_000 },
   () => {
     it("lists the subgraph in a subgraph-only project instead of skipping it", async () => {
@@ -202,10 +202,10 @@ describe(
     });
 
     it("warns about a schema-first subgraph that conflicts with it, and about SDL it cannot read", async () => {
-      const root = project("schema-first", {
+      const root = project("legacy", {
         ...subgraphFiles(
           {
-            items: { "index.ts": codeFirstSubgraph() },
+            items: { "index.ts": subgraphModule() },
             sdl: schemaFirstSubgraph(
               "SdlSubgraph",
               "sdl",
@@ -271,7 +271,7 @@ describe(
         subgraphFiles(
           {
             accounts: {
-              "index.ts": codeFirstSubgraph({
+              "index.ts": subgraphModule({
                 className: "AccountsSubgraph",
                 name: "accounts",
                 field: "accounts",
@@ -287,7 +287,7 @@ describe(
       it("accepts a scalar scalars/index.ts exports", async () => {
         const result = await check(
           project(
-            "code-first",
+            "current",
             accounts(`import { Iban } from "../../scalars/index.js";\n`),
           ),
           true,
@@ -297,7 +297,7 @@ describe(
       });
 
       it("reports a scalar scalars/index.ts does not export", async () => {
-        const root = project("code-first", {
+        const root = project("current", {
           ...accounts(`import { Iban } from "./iban.js";\n`),
           "subgraphs/accounts/iban.ts": `import { defineScalar } from "document-model/scalars";\nimport { z } from "zod";\nexport const Iban = defineScalar({ name: "AccountIban", schema: z.string() });\n`,
         });
@@ -317,13 +317,13 @@ describe(
       });
     });
 
-    it("reports a code-first subgraph the host refuses or leaves out: a built-in or model subgraph's name, or a name another subgraph owns", async () => {
+    it("reports a Subgraph class the host refuses or leaves out: a built-in or model subgraph's name, or a name another subgraph owns", async () => {
       const root = project(
-        "code-first",
+        "current",
         subgraphFiles(
           {
             system: {
-              "index.ts": codeFirstSubgraph({
+              "index.ts": subgraphModule({
                 className: "SystemSubgraph",
                 name: "system",
                 field: "ping",
@@ -331,7 +331,7 @@ describe(
               }),
             },
             ops: {
-              "index.ts": codeFirstSubgraph({
+              "index.ts": subgraphModule({
                 className: "OpsSubgraph",
                 name: "ops",
                 field: "ops",
@@ -339,7 +339,7 @@ describe(
               }),
             },
             ledger: {
-              "index.ts": codeFirstSubgraph({
+              "index.ts": subgraphModule({
                 className: "LedgerSubgraph",
                 name: "ledger",
                 field: "books",
@@ -347,7 +347,7 @@ describe(
               }),
             },
             probe: {
-              "index.ts": codeFirstSubgraph({
+              "index.ts": subgraphModule({
                 className: "ProbeSubgraph",
                 name: "probe",
                 field: "probe",
@@ -401,11 +401,11 @@ describe(
 );
 
 describe(
-  "ph model check --release with a code-first subgraph",
+  "ph model check --release with a Subgraph class",
   { timeout: 60_000 },
   () => {
     it("adds the subgraph checks and entries to the one release report", async () => {
-      const { code, report } = await release(project("code-first", ITEMS_ONLY));
+      const { code, report } = await release(project("current", ITEMS_ONLY));
       expect(code).toBe(0);
       expect(report).toMatchObject({ profile: "release", status: "ok" });
       expect(
@@ -413,7 +413,7 @@ describe(
       ).toEqual(["document-model example/ledger", "subgraph items"]);
       expect(masked(report.definitions)[1]).toEqual(ITEMS);
 
-      const invalid = await release(project("code-first", DUPLICATE_ITEMS));
+      const invalid = await release(project("current", DUPLICATE_ITEMS));
       expect(invalid.code).toBe(1);
       expect(invalid.report).toMatchObject({
         profile: "release",
@@ -426,75 +426,70 @@ describe(
   },
 );
 
-describe(
-  "ph model inspect with a code-first subgraph",
-  { timeout: 60_000 },
-  () => {
-    it("adds a subgraphs section and JSON key", async () => {
-      const root = project(
-        "code-first",
-        subgraphFiles(
-          {
-            items: { "index.ts": codeFirstSubgraph() },
-            sdl: schemaFirstSubgraph(
-              "SdlSubgraph",
-              "sdl",
-              gqlModule("type Query { sdl: String }"),
-            ),
-          },
-          { ItemsSubgraph: "items", SdlSubgraph: "sdl" },
-        ),
-      );
-      const result = await inspect(root, true);
-      expect(result.code).toBe(0);
-      const report = JSON.parse(result.stdout) as SubgraphInspectionReport;
-      const { digest } = parsed((await check(root, true)).stdout)
-        .definitions[1];
-      expect(digest).toMatch(SHA256);
-      expect(report.status).toBe("ok");
-      expect(report.families.map(({ documentType }) => documentType)).toEqual([
-        "example/ledger",
-      ]);
-      expect(report.subgraphs).toEqual([
+describe("ph model inspect with a Subgraph class", { timeout: 60_000 }, () => {
+  it("adds a subgraphs section and JSON key", async () => {
+    const root = project(
+      "current",
+      subgraphFiles(
         {
-          style: "code-first",
-          name: "items",
-          source: ITEMS.source,
-          digest,
-          hasSubscriptions: false,
-          entries: ["Query.items"],
-          types: ["Item"],
-          scalars: [{ name: "OID", implementation: "powerhouse.catalog#OID" }],
+          items: { "index.ts": subgraphModule() },
+          sdl: schemaFirstSubgraph(
+            "SdlSubgraph",
+            "sdl",
+            gqlModule("type Query { sdl: String }"),
+          ),
         },
-        {
-          style: "schema-first",
-          name: "sdl",
-          source: { specifier: "./subgraphs/sdl/schema.ts" },
-        },
-      ]);
+        { ItemsSubgraph: "items", SdlSubgraph: "sdl" },
+      ),
+    );
+    const result = await inspect(root, true);
+    expect(result.code).toBe(0);
+    const report = JSON.parse(result.stdout) as SubgraphInspectionReport;
+    const { digest } = parsed((await check(root, true)).stdout).definitions[1];
+    expect(digest).toMatch(SHA256);
+    expect(report.status).toBe("ok");
+    expect(report.families.map(({ documentType }) => documentType)).toEqual([
+      "example/ledger",
+    ]);
+    expect(report.subgraphs).toEqual([
+      {
+        style: "current",
+        name: "items",
+        source: ITEMS.source,
+        digest,
+        hasSubscriptions: false,
+        entries: ["Query.items"],
+        types: ["Item"],
+        scalars: [{ name: "OID", implementation: "powerhouse.catalog#OID" }],
+      },
+      {
+        style: "legacy",
+        name: "sdl",
+        source: { specifier: "./subgraphs/sdl/schema.ts" },
+      },
+    ]);
 
-      const text = await inspect(root, false);
-      expect(text.stdout).toContain(
-        [
-          "subgraphs: 2",
-          "  items ./subgraphs/index.ts#/ItemsSubgraph/ItemsSubgraph",
-          `    digest ${digest}`,
-          "    entries Query.items",
-          "    types Item",
-          "  sdl legacy subgraph ./subgraphs/sdl/schema.ts",
-          "0 errors, 0 warnings",
-        ].join("\n"),
-      );
-    });
+    const text = await inspect(root, false);
+    expect(text.stdout).toContain(
+      [
+        "subgraphs: 2",
+        "  items ./subgraphs/index.ts#/ItemsSubgraph/ItemsSubgraph",
+        `    digest ${digest}`,
+        "    entries Query.items",
+        "    types Item",
+        "  sdl legacy subgraph ./subgraphs/sdl/schema.ts",
+        "0 errors, 0 warnings",
+      ].join("\n"),
+    );
+  });
 
-    it("leaves the section out when a model is selected", async () => {
-      const result = await inspect(
-        project("code-first", ITEMS_ONLY),
-        true,
-        "example/ledger@1",
-      );
-      expect(result.code).toBe(0);
-      expect(JSON.parse(result.stdout)).not.toHaveProperty("subgraphs");
-    });
-  },
-);
+  it("leaves the section out when a model is selected", async () => {
+    const result = await inspect(
+      project("current", ITEMS_ONLY),
+      true,
+      "example/ledger@1",
+    );
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).not.toHaveProperty("subgraphs");
+  });
+});

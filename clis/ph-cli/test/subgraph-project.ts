@@ -49,8 +49,8 @@ export function installSubgraphDependencies(root: string): void {
   linkPackage(root, "graphql", packageDir(reactorApi, "graphql"));
 }
 
-/** A code-first subgraph module serving `Query.<field>` of a list of `<type>`. */
-export function codeFirstSubgraph(
+/** A `Subgraph` class module serving `Query.<field>` of a list of `<type>`. */
+export function subgraphModule(
   options: {
     readonly className?: string;
     readonly name?: string;
@@ -154,12 +154,12 @@ export function subgraphFiles(
   };
 }
 
-/** Two code-first subgraphs named `items`: an error in either profile. */
+/** Two `Subgraph` classes named `items`: an error in either profile. */
 export const DUPLICATE_ITEMS = subgraphFiles(
   {
-    items: { "index.ts": codeFirstSubgraph() },
+    items: { "index.ts": subgraphModule() },
     more: {
-      "index.ts": codeFirstSubgraph({
+      "index.ts": subgraphModule({
         className: "MoreItemsSubgraph",
         field: "moreItems",
       }),

@@ -46,17 +46,17 @@ describe("readSubgraphProtocol", () => {
   });
 
   it.each([
-    ["a schema-first class", BaseSubgraph, { kind: "schema-first" }],
+    ["a schema-first class", BaseSubgraph, { kind: "absent" }],
     [
       "a schema-first class with unrelated statics",
       SdlSubgraph,
-      { kind: "schema-first" },
+      { kind: "absent" },
     ],
-    ["a code-first base", Subgraph, { kind: "code-first", protocol }],
+    ["an unnamed Subgraph base", Subgraph, { kind: "supported", protocol }],
     [
-      "a code-first class that inherits the protocol",
+      "a Subgraph class that inherits the protocol",
       InvoicesSubgraph,
-      { kind: "code-first", protocol },
+      { kind: "supported", protocol },
     ],
     ["another version", FutureSubgraph, { kind: "unsupported", version: 2 }],
     [
@@ -69,14 +69,10 @@ describe("readSubgraphProtocol", () => {
       ScalarProtocolSubgraph,
       { kind: "unsupported", version: undefined },
     ],
-    ["an instance", new InvoicesSubgraph(), { kind: "schema-first" }],
-    [
-      "a plain object",
-      { [SUBGRAPH_PROTOCOL]: protocol },
-      { kind: "schema-first" },
-    ],
-    ["null", null, { kind: "schema-first" }],
-    ["a string", "InvoicesSubgraph", { kind: "schema-first" }],
+    ["an instance", new InvoicesSubgraph(), { kind: "absent" }],
+    ["a plain object", { [SUBGRAPH_PROTOCOL]: protocol }, { kind: "absent" }],
+    ["null", null, { kind: "absent" }],
+    ["a string", "InvoicesSubgraph", { kind: "absent" }],
   ])("reads %s", (_case, value, expected) => {
     expect(readSubgraphProtocol(value)).toStrictEqual(expected);
   });

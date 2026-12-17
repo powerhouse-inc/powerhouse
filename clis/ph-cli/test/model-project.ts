@@ -34,11 +34,11 @@ export const WALLET = "./document-models/wallet/wallet.json";
 /** The fixture parts each project shape starts from. */
 export const SHAPES = {
   empty: { parts: [], config: "{}" },
-  "schema-first": {
+  legacy: {
     parts: ["scalars", "document-models/wallet"],
     config: "{}",
   },
-  "code-first": {
+  current: {
     parts: ["scalars", "document-models/ledger"],
     config: "{}",
   },
@@ -51,7 +51,7 @@ export const SHAPES = {
   { readonly parts: readonly string[]; readonly config: string }
 >;
 
-/** The fixture's code-first model, for tests that write a broken copy. */
+/** The fixture's `defineDocumentModel` model, for tests that write a broken copy. */
 export type Shape = keyof typeof SHAPES;
 
 export const LEDGER_SOURCE = readFileSync(

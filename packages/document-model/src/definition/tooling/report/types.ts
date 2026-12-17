@@ -6,7 +6,7 @@ import type { DefinitionRelocation } from "../adapters/producer.js";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import type { DefinitionSourceSet } from "../definition-source-types.js";
 
-/** A code-first declaration under the document models directory that no model entry exports. */
+/** A `defineDocumentModel` call under the document models directory that no model entry exports. */
 export type UnregisteredDefinition = {
   readonly kind: "document-model";
   /** `./<documentModelsDir>/<name>/`. */

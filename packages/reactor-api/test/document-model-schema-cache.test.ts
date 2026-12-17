@@ -8,7 +8,7 @@ import {
   buildDocumentModelSchema,
   DocumentModelSchemaCache,
 } from "../src/utils/create-schema.js";
-import { asStored, ledgerModel } from "./utils/code-first-models.js";
+import { asStored, ledgerModel } from "./utils/declared-models.js";
 
 function makeModel(name: string, stateSchema?: string): DocumentModelModule {
   return {
