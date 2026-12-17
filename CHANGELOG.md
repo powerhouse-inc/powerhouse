@@ -1,3 +1,17 @@
+## 6.4.0-next.18 (2026-12-17)
+
+### 🚀 Features
+
+- **vetra:** the Build and Environments pages of Studio light up ([#3501](https://github.com/powerhouse-inc/powerhouse/pull/3501))
+
+### 🩹 Fixes
+
+- **codegen:** the cli host's Connect proxies its switchboard ([#3498](https://github.com/powerhouse-inc/powerhouse/pull/3498))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.4.0-next.17 (2026-12-17)
 
 ### 🚀 Features
