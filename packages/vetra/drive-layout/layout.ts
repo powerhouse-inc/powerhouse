@@ -40,6 +40,7 @@ export const DOCUMENT_TYPE_FOLDERS: Readonly<
   [DOCUMENT_TYPES.documentSubgraph]: "specify/subgraphs",
   "powerhouse/agent": "specify/agents",
   "vetra-labs/environment": "deploy/environments",
+  "vetra-labs/releases": "build",
 };
 
 /**

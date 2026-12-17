@@ -15,6 +15,7 @@ import { vetraPackageUpgradeManifest } from "document-models/vetra-package/upgra
 import { workBreakdownStructureUpgradeManifest } from "document-models/work-breakdown-structure/upgrades";
 import * as codeFirstSource0 from "./agent-module/index.js";
 import * as codeFirstSource1 from "./environment/index.js";
+import * as codeFirstSource2 from "./releases/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
   appModuleUpgradeManifest,
@@ -29,4 +30,5 @@ export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
   workBreakdownStructureUpgradeManifest,
   codeFirstSource0.agentUpgradeManifest,
   codeFirstSource1.environmentUpgradeManifest,
+  codeFirstSource2.releasesUpgradeManifest,
 ];
