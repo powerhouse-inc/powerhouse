@@ -4,6 +4,7 @@
  */
 import * as codeFirstSource0 from "./agent-module/index.js";
 import * as codeFirstSource1 from "./environment/index.js";
+import * as codeFirstSource2 from "./releases/index.js";
 
 export { AppModule as AppModuleV1 } from "./app-module/v1/module.js";
 export { AudienceSheet as AudienceSheetV1 } from "./audience-sheet/v1/module.js";
@@ -21,3 +22,4 @@ export { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "./work-break
 export const AgentV1 = codeFirstSource0.Agent;
 export const EnvironmentV1 = codeFirstSource1.EnvironmentV1;
 export const EnvironmentV2 = codeFirstSource1.Environment;
+export const ReleasesV1 = codeFirstSource2.Releases;

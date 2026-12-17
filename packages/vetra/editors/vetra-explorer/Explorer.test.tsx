@@ -27,7 +27,6 @@ import {
   VetraExplorer,
 } from "./Explorer.js";
 import { EXPLORER_DOCUMENT_TYPES } from "./layout.js";
-import { PLACEHOLDER_NOTE } from "./Placeholder.js";
 
 type TypeOption = { documentType: string; name: string };
 type ModalProps = {
@@ -135,11 +134,10 @@ describe("vetra explorer", () => {
     );
   });
 
-  it("shows a Build row's placeholder with the host's screenshot", () => {
+  it("shows a Build row's page with the link to Labs", () => {
     render(
       <VetraExplorer
         document={drive([order])}
-        pageImages={{ versions: "/labs/versions.jpg" }}
         labsUrl="https://labs.example"
       />,
     );
@@ -147,11 +145,6 @@ describe("vetra explorer", () => {
     expect(
       screen.getByRole("heading", { name: "Build · Versions" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(PLACEHOLDER_NOTE)).toBeInTheDocument();
-    expect(screen.getByRole("img")).toHaveAttribute(
-      "src",
-      "/labs/versions.jpg",
-    );
     expect(
       screen.getByRole("link", { name: "Open in Vetra Labs ↗" }),
     ).toHaveAttribute("href", "https://labs.example");

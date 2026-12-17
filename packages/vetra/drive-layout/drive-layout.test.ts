@@ -57,6 +57,10 @@ describe("package drive layout", () => {
     );
   });
 
+  it("files Releases documents under build", () => {
+    expect(folderForDocumentType("vetra-labs/releases")).toBe("build");
+  });
+
   it("derives one folder id per drive and path", () => {
     const id = layoutFolderId(DRIVE, "specify");
     expect(id).toMatch(

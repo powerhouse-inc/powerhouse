@@ -11,6 +11,7 @@ import { VetraPackage as VetraPackageV2 } from "document-models/vetra-package/v2
 import { WorkBreakdownStructure as WorkBreakdownStructureV1 } from "document-models/work-breakdown-structure/v1";
 import * as codeFirstSource0 from "./agent-module/index.js";
 import * as codeFirstSource1 from "./environment/index.js";
+import * as codeFirstSource2 from "./releases/index.js";
 
 /**
  * WARNING: DO NOT EDIT
@@ -32,4 +33,5 @@ export const documentModels = [
   codeFirstSource0.Agent,
   codeFirstSource1.Environment,
   codeFirstSource1.EnvironmentV1,
+  codeFirstSource2.Releases,
 ] as const;
