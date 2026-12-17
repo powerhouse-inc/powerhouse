@@ -1,3 +1,34 @@
+## 6.4.0-next.17 (2026-12-17)
+
+### 🚀 Features
+
+- report declared operation errors to callers and migrate models to ph.error ([#3484](https://github.com/powerhouse-inc/powerhouse/pull/3484))
+- **codegen:** ph init writes the caller of vetra labs' shared release workflow ([#3491](https://github.com/powerhouse-inc/powerhouse/pull/3491))
+- **document-model:** declare operation errors with ph.error ([#3479](https://github.com/powerhouse-inc/powerhouse/pull/3479))
+- **document-model:** keep ph.error as the only way to declare operation errors ([#3485](https://github.com/powerhouse-inc/powerhouse/pull/3485))
+- **ph-cli,codegen:** add --id and --extension to ph generate document-model --name ([#3468](https://github.com/powerhouse-inc/powerhouse/pull/3468))
+- **vetra:** the releases document, and studio's build pages that show it ([#3493](https://github.com/powerhouse-inc/powerhouse/pull/3493))
+
+### 🩹 Fixes
+
+- **codegen:** retire the template's service script in ph migrate ([#3463](https://github.com/powerhouse-inc/powerhouse/pull/3463))
+- **codegen:** move migrated subgraphs off reactorClient and drop unused legacy files ([#3469](https://github.com/powerhouse-inc/powerhouse/pull/3469))
+- **codegen:** format the files ph migrate writes ([#3478](https://github.com/powerhouse-inc/powerhouse/pull/3478))
+- **deps:** accept the zod a 6.2 project pins ([94b2e0909b](https://github.com/powerhouse-inc/powerhouse/commit/94b2e0909b))
+- **deps:** accept the zod a 6.2 project pins ([#3461](https://github.com/powerhouse-inc/powerhouse/pull/3461))
+- **deps:** upgrade Vite to 8.3.8 and Rolldown to 1.2.19 for CVE-2026-140097 ([#3487](https://github.com/powerhouse-inc/powerhouse/pull/3487))
+- **devtools:** stop the mount bundle from naming source maps it does not ship ([#3467](https://github.com/powerhouse-inc/powerhouse/pull/3467))
+- **ph-cli:** accept --ignore-type-errors where the build suggests it ([#3465](https://github.com/powerhouse-inc/powerhouse/pull/3465))
+- **ph-cli:** refuse document model and subgraph names that clash ([#3488](https://github.com/powerhouse-inc/powerhouse/pull/3488))
+- **ph-cli,ph-cmd:** explain 6.3 migrate options a 6.2 project's ph-cli refuses ([#3466](https://github.com/powerhouse-inc/powerhouse/pull/3466))
+- **ph-cmd:** keep ph use and ph update from normalizing package.json ([#3462](https://github.com/powerhouse-inc/powerhouse/pull/3462))
+- **vetra:** studio shows labs' verdicts on environments ([#3483](https://github.com/powerhouse-inc/powerhouse/pull/3483))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.16 (2026-12-15)
 
 ### 🚀 Features
