@@ -21,6 +21,37 @@ Both are shortcuts for `ph.input({ fields: ... })`. `global` and `local` build t
 
 ---
 
+## 🚀 **Unreleased** — `drives.listNodes` returns one page of nodes on Switchboard
+
+### ⚠️ `drives.listNodes` returns 100 nodes by default on Switchboard
+
+In 6.2, `drives.listNodes(driveId)` returned every node of the drive. On the reactor client that a 6.3 Switchboard gives its subgraphs and processors, it returns the first 100, and `nextCursor` is set while there are more. Code that reads only `results` misses the rest without an error.
+
+Three things changed:
+
+- **Page size:** 100 nodes when you pass no `paging`. For another size, pass `{ cursor: "", limit: 500 }`.
+- **First page:** leave `paging` out, or pass `cursor: ""`. Cursor `"0"`, which 6.2 accepted, and other numbers are refused with `Invalid paging cursor`.
+- **Order:** 6.2 sorted the nodes by id. 6.3 returns them in the order Switchboard indexed them. Nodes that were indexed together are sorted by id, and so are the nodes a drive already had when you upgraded. Sort the result if your code depends on the order.
+
+✅ **What to do:** to read every node, follow `nextCursor`:
+
+```typescript
+const nodes = [];
+let cursor: string | undefined = "";
+while (cursor !== undefined) {
+  const page = await reactorClient.drives.listNodes(driveId, undefined, {
+    cursor,
+    limit: 100,
+  });
+  nodes.push(...page.results);
+  cursor = page.nextCursor;
+}
+```
+
+Treat `nextCursor` as an opaque value: pass it back unchanged. The page has no `next()`.
+
+---
+
 ## 🚀 **Unreleased** — operation errors are declared once with `ph.error`
 
 ### ✨ Declare an error in `errors.ts` and list it on the operations that throw it
