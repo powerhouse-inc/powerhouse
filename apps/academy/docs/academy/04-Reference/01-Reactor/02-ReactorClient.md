@@ -78,7 +78,7 @@ type PagingOptions = {
 
 ### `PagedResults<T>`
 
-Returned by all list methods. Includes a `next()` helper for fetching the next page.
+Returned by all list methods. When `nextCursor` is set, pass it back as `cursor` to read the next page. `next()` does that for you, but it is optional: on an in-process client, such as the one a subgraph gets, several methods don't return it, such as `listNodes` and `getOperations`.
 
 ```typescript
 type PagedResults<T> = {
@@ -143,18 +143,23 @@ See [Job lifecycle](/academy/Reference/Reactor/WorkingWithTheReactor#job-lifecyc
 
 ## Pagination best practices
 
-All list methods (`find`, `getOutgoingRelationships`, `getIncomingRelationships`, `getOperations`, `getDocumentModelModules`) accept `PagingOptions` and return `PagedResults<T>`. Here are some guidelines for working with paginated results effectively.
+All list methods (`find`, `getOutgoingRelationships`, `getIncomingRelationships`, `getOperations`, `getDocumentModelModules`, `drives.listNodes`) accept `PagingOptions` and return `PagedResults<T>`. Here are some guidelines for working with paginated results effectively.
 
-**Use `next()` for sequential iteration.** The `next()` helper on `PagedResults` handles cursor management for you:
+**Follow `nextCursor` to read the next page.** Pass it back unchanged: its format differs between methods. A loop on `next()` stops after the first page when the method doesn't return `next()`.
 
 ```typescript
-let page = await reactorClient.find({ type: "powerhouse/todo-list" });
+let cursor: string | undefined = "";
 
-while (page) {
+while (cursor !== undefined) {
+  const page = await reactorClient.find(
+    { type: "powerhouse/todo-list" },
+    undefined,
+    { cursor, limit: 100 },
+  );
   for (const doc of page.results) {
     console.log(doc.header.id);
   }
-  page = page.next ? await page.next() : undefined;
+  cursor = page.nextCursor;
 }
 ```
 
@@ -180,6 +185,8 @@ if (page.nextCursor) {
   // There are more operations to fetch
 }
 ```
+
+On an in-process client, three listings can leave results out without a `nextCursor`. `getOutgoingRelationships` and `getIncomingRelationships` read only the first 100 relationships, and `find({ parentId })` returns one page. To read everything in a drive, use `drives.listNodes`.
 
 **Avoid fetching all pages in tight loops for large datasets.** If you are processing thousands of documents or operations, consider processing each page before fetching the next to keep memory usage predictable.
 
@@ -1190,6 +1197,8 @@ The `parentFolder` argument controls scope:
 | `undefined` | Every node in the drive                      |
 | `null`      | Only root-level nodes                        |
 | a folder id | Only the direct children of that folder      |
+
+On Switchboard, a page holds 100 nodes when you pass no `paging`. For the first page, pass no `paging` or `cursor: ""`. Switchboard refuses a number such as `"0"` as a cursor. To read every node, [follow `nextCursor`](#pagination-best-practices).
 
 ---
 

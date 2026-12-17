@@ -7,10 +7,11 @@ import { testRuntime } from "../../test/helpers/runtime.js";
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 const MINE = "wf-mine";
+const MINE_LATER = "wf-mine-later";
 const THEIRS = "wf-theirs";
 const DRIVE = "drive-mine";
 
-const READABLE = new Set([MINE, DRIVE]);
+const READABLE = new Set([MINE, MINE_LATER, DRIVE]);
 
 const assertCanRead = vi.fn((documentId: string) =>
   READABLE.has(documentId)
@@ -137,17 +138,22 @@ describe("workflow access", () => {
       kind: "file",
       documentType: "powerhouse/workflow",
     });
-    const listNodes = vi.fn(() =>
-      Promise.resolve({
-        results: [node(MINE)],
-        next: () => Promise.resolve({ results: [node(THEIRS)] }),
-      }),
+    const pages = new Map([
+      ["", { results: [node(THEIRS), node(MINE)], nextCursor: "page-2" }],
+      ["page-2", { results: [node(MINE_LATER)] }],
+    ]);
+    const listNodes = vi.fn(
+      (_driveId: string, _parentFolder?: null, paging?: { cursor: string }) =>
+        Promise.resolve(pages.get(paging?.cursor ?? "")),
     );
     const service = serviceWith({
       reactorClient: { drives: { listNodes } },
     } as never);
 
-    expect(await service.driveWorkflowIds(DRIVE, CTX)).toEqual([MINE]);
+    expect(await service.driveWorkflowIds(DRIVE, CTX)).toEqual([
+      MINE,
+      MINE_LATER,
+    ]);
     await expect(service.driveWorkflowIds(DRIVE)).rejects.toThrow(
       "authenticated request",
     );

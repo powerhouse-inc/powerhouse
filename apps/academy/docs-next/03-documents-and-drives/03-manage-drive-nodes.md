@@ -83,7 +83,23 @@ const page = await request.clients.read.drives.listNodes(
 const files = page.results.filter((node) => node.kind === "file");
 ```
 
-`page.nextCursor` is set while more nodes exist. Pass `{ cursor: page.nextCursor, limit }` as `paging` to read them.
+On Switchboard, a page holds 100 nodes when you omit `paging`. `page.nextCursor` is set while more nodes exist. To read every node, pass it back as `cursor` until it is `undefined`:
+
+```ts
+const nodes = [];
+let cursor: string | undefined = "";
+while (cursor !== undefined) {
+  const page = await request.clients.read.drives.listNodes(
+    drive.fetchIdentifier,
+    undefined,
+    { cursor, limit: 100 },
+  );
+  nodes.push(...page.results);
+  cursor = page.nextCursor;
+}
+```
+
+For the first page, omit `paging` or pass `cursor: ""`. Switchboard refuses a number such as `"0"` as a cursor.
 
 A processor reads nodes through `module.read.drives`. It writes no nodes except through `module.dispatch.createInDrive(driveId, document, parentFolder?)`, which adds a file.
 
