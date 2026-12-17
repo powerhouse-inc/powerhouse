@@ -19,6 +19,7 @@ import {
   fetchDocumentOperations,
   filterDomainOperations,
   splitAtUpgradeBoundaries,
+  withoutUndoneOperations,
 } from "../src/actions/document.js";
 
 function createFakeOperation(index: number, scope = "global"): Operation {
@@ -494,6 +495,37 @@ describe("filterDomainOperations", () => {
     expect(result).toHaveProperty("local");
     expect(result).not.toHaveProperty("document");
     expect(result).not.toHaveProperty("auth");
+  });
+});
+
+describe("withoutUndoneOperations", () => {
+  function undo(index: number): Operation {
+    const op = createFakeOperation(index);
+    return { ...op, skip: 1, action: { ...op.action, type: "NOOP" } };
+  }
+
+  function keptIndices(baseReducer: number, global: Operation[]) {
+    const document = createFakeDocument();
+    document.header.protocolVersions = { "base-reducer": baseReducer };
+    document.operations = { global };
+    return withoutUndoneOperations(document).global.map((op) => op.index);
+  }
+
+  it("drops each undo row with the edit it undid", () => {
+    const rows = [0, 1, 2].map((i) => createFakeOperation(i));
+    expect(
+      keptIndices(2, [...rows, undo(3), undo(4), createFakeOperation(5)]),
+    ).toEqual([0, 5]);
+  });
+
+  it("returns rows the loader already cleared as they are", () => {
+    expect(keptIndices(2, [createFakeOperation(0), undo(2)])).toEqual([0, 2]);
+  });
+
+  it("returns the rows of the other base-reducers as they are", () => {
+    const rows = [createFakeOperation(0), undo(1)];
+    expect(keptIndices(1, rows)).toEqual([0, 1]);
+    expect(keptIndices(3, rows)).toEqual([0, 1]);
   });
 });
 
