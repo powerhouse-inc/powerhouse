@@ -14,11 +14,12 @@ const fixture = (name: string) =>
 describe.each(
   Object.keys(consumerCompilers) as (keyof typeof consumerCompilers)[],
 )("operation input types on TypeScript %s", (compiler) => {
+  const { diagnostics } = compileConsumer(
+    { "consumer.ts": fixture("consumer.ts"), "use.ts": fixture("use.ts") },
+    compiler,
+  );
+
   it("passes every case, and every must-fail case fails", () => {
-    const { diagnostics } = compileConsumer(
-      { "consumer.ts": fixture("consumer.ts"), "use.ts": fixture("use.ts") },
-      compiler,
-    );
     expect(diagnostics).toStrictEqual([]);
   });
 });
