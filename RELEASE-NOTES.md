@@ -625,9 +625,15 @@ None on the wire, and none at compile time for callers of `IReactorClient`. Beha
 
 ### MIGRATION GUIDE
 
-1. Nothing is required this release. Each facade write logs one `[reactor-client] IReactorClient.<method> is deprecated` line per process; set `PH_SILENCE_DEPRECATIONS=1` to silence it.
+1. No code change is required this release; to upgrade Switchboards on Postgres, follow step 3. Each facade write logs one `[reactor-client] IReactorClient.<method> is deprecated` line per process; set `PH_SILENCE_DEPRECATIONS=1` to silence it.
 2. Move writes to `module.write.<method>(...)` and read back with `handle.document()` or `module.read.get(id, view, signal, receipt.token)`; move reads to `module.read.*`; in processors use `module.read` and `module.dispatch`; in custom subgraph resolvers use `ctx.clients.read` for queries and `ctx.clients.write` for mutations.
 3. Ship `@powerhousedao/reactor`, `@powerhousedao/reactor-api` and `@powerhousedao/switchboard` together. On the first boot the switchboard copies the permission rows from the read-model store into the reactor store and renames the old tables to `*_migrated_2026_10_25`; the log reports `Permission tables backfill: copied ...` or `... nothing to copy`. A mismatched pair keeps the tables on the read-model store.
+
+   On Postgres, stop every 6.2 Switchboard that uses the database before the first 6.3 one starts. Then start one 6.3 Switchboard, wait until its `/ready` answers 200, and start the rest. Plan for downtime: a rolling update doesn't work here, because it normally starts the new Switchboard while the old one still runs, even with one replica. A 6.2 Switchboard left running breaks:
+
+   - With `DOCUMENT_PERMISSIONS_ENABLED=true`, anyone who isn't in `ADMINS` can't read or write any document, open ones included, and nobody can create documents or change permissions. The requests fail with errors such as `relation "DocumentProtection" does not exist`, while `/ready` keeps answering 200.
+   - A grant or revoke it accepts while the 6.3 one starts can be lost, so a user whose access was revoked can keep it on 6.3.
+   - Once stopped, it can't start again on that database, with or without document permissions.
 
 ### DOCUMENTATION
 
