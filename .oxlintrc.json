@@ -540,7 +540,7 @@
               "hover-bg-transparent",
               "skeleton-loader",
               "home-screen",
-              "^(text|via)-vetra-primary$"
+              "^(text|via|bg)-vetra-primary(/[0-9]+)?$"
             ]
           }
         ],

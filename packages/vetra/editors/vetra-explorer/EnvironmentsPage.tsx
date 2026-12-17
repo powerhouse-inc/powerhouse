@@ -13,11 +13,13 @@ import { Suspense, useMemo, useState } from "react";
 import { findLayoutFolder } from "../../drive-layout/index.js";
 import {
   EnvironmentV2,
+  statusOf,
   isTag,
   isVersion,
   nameProblem,
   previewNameProblem,
   type EnvironmentState,
+  type EnvironmentStatus,
 } from "../../document-models/environment/index.js";
 import {
   buttonClass,
@@ -25,7 +27,9 @@ import {
   inputClass,
   Problem,
 } from "../environment-editor/components/fields.js";
+import { useEnvironmentHost } from "../environment-editor/host-slot.js";
 import type { CreateDocumentInput } from "./Explorer.js";
+import { Light, type Tone } from "./lights.js";
 
 export const ENVIRONMENT_DOCUMENT_TYPE = "vetra-labs/environment";
 export const NO_PACKAGE_NAME = "This drive has no package name yet.";
@@ -152,7 +156,7 @@ function EnvironmentList({
       <p className="text-sm text-muted-foreground">No environments yet.</p>
     );
   return (
-    <ul className="divide-y divide-border rounded-md border border-border">
+    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
       {files.map((file) => (
         <EnvironmentRow
           key={file.id}
@@ -165,10 +169,46 @@ function EnvironmentList({
   );
 }
 
+type Shown = { tone: Tone; label: string };
+
+/** Before Labs admits it: its standing. After: what it is doing. */
+function shownOf(state: EnvironmentState, standing: Standing): Shown {
+  if (standing === "Refused") return { tone: "bad", label: "Refused by Labs" };
+  if (standing === "Pending") return { tone: "off", label: "Waiting for Labs" };
+  const shown: Record<EnvironmentStatus, Shown> = {
+    CREATING: { tone: "busy", label: "Starting" },
+    RUNNING: { tone: "lit", label: "Running" },
+    UPDATING: { tone: "busy", label: "Updating" },
+    FAILED: { tone: "bad", label: "Failed" },
+    STOPPED: { tone: "off", label: "Stopped" },
+    REMOVING: { tone: "off", label: "Removing" },
+  };
+  const status = statusOf(state);
+  // Labs holds it back (nothing released yet, an image not in Harbor):
+  // nothing is under way, so it says Waiting, not Starting.
+  if (status === "CREATING" && state.rollout.waitingFor)
+    return { tone: "off", label: "Waiting" };
+  return shown[status];
+}
+
+/** What runs, or what it runs and what it is moving to. */
+function versionsOf(state: EnvironmentState): string | undefined {
+  const { phase, running, target } = state.rollout;
+  if (phase !== "IDLE" && target && target.version !== running?.version)
+    return running ? `${running.version} to ${target.version}` : target.version;
+  return running?.version;
+}
+
+const followOf = (state: EnvironmentState) =>
+  state.follow.kind === "TAG"
+    ? `Follows ${state.follow.value}`
+    : `Pinned to ${state.follow.value}`;
+
 /**
- * One environment and its standing. The document cache serves a document's
- * state without its operations, so the create comes from the operations cache;
- * where that serves none, from the document.
+ * One environment: its light, what it runs and follows, and its address once
+ * Labs admits it. The document cache serves a document's state without its
+ * operations, so the create comes from the operations cache; where that
+ * serves none, from the document.
  */
 function EnvironmentRow({
   file,
@@ -179,28 +219,71 @@ function EnvironmentRow({
   document: EnvironmentDocument | undefined;
   onOpenDocument: (nodeId: string) => void;
 }) {
+  const { labsDomain } = useEnvironmentHost();
   const { operations } = useDocumentOperations(file.id, "global", {
     limit: CREATE_PAGE,
   });
   const history =
     operations.length > 0 ? operations : (document?.operations.global ?? []);
+  const state = document?.state.global;
+  const standing: Standing = state ? standingOf(state, history) : "Pending";
+  const shown: Shown = state
+    ? shownOf(state, standing)
+    : { tone: "off", label: "Waiting for Labs" };
+  const versions =
+    state && standing === "Admitted" ? versionsOf(state) : undefined;
+  const failed = state?.rollout.failed;
+  const waitingFor =
+    standing === "Admitted" ? state?.rollout.waitingFor : undefined;
+  const host =
+    labsDomain && state?.subdomain && standing === "Admitted"
+      ? `${state.subdomain}.${labsDomain}`
+      : undefined;
   return (
-    <li>
+    <li className="flex items-center gap-4 px-4 hover:bg-accent/50">
       <button
         type="button"
         onClick={() => onOpenDocument(file.id)}
-        className="flex w-full items-center gap-4 px-4 py-2 text-left text-sm hover:bg-accent"
+        className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)_9rem_8rem] items-center gap-x-4 gap-y-1 py-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-ring"
       >
-        <span className="min-w-0 flex-1 truncate font-medium">
-          {document?.state.global.name || file.name}
+        <Light tone={shown.tone} label={shown.label} />
+        <span className="min-w-0">
+          <span className="block truncate font-medium">
+            {state?.name || file.name}
+          </span>
+          {state ? (
+            <span className="block truncate text-xs text-muted-foreground">
+              {followOf(state)}
+            </span>
+          ) : null}
         </span>
-        <span className="truncate text-muted-foreground">
-          {document?.state.global.subdomain}
+        <span>{shown.label}</span>
+        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+          {versions ?? ""}
         </span>
-        <span>
-          {document ? standingOf(document.state.global, history) : "Pending"}
-        </span>
+        {failed ? (
+          <span className="col-span-3 col-start-2 text-xs text-destructive">
+            {`${failed.version} failed: ${failed.message}`}
+          </span>
+        ) : waitingFor ? (
+          <span className="col-span-3 col-start-2 text-xs text-muted-foreground">
+            {waitingFor}
+          </span>
+        ) : null}
       </button>
+      {/* Always there, so every row's columns line up. */}
+      <span className="w-56 shrink-0 truncate text-right text-xs">
+        {host ? (
+          <a
+            href={`https://${host}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            {host}
+          </a>
+        ) : null}
+      </span>
     </li>
   );
 }

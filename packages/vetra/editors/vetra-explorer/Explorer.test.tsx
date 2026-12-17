@@ -12,11 +12,18 @@ import type {
   DocumentDriveDocument,
   Node,
 } from "@powerhousedao/shared/document-drive";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import type { DocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { layoutFolderId } from "../../drive-layout/index.js";
+import { EnvironmentHostProvider } from "../environment-editor/host-slot.js";
 import {
   create as createEnvironment,
   run,
@@ -231,11 +238,101 @@ describe("vetra explorer", () => {
       const row = (name: string) =>
         screen.getByRole("button", { name: new RegExp(name) }).closest("li")!;
       expect(row("prod")).toHaveTextContent("prod");
-      expect(row("prod")).toHaveTextContent("Admitted");
-      expect(row("stage")).toHaveTextContent("Refused");
-      expect(row("dev")).toHaveTextContent("Pending");
+      // Admitted, nothing rolled out yet.
+      expect(row("prod")).toHaveTextContent("Starting");
+      expect(row("stage")).toHaveTextContent("Refused by Labs");
+      expect(row("dev")).toHaveTextContent("Waiting for Labs");
       fireEvent.click(screen.getByRole("button", { name: /stage/ }));
       expect(select).toHaveBeenLastCalledWith(envFile("e2", "stage"));
+    });
+
+    it("shows what an admitted environment runs, what it follows and its address", () => {
+      const admitted = (name: string, id: string) => {
+        const env = run(createEnvironment({ name, subdomain: name }));
+        env.state.global.admitted = true;
+        env.header.id = id;
+        return env;
+      };
+      const live = admitted("prod", "e1");
+      live.state.global.rollout.running = {
+        version: "1.0.5",
+        image: "cli:1.0.5",
+      };
+      const moving = admitted("stage", "e2");
+      moving.state.global.follow = { kind: "VERSION", value: "1.0.6" };
+      moving.state.global.rollout = {
+        ...moving.state.global.rollout,
+        phase: "APPLYING",
+        running: { version: "1.0.5", image: "cli:1.0.5" },
+        target: { version: "1.0.6", image: "cli:1.0.6" },
+      } as never;
+      const broken = admitted("dev", "e3");
+      broken.state.global.rollout.failed = {
+        version: "1.0.6",
+        message: "The image could not be pulled.",
+        at: "2026-12-17T10:00:00.000Z",
+      };
+      vi.mocked(useDocumentsByIds).mockReturnValue([
+        live,
+        moving,
+        broken,
+      ] as never);
+      render(
+        <EnvironmentHostProvider host={{ labsDomain: "launchframe.example" }}>
+          <VetraExplorer
+            document={drive([
+              ...folders,
+              order,
+              envFile("e1", "prod"),
+              envFile("e2", "stage"),
+              envFile("e3", "dev"),
+            ])}
+            packageName="@acme/pizza"
+          />
+        </EnvironmentHostProvider>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Environments" }));
+      const row = (name: string) =>
+        screen.getByRole("button", { name: new RegExp(name) }).closest("li")!;
+      expect(row("prod")).toHaveTextContent("Running");
+      expect(row("prod")).toHaveTextContent("1.0.5");
+      expect(row("prod")).toHaveTextContent("Follows latest");
+      expect(
+        within(row("prod")).getByRole("link", {
+          name: "prod.launchframe.example",
+        }),
+      ).toHaveAttribute("href", "https://prod.launchframe.example");
+      expect(row("stage")).toHaveTextContent("Updating");
+      expect(row("stage")).toHaveTextContent("1.0.5 to 1.0.6");
+      expect(row("stage")).toHaveTextContent("Pinned to 1.0.6");
+      expect(row("dev")).toHaveTextContent("Failed");
+      expect(row("dev")).toHaveTextContent(
+        "1.0.6 failed: The image could not be pulled.",
+      );
+    });
+
+    it("says why Labs holds an admitted environment back", () => {
+      const env = run(createEnvironment({ name: "prod", subdomain: "prod" }));
+      env.state.global.admitted = true;
+      env.state.global.rollout.waitingFor =
+        "The image of 1.0.3 is not in Harbor yet.";
+      env.header.id = "e1";
+      vi.mocked(useDocumentsByIds).mockReturnValue([env] as never);
+      open([order, envFile("e1", "prod")]);
+      const row = screen.getByRole("button", { name: /prod/ }).closest("li")!;
+      expect(row).toHaveTextContent("Waiting");
+      expect(row).not.toHaveTextContent("Starting");
+      expect(row).toHaveTextContent("The image of 1.0.3 is not in Harbor yet.");
+    });
+
+    it("gives no address without the domain environments are served under", () => {
+      const env = run(createEnvironment({ name: "prod", subdomain: "prod" }));
+      env.state.global.admitted = true;
+      env.header.id = "e1";
+      vi.mocked(useDocumentsByIds).mockReturnValue([env] as never);
+      open([order, envFile("e1", "prod")]);
+      const row = screen.getByRole("button", { name: /prod/ }).closest("li")!;
+      expect(within(row).queryByRole("link")).toBeNull();
     });
 
     it("reads each create's verdict from the operations cache: documents come without operations", () => {
