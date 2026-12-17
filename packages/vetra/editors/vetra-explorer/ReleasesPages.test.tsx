@@ -73,15 +73,20 @@ const image = (
   sizeBytes: 1024,
   pushedAt,
 });
-const installer = (os: string, name: string) => ({
+const installer = (
+  os: string,
+  name: string,
+  kind = os === "windows" ? "nsis" : "dmg",
+  updater = false,
+) => ({
   name,
   os,
   arch: "x64",
-  kind: "exe",
+  kind,
   sizeBytes: 2 * 1024 * 1024,
   sha256: "sha256:0123456789abcdef0123456789abcdef",
   uploadedAt: "2026-12-10T10:00:00.000Z",
-  updater: false,
+  updater,
 });
 
 const state: ReleasesState = {
@@ -100,7 +105,7 @@ const state: ReleasesState = {
         ),
       ],
       installers: [
-        installer("windows", "setup.exe"),
+        installer("windows", "setup.exe", "nsis", true),
         installer("macos", "app.dmg"),
       ],
     },
@@ -191,31 +196,75 @@ describe("the releases pages", () => {
     });
   });
 
-  it("Versions lists the newest first with commit, image and systems", () => {
+  /** A cell's light: lit when the version shipped that artifact. */
+  const light = (row: HTMLElement, name: string) =>
+    within(row).getByRole("img", { name });
+
+  it("Versions lists the newest first and lights what each version shipped", () => {
     render(<VersionsPage nodes={withDoc} labsUrl={LABS} />);
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByText("1.0.4")).toBeInTheDocument();
     expect(within(rows[0]).getByText("abcdef1")).toBeInTheDocument();
     expect(within(rows[0]).getByText("cli:1.0.4")).toBeInTheDocument();
-    expect(within(rows[0]).getByText("Windows, macOS")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("1.0.3")).toBeInTheDocument();
+    expect(light(rows[0], "Package: published")).toHaveAttribute(
+      "data-lit",
+      "true",
+    );
+    expect(light(rows[0], "Image: cli:1.0.4")).toHaveAttribute(
+      "data-lit",
+      "true",
+    );
+    expect(light(rows[0], "Windows: 1 installer")).toHaveAttribute(
+      "data-lit",
+      "true",
+    );
+    expect(light(rows[0], "macOS: 1 installer")).toHaveAttribute(
+      "data-lit",
+      "true",
+    );
+    expect(light(rows[0], "Linux: none")).toHaveAttribute("data-lit", "false");
     // One entry per repository, newest push first.
     expect(
       within(rows[1]).getByText("cli:1.0.3, web:1.0.3"),
     ).toBeInTheDocument();
-    expect(within(rows[2]).getAllByText("—").length).toBeGreaterThanOrEqual(2);
+    expect(light(rows[2], "Image: none")).toHaveAttribute("data-lit", "false");
+    expect(light(rows[2], "macOS: none")).toHaveAttribute("data-lit", "false");
     expect(
       screen.getByRole("link", { name: /Open in Vetra Labs/ }),
     ).toHaveAttribute("href", LABS);
   });
 
-  it("Versions marks a removed version", () => {
+  it("Versions marks the newest live version Latest and a removed one Removed", () => {
     render(<VersionsPage nodes={withDoc} />);
     const rows = screen.getAllByRole("row").slice(1);
-    expect(within(rows[1]).getByText("removed")).toBeInTheDocument();
-    expect(within(rows[0]).queryByText("removed")).toBeNull();
-    expect(within(rows[2]).queryByText("removed")).toBeNull();
+    expect(within(rows[0]).getByText("Latest")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("Removed")).toBeInTheDocument();
+    expect(light(rows[1], "Package: removed")).toHaveAttribute(
+      "data-lit",
+      "false",
+    );
+    expect(within(rows[0]).queryByText("Removed")).toBeNull();
+    expect(within(rows[2]).queryByText("Removed")).toBeNull();
+    expect(screen.getAllByText("Latest")).toHaveLength(1);
+  });
+
+  it("Versions gives Latest to the newest version still published", () => {
+    const [newest, ...rest] = state.versions;
+    serve({
+      ...state,
+      versions: [{ ...newest, removedAt: "2026-12-13T10:00:00.000Z" }, ...rest],
+    });
+    render(<VersionsPage nodes={withDoc} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[0]).queryByText("Latest")).toBeNull();
+    expect(within(rows[1]).queryByText("Latest")).toBeNull();
+    expect(within(rows[2]).getByText("Latest")).toBeInTheDocument();
+  });
+
+  it("Versions shows when each version was published, in UTC", () => {
+    render(<VersionsPage nodes={withDoc} />);
+    expect(screen.getByText("12 Dec 2026, 10:00 UTC")).toBeInTheDocument();
   });
 
   it("Versions links the commit when the package names its GitHub repository", () => {
@@ -247,7 +296,25 @@ describe("the releases pages", () => {
       screen.getByText("ph install launchframe-env-test@1.0.2"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/@1\.0\.3/)).toBeNull();
-    expect(screen.getByText("removed")).toBeInTheDocument();
+    expect(screen.getByText("Removed")).toBeInTheDocument();
+    const latest = screen.getByText("1.0.4").closest("tr") as HTMLElement;
+    expect(within(latest).getByText("Latest")).toBeInTheDocument();
+  });
+
+  it("Packages copies a version's install command", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<PackagesPage nodes={withDoc} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the install command of 1.0.4" }),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      "ph install launchframe-env-test@1.0.4",
+    );
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
   });
 
   it("Packages gives no install command when the package is unknown", () => {
@@ -278,15 +345,69 @@ describe("the releases pages", () => {
     expect(screen.getByText("cli:1.0.4")).toBeInTheDocument();
   });
 
-  it("Installers lists each file with system, processor, kind, size, sha", () => {
+  it("Images marks the newest image of each repository Latest", () => {
+    render(<ImagesPage nodes={withDoc} />);
+    const row = (name: string) =>
+      screen.getByText(name).closest("tr") as HTMLElement;
+    expect(within(row("cli:1.0.4")).getByText("Latest")).toBeInTheDocument();
+    expect(within(row("web:1.0.3")).getByText("Latest")).toBeInTheDocument();
+    expect(within(row("cli:1.0.3")).queryByText("Latest")).toBeNull();
+  });
+
+  it("Installers groups the files by version and system, kinds in plain words", () => {
     render(<InstallersPage nodes={withDoc} />);
-    const row = screen.getByText("setup.exe").closest("tr") as HTMLElement;
-    expect(within(row).getByText("Windows")).toBeInTheDocument();
-    expect(within(row).getByText("x64")).toBeInTheDocument();
-    expect(within(row).getByText("exe")).toBeInTheDocument();
-    expect(within(row).getByText("2.0 MB")).toBeInTheDocument();
-    expect(within(row).getByText("0123456789ab")).toBeInTheDocument();
-    expect(screen.getByText("app.dmg")).toBeInTheDocument();
+    const version = screen.getByRole("group", { name: /1\.0\.4/ });
+    const windows = within(version).getByRole("region", { name: "Windows" });
+    const file = within(windows)
+      .getByText("setup.exe")
+      .closest("li") as HTMLElement;
+    expect(within(file).getByText("Windows installer")).toBeInTheDocument();
+    expect(within(file).getByText("x64")).toBeInTheDocument();
+    expect(within(file).getByText("2.0 MB")).toBeInTheDocument();
+    expect(within(file).getByText("0123456789ab")).toBeInTheDocument();
+    expect(within(file).getByText("Used for updates")).toBeInTheDocument();
+    const macos = within(version).getByRole("region", { name: "macOS" });
+    expect(within(macos).getByText("app.dmg")).toBeInTheDocument();
+    expect(within(macos).getByText("Disk image")).toBeInTheDocument();
+    expect(within(macos).queryByText("Used for updates")).toBeNull();
+    // Versions without installers get no group.
+    expect(screen.queryByRole("group", { name: /1\.0\.3/ })).toBeNull();
+  });
+
+  it("Installers opens the newest version and folds the older ones", () => {
+    const [newest, removed, oldest] = state.versions;
+    serve({
+      ...state,
+      versions: [
+        newest,
+        removed,
+        {
+          ...oldest,
+          installers: [installer("linux", "app.AppImage", "appimage")],
+        },
+      ],
+    });
+    render(<InstallersPage nodes={withDoc} />);
+    expect(screen.getByRole("group", { name: /1\.0\.4/ })).toHaveAttribute(
+      "open",
+    );
+    const older = screen.getByRole("group", { name: /1\.0\.2/ });
+    expect(older).not.toHaveAttribute("open");
+    expect(within(older).getByText("AppImage")).toBeInTheDocument();
+  });
+
+  it("Installers copies a file's full SHA-256", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    render(<InstallersPage nodes={withDoc} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy the SHA-256 of setup.exe" }),
+    );
+    expect(writeText).toHaveBeenCalledWith("0123456789abcdef0123456789abcdef");
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
   });
 
   it("the Explorer's Versions page is VersionsPage, not the placeholder", () => {
