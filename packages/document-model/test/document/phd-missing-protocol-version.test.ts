@@ -3,8 +3,8 @@ import type {
   Reducer,
 } from "@powerhousedao/shared/document-model";
 import {
-  baseLoadFromInput,
   baseLoadFromInputVersioned,
+  baseLoadHeaderFromInput,
   createMinimalZip,
   documentModelReducer,
 } from "@powerhousedao/shared/document-model";
@@ -27,12 +27,12 @@ describe("phd without base-reducer protocol version", () => {
       } as unknown as PHBaseState,
     });
 
-    // Same order as reactor-browser loadFile: legacy replay, then versioned.
-    await baseLoadFromInput(zip, reducer, { checkHashes: true });
+    const header = await baseLoadHeaderFromInput(zip);
     const doc = await baseLoadFromInputVersioned(zip, {
       reducers: { 1: reducer },
     });
 
+    expect(header.protocolVersions?.["base-reducer"]).toBe(1);
     expect(doc.header.protocolVersions?.["base-reducer"]).toBe(1);
   });
 });
