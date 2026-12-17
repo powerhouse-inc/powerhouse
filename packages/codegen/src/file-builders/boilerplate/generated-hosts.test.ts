@@ -229,6 +229,14 @@ describe("writeGeneratedHostsFiles", () => {
     );
     expect(cli).not.toContain('path: ["endpoints", "graphql"]');
     expect(cli).not.toContain("127.0.0.1");
+    // A deployed cli exposes only Connect's port: Connect's server proxies
+    // the switchboard, and the browser is told `${origin}`, not the
+    // switchboard's loopback address.
+    expect(unwrapped(cli)).toContain(
+      unwrapped(
+        'proxy: { target: { $output: { host: "switchboard", path: ["origin"] } } },',
+      ),
+    );
   });
 
   it("is preserve-on-migrate: never clobbers an existing host file", async () => {

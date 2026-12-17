@@ -528,6 +528,11 @@ export default /** @satisfies {PHHost} */ ({
         plugins: [
           ...connect.runner.plugins,${connectWorkflowsPlugin}
         ],
+        // Connect's server proxies the switchboard's paths, and the served
+        // config names it \`\${origin}\`: the browser reaches it through the
+        // page's own origin, from localhost and from a deployed environment
+        // alike (where only Connect's port is exposed).
+        proxy: { target: { $output: { host: "switchboard", path: ["origin"] } } },
       },
       // Every URL is the switchboard member's output (what it actually
       // bound), so the compound starts it first.
