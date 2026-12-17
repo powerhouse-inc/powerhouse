@@ -1,3 +1,13 @@
+## 6.3.0-dev.27 (2026-12-17)
+
+### 🩹 Fixes
+
+- **deps:** upgrade Vite to 8.3.8 and Rolldown to 1.2.19 for CVE-2026-140097 ([#3487](https://github.com/powerhouse-inc/powerhouse/pull/3487))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.26 (2026-12-16)
 
 ### 🚀 Features
