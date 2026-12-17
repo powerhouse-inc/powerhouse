@@ -51,8 +51,23 @@ const releasesFile = (parentFolder = "b"): Node =>
   }) as Node;
 const withDoc = [folder, releasesFile()];
 
-const image = (tag: string, digest: string, pushedAt: string) => ({
-  repository: "registry.example/cli",
+const packageFile: Node = {
+  kind: "file",
+  id: "pkg",
+  name: "launchframe-env-test",
+  documentType: "powerhouse/package",
+  parentFolder: null,
+} as Node;
+const withPackage = [...withDoc, packageFile];
+
+// Labs' shape: the repository inside the app's Harbor project, and the bare tag.
+const image = (
+  tag: string,
+  digest: string,
+  pushedAt: string,
+  repository = "cli",
+) => ({
+  repository,
   tag,
   digest,
   sizeBytes: 1024,
@@ -95,15 +110,14 @@ const state: ReleasesState = {
       commit: null,
       removedAt: "2026-12-11T10:00:00.000Z",
       images: [
+        image("1.0.3", "sha256:old000000000000", "2026-12-10T10:01:00.000Z"),
+        image("1.0.3", "sha256:new111111111111", "2026-12-10T12:00:00.000Z"),
+        // The same tag in another repository of the project: another image.
         image(
-          "cli:1.0.3",
-          "sha256:old000000000000",
-          "2026-12-10T10:01:00.000Z",
-        ),
-        image(
-          "cli:1.0.3",
-          "sha256:new111111111111",
-          "2026-12-10T12:00:00.000Z",
+          "1.0.3",
+          "sha256:web222222222222",
+          "2026-12-10T11:00:00.000Z",
+          "web",
         ),
       ],
       installers: [],
@@ -119,9 +133,23 @@ const state: ReleasesState = {
   ],
 } as unknown as ReleasesState;
 
-function serve(global: ReleasesState | undefined) {
-  vi.mocked(useDocumentsByIds).mockReturnValue(
-    global ? ([{ header: { id: "rel" }, state: { global } }] as never) : [],
+const packageDoc = (githubUrl: string | null) => ({
+  header: { id: "pkg" },
+  state: { global: { name: "launchframe-env-test", githubUrl } },
+});
+
+/** Serves the releases document, and the package document when given. */
+function serve(
+  global: ReleasesState | undefined,
+  pkg?: ReturnType<typeof packageDoc>,
+) {
+  const documents = [
+    ...(global ? [{ header: { id: "rel" }, state: { global } }] : []),
+    ...(pkg ? [pkg] : []),
+  ];
+  vi.mocked(useDocumentsByIds).mockImplementation(
+    (ids) =>
+      documents.filter((d) => ids?.includes(d.header.id) ?? false) as never,
   );
 }
 
@@ -167,16 +195,47 @@ describe("the releases pages", () => {
     render(<VersionsPage nodes={withDoc} labsUrl={LABS} />);
     const rows = screen.getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
-    // The version, and the image tagged with it.
-    expect(within(rows[0]).getAllByText("1.0.4")).toHaveLength(2);
+    expect(within(rows[0]).getByText("1.0.4")).toBeInTheDocument();
     expect(within(rows[0]).getByText("abcdef1")).toBeInTheDocument();
+    expect(within(rows[0]).getByText("cli:1.0.4")).toBeInTheDocument();
     expect(within(rows[0]).getByText("Windows, macOS")).toBeInTheDocument();
     expect(within(rows[1]).getByText("1.0.3")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("cli:1.0.3")).toBeInTheDocument();
+    // One entry per repository, newest push first.
+    expect(
+      within(rows[1]).getByText("cli:1.0.3, web:1.0.3"),
+    ).toBeInTheDocument();
     expect(within(rows[2]).getAllByText("—").length).toBeGreaterThanOrEqual(2);
     expect(
       screen.getByRole("link", { name: /Open in Vetra Labs/ }),
     ).toHaveAttribute("href", LABS);
+  });
+
+  it("Versions marks a removed version", () => {
+    render(<VersionsPage nodes={withDoc} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(within(rows[1]).getByText("removed")).toBeInTheDocument();
+    expect(within(rows[0]).queryByText("removed")).toBeNull();
+    expect(within(rows[2]).queryByText("removed")).toBeNull();
+  });
+
+  it("Versions links the commit when the package names its GitHub repository", () => {
+    serve(state, packageDoc("https://github.com/acme/launchframe.git"));
+    render(<VersionsPage nodes={withPackage} />);
+    expect(screen.getByRole("link", { name: "abcdef1" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/launchframe/commit/abcdef1234567890",
+    );
+  });
+
+  it.each([
+    ["no repository", null],
+    ["a repository outside GitHub", "https://gitlab.com/acme/launchframe"],
+    ["a GitHub URL that is no repository", "https://github.com/acme"],
+  ])("Versions shows a plain commit for %s", (_, githubUrl) => {
+    serve(state, packageDoc(githubUrl));
+    render(<VersionsPage nodes={withPackage} />);
+    expect(screen.getByText("abcdef1")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "abcdef1" })).toBeNull();
   });
 
   it("Packages gives an install command to a live version only", () => {
@@ -205,6 +264,18 @@ describe("the releases pages", () => {
     expect(screen.getByText(/new111111111/)).toBeInTheDocument();
     expect(screen.queryByText(/old000000000/)).toBeNull();
     expect(screen.queryByText(/pushed 1 times/)).toBeNull();
+  });
+
+  it("Images keeps the same tag in two repositories apart", () => {
+    render(<ImagesPage nodes={withDoc} />);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    const cli = screen.getByText("cli:1.0.3").closest("tr") as HTMLElement;
+    expect(within(cli).getByText("pushed 2 times")).toBeInTheDocument();
+    const web = screen.getByText("web:1.0.3").closest("tr") as HTMLElement;
+    expect(within(web).getByText(/web222222222/)).toBeInTheDocument();
+    expect(within(web).queryByText(/pushed/)).toBeNull();
+    expect(screen.getByText("cli:1.0.4")).toBeInTheDocument();
   });
 
   it("Installers lists each file with system, processor, kind, size, sha", () => {

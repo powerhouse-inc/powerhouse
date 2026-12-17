@@ -9,6 +9,7 @@ import {
   type ReleaseVersion,
 } from "../../document-models/releases/index.js";
 import { findLayoutFolder } from "../../drive-layout/index.js";
+import { findPackageNode } from "./tree.js";
 
 export const NOT_CONNECTED = "Not connected to Vetra Labs yet";
 export const NOTHING_RELEASED = "Nothing released yet";
@@ -17,6 +18,11 @@ const NONE = "—";
 type ReleasesDocument = {
   header: { id: string };
   state: { global: ReleasesState };
+};
+
+type PackageDocument = {
+  header: { id: string };
+  state: { global: { githubUrl?: string | null } };
 };
 
 export type ReleasesPageProps = {
@@ -37,6 +43,8 @@ const osName = (os: string) => OS_NAMES[os.toLowerCase()] ?? os;
 const shortCommit = (commit: string | null | undefined) =>
   commit?.slice(0, 7) ?? NONE;
 const shortHash = (hash: string) => hash.replace(/^sha256:/, "").slice(0, 12);
+/** An image as the registry names it: `cli:1.0.4`. */
+const imageName = (image: ReleaseImage) => `${image.repository}:${image.tag}`;
 const byNewest =
   <T,>(at: (item: T) => string) =>
   (a: T, b: T) =>
@@ -56,6 +64,40 @@ function formatSize(bytes: number | null | undefined): string {
 }
 
 const formatTime = (iso: string) => iso.slice(0, 16).replace("T", " ");
+
+/**
+ * The repository's address on GitHub, `https://github.com/<owner>/<repo>`, or
+ * undefined when the URL names no GitHub repository.
+ */
+function githubRepository(url: string | null | undefined): string | undefined {
+  if (!url) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(url.trim());
+  } catch {
+    return undefined;
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:")
+    return undefined;
+  if (!["github.com", "www.github.com"].includes(parsed.hostname.toLowerCase()))
+    return undefined;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts.length !== 2) return undefined;
+  const [owner, repo] = [parts[0], parts[1].replace(/\.git$/, "")];
+  if (!owner || !repo) return undefined;
+  return `https://github.com/${owner}/${repo}`;
+}
+
+/** The GitHub repository the drive's package document names, if any. */
+function usePackageRepository(nodes: readonly Node[]): string | undefined {
+  const file = useMemo(() => findPackageNode(nodes), [nodes]);
+  const ids = useMemo(() => (file ? [file.id] : []), [file]);
+  const documents = useDocumentsByIds(ids) as unknown as PackageDocument[];
+  const document = file
+    ? documents.find((d) => d.header.id === file.id)
+    : undefined;
+  return githubRepository(document?.state.global.githubUrl);
+}
 
 /** The releases document of the drive's build folder; undefined while none exists. */
 function useReleases(nodes: readonly Node[]): {
@@ -157,10 +199,20 @@ function Releases({
 const newestFirst = (versions: readonly ReleaseVersion[]) =>
   [...versions].sort(byNewest((v) => v.publishedAt));
 
-function newestImage(
-  images: readonly ReleaseImage[],
-): ReleaseImage | undefined {
-  return [...images].sort(byNewest((i) => i.pushedAt))[0];
+/** Each image name (repository and tag) with its pushes, newest push first. */
+function imagesByName(images: readonly ReleaseImage[]) {
+  const byName = new Map<string, ReleaseImage[]>();
+  for (const image of images) {
+    const name = imageName(image);
+    byName.set(name, [...(byName.get(name) ?? []), image]);
+  }
+  return [...byName.entries()]
+    .map(([name, pushes]) => ({
+      name,
+      latest: [...pushes].sort(byNewest((i) => i.pushedAt))[0],
+      count: pushes.length,
+    }))
+    .sort(byNewest((entry) => entry.latest.pushedAt));
 }
 
 function systemsOf(installers: readonly ReleaseInstaller[]) {
@@ -172,28 +224,68 @@ export function VersionsPage({ nodes, labsUrl }: ReleasesPageProps) {
     <Frame page="versions" title="Build · Versions" labsUrl={labsUrl}>
       <Releases
         nodes={nodes}
-        render={(state) => (
-          <Table heads={["Version", "Published", "Commit", "Image", "Systems"]}>
-            {newestFirst(state.versions).map((v) => {
-              const image = newestImage(v.images);
-              return (
-                <tr key={v.version}>
-                  <td className={`${tdClass} font-medium`}>{v.version}</td>
-                  <td className={tdClass}>{formatTime(v.publishedAt)}</td>
-                  <td className={`${tdClass} font-mono`}>
-                    {shortCommit(v.commit)}
-                  </td>
-                  <td className={tdClass} data-image>
-                    {image?.tag ?? NONE}
-                  </td>
-                  <td className={tdClass}>{systemsOf(v.installers) || NONE}</td>
-                </tr>
-              );
-            })}
-          </Table>
-        )}
+        render={(state) => <VersionsTable nodes={nodes} state={state} />}
       />
     </Frame>
+  );
+}
+
+const COMMIT = /^[0-9a-f]{7,40}$/i;
+
+function Commit({
+  commit,
+  repository,
+}: {
+  commit: string | null | undefined;
+  repository: string | undefined;
+}) {
+  if (!commit || !repository || !COMMIT.test(commit))
+    return <>{shortCommit(commit)}</>;
+  return (
+    <a
+      href={`${repository}/commit/${commit}`}
+      target="_blank"
+      rel="noreferrer"
+      className="underline-offset-2 hover:underline"
+    >
+      {shortCommit(commit)}
+    </a>
+  );
+}
+
+function VersionsTable({
+  nodes,
+  state,
+}: {
+  nodes: readonly Node[];
+  state: ReleasesState;
+}) {
+  const repository = usePackageRepository(nodes);
+  return (
+    <Table heads={["Version", "Published", "Commit", "Image", "Systems"]}>
+      {newestFirst(state.versions).map((v) => (
+        <tr key={v.version}>
+          <td className={`${tdClass} font-medium`}>
+            {v.version}
+            {v.removedAt ? (
+              <span className="ml-2 font-normal text-muted-foreground">
+                removed
+              </span>
+            ) : null}
+          </td>
+          <td className={tdClass}>{formatTime(v.publishedAt)}</td>
+          <td className={`${tdClass} font-mono`}>
+            <Commit commit={v.commit} repository={repository} />
+          </td>
+          <td className={tdClass} data-image>
+            {imagesByName(v.images)
+              .map((entry) => entry.name)
+              .join(", ") || NONE}
+          </td>
+          <td className={tdClass}>{systemsOf(v.installers) || NONE}</td>
+        </tr>
+      ))}
+    </Table>
   );
 }
 
@@ -234,36 +326,27 @@ export function ImagesPage({ nodes, labsUrl }: ReleasesPageProps) {
       <Releases
         nodes={nodes}
         render={(state) => {
-          const byTag = new Map<string, ReleaseImage[]>();
-          for (const image of state.versions.flatMap((v) => v.images))
-            byTag.set(image.tag, [...(byTag.get(image.tag) ?? []), image]);
-          if (byTag.size === 0) return <Empty>{NONE}</Empty>;
+          const images = imagesByName(state.versions.flatMap((v) => v.images));
+          if (images.length === 0) return <Empty>{NONE}</Empty>;
           return (
-            <Table heads={["Tag", "Repository", "Digest", "Size", "Pushed"]}>
-              {[...byTag.values()]
-                .map((images) => ({
-                  latest: [...images].sort(byNewest((i) => i.pushedAt))[0],
-                  count: images.length,
-                }))
-                .sort(byNewest((e) => e.latest.pushedAt))
-                .map(({ latest, count }) => (
-                  <tr key={latest.tag}>
-                    <td className={`${tdClass} font-medium`}>{latest.tag}</td>
-                    <td className={tdClass}>{latest.repository}</td>
-                    <td className={`${tdClass} font-mono`}>
-                      {shortHash(latest.digest)}
-                    </td>
-                    <td className={tdClass}>{formatSize(latest.sizeBytes)}</td>
-                    <td className={tdClass}>
-                      {formatTime(latest.pushedAt)}
-                      {count > 1 ? (
-                        <span className="ml-2 text-muted-foreground">
-                          {`pushed ${count} times`}
-                        </span>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
+            <Table heads={["Image", "Digest", "Size", "Pushed"]}>
+              {images.map(({ name, latest, count }) => (
+                <tr key={name}>
+                  <td className={`${tdClass} font-medium`}>{name}</td>
+                  <td className={`${tdClass} font-mono`}>
+                    {shortHash(latest.digest)}
+                  </td>
+                  <td className={tdClass}>{formatSize(latest.sizeBytes)}</td>
+                  <td className={tdClass}>
+                    {formatTime(latest.pushedAt)}
+                    {count > 1 ? (
+                      <span className="ml-2 text-muted-foreground">
+                        {`pushed ${count} times`}
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
             </Table>
           );
         }}

@@ -54,6 +54,10 @@
     {
       "id": "vetra-labs/environment",
       "name": "Environment"
+    },
+    {
+      "id": "vetra-labs/releases",
+      "name": "Releases"
     }
   ],
   "apps": [
