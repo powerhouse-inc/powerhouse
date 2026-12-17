@@ -119,6 +119,12 @@ describe("DocumentModel", () => {
     expect(loadedDocumentModel.state.global.id).toBe("");
     expect(loadedDocumentModel.operations.global!).toMatchObject([
       {
+        index: 0,
+        skip: 0,
+        scope: "global",
+        type: "SET_MODEL_ID",
+      },
+      {
         index: 1,
         skip: 1,
         scope: "global",
@@ -126,16 +132,7 @@ describe("DocumentModel", () => {
       },
     ]);
 
-    // replay compacts skipped operations (asserted above), so the loaded
-    // document keeps only the NOOP while the in-memory one still holds both
-    const expectedLoadedDocumentModel = {
-      ...documentModel,
-      clipboard: [],
-      operations: {
-        ...documentModel.operations,
-        global: documentModel.operations.global!.slice(1),
-      },
-    };
+    const expectedLoadedDocumentModel = { ...documentModel, clipboard: [] };
     expect(JSON.parse(JSON.stringify(loadedDocumentModel))).toStrictEqual(
       JSON.parse(JSON.stringify(expectedLoadedDocumentModel)),
     );
