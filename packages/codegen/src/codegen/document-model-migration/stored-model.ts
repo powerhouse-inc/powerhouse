@@ -321,7 +321,42 @@ export function declaredTypes(
       }
     }
   }
+  for (const { operations } of specification.modules) {
+    for (const { name } of operations) {
+      const input = operationInputName(name);
+      const declared = types.get(input);
+      if (declared !== undefined && isEmptyInput(declared.node)) {
+        types.set(input, {
+          ...declared,
+          node: { ...declared.node, fields: [] },
+        });
+      }
+    }
+  }
   return { types, renamed };
+}
+
+/** The input type an operation's name derives. */
+const operationInputName = (name: string) =>
+  `${pascalCase(camelCase(name))}Input`;
+
+/**
+ * Whether an operation's input is the stored form of no input: GraphQL has no
+ * input without fields, so it holds one nullable `_empty: Boolean`. Only an
+ * operation's own input means this; a nested input keeps the field.
+ */
+function isEmptyInput(
+  node: TypeDefinition,
+): node is InputObjectTypeDefinitionNode {
+  if (node.kind !== Kind.INPUT_OBJECT_TYPE_DEFINITION) return false;
+  const fields = node.fields ?? [];
+  const [field] = fields;
+  return (
+    fields.length === 1 &&
+    field.name.value === "_empty" &&
+    field.type.kind === Kind.NAMED_TYPE &&
+    field.type.name.value === "Boolean"
+  );
 }
 
 /** The types each type's fields and members name. */
@@ -384,7 +419,7 @@ export function checkOperationNames(
         );
       }
       seen.set(key, operation.name);
-      const inputName = `${pascalCase(key)}Input`;
+      const inputName = operationInputName(operation.name);
       const declared = types.get(inputName);
       if (
         declared === undefined ||
@@ -394,7 +429,7 @@ export function checkOperationNames(
           specFile,
           undefined,
           `The operation ${operation.name} of version ${specification.version} declares no input ${inputName}.`,
-          `Declare input ${inputName} in the operation's schema; an operation without fields declares it with one optional field.`,
+          `Declare input ${inputName} in the operation's schema. For an operation without input, write input ${inputName} { _empty: Boolean }. Then regenerate the model with ph generate all and migrate again.`,
         );
       }
     }

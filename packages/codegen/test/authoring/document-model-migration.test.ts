@@ -2416,6 +2416,61 @@ export const boardViewOperations: BoardViewOperations = {
     });
     expect(document.state.local).toEqual({ collapsed: true });
   }, 240_000);
+
+  it.each([
+    {
+      case: "only a nullable _empty",
+      schema: "input SetTitleInput {\n  _empty: Boolean\n}",
+      declared: [
+        'export const SetTitleInput = ph.input("SetTitleInput", { fields: {} });',
+      ],
+    },
+    {
+      case: "an _empty with a description and a default",
+      schema:
+        'input SetTitleInput {\n  "Not used"\n  _empty: Boolean = true\n}',
+      declared: [
+        'export const SetTitleInput = ph.input("SetTitleInput", { fields: {} });',
+      ],
+    },
+    {
+      case: "a nested input with only _empty",
+      schema:
+        "input MarkerInput {\n  _empty: Boolean\n}\n\ninput SetTitleInput {\n  marker: MarkerInput\n}",
+      declared: [
+        "fields: { _empty: ph.Boolean() },",
+        "fields: { marker: ph.ref(MarkerInput) },",
+      ],
+    },
+    {
+      case: "a required _empty",
+      schema: "input SetTitleInput {\n  _empty: Boolean!\n}",
+      declared: ["fields: { _empty: ph.Boolean({ required: true }) },"],
+    },
+    {
+      case: "_empty beside another field",
+      schema: "input SetTitleInput {\n  _empty: Boolean\n  title: String\n}",
+      declared: ["fields: { _empty: ph.Boolean(), title: ph.String() },"],
+    },
+  ])(
+    "declares the input of an operation with $case",
+    async ({ schema, declared }) => {
+      await generateStoredModel(dir, ledgerModel);
+      editSpecification((specification) => {
+        specification.modules[0].operations[1].schema = schema;
+      });
+      const migration = await migrate();
+      expect(migration.kind).toBe("converted");
+      const definition =
+        migration.kind === "converted"
+          ? migration.files.find(
+              ({ path }) => path === `${model(1)}/definition.ts`,
+            )?.after
+          : undefined;
+      for (const text of declared) expect(definition).toContain(text);
+    },
+    240_000,
+  );
 });
 
 const SPEC = "document-models/ledger/ledger.json";
@@ -2602,6 +2657,8 @@ describe("migrateDocumentModel refusals", () => {
       file: SPEC,
       reason:
         "The operation SET_TITLE of version 1 declares no input SetTitleInput",
+      repair:
+        "For an operation without input, write input SetTitleInput { _empty: Boolean }. Then regenerate the model with ph generate all and migrate again.",
     },
     {
       case: "an error without a name",
