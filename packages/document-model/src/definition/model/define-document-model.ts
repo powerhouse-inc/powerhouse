@@ -18,6 +18,7 @@ import {
   isTypeDescriptor,
 } from "../dsl/descriptor-registry.js";
 import { ph } from "../dsl/field.js";
+import { isPlainObject } from "../dsl/field-options.js";
 import { errorListingOf } from "../dsl/operation-error-registry.js";
 import type { InputDescriptor, ObjectFields } from "../dsl/types.js";
 import {
@@ -411,11 +412,6 @@ type OperationStage = {
   /** Mistakes in an operation's `input`, held until its key is known. */
   readonly inputErrors: Map<object, DefinitionError>;
 };
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  !isTypeDescriptor(value) &&
-  !isFieldDescriptor(value) &&
-  snapshotRecord(value, undefined, []).ok;
 
 function inputRepair(value: unknown): string {
   if (value === undefined) {

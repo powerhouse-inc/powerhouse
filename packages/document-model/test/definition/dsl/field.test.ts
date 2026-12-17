@@ -447,9 +447,11 @@ describe("ph.list", () => {
       code: "PH-SCALAR-FACTORY-AS-FIELD",
       repair: "ph.String({ required: true })",
     });
-    expect(rejection(() => ph.list("String" as never)).code).toBe(
-      "PH-DEF-FIELD-INVALID",
-    );
+    expect(rejection(() => ph.list("String" as never))).toMatchObject({
+      code: "PH-DEF-FIELD-INVALID",
+      message:
+        "A list item must be a field: a scalar, a list or a reference to a type.",
+    });
   });
 });
 
@@ -657,8 +659,16 @@ describe("ph.object, ph.interface, ph.input", () => {
       repair: "ph.OID({ required: true })",
     });
     expect(
-      rejection(() => ph.object("X", { fields: { id: "OID" as never } })).code,
-    ).toBe("PH-DEF-FIELD-INVALID");
+      rejection(() => ph.object("X", { fields: { id: "OID" as never } })),
+    ).toMatchObject({
+      code: "PH-DEF-FIELD-INVALID",
+      path: ["options", "fields", "id"],
+      message:
+        '"id" must be a field: a scalar, a list or a reference to a type.',
+      received: "string",
+      repair:
+        "Use a built-in scalar, as in ph.String(), your own scalar, as in MyScalar(), ph.list(...) or ph.ref(Type).",
+    });
     expect(
       rejection(() => ph.object("X", { fields: { "bad key": ph.OID() } })).code,
     ).toBe("PH-DEF-NAME-INVALID");

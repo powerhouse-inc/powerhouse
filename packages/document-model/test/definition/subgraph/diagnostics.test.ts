@@ -111,6 +111,156 @@ describe("compileSubgraph diagnostics", () => {
     ]);
   });
 
+  it.each([
+    {
+      mistake: "a named input",
+      args: Filter,
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields, not an input.",
+      repair:
+        "Pass InvoiceFilter.fields to make each field an argument, or { filter: ph.ref(InvoiceFilter) } to take one input object.",
+    },
+    {
+      mistake: "an input without a name",
+      args: ph.input({ fields: { id: ph.OID() } }),
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields, not an input.",
+      repair: "Write the fields directly, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "an object type",
+      args: Invoice,
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: 'the object type "Invoice"',
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "one field",
+      args: ph.ref(Filter),
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "one field",
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "a list",
+      args: [ph.OID()],
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "array",
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "the options of an input",
+      args: { description: "One invoice", fields: { id: ph.OID() } },
+      path: "entries.0.spec.args.fields",
+      message:
+        "`fields` is an option of ph.input, and `args` takes the fields directly.",
+      repair: "Write the fields directly, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "an object in an argument",
+      args: { date_range: { from: ph.DateTime() } },
+      path: "entries.0.spec.args.date_range",
+      message:
+        'Argument "date_range" holds an object, and an argument cannot declare its own fields.',
+      repair:
+        'Declare the object as ph.input("DateRangeInput", { fields: { ... } }) and use it with date_range: ph.ref(DateRangeInput).',
+    },
+    {
+      mistake: "an object in an argument named with an underscore and a digit",
+      args: { _1: { from: ph.DateTime() } },
+      path: "entries.0.spec.args._1",
+      repair:
+        'Declare the object as ph.input("_1Input", { fields: { ... } }) and use it with _1: ph.ref(_1Input).',
+    },
+    {
+      mistake: "a type without ph.ref",
+      args: { filter: Filter },
+      path: "entries.0.spec.args.filter",
+      code: "PH-DEF-TYPE-AS-FIELD",
+      repair: "Wrap the type with ph.ref(InvoiceFilter).",
+    },
+    {
+      mistake: "an array in an argument",
+      args: { ids: [ph.OID()] },
+      path: "entries.0.spec.args.ids",
+      message:
+        '"ids" must be a field: a scalar, a list or a reference to a type.',
+      received: "array",
+    },
+    {
+      mistake: "a string",
+      args: "id",
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "string",
+    },
+    {
+      mistake: "a value that is not a field",
+      args: { id: "ID" },
+      path: "entries.0.spec.args.id",
+      message:
+        '"id" must be a field: a scalar, a list or a reference to a type.',
+      received: "string",
+      repair:
+        "Use a built-in scalar, as in ph.String(), your own scalar, as in MyScalar(), ph.list(...) or ph.ref(Type).",
+    },
+  ])(
+    "refuses $mistake as args and says what to write",
+    ({ args, path, mistake: _mistake, ...expected }) => {
+      const { diagnostics } = compileSubgraph({
+        name: "shop",
+        entries: [
+          schema.query("invoices", {
+            args: args as never,
+            type: ph.String(),
+            resolve: none,
+          }),
+        ],
+      });
+      expect(
+        diagnostics.map((entry) => ({ ...entry, path: entry.path.join(".") })),
+      ).toMatchObject([{ path, ...expected }]);
+    },
+  );
+
+  it("takes an argument named fields, and the fields of an input", () => {
+    const { diagnostics } = compileSubgraph({
+      name: "shop",
+      entries: [
+        schema.query("picked", {
+          args: { fields: ph.String() },
+          type: ph.String(),
+          resolve: none,
+        }),
+        schema.query("filtered", {
+          args: Filter.fields,
+          type: ph.String(),
+          resolve: none,
+        }),
+      ],
+    });
+    expect(diagnostics).toStrictEqual([]);
+  });
+
+  it("names `type` when an entry's type is not a field", () => {
+    const { diagnostics } = compileSubgraph({
+      name: "shop",
+      entries: [
+        schema.query("hello", { type: "String", resolve: none } as never),
+      ],
+    });
+    expect(diagnostics).toMatchObject([
+      {
+        path: ["entries", 0, "spec", "type"],
+        message:
+          "`type` must be a field: a scalar, a list or a reference to a type.",
+      },
+    ]);
+  });
+
   it("reports a missing resolve, subscribe or resolveType instead of throwing", () => {
     const entries = [
       schema.query("noResolve", { type: ph.String() } as never),

@@ -2,11 +2,15 @@ import type {
   DefinitionDiagnostic,
   DefinitionPath,
 } from "@powerhousedao/shared/document-model";
-import { isTypeDescriptor } from "../dsl/descriptor-registry.js";
+import {
+  isFieldDescriptor,
+  isTypeDescriptor,
+} from "../dsl/descriptor-registry.js";
 import { ph } from "../dsl/field.js";
 import {
   assertAuthoredName,
   assertFieldUse,
+  isPlainObject,
   snapshotDescriptorOptions,
   snapshotFieldMap,
   stringOption,
@@ -115,17 +119,64 @@ function register(record: EntryRecord): SubgraphEntry {
 
 const FIELD_SPEC_KEYS = ["args", "type", "description", "deprecated"];
 
+function assertArgsObject(value: unknown, path: DefinitionPath): void {
+  if (isTypeDescriptor(value) && value.kind === "input") {
+    subgraphDiagnostics.fail({
+      code: "PH-SG-ENTRY-INVALID",
+      path,
+      message: "`args` must be an object of fields, not an input.",
+      repair:
+        value.name === null
+          ? "Write the fields directly, as in args: { id: ph.OID() }."
+          : `Pass ${value.name}.fields to make each field an argument, or { filter: ph.ref(${value.name}) } to take one input object.`,
+    });
+  }
+  const received = isTypeDescriptor(value)
+    ? `the ${value.kind} type ${JSON.stringify(value.name)}`
+    : isFieldDescriptor(value)
+      ? "one field"
+      : describeReceived(value);
+  if (received === "object") return;
+  subgraphDiagnostics.fail({
+    code: "PH-SG-ENTRY-INVALID",
+    path,
+    message: "`args` must be an object of fields.",
+    received,
+    repair: "Name each argument, as in args: { id: ph.OID() }.",
+  });
+}
+
 function argsInput(
   value: unknown,
   path: DefinitionPath,
 ): InputDescriptor | null {
   if (value === undefined) return null;
+  assertArgsObject(value, path);
   const members = snapshotFieldMap(value, path);
   const keys = Object.keys(members);
   if (keys.length === 0) return null;
+  // Checked first, so that a description beside it isn't reported instead.
+  if (isPlainObject(members.fields)) {
+    subgraphDiagnostics.fail({
+      code: "PH-DEF-FIELD-INVALID",
+      path: [...path, "fields"],
+      message:
+        "`fields` is an option of ph.input, and `args` takes the fields directly.",
+      repair: "Write the fields directly, as in args: { id: ph.OID() }.",
+    });
+  }
   for (const key of keys) {
     assertAuthoredName(key, [...path, key]);
-    assertFieldUse(members[key], [...path, key]);
+    if (isPlainObject(members[key])) {
+      const inputName = `${key.replace(/(?:^|_)([a-z])/g, (_, letter: string) => letter.toUpperCase())}Input`;
+      subgraphDiagnostics.fail({
+        code: "PH-DEF-FIELD-INVALID",
+        path: [...path, key],
+        message: `Argument ${JSON.stringify(key)} holds an object, and an argument cannot declare its own fields.`,
+        repair: `Declare the object as ph.input(${JSON.stringify(inputName)}, { fields: { ... } }) and use it with ${key}: ph.ref(${inputName}).`,
+      });
+    }
+    assertFieldUse(members[key], [...path, key], JSON.stringify(key));
   }
   return ph.input({
     fields: members as Readonly<Record<string, AnyFieldDescriptor>>,
@@ -151,7 +202,7 @@ function entryField(
           "Add type: a field use such as ph.String() or ph.ref(SomeType).",
       });
     }
-    assertFieldUse(config.type, ["spec", "type"]);
+    assertFieldUse(config.type, ["spec", "type"], "`type`");
     return config.type;
   });
   const description = collector.capture(() =>
