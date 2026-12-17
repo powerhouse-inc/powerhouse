@@ -34,7 +34,7 @@ import { standardBuildSteps } from "../src/services/package-build/steps/standard
 import type { BuildArgs } from "../src/types.js";
 import { LEDGER_SOURCE } from "./model-project.js";
 import {
-  addCodeFirstLedger,
+  addDeclaredLedger,
   createStagedProject,
   previousOutput,
   scratchLeft,
@@ -1691,9 +1691,9 @@ describe("a build that writes in place after a dead run", () => {
 describe("the definitions step", () => {
   // What `ph build` asks for; Connect and the switchboard runner do not.
   const checking = { checkDefinitions: true };
-  const codeFirstProject = (ledger?: string) => {
+  const declaredProject = (ledger?: string) => {
     const made = project();
-    addCodeFirstLedger(made, ledger);
+    addDeclaredLedger(made, ledger);
     return made;
   };
 
@@ -1713,7 +1713,7 @@ describe("the definitions step", () => {
     expect(files(made.dist)).toEqual(CLASSIC_OUTPUT);
   }, 120_000);
 
-  it("prints nothing and goes on for a package without a code-first model", async () => {
+  it("prints nothing and goes on for a package without a defineDocumentModel model", async () => {
     const made = project();
     made.write("document-models/thing/thing.json", "{}");
 
@@ -1727,7 +1727,7 @@ describe("the definitions step", () => {
 
   it("imports none of the package's modules unless ph build asks", async () => {
     // Each import appends a line, in whichever process imports the module.
-    const made = codeFirstProject(
+    const made = declaredProject(
       `${LEDGER_SOURCE}\nprocess.getBuiltinModule("node:fs").appendFileSync("ledger-imports", "imported\\n");\n`,
     );
     const imports = () =>
@@ -1742,7 +1742,7 @@ describe("the definitions step", () => {
   }, 240_000);
 
   it("checks the discovered models and reports them", async () => {
-    codeFirstProject();
+    declaredProject();
 
     await buildPackage(args, checking);
 
@@ -1757,7 +1757,7 @@ describe("the definitions step", () => {
   }, 120_000);
 
   it("warns about an invalid definition and goes on", async () => {
-    const made = codeFirstProject(invalidLedger());
+    const made = declaredProject(invalidLedger());
 
     await buildPackage(args, checking);
 
@@ -1773,7 +1773,7 @@ describe("the definitions step", () => {
   }, 120_000);
 
   it("with --release, stops on an invalid definition and keeps the previous output", async () => {
-    const made = codeFirstProject();
+    const made = declaredProject();
     await buildPackage(args);
     made.write("document-models/ledger/index.ts", invalidLedger());
     const before = previousOutput(made);

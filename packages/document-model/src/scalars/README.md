@@ -19,7 +19,7 @@ Every definition this release makes carries `representation` beside its schema, 
 | `representation` | The wire shape of a value: `string`, `number`, `boolean`, `json-object`, `json` or `opaque`. It picks the literal kinds a derived coercion accepts.                              |
 | `coercion`       | The GraphQL coercion: `parseValue`, `parseLiteral` and `serialize`. Absent means derived: the schema runs on every path, and only the literal kinds of `representation` parse. |
 
-Nothing on this release reads these fields: not the GraphQL host, codegen or attachments. A later release's code-first tooling will.
+Nothing on this release reads these fields: not the GraphQL host, codegen or attachments. A later release's `defineDocumentModel` tooling will.
 
 A version 1 definition from a release before this metadata has neither field, so `ScalarDefinition` declares them optional. `DescribedScalarDefinition` is the type the catalog and `defineScalar` return, with `representation` present.
 

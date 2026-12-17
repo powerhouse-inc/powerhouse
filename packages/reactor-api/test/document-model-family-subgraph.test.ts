@@ -12,7 +12,7 @@ import {
   asSchemaFirst,
   ledgerModel,
   taskFamilyModels,
-} from "./utils/code-first-models.js";
+} from "./utils/declared-models.js";
 import {
   hostFor,
   messages,
@@ -31,14 +31,14 @@ function servedModule(
   return sources[0].model;
 }
 
-function family(style: "code-first" | "schema-first") {
+function family(style: "current" | "legacy") {
   const [v1, v2] = taskFamilyModels();
-  return style === "code-first"
+  return style === "current"
     ? { v1, v2 }
     : { v1: asSchemaFirst(v1), v2: asSchemaFirst(v2) };
 }
 
-const cases = (["code-first", "schema-first"] as const).flatMap((style) => [
+const cases = (["current", "legacy"] as const).flatMap((style) => [
   { style, order: "v1 loaded first" as const },
   { style, order: "v2 loaded first" as const },
 ]);

@@ -31,8 +31,10 @@ import {
   type DocumentModelInventory,
 } from "./document-model-inventory.js";
 
-const ALIAS_PREFIX = "codeFirstSource";
-const isCodeFirstText = (text: string) => text.startsWith(ALIAS_PREFIX);
+const ALIAS_PREFIX = "modelSource";
+/** `codeFirstSource<N>` is what 6.3 dev releases wrote; read it through 6.3. */
+const isModelSourceText = (text: string) =>
+  /^(?:codeFirstSource|modelSource\d+(?![\w$]))/.test(text);
 
 const INDEX = "index.ts";
 const DOCUMENT_MODELS = "document-models.ts";
@@ -113,7 +115,7 @@ function isGeneratedStatement(
   if (Node.isImportDeclaration(statement)) {
     const from = statement.getModuleSpecifierValue();
     const namespace = statement.getNamespaceImport()?.getText();
-    if (namespace !== undefined) return isCodeFirstText(namespace);
+    if (namespace !== undefined) return isModelSourceText(namespace);
     if (from === LEGACY_LIST_TYPES_MODULE) {
       return isLegacyListTypeImport(statement, file);
     }
@@ -152,7 +154,7 @@ function isGeneratedStatement(
       return (
         (file === DOCUMENT_MODELS && name === "documentModels") ||
         (file === UPGRADE_MANIFESTS && name === "upgradeManifests") ||
-        (file === INDEX && isCodeFirstText(initializer))
+        (file === INDEX && isModelSourceText(initializer))
       );
     });
   }
@@ -304,8 +306,8 @@ export function assertDocumentModelAggregatesWritable(
   project: Project,
   projectDir: string,
   /**
-   * Model directories `ph migrate` just made code-first, whose barrel
-   * statements codegen wrote while they were schema-first.
+   * Model directories `ph migrate` just converted, whose barrel
+   * statements codegen wrote while they were legacy.
    */
   formerlySchemaFirst: ReadonlySet<string> = new Set(),
 ): void {
@@ -354,7 +356,7 @@ export function assertDocumentModelAggregatesWritable(
  * Writes `document-models/index.ts`, `document-models.ts` and
  * `upgrade-manifests.ts` from the package's whole inventory: every
  * schema-first module the stored and generated directories hold, then every
- * code-first model and upgrade manifest, each once. Each file is rebuilt, so
+ * `defineDocumentModel` model and upgrade manifest, each once. Each file is rebuilt, so
  * a removed or renamed model leaves no export behind. Nothing is created
  * for a package without models. Returns the files whose text changed.
  */
@@ -475,7 +477,7 @@ export async function writeDocumentModelAggregates(
 
   const files = [index, models, manifests];
   for (const file of files) await formatSourceFileWithPrettier(file);
-  if (addCodeFirstEntries({ index, models, manifests }, inventory, outputDir)) {
+  if (addModelEntries({ index, models, manifests }, inventory, outputDir)) {
     for (const file of files) await formatSourceFileWithPrettier(file);
   }
   return files.filter(
@@ -483,7 +485,7 @@ export async function writeDocumentModelAggregates(
   );
 }
 
-function addCodeFirstEntries(
+function addModelEntries(
   files: {
     readonly index: SourceFile;
     readonly models: SourceFile;

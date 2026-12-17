@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkDocumentModelDefinitionShape } from "../../../src/definition/compiler/wire-shape.js";
 import { TaskV1 } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
-import { codeFirstParity } from "../fixtures/parity-model.js";
+import { declaredParity } from "../fixtures/parity-model.js";
 
 type Path = readonly (string | number)[];
 
@@ -39,7 +39,7 @@ function holder(scalar: string) {
 
 describe("checkDocumentModelDefinitionShape", () => {
   it("accepts every definition materialize attaches", () => {
-    for (const module of [TaskV1, Invoice, codeFirstParity]) {
+    for (const module of [TaskV1, Invoice, declaredParity]) {
       expect(checkDocumentModelDefinitionShape(module.definition)).toEqual([]);
     }
   });

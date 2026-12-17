@@ -589,9 +589,8 @@ function storedModel(
  * @experimental Normalizes one generated schema-first module, or one stored
  * `DocumentModelPHState`, into the V1 wire shape. A model it cannot
  * normalize is reported in `diagnostics`; the stored members it trusts are
- * the ones `ph generate` writes. Experimental: it exists so code-first and
- * schema-first models can be read through one shape while code-first
- * projects are introduced.
+ * the ones `ph generate` writes. Experimental: it exists so both authoring
+ * forms can be read through one shape.
  */
 export function adaptSchemaFirstDocumentModelModule(
   value: unknown,

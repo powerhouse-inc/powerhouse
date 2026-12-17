@@ -7,7 +7,7 @@ export {
   deriveErrorCode,
   isScreamingSnakeCase,
 } from "./src/definition/dsl/operation-error.js";
-export { adaptCodeFirstDocumentModelSource } from "./src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
+export { adaptDocumentModelSource } from "./src/definition/tooling/adapters/document-model-source-adapter.js";
 export type {
   NormalizedDocumentModelArtifact,
   NormalizedDocumentModelResult,
@@ -50,7 +50,7 @@ export type {
   DocumentModelInspection,
 } from "./src/definition/tooling/inspect/types.js";
 export {
-  codeFirstDeclarationFiles,
+  modelDeclarationFiles,
   findUnregisteredDefinitions,
 } from "./src/definition/tooling/project/unregistered-definitions.js";
 export { unregisteredDefinitionDiagnostics } from "./src/definition/tooling/check/checks/unregistered-definitions.js";
@@ -80,7 +80,7 @@ export {
   withSubgraphInspection,
 } from "./src/definition/tooling/subgraph/inspection.js";
 export {
-  type CodeFirstSubgraph,
+  type DescribedSubgraph,
   readSubgraphDefinitions,
   type SubgraphDefinitions,
   type TypedSubgraphDefinition,

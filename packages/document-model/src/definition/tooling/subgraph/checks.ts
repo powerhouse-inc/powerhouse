@@ -19,7 +19,7 @@ import {
 } from "./claims.js";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
 import type { SubgraphCheckInput } from "./input.js";
-import type { CodeFirstSubgraph } from "./read.js";
+import type { DescribedSubgraph } from "./read.js";
 import { schemaFirstSdlConflicts } from "./schema-first/sdl-conflicts.js";
 
 /** @experimental The input of {@link subgraphChecks}. */
@@ -29,7 +29,7 @@ export type SubgraphChecksInput = DefinitionCheckInput & {
 
 type SubgraphCheck = DefinitionCheck<SubgraphChecksInput>;
 
-function claimPath(subgraph: CodeFirstSubgraph, claim: string): DefinitionPath {
+function claimPath(subgraph: DescribedSubgraph, claim: string): DefinitionPath {
   const { definition } = subgraph;
   if (isRootFieldClaim(claim)) {
     const index = definition.entries.findIndex(
@@ -53,9 +53,9 @@ const descriptionsCheck: SubgraphCheck = {
 const namesCheck: SubgraphCheck = {
   name: "subgraph-names",
   run: ({ subgraphs }) => {
-    const first = new Map<string, CodeFirstSubgraph>();
+    const first = new Map<string, DescribedSubgraph>();
     const diagnostics: DefinitionDiagnostic[] = [];
-    for (const subgraph of subgraphs.codeFirst) {
+    for (const subgraph of subgraphs.described) {
       const known = first.get(subgraph.name);
       if (known === undefined) {
         first.set(subgraph.name, subgraph);
@@ -88,7 +88,7 @@ const namesCheck: SubgraphCheck = {
 const typeConflictsCheck: SubgraphCheck = {
   name: "subgraph-type-conflicts",
   run: ({ subgraphs }) => {
-    const claimed = subgraphs.codeFirst.map((subgraph) => ({
+    const claimed = subgraphs.described.map((subgraph) => ({
       subgraph,
       claims: subgraphClaims(projectSubgraphGraphQL(subgraph.definition)),
     }));
@@ -171,14 +171,14 @@ function generatedTypeNames(
 const documentModelTypesCheck: SubgraphCheck = {
   name: "subgraph-document-model-types",
   run: ({ subgraphs, artifacts }) => {
-    if (subgraphs.codeFirst.length === 0) return [];
+    if (subgraphs.described.length === 0) return [];
     const owners = new Map<string, NormalizedDocumentModelArtifact>();
     for (const artifact of artifacts) {
       for (const name of generatedTypeNames(artifact)) {
         if (!owners.has(name)) owners.set(name, artifact);
       }
     }
-    return subgraphs.codeFirst.flatMap((subgraph) =>
+    return subgraphs.described.flatMap((subgraph) =>
       subgraph.definition.types.flatMap((type, index) => {
         const owner = owners.get(type.name);
         if (owner === undefined) return [];
@@ -211,7 +211,7 @@ const packageScalarsCheck: SubgraphCheck = {
   run: ({ subgraphs }) => {
     const exported = subgraphs.packageScalars;
     if (exported === undefined) return [];
-    return subgraphs.codeFirst.flatMap((subgraph) =>
+    return subgraphs.described.flatMap((subgraph) =>
       subgraph.definition.scalars.flatMap((scalar, index) =>
         scalar.implementation.startsWith("package#") &&
         !exported.includes(scalar.name)
@@ -247,7 +247,7 @@ const hostAdmissionCheck: SubgraphCheck = {
     if (subgraphs.hostConflicts.length === 0) return [];
     // PH-SG-DOCUMENT-MODEL-TYPE-CONFLICT already names these.
     const generated = new Set(artifacts.flatMap(generatedTypeNames));
-    return subgraphs.codeFirst.flatMap((subgraph) => {
+    return subgraphs.described.flatMap((subgraph) => {
       const conflict = subgraphs.hostConflicts.find(
         (candidate) => candidate.subgraph === subgraph.name,
       );
@@ -295,7 +295,7 @@ const schemaFirstSdlCheck: SubgraphCheck = {
 
 /**
  * @experimental The checks `ph model check` adds when a project has a
- * code-first subgraph. A caller registers them with
+ * `Subgraph` class. A caller registers them with
  * `[...documentModelChecks, ...subgraphChecks]` and a
  * {@link SubgraphChecksInput}.
  */

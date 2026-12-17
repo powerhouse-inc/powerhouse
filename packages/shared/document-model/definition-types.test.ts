@@ -391,7 +391,7 @@ describe("DocumentScalarReferenceDefinition", () => {
 describe("DefinitionCheckReport", () => {
   const okReport: DefinitionCheckReport = {
     kind: "powerhouse.definition-check",
-    formatVersion: 2,
+    formatVersion: 3,
     profile: "edit",
     sourceSet: {
       origin: "discovery",
@@ -416,7 +416,7 @@ describe("DefinitionCheckReport", () => {
 
   const skippedReport: DefinitionCheckReport = {
     kind: "powerhouse.definition-check",
-    formatVersion: 2,
+    formatVersion: 3,
     profile: "release",
     sourceSet: {
       origin: "discovery",
@@ -451,7 +451,7 @@ describe("DefinitionCheckReport", () => {
     // @ts-expect-error status "skipped" requires skipReason
     const skippedWithoutReason: DefinitionCheckReport = {
       kind: "powerhouse.definition-check",
-      formatVersion: 2,
+      formatVersion: 3,
       profile: "release",
       sourceSet: {
         origin: "discovery",
@@ -471,7 +471,7 @@ describe("DefinitionCheckReport", () => {
   it("forbids skipReason when status is ok", () => {
     const okWithReason: DefinitionCheckReport = {
       kind: "powerhouse.definition-check",
-      formatVersion: 2,
+      formatVersion: 3,
       profile: "edit",
       sourceSet: {
         origin: "discovery",
@@ -494,7 +494,7 @@ describe("DefinitionCheckReport", () => {
     // @ts-expect-error profile is required on every report
     const withoutProfile: DefinitionCheckReport = {
       kind: "powerhouse.definition-check",
-      formatVersion: 2,
+      formatVersion: 3,
       sourceSet: {
         origin: "discovery",
         documentModelsDir: "./document-models",

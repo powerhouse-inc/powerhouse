@@ -48,9 +48,9 @@ export {
 export * from "./types.js";
 export * from "./utils.js";
 export {
-  type CodeFirstGenerationResult,
-  type GenerateCodeFirstDocumentModelArgs,
-} from "../file-builders/document-model/code-first-model.js";
+  type ScaffoldedDocumentModel,
+  type ScaffoldDocumentModelArgs,
+} from "../file-builders/scaffold/document-model.js";
 export type {
   GenerateEditorRequest,
   GeneratedDocumentModels,

@@ -50,11 +50,11 @@ function hasSubgraph(subgraphsDir: string): boolean {
       }
     }
   }
-  return hasCodeFirstSubgraph(subgraphsDir);
+  return hasSubgraphClass(subgraphsDir);
 }
 
-const hasCodeFirstSubgraph = (subgraphsDir: string) =>
-  subgraphDirStyles(subgraphsDir).some(({ style }) => style === "code-first");
+const hasSubgraphClass = (subgraphsDir: string) =>
+  subgraphDirStyles(subgraphsDir).some(({ style }) => style === "current");
 
 // The rule planPieces applies, so detection and the build agree: a piece is a
 // pieces/<name>/index.ts, and a bare pieces/index.ts beside none is not one.

@@ -11,8 +11,8 @@ import {
 } from "../src/packages/legacy-authoring.js";
 import { PackageManager } from "../src/packages/package-manager.js";
 import type { ISubscribablePackageLoader } from "../src/packages/types.js";
-import { ShopSubgraph } from "./fixtures/code-first/shop.js";
-import { boardModel } from "./utils/code-first-models.js";
+import { ShopSubgraph } from "./fixtures/subgraph-class/shop.js";
+import { boardModel } from "./utils/declared-models.js";
 
 const PROJECT = "/work/todo-project";
 const INSTALLED = "@acme/installed";

@@ -4,7 +4,7 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ts, type Project } from "ts-morph";
 
 /** How a `subgraphs/<dir>/` is authored: a `Subgraph` class, or SDL and a `BaseSubgraph`. */
-export type SubgraphStyle = "code-first" | "schema-first";
+export type SubgraphStyle = "current" | "legacy";
 
 export type ReadSourceText = (path: string) => string | undefined;
 
@@ -44,10 +44,10 @@ function resolveRelative(from: string, specifier: string): string[] {
 }
 
 /**
- * Follows `extends` clauses through parsed source. A class is code first when
+ * Follows `extends` clauses through parsed source. A class is `current` when
  * it extends `Subgraph` imported from reactor-api (named, aliased or through a
  * namespace), or a class that a relative module inside the package (the
- * parent of `subgraphsDir`) exports and that is itself code first. Comments,
+ * parent of `subgraphsDir`) exports and that is itself `current`. Comments,
  * strings, type-only imports and imports that are never extended do not
  * count. Nothing is run or resolved through `node_modules`.
  */
@@ -75,11 +75,11 @@ class ExtendsChain {
     return this.#sources.get(file);
   }
 
-  isCodeFirstClass(file: string, declaration: ts.ClassLikeDeclaration) {
+  isSubgraphClass(file: string, declaration: ts.ClassLikeDeclaration) {
     const extended = declaration.heritageClauses?.find(
       (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
     )?.types[0]?.expression;
-    return extended !== undefined && this.#isCodeFirstValue(file, extended);
+    return extended !== undefined && this.#isSubgraphValue(file, extended);
   }
 
   #guardCycle(key: string, ask: () => boolean) {
@@ -92,7 +92,7 @@ class ExtendsChain {
     }
   }
 
-  #isCodeFirstValue(file: string, extended: ts.Expression): boolean {
+  #isSubgraphValue(file: string, extended: ts.Expression): boolean {
     let expression = extended;
     while (
       ts.isParenthesizedExpression(expression) ||
@@ -103,7 +103,7 @@ class ExtendsChain {
       expression = expression.expression;
     }
     if (ts.isIdentifier(expression)) {
-      return this.#isCodeFirstBinding(file, expression.text);
+      return this.#isSubgraphBinding(file, expression.text);
     }
     if (
       ts.isPropertyAccessExpression(expression) &&
@@ -112,7 +112,7 @@ class ExtendsChain {
       const namespace = this.#namespaceImport(file, expression.expression.text);
       return (
         namespace !== undefined &&
-        this.#isCodeFirstImport(file, namespace, expression.name.text)
+        this.#isSubgraphImport(file, namespace, expression.name.text)
       );
     }
     return false;
@@ -135,11 +135,11 @@ class ExtendsChain {
     return undefined;
   }
 
-  #isCodeFirstBinding(file: string, local: string): boolean {
+  #isSubgraphBinding(file: string, local: string): boolean {
     return this.#guardCycle(`${file}\0local\0${local}`, () => {
       for (const statement of this.source(file)?.statements ?? []) {
         if (ts.isClassDeclaration(statement) && statement.name?.text === local)
-          return this.isCodeFirstClass(file, statement);
+          return this.isSubgraphClass(file, statement);
         if (
           !ts.isImportDeclaration(statement) ||
           !ts.isStringLiteral(statement.moduleSpecifier) ||
@@ -150,7 +150,7 @@ class ExtendsChain {
         const specifier = statement.moduleSpecifier.text;
         const { name, namedBindings } = statement.importClause;
         if (name?.text === local)
-          return this.#isCodeFirstImport(file, specifier, "default");
+          return this.#isSubgraphImport(file, specifier, "default");
         if (namedBindings === undefined || !ts.isNamedImports(namedBindings))
           continue;
         const element = namedBindings.elements.find(
@@ -159,7 +159,7 @@ class ExtendsChain {
         if (element === undefined) continue;
         return (
           !element.isTypeOnly &&
-          this.#isCodeFirstImport(
+          this.#isSubgraphImport(
             file,
             specifier,
             (element.propertyName ?? element.name).text,
@@ -170,17 +170,17 @@ class ExtendsChain {
     });
   }
 
-  #isCodeFirstImport(file: string, specifier: string, name: string): boolean {
+  #isSubgraphImport(file: string, specifier: string, name: string): boolean {
     if (specifier === REACTOR_API_PACKAGE) return name === "Subgraph";
     if (!specifier.startsWith(".")) return false;
     const target = resolveRelative(file, specifier).find(
       (candidate) =>
         this.#inside(candidate) && this.source(candidate) !== undefined,
     );
-    return target !== undefined && this.#isCodeFirstExport(target, name);
+    return target !== undefined && this.#isSubgraphExport(target, name);
   }
 
-  #isCodeFirstExport(file: string, name: string): boolean {
+  #isSubgraphExport(file: string, name: string): boolean {
     return this.#guardCycle(`${file}\0export\0${name}`, () => {
       for (const statement of this.source(file)?.statements ?? []) {
         if (
@@ -190,13 +190,13 @@ class ExtendsChain {
           const exported = hasModifier(statement, ts.SyntaxKind.DefaultKeyword)
             ? "default"
             : statement.name?.text;
-          if (exported === name) return this.isCodeFirstClass(file, statement);
+          if (exported === name) return this.isSubgraphClass(file, statement);
         } else if (
           ts.isExportAssignment(statement) &&
           !statement.isExportEquals &&
           name === "default"
         ) {
-          return this.#isCodeFirstValue(file, statement.expression);
+          return this.#isSubgraphValue(file, statement.expression);
         } else if (ts.isExportDeclaration(statement) && !statement.isTypeOnly) {
           const specifier =
             statement.moduleSpecifier !== undefined &&
@@ -209,7 +209,7 @@ class ExtendsChain {
             if (
               specifier !== undefined &&
               name !== "default" &&
-              this.#isCodeFirstImport(file, specifier, name)
+              this.#isSubgraphImport(file, specifier, name)
             )
               return true;
             continue;
@@ -221,16 +221,16 @@ class ExtendsChain {
           if (element === undefined || element.isTypeOnly) continue;
           const local = (element.propertyName ?? element.name).text;
           return specifier === undefined
-            ? this.#isCodeFirstBinding(file, local)
-            : this.#isCodeFirstImport(file, specifier, local);
+            ? this.#isSubgraphBinding(file, local)
+            : this.#isSubgraphImport(file, specifier, local);
         }
       }
       return false;
     });
   }
 
-  isCodeFirstExport(file: string, name: string): boolean {
-    return this.#isCodeFirstExport(file, name);
+  isSubgraphExport(file: string, name: string): boolean {
+    return this.#isSubgraphExport(file, name);
   }
 
   /** The value names `file` re-exports, through `export { … }` and `export * from` modules inside the root. */
@@ -284,11 +284,11 @@ class ExtendsChain {
 }
 
 /**
- * The code-first classes `file` declares or re-exports from a module inside
+ * The `Subgraph` classes `file` declares or re-exports from a module inside
  * the package, by name; an anonymous `export default class` has no name.
  * The parent of `subgraphsDir` bounds the relative modules followed.
  */
-export function codeFirstClasses(
+export function subgraphClassNames(
   file: string,
   subgraphsDir: string,
   read: ReadSourceText = readSourceTextFromDisk,
@@ -297,8 +297,7 @@ export function codeFirstClasses(
   const path = resolve(file);
   const declared = (chain.source(path)?.statements ?? []).flatMap(
     (statement) =>
-      ts.isClassDeclaration(statement) &&
-      chain.isCodeFirstClass(path, statement)
+      ts.isClassDeclaration(statement) && chain.isSubgraphClass(path, statement)
         ? [{ name: statement.name?.text }]
         : [],
   );
@@ -306,29 +305,29 @@ export function codeFirstClasses(
     .filter(
       (name) =>
         !declared.some((entry) => entry.name === name) &&
-        chain.isCodeFirstExport(path, name),
+        chain.isSubgraphExport(path, name),
     )
     .map((name) => ({ name }));
   return [...declared, ...reexported];
 }
 
 /**
- * The style of `subgraphs/<dirName>/`: code first when its
+ * The style of `subgraphs/<dirName>/`: `current` when its
  * `index.ts` declares or re-exports a class whose `extends` chain reaches
- * reactor-api's `Subgraph`, schema first otherwise.
+ * reactor-api's `Subgraph`, `legacy` otherwise.
  */
 export function subgraphDirStyle(
   subgraphsDir: string,
   dirName: string,
   read: ReadSourceText = readSourceTextFromDisk,
 ): SubgraphStyle {
-  return codeFirstClasses(
+  return subgraphClassNames(
     join(subgraphsDir, dirName, "index.ts"),
     subgraphsDir,
     read,
   ).length > 0
-    ? "code-first"
-    : "schema-first";
+    ? "current"
+    : "legacy";
 }
 
 /**

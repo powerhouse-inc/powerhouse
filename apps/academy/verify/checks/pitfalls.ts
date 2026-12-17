@@ -37,7 +37,7 @@ export const PITFALLS: Pitfall[] = [
   {
     in: "fences",
     pattern: /\$\{[^}]*fileExtension\}\.phd/,
-    fact: "the scaffold's `extension` starts with a dot, so the name becomes `name..inv.phd`: strip the dot first, as Connect's export does (packages/codegen/src/templates/code-first/document-model.ts, packages/reactor-browser/src/actions/document.ts)",
+    fact: "the scaffold's `extension` starts with a dot, so the name becomes `name..inv.phd`: strip the dot first, as Connect's export does (packages/codegen/src/templates/scaffold/document-model.ts, packages/reactor-browser/src/actions/document.ts)",
   },
   {
     in: "fences",
@@ -53,7 +53,7 @@ export const PITFALLS: Pitfall[] = [
   {
     in: "fences",
     pattern: /\baddTodoItem\b|\bitems\s*\{\s*id\s+text\b/,
-    fact: "the scaffolded `TodoList` item has `label`, and its operation is `addItem`: copy names from the generated schema (packages/codegen/src/templates/code-first/document-model.ts)",
+    fact: "the scaffolded `TodoList` item has `label`, and its operation is `addItem`: copy names from the generated schema (packages/codegen/src/templates/scaffold/document-model.ts)",
   },
 ];
 

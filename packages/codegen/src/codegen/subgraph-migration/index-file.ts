@@ -1,4 +1,4 @@
-/** Rewrites index.ts into the code-first subgraph class. */
+/** Rewrites index.ts into the `Subgraph` class. */
 import {
   GRAPHQL_PACKAGE,
   GRAPHQL_TAG_PACKAGE,

@@ -22,12 +22,6 @@ export type MaterializedDocumentModelModule<
   readonly definition: DocumentModelDefinition;
 };
 
-/** @deprecated Use {@link MaterializedDocumentModelModule}. */
-export type CodeFirstDocumentModelModule<
-  TState extends PHBaseState = PHBaseState,
-  TActions extends Actions = Actions,
-> = MaterializedDocumentModelModule<TState, TActions>;
-
 type ModuleOfVersion<T> =
   T extends DocumentModelVersionDefinition<any, infer TState, infer TActions>
     ? MaterializedDocumentModelModule<TState, TActions>

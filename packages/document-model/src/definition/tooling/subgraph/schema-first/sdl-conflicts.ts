@@ -11,7 +11,7 @@ import {
   subgraphClaims,
 } from "../claims.js";
 import { subgraphToolingDiagnostics } from "../diagnostic-codes.js";
-import type { CodeFirstSubgraph } from "../read.js";
+import type { DescribedSubgraph } from "../read.js";
 
 /**
  * @experimental The source text of one schema-first subgraph, as ph-cli
@@ -94,23 +94,23 @@ function describeClaim(claim: string): string {
 }
 
 /**
- * Advisory warnings for a project with code-first and schema-first
+ * Advisory warnings for a project with `Subgraph` classes and legacy
  * subgraphs: a shared name, a shared root field, or a type defined
  * differently. The host keeps deciding at runtime; nothing here is an
  * error. SDL that cannot be read from text is reported as not checked.
  */
 export function schemaFirstSdlConflicts(input: {
-  readonly codeFirst: readonly CodeFirstSubgraph[];
+  readonly described: readonly DescribedSubgraph[];
   readonly schemaFirst: readonly SchemaFirstSubgraphSource[];
 }): readonly DefinitionDiagnostic[] {
-  if (input.codeFirst.length === 0) return [];
-  const codeFirst = input.codeFirst.map((subgraph) => ({
+  if (input.described.length === 0) return [];
+  const described = input.described.map((subgraph) => ({
     subgraph,
     claims: subgraphClaims(projectSubgraphGraphQL(subgraph.definition)),
   }));
   const diagnostics: DefinitionDiagnostic[] = [];
   for (const schemaFirstSubgraph of input.schemaFirst) {
-    const named = codeFirst.find(
+    const named = described.find(
       ({ subgraph }) =>
         schemaFirstSubgraph.name !== null &&
         subgraph.name === schemaFirstSubgraph.name,
@@ -153,7 +153,7 @@ export function schemaFirstSdlConflicts(input: {
       );
       continue;
     }
-    for (const { subgraph, claims } of codeFirst) {
+    for (const { subgraph, claims } of described) {
       for (const claim of conflictingClaims(read.claims, claims)) {
         diagnostics.push(
           subgraphToolingDiagnostics.create({

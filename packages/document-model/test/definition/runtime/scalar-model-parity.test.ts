@@ -98,7 +98,7 @@ function persistedAction(name: string, value: unknown, index: number): Action {
   } as unknown as Action;
 }
 
-describe("a catalog scalar in a code-first model", () => {
+describe("a catalog scalar in a defineDocumentModel model", () => {
   it("has a setter per scalar the catalog offers a document model", () => {
     expect([...actionTypes]).toStrictEqual([
       ["Unknown", "SET_UNKNOWN"],

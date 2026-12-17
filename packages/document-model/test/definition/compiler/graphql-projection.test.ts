@@ -18,7 +18,7 @@ import { printSchemaSegment } from "../../../src/definition/kernel/printer.js";
 import { defineScalar } from "../../../src/scalars/define-scalar.js";
 import { TaskFamily } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
-import { codeFirstParity } from "../fixtures/parity-model.js";
+import { declaredParity } from "../fixtures/parity-model.js";
 
 const Iban = defineScalar({ name: "Iban", schema: z.string() });
 const Bic = defineScalar({ name: "Bic", schema: z.string() });
@@ -180,7 +180,7 @@ function expectServesStoredSegments(module: HostedModule, index = -1): void {
     storedOperations.map(({ name }) => name),
   );
   operations.forEach((operation, index) => {
-    if (operation.input === null) throw new Error("code first has inputs");
+    if (operation.input === null) throw new Error("the model has inputs");
     expectSegment(operation.input, storedOperations[index]?.schema ?? "");
   });
 }
@@ -189,7 +189,7 @@ describe("projectDocumentModelGraphQL", () => {
   it.each([
     ["the board model", Board],
     ["the invoice fixture", Invoice],
-    ["the parity fixture", codeFirstParity],
+    ["the parity fixture", declaredParity],
   ])("serves the stored segments of %s", (_name, module) => {
     expectServesStoredSegments(module);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  codeFirstParity,
+  declaredParity,
   schemaFirstParity,
 } from "../definition/fixtures/parity-model.js";
 import {
@@ -14,7 +14,7 @@ import {
 import { type NamedHistory, PARITY_HISTORIES } from "./histories.js";
 
 const schemaFirst = schemaFirstParity as unknown as AnyModule;
-const codeFirst = codeFirstParity as unknown as AnyModule;
+const declared = declaredParity as unknown as AnyModule;
 
 const sharedIdentityDocument = schemaFirst.utils.createDocument();
 
@@ -38,14 +38,14 @@ describe.each(PARITY_HISTORIES)("$name", (history) => {
 
   it("streams to the same state, operations and hashes at every prefix", () => {
     const left = streamHistory(schemaFirst, freshDocument(history), steps);
-    const right = streamHistory(codeFirst, freshDocument(history), steps);
+    const right = streamHistory(declared, freshDocument(history), steps);
     expect(left.snapshots).toHaveLength(steps.length + 1);
     expect(firstDifference(left.snapshots, right.snapshots)).toBeNull();
   });
 
   it.each([
-    ["schema first", "code first", schemaFirst, codeFirst],
-    ["code first", "schema first", codeFirst, schemaFirst],
+    ["legacy", "current", schemaFirst, declared],
+    ["current", "legacy", declared, schemaFirst],
   ] as const)(
     "replays every prefix recorded on %s identically on %s",
     (_recorder, _replayer, recorder, replayer) => {
@@ -66,7 +66,7 @@ describe("the outcome each history exists for", () => {
   const outcomes = Object.fromEntries(
     PARITY_HISTORIES.map((history) => {
       const run = streamHistory(
-        codeFirst,
+        declared,
         freshDocument(history),
         history.steps,
       );
@@ -204,12 +204,8 @@ describe("firstDifference", () => {
         ? { action: { ...step.action, input: { title: "other" } } }
         : step,
     );
-    const left = streamHistory(
-      codeFirst,
-      freshDocument(success),
-      success.steps,
-    );
-    const right = streamHistory(codeFirst, freshDocument(success), changed);
+    const left = streamHistory(declared, freshDocument(success), success.steps);
+    const right = streamHistory(declared, freshDocument(success), changed);
     expect(firstDifference(left.snapshots, right.snapshots)).toMatchObject({
       prefix: 2,
       coordinate: "state",
@@ -217,11 +213,11 @@ describe("firstDifference", () => {
   });
 });
 
-describe("a code-first reducer that persists a wrong hash with correct state", () => {
+describe("a defineDocumentModel reducer that persists a wrong hash with correct state", () => {
   const corrupted: AnyModule = {
-    ...codeFirst,
+    ...declared,
     reducer: ((document, action, dispatch, options) => {
-      const next = codeFirst.reducer(document, action, dispatch, options);
+      const next = declared.reducer(document, action, dispatch, options);
       const rows = next.operations[action.scope] ?? [];
       return {
         ...next,

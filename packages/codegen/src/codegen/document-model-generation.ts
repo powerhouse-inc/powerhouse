@@ -4,10 +4,10 @@ import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { firstBy, isTruthy, prop, uniqueBy } from "remeda";
 import type { Project } from "ts-morph";
-import { codeFirstDeclarationFiles } from "document-model/tooling";
+import { modelDeclarationFiles } from "document-model/tooling";
 import { getEditorDirNames, getEditorMetadata, projectPath } from "utils";
 import { buildTsMorphProject } from "../utils/ts-morph-project.js";
-import { generateCodeFirstDocumentEditor } from "../file-builders/code-first-editor.js";
+import { scaffoldDocumentEditor } from "../file-builders/scaffold/editor.js";
 import {
   assertDocumentModelAggregatesWritable,
   writeDocumentModelAggregates,
@@ -17,9 +17,9 @@ import {
   type DocumentModelInventory,
 } from "../file-builders/document-model/document-model-inventory.js";
 import {
-  codeFirstDocumentModelTemplateArgs,
-  generateCodeFirstDocumentModel,
-} from "../file-builders/document-model/code-first-model.js";
+  documentModelTemplateArgs,
+  scaffoldDocumentModelFiles,
+} from "../file-builders/scaffold/document-model.js";
 import {
   createOrUpdateManifest,
   pruneManifestSection,
@@ -94,7 +94,7 @@ export function assertDocumentModelBarrelsWritable(projectDir: string): void {
  * nothing else. Returns the project-relative paths it changed. Throws before
  * writing when a barrel holds statements codegen did not write; the
  * statements it wrote for the `formerlySchemaFirst` model directories, before
- * ph migrate made them code-first, count as its own.
+ * ph migrate converted them, count as its own.
  */
 export async function regenerateDocumentModelBarrels(
   projectDir: string,
@@ -113,15 +113,15 @@ export async function regenerateDocumentModelBarrels(
   return changed;
 }
 
-/** What the discovered code-first sources own, each mapped to one source. */
-type CodeFirstOwnership = {
+/** What the discovered `defineDocumentModel` sources own, each mapped to one source. */
+type ModelOwnership = {
   readonly projectDir: string;
   readonly documentTypes: ReadonlyMap<string, string>;
   readonly exportNames: ReadonlyMap<string, string>;
   readonly files: ReadonlyMap<string, string>;
 };
 
-function ownershipOf(inventory: DocumentModelInventory): CodeFirstOwnership {
+function ownershipOf(inventory: DocumentModelInventory): ModelOwnership {
   const { projectDir, documentModels, upgradeManifests } = inventory;
   return {
     projectDir,
@@ -145,7 +145,7 @@ function ownershipOf(inventory: DocumentModelInventory): CodeFirstOwnership {
   };
 }
 
-function sourceInside(directory: string, owner: CodeFirstOwnership) {
+function sourceInside(directory: string, owner: ModelOwnership) {
   const root = `${realPathThroughExistingParent(directory)}${sep}`;
   for (const [file, specifier] of owner.files) {
     if (file.startsWith(root))
@@ -162,15 +162,15 @@ function sourceInside(directory: string, owner: CodeFirstOwnership) {
 
 function conflictsOf(
   { label, id, directory, exportNames }: PlannedDocumentModel,
-  owner: CodeFirstOwnership,
+  owner: ModelOwnership,
 ): string[] {
   const sameType = owner.documentTypes.get(id);
   const inside = sourceInside(directory, owner);
   const shown = relative(owner.projectDir, directory).replaceAll("\\", "/");
-  // A stored file wins discovery, so a code-first model beside it is never loaded.
+  // A stored file wins discovery, so a `defineDocumentModel` model beside it is never loaded.
   const declared =
     inside === undefined && existsSync(directory)
-      ? codeFirstDeclarationFiles(owner.projectDir, directory).at(0)
+      ? modelDeclarationFiles(owner.projectDir, directory).at(0)
       : undefined;
   return [
     ...(sameType === undefined
@@ -197,10 +197,10 @@ function conflictsOf(
   ];
 }
 
-/** Throws before any write when a planned model overlaps a code-first one. */
+/** Throws before any write when a planned model overlaps one declared with `defineDocumentModel`. */
 function assertSingleOwner(
   models: readonly PlannedDocumentModel[],
-  owner: CodeFirstOwnership,
+  owner: ModelOwnership,
   existingExports: readonly PlannedModelExport[],
 ) {
   const conflicts = [
@@ -249,7 +249,7 @@ function unknownEditorDocumentType(
 /**
  * Generation for every model discovery finds: `source` plans
  * and writes the stored specifications, and the inventory supplies the
- * code-first models. Tests pass their own source.
+ * `defineDocumentModel` models. Tests pass their own source.
  */
 export function documentModelGeneration(
   source: ModelGenerationSource = schemaFirstModelSource,
@@ -282,7 +282,7 @@ export function documentModelGeneration(
     }
     const entryPath = (specifier: `./${string}`) =>
       realPathThroughExistingParent(join(projectDir, specifier));
-    const codeFirstEntries = new Set(inventory.codeFirstEntries.map(entryPath));
+    const modelEntries = new Set(inventory.modelEntries.map(entryPath));
     const directories = new Map(
       inventory.directories.map((directory) => [directory.name, directory]),
     );
@@ -291,10 +291,10 @@ export function documentModelGeneration(
     const unreadableDirs = plan.unreadableDirs.filter((dirName) => {
       const directory = directories.get(dirName);
       switch (directory?.kind) {
-        // Code-first when its entry exports a model. Otherwise it may hide one.
+        // A model when its entry exports one. Otherwise it may hide one.
         case "module":
-          return !codeFirstEntries.has(entryPath(directory.entry));
-        // Helpers, once a code-first model imports from them.
+          return !modelEntries.has(entryPath(directory.entry));
+        // Helpers, once a `defineDocumentModel` model imports from them.
         case "none":
           return sourceInside(directory.path, owner) === undefined;
         // A stored file or generated code is a model's, whoever imports it.
@@ -302,7 +302,7 @@ export function documentModelGeneration(
           return true;
       }
     });
-    const codeFirstDocumentModels = uniqueBy(
+    const declaredDocumentModels = uniqueBy(
       inventory.documentModels.map(({ documentType, name }) => ({
         id: documentType,
         name,
@@ -313,12 +313,12 @@ export function documentModelGeneration(
     if (unreadableDirs.length === 0) {
       await pruneManifestSection(projectDir, "documentModels", [
         ...plan.models.map(prop("id")),
-        ...codeFirstDocumentModels.map(prop("id")),
+        ...declaredDocumentModels.map(prop("id")),
       ]);
     }
-    if (codeFirstDocumentModels.length > 0) {
+    if (declaredDocumentModels.length > 0) {
       await createOrUpdateManifest(
-        { documentModels: codeFirstDocumentModels },
+        { documentModels: declaredDocumentModels },
         projectDir,
       );
     }
@@ -326,7 +326,7 @@ export function documentModelGeneration(
     return {
       documentModels: plan.models.map(prop("state")),
       unreadableDirs,
-      codeFirstDocumentModels,
+      declaredDocumentModels,
     };
   }
 
@@ -365,7 +365,7 @@ export function documentModelGeneration(
       await source.generateEditor(request, project);
       return;
     }
-    await generateCodeFirstDocumentEditor({
+    await scaffoldDocumentEditor({
       project,
       model,
       editorName,
@@ -432,7 +432,7 @@ export function documentModelGeneration(
           `Document type ${args.documentType} is already declared by ${declared.source.specifier}. Choose another name or document type.`,
         );
       }
-      const names = codeFirstDocumentModelTemplateArgs(args);
+      const names = documentModelTemplateArgs(args);
       const spelled = join(inventory.documentModelsDir, names.kebabName);
       const directory = realPathThroughExistingParent(spelled);
       const exportName = `${names.pascalName}V1`;
@@ -459,7 +459,7 @@ export function documentModelGeneration(
           ].join("\n"),
         );
       }
-      return await generateCodeFirstDocumentModel(
+      return await scaffoldDocumentModelFiles(
         args,
         project,
         inventory.documentModelsDir,

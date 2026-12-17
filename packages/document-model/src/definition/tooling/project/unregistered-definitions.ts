@@ -354,8 +354,8 @@ function unreadableDiagnostic(
 }
 
 /**
- * Each `<documentModelsDir>/<name>/` whose sources declare a code-first model
- * that no entry module's import reached, or that an entry reached without
+ * Each `<documentModelsDir>/<name>/` whose sources declare a
+ * `defineDocumentModel` model that no entry module's import reached, or that an entry reached without
  * exporting the model's literal id. An entry that did not import reaches
  * files no one can name, so the scan then reports nothing.
  */
@@ -428,10 +428,10 @@ export function findUnregisteredDefinitions(request: {
 
 /**
  * @experimental The package-relative files under `directory` that declare a
- * code-first document model, read from source text without running them.
+ * document model, read from source text without running them.
  * Codegen refuses to write a stored model over them.
  */
-export function codeFirstDeclarationFiles(
+export function modelDeclarationFiles(
   packageRoot: string,
   directory: string,
 ): readonly `./${string}`[] {

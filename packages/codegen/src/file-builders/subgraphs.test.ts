@@ -167,7 +167,7 @@ describe("getSubgraphMetadata", () => {
       getSubgraphMetadata(buildTsMorphProject(root), "statements"),
     ).toEqual({
       subgraphName: "statements",
-      style: "schema-first",
+      style: "legacy",
       content: { kind: "legacy-class" },
     });
   });

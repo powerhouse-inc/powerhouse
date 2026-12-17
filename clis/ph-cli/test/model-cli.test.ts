@@ -14,7 +14,7 @@ const PH_CLI = join(import.meta.dirname, "..", "dist", "cli.mjs");
 const made: Project[] = [];
 afterEach(() => made.splice(0).forEach((project) => project.dispose()));
 
-/** A mixed project whose code-first model logs while it loads. */
+/** A mixed project whose `defineDocumentModel` model logs while it loads. */
 function noisyProject(files: Readonly<Record<string, string>> = {}): string {
   const project = createModelProject("mixed", {
     "document-models/ledger/index.ts": `console.log("noise from ledger");\n${LEDGER_SOURCE}`,

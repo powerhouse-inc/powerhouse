@@ -125,7 +125,7 @@ import {
   type DriveStore,
 } from "./gateway/drive-ownership-cache.js";
 import type { RequireAuthFetchMiddleware } from "./gateway/require-auth-middleware.js";
-import { codeFirstCheck } from "./code-first/admission.js";
+import { checkSubgraphClass } from "./subgraph-class/admission.js";
 import { rootFields, SubgraphWsRouter } from "./subgraph-ws-router.js";
 import {
   DEFAULT_WS_CREDENTIAL_RECHECK_INTERVAL_MS,
@@ -1297,9 +1297,9 @@ export class GraphQLManager {
     origin: SubgraphOrigin = HOST_ORIGIN,
   ) {
     if (core) origin = CORE_ORIGIN;
-    // A code-first instance is checked here too: registerSubgraphInstance
+    // A `Subgraph` instance is checked here too: registerSubgraphInstance
     // and restoring a refused instance construct nothing.
-    codeFirstCheck(subgraphInstance, "construction");
+    checkSubgraphClass(subgraphInstance, "construction");
     // Rejections log rather than throw - package registration runs from a
     // detached async closure in server.ts, where a throw is an unhandled
     // rejection that takes the host down.
@@ -1323,11 +1323,11 @@ export class GraphQLManager {
       }
     }
 
-    // Inside the hook, so a code-first instance that onSetup changed fails
+    // Inside the hook, so a `Subgraph` instance that onSetup changed fails
     // the way a failed setup does.
     await this.#runHook(async () => {
       await subgraphInstance.onSetup?.();
-      codeFirstCheck(subgraphInstance, "setup");
+      checkSubgraphClass(subgraphInstance, "setup");
     });
 
     // After setup, so a subgraph that fails to set up leaves the holder.
@@ -1666,7 +1666,7 @@ export class GraphQLManager {
     subgraph: SubgraphClass,
     packageName?: string,
   ): ISubgraph {
-    codeFirstCheck(subgraph, "registration");
+    checkSubgraphClass(subgraph, "registration");
     const instance = new subgraph({
       // Left undefined, the subgraph is core rather than contributed, and its
       // routes hang off reactor-api's own namespace. Not defaulted in the
@@ -1688,7 +1688,7 @@ export class GraphQLManager {
       inspection: this.inspection,
       credentials: createCredentialInvalidator(this.authService),
     });
-    codeFirstCheck(instance, "construction");
+    checkSubgraphClass(instance, "construction");
     return instance;
   }
 

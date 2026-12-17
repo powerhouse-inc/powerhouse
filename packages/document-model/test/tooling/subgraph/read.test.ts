@@ -2,11 +2,11 @@ import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model"
 import { describe, expect, it } from "vitest";
 import { ph, SUBGRAPH_PROTOCOL } from "../../../src/definition/index.js";
 import { readSubgraphDefinitions } from "../../../src/definition/tooling/subgraph/read.js";
-import { codeFirst, Subgraph } from "./fixture.js";
+import { subgraphClass, Subgraph } from "./fixture.js";
 
 const Item = ph.object("Item", { fields: { id: ph.OID({ required: true }) } });
 
-const items = codeFirst("items", (schema) => [
+const items = subgraphClass("items", (schema) => [
   schema.query("items", {
     type: ph.list(ph.ref(Item, { required: true }), { required: true }),
     resolve: () => [],
@@ -18,7 +18,7 @@ const codes = (diagnostics: readonly DefinitionDiagnostic[]) =>
 
 describe("readSubgraphDefinitions", () => {
   it("reads one level of exported objects, sorts a module namespace, and lists a class once", () => {
-    const other = codeFirst("other", (schema) => [
+    const other = subgraphClass("other", (schema) => [
       schema.query("other", { type: ph.String(), resolve: () => null }),
     ]);
     const namespace = Object.create(null, {
@@ -172,7 +172,7 @@ describe("readSubgraphDefinitions", () => {
   });
 
   it("passes on a description's own diagnostics, located at the class", () => {
-    const badName = codeFirst("Bad_Name", (schema) => [
+    const badName = subgraphClass("Bad_Name", (schema) => [
       schema.query("x", { type: ph.String(), resolve: () => null }),
     ]);
     const read = readSubgraphDefinitions({ BadName: badName });

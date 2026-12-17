@@ -20,7 +20,7 @@ import { storedModel } from "../project-fixtures.js";
 export type Builders = ReturnType<typeof createSubgraphEntryBuilders>;
 
 /**
- * A code-first base as reactor-api's `Subgraph` implements the protocol:
+ * An unnamed `Subgraph` base as reactor-api's `Subgraph` implements the protocol:
  * a static `subgraphName`, a static `getSchema(schema)`, and a protocol whose
  * `describe()` compiles the class that reads it. Its constructor throws, so
  * a test that constructed a class would fail.
@@ -50,12 +50,12 @@ export class Subgraph {
     };
   }
   constructor() {
-    throw new Error("a code-first subgraph was constructed");
+    throw new Error("a Subgraph class was constructed");
   }
 }
 
-/** A code-first subgraph class with `entries`, named `name`. */
-export function codeFirst(
+/** A `Subgraph` class with `entries`, named `name`. */
+export function subgraphClass(
   name: string,
   entries: (schema: Builders) => readonly SubgraphEntry[],
 ): typeof Subgraph {

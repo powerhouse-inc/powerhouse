@@ -3,11 +3,11 @@ import { Kind } from "graphql";
 import { posix } from "node:path";
 import { Node, type Project, type SourceFile, SyntaxKind, ts } from "ts-morph";
 import {
-  codeFirstIndexTemplate,
-  type CodeFirstDocumentModelTemplateArgs,
-  codeFirstUpgradesTemplate,
-  codeFirstVersionTemplate,
-} from "../templates/code-first/document-model.js";
+  modelIndexTemplate,
+  type DocumentModelTemplateArgs,
+  upgradesIndexTemplate,
+  versionIndexTemplate,
+} from "../templates/scaffold/document-model.js";
 import { formatFileText } from "../utils/format-with-prettier.js";
 import {
   MODEL_UTILS,
@@ -82,7 +82,7 @@ export type {
 
 /**
  * @experimental Converts the schema-first document model in
- * `<documentModelsDir>/<dirName>/` into a code-first one: a `definition.ts`,
+ * `<documentModelsDir>/<dirName>/` into a `defineDocumentModel` one: a `definition.ts`,
  * one module file per module that keeps each reducer's body, and a family
  * that materializes every version. Each version's `index.ts` keeps exporting
  * the names the generated code exported, derived from the declarations, and
@@ -135,7 +135,7 @@ async function convert(
       : undefined) ?? pascalCase(model.name);
   const modelCamel = camelCase(modelPascal);
   const graphQLName = pascalCase(model.name);
-  const templateArgs: CodeFirstDocumentModelTemplateArgs = {
+  const templateArgs: DocumentModelTemplateArgs = {
     displayName: model.name,
     pascalName: modelPascal,
     camelName: modelCamel,
@@ -307,7 +307,7 @@ async function convert(
     }
 
     written.set(`${dir}/definition.ts`, definitionFileText(context));
-    // The code-first runtime does not fill a default; GraphQL does.
+    // The runtime does not fill a default; GraphQL does.
     for (const [name, { node }] of context.types) {
       if (node.kind !== Kind.INPUT_OBJECT_TYPE_DEFINITION) continue;
       for (const field of node.fields ?? []) {
@@ -342,7 +342,7 @@ async function convert(
 
     written.set(
       `${dir}/version.ts`,
-      codeFirstVersionTemplate(
+      versionIndexTemplate(
         templateArgs,
         version,
         plans.map((plan) => ({
@@ -599,7 +599,7 @@ async function convert(
   const later = versions.slice(1);
   written.set(
     familyFile,
-    codeFirstIndexTemplate(templateArgs, versions, "version"),
+    modelIndexTemplate(templateArgs, versions, "version"),
   );
   // upgrades/index.ts keeps the names it exported besides the manifest.
   const upgradeNames = input.files.has(upgradesIndex)
@@ -608,7 +608,7 @@ async function convert(
   written.set(
     upgradesIndex,
     upgradesIndexText(
-      codeFirstUpgradesTemplate(templateArgs, versions),
+      upgradesIndexTemplate(templateArgs, versions),
       upgradeNames,
       later,
     ),
@@ -943,7 +943,7 @@ async function convert(
     });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
-  // A code-first model stores a module under its key and an operation under
+  // A `defineDocumentModel` model stores a module under its key and an operation under
   // its action type.
   const renamedNames = new Set(
     model.specifications.flatMap((specification) =>

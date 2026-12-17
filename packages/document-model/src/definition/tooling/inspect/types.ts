@@ -8,8 +8,8 @@ import type { DefinitionStatus } from "../report/status.js";
 import type { DefinitionSourceSet } from "../definition-source-types.js";
 
 /**
- * @experimental One served version of a family, as `ph model inspect` prints
- * it. Experimental while code-first projects are introduced.
+ * @experimental One served version of a family, as `ph model inspect`
+ * prints it.
  */
 export type DocumentModelInspection = {
   readonly version: number;
@@ -43,8 +43,7 @@ export type DocumentModelInspection = {
 /**
  * @experimental One definition and the versions it serves. Every version
  * carries the whole history, so the digest, name and compatibility belong to
- * the family, not to a version. Experimental while code-first projects are
- * introduced.
+ * the family, not to a version.
  */
 export type DocumentModelFamilyInspection = {
   readonly documentType: string;
@@ -57,12 +56,11 @@ export type DocumentModelFamilyInspection = {
 
 /**
  * @experimental What `ph model inspect --json` prints: deterministic, package
- * relative, and diffable between releases. Experimental while code-first
- * projects are introduced.
+ * relative, and diffable between releases.
  */
 export type DefinitionInspectionReport = {
   readonly kind: "powerhouse.definition-inspection";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   readonly status: DefinitionStatus;
   readonly sourceSet: DefinitionSourceSet;
   readonly families: readonly DocumentModelFamilyInspection[];

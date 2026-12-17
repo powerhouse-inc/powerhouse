@@ -1033,7 +1033,7 @@ async function verify(
 }
 
 /**
- * What a stored definition and the code-first one differ in. IDs, the
+ * What a stored definition and the converted one differ in. IDs, the
  * stored names of modules and operations, the reducer and template text, and
  * the GraphQL text a schema-first model keeps derive from the authoring
  * style, so they are not compared. The model, every named type (operation

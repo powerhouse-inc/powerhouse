@@ -15,8 +15,7 @@ import { model } from "../src/commands/model.js";
 
 /**
  * Values a program reads, which keep the two words: diagnostic codes, a check
- * name, wire values, and the `style`, `kind` and `layout` values as JSON
- * prints them.
+ * name and wire values.
  */
 const IDENTIFIER_VALUES = [
   "PH-SG-SCHEMA-FIRST-CONFLICT",
@@ -24,8 +23,6 @@ const IDENTIFIER_VALUES = [
   "subgraph-schema-first-sdl",
   "explicit-schema-first",
   "schema-first-id:",
-  '"schema-first"',
-  '"code-first"',
 ];
 
 const STYLE_WORD = /(schema|code)[- ]first/i;
@@ -79,7 +76,7 @@ const MIGRATE_ROOTS = [
   "clis/ph-cli/src/services",
   "packages/shared/clis/args",
   "packages/codegen/src/codegen",
-  "packages/codegen/src/templates/code-first",
+  "packages/codegen/src/templates/scaffold",
   "packages/codegen/src/utils",
 ];
 const LEGACY_GENERATOR = "packages/codegen/src/codegen/schema-first/";
@@ -144,7 +141,7 @@ describe("the words for the two authoring forms", () => {
       styleWordLines(
         [
           "PH-SG-SCHEMA-FIRST-CONFLICT [warning/composition]",
-          'style: "schema-first", serialization explicit-schema-first',
+          'style: "legacy", serialization explicit-schema-first',
           "a schema-first subgraph",
           "Code-first models declare: none.",
           "a legacy subgraph and a `Subgraph` class",
@@ -215,7 +212,7 @@ describe("the words for the two authoring forms", () => {
       'import { a } from "../templates/code-first/a.js";',
       "// The schema-first map never checked them.",
       "/** A code-first subgraph. */",
-      'if (style === "code-first") out(`${label}: already code-first\\n`);',
+      'if (identity === "explicit-schema-first") out(`${label}: already code-first\\n`);',
       'refuse("The SDL declares a schema block.", "Keep this subgraph schema-first.");',
       "const header = `/**",
       " * Migrated from the schema-first reducers by ph migrate.",

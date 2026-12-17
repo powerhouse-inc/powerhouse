@@ -99,7 +99,7 @@ export function namesFilesText(
       ? `export const utils = { ...${P}.utils, ...customUtils };`
       : `export const utils = ${P}.utils;`,
   );
-  // The code-first model stores a module under its key and an operation
+  // The `defineDocumentModel` model stores a module under its key and an operation
   // under its action type. A stored name that differs from those is kept
   // here for code that read it.
   const storedNames = context.model.specifications.flatMap((specification) =>

@@ -26,7 +26,7 @@ function runtimeImports(entry: string): readonly string[] {
 }
 
 describe("the package entry", () => {
-  it("exports the code-first author surface beside the existing one", () => {
+  it("exports the authoring surface beside the existing one", () => {
     const names = Object.keys(definitionEntry).sort();
     expect(names).toStrictEqual([
       "DefinitionError",

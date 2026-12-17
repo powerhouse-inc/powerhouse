@@ -264,7 +264,7 @@ export function exportedNames(file: SourceFile): Map<string, Node> {
 }
 
 /**
- * The key a stored module is declared under. A code-first model stores a
+ * The key a stored module is declared under. A `defineDocumentModel` model stores a
  * module under its key, so the key is the stored name where that name can be
  * a key, and its camelCase otherwise.
  */
