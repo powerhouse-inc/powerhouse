@@ -29,6 +29,12 @@ import {
 } from "./layout.js";
 import { EnvironmentsPage } from "./EnvironmentsPage.js";
 import { Placeholder } from "./Placeholder.js";
+import {
+  ImagesPage,
+  InstallersPage,
+  PackagesPage,
+  VersionsPage,
+} from "./ReleasesPages.js";
 import { buildTree, hasSpecifications, type TreeRow } from "./tree.js";
 
 export const NO_SPECIFICATIONS =
@@ -199,6 +205,14 @@ export function VetraExplorer({
         setSelectedNode(node);
       }}
     />
+  ) : page === "versions" ? (
+    <VersionsPage nodes={nodes} labsUrl={labsUrl} />
+  ) : page === "packages" ? (
+    <PackagesPage nodes={nodes} labsUrl={labsUrl} />
+  ) : page === "images" ? (
+    <ImagesPage nodes={nodes} labsUrl={labsUrl} />
+  ) : page === "installers" ? (
+    <InstallersPage nodes={nodes} labsUrl={labsUrl} />
   ) : page ? (
     <Placeholder
       page={page}
