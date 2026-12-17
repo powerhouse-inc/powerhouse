@@ -270,7 +270,7 @@ describe("the structured definition builder", () => {
       expected: "FirstInput",
       received: "PagingInput",
     });
-    expect(diagnostics[0]?.repair).toContain("ph.input({ fields: { ... } })");
+    expect(diagnostics[0]?.repair).toContain("input: PagingInput.fields");
     const named = model.module("named", {
       operations: ({ global }) => ({
         first: global({

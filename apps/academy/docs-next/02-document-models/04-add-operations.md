@@ -116,6 +116,19 @@ clearLineItems: global({
 
 `actions.clearLineItems()` creates the action.
 
+## Shorten an input
+
+When a `ph.input` has only `fields`, you can pass the fields on their own. `global` and `local` build the `ph.input` from them, so the model is the same:
+
+| Shortcut | Same as |
+| --- | --- |
+| `input: { id: ph.OID({ required: true }) }` | `input: ph.input({ fields: { id: ph.OID({ required: true }) } })` |
+| `input: LineItem.fields` | `input: ph.input({ fields: LineItem.fields })` |
+| `input: {}` | `input: ph.input({ fields: {} })` |
+
+- `LineItem.fields` holds the fields of a type made with `ph.object`. The input changes whenever the type does, so a required field added to `LineItem` becomes required in the operation too. To take only some of the fields, pick them: `input: { id: LineItem.fields.id, quantity: LineItem.fields.quantity }`.
+- Write the `ph.input` when the input has a description, when a field of another input references it by name, or when you use it outside the operation, as in [Generate input values](06-test-a-document-model.md#generate-input-values).
+
 ## Check the change
 
 Run `ph model check` and `npm run tsc`, then test the operation and each error it lists. See [Test a document model](06-test-a-document-model.md). Update the editor if it dispatches the operation.

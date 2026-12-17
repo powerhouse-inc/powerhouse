@@ -13,16 +13,21 @@ import {
   deriveDocumentModelNames,
   deriveModuleTypeName,
 } from "../compiler/naming.js";
-import { isTypeDescriptor } from "../dsl/descriptor-registry.js";
+import {
+  isFieldDescriptor,
+  isTypeDescriptor,
+} from "../dsl/descriptor-registry.js";
+import { ph } from "../dsl/field.js";
 import { errorListingOf } from "../dsl/operation-error-registry.js";
-import type { InputDescriptor } from "../dsl/types.js";
+import type { InputDescriptor, ObjectFields } from "../dsl/types.js";
 import {
   rejectionReceived,
   snapshotDataRecord,
   snapshotRecord,
 } from "../kernel/data-properties.js";
-import { describeReceived } from "../kernel/diagnostics.js";
+import { DefinitionError, describeReceived } from "../kernel/diagnostics.js";
 import { isAuthoredSchemaName, isNFC } from "../kernel/primitives.js";
+import { modelDiagnostics } from "./diagnostic-codes.js";
 import {
   type ModelCollector,
   modelCollector,
@@ -403,7 +408,117 @@ type OperationStage = {
   readonly rejected: Set<object>;
   /** Operations whose `errors` is a record. */
   readonly errorRecords: Set<unknown>;
+  /** Mistakes in an operation's `input`, held until its key is known. */
+  readonly inputErrors: Map<object, DefinitionError>;
 };
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  !isTypeDescriptor(value) &&
+  !isFieldDescriptor(value) &&
+  snapshotRecord(value, undefined, []).ok;
+
+function inputRepair(value: unknown): string {
+  if (value === undefined) {
+    return "Declare input: ph.input({ fields: { ... } }); an operation with no fields uses ph.input({ fields: {} }).";
+  }
+  if (isTypeDescriptor(value)) {
+    const type = value.name ?? "Type";
+    return value.kind === "object" || value.kind === "interface"
+      ? `Pass the type's fields, as in input: ${type}.fields, or only the ones the operation takes.`
+      : `Put the type in a field, as in input: { value: ph.ref(${type}) }.`;
+  }
+  return isFieldDescriptor(value)
+    ? "Give the field a name, as in input: { id: ph.OID() }."
+    : "Write the fields in an object literal, as in input: { id: ph.OID() }.";
+}
+
+/** Refuses an entry that shows the author meant `ph.input` options or a nested input. */
+function assertInputEntry(key: string, member: unknown): void {
+  const refuse = (message: string, repair: string) =>
+    modelDiagnostics.fail({
+      code: "PH-DM-DECLARATION-INVALID",
+      path: ["options", "fields", key],
+      message,
+      expected: "a field, such as ph.String()",
+      received: describeReceived(member),
+      repair,
+    });
+  if (key === "description" && typeof member === "string") {
+    refuse(
+      "`description` is an option of ph.input, and this is not a ph.input.",
+      "Describe the input with ph.input({ description, fields: { ... } }). A field named description is description: ph.String().",
+    );
+  }
+  if (!isPlainObject(member)) return;
+  if (key === "fields") {
+    refuse(
+      "`fields` is an option of ph.input, and this is not a ph.input.",
+      "Wrap the object, as in input: ph.input({ fields: { ... } }), or write the fields directly, as in input: { id: ph.OID() }.",
+    );
+  }
+  refuse(
+    `Field ${JSON.stringify(key)} holds an object, and a field cannot declare its own fields.`,
+    `Declare the object as ph.input("NameInput", { fields: { ... } }) and use it with ${key}: ph.ref(NameInput). For one value, call a scalar, as in ${key}: ph.String({ required: true }).`,
+  );
+}
+
+/** Builds the `ph.input` that an operation's `input` stands for. */
+function toInputDescriptor(value: unknown): InputDescriptor {
+  if (isTypeDescriptor(value) && value.kind === "input") {
+    return value as InputDescriptor;
+  }
+  if (
+    describeReceived(value) !== "object" ||
+    isTypeDescriptor(value) ||
+    isFieldDescriptor(value)
+  ) {
+    return modelDiagnostics.fail({
+      code: "PH-DM-DECLARATION-INVALID",
+      path: ["options", "fields"],
+      message:
+        "An operation's input must be a ph.input or an object of fields.",
+      expected: "a ph.input, or an object of fields",
+      received: isTypeDescriptor(value)
+        ? `the ${value.kind} type ${JSON.stringify(value.name)}`
+        : isFieldDescriptor(value)
+          ? "one field"
+          : value === undefined
+            ? "absent"
+            : describeReceived(value),
+      repair: inputRepair(value),
+    });
+  }
+  if (isPlainObject(value)) {
+    for (const [key, member] of Object.entries(value)) {
+      assertInputEntry(key, member);
+    }
+  }
+  return ph.input({ fields: value as ObjectFields });
+}
+
+/** Reports each held input mistake under the operation that declares it. */
+function reportInputErrors(
+  collector: ModelCollector,
+  inputErrors: ReadonlyMap<object, DefinitionError>,
+  operationMap: Readonly<Record<string, unknown>>,
+): void {
+  for (const [token, error] of inputErrors) {
+    const key = Object.keys(operationMap).find(
+      (operationKey) => operationMap[operationKey] === token,
+    );
+    const path: DefinitionPath =
+      key === undefined
+        ? ["operations", "input"]
+        : ["module", "operations", key, "input"];
+    // ph.input reports a field under options/fields.
+    collector.merge(
+      error.diagnostics.map((entry) => ({
+        ...entry,
+        path: [...path, ...entry.path.slice(2)],
+      })),
+    );
+  }
+}
 
 const builtTokens = new WeakSet<object>();
 
@@ -428,21 +543,12 @@ function operationBuilder<TState, TScope extends "global" | "local">(
       OPERATION_KEYS,
     );
     if (config === undefined) return reject();
-    const descriptor = config.input;
-    if (!isTypeDescriptor(descriptor) || descriptor.kind !== "input") {
-      collector.add({
-        code: "PH-DM-DECLARATION-INVALID",
-        path: [...path, "input"],
-        message: "An operation must declare a ph.input descriptor.",
-        expected: "a ph.input descriptor",
-        received: isTypeDescriptor(descriptor)
-          ? descriptor.kind
-          : descriptor === undefined
-            ? "absent"
-            : describeReceived(descriptor),
-        repair:
-          "Declare input: ph.input({ fields: { ... } }); an operation with no fields uses ph.input({ fields: {} }).",
-      });
+    let descriptor: InputDescriptor;
+    try {
+      descriptor = toInputDescriptor(config.input);
+    } catch (error) {
+      if (!(error instanceof DefinitionError)) throw error;
+      stage.inputErrors.set(token, error);
       return reject();
     }
     if (typeof config.reduce !== "function") {
@@ -465,7 +571,7 @@ function operationBuilder<TState, TScope extends "global" | "local">(
       optionalString(collector, config[key], [...path, key]) ?? null;
     stage.declarations.set(token, {
       scope,
-      input: descriptor as InputDescriptor,
+      input: descriptor,
       description: text("description"),
       errors: declaresRecord
         ? []
@@ -566,6 +672,7 @@ function normalizeModule(
     declarations: new Map(),
     rejected: new Set(),
     errorRecords: new Set(),
+    inputErrors: new Map(),
   };
   const declared = (declaration.operations as (builders: object) => unknown)({
     global: operationBuilder(collector, stage, "global"),
@@ -576,6 +683,7 @@ function normalizeModule(
     snapshotRecord(declared, undefined, ["module", "operations"]),
     [],
   );
+  reportInputErrors(collector, stage.inputErrors, operationMap ?? {});
   if (operationMap === undefined) return undefined;
   reportErrorRecords(
     collector,
