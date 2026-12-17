@@ -148,7 +148,7 @@ afterEach(() => {
 });
 
 /** A package with the schema-first Notes model, its reducer implemented. */
-async function notesProject(prelude = ""): Promise<string> {
+async function notesProject(prelude = "", model = NOTES): Promise<string> {
   project = createModelProject("empty", {
     "tsconfig.json": JSON.stringify({
       compilerOptions: {
@@ -158,7 +158,7 @@ async function notesProject(prelude = ""): Promise<string> {
         paths: { "document-models/*": ["./document-models/*/index.ts"] },
       },
     }),
-    "notes.json": JSON.stringify(NOTES),
+    "notes.json": JSON.stringify(model),
   });
   const { root } = project;
   const tsProject = buildTsMorphProject(root);
@@ -517,6 +517,39 @@ describe("ph migrate --document-models", () => {
       output:
         "document-models/notes: not a legacy document model; nothing to convert\n",
     });
+  }, 240_000);
+
+  it("converts an operation without input, and keeps a nested input that has only _empty", async () => {
+    const model = structuredClone(NOTES);
+    const [{ operations }] = model.specifications[0].modules;
+    const operation = (name: string, schema: string) =>
+      operations.push({ ...operations[0], id: name, name, schema });
+    operation("CLEAR_NOTES", "input ClearNotesInput {\n  _empty: Boolean\n}");
+    operation(
+      "MARK_NOTES",
+      "input MarkerInput {\n  _empty: Boolean\n}\n\ninput MarkNotesInput {\n  marker: MarkerInput\n  clear: ClearNotesInput\n}",
+    );
+    const root = await notesProject("", model);
+    const reducers = join(root, REDUCER);
+    writeFileSync(
+      reducers,
+      readFileSync(reducers, "utf8").replace(
+        /\n};\n$/,
+        "\n  clearNotesOperation(state) {\n    state.notes = [];\n  },\n  markNotesOperation() {},\n};\n",
+      ),
+    );
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(0);
+    const definition = readFileSync(
+      join(root, "document-models/notes/v1/definition.ts"),
+      "utf8",
+    );
+    expect(definition).toContain('ph.input("ClearNotesInput", { fields: {} })');
+    expect(definition).toContain("fields: { _empty: ph.Boolean() }");
+    expect((await check(root, true)).code).toBe(0);
   }, 240_000);
 
   it("converts a model beside a stored file that is not a model, and still regenerates the barrels", async () => {
