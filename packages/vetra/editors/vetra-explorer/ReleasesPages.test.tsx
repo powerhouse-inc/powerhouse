@@ -191,6 +191,14 @@ describe("the releases pages", () => {
     expect(screen.getByText("removed")).toBeInTheDocument();
   });
 
+  it("Packages gives no install command when the package is unknown", () => {
+    serve({ ...state, package: null });
+    render(<PackagesPage nodes={withDoc} />);
+    expect(screen.queryByText(/ph install/)).toBeNull();
+    const row = screen.getByText("1.0.4").closest("tr") as HTMLElement;
+    expect(within(row).getByText("—")).toBeInTheDocument();
+  });
+
   it("Images shows the newest image of a tag and how often it was pushed", () => {
     render(<ImagesPage nodes={withDoc} />);
     expect(screen.getByText("pushed 2 times")).toBeInTheDocument();

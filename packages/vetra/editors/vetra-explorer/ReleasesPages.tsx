@@ -211,10 +211,12 @@ export function PackagesPage({ nodes, labsUrl }: ReleasesPageProps) {
                 <td className={tdClass}>
                   {v.removedAt ? (
                     <span className="text-muted-foreground">removed</span>
-                  ) : (
+                  ) : state.package ? (
                     <code className="font-mono">
-                      {`ph install ${state.package ?? ""}@${v.version}`}
+                      {`ph install ${state.package}@${v.version}`}
                     </code>
+                  ) : (
+                    NONE
                   )}
                 </td>
               </tr>
