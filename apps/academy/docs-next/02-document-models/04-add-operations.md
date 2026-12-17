@@ -126,7 +126,7 @@ When a `ph.input` has only `fields`, you can pass the fields on their own. `glob
 | `input: LineItem.fields` | `input: ph.input({ fields: LineItem.fields })` |
 | `input: {}` | `input: ph.input({ fields: {} })` |
 
-- `LineItem.fields` holds the fields of a type made with `ph.object`. The input changes whenever the type does, so a required field added to `LineItem` becomes required in the operation too. To take only some of the fields, pick them: `input: { id: LineItem.fields.id, quantity: LineItem.fields.quantity }`.
+- `LineItem.fields` holds the fields of a type made with `ph.object`. The input changes whenever the type does, so a required field added to `LineItem` becomes required in the operation too. A type with a field that references another `ph.object` can't be passed whole, because an input can't use a `ph.object`. To take only some of the fields, pick them: `input: { id: LineItem.fields.id, quantity: LineItem.fields.quantity }`.
 - Write the `ph.input` when the input has a description, when a field of another input references it by name, or when you use it outside the operation, as in [Generate input values](06-test-a-document-model.md#generate-input-values).
 
 ## Check the change

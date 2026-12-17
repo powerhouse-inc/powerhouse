@@ -171,7 +171,7 @@ describe("a mistake in an operation's input", () => {
     [
       AnyItem,
       'the union type "AnyItem"',
-      "Put the type in a field, as in input: { value: ph.ref(AnyItem) }.",
+      "An input can't hold a union. Pass the fields the operation takes, as in input: { id: ph.OID() }.",
     ],
     [
       ph.OID(),

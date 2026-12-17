@@ -423,6 +423,9 @@ function inputRepair(value: unknown): string {
   }
   if (isTypeDescriptor(value)) {
     const type = value.name ?? "Type";
+    if (value.kind === "union") {
+      return "An input can't hold a union. Pass the fields the operation takes, as in input: { id: ph.OID() }.";
+    }
     return value.kind === "object" || value.kind === "interface"
       ? `Pass the type's fields, as in input: ${type}.fields, or only the ones the operation takes.`
       : `Put the type in a field, as in input: { value: ph.ref(${type}) }.`;
