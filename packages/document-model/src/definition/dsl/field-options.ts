@@ -177,9 +177,19 @@ export function assertAuthoredName(
   return value;
 }
 
+/** Whether `value` is an object the author wrote, not a field or a type. */
+export const isPlainObject = (
+  value: unknown,
+): value is Record<string, unknown> =>
+  !isTypeDescriptor(value) &&
+  !isFieldDescriptor(value) &&
+  snapshotRecord(value, undefined, []).ok;
+
+/** `subject` starts the message, and names the field if it has a name. */
 export function assertFieldUse(
   value: unknown,
   path: DefinitionPath,
+  subject: string,
 ): asserts value is AnyFieldDescriptor {
   if (isFieldDescriptor(value)) return;
   if (isScalarFactory(value)) {
@@ -205,10 +215,10 @@ export function assertFieldUse(
   dslDiagnostics.fail({
     code: "PH-DEF-FIELD-INVALID",
     path,
-    message: "A field position must hold a field use created by ph.",
+    message: `${subject} must be a field: a scalar, a list or a reference to a type.`,
     received: describeReceived(value),
     repair:
-      "Use a called scalar factory such as ph.String(), ph.list(...), or ph.ref(Type).",
+      "Use a built-in scalar, as in ph.String(), your own scalar, as in MyScalar(), ph.list(...) or ph.ref(Type).",
   });
 }
 

@@ -82,7 +82,7 @@ function fieldMap(value: unknown, path: readonly string[]): ObjectFields {
   const members = snapshotFieldMap(value, path);
   for (const [key, member] of Object.entries(members)) {
     assertAuthoredName(key, [...path, key]);
-    assertFieldUse(member, [...path, key]);
+    assertFieldUse(member, [...path, key], JSON.stringify(key));
   }
   return Object.freeze({ ...members }) as ObjectFields;
 }
@@ -334,7 +334,7 @@ export const ph = scalarFactoryGuard({
     TRequired,
     DefaultFlag<TDefault>
   > {
-    assertFieldUse(item, ["item"]);
+    assertFieldUse(item, ["item"], "A list item");
     assertBareListItem(item, ["item"]);
     const { required, presentation } = resolveFieldOptions(options, [
       "options",
