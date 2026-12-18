@@ -42,6 +42,7 @@ import {
   sourceFile,
   unwrapExpression,
   type VersionContext,
+  verbatimModuleSyntaxOf,
 } from "./document-model-migration/context.js";
 import { definitionFileText } from "./document-model-migration/definition.js";
 import { valueImportNames } from "./subgraph-migration/source-imports.js";
@@ -60,6 +61,7 @@ import {
   type Unresolved,
   WHOLE,
   withoutUnusedImports,
+  withTypeOnlyModelImports,
 } from "./document-model-migration/imports.js";
 import {
   moduleFileText,
@@ -891,8 +893,32 @@ async function convert(
       `${root}/v${version}/names.ts`,
     ]),
   ]);
-  const cycle = importCycle(after, input, rootIndex, readers);
-  if (cycle !== undefined) {
+  for (const [path, text] of withTypeOnlyModelImports(
+    after,
+    input,
+    rootIndex,
+    readers,
+  )) {
+    after.set(path, text);
+  }
+  const verbatim = (file: string) => verbatimModuleSyntaxOf(input.files, file);
+  const cycle = importCycle(after, input, rootIndex, readers, verbatim);
+  if (cycle?.typesOnly === true) {
+    const javaScript = !/\.[cm]?tsx?$/.test(cycle.file);
+    const stillLoads = javaScript
+      ? "a JavaScript import still loads"
+      : verbatim(cycle.file) === true
+        ? "with verbatimModuleSyntax, which the project sets, the import still loads"
+        : "with verbatimModuleSyntax, which ph init projects set and the project may set in a tsconfig ph migrate does not follow, the import would still load";
+    refuse(
+      cycle.file,
+      cycle.line,
+      `${cycle.file} reads nothing from ${cycle.from} when it runs, but ${stillLoads} ${cycle.from}. The converted model loads ${cycle.file}, and ${cycle.from} now loads the model, so the import would be a cycle: ${cycle.path.join(" → ")}.`,
+      javaScript
+        ? "Remove the import if nothing uses it, or take what it gives from the model's own files, then migrate again."
+        : "Write it as `import type` (or `export type` for a re-export), or remove it if nothing uses it, then migrate again.",
+    );
+  } else if (cycle !== undefined) {
     refuse(
       cycle.file,
       cycle.line,

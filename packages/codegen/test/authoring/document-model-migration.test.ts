@@ -62,8 +62,9 @@ function write(path: string, text: string) {
 
 /**
  * The import cycles among the package's files that load when `entry` loads,
- * each as the path from the first file on the cycle back to it. Type-only
- * imports load nothing.
+ * each as the path from the first file on the cycle back to it. Only
+ * `import type` and `export type` load nothing: the fixture sets
+ * verbatimModuleSyntax, which keeps `import { type A }` as `import {}`.
  */
 function loadTimeCycles(entry: string): string[][] {
   const project = new Project({ skipFileDependencyResolution: true });
@@ -92,15 +93,6 @@ function loadTimeCycles(entry: string): string[][] {
       ...file.getExportDeclarations(),
     ]) {
       if (declaration.isTypeOnly()) continue;
-      const named = Node.isImportDeclaration(declaration)
-        ? declaration.getDefaultImport() === undefined &&
-          declaration.getNamespaceImport() === undefined
-          ? declaration.getNamedImports()
-          : []
-        : declaration.getNamedExports();
-      if (named.length > 0 && named.every((binding) => binding.isTypeOnly())) {
-        continue;
-      }
       const specifier = declaration.getModuleSpecifierValue();
       const target =
         specifier === undefined ? undefined : resolveFrom(path, specifier);
@@ -343,6 +335,24 @@ type Module = {
   actions: Record<string, (input: unknown) => unknown>;
   utils: { createDocument: () => unknown; fileExtension: string };
 };
+
+async function expectLedgerLoads() {
+  await regenerateDocumentModelBarrels(dir);
+  expect(loadTimeCycles("document-models/ledger/index.ts")).toEqual([]);
+  typeCheck(dir);
+  const namespace = await importSource(
+    dir,
+    "./document-models/ledger/index.ts",
+  );
+  const { reducer: reduce, actions, utils } = namespace.Ledger as Module;
+  const document = reduce(
+    utils.createDocument(),
+    actions.addEntry({ id: "e1", amount: 5, note: "rent" }),
+  );
+  expect(document.state.global.entries).toEqual([
+    { id: "e1", amount: 5, note: "rent" },
+  ]);
+}
 
 describe("migrateDocumentModel", () => {
   it.each([
@@ -1250,6 +1260,250 @@ describe("migrateDocumentModel", () => {
       { id: "e1", amount: 5, note: "rent" },
     ]);
   }, 240_000);
+
+  it("converts a reducer that imports a generated action type with an inline type modifier", async () => {
+    await implementLedger(dir);
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    editFile(
+      reducer,
+      'import { trimmed } from "../rules.js";',
+      'import { trimmed } from "../rules.js";\nimport { type SetTitleAction } from "../../gen/entries/actions.js";',
+    );
+    editFile(
+      reducer,
+      "setTitleOperation: (ledger, action) =>",
+      "setTitleOperation: (ledger, action: SetTitleAction) =>",
+    );
+    apply(await migrate());
+    await expectLedgerLoads();
+    expect(read(dir, `${model(2)}/modules/entries.ts`)).not.toMatch(
+      /import \{[^}]*\} from "\.\.\/names\.js"/,
+    );
+  }, 240_000);
+
+  it("converts a reducer helper that imports a generated action type with an inline type modifier", async () => {
+    await implementLedger(dir);
+    write(
+      `${model(2)}/src/ids.ts`,
+      'import { type AddEntryAction } from "../gen/entries/actions.js";\n\nexport const entryId = (action: AddEntryAction) => action.input.id;\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { entryId } from "../ids.js";\n${read(dir, reducer)}\nexport const idOf = entryId;\n`,
+    );
+    apply(await migrate());
+    await expectLedgerLoads();
+    expect(read(dir, `${model(2)}/ids.ts`)).toContain(
+      'import type { AddEntryAction } from "./names.js";',
+    );
+  }, 240_000);
+
+  it("converts a reducer that imports from the version's index.ts with inline type modifiers", async () => {
+    await implementLedger(dir);
+    editFile(
+      `${model(2)}/src/reducers/entries.ts`,
+      'import type { LedgerEntriesOperations, LedgerEntry } from "document-models/ledger/v2";',
+      'import { type LedgerEntriesOperations, type LedgerEntry } from "document-models/ledger/v2";',
+    );
+    apply(await migrate());
+    await expectLedgerLoads();
+  }, 240_000);
+
+  it("writes a reducer's re-export of a generated type with an inline type modifier as export type", async () => {
+    await implementLedger(dir);
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `${read(dir, reducer)}\nexport { type SetTitleAction } from "../../gen/entries/actions.js";\n`,
+    );
+    apply(await migrate());
+    await expectLedgerLoads();
+    expect(read(dir, `${model(2)}/modules/entries.ts`)).toContain(
+      'export type { SetTitleAction } from "../names.js";',
+    );
+  }, 240_000);
+
+  it("converts a reducer that imports a generated creator only for its type", async () => {
+    await implementLedger(dir);
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { type SetTitleAction, setTitle } from "../../gen/index.js";\n${read(dir, reducer)}\nexport type TitleCreator = typeof setTitle;\nexport type TitleAction = SetTitleAction;\n`,
+    );
+    apply(await migrate());
+    await expectLedgerLoads();
+    expect(read(dir, `${model(2)}/modules/entries.ts`)).toContain(
+      'import type { SetTitleAction, setTitle } from "../names.js";',
+    );
+  }, 240_000);
+
+  function writeTypeOnlyImportOfProjectFile() {
+    write(
+      "scripts/ledger-actions.ts",
+      'import { actions } from "../document-models/ledger/v2/index.js";\n\nexport const ledgerActions = actions;\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { ledgerActions } from "../../../../../scripts/ledger-actions.js";\n${read(dir, reducer)}\nexport type LedgerActions = typeof ledgerActions;\n`,
+    );
+  }
+
+  it("refuses a reducer whose import of a project file loads the model, though it reads nothing from it", async () => {
+    await implementLedger(dir);
+    writeTypeOnlyImportOfProjectFile();
+    const file = `${model(2)}/modules/entries.ts`;
+    const from = "../../../../scripts/ledger-actions.js";
+    expectRefusal(await migrate(), {
+      file,
+      reason: `${file} reads nothing from ${from} when it runs, but with verbatimModuleSyntax, which the project sets, the import still loads ${from}. The converted model loads ${file}, and ${from} now loads the model, so the import would be a cycle: ${file} → scripts/ledger-actions.ts → ${model(2)}/index.ts → ${model(2)}/names.ts → document-models/ledger/family.ts → ${model(2)}/version.ts → ${file}.`,
+      repair: "Write it as `import type`",
+    });
+  }, 120_000);
+
+  it("detects a cycle when a referenced project keeps the reducer's imports", async () => {
+    await implementLedger(dir);
+    write("tsconfig.app.json", read(dir, "tsconfig.json"));
+    write(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: { verbatimModuleSyntax: false },
+        references: [{ path: "./tsconfig.app.json" }],
+      }),
+    );
+    writeTypeOnlyImportOfProjectFile();
+    expectRefusal(await migrate(), {
+      file: `${model(2)}/modules/entries.ts`,
+      reason: "with verbatimModuleSyntax, which the project sets",
+      repair: "Write it as `import type`",
+    });
+  }, 120_000);
+
+  it("refuses a reducer whose import of a project file only types read when the project's tsconfig extends a package's", async () => {
+    await implementLedger(dir);
+    const config = JSON.parse(read(dir, "tsconfig.json")) as {
+      compilerOptions: Record<string, unknown>;
+      extends?: string;
+    };
+    delete config.compilerOptions.verbatimModuleSyntax;
+    config.extends = "@acme/tsconfig/base.json";
+    write("tsconfig.json", JSON.stringify(config));
+    writeTypeOnlyImportOfProjectFile();
+    const file = `${model(2)}/modules/entries.ts`;
+    expectRefusal(await migrate(), {
+      file,
+      reason: `${file} reads nothing from ../../../../scripts/ledger-actions.js when it runs, but with verbatimModuleSyntax, which ph init projects set and the project may set in a tsconfig ph migrate does not follow, the import would still load`,
+      repair: "Write it as `import type`",
+    });
+  }, 120_000);
+
+  it("converts a reducer whose import of a project file only types read when the project does not set verbatimModuleSyntax", async () => {
+    await implementLedger(dir);
+    const config = JSON.parse(read(dir, "tsconfig.json")) as {
+      compilerOptions: Record<string, unknown>;
+    };
+    delete config.compilerOptions.verbatimModuleSyntax;
+    write("tsconfig.json", JSON.stringify(config));
+    writeTypeOnlyImportOfProjectFile();
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    typeCheck(dir);
+    const namespace = await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    );
+    const { reducer: reduce, actions, utils } = namespace.Ledger as Module;
+    const document = reduce(
+      utils.createDocument(),
+      actions.addEntry({ id: "e1", amount: 5, note: "rent" }),
+    );
+    expect(document.state.global.entries).toEqual([
+      { id: "e1", amount: 5, note: "rent" },
+    ]);
+  }, 240_000);
+
+  it("keeps a reducer's inline type import of a helper, which still runs the helper when the model loads", async () => {
+    await implementLedger(dir);
+    write(
+      `${model(2)}/src/setup.ts`,
+      'export type Prefix = string;\n(globalThis as { ledgerPrefix?: string }).ledgerPrefix = "X-";\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { type Prefix } from "../setup.js";\n${read(dir, reducer)}`,
+    );
+    editFile(
+      reducer,
+      "ledger.title = trimmed(_input.title);",
+      'const prefix: Prefix = (globalThis as { ledgerPrefix?: string }).ledgerPrefix ?? "none-";\n    ledger.title = prefix + (trimmed(_input.title) ?? "");',
+    );
+    apply(await migrate());
+    expect(read(dir, `${model(2)}/modules/entries.ts`)).toContain(
+      'import { type Prefix } from "../setup.js";',
+    );
+    await regenerateDocumentModelBarrels(dir);
+    const namespace = await importSource(
+      dir,
+      "./document-models/ledger/index.ts",
+    );
+    const { reducer: reduce, actions, utils } = namespace.Ledger as Module;
+    const document = reduce(
+      utils.createDocument(),
+      actions.setTitle({ title: "t" }),
+    );
+    expect(document.state.global.title).toBe("X-t");
+  }, 240_000);
+
+  it("refuses a reducer whose class extends a helper's class that reads the model, when the project does not set verbatimModuleSyntax", async () => {
+    await implementLedger(dir);
+    const config = JSON.parse(read(dir, "tsconfig.json")) as {
+      compilerOptions: Record<string, unknown>;
+    };
+    delete config.compilerOptions.verbatimModuleSyntax;
+    write("tsconfig.json", JSON.stringify(config));
+    write(
+      `${model(2)}/src/base.ts`,
+      'import { actions } from "document-models/ledger/v2";\n\nexport class EntryBase {\n  static readonly creators = Object.keys(actions);\n}\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { EntryBase } from "../base.js";\n${read(dir, reducer)}\nexport class Entry extends EntryBase {}\n`,
+    );
+    const file = `${model(2)}/base.ts`;
+    expectRefusal(await migrate(), {
+      file,
+      line: 1,
+      reason: `${file} uses actions from`,
+    });
+  }, 120_000);
+
+  it("refuses a JavaScript reducer helper whose unused import loads the model, though the project does not set verbatimModuleSyntax", async () => {
+    await implementLedger(dir);
+    const config = JSON.parse(read(dir, "tsconfig.json")) as {
+      compilerOptions: Record<string, unknown>;
+    };
+    delete config.compilerOptions.verbatimModuleSyntax;
+    write("tsconfig.json", JSON.stringify(config));
+    write(
+      `${model(2)}/src/legacy.js`,
+      'import { setTitle } from "../gen/creators.js";\n\nexport const legacyFlag = 1;\n',
+    );
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(
+      reducer,
+      `import { legacyFlag } from "../legacy.js";\nexport const flag = legacyFlag;\n${read(dir, reducer)}`,
+    );
+    const file = `${model(2)}/legacy.js`;
+    expectRefusal(await migrate(), {
+      file,
+      line: 1,
+      reason: `${file} reads nothing from ./names.js when it runs, but a JavaScript import still loads ./names.js.`,
+      repair: "Remove the import if nothing uses it",
+    });
+  }, 120_000);
 
   it("converts a reducer helper that calls an input's zod schema when it loads", async () => {
     await implementLedger(dir);

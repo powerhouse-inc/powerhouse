@@ -198,12 +198,38 @@ function inTypePosition(node: Node): boolean {
     .getAncestors()
     .some(
       (ancestor) =>
-        Node.isTypeNode(ancestor) ||
+        (Node.isTypeNode(ancestor) && !runsAsValue(ancestor)) ||
         Node.isInterfaceDeclaration(ancestor) ||
         Node.isTypeAliasDeclaration(ancestor) ||
         (Node.isHeritageClause(ancestor) &&
           ancestor.getToken() === SyntaxKind.ImplementsKeyword),
     );
+}
+
+/**
+ * Whether a node TypeScript files as a type runs as a value: a class's
+ * `extends` clause outside a `declare` declaration, or an instantiation
+ * expression such as `f<T>`.
+ */
+function runsAsValue(node: Node): boolean {
+  if (
+    !Node.isExpressionWithTypeArguments(node) ||
+    node.getSourceFile().isDeclarationFile()
+  )
+    return false;
+  const parent = node.getParent();
+  if (Node.isJSDocTag(parent)) return false;
+  if (!Node.isHeritageClause(parent)) return true;
+  const owner = parent.getParent();
+  return (
+    parent.getToken() === SyntaxKind.ExtendsKeyword &&
+    (Node.isClassDeclaration(owner) || Node.isClassExpression(owner)) &&
+    ![owner, ...owner.getAncestors()].some(
+      (scope) =>
+        (Node.isClassDeclaration(scope) || Node.isModuleDeclaration(scope)) &&
+        scope.hasDeclareKeyword(),
+    )
+  );
 }
 
 /**
