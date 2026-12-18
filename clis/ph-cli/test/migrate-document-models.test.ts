@@ -1511,8 +1511,45 @@ export const aliases = { notes: "document-models/notes/v1/gen/index.ts" };
       "document-models/notes: not converted; its files are restored. The converted model does not pass ph model check:",
     );
     expect(output).toContain("could not be imported");
+    expect(output).toContain("Received: Error: notes cannot load");
     expect(code).toBe(1);
     expect(snapshot(root, join(root, "document-models"))).toEqual(before);
+  }, 240_000);
+
+  it("prints what the converted model's import threw when another model already fails to import", async () => {
+    const root = await notesProject(
+      'if (!process.env.NOTES_READY) throw new Error("notes cannot load");\n',
+    );
+    mkdirSync(join(root, "document-models/broken"), { recursive: true });
+    writeFileSync(
+      join(root, "document-models/broken/index.ts"),
+      'throw new Error("broken model");\n',
+    );
+    const { code, output } = await run(root, false, ["notes"]);
+    expect(output).toContain("Received: Error: notes cannot load");
+    expect(output).not.toContain("broken model");
+    expect(code).toBe(1);
+  }, 240_000);
+
+  it("converts a reducer with an inline type import in both the dry run and the real run", async () => {
+    const root = await notesProject(
+      'import { type AddNoteAction } from "../../gen/notes/actions.js";\n\nexport type AddedNote = AddNoteAction["input"];\n',
+    );
+    const tsconfig = JSON.parse(
+      readFileSync(join(root, "tsconfig.json"), "utf8"),
+    ) as { compilerOptions: Record<string, unknown> };
+    tsconfig.compilerOptions.verbatimModuleSyntax = true;
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify(tsconfig));
+    const dry = await run(root, true);
+    expect(dry.output).toContain(
+      "document-models/notes: would convert acme/notes (versions 1)",
+    );
+    expect(dry.code).toBe(0);
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(0);
   }, 240_000);
 });
 

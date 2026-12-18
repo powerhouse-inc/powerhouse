@@ -870,17 +870,12 @@ function readDefinitions(
   );
 }
 
-function errorMessages(
-  diagnostics: readonly {
-    readonly severity: string;
-    readonly message: string;
-    readonly repair?: string;
-  }[],
-): string[] {
-  return diagnostics
-    .filter(({ severity }) => severity === "error")
-    .map(({ message, repair }) => `${message} ${repair ?? ""}`.trim());
-}
+/**
+ * What identifies an error across two loads of the project. Every failed
+ * import has the same message, so the file it names tells two apart.
+ */
+const errorKey = ({ code, source, message, repair }: DefinitionDiagnostic) =>
+  [code, source?.specifier, message, repair].join("\n");
 
 /** The errors as `ph model check` prints them: the model's own, or every one when it has none. */
 function modelErrors(
@@ -973,7 +968,9 @@ async function verify(
     readonly sources?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<Verification> {
-  const known = new Set(errorMessages(before));
+  const known = new Set(
+    before.filter(({ severity }) => severity === "error").map(errorKey),
+  );
   let actual: ReadonlyMap<number, unknown>;
   let problems: readonly string[];
   try {
@@ -989,9 +986,20 @@ async function verify(
           if (report.definition !== undefined) {
             definitions.set(version, report.definition);
           }
-          for (const message of errorMessages(report.diagnostics)) {
+          for (const diagnostic of report.diagnostics) {
             // Errors the project had before, such as another model's, are not this conversion's.
-            if (!known.has(message)) errors.push(message);
+            if (
+              diagnostic.severity !== "error" ||
+              known.has(errorKey(diagnostic))
+            ) {
+              continue;
+            }
+            errors.push(
+              formatDefinitionDiagnostic(diagnostic).replaceAll(
+                projectDir,
+                ".",
+              ),
+            );
           }
         }
         return [definitions, errors] as const;
