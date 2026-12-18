@@ -1,3 +1,13 @@
+## 6.3.0-staging.0 (2026-12-18)
+
+### 🩹 Fixes
+
+- **codegen:** let large converted document models emit declaration files ([#3514](https://github.com/powerhouse-inc/powerhouse/pull/3514))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.28 (2026-12-18)
 
 ### 🚀 Features
