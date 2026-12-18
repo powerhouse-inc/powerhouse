@@ -11,7 +11,7 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
 | `add-operation` | The `reading-list` state | Add `REMOVE_BOOK`, by `id` | The same, and a hidden test that removes books and checks that the others keep their order |
 | `update-optional-fields` | The `reading-list` state | Add `UPDATE_BOOK` with an optional `title` and `author` | The same, and a hidden test that a field left out or sent as `null` keeps its value |
 | `operation-error` | The `reading-list` state | Make `ADD_BOOK` refuse an empty title with the error `EmptyTitle` | The same, and a hidden test that the operation records `EmptyTitle` and leaves the state unchanged |
-| `test-a-model` | The `reading-list` state with three operations and no tests | Write the model's tests and keep reducer coverage at 95% | The same, `test:coverage`, and a hidden test that runs the agent's tests against broken reducers and expects each to fail |
+| `test-a-model` | The `reading-list` state with three operations and no tests | Write the model's tests and keep reducer coverage at 95% | The same, and a hidden test that the model's code is unchanged, that reducer coverage meets the 95% thresholds `ph init` writes, and that the agent's tests fail against each broken reducer |
 | `subgraph-mutation` | The `reading-list` state | Add a subgraph with an `addBook` mutation | The same, and a hidden test that runs the mutation in an in-memory reactor and reads the list back |
 | `seed-drive` | The `reading-list` state | Write `seed(client, driveId)`, which adds a list named Summer with two books to the drive | The same, and a hidden test that seeds a drive in an in-memory reactor and reads its file nodes and the list |
 | `drive-app` | The `reading-list` state | Add a Reading Room drive app, and a default Library drive that opens in it | The same, and a hidden test that loads the project's drive apps and the Connect host's default drives |
@@ -166,13 +166,13 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 
 | File | Setup | Used by |
 | --- | --- | --- |
-| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor` |
-| `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph` |
+| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor`, `add-state-field`, `add-operation`, `update-optional-fields`, `operation-error`, `migrate-project` |
+| `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph`, `subgraph-mutation`, `migrate-project` |
 | `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
-| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | No task yet |
-| `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | No task yet |
+| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app` |
+| `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | `subgraph-mutation` |
 
-`base/kit-smoke/kit.test.ts` checks `host-check.ts` and `reactor.ts` until a task uses them. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
+`base/kit-smoke/kit.test.ts` checks each kit file outside a task's grader. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
 
 ```sh
 docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<version> \
