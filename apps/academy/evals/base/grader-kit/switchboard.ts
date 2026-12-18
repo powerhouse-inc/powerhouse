@@ -60,14 +60,19 @@ export async function startSwitchboard(
     readFileSync(log, "utf8").split("\n").slice(-40).join("\n");
 
   const origin = `http://localhost:${port}`;
+  const signalGroup = (signal: NodeJS.Signals) => {
+    try {
+      process.kill(-child.pid!, signal);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+    }
+  };
   const stop = async () => {
-    if (exited()) return;
-    process.kill(-child.pid!, "SIGINT");
-    const stopped = await Promise.race([
-      exit.then(() => true),
-      sleep(20_000).then(() => false),
-    ]);
-    if (!stopped) process.kill(-child.pid!, "SIGKILL");
+    if (!exited()) {
+      signalGroup("SIGINT");
+      await Promise.race([exit, sleep(20_000)]);
+    }
+    signalGroup("SIGKILL");
   };
 
   const deadline = Date.now() + (options.timeoutMs ?? 180_000);

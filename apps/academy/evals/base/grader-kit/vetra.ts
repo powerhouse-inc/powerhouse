@@ -44,8 +44,12 @@ export async function connectMcp(
     const lines = buffer.split("\n");
     buffer = lines.pop()!;
     for (const line of lines) {
-      if (!line.trim()) continue;
-      const message = JSON.parse(line);
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        continue;
+      }
       const waiter = pending.get(message.id);
       if (!waiter) continue;
       pending.delete(message.id);
@@ -53,6 +57,7 @@ export async function connectMcp(
       else waiter.resolve(message.result);
     }
   });
+  child.stdin.on("error", () => {});
   child.on("exit", (code) => {
     for (const waiter of pending.values())
       waiter.reject(
