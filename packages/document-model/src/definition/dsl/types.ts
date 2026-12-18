@@ -340,24 +340,38 @@ export type UnionDescriptor<
 
 type RefTarget = AnyTypeDescriptor | (() => AnyTypeDescriptor);
 
+/**
+ * A field that uses a named type. It takes the target descriptor, not its
+ * input, output, and source types: a declaration file then writes the
+ * target once instead of three times at every level of nesting.
+ */
 export type ReferenceDescriptor<
-  TInput,
-  TOutput,
-  TSource = TOutput,
+  TTarget extends AnyTypeDescriptor = AnyTypeDescriptor,
   TRequired extends boolean = boolean,
   TDefaulted extends boolean = boolean,
-> = FieldDescriptor<TInput, TOutput, TSource, TRequired, TDefaulted> & {
+> = FieldDescriptor<
+  Nullable<InputOf<TTarget>, TRequired>,
+  Nullable<OutputOf<TTarget>, TRequired>,
+  Nullable<SourceOf<TTarget>, TRequired>,
+  TRequired,
+  TDefaulted
+> & {
   readonly kind: "ref";
   readonly target: RefTarget;
 };
 
+/** A list field. Like ReferenceDescriptor, it takes the item descriptor. */
 export type ListDescriptor<
-  TInput,
-  TOutput,
-  TSource = TOutput,
+  TItem extends AnyFieldDescriptor = AnyFieldDescriptor,
   TRequired extends boolean = boolean,
   TDefaulted extends boolean = boolean,
-> = FieldDescriptor<TInput, TOutput, TSource, TRequired, TDefaulted> & {
+> = FieldDescriptor<
+  Nullable<readonly InputOf<TItem>[], TRequired>,
+  Nullable<readonly OutputOf<TItem>[], TRequired>,
+  Nullable<readonly SourceOf<TItem>[], TRequired>,
+  TRequired,
+  TDefaulted
+> & {
   readonly kind: "list";
   readonly item: AnyFieldDescriptor;
 };

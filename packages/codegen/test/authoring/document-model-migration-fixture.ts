@@ -225,6 +225,66 @@ type BoardAudit {
   ],
 };
 
+/**
+ * A model whose state nests five levels deep, each level holding ten
+ * strings, a reference to the next level and a list of it. Converted
+ * without care, its declaration files exceed what TypeScript serializes.
+ */
+export const nestedModel = (() => {
+  const depth = 5;
+  const strings = Array.from({ length: 10 }, (_, i) => `  f${i}: String`);
+  const levels = Array.from({ length: depth }, (_, level) =>
+    [
+      `type NestedLevel${level} {`,
+      ...strings,
+      ...(level + 1 < depth
+        ? [
+            `  child: NestedLevel${level + 1}`,
+            `  children: [NestedLevel${level + 1}!]!`,
+          ]
+        : []),
+      "}",
+    ].join("\n"),
+  );
+  const tops = ["a", "b", "c", "d"];
+  return {
+    id: "acme/nested",
+    name: "Nested",
+    extension: "",
+    description: "",
+    author: { name: "Acme", website: null },
+    specifications: [
+      {
+        version: 1,
+        changeLog: [],
+        state: {
+          global: {
+            schema: [
+              `type NestedState {\n${tops.map((top) => `  ${top}: NestedLevel0`).join("\n")}\n}`,
+              ...levels,
+            ].join("\n\n"),
+            initialValue: JSON.stringify(
+              Object.fromEntries(tops.map((top) => [top, null])),
+            ),
+            examples: [],
+          },
+          local: { schema: "", initialValue: "", examples: [] },
+        },
+        modules: [
+          {
+            id: "nested",
+            name: "nested",
+            description: "",
+            operations: [
+              operation("setF", `input SetFInput {\n${strings.join("\n")}\n}`),
+            ],
+          },
+        ],
+      },
+    ],
+  };
+})();
+
 /** Writes the stored model and generates its schema-first code. */
 export async function generateStoredModel(
   dir: string,

@@ -366,6 +366,39 @@ describe("descriptor registry", () => {
   });
 });
 
+describe("declaration files", () => {
+  it("write a nested type once for each field that uses it", () => {
+    // Six levels, each using the next one twice: 2^5 copies of the deepest
+    // fields. Writing each level more than once per use exceeds what
+    // TypeScript serializes (TS7056).
+    const depth = 6;
+    const levels = Array.from(
+      { length: depth },
+      (_, index) => depth - 1 - index,
+    )
+      .map((level) => {
+        const strings = Array.from(
+          { length: 10 },
+          (_, field) => `l${level}f${field}: ph.String(),`,
+        ).join(" ");
+        const next =
+          level + 1 < depth
+            ? ` child: ph.ref(Level${level + 1}), children: ph.list(ph.ref(Level${level + 1}, { required: true })),`
+            : "";
+        return `const Level${level} = ph.object("Level${level}", { fields: { ${strings}${next} } });`;
+      })
+      .join("\n");
+    const source = [
+      'import { ph } from "../../src/definition/dsl/field.js";',
+      levels,
+      "export const Root = Level0;",
+    ].join("\n");
+    const { declaration, diagnostics } = emitDeclaration(source);
+    expect(diagnostics).toStrictEqual([]);
+    expect(declaration.match(/l5f0:/g)).toHaveLength(2 ** (depth - 1));
+  });
+});
+
 describe("type instantiation budget", () => {
   it("typechecks a 300-field object and records its instantiation count", () => {
     const fields = Array.from({ length: 300 }, (_, index) => {

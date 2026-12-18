@@ -28,16 +28,12 @@ import {
   type EnumValueInput,
   FIELD_USE_ROLE,
   type InputDescriptor,
-  type InputOf,
   type InterfaceDescriptor,
   type ListDescriptor,
   NAMED_TYPE_ROLE,
-  type Nullable,
   type ObjectDescriptor,
   type ObjectFields,
-  type OutputOf,
   type ReferenceDescriptor,
-  type SourceOf,
   type UnionDescriptor,
   type DefaultFlag,
   type FieldBuilderOptions,
@@ -327,13 +323,7 @@ export const ph = scalarFactoryGuard({
   >(
     item: TItem,
     options?: FieldBuilderOptions<TRequired, TDefault>,
-  ): ListDescriptor<
-    Nullable<readonly InputOf<TItem>[], TRequired>,
-    Nullable<readonly OutputOf<TItem>[], TRequired>,
-    Nullable<readonly SourceOf<TItem>[], TRequired>,
-    TRequired,
-    DefaultFlag<TDefault>
-  > {
+  ): ListDescriptor<TItem, TRequired, DefaultFlag<TDefault>> {
     assertFieldUse(item, ["item"], "A list item");
     assertBareListItem(item, ["item"]);
     const { required, presentation } = resolveFieldOptions(options, [
@@ -355,9 +345,7 @@ export const ph = scalarFactoryGuard({
     descriptor.validator = buildValidator(descriptor);
     return registerFieldDescriptor(
       Object.freeze(descriptor) as unknown as ListDescriptor<
-        any,
-        any,
-        any,
+        TItem,
         TRequired,
         DefaultFlag<TDefault>
       >,
@@ -371,13 +359,7 @@ export const ph = scalarFactoryGuard({
   >(
     target: TTarget | (() => TTarget),
     options?: FieldBuilderOptions<TRequired, TDefault>,
-  ): ReferenceDescriptor<
-    Nullable<InputOf<TTarget>, TRequired>,
-    Nullable<OutputOf<TTarget>, TRequired>,
-    Nullable<SourceOf<TTarget>, TRequired>,
-    TRequired,
-    DefaultFlag<TDefault>
-  > {
+  ): ReferenceDescriptor<TTarget, TRequired, DefaultFlag<TDefault>> {
     const isThunk = typeof target === "function" && !isScalarFactory(target);
     let resolved: AnyTypeDescriptor | undefined;
     const resolve = (): AnyTypeDescriptor => {
@@ -400,9 +382,7 @@ export const ph = scalarFactoryGuard({
       validator: undefined as unknown as z.ZodType,
     };
     const reference = descriptor as unknown as ReferenceDescriptor<
-      any,
-      any,
-      any,
+      TTarget,
       TRequired,
       DefaultFlag<TDefault>
     >;

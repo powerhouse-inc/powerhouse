@@ -22,6 +22,7 @@ import {
   boardModel,
   generateStoredModel,
   ledgerModel,
+  nestedModel,
 } from "./document-model-migration-fixture.js";
 import {
   createPackage,
@@ -2550,6 +2551,14 @@ describe("migrateDocumentModel", () => {
       reason:
         "imports errors from ../../document-models/ledger/v2/gen/entries/error.js",
     });
+  }, 120_000);
+
+  it("converts a deeply nested model to code whose declaration files TypeScript can write", async () => {
+    await generateStoredModel(dir, nestedModel);
+    withoutHooks("document-models/nested/v1");
+    apply(await migrate(false, "nested"));
+    await regenerateDocumentModelBarrels(dir);
+    expect(typeCheck(dir, { declarations: true })).toBe("");
   }, 120_000);
 
   it("converts a local scope, enums, interfaces, input defaults, deprecations and a union in a cycle", async () => {

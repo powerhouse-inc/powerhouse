@@ -450,3 +450,32 @@ describe.each(
     );
   });
 });
+
+// ph migrate annotates a recursive type as ObjectDescriptor, so its fields
+// have the wide descriptor types.
+const recursiveConsumer = `
+import { ph, type ObjectDescriptor } from "document-model";
+
+export const TreeNode: ObjectDescriptor = ph.object("TreeNode", {
+  fields: {
+    id: ph.OID({ required: true }),
+    children: ph.list(ph.ref(() => TreeNode, { required: true })),
+  },
+});
+
+export const TreeIndex = ph.object("TreeIndex", {
+  fields: {
+    ids: ph.list(TreeNode.fields.id, { required: true }),
+    root: ph.ref(TreeNode),
+  },
+});
+`;
+
+describe("a consumer's declaration emit with a recursive type", () => {
+  it("emits a type that lists the recursive type's fields or references the type", () => {
+    const { diagnostics } = compileConsumer({
+      "consumer.ts": recursiveConsumer,
+    });
+    expect(diagnostics).toStrictEqual([]);
+  });
+});

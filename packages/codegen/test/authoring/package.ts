@@ -192,6 +192,8 @@ export function typeCheck(
               "false",
               "--declaration",
               "--emitDeclarationOnly",
+              "--rootDir",
+              dir,
               "--outDir",
               outDir,
             ]),
