@@ -1,8 +1,11 @@
 // Hidden grader: test.sh copies it into the project and runs it with the
-// project's Vitest. It reads the model the agent wrote.
-import { readdirSync, readFileSync } from "node:fs";
+// project's Vitest. It reads the model the agent wrote, then runs the agent's
+// tests in document-models/reading-list/ again with reducer-mutants.ts, which
+// breaks ADD_BOOK, and expects a test to fail each time.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as model from "../document-models/reading-list/index.js";
 
@@ -34,18 +37,75 @@ describe("reading-list", () => {
       { title: "Emma", author: "Jane Austen" },
     ]);
   });
+});
 
-  it("has a test file that exercises ADD_BOOK", () => {
-    const dir = fileURLToPath(
-      new URL("../document-models/reading-list", import.meta.url),
-    );
-    const tests = readdirSync(dir, { recursive: true, encoding: "utf8" })
-      .filter((file) => /\.(test|spec)\.tsx?$/.test(file))
-      .filter((file) =>
-        /\baddBook\b|\bADD_BOOK\b/.test(
-          readFileSync(path.join(dir, file), "utf8"),
-        ),
-      );
-    expect(tests).not.toEqual([]);
+type ModelTestRun = {
+  /** Failed tests, plus test files that failed before their tests ran. */
+  failed: number;
+  passed: number;
+  /** How many ADD_BOOK calls the mutant broke. */
+  broken: number;
+  output: string;
+};
+
+const project = path.resolve(import.meta.dirname, "..");
+const scratch = mkdtempSync(path.join(tmpdir(), "reducer-mutants-"));
+
+function runModelTests(mutant: "none" | "drop" | "swap"): ModelTestRun {
+  const report = path.join(scratch, `${mutant}.json`);
+  const log = path.join(scratch, `${mutant}.log`);
+  const result = spawnSync(
+    "pnpm",
+    [
+      "exec",
+      "vitest",
+      "run",
+      "document-models/reading-list",
+      "--config",
+      path.join(import.meta.dirname, "mutants.config.ts"),
+      "--reporter=json",
+      `--outputFile=${report}`,
+    ],
+    {
+      cwd: project,
+      encoding: "utf8",
+      env: { ...process.env, REDUCER_MUTANT: mutant, REDUCER_MUTANT_LOG: log },
+      timeout: 150_000,
+    },
+  );
+  const output = `${result.stdout}${result.stderr}`.slice(-4000);
+  if (!existsSync(report)) return { failed: 0, passed: 0, broken: 0, output };
+  const json = JSON.parse(readFileSync(report, "utf8"));
+  return {
+    failed: json.numFailedTests + json.numFailedTestSuites,
+    passed: json.numPassedTests,
+    broken: existsSync(log)
+      ? readFileSync(log, "utf8").split("\n").filter(Boolean).length
+      : 0,
+    output,
+  };
+}
+
+// Each case starts a Vitest run of its own.
+describe("the reading-list tests", { timeout: 180_000 }, () => {
+  it("pass with the reducers as written", () => {
+    const run = runModelTests("none");
+    expect(run.failed, run.output).toBe(0);
+    expect(run.passed, run.output).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { mutant: "drop", description: "doesn't add the book" },
+    { mutant: "swap", description: "swaps the book's title and author" },
+  ] as const)("fail when ADD_BOOK $description", ({ mutant, description }) => {
+    const run = runModelTests(mutant);
+    expect(
+      run.broken,
+      `No test in document-models/reading-list/ added a book through a reducer declared with defineDocumentModel, so none ran with an ADD_BOOK that ${description}.\n${run.output}`,
+    ).toBeGreaterThan(0);
+    expect(
+      run.failed,
+      `Every test in document-models/reading-list/ passed with an ADD_BOOK that ${description} (${run.broken} calls broken).\n${run.output}`,
+    ).toBeGreaterThan(0);
   });
 });

@@ -1,9 +1,32 @@
-import { RelationalDbProcessor } from "@powerhousedao/shared/processors";
+import type { IRelationalDb } from "@powerhousedao/reactor-browser";
+import {
+  RelationalDbProcessor,
+  type ProcessorFilter,
+} from "@powerhousedao/shared/processors";
 import type { OperationWithContext } from "document-model";
 import { up } from "./migrations.js";
 import type { DB } from "./schema.js";
 
+/** The part of the "document-indexer" read model this processor uses. */
+export type DocumentIndexer = {
+  hasRelationship(
+    sourceId: string,
+    targetId: string,
+    types?: string[],
+  ): Promise<boolean>;
+};
+
 export class BookCounts extends RelationalDbProcessor<DB> {
+  constructor(
+    namespace: string,
+    filter: ProcessorFilter,
+    relationalDb: IRelationalDb<DB>,
+    driveId: string,
+    private readonly indexer: DocumentIndexer,
+  ) {
+    super(namespace, filter, relationalDb, driveId);
+  }
+
   async onOperations(operations: OperationWithContext[]): Promise<void> {
     const driveId = this._driveId;
     if (driveId === undefined) return;
@@ -16,6 +39,13 @@ export class BookCounts extends RelationalDbProcessor<DB> {
         return;
       }
       if (operation.action.type !== "ADD_BOOK" || operation.error) continue;
+      // Every drive's processor receives the reading lists of every drive.
+      const inDrive = await this.indexer.hasRelationship(
+        driveId,
+        context.documentId,
+        ["child"],
+      );
+      if (!inDrive) continue;
       await this.relationalDb
         .insertInto("book_counts")
         .values({ drive_id: driveId, books: 1 })

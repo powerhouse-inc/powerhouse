@@ -31,7 +31,8 @@ cd /app/project || reward 0 "/app/project is missing"
 pnpm run tsc || reward 0 "pnpm run tsc failed"
 pnpm test || reward 0 "the project's tests failed"
 
-# The hidden test runs inside the project, with its Vitest and dependencies.
-rm -rf eval-grader && mkdir eval-grader && cp /tests/*.test.ts eval-grader/
+# The hidden tests run inside the project, with its Vitest and dependencies.
+# Helper files beside them, such as a Vitest config, come along.
+rm -rf eval-grader && mkdir eval-grader && cp /tests/*.ts eval-grader/
 pnpm exec vitest run eval-grader || reward 0 "the hidden grader test failed"
 reward 1 "tsc, the project's tests and the hidden grader test passed"

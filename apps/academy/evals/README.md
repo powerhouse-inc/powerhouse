@@ -4,9 +4,9 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
 
 | Task | Starts from | The agent must | The grader checks |
 | --- | --- | --- | --- |
-| `document-model` | The project as `ph init` leaves it | Create the `reading-list` model with `ADD_BOOK` and reducer tests | `pnpm run tsc`, `pnpm test`, and a hidden test that dispatches `ADD_BOOK` and finds a test file in `document-models/reading-list/` that uses `addBook` or `ADD_BOOK` |
+| `document-model` | The project as `ph init` leaves it | Create the `reading-list` model with `ADD_BOOK` and reducer tests | `pnpm run tsc`, `pnpm test`, and a hidden test that dispatches `ADD_BOOK`, then runs the tests in `document-models/reading-list/` with `ADD_BOOK` broken and expects them to fail |
 | `subgraph` | The project with the `reading-list` model | Add a subgraph with a `books` query | The same, and a hidden test that runs the `books` query against a reading list with two books |
-| `processor` | The project with the `reading-list` model | Add a relational processor that counts books per drive | The same, and a hidden test that feeds `ADD_BOOK` operations from two drives and reads the `book_counts` table |
+| `processor` | The project with the `reading-list` model | Add a relational processor that counts books per drive | The same, and a hidden test that feeds the `ADD_BOOK` operations of two drives to the processors of both drives and reads the `book_counts` table |
 
 ## Set up
 
@@ -27,6 +27,7 @@ Run `run.ts` from `apps/academy` with Node 24:
 
 ```sh
 node evals/run.ts --agent oracle
+node evals/run.ts --agent broken
 node evals/run.ts --source published --condition no-docs
 ```
 
@@ -34,7 +35,7 @@ node evals/run.ts --source published --condition no-docs
 | --- | --- | --- |
 | `--source` | `packed`: ph-cli and every workspace package, packed from this checkout. `published[=<tag or version>]`: `ph-cmd` and `@powerhousedao/ph-cli` from npm. | `packed`; `published` alone means `dev` |
 | `--condition` | `docs`: the project as `ph init` leaves it. `no-docs`: see [The no-docs condition](#the-no-docs-condition). | `docs` |
-| `--agent` | `claude-code`, or `oracle` to run each task's `solution/solve.sh` | `claude-code` |
+| `--agent` | `claude-code`; `oracle` to run each task's `solution/solve.sh`; or `broken` to run each of its wrong solutions, see [Wrong solutions](#wrong-solutions) | `claude-code` |
 | `--model` | A model ID for Claude Code | `claude-sonnet-5-5` |
 | `--task` | A task name. Repeat it to run several. | Every task in `tasks/` |
 | `--concurrency` | Trials that run at the same time | `3` |
@@ -92,6 +93,7 @@ tasks/<name>/
   task.toml               timeouts and [metadata] pages
   environment/Dockerfile  FROM ph-evals-base, plus the task's starting state
   solution/solve.sh       the oracle
+  solution/broken/*.sh    wrong solutions, which must score 0
   tests/test.sh           optional: the grader's entry point, base/test.sh by default
   tests/*.test.ts         hidden Vitest tests
 ```
@@ -104,7 +106,21 @@ tasks/<name>/
 
 The `subgraph` test builds each subgraph with stub host arguments and an admin caller, and runs the query against a stub read client. It doesn't start Switchboard. A subgraph that needs more of the host than the read client (`request.clients.read` in a `Subgraph` resolver, `ctx.clients.read` in a legacy one) and the `assertCan*` methods fails it.
 
-The `processor` test sends each operation with the `resultingState` the reactor sends: the document's state after that operation, with its `header`.
+The `processor` test builds the processors of each drive, and delivers the matching operations of every drive's documents to every one of them, as the reactor does. It matches filters as the reactor does too: only `documentId` honours `"*"`. It sends each operation with the `resultingState` the reactor sends: the document's state after that operation, with its `header`. A namespace may hold a row for every drive, but every row must be right.
+
+The `document-model` test runs the tests in `document-models/reading-list/` three more times, through `mutants.config.ts`: the project's Vitest config with `reducer-mutants.ts` as a setup file. That file wraps each reducer declared with `defineDocumentModel`, and breaks every call that adds one book to `books`. The tests must pass when nothing is broken, and fail when the book isn't added and when its title and author are swapped. So a test that dispatches `ADD_BOOK` and asserts nothing fails the task.
+
+`base/test.sh` copies every `.ts` file in `tests/` into `eval-grader/`, so a hidden test can bring helper files. Vitest runs only the `.test.ts` files.
+
+## Wrong solutions
+
+Each task has wrong solutions in `solution/broken/`: scripts that leave a mistake the grader must catch. Each one is a plausible mistake, such as a processor that skips the drive membership check, and says in a comment what it does wrong. A wrong solution must fail the hidden test, not only `tsc`, or it shows nothing about the grader.
+
+`--agent broken` makes a task of each wrong solution, named `<task>-broken-<name>`, and runs it as Harbor's oracle. In that task, `solution/solve.sh` is the wrong solution and `solution/oracle.sh` is the task's oracle, so a wrong solution can run `bash /solution/oracle.sh` and then change one thing. `run.ts` exits with 1 when the hidden test passes any of them, or when one fails an earlier check, such as `tsc`, instead. It can't tell a grader that rejects the wrong solution from a grader that crashes, so a green run means something only next to a green `--agent oracle` run from the same source. It reads the reason that `base/test.sh` writes, so a task with its own `tests/test.sh` must write the same reason when its hidden test fails.
+
+```sh
+node evals/run.ts --source published --agent broken --task processor
+```
 
 ## Add a task
 
@@ -126,7 +142,11 @@ The `processor` test sends each operation with the `resultingState` the reactor 
    node evals/run.ts --source published --agent oracle --task my-task
    ```
 
-7. Break the solution, such as by skipping a step in `solve.sh`, and check that the task scores 0.
+7. Write at least one wrong solution in `solution/broken/`, and check that each one scores 0. See [Wrong solutions](#wrong-solutions).
+
+   ```sh
+   node evals/run.ts --source published --agent broken --task my-task
+   ```
 
 ## First results
 
@@ -145,7 +165,7 @@ Harbor jobs:
 
 No no-docs trial reached the docs.
 
-These six trials were graded before the graders took their current form. Since then, the document-model grader also requires a test that dispatches `addBook`, the subgraph grader finds subgraphs with `extractSubgraphs` and accepts `extend type Query`, and the base image moved to 6.3.0-dev.19. In the no-docs subgraph and processor trials, the pages' text was also back in pnpm's store, because `ph generate` fetched ph-cli again during the trial; see [The no-docs condition](#the-no-docs-condition). The oracle scores 1 on every task with the current graders and images. Run the trials again before you compare new results with these.
+These six trials were graded before the graders took their current form. Since then, the document-model grader also requires tests that fail when `ADD_BOOK` is broken, the processor grader delivers every drive's operations to every drive's processors, the subgraph grader finds subgraphs with `extractSubgraphs` and accepts `extend type Query`, and the base image moved to 6.3.0-dev.19. In the no-docs subgraph and processor trials, the pages' text was also back in pnpm's store, because `ph generate` fetched ph-cli again during the trial; see [The no-docs condition](#the-no-docs-condition). The oracle scores 1 on every task with the current graders and images. Run the trials again before you compare new results with these.
 
 The six numbers don't show a difference between the conditions. With one attempt per task, they can't. Without the docs, the agents took two to three times as many turns on document-model and subgraph.
 
