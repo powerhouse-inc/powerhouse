@@ -1,3 +1,21 @@
+## 6.3.0-dev.28 (2026-12-18)
+
+### 🚀 Features
+
+- **document-model:** call a custom scalar to declare a field ([#3502](https://github.com/powerhouse-inc/powerhouse/pull/3502))
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+
+### 🩹 Fixes
+
+- **codegen:** prevent inline type imports from breaking ph migrate --document-models ([#3508](https://github.com/powerhouse-inc/powerhouse/pull/3508))
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+- **codegen:** convert document models with operations that take no input ([#3494](https://github.com/powerhouse-inc/powerhouse/pull/3494))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.27 (2026-12-17)
 
 ### 🩹 Fixes

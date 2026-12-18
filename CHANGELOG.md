@@ -1,3 +1,30 @@
+## 6.3.0-dev.28 (2026-12-18)
+
+### 🚀 Features
+
+- **academy:** show consistency, pages read and code shape in the docs evals ([#3506](https://github.com/powerhouse-inc/powerhouse/pull/3506))
+- **academy:** share starting states and a grader kit in the docs evals, and record a baseline ([#3507](https://github.com/powerhouse-inc/powerhouse/pull/3507))
+- **academy:** add nine core docs eval tasks for model, subgraph, drive and migration work ([#3509](https://github.com/powerhouse-inc/powerhouse/pull/3509))
+- **academy:** add UI, live Switchboard and live Vetra setups to the docs eval grader kit ([#3510](https://github.com/powerhouse-inc/powerhouse/pull/3510))
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+- **document-model:** call a custom scalar to declare a field ([#3502](https://github.com/powerhouse-inc/powerhouse/pull/3502))
+- **document-model:** say what to write when a field or args is invalid ([#3503](https://github.com/powerhouse-inc/powerhouse/pull/3503))
+
+### 🩹 Fixes
+
+- **academy:** make the docs eval graders reject wrong solutions ([#3504](https://github.com/powerhouse-inc/powerhouse/pull/3504))
+- **codegen:** convert document models with operations that take no input ([#3494](https://github.com/powerhouse-inc/powerhouse/pull/3494))
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **codegen:** prevent inline type imports from breaking ph migrate --document-models ([#3508](https://github.com/powerhouse-inc/powerhouse/pull/3508))
+- **document-model:** let an editor typed with plain EditorProps fit its generated module ([#3505](https://github.com/powerhouse-inc/powerhouse/pull/3505))
+- **reactor-browser:** import .phd files of 6.3 documents and keep undos in 6.2 files ([#3495](https://github.com/powerhouse-inc/powerhouse/pull/3495))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.27 (2026-12-17)
 
 ### 🩹 Fixes

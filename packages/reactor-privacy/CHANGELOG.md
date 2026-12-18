@@ -1,3 +1,18 @@
+## 6.3.0-dev.28 (2026-12-18)
+
+### 🚀 Features
+
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+
+### 🩹 Fixes
+
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.27 (2026-12-17)
 
 ### 🩹 Fixes
