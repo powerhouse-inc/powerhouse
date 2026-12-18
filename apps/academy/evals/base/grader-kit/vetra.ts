@@ -137,11 +137,20 @@ export async function vetraGraphqlUrl(
 ): Promise<string> {
   let runtime = readRuntime(projectDir);
   if (!(await answers(runtime))) {
-    const mcp = await connectMcp(projectDir);
-    try {
-      await mcp.call("getDrives");
-    } finally {
-      mcp.close();
+    // A Vetra that is still shutting down makes `ph run vetra` refuse with
+    // "already running" until it has exited.
+    for (let attempt = 1; ; attempt++) {
+      const mcp = await connectMcp(projectDir);
+      try {
+        await mcp.call("getDrives");
+        break;
+      } catch (error) {
+        if (attempt >= 15 || !String(error).includes("already running"))
+          throw error;
+      } finally {
+        mcp.close();
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
     runtime = readRuntime(projectDir);
     if (!(await answers(runtime)))

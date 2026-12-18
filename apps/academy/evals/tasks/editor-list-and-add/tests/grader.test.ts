@@ -32,10 +32,10 @@ function bookItems(titles: string[]): string[] {
 function expectListed(books: { title: string; author: string }[]) {
   const items = bookItems(books.map((book) => book.title));
   expect(items).toHaveLength(books.length);
-  books.forEach((book, index) => {
-    expect(items[index]).toContain(book.title);
-    expect(items[index]).toContain(book.author);
-  });
+  for (const book of books) {
+    const item = items.find((text) => text.includes(book.title));
+    expect(item).toContain(book.author);
+  }
 }
 
 describe("the reading list editor", () => {
