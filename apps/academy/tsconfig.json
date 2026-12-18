@@ -19,6 +19,7 @@
     "evals/states",
     "evals/base/grader-kit",
     "evals/base/kit-smoke",
+    "evals/base/smoke",
     "verify/snippets"
   ]
 }

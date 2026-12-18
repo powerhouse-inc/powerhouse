@@ -31,4 +31,12 @@ RUN case "$PH_VERSION" in \
     esac
 
 COPY strip-docs.sh /opt/ph-evals/strip-docs.sh
+
+# The UI harness for graders, outside the project, so the agent's dependencies
+# stay as `ph init` left them. Testing Library resolves the project's React
+# through the links. base/test.sh makes it visible to the hidden tests.
+COPY ui-harness/ /opt/ph-evals/ui/
+RUN cd /opt/ph-evals/ui \
+    && npm ci --legacy-peer-deps --no-audit --no-fund --registry=https://registry.npmjs.org/ \
+    && ln -s /app/project/node_modules/react /app/project/node_modules/react-dom node_modules/
 WORKDIR /app/project
