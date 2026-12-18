@@ -28,7 +28,8 @@ Run `run.ts` from `apps/academy` with Node 24:
 ```sh
 node evals/run.ts --agent oracle
 node evals/run.ts --agent broken
-node evals/run.ts --source published --condition no-docs
+node evals/run.ts --source published --tier core --record
+node evals/run.ts --source published --tier core --condition no-docs --record
 ```
 
 | Option | Values | Default |
@@ -38,6 +39,9 @@ node evals/run.ts --source published --condition no-docs
 | `--agent` | `claude-code`; `oracle` to run each task's `solution/solve.sh`; or `broken` to run each of its wrong solutions, see [Wrong solutions](#wrong-solutions) | `claude-code` |
 | `--model` | A model ID for Claude Code | `claude-sonnet-5-5` |
 | `--task` | A task name. Repeat it to run several. | Every task in `tasks/` |
+| `--tier` | `core` or `advanced`: only the tasks of that tier. See [Tiers](#tiers). | Every tier |
+| `--trials` | Attempts per task (Harbor's `-k`) | `3` for `claude-code`, `1` for `oracle` and `broken` |
+| `--record` | Append the run to `evals/results.jsonl`. See [Read the results](#read-the-results). Only with `--agent claude-code`. | Off |
 | `--concurrency` | Trials that run at the same time | `3` |
 
 Arguments after `--` go to `harbor run` unchanged.
@@ -46,9 +50,29 @@ Each run gets a directory in `evals/.runs/`, which git ignores. It holds:
 
 - `dataset/`: the copy of the tasks that Harbor ran;
 - `jobs/<run>/`: Harbor's job directory, with a directory of logs for each trial;
-- `summary.json`: the Harbor job ID, and for each task the reward, the grader's reason, `docsLeft`, the agent's cost, output tokens and turns when Harbor reports them, and `docsReached`.
+- `summary.json`: the Harbor job ID, the ph-cli version, the docs commit, `tasks` with the aggregates of each task, and `trials` with each trial's reward, the grader's reason, `docsLeft`, the agent's cost, output tokens, turns and run time when Harbor reports them, `docsReached`, `pages` and `shape`.
 
-`run.ts` prints the same summary when it ends, and exits with Harbor's exit code.
+`run.ts` prints each trial and each task's aggregates when it ends, and exits with Harbor's exit code.
+
+In `tasks`, each task has:
+
+| Field | Meaning |
+| --- | --- |
+| `trials`, `graded`, `passed` | Trials run; trials with a reward that measured the agent, which leaves out `docsLeft` trials and those where Harbor sets `reward_valid` false, such as after an API or usage-limit error; and graded trials with reward 1 |
+| `passAt1` | `passed / graded`: the chance that one attempt passes |
+| `passAll` | pass^k: every graded trial passed |
+| `medianTurns`, `medianCostUsd`, `medianSeconds` | Medians over the graded trials that report them. `medianSeconds` is the agent's run time, without setup and grading. |
+
+Each trial has:
+
+- `pages.opened`: every docs page the agent read with Claude Code's Read tool, or named by its file in a Bash command such as `cat`. A page in a directory the agent `cd`'d into and read by a relative path doesn't count.
+- `pages.listedOpened` and `pages.listedNotOpened`: the task's `[metadata] pages`, split by whether the agent opened them.
+- `shape`, which the reward ignores:
+  - `ranPhGenerate`: a Bash command ran `ph generate`;
+  - `codegenFilesEdited`: files that carry codegen's "do not edit" banner and that the agent changed with Edit or Write, not through codegen. It leaves out the module aggregates that also take entries by hand, such as `processors/connect.ts` and `subgraphs/index.ts` (`MODULE_AGGREGATES` in `summary.ts`);
+  - `legacyFiles`: changed files in a form that 6.4 removes: a `document-models/<name>/<name>.json` specification, a file under a model's `gen/`, or a subgraph that `extends BaseSubgraph`.
+
+`pages`, `ranPhGenerate` and `codegenFilesEdited` come from the agent's trajectory (`agent/trajectory.json`), so they are null for the oracle and when Harbor writes no trajectory. `codegenFilesEdited` and `legacyFiles` come from files that `base/test.sh` writes to the trial's `verifier/` directory. They are null when a task has its own `tests/test.sh` that doesn't write them.
 
 A trial's reward is 1 or 0. The grader writes the reason to the trial's `verifier/test-stdout.txt`, and `summary.json` copies it to `reason`. A no-docs trial whose container still held docs gets reward 0 and `docsLeft: true`. It measured nothing, so leave it out of the results.
 
@@ -58,9 +82,9 @@ A trial's reward is 1 or 0. The grader writes the reason to the trial's `verifie
    - Packed: `run.ts` starts `test/package-e2e/scripts/serve-registry.ts`, which runs a local npm registry on port 8080 and publishes every workspace package to it under the `dev` tag. The image installs from that registry at `host.docker.internal:8080`. The registry stays up until the run ends, because agents install packages from it too.
    - Published: the image installs `ph-cmd` at the version the tag resolves to on npm, and `ph init` installs the matching ph-cli.
 2. For `no-docs`, it builds a second image that runs `base/strip-docs.sh`.
-3. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-base` at the image. Each task without its own `tests/test.sh` gets `base/test.sh`. The `subgraph` and `processor` tasks get the reading-list model from `tasks/document-model/solution/files/` as `environment/files/`, as `SHARED_FILES` in `run.ts` lists.
-4. It runs `harbor run` with one attempt per task (`-k 1`).
-5. It reads each trial's result and searches the agent's logs for `dist/docs`, `npm pack` and `academy.vetra.io`.
+3. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-base` at the image. It adds a last step to each Dockerfile that points `refs/ph-evals/start` at the starting commit, which `base/test.sh` diffs against. Each task without its own `tests/test.sh` gets `base/test.sh`. The `subgraph` and `processor` tasks get the reading-list model from `tasks/document-model/solution/files/` as `environment/files/`, as `SHARED_FILES` in `run.ts` lists.
+4. It runs `harbor run` with `--trials` attempts per task (`-k`).
+5. It reads each trial's result and trajectory, and searches the agent's logs for `dist/docs`, `npm pack` and `academy.vetra.io`.
 
 ### Warnings for packed mode
 
@@ -90,7 +114,7 @@ The network stays public, because agents install packages and Harbor downloads C
 ```text
 tasks/<name>/
   instruction.md          the user's request, in the user's words
-  task.toml               timeouts and [metadata] pages
+  task.toml               timeouts, and [metadata] tier and pages
   environment/Dockerfile  FROM ph-evals-base, plus the task's starting state
   solution/solve.sh       the oracle
   solution/broken/*.sh    wrong solutions, which must score 0
@@ -98,8 +122,9 @@ tasks/<name>/
   tests/*.test.ts         hidden Vitest tests
 ```
 
-- `base/test.sh` writes 1 or 0 to `/logs/verifier/reward.txt`. It runs `pnpm run tsc` and `pnpm test` in `/app/project`, then copies `tests/*.test.ts` into `/app/project/eval-grader/` and runs them with the project's Vitest.
+- `base/test.sh` writes 1 or 0 to `/logs/verifier/reward.txt`. Before it grades, it writes the code-shape files: `changed-files.txt` (changed since `refs/ph-evals/start`), `codegen-owned.txt` and `legacy-files.txt`. It runs `pnpm run tsc` and `pnpm test` in `/app/project`, then copies `tests/*.test.ts` into `/app/project/eval-grader/` and runs them with the project's Vitest.
 - `task.toml` sets no `environment_mode`, so the verifier runs in the agent's container and sees the project the agent left. Don't copy the `environment_mode = "separate"` that `harbor tasks init` writes.
+- `[metadata] tier` is `core` or `advanced`. See [Tiers](#tiers). `pnpm verify` checks that every task sets it.
 - `[metadata] pages` lists the docs pages the task exercises, as page IDs: the path in `docs-next/` without number prefixes and `.md`, such as `document-models/add-operations`. `pnpm verify` checks that each page exists. Harbor doesn't read the list.
 - `instruction.md` names everything the grader checks, such as the `books` query or the `book_counts` table. A hidden test that checks an unnamed identifier measures guessing, not the docs.
 - The hidden tests find the agent's code the way the host does where they can. The subgraph test passes `subgraphs/index.ts` to `extractSubgraphs` from `@powerhousedao/reactor-api`, so it finds a `Subgraph` class and a legacy `BaseSubgraph` class alike. The processor test reads `processorFactoryBuilders` in `processors/switchboard.ts`. Neither depends on a class name.
@@ -132,7 +157,7 @@ node evals/run.ts --source published --agent broken --task processor
 
    For a task that starts from the reading-list model, add it to `SHARED_FILES` in `run.ts`, as `processor` is. Otherwise replace the lines after `FROM ph-evals-base` in its `environment/Dockerfile`, which set up the model.
 
-2. Write `instruction.md`, and set `pages` in `task.toml`.
+2. Write `instruction.md`, and set `tier` and `pages` in `task.toml`.
 3. In `environment/Dockerfile`, keep `FROM ph-evals-base` as the first instruction, and set up the starting state after it. Commit it in the image, so the agent's changes show in `git diff`.
 4. Write the oracle in `solution/solve.sh`. Files that it copies go in `solution/files/`. Harbor copies `solution/` to `/solution/` in the container before it runs the oracle.
 5. Replace `tests/grader.test.ts`. Add a `tests/test.sh` only when the task needs checks that `base/test.sh` doesn't make.
@@ -148,31 +173,27 @@ node evals/run.ts --source published --agent broken --task processor
    node evals/run.ts --source published --agent broken --task my-task
    ```
 
-## First results
+## Tiers
 
-2026-12-08, Claude Code with `claude-sonnet-5-5`, one attempt per task (`-k 1`), `--source published` (`@powerhousedao/ph-cli@dev`, 6.3.0-dev.18). The token was a subscription login's access token, not one from `claude setup-token`.
+Each task is `core` or `advanced`, in `[metadata] tier`.
 
-| Task | Docs | No docs |
-| --- | --- | --- |
-| document-model | 1 (0.15 USD, 9 turns) | 1 (0.15 USD, 19 turns) |
-| subgraph | 1 (0.17 USD, 8 turns) | 1 (0.29 USD, 24 turns) |
-| processor | 1 (0.36 USD, 18 turns) | 1 (0.11 USD, 11 turns) |
+- **Core** tasks are basic actions every developer takes, such as creating a document model. With the docs, a core task should pass on every trial, so `passAll` false is a docs or product bug until shown otherwise. Without the docs, an agent often passes too, so compare the conditions by turns, cost, time and `legacyFiles`, not by reward.
+- **Advanced** tasks have a wrong answer that compiles and runs, so the docs make the difference. Keep one only when its no-docs `passAt1` is 0.7 or lower.
 
-Harbor jobs:
+The three tasks are core.
 
-- Docs: `64eb50e6-6c5a-4e03-bf32-7acf2e4d9ab6` (document-model, subgraph) and `a8593f73-c55f-4139-838e-8092b8ceb5f9` (processor).
-- No docs: `85dfb34d-c16b-4d87-9b6e-3025729b28a3` (document-model, subgraph) and `556a3b01-4fea-4a39-be62-528d5222d0f5` (processor).
+## Read the results
 
-No no-docs trial reached the docs.
+`--record` appends one JSON line per run to `evals/results.jsonl`. Commit the file, so results stay comparable across versions. A run where Harbor exits with an error, or that has no trials, isn't recorded. A line holds:
 
-These six trials were graded before the graders took their current form. Since then, the document-model grader also requires tests that fail when `ADD_BOOK` is broken, the processor grader delivers every drive's operations to every drive's processors, the subgraph grader finds subgraphs with `extractSubgraphs` and accepts `extend type Query`, and the base image moved to 6.3.0-dev.19. In the no-docs subgraph and processor trials, the pages' text was also back in pnpm's store, because `ph generate` fetched ph-cli again during the trial; see [The no-docs condition](#the-no-docs-condition). The oracle scores 1 on every task with the current graders and images. Run the trials again before you compare new results with these.
+- `recordedAt`, `runId`, `jobId`;
+- `source`, `phCliVersion`, and `docsCommit`: the checkout's `HEAD` for `packed`, which doesn't show uncommitted docs-next edits, or the commit of the `v<version>` tag for `published`, null when the tag isn't in the local clone;
+- `condition`, `agent`, `model`, `tier`, `k`;
+- `tasks`, the aggregates of each task;
+- `trials`, as in `summary.json`, with a `label` on each trial that failed or measured nothing.
 
-The six numbers don't show a difference between the conditions. With one attempt per task, they can't. Without the docs, the agents took two to three times as many turns on document-model and subgraph.
+`label` sorts a failure for triage: `docs missing`, `docs wrong`, `page not found`, `agent`, `grader` or `env`. `run.ts` fills in `env` when the trial isn't graded, and `page not found` when the agent had the docs and its trajectory shows it opened none of the task's pages. An agent timeout is graded, so it gets no label from `run.ts`. It leaves `null` for a person to set after reading the trajectory. Set it in the line itself.
 
-The first runs found five defects in the evals, not in the agents. Each is fixed, and the affected trials ran again:
+To compare the conditions, take two lines with the same `phCliVersion`, `model` and `k`, one for each condition, and compare each task's `passAt1`, `passAll` and medians. Results with different graders are not comparable. When a grader changes, run the tasks again before you compare.
 
-- **Processor grader, read models.** The processor grader returned nothing for `module.getReadModel(...)`. The docs tell readers to check drive membership with `document-indexer`, so a processor written from the docs failed. The grader now serves `document-indexer` and `document-view`.
-- **Processor grader, drive operations.** The grader fed only the reading lists' operations. A processor that learns drive membership from the drive's `ADD_FILE` operations counted nothing. The grader now feeds each drive's operations first, as the reactor does.
-- **Document-model grader.** It required a namespaced document type (`<namespace>/reading-list`), which the instruction doesn't ask for.
-- **Subgraph grader.** It declared the `documentId` variable as `String!`, so an argument typed `ID!` failed. It now passes the ID inline.
-- **The no-docs condition.** It left the docs in git: one agent read a removed skill back with `git show`, and another saw the removed `AGENTS.md` block in `git diff`. See [The no-docs condition](#the-no-docs-condition).
+Read the trials of a failed task in this order: `label`, then `pages.listedNotOpened` (did the agent find the page?), then `shape.legacyFiles` (did it follow outdated knowledge?), then the trajectory in the job directory.
