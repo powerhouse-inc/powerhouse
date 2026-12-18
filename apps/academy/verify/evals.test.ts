@@ -51,7 +51,7 @@ describe("metadataPages", () => {
   });
 });
 
-describe.runIf(tasks.length > 0)("Harbor task pages", () => {
+describe.runIf(tasks.length > 0)("Harbor tasks", () => {
   const ids = new Set(repoDocs().pages.map((page) => page.id));
   it.each(tasks)("%s names docs-next pages that exist", (task) => {
     const pages = metadataPages(
@@ -60,5 +60,14 @@ describe.runIf(tasks.length > 0)("Harbor task pages", () => {
     expect(pages, "task.toml has no [metadata] pages").toBeDefined();
     expect(pages!.filter((id) => !ids.has(id))).toEqual([]);
     expect(pages!.length).toBeGreaterThan(0);
+  });
+
+  // `node evals/run.ts --agent broken` checks that the grader rejects them.
+  it.each(tasks)("%s has a wrong solution in solution/broken/", (task) => {
+    const dir = join(TASKS_DIR, task, "solution", "broken");
+    const scripts = existsSync(dir)
+      ? readdirSync(dir).filter((file) => file.endsWith(".sh"))
+      : [];
+    expect(scripts).not.toEqual([]);
   });
 });

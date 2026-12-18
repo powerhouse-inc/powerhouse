@@ -1,8 +1,11 @@
 // Hidden grader: test.sh copies it into the project and runs it with the
 // project's Vitest. It builds every Switchboard processor through the factory
-// list codegen keeps, feeds each drive's ADD_FILE operations and then the
-// reading lists' ADD_BOOK operations, as the reactor delivers them, and reads
-// the book_counts table, as 07-processors/06-test-a-processor.md describes.
+// list codegen keeps, once per drive, and feeds the drives' ADD_FILE operations
+// and then the reading lists' ADD_BOOK operations, as the reactor delivers
+// them: every drive's processors receive the matching operations of the
+// documents in every drive (07-processors/01-how-processors-work.md). It then
+// reads the book_counts table, as 07-processors/06-test-a-processor.md
+// describes.
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import {
@@ -64,17 +67,16 @@ function drive(id: string, documents: Replay[]) {
   );
 }
 
+/** The reactor's matchesFilter: only documentId honours "*". */
 function matches(filter: any, context: any): boolean {
   const allows = (values: string[] | undefined, value: string) =>
-    values === undefined ||
-    values.length === 0 ||
-    values.includes("*") ||
-    values.includes(value);
+    values === undefined || values.length === 0 || values.includes(value);
+  const documentIds: string[] | undefined = filter?.documentId;
   return (
     allows(filter?.branch, context.branch) &&
     allows(filter?.documentType, context.documentType) &&
     allows(filter?.scope, context.scope) &&
-    allows(filter?.documentId, context.documentId)
+    (documentIds?.includes("*") || allows(documentIds, context.documentId))
   );
 }
 
@@ -207,41 +209,54 @@ const module = {
         : undefined,
 } as any;
 
-async function runDrive(driveId: string, documents: Replay[]) {
-  for (const { document } of documents) {
-    documentsById.set(document.header.id, document);
-    edges.push({ from: driveId, to: document.header.id, type: "child" });
+/** Runs the processors of every drive over the documents of every drive. */
+async function runDrives(drives: Record<string, Replay[]>) {
+  const replays: Replay[] = [];
+  for (const [driveId, documents] of Object.entries(drives)) {
+    const driveReplay = drive(driveId, documents);
+    documentsById.set(driveId, driveReplay.document);
+    for (const { document } of documents) {
+      documentsById.set(document.header.id, document);
+      edges.push({ from: driveId, to: document.header.id, type: "child" });
+    }
+    replays.push(driveReplay, ...documents);
   }
-  for (const builder of processorFactoryBuilders) {
-    const factory = await builder(module);
-    const entries = await factory({
-      id: driveId,
-      documentType: "powerhouse/document-drive",
-    } as any);
-    for (const { processor, filter } of entries) {
-      for (const { document, states } of [
-        drive(driveId, documents),
-        ...documents,
-      ]) {
-        const operations = operationsWithContext(document)
-          .map((entry) => ({
-            ...entry,
-            context: {
-              ...entry.context,
-              resultingState: states.get(
-                `${entry.context.scope}/${entry.operation.index}`,
-              ),
-            },
-          }))
-          .filter((entry) => matches(filter, entry.context));
-        if (operations.length > 0) await processor.onOperations(operations);
-      }
+
+  const processors: { processor: any; filter: any }[] = [];
+  for (const driveId of Object.keys(drives)) {
+    for (const builder of processorFactoryBuilders) {
+      const factory = await builder(module);
+      processors.push(
+        ...(await factory({
+          id: driveId,
+          documentType: "powerhouse/document-drive",
+        } as any)),
+      );
+    }
+  }
+
+  for (const { document, states } of replays) {
+    const operations = operationsWithContext(document).map((entry) => ({
+      ...entry,
+      context: {
+        ...entry.context,
+        resultingState: states.get(
+          `${entry.context.scope}/${entry.operation.index}`,
+        ),
+      },
+    }));
+    for (const { processor, filter } of processors) {
+      const matching = operations.filter((entry) =>
+        matches(filter, entry.context),
+      );
+      if (matching.length > 0) await processor.onOperations(matching);
     }
   }
 }
 
-async function bookCounts(): Promise<Record<string, number>> {
-  const counts: Record<string, number> = {};
+/** Each drive's book counts, from every namespace that has a row for it. */
+async function bookCounts(): Promise<Record<string, number[]>> {
+  const counts: Record<string, Set<number>> = {};
   for (const store of stores) {
     let rows: any[];
     try {
@@ -249,9 +264,12 @@ async function bookCounts(): Promise<Record<string, number>> {
     } catch {
       continue;
     }
-    for (const row of rows) counts[String(row.drive_id)] = Number(row.books);
+    for (const row of rows)
+      (counts[String(row.drive_id)] ??= new Set()).add(Number(row.books));
   }
-  return counts;
+  return Object.fromEntries(
+    Object.entries(counts).map(([driveId, values]) => [driveId, [...values]]),
+  );
 }
 
 afterAll(async () => {
@@ -259,18 +277,19 @@ afterAll(async () => {
 });
 
 describe("the book counts processor", () => {
+  // A namespace may hold rows for every drive, as long as each row is right.
   it("counts the books added in each drive", async () => {
-    await runDrive("drive-1", [
-      readingList([
-        { title: "Dune", author: "Frank Herbert" },
-        { title: "Emma", author: "Jane Austen" },
-      ]),
-      readingList([{ title: "Ulysses", author: "James Joyce" }]),
-    ]);
-    await runDrive("drive-2", [
-      readingList([{ title: "Beloved", author: "Toni Morrison" }]),
-    ]);
+    await runDrives({
+      "drive-1": [
+        readingList([
+          { title: "Dune", author: "Frank Herbert" },
+          { title: "Emma", author: "Jane Austen" },
+        ]),
+        readingList([{ title: "Ulysses", author: "James Joyce" }]),
+      ],
+      "drive-2": [readingList([{ title: "Beloved", author: "Toni Morrison" }])],
+    });
 
-    expect(await bookCounts()).toEqual({ "drive-1": 3, "drive-2": 1 });
+    expect(await bookCounts()).toEqual({ "drive-1": [3], "drive-2": [1] });
   });
 });

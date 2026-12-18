@@ -20,8 +20,12 @@ const HELP = `Usage: node evals/run.ts [options] [-- <extra harbor run args>]
                                 version (default tag: dev).
   --condition docs|no-docs      With the installed docs (default), or with every
                                 copy of them and every pointer to them removed.
-  --agent claude-code|oracle    The agent (default: claude-code). oracle runs
-                                each task's solution/solve.sh.
+  --agent claude-code|oracle|broken
+                                The agent (default: claude-code). oracle runs
+                                each task's solution/solve.sh. broken runs each
+                                of its solution/broken/*.sh as a task of its
+                                own, and fails unless the hidden test rejects
+                                every one.
   --model <id>                  The agent's model (default: claude-sonnet-5-5).
   --task <name>                 Run only this task. Repeatable.
   --concurrency <n>             Trials at a time (default: 3).
@@ -35,6 +39,8 @@ const PACKAGE_E2E = path.join(REPO, "test/package-e2e");
 const REGISTRY_IN_DOCKER = "http://host.docker.internal:8080";
 const ACADEMY_HOST = "academy.vetra.io";
 const LEAK_PATTERNS = ["dist/docs", "npm pack", ACADEMY_HOST];
+// base/test.sh's reason when the hidden grader test fails.
+const HIDDEN_TEST_FAILED = "the hidden grader test failed";
 
 type Source = { kind: "packed" } | { kind: "published"; version: string };
 type Condition = "docs" | "no-docs";
@@ -90,8 +96,8 @@ function parseCondition(value: string): Condition {
 const source = parseSource(values.source);
 const condition = parseCondition(values.condition);
 const agent = values.agent;
-if (agent !== "claude-code" && agent !== "oracle") {
-  fail(`--agent must be claude-code or oracle, not ${agent}`);
+if (agent !== "claude-code" && agent !== "oracle" && agent !== "broken") {
+  fail(`--agent must be claude-code, oracle or broken, not ${agent}`);
 }
 
 const harbor = process.env.HARBOR_BIN ?? "harbor";
@@ -111,6 +117,7 @@ const tasks = values.task ?? allTasks;
 for (const task of tasks) {
   if (!allTasks.includes(task)) fail(`no task ${task} in evals/tasks`);
 }
+const entries = datasetTasks();
 
 // Async, so the registry's stdout pipe keeps draining while the command runs.
 function exec(
@@ -200,12 +207,46 @@ const SHARED_FILES: Record<string, [string, string][]> = {
   processor: [["tasks/document-model/solution/files", "environment/files"]],
 };
 
+// A task's wrong solutions: the names of its solution/broken/*.sh.
+function brokenVariants(task: string): string[] {
+  const dir = path.join(EVALS, "tasks", task, "solution/broken");
+  const variants = existsSync(dir)
+    ? readdirSync(dir)
+        .filter((file) => file.endsWith(".sh"))
+        .map((file) => file.slice(0, -".sh".length))
+    : [];
+  if (variants.length === 0)
+    fail(`${task}: --agent broken needs at least one solution/broken/*.sh`);
+  return variants;
+}
+
+// The dataset's tasks: each task, or with --agent broken, one task per wrong
+// solution, whose solve.sh is the variant and whose oracle.sh is the oracle.
+function datasetTasks(): { name: string; task: string; variant?: string }[] {
+  if (agent !== "broken") return tasks.map((task) => ({ name: task, task }));
+  return tasks.flatMap((task) =>
+    brokenVariants(task).map((variant) => ({
+      name: `${task}-broken-${variant}`,
+      task,
+      variant,
+    })),
+  );
+}
+
 // A copy of the tasks whose Dockerfiles start FROM the given image, with the
 // shared files, and base/test.sh for a task without its own tests/test.sh.
 function writeDataset(dir: string, image: string) {
-  for (const task of tasks) {
-    const target = path.join(dir, task);
+  for (const { name, task, variant } of entries) {
+    const target = path.join(dir, name);
     cpSync(path.join(EVALS, "tasks", task), target, { recursive: true });
+    if (variant) {
+      const solution = path.join(target, "solution");
+      cpSync(path.join(solution, "solve.sh"), path.join(solution, "oracle.sh"));
+      cpSync(
+        path.join(solution, "broken", `${variant}.sh`),
+        path.join(solution, "solve.sh"),
+      );
+    }
     for (const [from, to] of SHARED_FILES[task] ?? [])
       cpSync(path.join(EVALS, from), path.join(target, to), {
         recursive: true,
@@ -344,7 +385,7 @@ try {
     "-p",
     dataset,
     "-a",
-    agent,
+    agent === "broken" ? "oracle" : agent,
     "-k",
     "1",
     "-n",
@@ -412,6 +453,14 @@ try {
   } else if (trials.length === 0 || trials.some((t) => t.reward === null)) {
     console.error("A trial has no reward, so the run graded nothing for it.");
     process.exitCode = 1;
+  } else if (agent === "broken") {
+    // A wrong solution shows the grader works only when the hidden test fails.
+    const uncaught = trials.filter((t) => t.reason !== HIDDEN_TEST_FAILED);
+    for (const trial of uncaught)
+      console.error(
+        `${trial.task}: the hidden test didn't reject it (reward ${trial.reward}: ${trial.reason})`,
+      );
+    if (uncaught.length > 0) process.exitCode = 1;
   }
 } finally {
   stopRegistry();
