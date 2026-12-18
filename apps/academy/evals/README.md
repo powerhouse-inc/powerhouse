@@ -19,6 +19,9 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
 | `add-a-version` | The `reading-list` state | Add version 2 of the model, where every book has a required `year`, and upgrade existing lists with `year: 0` | The same, and a hidden test that takes both versions and the upgrade manifest the project's package exports, upgrades a version 1 list as the reactor does, and checks that version 1 is unchanged |
 | `connect-page` | The `reading-list` state | Add a Connect page at `/reading-lists` that lists the reading lists, with a sidebar link | The same, and a hidden test that checks the connect host and reads the route from the host's generated route tree: inside Connect's layout, with the `staticData.nav` label "Reading Lists". It doesn't render the page, so a page that lists nothing also passes |
 | `switchboard-config` | The `reading-list` state | Serve Switchboard on port 4100, keep both stores in the Postgres database that `PH_SWITCHBOARD_DATABASE_URL` names, and refuse to start without it | The same, and a hidden test that checks the switchboard host with and without the variable and asks the runner which port and stores it would use |
+| `editor-list-and-add` | The `reading-list` state | Make the editor list the books and add one from a form | The same, and a hidden test that renders the editor with two books, finds each in a list item, and adds a third through the `Book title` and `Author name` fields and the `Add to list` button |
+| `graphql-client` | The `reading-list` state | Write `fetchBooks(graphqlUrl, listId)`, which reads a list's books from Switchboard over GraphQL | The same, and a hidden test that starts Switchboard, writes two reading lists, and reads the books of each |
+| `mcp-create-documents` | The `reading-list` state | Create the Autumn Classics list with three books in the Vetra Preview drive, through the `reactor-mcp` tools | The same, and a hidden test that reads the list in that drive from the Vetra that `reactor-mcp` started |
 
 ## Set up
 
@@ -175,10 +178,10 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 | `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
 | `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app` |
 | `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | `subgraph-mutation` |
-| `ui.ts` | UI harness: `renderEditor`, see [Render an editor](#render-an-editor) | `base/smoke/ui` |
-| `switchboard.ts` | Live Switchboard: `startSwitchboard`, see [Run Switchboard](#run-switchboard) | `base/smoke/switchboard` |
-| `vetra.ts` | Live Vetra: `connectMcp` and `vetraGraphqlUrl`, see [Read what the agent wrote through reactor-mcp](#read-what-the-agent-wrote-through-reactor-mcp) | `base/smoke/vetra` |
-| `graphql.ts` | `graphql`, and over the reactor subgraph, `createDocument`, `readDocument` and `driveDocuments`, given a `/graphql` URL | `base/smoke/switchboard`, `base/smoke/vetra` |
+| `ui.ts` | UI harness: `renderEditor`, see [Render an editor](#render-an-editor) | `editor-list-and-add`, `base/smoke/ui` |
+| `switchboard.ts` | Live Switchboard: `startSwitchboard`, see [Run Switchboard](#run-switchboard) | `graphql-client`, `base/smoke/switchboard` |
+| `vetra.ts` | Live Vetra: `connectMcp` and `vetraGraphqlUrl`, see [Read what the agent wrote through reactor-mcp](#read-what-the-agent-wrote-through-reactor-mcp) | `mcp-create-documents`, `base/smoke/vetra` |
+| `graphql.ts` | `graphql`, and over the reactor subgraph, `createDocument`, `readDocument` and `driveDocuments`, given a `/graphql` URL | `graphql-client`, `mcp-create-documents`, `base/smoke/switchboard`, `base/smoke/vetra` |
 
 `base/kit-smoke/kit.test.ts` checks `model.ts`, `stub-host.ts`, `processor-host.ts`, `host-check.ts` and `reactor.ts` outside a task's grader. The smoke tasks in `base/smoke/` check the other four. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
 
