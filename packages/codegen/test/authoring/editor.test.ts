@@ -322,3 +322,25 @@ it("type-checks editor names that match the framework type imports", async () =>
   }
   expect(typeCheck(dir)).toBe("");
 });
+
+it("type-checks a kept editor typed with plain EditorProps", async () => {
+  linkEditorDependencies();
+  await generateEditor();
+  writeFileSync(
+    join(dir, "editors/todo-editor/editor.tsx"),
+    `import type { EditorProps } from "document-model";
+
+export default function Editor(props: EditorProps) {
+  return <p>{props.document?.header.name}</p>;
+}
+`,
+  );
+
+  await inProject(dir, (project) => generation().generateAllEditors(project));
+
+  expect(read(dir, "editors/todo-editor/module.ts")).toContain("EditorModule<");
+  expect(read(dir, "editors/todo-editor/editor.tsx")).toContain(
+    "props: EditorProps",
+  );
+  expect(typeCheck(dir)).toBe("");
+});
