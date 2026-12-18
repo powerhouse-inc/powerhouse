@@ -24,7 +24,7 @@ const MODULE_AGGREGATES = new Set([
 ]);
 
 export type Shape = {
-  /** A Bash command ran `ph generate`. Null without a trajectory. */
+  /** A Bash command ran `ph generate` or `ph-cli generate`. Null without a trajectory. */
   ranPhGenerate: boolean | null;
   /** Files only codegen writes that the agent edited with Edit or Write. */
   codegenFilesEdited: string[] | null;
@@ -75,15 +75,78 @@ export type TaskStats = {
   medianSeconds: number | null;
 };
 
-/** `…/dist/docs/02-document-models/04-add-operations.md` gives `document-models/add-operations`. */
-export function docsPageIds(text: string): string[] {
-  return [...text.matchAll(/dist\/docs\/((?:[\w.-]+\/)*[\w.-]+)\.md\b/g)].map(
-    ([, file]) =>
-      file!
-        .split("/")
-        .map((name) => name.replace(/^\d+-/, ""))
-        .join("/"),
+// The docs-next pages, as paths under dist/docs, to expand an agent's globs.
+const DOCS_NEXT = path.join(import.meta.dirname, "../docs-next");
+let docsFiles: string[] | undefined;
+const listDocsFiles = () =>
+  (docsFiles ??= readdirSync(DOCS_NEXT, { recursive: true })
+    .map((file) => String(file).split(path.sep).join("/"))
+    .filter((file) => file.endsWith(".md") && !/(^|\/)_/.test(file)));
+
+const globPattern = (glob: string) =>
+  new RegExp(
+    `^${glob
+      .replace(/[.+^${}()|\\]/g, "\\$&")
+      .replace(/\*/g, "[^/]*")
+      .replace(/\?/g, "[^/]")}$`,
   );
+
+/** The page ID of a path under dist/docs: `02-document-models/04-add-operations.md` gives `document-models/add-operations`. */
+const pageId = (file: string) =>
+  file
+    .replace(/\.md$/, "")
+    .split("/")
+    .map((name) => name.replace(/^\d+-/, ""))
+    .join("/");
+
+/**
+ * The docs pages that Read paths or Bash commands open, in order. A `cd` into
+ * dist/docs carries over to later words and commands, as the agent's shell
+ * keeps its directory, and a glob expands to the docs-next pages it matches.
+ */
+export function docsPageIds(...texts: string[]): string[] {
+  const ids: string[] = [];
+  // The directory under dist/docs, or null outside it.
+  let cwd: string | null = null;
+  const underDocs = (word: string): string | null => {
+    const at = word.indexOf("dist/docs");
+    if (at >= 0) return word.slice(at + "dist/docs".length).replace(/^\/+/, "");
+    if (cwd === null || word.startsWith("/") || word.startsWith("-"))
+      return null;
+    return path.posix.join(cwd, word);
+  };
+  for (const text of texts) {
+    for (const segment of text.split(/&&|\|\||[;\n|]/)) {
+      const words = segment
+        .trim()
+        .split(/\s+/)
+        .map((word) => word.replace(/^['"]|['"]$/g, ""));
+      if (words[0] === "cd") {
+        const target = words[1] ?? "";
+        const inside = underDocs(target);
+        const normal =
+          inside === null ? null : path.posix.normalize(inside || ".");
+        // `cd ..` from the docs root leaves the docs.
+        cwd =
+          normal === null || normal.startsWith("..")
+            ? null
+            : normal === "."
+              ? ""
+              : normal;
+        continue;
+      }
+      if (words[0] === "ls" || words[0] === "find") continue;
+      for (const word of words) {
+        const file = underDocs(word);
+        if (file === null || !file.endsWith(".md")) continue;
+        const pages = /[*?]/.test(file)
+          ? listDocsFiles().filter((page) => globPattern(file).test(page))
+          : [file];
+        ids.push(...pages.map(pageId));
+      }
+    }
+  }
+  return ids;
 }
 
 const projectPath = (file: string) =>
@@ -101,10 +164,19 @@ function readTrajectory(file: string): any {
   }
 }
 
-/** A command that runs `ph generate`, not one that only mentions it. */
-const runsPhGenerate = (command: string) =>
-  /(?:^|[;&|(]\s*|\b(?:pnpm|npx|exec)\s+)ph\s+generate\b/.test(command) &&
-  !/ph\s+generate\b[^;&|]*\s(?:--help|-h)\b/.test(command);
+/**
+ * A command that runs `ph generate` or `ph-cli generate`, not one that only
+ * mentions it or asks for its help.
+ */
+export const runsPhGenerate = (command: string) =>
+  command
+    .split(/[;&|\n]+/)
+    .some(
+      (segment) =>
+        /^\s*\(?\s*(?:(?:pnpm|npx)\s+(?:exec\s+)?)?ph(?:-cli)?\s+generate\b/.test(
+          segment,
+        ) && !/\s(?:--help|-h)\b/.test(segment),
+    );
 
 const readLines = (file: string): string[] | null =>
   existsSync(file)
@@ -168,7 +240,7 @@ export function readTrial(trialDir: string): Trial {
     ...calls
       .filter((call) => call.name === "Read")
       .flatMap((call) => docsPageIds(String(call.arguments.file_path ?? ""))),
-    ...commands.flatMap(docsPageIds),
+    ...docsPageIds(...commands),
   ]);
   const edited = new Set(
     calls

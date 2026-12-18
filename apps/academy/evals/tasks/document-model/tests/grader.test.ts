@@ -3,13 +3,16 @@
 // tests in document-models/reading-list/ again with reducer-mutants.ts, which
 // breaks ADD_BOOK, and expects a test to fail each time.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import * as model from "../document-models/reading-list/index.js";
+import { apply, operationErrors } from "./grader-kit/model.js";
 
 const ReadingList = (model as Record<string, any>).ReadingList;
+const project = path.resolve(import.meta.dirname, "..");
+const modelDir = path.join(project, "document-models/reading-list");
 
 describe("reading-list", () => {
   // The instruction names the model, not its type, so a namespace is optional.
@@ -20,18 +23,30 @@ describe("reading-list", () => {
     expect(document.state.global.books).toEqual([]);
   });
 
+  // ph generate writes the legacy form, a JSON spec with a gen/ folder, only
+  // when it migrates an old model. 6.4 removes it.
+  it("is declared with defineDocumentModel, not in the legacy form", () => {
+    const legacy = readdirSync(modelDir, { recursive: true })
+      .map(String)
+      .filter(
+        (file) =>
+          file === "reading-list.json" || file.split(path.sep).at(-1) === "gen",
+      );
+    expect(
+      legacy,
+      `document-models/reading-list/ has ${legacy.join(", ")}, the legacy form that ph generate writes only to migrate an old model. Declare the model with defineDocumentModel.`,
+    ).toEqual([]);
+  });
+
   it("adds books with ADD_BOOK", () => {
-    const { actions, reducer, utils } = ReadingList;
+    const { actions } = ReadingList;
     const first = actions.addBook({ title: "Dune", author: "Frank Herbert" });
     expect(first.type).toBe("ADD_BOOK");
-    let document = reducer(utils.createDocument(), first);
-    document = reducer(
-      document,
+    const document = apply(ReadingList, [
+      first,
       actions.addBook({ title: "Emma", author: "Jane Austen" }),
-    );
-    expect(
-      document.operations.global.map((op: any) => op.error ?? null),
-    ).toEqual([null, null]);
+    ]);
+    expect(operationErrors(document)).toEqual([null, null]);
     expect(document.state.global.books).toMatchObject([
       { title: "Dune", author: "Frank Herbert" },
       { title: "Emma", author: "Jane Austen" },
@@ -48,7 +63,6 @@ type ModelTestRun = {
   output: string;
 };
 
-const project = path.resolve(import.meta.dirname, "..");
 const scratch = mkdtempSync(path.join(tmpdir(), "reducer-mutants-"));
 
 function runModelTests(mutant: "none" | "drop" | "swap"): ModelTestRun {

@@ -11,6 +11,14 @@
     "lib": ["ES2023", "DOM"],
     "allowImportingTsExtensions": true
   },
-  // Harbor task files type-check only inside a generated project.
-  "exclude": ["node_modules", "build", "evals/tasks", "verify/snippets"]
+  // Harbor tasks, states and the grader kit type-check only inside a generated project.
+  "exclude": [
+    "node_modules",
+    "build",
+    "evals/tasks",
+    "evals/states",
+    "evals/base/grader-kit",
+    "evals/base/kit-smoke",
+    "verify/snippets"
+  ]
 }

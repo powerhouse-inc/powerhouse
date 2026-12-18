@@ -51,10 +51,14 @@ fi
 
 cd /app/project || reward 0 "/app/project is missing"
 pnpm run tsc || reward 0 "pnpm run tsc failed"
-pnpm test || reward 0 "the project's tests failed"
+# Trials share the machine, so a cold start, such as PGlite's, can pass
+# Vitest's 5-second default. The timeout grades whether tests pass, not speed.
+pnpm test --testTimeout=60000 || reward 0 "the project's tests failed"
 
 # The hidden tests run inside the project, with its Vitest and dependencies.
-# Helper files beside them, such as a Vitest config, come along.
+# Helper files beside them, such as a Vitest config, come along, and so does
+# the grader kit that run.ts puts in tests/grader-kit/.
 rm -rf eval-grader && mkdir eval-grader && cp /tests/*.ts eval-grader/
-pnpm exec vitest run eval-grader || reward 0 "the hidden grader test failed"
+if [ -d /tests/grader-kit ]; then cp -R /tests/grader-kit eval-grader/; fi
+pnpm exec vitest run eval-grader --testTimeout=60000 || reward 0 "the hidden grader test failed"
 reward 1 "tsc, the project's tests and the hidden grader test passed"

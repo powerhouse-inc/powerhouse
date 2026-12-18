@@ -6,6 +6,26 @@ import { ACADEMY_DIR, repoDocs } from "./pages.ts";
 
 const TASKS_DIR = join(ACADEMY_DIR, "evals", "tasks");
 
+const STATES_DIR = join(ACADEMY_DIR, "evals", "states");
+const states = existsSync(STATES_DIR)
+  ? readdirSync(STATES_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+  : [];
+
+/** Why a Dockerfile doesn't start from a starting state, or undefined. */
+function stateProblem(dockerfile: string): string | undefined {
+  const state = /^FROM ph-evals-([\w-]+)$/m.exec(
+    readFileSync(dockerfile, "utf-8"),
+  )?.[1];
+  if (state === undefined)
+    return "the Dockerfile must start FROM ph-evals-<state>";
+  if (state === "project") return undefined;
+  if (!states.includes(state))
+    return `no starting state ${state} in evals/states`;
+  return undefined;
+}
+
 const tasks = existsSync(TASKS_DIR)
   ? readdirSync(TASKS_DIR, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
@@ -38,6 +58,27 @@ describe("task metadata", () => {
   });
 });
 
+describe.runIf(states.length > 0)("Harbor starting states", () => {
+  it("don't use the reserved names base and project", () => {
+    expect(
+      states.filter((state) => ["base", "project"].includes(state)),
+    ).toEqual([]);
+  });
+
+  it.each(states)("%s starts from another state, with no cycle", (state) => {
+    const chain = [state];
+    for (let current = state; current !== "project";) {
+      const dockerfile = join(STATES_DIR, current, "Dockerfile");
+      expect(stateProblem(dockerfile), `states/${current}`).toBeUndefined();
+      current = /^FROM ph-evals-([\w-]+)$/m.exec(
+        readFileSync(dockerfile, "utf-8"),
+      )![1]!;
+      expect(chain, "a cycle in evals/states").not.toContain(current);
+      chain.push(current);
+    }
+  });
+});
+
 describe.runIf(tasks.length > 0)("Harbor tasks", () => {
   const ids = new Set(repoDocs().pages.map((page) => page.id));
   it.each(tasks)("%s names docs-next pages that exist", (task) => {
@@ -55,6 +96,12 @@ describe.runIf(tasks.length > 0)("Harbor tasks", () => {
       metadataTier(toml),
       `task.toml needs tier = ${TIERS.map((tier) => `"${tier}"`).join(" or ")} in [metadata]`,
     ).toBeDefined();
+  });
+
+  it.each(tasks)("%s starts from a starting state", (task) => {
+    expect(
+      stateProblem(join(TASKS_DIR, task, "environment", "Dockerfile")),
+    ).toBeUndefined();
   });
 
   // `node evals/run.ts --agent broken` checks that the grader rejects them.
