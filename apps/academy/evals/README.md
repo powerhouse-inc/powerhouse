@@ -7,6 +7,15 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
 | `document-model` | The project as `ph init` leaves it | Create the `reading-list` model with `ADD_BOOK` and reducer tests | `pnpm run tsc`, `pnpm test`, and a hidden test that rejects the legacy form, dispatches `ADD_BOOK`, then runs the tests in `document-models/reading-list/` with `ADD_BOOK` broken and expects them to fail |
 | `subgraph` | The `reading-list` state | Add a subgraph with a `books` query | The same, and a hidden test that runs the `books` query against a reading list with two books |
 | `processor` | The `reading-list` state | Add a relational processor that counts books per drive | The same, and a hidden test that feeds the `ADD_BOOK` operations of two drives to the processors of both drives and reads the `book_counts` table |
+| `add-state-field` | The `reading-list` state | Give books an optional `year` | The same, and a hidden test that adds books with and without `year` and checks the initial state |
+| `add-operation` | The `reading-list` state | Add `REMOVE_BOOK`, by `id` | The same, and a hidden test that removes books and checks that the others keep their order |
+| `update-optional-fields` | The `reading-list` state | Add `UPDATE_BOOK` with an optional `title` and `author` | The same, and a hidden test that a field left out or sent as `null` keeps its value |
+| `operation-error` | The `reading-list` state | Make `ADD_BOOK` refuse an empty title with the error `EmptyTitle` | The same, and a hidden test that the operation records `EmptyTitle` and leaves the state unchanged |
+| `test-a-model` | The `reading-list` state with three operations and no tests | Write the model's tests and keep reducer coverage at 95% | The same, and a hidden test that the model's code is unchanged, that reducer coverage meets the 95% thresholds `ph init` writes, and that the agent's tests fail against each broken reducer |
+| `subgraph-mutation` | The `reading-list` state | Add a subgraph with an `addBook` mutation | The same, and a hidden test that runs the mutation in an in-memory reactor and reads the list back |
+| `seed-drive` | The `reading-list` state | Write `seed(client, driveId)`, which adds a list named Summer with two books to the drive | The same, and a hidden test that seeds a drive in an in-memory reactor and reads its file nodes and the list |
+| `drive-app` | The `reading-list` state | Add a Reading Room drive app, and a default Library drive that opens in it | The same, and a hidden test that loads the project's drive apps and the Connect host's default drives |
+| `migrate-project` | The project with a legacy model and a legacy subgraph | Convert both to the current form | The same, and a hidden test that no legacy form is left and that `ADD_BOOK` and the `books` query behave as before |
 
 ## Set up
 
@@ -18,6 +27,8 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
    ```
 
    `run.ts` runs `harbor` from `PATH`. To use another binary, set `HARBOR_BIN`.
+
+   On Windows, set `PYTHONUTF8=1` when you redirect Harbor's output to a file, or its progress spinner fails with `UnicodeEncodeError`. Harbor also fails on a path over 260 characters, so keep task names, wrong-solution names and the files in `solution/files/` short, and run from a checkout with a short path.
 3. For the default packed source, run `pnpm install` and `pnpm build` at the repo root. `run.ts` stops when `clis/ph-cli/dist/docs/README.md` is missing.
 4. For agent runs, make a Claude Code token with `claude setup-token`, and export it as `CLAUDE_CODE_OAUTH_TOKEN`. `run.ts` sets `CLAUDE_FORCE_OAUTH=true`, so Harbor's Claude Code agent uses the token and not an API key.
 
@@ -155,13 +166,13 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 
 | File | Setup | Used by |
 | --- | --- | --- |
-| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor` |
-| `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph` |
+| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor`, `add-state-field`, `add-operation`, `update-optional-fields`, `operation-error`, `migrate-project` |
+| `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph`, `subgraph-mutation`, `migrate-project` |
 | `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
-| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | No task yet |
-| `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | No task yet |
+| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app` |
+| `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | `subgraph-mutation` |
 
-`base/kit-smoke/kit.test.ts` checks `host-check.ts` and `reactor.ts` until a task uses them. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
+`base/kit-smoke/kit.test.ts` checks each kit file outside a task's grader. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
 
 ```sh
 docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<version> \
@@ -213,7 +224,7 @@ Each task is `core` or `advanced`, in `[metadata] tier`.
 - **Core** tasks are basic actions every developer takes, such as creating a document model. With the docs, a core task should pass on every trial, so `passAll` false is a docs or product bug until shown otherwise. Without the docs, an agent often passes too, so compare the conditions by turns, cost, time and `legacyFiles`, not by reward.
 - **Advanced** tasks have a wrong answer that compiles and runs, so the docs make the difference. Keep one only when its no-docs `passAt1` is 0.7 or lower.
 
-The three tasks are core.
+Every task is core.
 
 ## Read the results
 
