@@ -251,14 +251,68 @@ async function buildBase(tag: string, buildArgs: Record<string, string>) {
   await run("docker", [...args, path.join(EVALS, "base")]);
 }
 
-// Files a task takes from elsewhere in evals/, copied into its directory in
-// the dataset: task -> [path in evals/, path in the task]. The subgraph and
-// processor tasks start from the reading-list model of the document-model
-// oracle.
-const SHARED_FILES: Record<string, [string, string][]> = {
-  subgraph: [["tasks/document-model/solution/files", "environment/files"]],
-  processor: [["tasks/document-model/solution/files", "environment/files"]],
-};
+// A starting state: `FROM ph-evals-<state>` starts a task's Dockerfile, and
+// each states/<state>/Dockerfile starts from another state. `project` is the
+// project as `ph init` leaves it, in the run's source and condition.
+const STATE_FROM = /^FROM ph-evals-([\w-]+)$/m;
+const PROJECT_STATE = "project";
+
+function stateOf(dockerfile: string, label: string): string {
+  const state = STATE_FROM.exec(readFileSync(dockerfile, "utf8"))?.[1];
+  if (!state) fail(`${label}: the Dockerfile must start FROM ph-evals-<state>`);
+  // ph-evals-base is the base image; states/project would never be built.
+  if (state === "base" || existsSync(path.join(EVALS, "states", PROJECT_STATE)))
+    fail(`${label}: "base" and "project" are reserved state names`);
+  if (
+    state !== PROJECT_STATE &&
+    !existsSync(path.join(EVALS, "states", state, "Dockerfile"))
+  )
+    fail(`${label}: no starting state ${state} in evals/states`);
+  return state;
+}
+
+/** The state and the states it starts from, checked, without building them. */
+function stateChain(state: string, seen: string[] = []): string[] {
+  if (seen.includes(state))
+    fail(`a cycle in evals/states: ${[...seen, state].join(" -> ")}`);
+  if (state === PROJECT_STATE) return [...seen, state];
+  const parent = stateOf(
+    path.join(EVALS, "states", state, "Dockerfile"),
+    `states/${state}`,
+  );
+  return stateChain(parent, [...seen, state]);
+}
+
+/** Builds the state and the states it starts from, and returns its image. */
+async function buildState(
+  state: string,
+  projectImage: string,
+  built: Map<string, string>,
+): Promise<string> {
+  const known = built.get(state);
+  if (known) return known;
+  const tag = `ph-evals-${state}:${projectImage.split(":")[1]}`;
+  if (state === PROJECT_STATE) {
+    await run("docker", ["tag", projectImage, tag]);
+  } else {
+    const source = path.join(EVALS, "states", state);
+    const parent = await buildState(
+      stateOf(path.join(source, "Dockerfile"), `states/${state}`),
+      projectImage,
+      built,
+    );
+    const context = path.join(runDir, "states", state);
+    cpSync(source, context, { recursive: true });
+    const dockerfile = path.join(context, "Dockerfile");
+    writeFileSync(
+      dockerfile,
+      readFileSync(dockerfile, "utf8").replace(STATE_FROM, `FROM ${parent}`),
+    );
+    await run("docker", ["build", "-t", tag, context]);
+  }
+  built.set(state, tag);
+  return tag;
+}
 
 // A task's wrong solutions: the names of its solution/broken/*.sh.
 function brokenVariants(task: string): string[] {
@@ -286,9 +340,10 @@ function datasetTasks(): { name: string; task: string; variant?: string }[] {
   );
 }
 
-// A copy of the tasks whose Dockerfiles start FROM the given image, with the
-// shared files, and base/test.sh for a task without its own tests/test.sh.
-function writeDataset(dir: string, image: string) {
+// A copy of the tasks whose Dockerfiles start FROM their state's image, with
+// the grader kit in tests/grader-kit/, and base/test.sh for a task without its
+// own tests/test.sh.
+function writeDataset(dir: string, stateImages: Map<string, string>) {
   for (const { name, task, variant } of entries) {
     const target = path.join(dir, name);
     cpSync(path.join(EVALS, "tasks", task), target, { recursive: true });
@@ -300,21 +355,21 @@ function writeDataset(dir: string, image: string) {
         path.join(solution, "solve.sh"),
       );
     }
-    for (const [from, to] of SHARED_FILES[task] ?? [])
-      cpSync(path.join(EVALS, from), path.join(target, to), {
-        recursive: true,
-      });
+    cpSync(
+      path.join(EVALS, "base/grader-kit"),
+      path.join(target, "tests/grader-kit"),
+      { recursive: true },
+    );
     const testSh = path.join(target, "tests/test.sh");
     if (!existsSync(testSh)) cpSync(path.join(EVALS, "base/test.sh"), testSh);
     const dockerfile = path.join(target, "environment/Dockerfile");
     const text = readFileSync(dockerfile, "utf8");
-    if (!/^FROM ph-evals-base$/m.test(text))
-      fail(`${task}: environment/Dockerfile must start FROM ph-evals-base`);
+    const image = stateImages.get(stateOf(dockerfile, task))!;
     // base/test.sh diffs the project against this ref for the code-shape
     // signals. A ref outside refs/tags doesn't show in `git tag`.
     writeFileSync(
       dockerfile,
-      `${text.replace(/^FROM ph-evals-base$/m, `FROM ${image}`).trimEnd()}\nRUN git -C /app/project update-ref refs/ph-evals/start HEAD || true\n`,
+      `${text.replace(STATE_FROM, `FROM ${image}`).trimEnd()}\nRUN git -C /app/project update-ref refs/ph-evals/start HEAD || true\n`,
     );
   }
 }
@@ -323,6 +378,13 @@ const sourceLabel =
   source.kind === "packed" ? "packed" : `published-${source.version}`;
 const runId = `${new Date().toISOString().replace(/[:.]/g, "-")}_${sourceLabel}_${condition}_${agent}`;
 const runDir = path.join(EVALS, ".runs", runId);
+// Checked, with the states they start from, before any image builds.
+const taskStates = new Set(
+  tasks.map((task) =>
+    stateOf(path.join(EVALS, "tasks", task, "environment/Dockerfile"), task),
+  ),
+);
+for (const state of taskStates) stateChain(state);
 mkdirSync(runDir, { recursive: true });
 
 process.on("SIGINT", () => {
@@ -384,8 +446,10 @@ try {
     });
   }
 
+  const stateImages = new Map<string, string>();
+  for (const state of taskStates) await buildState(state, image, stateImages);
   const dataset = path.join(runDir, "dataset");
-  writeDataset(dataset, image);
+  writeDataset(dataset, stateImages);
 
   const harborArgs = [
     "run",
@@ -397,10 +461,12 @@ try {
     String(trialsPerTask),
     "-n",
     values.concurrency,
+    // A short job path keeps the trial logs under Windows' 260-character
+    // limit, past which Harbor fails to convert the agent's trajectory.
     "-o",
-    path.join(runDir, "jobs"),
+    runDir,
     "--job-name",
-    runId,
+    "job",
     "-y",
   ];
   if (agent === "claude-code") harborArgs.push("-m", values.model);
@@ -422,7 +488,7 @@ try {
         : process.env,
   });
 
-  const jobDir = path.join(runDir, "jobs", runId);
+  const jobDir = path.join(runDir, "job");
   const trials = readTrials(jobDir);
   const stats = taskStats(trials);
   const jobResult = path.join(jobDir, "result.json");

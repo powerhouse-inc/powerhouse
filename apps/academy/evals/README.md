@@ -4,9 +4,9 @@ These evals measure whether a coding agent completes Powerhouse tasks with the d
 
 | Task | Starts from | The agent must | The grader checks |
 | --- | --- | --- | --- |
-| `document-model` | The project as `ph init` leaves it | Create the `reading-list` model with `ADD_BOOK` and reducer tests | `pnpm run tsc`, `pnpm test`, and a hidden test that dispatches `ADD_BOOK`, then runs the tests in `document-models/reading-list/` with `ADD_BOOK` broken and expects them to fail |
-| `subgraph` | The project with the `reading-list` model | Add a subgraph with a `books` query | The same, and a hidden test that runs the `books` query against a reading list with two books |
-| `processor` | The project with the `reading-list` model | Add a relational processor that counts books per drive | The same, and a hidden test that feeds the `ADD_BOOK` operations of two drives to the processors of both drives and reads the `book_counts` table |
+| `document-model` | The project as `ph init` leaves it | Create the `reading-list` model with `ADD_BOOK` and reducer tests | `pnpm run tsc`, `pnpm test`, and a hidden test that rejects the legacy form, dispatches `ADD_BOOK`, then runs the tests in `document-models/reading-list/` with `ADD_BOOK` broken and expects them to fail |
+| `subgraph` | The `reading-list` state | Add a subgraph with a `books` query | The same, and a hidden test that runs the `books` query against a reading list with two books |
+| `processor` | The `reading-list` state | Add a relational processor that counts books per drive | The same, and a hidden test that feeds the `ADD_BOOK` operations of two drives to the processors of both drives and reads the `book_counts` table |
 
 ## Set up
 
@@ -49,7 +49,7 @@ Arguments after `--` go to `harbor run` unchanged.
 Each run gets a directory in `evals/.runs/`, which git ignores. It holds:
 
 - `dataset/`: the copy of the tasks that Harbor ran;
-- `jobs/<run>/`: Harbor's job directory, with a directory of logs for each trial;
+- `job/`: Harbor's job directory, with a directory of logs for each trial. The short name keeps trial logs under the 260-character path limit on Windows;
 - `summary.json`: the Harbor job ID, the ph-cli version, the docs commit, `tasks` with the aggregates of each task, and `trials` with each trial's reward, the grader's reason, `docsLeft`, the agent's cost, output tokens, turns and run time when Harbor reports them, `docsReached`, `pages` and `shape`.
 
 `run.ts` prints each trial and each task's aggregates when it ends, and exits with Harbor's exit code.
@@ -82,15 +82,16 @@ A trial's reward is 1 or 0. The grader writes the reason to the trial's `verifie
    - Packed: `run.ts` starts `test/package-e2e/scripts/serve-registry.ts`, which runs a local npm registry on port 8080 and publishes every workspace package to it under the `dev` tag. The image installs from that registry at `host.docker.internal:8080`. The registry stays up until the run ends, because agents install packages from it too.
    - Published: the image installs `ph-cmd` at the version the tag resolves to on npm, and `ph init` installs the matching ph-cli.
 2. For `no-docs`, it builds a second image that runs `base/strip-docs.sh`.
-3. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-base` at the image. It adds a last step to each Dockerfile that points `refs/ph-evals/start` at the starting commit, which `base/test.sh` diffs against. Each task without its own `tests/test.sh` gets `base/test.sh`. The `subgraph` and `processor` tasks get the reading-list model from `tasks/document-model/solution/files/` as `environment/files/`, as `SHARED_FILES` in `run.ts` lists.
-4. It runs `harbor run` with `--trials` attempts per task (`-k`).
-5. It reads each trial's result and trajectory, and searches the agent's logs for `dist/docs`, `npm pack` and `academy.vetra.io`.
+3. It builds the image of each starting state the tasks start from. See [Starting states](#starting-states).
+4. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-<state>` at that state's image. It adds a last step to each Dockerfile that points `refs/ph-evals/start` at the starting commit, which `base/test.sh` diffs against. Each task gets the grader kit in `tests/grader-kit/`, and each task without its own `tests/test.sh` gets `base/test.sh`, which copies the kit next to the hidden tests. A task with its own `tests/test.sh` must copy `/tests/grader-kit/` itself.
+5. It runs `harbor run` with `--trials` attempts per task (`-k`).
+6. It reads each trial's result and trajectory, and searches the agent's logs for `dist/docs`, `npm pack` and `academy.vetra.io`.
 
 ### Warnings for packed mode
 
 - The registry takes port 8080. It kills any process listening on that port when it starts.
 - Publishing rewrites the root `.npmrc` with the registry's address and a token, and restores it when publishing ends. If the publish is killed, check `.npmrc` and `.npmrc.publish-ws.bak` at the repo root.
-- Run one packed `run.ts` at a time. Two packed runs fight over port 8080 and over the `ph-evals-base:packed` image.
+- Run one packed `run.ts` at a time. Two packed runs fight over port 8080 and over the `ph-evals-*:packed` images.
 - After a source change, run `pnpm build` again. The registry publishes the packages' `dist/` directories as they are.
 
 ## The no-docs condition
@@ -115,27 +116,59 @@ The network stays public, because agents install packages and Harbor downloads C
 tasks/<name>/
   instruction.md          the user's request, in the user's words
   task.toml               timeouts, and [metadata] tier and pages
-  environment/Dockerfile  FROM ph-evals-base, plus the task's starting state
+  environment/Dockerfile  FROM ph-evals-<state>, plus anything the task adds
   solution/solve.sh       the oracle
   solution/broken/*.sh    wrong solutions, which must score 0
   tests/test.sh           optional: the grader's entry point, base/test.sh by default
   tests/*.test.ts         hidden Vitest tests
 ```
 
-- `base/test.sh` writes 1 or 0 to `/logs/verifier/reward.txt`. Before it grades, it writes the code-shape files: `changed-files.txt` (changed since `refs/ph-evals/start`), `codegen-owned.txt` and `legacy-files.txt`. It runs `pnpm run tsc` and `pnpm test` in `/app/project`, then copies `tests/*.test.ts` into `/app/project/eval-grader/` and runs them with the project's Vitest.
+- `base/test.sh` writes 1 or 0 to `/logs/verifier/reward.txt`. Before it grades, it writes the code-shape files: `changed-files.txt` (changed since `refs/ph-evals/start`), `codegen-owned.txt` and `legacy-files.txt`. It runs `pnpm run tsc` and `pnpm test` in `/app/project`, then copies `tests/*.ts` and `tests/grader-kit/` into `/app/project/eval-grader/` and runs the `.test.ts` files with the project's Vitest. Both Vitest runs allow 60 seconds a test, because trials share the machine and a cold start can pass Vitest's 5-second default.
 - `task.toml` sets no `environment_mode`, so the verifier runs in the agent's container and sees the project the agent left. Don't copy the `environment_mode = "separate"` that `harbor tasks init` writes.
 - `[metadata] tier` is `core` or `advanced`. See [Tiers](#tiers). `pnpm verify` checks that every task sets it.
 - `[metadata] pages` lists the docs pages the task exercises, as page IDs: the path in `docs-next/` without number prefixes and `.md`, such as `document-models/add-operations`. `pnpm verify` checks that each page exists. Harbor doesn't read the list.
 - `instruction.md` names everything the grader checks, such as the `books` query or the `book_counts` table. A hidden test that checks an unnamed identifier measures guessing, not the docs.
 - The hidden tests find the agent's code the way the host does where they can. The subgraph test passes `subgraphs/index.ts` to `extractSubgraphs` from `@powerhousedao/reactor-api`, so it finds a `Subgraph` class and a legacy `BaseSubgraph` class alike. The processor test reads `processorFactoryBuilders` in `processors/switchboard.ts`. Neither depends on a class name.
 
-The `subgraph` test builds each subgraph with stub host arguments and an admin caller, and runs the query against a stub read client. It doesn't start Switchboard. A subgraph that needs more of the host than the read client (`request.clients.read` in a `Subgraph` resolver, `ctx.clients.read` in a legacy one) and the `assertCan*` methods fails it.
+The `subgraph` test builds each subgraph with the kit's stub host: stub host arguments and an admin caller. It runs the query against a stub read client. It doesn't start Switchboard. A subgraph that needs more of the host than the read client (`request.clients.read` in a `Subgraph` resolver, `ctx.clients.read` in a legacy one) and the `assertCan*` methods fails it.
 
-The `processor` test builds the processors of each drive, and delivers the matching operations of every drive's documents to every one of them, as the reactor does. It matches filters as the reactor does too: only `documentId` honours `"*"`. It sends each operation with the `resultingState` the reactor sends: the document's state after that operation, with its `header`. A namespace may hold a row for every drive, but every row must be right.
+The `processor` test uses the kit's processor host. It builds the processors of each drive, and delivers the matching operations of every drive's documents to every one of them, as the reactor does. It matches filters as the reactor does too: only `documentId` honours `"*"`. It sends each operation with the `resultingState` the reactor sends: the document's state after that operation, with its `header`. A namespace may hold a row for every drive, but every row must be right.
 
 The `document-model` test runs the tests in `document-models/reading-list/` three more times, through `mutants.config.ts`: the project's Vitest config with `reducer-mutants.ts` as a setup file. That file wraps each reducer declared with `defineDocumentModel`, and breaks every call that adds one book to `books`. The tests must pass when nothing is broken, and fail when the book isn't added and when its title and author are swapped. So a test that dispatches `ADD_BOOK` and asserts nothing fails the task.
 
 `base/test.sh` copies every `.ts` file in `tests/` into `eval-grader/`, so a hidden test can bring helper files. Vitest runs only the `.test.ts` files.
+
+## Starting states
+
+A task's Dockerfile starts `FROM ph-evals-<state>`. `run.ts` builds each state once per run, for the run's source and condition, and tags it `ph-evals-<state>:<source>[-no-docs]`.
+
+| State | Image |
+| --- | --- |
+| `project` | The project as `ph init` leaves it: the base image, or its no-docs copy |
+| `reading-list` | `states/reading-list/`: the project with the Reading List model committed. Each book has an `id` (OID), a `title` and an `author`, and `ADD_BOOK` takes all three. |
+
+To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state>` from another state, with the files it copies beside it. `base` and `project` are reserved names. `run.ts` and `pnpm verify` check that each state starts from a state that exists, with no cycle. Commit the state in the image, so the agent's changes show in `git diff`.
+
+## Grader kit
+
+`base/grader-kit/` holds setups the hidden tests share. A test imports them from `./grader-kit/<file>.js`.
+
+| File | Setup | Used by |
+| --- | --- | --- |
+| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor` |
+| `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph` |
+| `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
+| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | No task yet |
+| `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | No task yet |
+
+`base/kit-smoke/kit.test.ts` checks `host-check.ts` and `reactor.ts` until a task uses them. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`.
+
+```sh
+docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<version> \
+  bash -c 'cd /app/project && mkdir eval-grader && cp -R /base/grader-kit /base/kit-smoke/kit.test.ts eval-grader/ && pnpm exec vitest run eval-grader'
+```
+
+`processor-host.ts` copies the reactor's `matchesFilter`, because the hidden tests run with the project's dependencies. If the reactor changes how it matches filters, change the copy.
 
 ## Wrong solutions
 
@@ -155,12 +188,12 @@ node evals/run.ts --source published --agent broken --task processor
    cp -R evals/tasks/processor evals/tasks/my-task
    ```
 
-   For a task that starts from the reading-list model, add it to `SHARED_FILES` in `run.ts`, as `processor` is. Otherwise replace the lines after `FROM ph-evals-base` in its `environment/Dockerfile`, which set up the model.
+   Pick its starting state in `environment/Dockerfile`, such as `FROM ph-evals-project` or `FROM ph-evals-reading-list`. See [Starting states](#starting-states).
 
 2. Write `instruction.md`, and set `tier` and `pages` in `task.toml`.
-3. In `environment/Dockerfile`, keep `FROM ph-evals-base` as the first instruction, and set up the starting state after it. Commit it in the image, so the agent's changes show in `git diff`.
+3. When the task needs more than a state gives, add it after the `FROM` line in `environment/Dockerfile`, and commit it in the image, so the agent's changes show in `git diff`. When a second task would need the same setup, make it a state instead.
 4. Write the oracle in `solution/solve.sh`. Files that it copies go in `solution/files/`. Harbor copies `solution/` to `/solution/` in the container before it runs the oracle.
-5. Replace `tests/grader.test.ts`. Add a `tests/test.sh` only when the task needs checks that `base/test.sh` doesn't make.
+5. Replace `tests/grader.test.ts`, with the [grader kit](#grader-kit) where it fits. Add a `tests/test.sh` only when the task needs checks that `base/test.sh` doesn't make.
 6. Run the oracle, and check that the task scores 1:
 
    ```sh

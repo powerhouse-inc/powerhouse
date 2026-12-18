@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import {
   docsPageIds,
   readTrials,
+  runsPhGenerate,
   suggestLabel,
   taskStats,
   type Trial,
@@ -175,6 +176,43 @@ describe("docsPageIds", () => {
     expect(
       docsPageIds("ls node_modules/@powerhousedao/ph-cli/dist/docs/"),
     ).toEqual([]);
+  });
+
+  it("follows a cd into dist/docs and expands globs over the pages", () => {
+    expect(
+      docsPageIds(
+        `cd ${STORE}/07-processors; cat 01*.md 02-create-a-processor.md | head`,
+        "sed -n 1,40p 03*.md; cd ..; cat 06-subgraphs/01-*.md",
+        "cd /app/project; cat 01*.md",
+      ),
+    ).toEqual([
+      "processors/how-processors-work",
+      "processors/create-a-processor",
+      "processors/relational-processors",
+      "subgraphs/create-a-subgraph",
+    ]);
+  });
+});
+
+describe("runsPhGenerate", () => {
+  it("matches ph and ph-cli through pnpm, npx or a cd", () => {
+    for (const command of [
+      "pnpm ph generate processor --name book-counts",
+      "pnpm exec ph-cli generate document-model --name reading-list",
+      "cd /app/project; npx ph-cli generate subgraph --name books",
+      "npx ph-cli generate subgraph --help | head; npx ph-cli generate subgraph books",
+    ])
+      expect(runsPhGenerate(command), command).toBe(true);
+  });
+
+  it("ignores help and mentions", () => {
+    for (const command of [
+      "ph generate --help",
+      "npx ph-cli generate processor -h 2>&1 | head -30",
+      'grep -r "ph generate" .',
+      "cat node_modules/@powerhousedao/ph-cli/dist/docs/README.md",
+    ])
+      expect(runsPhGenerate(command), command).toBe(false);
   });
 });
 
