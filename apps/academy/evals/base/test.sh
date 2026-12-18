@@ -60,5 +60,11 @@ pnpm test --testTimeout=60000 || reward 0 "the project's tests failed"
 # the grader kit that run.ts puts in tests/grader-kit/.
 rm -rf eval-grader && mkdir eval-grader && cp /tests/*.ts eval-grader/
 if [ -d /tests/grader-kit ]; then cp -R /tests/grader-kit eval-grader/; fi
+# The UI harness (base/ui-harness) sits outside the project. Linked above it,
+# it resolves from the hidden tests and from Vitest's happy-dom environment,
+# while the agent's tsc and tests above ran without it.
+if [ -d /opt/ph-evals/ui/node_modules ] && [ ! -e /app/node_modules ]; then
+  ln -s /opt/ph-evals/ui/node_modules /app/node_modules
+fi
 pnpm exec vitest run eval-grader --testTimeout=60000 || reward 0 "the hidden grader test failed"
 reward 1 "tsc, the project's tests and the hidden grader test passed"

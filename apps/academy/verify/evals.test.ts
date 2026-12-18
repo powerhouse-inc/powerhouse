@@ -26,11 +26,26 @@ function stateProblem(dockerfile: string): string | undefined {
   return undefined;
 }
 
-const tasks = existsSync(TASKS_DIR)
-  ? readdirSync(TASKS_DIR, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-  : [];
+const subdirectories = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    : [];
+
+const tasks = subdirectories(TASKS_DIR);
+
+/** A task's wrong solutions: its solution/broken/*.sh. */
+const wrongSolutions = (taskDir: string) => {
+  const dir = join(taskDir, "solution", "broken");
+  return existsSync(dir)
+    ? readdirSync(dir).filter((file) => file.endsWith(".sh"))
+    : [];
+};
+
+// `node evals/run.ts --smoke` runs them with the oracle and the wrong solutions.
+const SMOKE_DIR = join(ACADEMY_DIR, "evals", "base", "smoke");
+const smokeTasks = subdirectories(SMOKE_DIR);
 
 describe("task metadata", () => {
   it("reads the pages of the metadata table only", () => {
@@ -106,10 +121,18 @@ describe.runIf(tasks.length > 0)("Harbor tasks", () => {
 
   // `node evals/run.ts --agent broken` checks that the grader rejects them.
   it.each(tasks)("%s has a wrong solution in solution/broken/", (task) => {
-    const dir = join(TASKS_DIR, task, "solution", "broken");
-    const scripts = existsSync(dir)
-      ? readdirSync(dir).filter((file) => file.endsWith(".sh"))
-      : [];
-    expect(scripts).not.toEqual([]);
+    expect(wrongSolutions(join(TASKS_DIR, task))).not.toEqual([]);
+  });
+});
+
+describe.runIf(smokeTasks.length > 0)("Harbor setup smoke tasks", () => {
+  it.each(smokeTasks)("%s starts from a starting state", (task) => {
+    expect(
+      stateProblem(join(SMOKE_DIR, task, "environment", "Dockerfile")),
+    ).toBeUndefined();
+  });
+
+  it.each(smokeTasks)("%s has a wrong solution in solution/broken/", (task) => {
+    expect(wrongSolutions(join(SMOKE_DIR, task))).not.toEqual([]);
   });
 });

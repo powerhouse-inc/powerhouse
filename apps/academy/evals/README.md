@@ -54,6 +54,7 @@ node evals/run.ts --source published --tier core --condition no-docs --record
 | `--trials` | Attempts per task (Harbor's `-k`) | `3` for `claude-code`, `1` for `oracle` and `broken` |
 | `--record` | Append the run to `evals/results.jsonl`. See [Read the results](#read-the-results). Only with `--agent claude-code`. | Off |
 | `--concurrency` | Trials that run at the same time | `3` |
+| `--smoke` | Run the setup smoke tasks in `base/smoke/` instead of `tasks/`. Only with `--agent oracle` or `broken`. See [Smoke tasks](#smoke-tasks). | Off |
 
 Arguments after `--` go to `harbor run` unchanged.
 
@@ -89,12 +90,12 @@ A trial's reward is 1 or 0. The grader writes the reason to the trial's `verifie
 
 ### What a run does
 
-1. It builds the base image from `base/Dockerfile`: Node 24, pnpm, `ph-cmd` installed globally, and a project made with `ph init`.
+1. It builds the base image from `base/Dockerfile`: Node 24, pnpm, `ph-cmd` installed globally, a project made with `ph init`, and the [UI harness](#render-an-editor) in `/opt/ph-evals/ui`.
    - Packed: `run.ts` starts `test/package-e2e/scripts/serve-registry.ts`, which runs a local npm registry on port 8080 and publishes every workspace package to it under the `dev` tag. The image installs from that registry at `host.docker.internal:8080`. The registry stays up until the run ends, because agents install packages from it too.
    - Published: the image installs `ph-cmd` at the version the tag resolves to on npm, and `ph init` installs the matching ph-cli.
 2. For `no-docs`, it builds a second image that runs `base/strip-docs.sh`.
 3. It builds the image of each starting state the tasks start from. See [Starting states](#starting-states).
-4. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-<state>` at that state's image. It adds a last step to each Dockerfile that points `refs/ph-evals/start` at the starting commit, which `base/test.sh` diffs against. Each task gets the grader kit in `tests/grader-kit/`, and each task without its own `tests/test.sh` gets `base/test.sh`, which copies the kit next to the hidden tests. A task with its own `tests/test.sh` must copy `/tests/grader-kit/` itself.
+4. It copies `tasks/` into the run directory and points each task's `FROM ph-evals-<state>` at that state's image. It adds a last step to each Dockerfile that points `refs/ph-evals/start` at the starting commit, which `base/test.sh` diffs against. Each task gets the grader kit in `tests/grader-kit/` and `solution/grader-kit/`, and each task without its own `tests/test.sh` gets `base/test.sh`, which copies the kit next to the hidden tests. A task with its own `tests/test.sh` must copy `/tests/grader-kit/` itself.
 5. It runs `harbor run` with `--trials` attempts per task (`-k`).
 6. It reads each trial's result and trajectory, and searches the agent's logs for `dist/docs`, `npm pack` and `academy.vetra.io`.
 
@@ -171,8 +172,12 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 | `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
 | `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app` |
 | `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | `subgraph-mutation` |
+| `ui.ts` | UI harness: `renderEditor`, see [Render an editor](#render-an-editor) | `base/smoke/ui` |
+| `switchboard.ts` | Live Switchboard: `startSwitchboard`, see [Run Switchboard](#run-switchboard) | `base/smoke/switchboard` |
+| `vetra.ts` | Live Vetra: `connectMcp` and `vetraGraphqlUrl`, see [Read what the agent wrote through reactor-mcp](#read-what-the-agent-wrote-through-reactor-mcp) | `base/smoke/vetra` |
+| `graphql.ts` | `graphql`, and over the reactor subgraph, `createDocument`, `readDocument` and `driveDocuments`, given a `/graphql` URL | `base/smoke/switchboard`, `base/smoke/vetra` |
 
-`base/kit-smoke/kit.test.ts` checks each kit file outside a task's grader. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
+`base/kit-smoke/kit.test.ts` checks `model.ts`, `stub-host.ts`, `processor-host.ts`, `host-check.ts` and `reactor.ts` outside a task's grader. The smoke tasks in `base/smoke/` check the other four. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
 
 ```sh
 docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<version> \
@@ -180,6 +185,56 @@ docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<v
 ```
 
 `processor-host.ts` copies the reactor's `matchesFilter`, because the hidden tests run with the project's dependencies. If the reactor changes how it matches filters, change the copy.
+
+## Setups that render an editor or run a host
+
+Use the cheapest setup that can see the mistake you grade. A stub host or the model alone costs nothing beyond Vitest. Use one of these setups only when the task's result exists only in a rendered editor, in a running Switchboard, or in Vetra's storage.
+
+| Setup | Use it when | Verifier time it adds |
+| --- | --- | --- |
+| UI harness, `ui.ts` | The task changes an editor, and the grader must see its text or use its controls | Under 10 seconds. The whole hidden test took 2 seconds in a Harbor trial, and 4 to 9 seconds in containers started by hand on a busy machine. |
+| Live Switchboard, `switchboard.ts` | The agent's code is a client that calls Switchboard, such as a script that sends GraphQL | About a minute on 6.3: 40 to 45 seconds to start Switchboard, a few seconds to write and read, and up to 20 to stop it. On 6.4, about 10 seconds more for each `ph-cli mutate` that `createDocument` runs, two per document with actions: the smoke's hidden test took 104 seconds. |
+| Live Vetra, `vetra.ts` | The agent changes documents through the `reactor-mcp` tools, and the grader reads them afterwards | Under a second when the Vetra that reactor-mcp started still runs, as it did in every Harbor trial. About 45 seconds when the grader has to start it again. |
+
+The times come from the smoke tasks on a Windows host with Docker Desktop, while other trials ran. `base/test.sh` adds its own 15 to 30 seconds for `pnpm run tsc` and the project's tests.
+
+### Render an editor
+
+`renderEditor(Editor, document, reducer)` renders the editor as Connect does: inside `PHStoreProvider` with a store from `createPHStore()`, and inside `EditorDocumentProvider`, with `document` and `dispatch` as props. Its `dispatch` runs each action through `reducer` and renders the editor again with the new document. It calls `onErrors` with an error per operation the reducer rejected, then `onSuccess`. It returns Testing Library's render result with `user` from `@testing-library/user-event`, `dispatched`, every action the editor dispatched, and `document()`, the document after them. `ui.ts` also exports `screen`, `within` and `waitFor`.
+
+- Start the test file with `// @vitest-environment happy-dom`. Vitest then loads the editor's modules with browser conditions, as Connect does.
+- `base/Dockerfile` installs happy-dom and Testing Library from `base/ui-harness/` in `/opt/ph-evals/ui`, outside the project, so the agent's dependencies don't change. Testing Library uses the project's React through links. `base/test.sh` links `/opt/ph-evals/ui/node_modules` to `/app/node_modules` after the project's own checks, so only the hidden tests resolve it. A task with its own `tests/test.sh` must make the same link.
+- Import the editor's `editor.tsx` itself, as `../editors/<id>/editor.js`. The scaffold's `DocumentToolbar` renders in the harness.
+
+### Run Switchboard
+
+`startSwitchboard()` runs `ph-cli run switchboard dev` in the project on a free port with `--strictPort`, and resolves once `/ready` answers. It returns `graphqlUrl`, `origin` and `stop()`. `stop()` sends SIGINT to the process group, as Ctrl-C does, and kills the group after 20 seconds.
+
+- The dev verb loads the project's source, so Switchboard serves the agent's document models and subgraphs without a build.
+- Switchboard keeps its storage in a new temporary folder, through `PH_USER_DATA_DIR`. It starts with no documents, and a Switchboard or Vetra that the agent left running keeps its own port and storage.
+- Start it in `beforeAll` with a timeout of a few minutes, and stop it in `afterAll`. Vitest's hook timeout is 10 seconds by default.
+- Write the documents the grader needs with `createDocument` from `graphql.ts`. It creates the document in a drive, such as `powerhouse`, the drive of `hosts/switchboard/host.js`, names it, and runs the actions in order. A 6.3 Switchboard signs unsigned actions, so `createDocument` sends them over GraphQL. A 6.4 Switchboard refuses them with `UNSIGNED_WRITE`, so `createDocument` then runs the project's `ph-cli mutate`, which signs them as an anonymous pseudonym. Give the test that calls it a timeout of a few minutes.
+- `ph run switchboard --stop` doesn't stop it: it looks for `.ph/run/switchboard.json`, but `ph init` names the host `<project name>-switchboard`, and the run record takes the host's name.
+
+### Read what the agent wrote through reactor-mcp
+
+The agent reaches the tools as a person's Claude Code does: Claude Code starts the project's `mcp` script from `.mcp.json`, and the first tool call starts Vetra in the background. Vetra outlives the agent, so it usually still runs when the verifier starts.
+
+- `vetraGraphqlUrl()` returns the `/graphql` URL of the project's Vetra from `.ph/vetra-runtime.json`. When that Vetra doesn't answer `/ready`, it calls `getDrives` through the `mcp` script, which starts Vetra again on the same storage in `.ph/`. Give the test a timeout of a few minutes for that case.
+- Read the drive with `driveDocuments(url, drive, type)` from `graphql.ts`. The project's drive has the slug `powerhouse` and the project's name. `findDocuments` takes a drive's id, not its slug, so `driveDocuments` reads the drive first.
+- An oracle calls the tools as the agent does, with `connectMcp()`: `call(tool, args)` returns the tool's result. `run.ts` copies the grader kit into `solution/grader-kit/` too, and `vetra.ts` imports only Node modules, so the oracle can be a `.ts` file that Node runs and that imports `./grader-kit/vetra.ts`. See `base/smoke/vetra/solution/seed.ts`.
+- The first tool call waits for Vetra, about a minute in a trial. That time counts against the agent's timeout, not the verifier's.
+
+### Smoke tasks
+
+Each setup has a smoke task in `base/smoke/`, with an oracle that must score 1 and a wrong solution that must score 0. They aren't in `tasks/`, so no tier and no agent run reaches them. `--smoke` runs them in place of `tasks/`, with `--agent oracle` or `--agent broken` only:
+
+```sh
+node evals/run.ts --source published --smoke --agent oracle
+node evals/run.ts --source published --smoke --agent broken
+```
+
+Run both after you change one of these setups. A smoke task is also a worked example of its setup for a new task.
 
 ## Wrong solutions
 

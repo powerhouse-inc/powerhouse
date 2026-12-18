@@ -43,6 +43,8 @@ const HELP = `Usage: node evals/run.ts [options] [-- <extra harbor run args>]
   --record                      Append the run to evals/results.jsonl.
                                 claude-code only.
   --concurrency <n>             Trials at a time (default: 3).
+  --smoke                       Run the setup smoke tasks in base/smoke instead
+                                of evals/tasks. oracle and broken only.
 
 Environment: HARBOR_BIN (default: harbor on PATH), and for claude-code
 CLAUDE_CODE_OAUTH_TOKEN from \`claude setup-token\`.`;
@@ -69,6 +71,7 @@ const { values } = parseArgs({
     trials: { type: "string" },
     record: { type: "boolean", default: false },
     concurrency: { type: "string", default: "3" },
+    smoke: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
   },
   allowPositionals: true,
@@ -116,6 +119,17 @@ if (agent !== "claude-code" && agent !== "oracle" && agent !== "broken") {
   fail(`--agent must be claude-code, oracle or broken, not ${agent}`);
 }
 
+// Smoke tasks prove the grader kit's setups; no agent runs them, so they
+// have no tier.
+if (values.smoke && agent === "claude-code") {
+  fail("--smoke runs setup smoke tasks, so it needs --agent oracle or broken.");
+}
+if (values.smoke && values.tier !== undefined) {
+  fail("--smoke tasks have no tier, so --tier doesn't apply.");
+}
+const TASKS = path.join(EVALS, values.smoke ? "base/smoke" : "tasks");
+const tasksLabel = values.smoke ? "evals/base/smoke" : "evals/tasks";
+
 const tier = values.tier as Tier | undefined;
 if (tier !== undefined && !TIERS.includes(tier)) {
   fail(`--tier must be ${TIERS.join(" or ")}, not ${tier}`);
@@ -139,16 +153,14 @@ if (agent === "claude-code" && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
   fail("set CLAUDE_CODE_OAUTH_TOKEN (make one with `claude setup-token`).");
 }
 
-const allTasks = readdirSync(path.join(EVALS, "tasks")).filter((name) =>
-  statSync(path.join(EVALS, "tasks", name)).isDirectory(),
+const allTasks = readdirSync(TASKS).filter((name) =>
+  statSync(path.join(TASKS, name)).isDirectory(),
 );
 for (const task of values.task ?? []) {
-  if (!allTasks.includes(task)) fail(`no task ${task} in evals/tasks`);
+  if (!allTasks.includes(task)) fail(`no task ${task} in ${tasksLabel}`);
 }
 const taskTier = (task: string) =>
-  metadataTier(
-    readFileSync(path.join(EVALS, "tasks", task, "task.toml"), "utf8"),
-  );
+  metadataTier(readFileSync(path.join(TASKS, task, "task.toml"), "utf8"));
 for (const task of values.task ?? []) {
   if (tier !== undefined && taskTier(task) !== tier)
     fail(`--task ${task} isn't in --tier ${tier}`);
@@ -316,7 +328,7 @@ async function buildState(
 
 // A task's wrong solutions: the names of its solution/broken/*.sh.
 function brokenVariants(task: string): string[] {
-  const dir = path.join(EVALS, "tasks", task, "solution/broken");
+  const dir = path.join(TASKS, task, "solution/broken");
   const variants = existsSync(dir)
     ? readdirSync(dir)
         .filter((file) => file.endsWith(".sh"))
@@ -341,12 +353,13 @@ function datasetTasks(): { name: string; task: string; variant?: string }[] {
 }
 
 // A copy of the tasks whose Dockerfiles start FROM their state's image, with
-// the grader kit in tests/grader-kit/, and base/test.sh for a task without its
-// own tests/test.sh.
+// the grader kit in tests/grader-kit/ and in solution/grader-kit/, for an
+// oracle that calls reactor-mcp, and base/test.sh for a task without its own
+// tests/test.sh.
 function writeDataset(dir: string, stateImages: Map<string, string>) {
   for (const { name, task, variant } of entries) {
     const target = path.join(dir, name);
-    cpSync(path.join(EVALS, "tasks", task), target, { recursive: true });
+    cpSync(path.join(TASKS, task), target, { recursive: true });
     if (variant) {
       const solution = path.join(target, "solution");
       cpSync(path.join(solution, "solve.sh"), path.join(solution, "oracle.sh"));
@@ -355,11 +368,12 @@ function writeDataset(dir: string, stateImages: Map<string, string>) {
         path.join(solution, "solve.sh"),
       );
     }
-    cpSync(
-      path.join(EVALS, "base/grader-kit"),
-      path.join(target, "tests/grader-kit"),
-      { recursive: true },
-    );
+    for (const into of ["tests", "solution"])
+      cpSync(
+        path.join(EVALS, "base/grader-kit"),
+        path.join(target, into, "grader-kit"),
+        { recursive: true },
+      );
     const testSh = path.join(target, "tests/test.sh");
     if (!existsSync(testSh)) cpSync(path.join(EVALS, "base/test.sh"), testSh);
     const dockerfile = path.join(target, "environment/Dockerfile");
@@ -381,7 +395,7 @@ const runDir = path.join(EVALS, ".runs", runId);
 // Checked, with the states they start from, before any image builds.
 const taskStates = new Set(
   tasks.map((task) =>
-    stateOf(path.join(EVALS, "tasks", task, "environment/Dockerfile"), task),
+    stateOf(path.join(TASKS, task, "environment/Dockerfile"), task),
   ),
 );
 for (const state of taskStates) stateChain(state);
