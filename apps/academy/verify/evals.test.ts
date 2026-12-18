@@ -1,30 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { metadataPages, metadataTier, TIERS } from "../evals/task-metadata.ts";
 import { ACADEMY_DIR, repoDocs } from "./pages.ts";
 
 const TASKS_DIR = join(ACADEMY_DIR, "evals", "tasks");
-
-/** The TOML without its `#` comments, keeping a `#` inside a string. */
-const withoutComments = (toml: string) =>
-  toml
-    .split("\n")
-    .map((line) =>
-      line.replace(/^((?:[^#"']|"(?:[^"\\]|\\.)*"|'[^']*')*)#.*$/, "$1"),
-    )
-    .join("\n");
-
-/** The `pages` array of a `task.toml`'s `[metadata]` table. */
-function metadataPages(toml: string): string[] | undefined {
-  const table = /^\[metadata\][^\n]*\n([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(
-    withoutComments(toml),
-  )?.[1];
-  const list = table && /^pages\s*=\s*\[([\s\S]*?)\]/m.exec(table)?.[1];
-  if (list === undefined || list === "") return undefined;
-  return [...list.matchAll(/"([^"]*)"|'([^']*)'/g)].map(
-    ([, double, single]) => double ?? single,
-  );
-}
 
 const tasks = existsSync(TASKS_DIR)
   ? readdirSync(TASKS_DIR, { withFileTypes: true })
@@ -32,7 +12,7 @@ const tasks = existsSync(TASKS_DIR)
       .map((entry) => entry.name)
   : [];
 
-describe("metadataPages", () => {
+describe("task metadata", () => {
   it("reads the pages of the metadata table only", () => {
     expect(
       metadataPages(
@@ -40,6 +20,13 @@ describe("metadataPages", () => {
       ),
     ).toEqual(["document-models/add-operations", "get-started/concepts"]);
     expect(metadataPages('[metadata]\nauthor = "x"\n')).toBeUndefined();
+  });
+
+  it("reads a known tier only", () => {
+    expect(metadataTier('[metadata]\ntier = "core" # basic\n')).toBe("core");
+    expect(metadataTier("[metadata]\ntier = 'advanced'\n")).toBe("advanced");
+    expect(metadataTier('[metadata]\ntier = "hard"\n')).toBeUndefined();
+    expect(metadataTier('[agent]\ntier = "core"\n')).toBeUndefined();
   });
 
   it("ignores quoted text in comments and keeps a # inside a string", () => {
@@ -60,6 +47,14 @@ describe.runIf(tasks.length > 0)("Harbor tasks", () => {
     expect(pages, "task.toml has no [metadata] pages").toBeDefined();
     expect(pages!.filter((id) => !ids.has(id))).toEqual([]);
     expect(pages!.length).toBeGreaterThan(0);
+  });
+
+  it.each(tasks)("%s sets a tier in [metadata]", (task) => {
+    const toml = readFileSync(join(TASKS_DIR, task, "task.toml"), "utf-8");
+    expect(
+      metadataTier(toml),
+      `task.toml needs tier = ${TIERS.map((tier) => `"${tier}"`).join(" or ")} in [metadata]`,
+    ).toBeDefined();
   });
 
   // `node evals/run.ts --agent broken` checks that the grader rejects them.

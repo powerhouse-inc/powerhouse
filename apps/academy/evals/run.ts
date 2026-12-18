@@ -2,6 +2,7 @@
 // condition. Run it from apps/academy with Node 24: `node evals/run.ts --help`.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
+  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -12,6 +13,14 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import {
+  isGraded,
+  readTrials,
+  suggestLabel,
+  taskStats,
+  type TaskStats,
+} from "./summary.ts";
+import { metadataTier, TIERS, type Tier } from "./task-metadata.ts";
 
 const HELP = `Usage: node evals/run.ts [options] [-- <extra harbor run args>]
 
@@ -28,6 +37,11 @@ const HELP = `Usage: node evals/run.ts [options] [-- <extra harbor run args>]
                                 every one.
   --model <id>                  The agent's model (default: claude-sonnet-5-5).
   --task <name>                 Run only this task. Repeatable.
+  --tier core|advanced          Run only the tasks of this tier.
+  --trials <k>                  Attempts per task (default: 3 for claude-code,
+                                1 for oracle and broken).
+  --record                      Append the run to evals/results.jsonl.
+                                claude-code only.
   --concurrency <n>             Trials at a time (default: 3).
 
 Environment: HARBOR_BIN (default: harbor on PATH), and for claude-code
@@ -37,8 +51,7 @@ const EVALS = import.meta.dirname;
 const REPO = path.resolve(EVALS, "../../..");
 const PACKAGE_E2E = path.join(REPO, "test/package-e2e");
 const REGISTRY_IN_DOCKER = "http://host.docker.internal:8080";
-const ACADEMY_HOST = "academy.vetra.io";
-const LEAK_PATTERNS = ["dist/docs", "npm pack", ACADEMY_HOST];
+const LEDGER = path.join(EVALS, "results.jsonl");
 // base/test.sh's reason when the hidden grader test fails.
 const HIDDEN_TEST_FAILED = "the hidden grader test failed";
 
@@ -52,6 +65,9 @@ const { values } = parseArgs({
     agent: { type: "string", default: "claude-code" },
     model: { type: "string", default: "claude-sonnet-5-5" },
     task: { type: "string", multiple: true },
+    tier: { type: "string" },
+    trials: { type: "string" },
+    record: { type: "boolean", default: false },
     concurrency: { type: "string", default: "3" },
     help: { type: "boolean", short: "h", default: false },
   },
@@ -100,6 +116,19 @@ if (agent !== "claude-code" && agent !== "oracle" && agent !== "broken") {
   fail(`--agent must be claude-code, oracle or broken, not ${agent}`);
 }
 
+const tier = values.tier as Tier | undefined;
+if (tier !== undefined && !TIERS.includes(tier)) {
+  fail(`--tier must be ${TIERS.join(" or ")}, not ${tier}`);
+}
+const trialsArg = values.trials ?? (agent === "claude-code" ? "3" : "1");
+if (!/^[1-9]\d*$/.test(trialsArg)) {
+  fail(`--trials must be a whole number of 1 or more, not ${trialsArg}`);
+}
+const trialsPerTask = Number(trialsArg);
+if (values.record && agent !== "claude-code") {
+  fail("--record records agent results, so it needs --agent claude-code.");
+}
+
 const harbor = process.env.HARBOR_BIN ?? "harbor";
 if (spawnSync(harbor, ["--version"], { stdio: "ignore" }).status !== 0) {
   fail(
@@ -113,11 +142,35 @@ if (agent === "claude-code" && !process.env.CLAUDE_CODE_OAUTH_TOKEN) {
 const allTasks = readdirSync(path.join(EVALS, "tasks")).filter((name) =>
   statSync(path.join(EVALS, "tasks", name)).isDirectory(),
 );
-const tasks = values.task ?? allTasks;
-for (const task of tasks) {
+for (const task of values.task ?? []) {
   if (!allTasks.includes(task)) fail(`no task ${task} in evals/tasks`);
 }
+const taskTier = (task: string) =>
+  metadataTier(
+    readFileSync(path.join(EVALS, "tasks", task, "task.toml"), "utf8"),
+  );
+for (const task of values.task ?? []) {
+  if (tier !== undefined && taskTier(task) !== tier)
+    fail(`--task ${task} isn't in --tier ${tier}`);
+}
+const tasks = (values.task ?? allTasks).filter(
+  (task) => tier === undefined || taskTier(task) === tier,
+);
+if (tasks.length === 0) fail(`no task has tier ${tier}`);
 const entries = datasetTasks();
+
+function formatStats(task: string, stat: TaskStats): string {
+  const pass =
+    stat.passAt1 === null
+      ? "not graded"
+      : `pass@1 ${stat.passAt1.toFixed(2)}, pass^${stat.graded} ${stat.passAll ? "yes" : "no"}`;
+  const medians = [
+    stat.medianTurns === null ? null : `${stat.medianTurns} turns`,
+    stat.medianCostUsd === null ? null : `${stat.medianCostUsd.toFixed(2)} USD`,
+    stat.medianSeconds === null ? null : `${Math.round(stat.medianSeconds)} s`,
+  ].filter(Boolean);
+  return `  ${task}: ${stat.passed}/${stat.graded} passed, ${pass}${medians.length > 0 ? `; median ${medians.join(", ")}` : ""}`;
+}
 
 // Async, so the registry's stdout pipe keeps draining while the command runs.
 function exec(
@@ -257,79 +310,13 @@ function writeDataset(dir: string, image: string) {
     const text = readFileSync(dockerfile, "utf8");
     if (!/^FROM ph-evals-base$/m.test(text))
       fail(`${task}: environment/Dockerfile must start FROM ph-evals-base`);
+    // base/test.sh diffs the project against this ref for the code-shape
+    // signals. A ref outside refs/tags doesn't show in `git tag`.
     writeFileSync(
       dockerfile,
-      text.replace(/^FROM ph-evals-base$/m, `FROM ${image}`),
+      `${text.replace(/^FROM ph-evals-base$/m, `FROM ${image}`).trimEnd()}\nRUN git -C /app/project update-ref refs/ph-evals/start HEAD || true\n`,
     );
   }
-}
-
-function filesUnder(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => path.join(entry.parentPath, entry.name));
-}
-
-type TrialSummary = {
-  trial: string;
-  task: string;
-  reward: number | null;
-  reason: string | null;
-  // The no-docs container still held docs, so the trial measured nothing.
-  docsLeft: boolean;
-  error: string | null;
-  costUsd: number | null;
-  outputTokens: number | null;
-  turns: number | null;
-  docsReached: string[];
-};
-
-// Reads each trial's result and searches the agent's logs for signs that it
-// reached the docs anyway: the docs path, npm pack, or the Academy site.
-function summarize(jobDir: string): TrialSummary[] {
-  return readdirSync(jobDir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        existsSync(path.join(jobDir, entry.name, "result.json")),
-    )
-    .map((entry) => {
-      const trialDir = path.join(jobDir, entry.name);
-      const result = JSON.parse(
-        readFileSync(path.join(trialDir, "result.json"), "utf8"),
-      );
-      const rewards = result.verifier_result?.rewards ?? {};
-      const reward = typeof rewards.reward === "number" ? rewards.reward : null;
-      const stdout = path.join(trialDir, "verifier/test-stdout.txt");
-      const reason = existsSync(stdout)
-        ? ([
-            ...readFileSync(stdout, "utf8").matchAll(/^reward \d+: (.*)$/gm),
-          ].at(-1)?.[1] ?? null)
-        : null;
-      const docsReached = new Set<string>();
-      let turns: number | null = null;
-      for (const file of filesUnder(path.join(trialDir, "agent"))) {
-        const text = readFileSync(file, "utf8");
-        for (const pattern of LEAK_PATTERNS)
-          if (text.includes(pattern)) docsReached.add(pattern);
-        // Claude Code's final stream-json message carries the turn count.
-        for (const match of text.matchAll(/"num_turns":\s*(\d+)/g))
-          turns = Number(match[1]);
-      }
-      return {
-        trial: entry.name,
-        task: result.task_name ?? entry.name.replace(/__.*$/, ""),
-        reward,
-        reason,
-        docsLeft: reason?.startsWith("no-docs condition, but") ?? false,
-        error: result.exception_info?.exception_type ?? null,
-        costUsd: result.agent_result?.cost_usd ?? null,
-        outputTokens: result.agent_result?.n_output_tokens ?? null,
-        turns,
-        docsReached: [...docsReached],
-      };
-    });
 }
 
 const sourceLabel =
@@ -347,14 +334,31 @@ process.on("SIGTERM", () => {
   process.exit(143);
 });
 
+// The docs the run used: the checkout for packed, the release tag for published.
+function docsCommit(phCliVersion: string): string | null {
+  const ref = source.kind === "packed" ? "HEAD" : `v${phCliVersion}^{commit}`;
+  const git = spawnSync(
+    "git",
+    ["-C", REPO, "rev-parse", "-q", "--verify", ref],
+    {
+      encoding: "utf8",
+    },
+  );
+  return git.status === 0 ? git.stdout.trim() : null;
+}
+
 try {
   let baseImage: string;
+  let phCliVersion: string;
   if (source.kind === "packed") {
     if (!existsSync(path.join(REPO, "clis/ph-cli/dist/docs/README.md"))) {
       fail(
         "clis/ph-cli/dist/docs/README.md is missing. Run `pnpm install` and `pnpm build` at the repo root first.",
       );
     }
+    phCliVersion = JSON.parse(
+      readFileSync(path.join(REPO, "clis/ph-cli/package.json"), "utf8"),
+    ).version;
     const started = await startRegistry();
     registry = started.child;
     baseImage = "ph-evals-base:packed";
@@ -364,9 +368,12 @@ try {
       CACHEBUST: started.digest,
     });
   } else {
-    const version = await publishedVersion(source.version);
-    baseImage = `ph-evals-base:published-${version}`;
-    await buildBase(baseImage, { PH_VERSION: version, CACHEBUST: version });
+    phCliVersion = await publishedVersion(source.version);
+    baseImage = `ph-evals-base:published-${phCliVersion}`;
+    await buildBase(baseImage, {
+      PH_VERSION: phCliVersion,
+      CACHEBUST: phCliVersion,
+    });
   }
 
   let image = baseImage;
@@ -387,7 +394,7 @@ try {
     "-a",
     agent === "broken" ? "oracle" : agent,
     "-k",
-    "1",
+    String(trialsPerTask),
     "-n",
     values.concurrency,
     "-o",
@@ -416,17 +423,27 @@ try {
   });
 
   const jobDir = path.join(runDir, "jobs", runId);
-  const trials = existsSync(jobDir) ? summarize(jobDir) : [];
+  const trials = readTrials(jobDir);
+  const stats = taskStats(trials);
   const jobResult = path.join(jobDir, "result.json");
-  const summary = {
+  // What results.jsonl records of the run; summary.json adds local details.
+  const runInfo = {
     runId,
     jobId: existsSync(jobResult)
       ? JSON.parse(readFileSync(jobResult, "utf8")).id
       : null,
     source: sourceLabel,
+    phCliVersion,
+    docsCommit: docsCommit(phCliVersion),
     condition,
     agent,
     model: agent === "claude-code" ? values.model : null,
+    tier: tier ?? null,
+    k: trialsPerTask,
+    tasks: stats,
+  };
+  const summary = {
+    ...runInfo,
     image,
     jobDir,
     harborExitCode: harborStatus,
@@ -444,8 +461,29 @@ try {
         ? ` docs reached via: ${trial.docsReached.join(", ")}`
         : "";
     console.log(
-      `  ${trial.task}: reward ${trial.reward ?? "none"}${trial.docsLeft ? " (excluded: docs left in the container)" : ""}${trial.error ? ` (${trial.error})` : ""}${trial.costUsd === null ? "" : `, ${trial.costUsd.toFixed(2)} USD`}${trial.turns === null ? "" : `, ${trial.turns} turns`}${reached}`,
+      `  ${trial.trial}: reward ${trial.reward ?? "none"}${trial.docsLeft ? " (excluded: docs left in the container)" : ""}${trial.error ? ` (${trial.error})` : ""}${trial.costUsd === null ? "" : `, ${trial.costUsd.toFixed(2)} USD`}${trial.turns === null ? "" : `, ${trial.turns} turns`}${reached}`,
     );
+  }
+  for (const [task, stat] of Object.entries(stats))
+    console.log(formatStats(task, stat));
+  if (values.record && (harborStatus !== 0 || trials.length === 0)) {
+    console.error(
+      `Not recorded: Harbor exited with ${harborStatus} after ${trials.length} trials.`,
+    );
+  } else if (values.record) {
+    const entry = {
+      recordedAt: new Date().toISOString(),
+      ...runInfo,
+      trials: trials.map((trial) => ({
+        ...trial,
+        label:
+          isGraded(trial) && trial.reward === 1
+            ? undefined
+            : suggestLabel(trial, condition),
+      })),
+    };
+    appendFileSync(LEDGER, `${JSON.stringify(entry)}\n`);
+    console.log(`Recorded in ${LEDGER}`);
   }
   console.log(`Summary: ${path.join(runDir, "summary.json")}`);
   if (harborStatus !== 0) {
