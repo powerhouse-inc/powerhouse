@@ -18,6 +18,8 @@ export { hostScalarFactories as hostScalars } from "./dsl/scalar-fields.js";
 export { DefinitionError } from "./kernel/diagnostics.js";
 export type { Ph } from "./dsl/field.js";
 export type {
+  AnyFieldDescriptor,
+  AnyTypeDescriptor,
   EnumDescriptor,
   InputDescriptor,
   InputObjectOf,
