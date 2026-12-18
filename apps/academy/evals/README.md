@@ -173,10 +173,10 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 
 | File | Setup | Used by |
 | --- | --- | --- |
-| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor`, `add-state-field`, `add-operation`, `update-optional-fields`, `operation-error`, `migrate-project` |
+| `model.ts` | Model only: `apply` actions to a new document, `replay` them keeping each operation's `resultingState`, and read `operationErrors` | `document-model`, `subgraph`, `processor`, `add-state-field`, `add-operation`, `update-optional-fields`, `operation-error`, `migrate-project`, `add-a-version`, `editor-list-and-add`, `base/smoke/ui` |
 | `stub-host.ts` | Stub subgraph host: `stubReadClient` over given documents, an admin caller for the `assertCan*` methods, `instantiateSubgraph`, and `executableSchema`, which declares as a scalar each type the typeDefs use without defining, as Switchboard's scalars such as `OID` | `subgraph`, `subgraph-mutation`, `migrate-project` |
 | `processor-host.ts` | Stub processor host: `createTestRelationalDb`, `module.read` over the drives and their documents, the `document-indexer` and `document-view` read models, the reactor's filter matching and its delivery to every drive's processors | `processor` |
-| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app` |
+| `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | `drive-app`, `connect-page`, `switchboard-config` |
 | `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | `subgraph-mutation` |
 | `ui.ts` | UI harness: `renderEditor`, see [Render an editor](#render-an-editor) | `editor-list-and-add`, `base/smoke/ui` |
 | `switchboard.ts` | Live Switchboard: `startSwitchboard`, see [Run Switchboard](#run-switchboard) | `graphql-client`, `base/smoke/switchboard` |
