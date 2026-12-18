@@ -2,7 +2,7 @@ import { generateEditor } from "@powerhousedao/codegen";
 import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
 import { directoryExists, fileExists } from "@powerhousedao/shared/clis";
 import { describe, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   TEST_OUTPUT,
@@ -96,6 +96,34 @@ describe("generateEditor", () => {
     expect(editorsContent).toContain(`ExistingDocumentEditor`);
     expect(editorsContent).toContain(`ExistingApp`);
     expect(editorsContent).toContain(`TestDocEditor`);
+    await runTsc(outDir);
+  });
+
+  it("keeps an editor typed with plain EditorProps compiling", async () => {
+    const outDir = join(parentOutDir, "plain-editor-props");
+    await cpForce(WITH_DOCUMENT_MODELS_SPEC_1, outDir);
+    const editorDir = join(outDir, "editors", "test-doc-editor");
+    await mkdir(editorDir, { recursive: true });
+    await writeFile(
+      join(editorDir, "editor.tsx"),
+      `import type { EditorProps } from "document-model";
+
+export default function Editor(props: Partial<EditorProps> & { documentId?: string }) {
+  return <p>{props.document?.header.name}</p>;
+}
+`,
+    );
+    const project = buildTsMorphProject(outDir);
+    await generateEditor(options, project);
+    await project.save();
+
+    const moduleContent = await readFile(join(editorDir, "module.ts"), "utf-8");
+    expect(moduleContent).toContain(
+      `export const TestDocEditor: EditorModule<TestDocDocument, TestDocAction>`,
+    );
+    expect(await readFile(join(editorDir, "editor.tsx"), "utf-8")).toContain(
+      "props: Partial<EditorProps>",
+    );
     await runTsc(outDir);
   });
 });

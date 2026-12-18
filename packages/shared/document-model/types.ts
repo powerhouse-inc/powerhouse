@@ -1562,16 +1562,28 @@ type EditorBaseProps = {
   className?: string;
 };
 
+/** `DocumentDispatch` written as a method, whose parameters TypeScript compares
+ * both ways: the dispatch of every document model fits it. */
+type PlainDocumentDispatch = {
+  dispatch(...args: Parameters<DocumentDispatch>): void;
+}["dispatch"];
+
 /** `EditorProps<MyDocument, MyAction>`: the document and dispatch a host passes
- * an editor. Bare `EditorProps` leaves them optional, as before. */
+ * an editor. Bare `EditorProps` leaves them optional, as before. Without an
+ * action type, `dispatch` takes any action. */
 export type EditorProps<
   TDocument extends PHDocument = never,
   TAction extends Action = Action,
 > = [TDocument] extends [never]
-  ? EditorBaseProps & { document?: PHDocument; dispatch?: DocumentDispatch }
+  ? EditorBaseProps & {
+      document?: PHDocument;
+      dispatch?: PlainDocumentDispatch;
+    }
   : EditorBaseProps & {
       document: TDocument;
-      dispatch: DocumentDispatch<TAction>;
+      dispatch: [Action] extends [TAction]
+        ? PlainDocumentDispatch
+        : DocumentDispatch<TAction>;
     };
 
 export type SubgraphModule = {
