@@ -184,6 +184,7 @@ describe("docsPageIds", () => {
         `cd ${STORE}/07-processors; cat 01*.md 02-create-a-processor.md | head`,
         "sed -n 1,40p 03*.md; cd ..; cat 06-subgraphs/01-*.md",
         "cd /app/project; cat 01*.md",
+        `cd ${STORE}; cd ..; cat 01*.md`,
       ),
     ).toEqual([
       "processors/how-processors-work",

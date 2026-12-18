@@ -161,11 +161,11 @@ To add a state, add `states/<name>/Dockerfile` that starts `FROM ph-evals-<state
 | `host-check.ts` | `checkProjectHost` and `loadProjectHost`: `checkHost` and `loadHost` from `@powerhousedao/host-core` on the project | No task yet |
 | `reactor.ts` | `startReactor`: an in-memory reactor with the project's document models and the drive model, without a signer. It creates drives and documents legacy-signed. Pass a document from a model's `createDocument` through `legacyDocument` before `drives.addFile`, or the reactor refuses its unsigned actions. | No task yet |
 
-`base/kit-smoke/kit.test.ts` checks `host-check.ts` and `reactor.ts` until a task uses them. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`.
+`base/kit-smoke/kit.test.ts` checks `host-check.ts` and `reactor.ts` until a task uses them. After you change the kit, run it in a state image from a published run, from `apps/academy`. In Git Bash on Windows, prefix it with `MSYS_NO_PATHCONV=1`. A cold start can take more than Vitest's 5-second default, as in `base/test.sh`, so the command allows 60 seconds a test.
 
 ```sh
 docker run --rm -v "$PWD/evals/base:/base:ro" ph-evals-reading-list:published-<version> \
-  bash -c 'cd /app/project && mkdir eval-grader && cp -R /base/grader-kit /base/kit-smoke/kit.test.ts eval-grader/ && pnpm exec vitest run eval-grader'
+  bash -c 'cd /app/project && mkdir eval-grader && cp -R /base/grader-kit /base/kit-smoke/kit.test.ts eval-grader/ && pnpm exec vitest run eval-grader --testTimeout=60000'
 ```
 
 `processor-host.ts` copies the reactor's `matchesFilter`, because the hidden tests run with the project's dependencies. If the reactor changes how it matches filters, change the copy.

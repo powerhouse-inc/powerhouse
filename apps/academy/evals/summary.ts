@@ -124,8 +124,15 @@ export function docsPageIds(...texts: string[]): string[] {
       if (words[0] === "cd") {
         const target = words[1] ?? "";
         const inside = underDocs(target);
-        cwd = inside === null ? null : path.posix.normalize(inside || ".");
-        if (cwd === ".") cwd = "";
+        const normal =
+          inside === null ? null : path.posix.normalize(inside || ".");
+        // `cd ..` from the docs root leaves the docs.
+        cwd =
+          normal === null || normal.startsWith("..")
+            ? null
+            : normal === "."
+              ? ""
+              : normal;
         continue;
       }
       if (words[0] === "ls" || words[0] === "find") continue;
