@@ -287,6 +287,43 @@ Each task is `core` or `advanced`, in `[metadata] tier`.
 
 Every task is core.
 
+### Core baseline
+
+The core baseline uses ph-cli 6.3.0-dev.28, Claude Code with `claude-sonnet-5-5`, and 3 trials per task in each condition. The runs are the two lines in `results.jsonl` with `runId` starting `2026-12-18T08-21-27` (docs) and `2026-12-18T09-05-02` (no-docs).
+
+**Results.** With docs, 17 of 18 core tasks pass every trial. Without docs, 15 of 18 do.
+
+**Failures with docs.** One trial of `editor-list-and-add` failed, labelled `docs wrong`. It followed `editors/components-and-styling` and built the form with `Form` and `TextField`. `TextField` remounts its input on every re-render, so the editor's own `SET_NAME` wiped the typed title (PH-311).
+
+**Failures without docs.** All are labelled `agent`, except one `env` trial (Claude Code's download failed) that went ungraded:
+
+- `add-a-version`: the agent skipped `ph generate`, so version 1 isn't registered.
+- `document-model`: the agent created the model through reactor-mcp, which writes the legacy form.
+- `processor`: the processor has no drive-membership check.
+
+No no-docs trial reached the docs or kept them (`docsReached` and `docsLeft` are empty).
+
+| Task | pass^3 with docs | Passed with docs | Passed without docs | Median turns, with / without |
+| --- | --- | --- | --- | --- |
+| `add-a-version` | yes | 3/3 | 0/3 | 9 / 11 |
+| `add-operation` | yes | 3/3 | 3/3 | 5 / 7 |
+| `add-state-field` | yes | 3/3 | 3/3 | 6 / 9 |
+| `connect-page` | yes | 3/3 | 3/3 | 6 / 15 |
+| `document-model` | yes | 3/3 | 1/3 | 8 / 16 |
+| `drive-app` | yes | 3/3 | 3/3 | 8 / 9 |
+| `editor-list-and-add` | no | 2/3 | 3/3 | 6 / 5 |
+| `graphql-client` | yes | 3/3 | 3/3 | 7 / 12 |
+| `mcp-create-documents` | yes | 3/3 | 3/3 | 10 / 8 |
+| `migrate-project` | yes | 3/3 | 3/3 | 7 / 9 |
+| `operation-error` | yes | 3/3 | 3/3 | 5 / 7 |
+| `processor` | yes | 3/3 | 0/3 | 19 / 14 |
+| `seed-drive` | yes | 3/3 | 3/3 | 11 / 12 |
+| `subgraph` | yes | 3/3 | 3/3 | 8 / 20 |
+| `subgraph-mutation` | yes | 3/3 | 3/3 | 8 / 23 |
+| `switchboard-config` | yes | 3/3 | 2/2 | 9 / 16.5 |
+| `test-a-model` | yes | 3/3 | 3/3 | 6 / 10 |
+| `update-optional-fields` | yes | 3/3 | 3/3 | 5 / 8 |
+
 ## Read the results
 
 `--record` appends one JSON line per run to `evals/results.jsonl`. Commit the file, so results stay comparable across versions. A run where Harbor exits with an error, or that has no trials, isn't recorded. A line holds:
