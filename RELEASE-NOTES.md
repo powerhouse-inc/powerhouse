@@ -1,8 +1,46 @@
 # Release Changelog
 
-## 🚀 **Unreleased** — shortcuts for an operation's `ph.input`
+## 🚀 **v6.3.0**
 
-### ✨ Pass the fields of an operation's input directly
+### ✨ Highlights
+
+1. **Run a project from its hosts.** Each host declares its runner, plugins and drives in `hosts/`. Start Vetra Studio with `ph run vetra` or inspect the drive plan with `ph run switchboard --explain drives`.
+2. **Write document models and subgraphs in TypeScript.** `ph generate document-model --name Invoice` scaffolds a model and editor. `ph generate subgraph --name Search` creates a `Subgraph` class. Existing 6.2 models and subgraphs still run.
+3. **Choose where a drive opens in Connect.** Move a drive between the browser and its Switchboard. New documents use signed retractions for undo and redo. Existing documents keep their original reducer version.
+
+### Known issues
+
+- **Permission-filtered index queries can return empty results.** With document permissions enabled, Switchboard can report HTTP 200 at `/ready` even when the readable-documents index fails to start. A reader can open a drive directly and still see no rows in an index subgraph. Check for `No search criteria provided` in the startup log and test a known row as a non-admin. If your application depends on these queries, defer its upgrade.
+- **Standalone CLI downloads.** In staging, `ph --version` failed on macOS and Linux with `Cannot find module 'semver/functions/valid'`. Use the npm CLI on Node.js 24 or later.
+
+### Upgrade a 6.2 project
+
+Commit your work first. Projects with 5.x-layout document models must migrate to 6.2.4 and commit that migration before continuing. For a pnpm project, preview the changes with the 6.3 CLI, then run the migration with a writable lockfile.
+
+```sh
+pnpm dlx @powerhousedao/ph-cli@6.3.0 migrate 6.3.0 --dry-run
+pnpm dlx @powerhousedao/ph-cli@6.3.0 migrate 6.3.0
+pnpm exec ph-cli generate all
+pnpm test
+pnpm build
+```
+
+Review the generated hosts and lockfile. Replace custom undo actions with the client methods and follow pagination when reading drive nodes. The installed CLI includes version-matched documentation under `node_modules/@powerhousedao/ph-cli/dist/docs/`.
+
+### Upgrade services in order
+
+1. **Plan downtime for each shared PostgreSQL deployment.** Back up the read-model and reactor stores and verify that you can restore them. Stop every 6.2 Switchboard using those stores. A rolling upgrade can lose permission changes.
+2. **Start one 6.3 Switchboard.** The first boot copies the permission rows and renames the old tables. Check the backfill log, readiness, protected documents, grants, revocations and indexed reads before starting the other instances. Rolling back requires restoring the stores as well as the old binaries.
+3. **Upgrade Connect and other clients after Switchboard.** Older peers cannot receive new base-reducer 3 documents. See the undo and storage sections below before starting a mixed-version fleet or converting a PGlite store.
+4. **Check the Registry migration separately.** Existing S3 installations need PostgreSQL and a worker to process published packages. Follow the [Registry migration guide](packages/registry/README.md#moving-an-existing-s3-deployment) to import Verdaccio state and backfill existing versions.
+
+If you embed Switchboard, pass configuration and runtime dependencies separately to `startSwitchboard(config, deps)`. Map environment variables with `switchboardConfigFromEnv` at the entry point. Custom local attachment servers must provide a read authorizer. When building a reactor, choose either `withChannelScheme` or `withSync`.
+
+---
+
+### Shortcuts for an operation's `ph.input`
+
+#### ✨ Pass the fields of an operation's input directly
 
 In a `defineDocumentModel` model, an operation's `input` can be the fields alone, written as an object or taken from a type:
 
@@ -21,9 +59,9 @@ Both are shortcuts for `ph.input({ fields: ... })`. `global` and `local` build t
 
 ---
 
-## 🚀 **Unreleased** — `drives.listNodes` returns one page of nodes on Switchboard
+### `drives.listNodes` returns one page of nodes on Switchboard
 
-### ⚠️ `drives.listNodes` returns 100 nodes by default on Switchboard
+#### ⚠️ `drives.listNodes` returns 100 nodes by default on Switchboard
 
 In 6.2, `drives.listNodes(driveId)` returned every node of the drive. On the reactor client that a 6.3 Switchboard gives its subgraphs and processors, it returns the first 100, and `nextCursor` is set while there are more. Code that reads only `results` misses the rest without an error.
 
@@ -52,9 +90,9 @@ Treat `nextCursor` as an opaque value: pass it back unchanged. The page has no `
 
 ---
 
-## 🚀 **Unreleased** — operation errors are declared once with `ph.error`
+### Operation errors are declared once with `ph.error`
 
-### ✨ Declare an error in `errors.ts` and list it on the operations that throw it
+#### ✨ Declare an error in `errors.ts` and list it on the operations that throw it
 
 A `defineDocumentModel` model declares each operation error once, and every operation that throws it lists it:
 
@@ -84,13 +122,13 @@ removeItem: global({
 
 `ph generate document-model --name` writes a `v1/errors.ts` like the one above.
 
-### ⚠️ Breaking (6.3 dev channel only): the record form is gone
+#### ⚠️ Breaking (6.3 dev channel only): the record form is gone
 
 The dev releases declared errors as a record in each operation: `errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } }`. That form no longer compiles, and a model that uses it doesn't load. The load error names the fix.
 
 ✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph generate all`. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
 
-### ⚡ What `ph migrate --document-models` refuses
+#### ⚡ What `ph migrate --document-models` refuses
 
 A legacy document model and a record-form model convert by the same rules. `ph migrate` never changes an error's name, code or description, so it refuses a model whose errors `ph.error` can't express, before it writes any file. The output names the version, the operations, the error and its codes.
 
@@ -101,7 +139,7 @@ A legacy document model and a record-form model convert by the same rules. `ph m
 
 `ph model check` warns about such a code in a legacy document model (`PH-DM-ERROR-CODE-FORMAT`), so you can find them before you migrate. The warning doesn't change the exit status, and the model keeps working.
 
-### ⚡ A migrated model can report other error codes
+#### ⚡ A migrated model can report other error codes
 
 A migrated model throws the errors it declares, so a rejection reports the declared code. Before, the code came from the class the reducer threw, and a class that a 6.2 project generated, or that an earlier `ph migrate --document-models` kept in `errors.ts`, reports its own name. For example, an error declared with the code `INVALID_APP_DID` and thrown as a plain `InvalidAppDidError` class reported `"InvalidAppDidError"`, and reports `"INVALID_APP_DID"` after the migration. `ph migrate` prints a note with each code that changes.
 
@@ -109,9 +147,9 @@ A migrated model throws the errors it declares, so a rejection reports the decla
 
 ---
 
-## 🚀 **Unreleased** — a rejected action is an error for GraphQL clients, editors and workflows
+### A rejected action is an error for GraphQL clients, editors and workflows
 
-### ⚠️ Per-model GraphQL mutations return an error when the action is rejected
+#### ⚠️ Per-model GraphQL mutations return an error when the action is rejected
 
 A mutation generated for one operation of a document model, such as `mutation { Todo { removeItem(...) } }`, used to answer with the document and no error when the reducer threw. It now returns a GraphQL error with the message the reducer gave. `extensions.code` is:
 
@@ -122,7 +160,7 @@ A mutation generated for one operation of a document model, such as `mutation { 
 
 ✅ **What to do:** handle `errors` in the response of these mutations. A client that ignored a rejected action now gets an error for it.
 
-### ✨ Rejections carry the declared error
+#### ✨ Rejections carry the declared error
 
 - `OperationRejectedError`, which `dispatch` gives an editor, has `errorName` and `errorCode`, so `ItemNotFound.is(error)` matches on a base-reducer 2 document.
 - The error `assertActionsApplied` throws in a workflow piece lists the rejected actions in `rejected`.
@@ -132,9 +170,9 @@ A mutation generated for one operation of a document model, such as `mutation { 
 
 ---
 
-## 🚀 **Unreleased** — `ph build` no longer builds subgraphs for the browser
+### `ph build` no longer builds subgraphs for the browser
 
-### ⚠️ A 6.2 project's `./subgraphs` export names a file the build doesn't write
+#### ⚠️ A 6.2 project's `./subgraphs` export names a file the build doesn't write
 
 Subgraphs run only on a server, so `ph build` now builds them for Node only and no longer writes `dist/browser/subgraphs/index.js`. A project created by 6.2 declares that file in the `"browser"` condition of its `./subgraphs` export. If you change the Powerhouse versions and rebuild without running `ph migrate`, the export points to a missing file, and a browser bundler that imports `<package>/subgraphs` fails to resolve it. Connect doesn't import that path, so only browser code that imports it directly breaks.
 
@@ -149,9 +187,9 @@ Subgraphs run only on a server, so `ph build` now builds them for Node only and 
 
 ---
 
-## 🚀 **Unreleased** — `ph generate` stops in a project with 5.x-layout document models
+### `ph generate` stops in a project with 5.x-layout document models
 
-### ⚠️ Move the models to `v1/` with the 6.2 `ph migrate`
+#### ⚠️ Move the models to `v1/` with the 6.2 `ph migrate`
 
 A document model generated by 5.x keeps its code in `document-models/<model>/src/` and `gen/`, with no `v1/` folder. Such a model still works after you change the Powerhouse versions to 6.3. The generators no longer read that layout, so in a project that has one of these models, these commands stop before they write anything and list the models:
 
@@ -179,9 +217,9 @@ The 6.2 migration skips a model whose `<model>.json` is missing. Restore that fi
 
 ---
 
-## 🚀 **Unreleased** — a regenerated legacy document model reports the error codes its spec declares
+### A regenerated legacy document model reports the error codes its spec declares
 
-### ⚡ `errorCode` is the declared `code`, not the class name
+#### ⚡ `errorCode` is the declared `code`, not the class name
 
 An error that an operation declares in a document model spec has a `name` and a `code`, such as `DuplicateItemError` and `DUPLICATE_ITEM`. Codegen in 6.2 ignored the `code` and set each generated error class's `errorCode` to the class name. Codegen in 6.3 uses the declared `code`, as `defineDocumentModel` models do, and falls back to the name when the spec gives no code.
 
@@ -200,9 +238,9 @@ A document that 6.2 created, or that `utils.createDocument()` makes in a test, i
 
 ---
 
-## 🚀 **Unreleased** — a Connect build can skip the type check
+### A Connect build can skip the type check
 
-### 🐛 `--ignore-type-errors` works where the build suggests it
+#### 🐛 `--ignore-type-errors` works where the build suggests it
 
 `ph connect build` and `ph run <connect host> build` build the project's package before they build Connect, and `ph run <switchboard host> build` builds only the package, as `ph build` does. When tsc reports type errors and the build can't ask, as in CI, it stops with a hint to pass `--ignore-type-errors`. Only `ph build` took that flag: `ph connect build` failed with `Unknown arguments`, and `ph run` refused it. All four take it now, and `ph connect build` no longer warns that the flag stops working in 6.4. A compound host hands it to each member that builds, as in `ph run vetra build --ignore-type-errors`. Other verbs, such as `ph run connect dev`, refuse it.
 
@@ -210,9 +248,9 @@ A document that 6.2 created, or that `utils.createDocument()` makes in a test, i
 
 ---
 
-## 🚀 **Unreleased** — a 6.2 project upgrades without changing its zod
+### A 6.2 project upgrades without changing its zod
 
-### 🐛 The packages accept the zod a 6.2 project has
+#### 🐛 The packages accept the zod a 6.2 project has
 
 The Powerhouse packages now depend on `zod` `^4.3.6`. The 6.3 dev releases asked for `^4.5.4`, and a project created by 6.2 pins zod `4.3.6`. Changing the Powerhouse versions in that project's `package.json` installed a second zod for the packages, so `pnpm tsc`, `pnpm lint` and `ph build` failed with errors such as `TS2883 The inferred type of 'TodoListDocumentSchema' cannot be named without a reference to 'ZodObject'`. The project and the packages now share one zod, and the upgrade needs no zod change. A new project still starts on zod `4.6.5`.
 
@@ -220,9 +258,9 @@ The Powerhouse packages now depend on `zod` `^4.3.6`. The 6.3 dev releases asked
 
 ---
 
-## 🚀 **Unreleased** — Powerhouse no longer installs agent skills
+### Powerhouse no longer installs agent skills
 
-### 🧹 The docs replace the skills
+#### 🧹 The docs replace the skills
 
 `ph init` no longer copies the skills `powerhouse-document-models`, `powerhouse-editors`, `powerhouse-processors-subgraphs` and `customize-connect` into a project. `@powerhousedao/codegen` and `@powerhousedao/connect` don't ship them any more. Coding agents read the docs installed with `@powerhousedao/ph-cli` instead.
 
@@ -232,13 +270,13 @@ No `ph` command adds, changes or removes skills now. `ph migrate`, `ph install -
 
 ---
 
-## 🚀 **Unreleased** — the Powerhouse docs ship with ph-cli, and AGENTS.md points at them
+### The Powerhouse docs ship with ph-cli, and AGENTS.md points at them
 
-### ✨ Docs that match the installed version
+#### ✨ Docs that match the installed version
 
 `@powerhousedao/ph-cli` carries the Powerhouse docs in `dist/docs/`: getting started, document models, documents and drives, editors, drive apps, subgraphs, processors, Connect, attachments, workflows, hosts, Switchboard's API, legacy code and migration, and every `ph` command. A project reads them at `node_modules/@powerhousedao/ph-cli/dist/docs/README.md`, so they change when the project upgrades. Their source is `apps/academy/docs-next/`, which the Academy site doesn't serve yet.
 
-### ⚡ A short AGENTS.md block that stays current
+#### ⚡ A short AGENTS.md block that stays current
 
 The Powerhouse block of a project's `AGENTS.md` now only points coding agents at those docs. `ph vetra` and `ph run vetra` rewrite the block when the installed version changes its text, print one line when they do, and keep everything outside the markers. To turn that off, set `"agentsMd": { "autoUpdate": false }` in `powerhouse.config.json`. `ph migrate` still rewrites the block.
 
@@ -246,9 +284,9 @@ The Powerhouse block of a project's `AGENTS.md` now only points coding agents at
 
 ---
 
-## 🚀 **Unreleased** — a project run in development warns about its legacy document models and legacy subgraphs
+### A project run in development warns about its legacy document models and legacy subgraphs
 
-### ⚠️ One warning in development, in the terminal and in the browser console
+#### ⚠️ One warning in development, in the terminal and in the browser console
 
 A host that runs your project in development (`ph vetra`, `ph run vetra`, `ph switchboard --dev`, `ph run switchboard dev`) logs one warning when the project has legacy document models or legacy subgraphs, and names them:
 
@@ -264,9 +302,9 @@ Nothing else changes in 6.3: legacy document models and legacy subgraphs load an
 
 ---
 
-## 🚀 **Unreleased** — the authoring API is no longer experimental
+### The authoring API is no longer experimental
 
-### ✨ `defineDocumentModel` and the `Subgraph` class lose the `@experimental` tag
+#### ✨ `defineDocumentModel` and the `Subgraph` class lose the `@experimental` tag
 
 What you import to write a document model or a subgraph is no longer marked `@experimental`: `defineDocumentModel`, `defineDocumentModelFamily`, `materialize`, `ph`, `hostScalars` and `DefinitionError` from `document-model`, the `Subgraph` class, `SchemaBuilder` and `SubgraphSchemaEntry` from `@powerhousedao/reactor-api`, and the types they expose. The tag is also gone from the generation API of `@powerhousedao/codegen` (the converter aside), from the constants of `@powerhousedao/shared/clis/definition-sources`, and from `resolveOperation` in `@powerhousedao/reactor-mcp`. `ph model`, the release approval of `ph build --release` and the `document-model/tooling` entry stay experimental.
 
@@ -281,9 +319,9 @@ A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, 
 
 ---
 
-## 🚀 **Unreleased** — `ph generate subgraph --name` writes a `Subgraph` class
+### `ph generate subgraph --name` writes a `Subgraph` class
 
-### ✨ `--name` creates a document model or a subgraph
+#### ✨ `--name` creates a document model or a subgraph
 
 `ph generate document-model --name <name>` creates a document model declared with `defineDocumentModel`, with its editor. `ph generate subgraph --name <name>` creates a class that extends `Subgraph`, in `index.ts` and `schema.ts` under `subgraphs/<kebab-case name>/`. Neither command needs a flag.
 
@@ -295,9 +333,9 @@ A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, 
 
 ---
 
-## 🚀 **Unreleased** — undo v3: new documents undo by retraction
+### Undo v3: new documents undo by retraction
 
-### ✨ Highlights
+#### ✨ Highlights
 
 1. **New documents are base-reducer 3** — `undoV3` is on by default. On a version 3 document an undo is a `RETRACT { target }` that names the undone action by id and is signed by its author, so replicas that hold the same operations derive the same state whatever order they arrived in
 2. **Base-reducer 1 and 2 documents behave exactly as before** — an existing document keeps its version and is never upgraded; its undo, redo, admission and sync do not change
@@ -305,9 +343,9 @@ A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, 
 
 ---
 
-### NEW FEATURES
+#### NEW FEATURES
 
-#### ↩️ Undo and redo through the client
+##### ↩️ Undo and redo through the client
 
 - `write.undo` and `write.redo` (in-process client, `GraphQLReactorClient` and the router) submit `UNDO`/`REDO` on base-reducer 1 and 2. On 3 they resolve the target and submit a `RETRACT` signed by the client.
 - `undoRedoTargets` and `undoRedoAvailability` report what an undo or redo would retract now; the Switchboard serves the targets as the `undoRedoTargets` query, and `IReactor.resolveUndoRedo` resolves them in the reactor.
@@ -320,15 +358,15 @@ A package from the registry shows `[HttpPackageLoader]` instead. For subgraphs, 
 
 ---
 
-### BREAKING CHANGES
+#### BREAKING CHANGES
 
-#### Older peers are held from base-reducer 3 documents
+##### Older peers are held from base-reducer 3 documents
 
 A peer below this release does not list base-reducer 3 in its sync manifest, so this release holds every version 3 document, and every operation on it, from that peer until it upgrades. A peer below this release that receives one anyway refuses it as `UNSUPPORTED_PROTOCOL`. Until the Switchboard is upgraded, documents created on an upgraded Connect or light client stay there.
 
 A hold covers a document, not the drive it was added to. The drive's `ADD_FILE` and `ADD_RELATIONSHIP` for a held document still reach the peer, so the peer lists a file it can't open until it runs base-reducer 3. An older Connect shows "Document not found" for it. So a Switchboard below this release lists the documents an upgraded Connect creates in a shared drive, and once the Switchboard upgrades, a Connect below this release lists the documents the Switchboard creates. A drive created on this release is held whole, including the default `powerhouse` drive of a Switchboard started on an empty store. A Switchboard upgraded over an existing store keeps its existing `powerhouse` drive, at base-reducer 1 or 2. A held document reaches the peer whole once the peer announces base-reducer 3. The Switchboard's `syncHolds` query lists what it holds from each remote.
 
-#### A submitted `UNDO` or `REDO` is refused on base-reducer 3
+##### A submitted `UNDO` or `REDO` is refused on base-reducer 3
 
 On a version 3 document the reactor refuses a write that carries an `UNDO` or `REDO` action with `SubmittedUndoRefusedError`: `UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign` (`REDO` for a redo). Nothing is stored and the job isn't retried. This covers GraphQL `execute`, `mutateDocument`, their `Async` forms and `executeBatch`, `write.execute` on any reactor client, and an editor's `dispatch(undo())` or `dispatch(redo())`. The model's reducer refuses it the same way: `reducer(document, undo())` on a version 3 document throws. Undo with `write.undo` and `write.redo`, `useBaseReducer3UndoRedo`, `ToolbarUndoButton` and `ToolbarRedoButton`, or Connect's document toolbar, which submit a `RETRACT` signed by the client. `addActions` in `reactor-mcp` converts `UNDO` and `REDO` itself. Documents created before the upgrade are base-reducer 1 or 2 and still take `UNDO` and `REDO`. `undoV3=false` changes only documents created after it is set (see the next entry).
 
@@ -356,41 +394,41 @@ const undoRedo = useBaseReducer3UndoRedo(document);
 
 **Migration:** undo through `useBaseReducer3UndoRedo(document)`. On a version 3 document it returns `{ canUndo, canRedo, undo, redo }`, which call the reactor client. Below version 3 it returns `undefined`, and the editor keeps dispatching. Redo is the same with `canRedo`, `redo` and `redo()`. `ToolbarUndoButton` and `ToolbarRedoButton` with `document={document}` handle both versions themselves.
 
-#### `undoV3=false` refuses to boot over stored base-reducer 3 documents
+##### `undoV3=false` refuses to boot over stored base-reducer 3 documents
 
 `undoV3=false` makes new documents base-reducer 2. `REACTOR_UNDO_V3` is on for any value except the literal `false`. Set it with `REACTOR_UNDO_V3=false` or `protocol.featureFlags.undoV3: false` (Switchboard), `reactor.protocol.featureFlags.undoV3: false` (ph-cli host file), `connect.reactor.featureFlags.undoV3: false` (Connect) or `withExecutorConfig({ featureFlags: { undoV3: false } })`. A host with it off that stores a base-reducer 3 document refuses to boot with `UnsupportedStoredProtocolError`, naming the version and how many stored documents need it: `N stored document(s) require base-reducer 3, which this reactor does not run`. `REACTOR_UNSUPPORTED_STORED_DOCUMENTS=read-only` (or `withUnsupportedStoredDocuments("read-only")`) boots it and serves those documents read-only.
 
-#### Defaults that now follow the feature flags
+##### Defaults that now follow the feature flags
 
 A caller that passes nothing now gets the reactor's default flags, so it announces, creates and accepts base-reducer 3: `SyncManager`'s `localPeer.flags`, `ReactorClient`'s `protocolSelection.flags` and `DocumentIntegrityService`'s `protocolSupport` default to `resolveFeatureFlags()` instead of no flags.
 
-#### `RETRACT` is a reserved operation name
+##### `RETRACT` is a reserved operation name
 
 `ph generate`, Vetra and the document model editor refuse an operation named `RETRACT` (in any case) on every model. A model that defines one must rename it.
 
-#### Base-reducer numbers this build does not know
+##### Base-reducer numbers this build does not know
 
 A document whose base-reducer number this build does not know is read, derived and synced as the highest version the reader runs: a reactor, and its in-process client, run it as the highest version the reactor supports; the light client and local reducers run it as 3. Before, it ran as base-reducer 2. A reactor still refuses writes to it unless its support lists the number.
 
-#### A repeated action id is refused on base-reducer 3
+##### A repeated action id is refused on base-reducer 3
 
 On a version 3 document, outside its `document` and `auth` scopes, admission refuses an action id the stream already holds as `DUPLICATE_ACTION` under `signatureVerification: "log"` too: a mutation fails and a load drops the operation. Base-reducer 1 and 2 still only log it.
 
-#### A job's actions are sorted by timestamp, then action id, on base-reducer 3
+##### A job's actions are sorted by timestamp, then action id, on base-reducer 3
 
 On a version 3 document the reactor applies a job's actions in order of `timestampUtcMs`, then action id, not list order. Actions that share a timestamp keep their list order only when their ids sort in that order, as the UUIDv7 ids from `createAction` do. Random ids, such as `crypto.randomUUID()` in a script that calls GraphQL `execute`, can reorder them.
 
-#### `IOperationStore.findReferencing`
+##### `IOperationStore.findReferencing`
 
 `IOperationStore` gains an optional `findReferencing(documentId, scope, branch, actionIds, signal?)`. A store without it still works, but the reactor then scans the whole stream on every base-reducer 3 write.
 
-#### Migrations 030 and 031
+##### Migrations 030 and 031
 
 030 adds `idx_operation_retracts`. 031 replaces 023's created-protocol-versions index with one keyed by document type, which changes the stored-protocol query every host runs at boot; results for base-reducer 1 and 2 documents are unchanged. A build that does not list a migration the database has run does not start, so going back to an older build needs a migration down first (see the migration guide).
 
 ---
 
-### MIGRATION GUIDE
+#### MIGRATION GUIDE
 
 1. If any peer will still run a release below this one, decide how new documents reach it before the first host of this release starts:
    - Accept holds. New documents are base-reducer 3, and each older peer gets them when it upgrades. Until then it lists them but can't open them, and a drive created on this release doesn't reach it at all.
@@ -426,9 +464,9 @@ On a version 3 document the reactor applies a job's actions in order of `timesta
 
 ---
 
-## 🚀 **Unreleased** — `ph host check` warns about members on one port
+### `ph host check` warns about members on one port
 
-### ⚡ Two compound members that declare one port are a warning
+#### ⚡ Two compound members that declare one port are a warning
 
 Under `ph run`, a Connect or switchboard whose port is taken moves to the next free port, so a compound with two members on one port still runs. A moved Connect is a new browser origin, though, and comes up without its drives, sign-in and local data. `ph host check` now prints a warning for such a pair, for example `warning  children.connect.runner.port: cli-connect and connect both use port 6347. One will move to the next free port and lose its browser data.` Warnings never change the exit code. `checkHost()` returns them as `warnings`, beside `issues`.
 
@@ -436,9 +474,9 @@ Under `ph run`, a Connect or switchboard whose port is taken moves to the next f
 
 ---
 
-## 🚀 **Unreleased** — router settings in the host config
+### Router settings in the host config
 
-### ✨ Host config sets where new drives go, and the router's timeouts and breaker
+#### ✨ Host config sets where new drives go, and the router's timeouts and breaker
 
 A Connect host's `reactor.placement.newDrives` names the backend new drives are created on. A switchboard there means the drive is created on it with no copy in this browser; drives the host declares locally are still created in the browser. When that switchboard isn't answering, Connect shows "<sb> isn't answering, so the drive wasn't created."; when it refuses, Connect names it and its reason, or opens the sign-in prompt. The drive is not created in the browser instead, and a Connect that can't build the router for that switchboard fails to start. Without `newDrives`, new drives are created in the browser as before, or on the only switchboard when there is no browser reactor. A Connect with no browser reactor and several switchboards must set it.
 
@@ -451,9 +489,9 @@ A Connect host's `reactor.placement.newDrives` names the backend new drives are 
 ✅ **What to try:** give a Connect host with a switchboard backend `sb` `placement: { newDrives: "sb" }`, run it and add a drive: it appears on the switchboard and `syncManager.list()` in the tab has no remote for it. Stop the switchboard and add another: Connect shows that sb isn't answering.
 
 ---
-## 🚀 **Unreleased** — move a drive in Connect, attachments by drive
+### Move a drive in Connect, attachments by drive
 
-### ✨ Move a drive between its switchboard and this browser
+#### ✨ Move a drive between its switchboard and this browser
 
 For each drive the host keeps on a switchboard, Connect's drive settings now say where it opens and offer one action: **Keep a copy in this browser** for a drive that opens on the switchboard, or **Open on <switchboard> only** for one this browser keeps a copy of. Keeping a copy, or resetting to a config that keeps one, adds the drive's sync remote and waits until the copy holds what the switchboard holds before reads move to it, in every tab; if the copy never arrives, the drive stays on the switchboard and the sync remote is removed again. Opening on the switchboard only removes the sync remote and routes the drive there; the copy already in the browser is left in place, unread, so keeping a copy again later picks up from it.
 
@@ -461,30 +499,30 @@ The choice applies to this browser only. It is stored in IndexedDB, every open t
 
 Placements now reach the router after boot, once each drive is read from its switchboard, so a switchboard that does not answer no longer delays startup. A drive a plugin serves under a hashed slug (`projectHash: true`) is found among its switchboard's drives, so its placement applies under its real id and slug. The drive settings modal (`DriveSettingsModal`, `@powerhousedao/design-system/connect`) takes `children`, rendered after the location settings.
 
-### ✨ Router: config placements after construction
+#### ✨ Router: config placements after construction
 
 `RoutingReactorClient.setConfiguredPlacement(key, backend | undefined)` (`@powerhousedao/reactor-router`) sets the config layer for one collection after the client is built, as an entry of `collections` would. A runtime placement still wins, and `describeRouting()` reports the row with `origin: "config"`.
 
-### ✨ Attachments go to the switchboard that holds their document
+#### ✨ Attachments go to the switchboard that holds their document
 
 `RoutingAttachmentService` (`@powerhousedao/reactor-attachments/client`) sends each call to the attachment service of the backend that serves its `documentId`, found through a resolver such as `RoutingReactorClient.locate`. A call without a document, or for a backend with no service of its own, uses the fallback service. `reserve` takes an optional `documentId` (it is not sent to the server), and so do `preprocess(file, { documentId })`, `upload({ file, documentId })` and `useAttachmentUpload().preprocess(file, { documentId })` (`@powerhousedao/reactor-browser`). A Connect linked to more than one switchboard installs this service, with the first switchboard's attachments as the fallback.
 
 ✅ **What to try:** in a host whose Connect places drive `b` on switchboard `sb`, open Connect, then `?modal=drive-settings&driveId=<b's id>`, and choose **Keep a copy in this browser**: `b` now syncs into the browser, and a second tab shows the same.
 
 ---
-## 🚀 **Unreleased** — Connect opens drives on its switchboards
+### Connect opens drives on its switchboards
 
-### ⚡ A drive placed on a switchboard keeps no copy in the browser
+#### ⚡ A drive placed on a switchboard keeps no copy in the browser
 
 Connect now applies a host's `reactor.placement.drives`. A drive placed on its switchboard's remote backend opens there: Connect adds no sync remote for it, removes one an earlier boot added, and routes every read, listing and write to that switchboard. Its local data, if any, stays in the browser unread. A drive placed on a local backend, or not listed, keeps a synced copy as before. New drives are still created in the browser.
 
 A Connect can link to several switchboards: the router gets one backend per switchboard, named by its key in `reactor.backends`, and a sign-in or sign-out reaches every one of them. A Connect with only a remote backend (no reactor in the browser) opens every drive on its switchboard, and its attachments go there.
 
-### ⚡ The router lists a duplicated document from where it is routed
+#### ⚡ The router lists a duplicated document from where it is routed
 
 `RoutingReactorClient.read.find` (`@powerhousedao/reactor-router`) used to keep the first backend's copy of a document several backends return. It now keeps the copy from the backend the router already routes that id to: a drive's correction, runtime or config placement or learned route, else the document's cached route. With no route, backend order decides as before, and nothing extra is probed. A drive placed on a remote is therefore listed from the remote even while a stale local copy remains.
 
-### ⚡ What the Connect runner serves
+#### ⚡ What the Connect runner serves
 
 The connect runner derives three fields of the served config from the host, which `powerhouse.config.json` refuses:
 
@@ -494,16 +532,16 @@ The connect runner derives three fields of the served config from the host, whic
 
 `projectReactorToConnect` (`@powerhousedao/host-core`) adds `instance.remoteBackends`, and `placeConnectDrives(reactor, defaultDrives)` computes the other two. The runner no longer forces `instance.multiReactor: true`: `reactorClient` selects the router. A `placement.drives` key may now name a drive the Connect host attaches through `config.drives.defaultDrives`.
 
-### ✨ Tabs agree on sync remotes
+#### ✨ Tabs agree on sync remotes
 
 A sync remote one tab adds or removes in the shared worker now reaches every tab's `syncManager.list()`: the worker announces the change after `add` and `remove`, as it does for local peers. `fetchDriveInfo(url, tokenProvider?)` takes an optional token provider (default: the signed-in Renown user's).
 
 ✅ **What to try:** in a host with a switchboard `sb` and a Connect linked to `sb.drives.b.url` with `placement: { drives: { b: "sb" } }`, run `ph run`, open Connect, and edit drive `b`: the edit lands on the switchboard, and `syncManager.list()` in the tab has no remote for `b`.
 
 ---
-## 🚀 **Unreleased** — a Switchboard as a router backend (`@powerhousedao/reactor-browser`)
+### A Switchboard as a router backend (`@powerhousedao/reactor-browser`)
 
-### ✨ `createSwitchboardBackend`
+#### ✨ `createSwitchboardBackend`
 
 `createSwitchboardBackend({ name, url, tokenProvider, signer, documentModels, ... })` from `@powerhousedao/reactor-browser/graphql-client` returns `{ config, notifyCredentialsChanged, dispose }`. `config` is a `RoutableBackendConfig` for `RoutingReactorClient`, so a host other than Connect, such as the monitor, can route to a Switchboard. `url` is the Switchboard's GraphQL endpoint. Connect's own copy of this backend is gone, and Connect now builds its remote through this function.
 
@@ -513,7 +551,7 @@ A sync remote one tab adds or removes in the shared worker now reaches every tab
 - **Facts.** One `SwitchboardFacts` query reads the reactor info, including `access` from the server, and the document types the Switchboard serves. The router's create pre-check uses the types only when the Switchboard's model list is closed. The new inspection field `loadsModelsOnDemand` says whether it is. When a Switchboard loads models on demand, or is too old to say, its types stay open and creates are not checked. A Switchboard that lacks `documentServed`, `createDefaults` or `inspection` fails the read, so the router holds its facts as unknown.
 - **421.** A refusal forgets the drive the request named, so the next request sends no stale `Drive-Id`. Under Node, the default transport (`switchboardFetch`) sends request bodies as streams. Node's fetch resends a request that got a 421, and the resend of a buffered body can fail with a `TypeError` instead of returning the 421. Browsers keep buffered bodies.
 
-### 🐛 Switchboard `/ready` waits for its drives
+#### 🐛 Switchboard `/ready` waits for its drives
 
 `/ready` used to answer 200 about 80 ms before the default drive existed, so a client that waited for `/ready` and then opened `/d/<slug>` could get a 404. It now turns 200 only once the default drive is served. Under `ph run`, it also waits for the drives the host declares and the drives its plugins contribute. `startSwitchboard` takes `readyAfter`, a promise that `/ready` also waits for; if it rejects, the server stays not ready. Remote drives don't hold readiness back, because they sync from another server that may be down.
 
@@ -521,9 +559,9 @@ A sync remote one tab adds or removes in the shared worker now reaches every tab
 
 ---
 
-## 🚀 **Unreleased** — host config: a remote link is a switchboard drive address
+### Host config: a remote link is a switchboard drive address
 
-### ⚡ `remote.url` names a drive, and `reactor.placement.drives` says where each drive opens
+#### ⚡ `remote.url` names a drive, and `reactor.placement.drives` says where each drive opens
 
 A `remote` backend in a host file now links to a switchboard by the address of one of its drives, `<switchboard>/d/<slug>`, for every host kind: Connect, the assistant agent and the reactor monitor. A GraphQL endpoint names the switchboard but not a drive, and sync needs the drive. An `endpoints.graphql` output token or a `/graphql` URL in `remote.url` now fails validation with an error that names the replacement:
 
@@ -545,20 +583,20 @@ The generated `assistant` and `cli` hosts use the new form. A project scaffolded
 
 ---
 
-## 🚀 **Unreleased** — router placement, deadlines and document-type facts (`@powerhousedao/reactor-router`)
+### Router placement, deadlines and document-type facts (`@powerhousedao/reactor-router`)
 
-### ✨ Move a drive while the router runs
+#### ✨ Move a drive while the router runs
 
 `RoutingReactorClient.setPlacement(key, backend | undefined)` places a collection or drive on a backend for this client only, above the `collections` the router was built with; `undefined` removes it and the config applies again. `onRoutingChange(listener)` reports each placement, learned, corrected or forgotten collection route and returns the unsubscribe. Precedence is now corrected > runtime > config > learned > placed: a refusal still corrects either kind of placement, and a later `setPlacement` for that key replaces the correction. `describeRouting()` rows gain `origin` (`"config"` or `"runtime"`) and `configured` (the config's backend), so a client can show where it differs from its config. Nothing is persisted; the caller stores its own runtime placements.
 
-### ⚡ A hung or missing backend no longer stalls the others
+#### ⚡ A hung or missing backend no longer stalls the others
 
 - **Probe deadline.** An ownership probe that does not answer within `probeTimeoutMs` (default 3 s) answers "unknown", so a local create finishes even while a remote hangs.
 - **Health.** A backend may declare `health(): "up" | "down"`. While it reports down, probes answer "unknown" without a request, and `describeRouting().health` lists each declared state.
 - **Provisional routes.** A route found on a backend while an earlier one in the order did not hold the document is probed again after `provisionalRouteMs` (default 30 s), so a document read from a remote during initial sync moves to the local copy once it arrives. Corrected routes and placements never expire.
 - **Routing by collection.** When several backends serve a document, it goes to its drive's corrected, placed or learned backend, so a stale local copy of a drive placed on a remote never wins.
 
-### ✨ Document-type facts and `locate`
+#### ✨ Document-type facts and `locate`
 
 `RoutableBackendConfig.documentTypes?: () => Promise<readonly string[] | undefined>` is read with the facts and lands in `BackendFacts.documentTypes`. A read that answers `undefined` means the backend loads models on demand: creates are not checked, and the facts stay known. A failed read of the facts or of the types makes `known` false. A create of a type the target backend lacks (`create`, `createAsync`, a batch that creates, `drives.create`, `drives.addFile`) throws `UnsupportedByBackendError` before anything is sent. `locate(identifier, signal?)` names the backend a document routes to, for an attachment service that routes by document.
 
@@ -566,9 +604,9 @@ The generated `assistant` and `cli` hosts use the new form. A project scaffolded
 
 ---
 
-## 🚀 **Unreleased** — UUIDv7 action ids and same-millisecond auth bursts
+### UUIDv7 action ids and same-millisecond auth bursts
 
-### ⚡ Action ids sort in creation order; auth bursts are admitted
+#### ⚡ Action ids sort in creation order; auth bursts are admitted
 
 Action ids are now UUIDv7 from `generateActionId` (`@powerhousedao/shared/document-model`), for every document version, including base-reducer 1 and 2 documents. Ids from one process strictly increase, so actions built in the same millisecond keep their creation order wherever the id breaks a tie. `createAction`, the genesis `CREATE_DOCUMENT`/`UPGRADE_DOCUMENT` actions, `purgeDocumentAction`, the base-reducer 1/2 undo marker, the reactor and drive action builders and the workflow piece's `plainAction` use it. Document, node and folder ids stay UUIDv4, and so do the workflow editors' undo-group and redo ids on base-reducer 1 and 2 documents (base-reducer 3 documents use UUIDv7 there; see the undo v3 entry). Code that parsed action ids as v4 should treat them as opaque strings.
 
@@ -578,9 +616,9 @@ Auth-scope actions are now stamped with `nextAuthTimestamp`, which strictly incr
 
 ---
 
-## 🚀 **Unreleased** — PGlite maintenance no longer forces a VACUUM FULL under load
+### PGlite maintenance no longer forces a VACUUM FULL under load
 
-### ⚡ VACUUM FULL waits for a quiet store, by default
+#### ⚡ VACUUM FULL waits for a quiet store, by default
 
 A PGlite store whose `base/` exceeds 256 MB at open gets a one-time `VACUUM FULL`. It used to run 30 minutes after open whether or not the store had gone quiet; on a 20 GB store that held the only connection for a quarter of an hour, every processor batch, workflow tick and request hit Knex's 60 s acquire timeout, and the directory needed about twice its size in free disk meanwhile. The one-time rewrite is now off by default: on a store that is live data rather than bloat it reclaims nothing, a minute of quiet arrives naturally between jobs, and the copies it writes need about twice the store's size in free disk. The new `PH_PGLITE_VACUUM_FULL` setting chooses the policy:
 
@@ -599,9 +637,9 @@ PH_PGLITE_VACUUM_FULL_MAX_DEFER_MS=0      # an explicit deadline overrides the m
 
 ---
 
-## 🚀 **Unreleased** — reactor fixes for base-reducer 1 and 2 documents
+### Reactor fixes for base-reducer 1 and 2 documents
 
-### 🐛 Bug fixes (`@powerhousedao/reactor`)
+#### 🐛 Bug fixes (`@powerhousedao/reactor`)
 
 - **A cold read of revision 0 no longer serves a later keyframe's state.** `writeCache.getState(id, scope, branch, 0)` treated `0` as "no target", resumed from the newest keyframe and returned the head.
 - **A held document reaches the peer once that peer can run it.** A document held from a peer that could not run its protocol version was released with its original ordinals, below the peer's ack, and the next ack trim dropped it unsent. Release backfills now stay in the outbox until a push succeeds. This covers GraphQL peers. A local or worker peer (`LocalChannel`) still drops a push at or below its inbox ack, so a document released toward it never loads there yet.
@@ -612,9 +650,9 @@ PH_PGLITE_VACUUM_FULL_MAX_DEFER_MS=0      # an explicit deadline overrides the m
 
 ---
 
-## 🚀 **Unreleased** — reactor client halves
+### Reactor client halves
 
-### ✨ Highlights
+#### ✨ Highlights
 
 1. **The reactor client is split into a read half and a write half** — `IReactorReadClient` answers from read models, `IReactorWriteClient` enqueues; every write returns a `WriteHandle` with `written`, `readable` and `document()`
 2. **`IReactorClient` stays as a deprecated facade** — every old method and return type keeps working for several releases; each facade write logs one deprecation warning per process
@@ -622,9 +660,9 @@ PH_PGLITE_VACUUM_FULL_MAX_DEFER_MS=0      # an explicit deadline overrides the m
 
 ---
 
-### NEW FEATURES
+#### NEW FEATURES
 
-#### 🔀 Read and write halves (`@powerhousedao/reactor`)
+##### 🔀 Read and write halves (`@powerhousedao/reactor`)
 
 `ReactorClientModule` now carries `read` and `write` beside `client`. The read half (`get`, `getMany`, `find`, relationships, `getOperations`, `subscribe`, `waitForJob`, `getJobStatus`, `drives`) never enqueues; reads that can wait for a consistency token take it as their last parameter. The write half (`create`, `createEmpty`, `upgradeDocument`, `execute`, `executeBatch`, `rename`, `setPreferredEditor`, relationship writes, `deleteDocument(s)`, `loadBatch`, `isDocumentIdTaken`, `evaluateActions`, `describe`, `drives`) resolves when the job is accepted and returns a handle.
 
@@ -639,7 +677,7 @@ const same = await handle.document(); // readable, then the gated read-back
 
 ✅ **What to try:** call `module.write.execute(...)` without awaiting it, then `await handle.readable` where you need the result.
 
-#### 🧭 GraphQL resolvers get the halves on the request context
+##### 🧭 GraphQL resolvers get the halves on the request context
 
 `GraphQLManager` takes `readClient` and `writeClient`. Every resolver context carries `ctx.clients.read`; `ctx.clients.write` exists only for Mutation fields, and a query that reaches for it fails with `WriteClientUnavailableError` naming the field. Package subgraphs get `subgraph.readClient`; `subgraph.reactorClient` stays as the deprecated facade. `document`, `findDocuments` and the four relationship queries accept an optional `consistency: ConsistencyTokenInput` (the shape `JobInfo.consistencyToken` reports), so a client can bound a read after its own write.
 
@@ -654,19 +692,19 @@ query ($id: String!, $c: ConsistencyTokenInput!) {
 }
 ```
 
-#### 🗂️ Write-side identity (reactor migration 028)
+##### 🗂️ Write-side identity (reactor migration 028)
 
 `WriteIdentity` (documentId, branch, slug, documentType, isDeleted) is written inside the executor's transaction for every document-scope create, upgrade and delete. Write-target resolution and `write.describe` read it instead of the document view; rows missing for documents created before the migration fall back to the view once.
 
-#### 🛡️ Permission tables in the reactor store (reactor migration 029)
+##### 🛡️ Permission tables in the reactor store (reactor migration 029)
 
 `DocumentPermission`, `OperationUserPermission` and `DocumentProtection` are created in the reactor store, read through a per-process `PermissionCache` (TTL `DOCUMENT_PERMISSION_CACHE_TTL_MS`, default 30 s; 0 disables), and invalidated by the service's own writes. A purge deletes the purged document's permission rows.
 
-#### 🧩 Processors read through `module.read`
+##### 🧩 Processors read through `module.read`
 
 `IProcessorHostModule` gains `read`; `dispatch` gains `createInDrive(driveId, document, parent?)` and `deleteDocument(docId, propagate?)`, so a processor never needs the write client.
 
-### BREAKING CHANGES
+#### BREAKING CHANGES
 
 None on the wire, and none at compile time for callers of `IReactorClient`. Behaviour that changed:
 
@@ -674,7 +712,7 @@ None on the wire, and none at compile time for callers of `IReactorClient`. Beha
 - `ReactorDriveClient` takes `{ read, write, readModel }`; passing `{ reactor }` still works and is deprecated.
 - The RPC protocol version is 4: a tab and a worker on different versions reload instead of calling missing methods.
 
-### MIGRATION GUIDE
+#### MIGRATION GUIDE
 
 1. No code change is required this release; to upgrade Switchboards on Postgres, follow step 3. Each facade write logs one `[reactor-client] IReactorClient.<method> is deprecated` line per process; set `PH_SILENCE_DEPRECATIONS=1` to silence it.
 2. Move writes to `module.write.<method>(...)` and read back with `handle.document()` or `module.read.get(id, view, signal, receipt.token)`; move reads to `module.read.*`; in processors use `module.read` and `module.dispatch`; in custom subgraph resolvers use `ctx.clients.read` for queries and `ctx.clients.write` for mutations.
@@ -686,15 +724,15 @@ None on the wire, and none at compile time for callers of `IReactorClient`. Beha
    - A grant or revoke it accepts while the 6.3 one starts can be lost, so a user whose access was revoked can keep it on 6.3.
    - Once stopped, it can't start again on that database, with or without document permissions.
 
-### DOCUMENTATION
+#### DOCUMENTATION
 
 - `docs/adr/0006-reactor-client-halves.md` records the decision, the alternatives and the consequences.
 
 ---
 
-## 🚀 **Unreleased** — new documents are headed with `newDocument`
+### New documents are headed with `newDocument`
 
-### ✨ Highlights
+#### ✨ Highlights
 
 1. **One place chooses a new document's versions** — `newDocument` heads a new, uncreated document with the protocol versions the client selects for its type and parent, and the client's create signature policy; every first-party create path goes through it
 2. **The reactor core selects like a client** — `IReactor.create` gives a header without `protocolVersions` the versions the reactor selects for its type, as `newDocument` would (base-reducer 3 for a model whose reducer `createReducer` builds while `undoV3` is on, the default; otherwise 2)
@@ -702,9 +740,9 @@ None on the wire, and none at compile time for callers of `IReactorClient`. Beha
 
 ---
 
-### NEW FEATURES
+#### NEW FEATURES
 
-#### 🧱 `newDocument`
+##### 🧱 `newDocument`
 
 `IReactorReadClient.newDocument(documentType, options?, signal?)` (also on `IReactorClient`, the router client and `GraphQLReactorClient`) returns a document headed with the versions `getCreateProtocolVersions` selects and the client's create signature policy. `NewDocumentOptions` extends `CreateDocumentOptions` with `protocolVersions`, `signaturePolicy`, `initialState`, `name` and `id` (kept only under the legacy policy). Pass the result to `write.create` or `write.drives.addFile`. With `undoV3` on, the default, a new document of a model whose reducer `createReducer` builds is base-reducer 3; any other new document is base-reducer 2. See the undo v3 entry.
 
@@ -714,7 +752,7 @@ None on the wire, and none at compile time for callers of `IReactorClient`. Beha
 
 The `CREATE_DOCUMENT` codec (`createDocumentAction`, `upgradeDocumentAction`, `creationActions`, `creationState`, `documentFromCreation`) is exported from `@powerhousedao/shared/document-model`; `@powerhousedao/reactor` still re-exports the two action creators.
 
-### BREAKING CHANGES
+#### BREAKING CHANGES
 
 - `getCreateProtocolVersions(parentIdentifier?, signal?)` is now `getCreateProtocolVersions({ documentType, parentIdentifier }, signal?)` on `IReactorReadClient`, `IReactorClient` and `IRoutableBackend`.
 - `IReactorReadClient`, `IReactorClient` and `IReactorBrowserClient` declare `newDocument`; out-of-repo implementations must add it.
@@ -724,7 +762,7 @@ The `CREATE_DOCUMENT` codec (`createDocumentAction`, `upgradeDocumentAction`, `c
 - `RemoteDocumentController.from(controller)` without a `documentId` reads the host's `createDefaults` at its first push, so that push can now reject on a failed read. It then creates the remote with `CreateDocument` from the wrapped document's id, initial state and protocol versions, under the host's signature policy, instead of `CreateEmptyDocument`. A legacy header under a v2-required host takes a new, derived id. A Switchboard without `createDefaults` still gets `CreateEmptyDocument`.
 - Importing a `.phd` file keeps the file's `protocolVersions`. A file without them keeps the loader's legacy baseline, base-reducer 1 (legacy replay), as an import is not a create; before this release it was created at base-reducer 2.
 
-### MIGRATION GUIDE
+#### MIGRATION GUIDE
 
 1. Replace `getCreateProtocolVersions(parentId)` with `getCreateProtocolVersions({ documentType, parentIdentifier: parentId })`.
 2. Build new documents with `client.newDocument(type, options)` rather than `module.utils.createDocument()` plus `withSignaturePolicy`, and hand the result to `create` or `drives.addFile`.
@@ -733,9 +771,9 @@ The `CREATE_DOCUMENT` codec (`createDocumentAction`, `upgradeDocumentAction`, `c
 
 ---
 
-## 🚀 **Unreleased** — PGlite storage on NodeFS
+### PGlite storage on NodeFS
 
-### ✨ Highlights
+#### ✨ Highlights
 
 1. **Embedded PGlite stores are plain Postgres data directories** — Switchboard and `ph vetra` open `.ph/reactor-storage` and `.ph/read-storage` through PGlite's NodeFS; the single-file `snapshot.bin` layout is gone
 2. **Every commit is fsynced before it is acknowledged** — on by default; `PH_PGLITE_FSYNC=0` turns power-loss durability off
@@ -743,40 +781,40 @@ The `CREATE_DOCUMENT` codec (`createDocumentAction`, `upgradeDocumentAction`, `c
 
 ---
 
-### NEW FEATURES
+#### NEW FEATURES
 
-#### 💾 PGlite on NodeFS
+##### 💾 PGlite on NodeFS
 
 Each embedded PGlite store is now a plain PGDATA directory on disk, and Postgres runs its own crash recovery on open. Writes no longer serialize the whole database into one file: at a 10 MB store a 10-row transaction commits in about 2 ms with fsync on where it took 50 ms, at 1 GB the old layout took 1.6 s per transaction, and a cold open takes about 0.1 s for stores up to 1 GB. Connect's IndexedDB storage is unchanged.
 
 `PH_PGLITE_FSYNC` controls durability. On (the default), every commit reaches the device before the write is acknowledged. `PH_PGLITE_FSYNC=0` keeps commits in the OS page cache: a process crash loses nothing, but an OS crash or power loss can corrupt the store. Use it on test runners, not in production.
 
-#### 🔄 One-time conversion of snapshot stores
+##### 🔄 One-time conversion of snapshot stores
 
 On first boot, each store that still holds a `snapshot.bin` is extracted next to itself, opened, checked (`pg_control` system identifier plus a full read of every user table), swapped into place, and the old directory is deleted. Stale loose files beside the snapshot are ignored; the snapshot is authoritative. The conversion is idempotent across interruptions and needs free disk for one extra copy of the store while it runs. It runs before the PG major detection, so a PG16 snapshot store now migrates under `PH_MIGRATE_PGLITE=true` instead of logging "No PG_VERSION; skipping".
 
-### BREAKING CHANGES
+#### BREAKING CHANGES
 
-#### `PGLITE_FLUSH_INTERVAL_MS` removed
+##### `PGLITE_FLUSH_INTERVAL_MS` removed
 
 There is no flush to schedule. Switchboard warns once when the variable is set and ignores it.
 
-#### A full disk aborts the store
+##### A full disk aborts the store
 
 A failed WAL write or fdatasync is a Postgres PANIC. Switchboard exits through its fatal-shutdown path, as it did on a flush error, but the signal is the PGlite abort rather than a flush callback.
 
-#### `@powerhousedao/pglite-fs` is no longer part of this repository
+##### `@powerhousedao/pglite-fs` is no longer part of this repository
 
 The durable NodeFS subclass and the conversion live in `@powerhousedao/reactor-api`. Published `@powerhousedao/pglite-fs` versions stay on npm; a maintainer may run `npm deprecate @powerhousedao/pglite-fs`. Downstream repos that carry a `patches/@powerhousedao__pglite-fs@*.patch` drop it with the dependency.
 
-### MIGRATION GUIDE
+#### MIGRATION GUIDE
 
 1. Make sure the volume holding `.ph/` has free space for one extra copy of its largest store before the first boot on this release.
 2. Start Switchboard or `ph vetra`. Each store converts once; one info line per store reports the snapshot size, the converted size and the duration.
 3. Remove `PGLITE_FLUSH_INTERVAL_MS` from deployments.
 4. To downgrade, run the previous release on the same directory: its AtomicNodeFs imports the converted directory through its legacy path on first open and writes `snapshot.bin` beside it. Running this release again converts once more.
 
-### BUG FIXES AND IMPROVEMENTS
+#### BUG FIXES AND IMPROVEMENTS
 
 - PG16 snapshot stores migrate to PG17 under `PH_MIGRATE_PGLITE=true`; the snapshot layout used to hide `PG_VERSION` from the migration.
 - The "Removed stale PGLite lockfile" warning no longer fires on every boot; `postmaster.pid` and `pg_wal/xlogtemp.*` left by a clean close are removed before open.
@@ -784,18 +822,18 @@ The durable NodeFS subclass and the conversion live in `@powerhousedao/reactor-a
 - First boot of a new store and the one-time conversion sync the written tree once instead of after every file: a fresh store is ready in under a second instead of 8 s, and a 45 MB snapshot converts in 0.3 s instead of 5 s, with the same bytes on disk before the first write is acknowledged.
 
 ---
-## 🚀 **Unreleased** — a failed action with a skip keeps the rewind
+### A failed action with a skip keeps the rewind
 
-### BUG FIXES AND IMPROVEMENTS
+#### BUG FIXES AND IMPROVEMENTS
 
 - When an action with a skip throws, the base reducer now keeps the rewound state and the skip, for every base-reducer version. It used to restore the pre-skip state and zero the skip while the stored operation kept it, so replicas holding the same log could end with different states after a load reshuffle.
 - Existing documents whose stored history has a failed operation with a skip keep their old state while a write-cache keyframe at or after that operation exists. They converge once those keyframes are rebuilt (inspector admin op `rebuildKeyframes`, then the next cold rebuild) or the document is synced fresh. The document view catches up on the next write to that scope.
 
 ---
 
-## 🚀 **Unreleased** — with documentDecisions on, a load places a late operation by timestamp, not by the sender's index
+### With documentDecisions on, a load places a late operation by timestamp, not by the sender's index
 
-### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
+#### 🔁 Fewer permanent divergences when a late operation arrives (documentDecisions on)
 
 When a reactor loaded operations from a peer, it treated a local operation as preceding the batch whenever its local index was below the batch's lowest index on the peer. After reshuffles the two index spaces are unrelated (a switchboard can run hundreds of indexes ahead of a spoke). So a late operation stamped before a spoke's own newer ones was appended behind them, and the spoke's document differed from everyone else's for good.
 
