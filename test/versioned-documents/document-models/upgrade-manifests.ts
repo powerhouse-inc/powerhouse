@@ -3,8 +3,8 @@
  * This file is auto-generated and updated by codegen
  */
 import type { UpgradeManifest } from "document-model";
-import { todoUpgradeManifest } from "document-models/todo/upgrades";
+import * as codeFirstSource0 from "./todo/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
-  todoUpgradeManifest,
+  codeFirstSource0.todoUpgradeManifest,
 ];

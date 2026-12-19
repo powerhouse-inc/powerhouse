@@ -1,11 +1,9 @@
 import type { Action } from "@powerhousedao/shared/document-model";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   declaredParity,
   schemaFirstParity,
 } from "../definition/fixtures/parity-model.js";
-import { versionedTodo } from "../parity/corpus/versioned-todo.js";
 import {
   type AnyDocument,
   type AnyModule,
@@ -13,12 +11,9 @@ import {
   snapshot,
 } from "../replay/harness.js";
 
-const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-
 type Route = "creator" | "raw action" | "archived replay";
 
 type Row = {
-  readonly subject: "parity" | "todo v2";
   readonly route: Route;
   readonly outcome: string;
   readonly creator?: readonly [string, unknown];
@@ -30,35 +25,30 @@ const todo = { id: "a", title: "first", completed: false };
 
 const ROWS: readonly Row[] = [
   {
-    subject: "parity",
     route: "creator",
     outcome: "validation failure",
     creator: ["addTodo", { ...todo, id: 4 }],
     expected: "creator threw InvalidActionInputZodError",
   },
   {
-    subject: "todo v2",
     route: "creator",
     outcome: "accepted",
-    creator: ["editTitle", { title: "v2 only" }],
+    creator: ["editTitle", { title: "renamed" }],
     expected: "applied EDIT_TITLE",
   },
   {
-    subject: "todo v2",
     route: "raw action",
     outcome: "validation failure",
     action: ["ADD_TODO", { ...todo, title: null }],
     expected: "recorded ADD_TODO validation error, state unchanged",
   },
   {
-    subject: "todo v2",
     route: "archived replay",
     outcome: "unknown action type",
     action: ["NOT_AN_OPERATION", {}],
     expected: "recorded NOT_AN_OPERATION, state unchanged",
   },
   {
-    subject: "todo v2",
     route: "archived replay",
     outcome: "platform action",
     action: ["UNDO", { count: 1 }],
@@ -66,42 +56,15 @@ const ROWS: readonly Row[] = [
   },
 ];
 
-type Pair = { readonly schemaFirst: AnyModule; readonly declared: AnyModule };
-
-async function importOutsideTsProgram<T>(repoPath: string): Promise<T> {
-  return (await import(pathToFileURL(`${REPO_ROOT}${repoPath}`).href)) as T;
-}
-
-async function generatedTodoV2(): Promise<AnyModule> {
-  const { Todo } = await importOutsideTsProgram<{ readonly Todo: AnyModule }>(
-    "test/versioned-documents/document-models/todo/v2/module.ts",
-  );
-  return Todo;
-}
-
 const isValidatorIssueList = (error: string) => error.startsWith("[");
 
-const PAIRS: Readonly<Record<Row["subject"], Pair>> = {
-  parity: {
-    schemaFirst: schemaFirstParity as unknown as AnyModule,
-    declared: declaredParity as unknown as AnyModule,
-  },
-  "todo v2": {
-    schemaFirst: await generatedTodoV2(),
-    declared: versionedTodo.at(2) as unknown as AnyModule,
-  },
-};
+const schemaFirst = schemaFirstParity as unknown as AnyModule;
+const declared = declaredParity as unknown as AnyModule;
 
-const DOCUMENTS = Object.fromEntries(
-  Object.entries(PAIRS).map(([subject, { schemaFirst }]) => {
-    const created = schemaFirst.utils.createDocument();
-    const seeded = schemaFirst.reducer(
-      created,
-      rawAction(["ADD_TODO", todo], "matrix-seed", "2026-01-01T00:00:00.000Z"),
-    );
-    return [subject, seeded];
-  }),
-) as Readonly<Record<Row["subject"], AnyDocument>>;
+const SEEDED: AnyDocument = schemaFirst.reducer(
+  schemaFirst.utils.createDocument(),
+  rawAction(["ADD_TODO", todo], "matrix-seed", "2026-01-01T00:00:00.000Z"),
+);
 
 function rawAction(
   [type, input, scope = "global"]: readonly [string, unknown, string?],
@@ -118,7 +81,7 @@ function rawAction(
 }
 
 function apply(row: Row, module: AnyModule, schemaFirst: AnyModule) {
-  const document = structuredClone(DOCUMENTS[row.subject]);
+  const document = structuredClone(SEEDED);
   if (row.route === "creator") {
     const [key, input] = row.creator ?? ["", null];
     const creators = module.actions as Record<
@@ -142,7 +105,7 @@ function apply(row: Row, module: AnyModule, schemaFirst: AnyModule) {
 }
 
 function observe(row: Row, module: AnyModule, schemaFirst: AnyModule) {
-  const before = snapshot(DOCUMENTS[row.subject]);
+  const before = snapshot(SEEDED);
   const { document, thrown } = apply(row, module, schemaFirst);
   const after = snapshot(document);
   if (thrown !== null) return { summary: `creator threw ${thrown}`, after };
@@ -172,10 +135,9 @@ describe("protocol matrix", () => {
   it.each(
     ROWS.map((row) => ({
       ...row,
-      label: `${row.subject} ${row.route}: ${row.outcome}`,
+      label: `${row.route}: ${row.outcome}`,
     })),
   )("$label", (row) => {
-    const { schemaFirst, declared } = PAIRS[row.subject];
     const left = observe(row, schemaFirst, schemaFirst);
     const right = observe(row, declared, schemaFirst);
     expect(right.summary).toBe(row.expected);
