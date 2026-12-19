@@ -1,3 +1,16 @@
+## 6.3.0-dev.29 (2026-12-19)
+
+### 🚀 Features
+
+- **academy:** record and triage the core docs eval baseline ([#3513](https://github.com/powerhouse-inc/powerhouse/pull/3513))
+- **academy:** add editor, GraphQL client and reactor-mcp core docs eval tasks ([#3512](https://github.com/powerhouse-inc/powerhouse/pull/3512))
+- **academy:** add add-a-version, connect-page and switchboard-config core docs eval tasks ([#3511](https://github.com/powerhouse-inc/powerhouse/pull/3511))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.28 (2026-12-18)
 
 ### 🚀 Features
