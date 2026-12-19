@@ -20,8 +20,8 @@ import { findSubgraphNameConflict } from "../utils/subgraph-type-lint.js";
 import { warnSubgraphTypeConflicts } from "../utils/warn-subgraph-type-conflicts.js";
 
 const INDEX_FILE_EXPECTATION = {
-  "schema-first": "a class extending BaseSubgraph with a string literal `name`",
-  "code-first":
+  legacy: "a class extending BaseSubgraph with a string literal `name`",
+  current:
     "a class extending Subgraph with a string literal `static subgraphName`",
 } satisfies Record<SubgraphStyle, string>;
 
@@ -72,7 +72,9 @@ export async function startGenerateSubgraph(
   } else if (name) {
     if (!force) await assertSubgraphNameFree(projectDir, name);
     await generateSubgraph(name, project, {
-      codeFirst: !holdsLegacySubgraphFiles(projectDir, name),
+      createAs: holdsLegacySubgraphFiles(projectDir, name)
+        ? "legacy"
+        : "current",
     });
   } else if (dir) {
     const dirName = resolveModuleDirName(

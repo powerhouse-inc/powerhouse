@@ -364,7 +364,9 @@ describe("context.module and the scope builders", () => {
             },
           }),
         ),
-      ).toStrictEqual([["PH-DM-DECLARATION-INVALID", "operations.input"]]);
+      ).toStrictEqual([
+        ["PH-DM-DECLARATION-INVALID", "module.operations.mutate.input"],
+      ]);
       expect(
         codesOf(() =>
           model.module("retry", {

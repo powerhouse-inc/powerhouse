@@ -32,6 +32,22 @@ export function registerTypeDescriptor<T extends AnyTypeDescriptor>(
   return descriptor;
 }
 
+type ScalarFactory = { readonly role: ScalarFactoryRole<string> };
+
+export type ScalarFactoryRole<TCall extends string> =
+  `field-use factory; call it, as ${TCall}({ required: true })`;
+
+export function scalarFactoryRole<TCall extends string>(
+  call: TCall,
+): ScalarFactoryRole<TCall> {
+  return `field-use factory; call it, as ${call}({ required: true })`;
+}
+
+/** The call a factory's role tells the author to write. */
+export function scalarFactoryCall(factory: ScalarFactory): string {
+  return factory.role.slice(factory.role.indexOf("call it, as ") + 12);
+}
+
 export function registerScalarFactory<T extends object>(factory: T): T {
   registry.scalarFactories.add(factory);
   return factory;
@@ -53,7 +69,7 @@ export function isTypeDescriptor(value: unknown): value is AnyTypeDescriptor {
   );
 }
 
-export function isScalarFactory(value: unknown): boolean {
+export function isScalarFactory(value: unknown): value is ScalarFactory {
   return typeof value === "function" && registry.scalarFactories.has(value);
 }
 

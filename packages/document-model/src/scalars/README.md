@@ -1,13 +1,13 @@
 # Scalars
 
-This directory holds the scalar catalog, the 21 scalars such as `PHID`, `Amount_Money` and `DateTime`, and `defineScalar`, which a project uses to declare its own scalars. `document-model/scalars` exports both.
+This directory holds the scalar catalog: the 21 scalars such as `PHID`, `Amount_Money` and `DateTime`. `document-model/scalars` exports it together with `defineScalar`, which a project uses to declare its own scalars.
 
 ## Where each part lives
 
 - `types.ts` defines `ScalarDefinition`, its brand and version, and the metadata a definition carries.
 - `declarations/` has one file per catalog scalar. `catalog.ts` lists them in catalog order.
 - `define-catalog-scalar.ts` brands and freezes a catalog declaration.
-- `define-scalar.ts` checks a project scalar's input and derives its metadata. `representation.ts` reads the representation a zod schema states.
+- `../definition/dsl/define-scalar.ts` checks a project scalar's input, derives its metadata and makes the scalar callable. It is in `dsl` because calling a scalar makes a field. `representation.ts` reads the representation a zod schema states.
 - `coercion.ts` and `scalar-literal.ts` build the explicit coercions some catalog scalars declare. `parseLiteral` reads `ScalarLiteralNode`, a closed literal grammar, so a declaration never needs graphql-js.
 
 ## Metadata
@@ -19,9 +19,9 @@ Every definition this release makes carries `representation` beside its schema, 
 | `representation` | The wire shape of a value: `string`, `number`, `boolean`, `json-object`, `json` or `opaque`. It picks the literal kinds a derived coercion accepts.                              |
 | `coercion`       | The GraphQL coercion: `parseValue`, `parseLiteral` and `serialize`. Absent means derived: the schema runs on every path, and only the literal kinds of `representation` parse. |
 
-Nothing on this release reads these fields: not the GraphQL host, codegen or attachments. A later release's code-first tooling will.
+Nothing on this release reads these fields: not the GraphQL host, codegen or attachments. A later release's `defineDocumentModel` tooling will.
 
-A version 1 definition from a release before this metadata has neither field, so `ScalarDefinition` declares them optional. `DescribedScalarDefinition` is the type the catalog and `defineScalar` return, with `representation` present.
+A version 1 definition from a release before this metadata has neither field, so `ScalarDefinition` declares them optional. `DescribedScalarDefinition` is a definition with `representation` present: the type of a catalog scalar, and of a `defineScalar` scalar, which is also a function that makes a field.
 
 ### Catalog scalars
 

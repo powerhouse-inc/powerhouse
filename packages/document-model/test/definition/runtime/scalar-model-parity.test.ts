@@ -6,10 +6,14 @@ import {
   materialize,
   ph,
 } from "../../../src/definition/index.js";
+import { catalogScalarFactories } from "../../../src/definition/dsl/scalar-fields.js";
 import { documentModelScalars } from "../../../src/scalars/catalog.js";
 import { catalogScalarCases } from "../../scalars/catalog-cases.js";
 
 const names = documentModelScalars.map((definition) => definition.name);
+const factories = Object.values(catalogScalarFactories);
+const factoryOf = (name: string) =>
+  factories.find((factory) => factory().scalarName === name)!;
 const operationKey = (name: string) => `set${pascalCase(name)}`;
 
 const context = defineDocumentModel({
@@ -25,7 +29,7 @@ const context = defineDocumentModel({
         fields: Object.fromEntries(
           documentModelScalars.map((definition) => [
             definition.name,
-            ph.scalar(definition),
+            factoryOf(definition.name)(),
           ]),
         ) as never,
       }),
@@ -44,7 +48,7 @@ const setters = context.module("setters", {
         operationKey(definition.name),
         global({
           input: ph.input({
-            fields: { value: ph.scalar(definition, { required: true }) },
+            fields: { value: factoryOf(definition.name)({ required: true }) },
           }),
           reduce(state: Record<string, unknown>, input: { value: unknown }) {
             state[definition.name] = input.value;
@@ -98,7 +102,7 @@ function persistedAction(name: string, value: unknown, index: number): Action {
   } as unknown as Action;
 }
 
-describe("a catalog scalar in a code-first model", () => {
+describe("a catalog scalar in a defineDocumentModel model", () => {
   it("has a setter per scalar the catalog offers a document model", () => {
     expect([...actionTypes]).toStrictEqual([
       ["Unknown", "SET_UNKNOWN"],

@@ -53,8 +53,8 @@ export type ScalarValue<T> =
 
 /** The definition format version `value` is branded with, if it has a brand. */
 export function scalarDefinitionVersion(value: unknown): unknown {
-  return typeof value === "object" &&
-    value !== null &&
+  return value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
     SCALAR_DEFINITION in value
     ? value[SCALAR_DEFINITION]
     : undefined;

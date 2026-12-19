@@ -1,7 +1,7 @@
 import { buildSchema, GraphQLError, GraphQLInputObjectType } from "graphql";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { DescriptorWalk } from "../../../src/definition/compiler/descriptor-walk.js";
 import { compilerDiagnostics } from "../../../src/definition/compiler/diagnostic-codes.js";
 import { ph } from "../../../src/definition/dsl/field.js";
@@ -375,9 +375,9 @@ describe("an input default a validator rejects", () => {
       schema: z.string().min(3, "Too short.").regex(/^\d+$/, "Digits only."),
     });
     expect(
-      compileAndBuild(
-        probe(ph.scalar(Code, { defaultValue: "a" })),
-      ).refused.map(({ message }) => message),
+      compileAndBuild(probe(Code({ defaultValue: "a" }))).refused.map(
+        ({ message }) => message,
+      ),
     ).toStrictEqual([
       'defaultValue is not a valid value of type Code: "a" is not a valid Code: Too short; Digits only.',
     ]);
@@ -406,9 +406,9 @@ describe("an input default a validator rejects", () => {
       schema,
     });
     expect(
-      compileAndBuild(
-        probe(ph.scalar(Positive, { defaultValue: "abc" })),
-      ).refused.map((diagnostic) => diagnostic.message),
+      compileAndBuild(probe(Positive({ defaultValue: "abc" }))).refused.map(
+        (diagnostic) => diagnostic.message,
+      ),
     ).toStrictEqual([message]);
   });
 });

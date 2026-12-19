@@ -130,7 +130,7 @@ function thrownReason(error: unknown): string {
 }
 
 function resolvedTarget(
-  reference: ReferenceDescriptor<unknown, unknown>,
+  reference: ReferenceDescriptor,
 ): AnyTypeDescriptor | undefined {
   try {
     return resolveReference(reference);
@@ -192,7 +192,7 @@ export function inputDefaultProblem(
     case "scalar":
       return scalarProblem(field as ScalarDescriptor<unknown, unknown>, value);
     case "list": {
-      const { item } = field as ListDescriptor<unknown, unknown>;
+      const { item } = field as ListDescriptor;
       // GraphQL coerces a single value into a one-item list.
       if (!isList(value)) {
         return inputDefaultProblem(item, value);
@@ -204,9 +204,7 @@ export function inputDefaultProblem(
       return null;
     }
     case "ref": {
-      const target = resolvedTarget(
-        field as ReferenceDescriptor<unknown, unknown>,
-      );
+      const target = resolvedTarget(field as ReferenceDescriptor);
       switch (target?.kind) {
         case "enum":
           return enumProblem(target as EnumDescriptor, value);
@@ -225,12 +223,12 @@ function objectTargets(
 ): InputDescriptor[] {
   if (value === undefined || value === null) return [];
   if (field.kind === "list") {
-    const { item } = field as ListDescriptor<unknown, unknown>;
+    const { item } = field as ListDescriptor;
     const members = isList(value) ? value : [value];
     return members.flatMap((member) => objectTargets(item, member));
   }
   if (field.kind !== "ref" || !isInputObject(value)) return [];
-  const target = resolvedTarget(field as ReferenceDescriptor<unknown, unknown>);
+  const target = resolvedTarget(field as ReferenceDescriptor);
   if (target?.kind !== "input") return [];
   const input = target as InputDescriptor;
   return [

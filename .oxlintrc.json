@@ -1205,8 +1205,8 @@
                 "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
               },
               {
-                "regex": "(^|/)code-first(/|$)",
-                "message": "Code-first subgraph hosting enters reactor-api through graphql-manager.ts, packages/subgraph-extraction.ts and the package entry only. Call codeFirstCheck from one of those, or export the piece from index.mts."
+                "regex": "(^|/)subgraph-class(/|$)",
+                "message": "Subgraph class hosting enters reactor-api through graphql-manager.ts, packages/subgraph-extraction.ts and the package entry only. Call checkSubgraphClass from one of those, or export the piece from index.mts."
               }
             ]
           }
@@ -1233,7 +1233,7 @@
       }
     },
     {
-      "files": ["packages/reactor-api/src/graphql/code-first/**/*.ts"],
+      "files": ["packages/reactor-api/src/graphql/subgraph-class/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -1245,7 +1245,7 @@
               },
               {
                 "regex": "(^|/)document-model-schema(/|$)",
-                "message": "Code-first subgraphs compile through document-model's public subgraph API, never through the host's document-model schema building."
+                "message": "Subgraph classes compile through document-model's public subgraph API, never through the host's document-model schema building."
               }
             ]
           }
@@ -1570,8 +1570,8 @@
                 "message": "Document-model schema building does not depend on subgraph hosting. Subgraphs build on this folder from their own."
               },
               {
-                "regex": "(^|/)code-first(/|$)",
-                "message": "Code-first subgraph hosting enters reactor-api through graphql-manager.ts, packages/subgraph-extraction.ts and the package entry only. Call codeFirstCheck from one of those, or export the piece from index.mts."
+                "regex": "(^|/)subgraph-class(/|$)",
+                "message": "Subgraph class hosting enters reactor-api through graphql-manager.ts, packages/subgraph-extraction.ts and the package entry only. Call checkSubgraphClass from one of those, or export the piece from index.mts."
               }
             ]
           }

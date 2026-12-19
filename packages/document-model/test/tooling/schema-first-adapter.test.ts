@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineScalar } from "../../scalars.js";
 import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
-import { adaptCodeFirstDocumentModelSource } from "../../src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
+import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import { adaptSchemaFirstDocumentModelModule } from "../../src/definition/tooling/schema-first/schema-first-document-model-module-adapter.js";
 import {
-  codeFirstParity,
+  declaredParity,
   schemaFirstParity,
 } from "../definition/fixtures/parity-model.js";
 import { operation, storedModel } from "./project-fixtures.js";
@@ -72,19 +72,16 @@ function codesAndPaths(value: unknown) {
 }
 
 describe("adaptSchemaFirstDocumentModelModule", () => {
-  it("normalizes a generated module to the model its code-first twin compiles to", () => {
+  it("normalizes a generated module to the model its defineDocumentModel twin compiles to", () => {
     const schemaFirst = adaptSchemaFirstDocumentModelModule(
       schemaFirstParity,
       source,
     );
-    const codeFirst = adaptCodeFirstDocumentModelSource(
-      codeFirstParity,
-      source,
-    );
+    const declared = adaptDocumentModelSource(declaredParity, source);
     expect(schemaFirst.diagnostics).toEqual([]);
-    expect(codeFirst.diagnostics).toEqual([]);
+    expect(declared.diagnostics).toEqual([]);
     expect(hostView(schemaFirst.artifacts[0].definition)).toEqual(
-      hostView(codeFirst.artifacts[0].definition),
+      hostView(declared.artifacts[0].definition),
     );
   });
 

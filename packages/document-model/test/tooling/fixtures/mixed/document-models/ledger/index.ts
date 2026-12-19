@@ -13,7 +13,7 @@ const model = defineDocumentModel({
       schema: ph.object("LedgerState", {
         fields: {
           total: ph.Int({ required: true }),
-          iban: ph.scalar(Iban),
+          iban: Iban(),
         },
       }),
       initialValue: { total: 0, iban: null },

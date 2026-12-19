@@ -50,7 +50,7 @@ export default defineConfig({
       "src/file-builders/hosts/outputs-file.test.ts",
       "src/file-builders/clis/generate-cli-docs.test.ts",
       "src/file-builders/boilerplate/migrate-style.test.ts",
-      "test/code-first/*.test.ts",
+      "test/authoring/*.test.ts",
     ],
     exclude: ["**/node_modules/**", "**/dist/**"],
   },

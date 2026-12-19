@@ -16,11 +16,7 @@ import {
   documentModelScalars,
   getCatalogScalar,
 } from "../../../src/scalars/catalog.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
-import {
-  SCALAR_DEFINITION,
-  type ScalarDefinition,
-} from "../../../src/scalars/types.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 
 function rejection(action: () => unknown): DefinitionDiagnostic {
   try {
@@ -132,9 +128,9 @@ describe("catalog scalar factories", () => {
   });
 });
 
-describe("ph.scalar", () => {
-  it("makes a field use of a project scalar that carries its definition", () => {
-    const field = ph.scalar(PhoneNumber, {
+describe("a custom scalar", () => {
+  it("makes a field that carries its definition", () => {
+    const field = PhoneNumber({
       required: true,
       description: "Where to call.",
     });
@@ -150,53 +146,75 @@ describe("ph.scalar", () => {
     expect(field.validator.safeParse("+15550100").success).toBe(true);
     expect(field.validator.safeParse("555").success).toBe(false);
     expect(field.validator.safeParse(null).success).toBe(false);
-    expect(ph.scalar(PhoneNumber).validator.safeParse(null).success).toBe(true);
+    expect(PhoneNumber().validator.safeParse(null).success).toBe(true);
     expectTypeOf<OutputOf<typeof field>>().toEqualTypeOf<string>();
-    expectTypeOf<
-      OutputOf<ReturnType<typeof ph.scalar<"Point", { x: number; y: number }>>>
-    >().toEqualTypeOf<{ x: number; y: number } | null | undefined>();
+    const point = Point();
+    expectTypeOf<OutputOf<typeof point>>().toEqualTypeOf<
+      { x: number; y: number } | null | undefined
+    >();
   });
 
-  it("accepts a catalog definition as the same scalar its builder makes", () => {
-    const PHID = getCatalogScalar("PHID");
-    if (PHID === undefined) throw new Error("PHID is a catalog scalar");
-    expect(ph.scalar(PHID).identity).toStrictEqual(ph.PHID().identity);
-    expect(ph.scalar(PHID).definition).toBe(ph.PHID().definition);
-  });
-
-  it("carries equals only on a scalar with a string schema", () => {
+  it("carries equals only with a string schema", () => {
     expect(
-      ph
-        .scalar(PhoneNumber, { equals: "\\+1.*" })
-        .validator.safeParse("+445550100").success,
+      PhoneNumber({ equals: "\\+1.*" }).validator.safeParse("+445550100")
+        .success,
     ).toBe(false);
-    expect(
-      rejection(() => ph.scalar(Point, { equals: "x" } as never)),
-    ).toMatchObject({
+    expect(rejection(() => Point({ equals: "x" } as never))).toMatchObject({
       code: "PH-DEF-FIELD-OPTION-UNSUPPORTED",
       path: ["options", "equals"],
       received: "Point",
     });
   });
 
-  it("refuses a catalog scalar only the reactor host declares", () => {
-    const JSONObject = getCatalogScalar("JSONObject");
-    if (JSONObject === undefined)
-      throw new Error("JSONObject is a catalog scalar");
-    expect(rejection(() => ph.scalar(JSONObject))).toStrictEqual({
-      code: "PH-SCALAR-INTERNAL",
+  it("takes the options of a built-in scalar only", () => {
+    const options = { requird: true };
+    const refused = rejection(() => ph.String(options as never));
+    expect(refused.code).toBe("PH-DEF-FIELD-OPTION-UNSUPPORTED");
+    expect(
+      rejection(() =>
+        // @ts-expect-error no field takes this option
+        PhoneNumber(options),
+      ),
+    ).toStrictEqual(refused);
+  });
+
+  it.each([
+    [
+      "a field",
+      (scalar: never) => ph.object("Contact", { fields: { phone: scalar } }),
+      ["options", "fields", "phone"],
+    ],
+    ["a list item", (scalar: never) => ph.list(scalar), ["item"]],
+  ])("is refused as %s until it is called", (_, use, path) => {
+    expect(rejection(() => use(PhoneNumber as never))).toStrictEqual({
+      code: "PH-SCALAR-FACTORY-AS-FIELD",
       severity: "error",
       phase: "definition",
-      definition: { kind: "scalar", key: "JSONObject" },
-      path: ["definition"],
-      message:
-        "JSONObject is internal to the reactor host. A document model cannot use it.",
-      received: "JSONObject",
-      repair:
-        "Use ph.Unknown() for an unconstrained value, or ph.object(...) for a structured one.",
+      path,
+      message: "A scalar factory was used as a field without being called.",
+      expected: "field use",
+      received:
+        "field-use factory; call it, as PhoneNumber({ required: true })",
+      repair: "PhoneNumber({ required: true })",
     });
   });
 
+  it("is refused by ph.ref at once, as a built-in scalar is", () => {
+    expect(rejection(() => ph.ref(PhoneNumber as never))).toMatchObject({
+      code: "PH-DEF-REFERENCE-TARGET-INVALID",
+      received: "scalar factory",
+      repair:
+        "Call the scalar instead of wrapping it in ph.ref, as in PhoneNumber({ required: true }).",
+    });
+    expect(rejection(() => ph.ref(ph.String as never))).toMatchObject({
+      code: "PH-DEF-REFERENCE-TARGET-INVALID",
+      repair:
+        "Call the scalar instead of wrapping it in ph.ref, as in ph.String({ required: true }).",
+    });
+  });
+});
+
+describe("a scalar ph does not offer", () => {
   it("offers host-only scalars as hostScalars, which a document model refuses", () => {
     const field = hostScalars.JSONObject({ required: true });
     expect(field.scalarName).toBe("JSONObject");
@@ -234,6 +252,8 @@ describe("ph.scalar", () => {
       path: ["EmailAdress"],
       message: "ph.EmailAdress names no catalog scalar.",
       received: "ph.EmailAdress",
+      repair:
+        "Correct the factory name. A scalar of your own, made with defineScalar, is called without ph, as in EmailAdress().",
     });
     expect(rejection(() => factories.EmailAdress).expected).toContain(
       " EmailAddress, ",
@@ -242,11 +262,17 @@ describe("ph.scalar", () => {
 
   it("refuses a host-only scalar factory as the reactor host's own", () => {
     const factories = ph as unknown as Record<string, unknown>;
-    expect(rejection(() => factories.JSONObject)).toMatchObject({
+    expect(rejection(() => factories.JSONObject)).toStrictEqual({
       code: "PH-SCALAR-INTERNAL",
+      severity: "error",
+      phase: "definition",
       definition: { kind: "scalar", key: "JSONObject" },
+      path: ["JSONObject"],
       message:
         "JSONObject is internal to the reactor host. A document model cannot use it.",
+      received: "JSONObject",
+      repair:
+        "Use ph.Unknown() for an unconstrained value, or ph.object(...) for a structured one.",
     });
   });
 
@@ -254,35 +280,5 @@ describe("ph.scalar", () => {
     const factories = ph as unknown as Record<PropertyKey, unknown>;
     expect(factories.then).toBeUndefined();
     expect(factories[Symbol.iterator]).toBeUndefined();
-  });
-
-  it("refuses a value that is not a scalar definition", () => {
-    expect(
-      rejection(() => ph.scalar({ name: "Fake", schema: z.string() } as never)),
-    ).toStrictEqual({
-      code: "PH-SCALAR-DEFINITION-INVALID",
-      severity: "error",
-      phase: "definition",
-      path: ["definition"],
-      message: "ph.scalar takes a scalar definition returned by defineScalar.",
-      expected:
-        "a ScalarDefinition from defineScalar in document-model/scalars",
-      received: "object",
-      repair:
-        "Pass the value defineScalar returned, or use a ph.<Scalar>() factory for a catalog scalar.",
-    });
-  });
-
-  it("refuses a definition of another format version", () => {
-    const future = {
-      ...PhoneNumber,
-      [SCALAR_DEFINITION]: 2,
-    } as unknown as ScalarDefinition<"PhoneNumber", string>;
-    expect(rejection(() => ph.scalar(future))).toMatchObject({
-      code: "PH-SCALAR-DEFINITION-INVALID",
-      message:
-        "The scalar definition has format version 2; this release reads version 1.",
-      received: "2",
-    });
   });
 });

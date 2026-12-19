@@ -65,7 +65,7 @@ async function importModule(
   }
 }
 
-/** The host's admission of the code-first subgraphs, replayed against its built-in subgraphs and the package's document models. */
+/** The host's admission of the `Subgraph` classes, replayed against its built-in subgraphs and the package's document models. */
 async function replayHostAdmission(
   { subgraphs }: SubgraphDefinitions,
   artifacts: ProjectDefinitions["artifacts"],
@@ -111,7 +111,7 @@ const usesPackageScalars = ({ subgraphs }: SubgraphDefinitions) =>
   );
 
 /**
- * `undefined` when the project has no code-first subgraph: then nothing here
+ * `undefined` when the project has no `Subgraph` class: then nothing here
  * imports a module, and projects without one keep the reports they had. A
  * module that fails or outlives `timeoutMs` becomes a diagnostic.
  */
@@ -122,7 +122,7 @@ export async function readProjectSubgraphs(
 ): Promise<ProjectSubgraphs | undefined> {
   const root = project.packageRoot;
   const styles = scanSubgraphs(root);
-  if (!styles.hasCodeFirst) return undefined;
+  if (!styles.hasSubgraphClass) return undefined;
   const schemaFirst = styles.schemaFirstUnits.map((dir) =>
     schemaFirstSource(root, dir),
   );

@@ -5,7 +5,7 @@ import {
   asSchemaFirst,
   asStored,
   ledgerModel,
-} from "./utils/code-first-models.js";
+} from "./utils/declared-models.js";
 import {
   hostFor,
   messages,
@@ -23,14 +23,14 @@ async function bothModels(...requests: string[]) {
     for (const request of requests) results.push(await host.run(request));
     return results;
   };
-  const codeFirst = await outcomes(ledgerModel());
+  const declared = await outcomes(ledgerModel());
   const schemaFirst = await outcomes(asSchemaFirst(ledgerModel()));
-  return { codeFirst, schemaFirst };
+  return { declared, schemaFirst };
 }
 
-describe("a code-first model executes as its schema-first twin", () => {
+describe("a defineDocumentModel model executes as its legacy twin", () => {
   it("creates, mutates and reads a document", async () => {
-    const { codeFirst, schemaFirst } = await bothModels(
+    const { declared, schemaFirst } = await bothModels(
       `mutation { Ledger { createEmptyDocument { id documentType } } }`,
       `mutation { Ledger { setTitle(documentIdOrSlug: "doc-1", input: { title: "Q3" }) { id } } }`,
       `mutation { Ledger { addEntry(documentIdOrSlug: "doc-1", input: { id: "e1", amount: 5 }) { state { global { entries { id amount } } } } } }`,
@@ -39,24 +39,24 @@ describe("a code-first model executes as its schema-first twin", () => {
       `mutation { Ledger { clear(documentIdOrSlug: "doc-1", input: {}) { revisionsList { scope revision } } } }`,
     );
 
-    expect(codeFirst).toEqual(schemaFirst);
-    expect(codeFirst.map(messages).flat()).toEqual([]);
-    expect(codeFirst[0].data).toEqual({
+    expect(declared).toEqual(schemaFirst);
+    expect(declared.map(messages).flat()).toEqual([]);
+    expect(declared[0].data).toEqual({
       Ledger: {
         createEmptyDocument: { id: "doc-1", documentType: "test/ledger" },
       },
     });
-    expect(codeFirst[2].data).toEqual({
+    expect(declared[2].data).toEqual({
       Ledger: {
         addEntry: {
           state: { global: { entries: [{ id: "e1", amount: 5 }] } },
         },
       },
     });
-    expect(codeFirst[3].data).toEqual({
+    expect(declared[3].data).toEqual({
       Ledger: { setNoteAsync: "job-doc-1" },
     });
-    expect(codeFirst[4].data).toEqual({
+    expect(declared[4].data).toEqual({
       Ledger: {
         document: {
           document: {
@@ -70,7 +70,7 @@ describe("a code-first model executes as its schema-first twin", () => {
         },
       },
     });
-    expect(codeFirst[5].data).toEqual({
+    expect(declared[5].data).toEqual({
       Ledger: {
         clear: {
           revisionsList: [
@@ -92,9 +92,9 @@ describe("mutation authorization", () => {
     `mutation { Ledger { addEntryAsync(documentIdOrSlug: "doc-1", input: { id: "b", amount: 2 }) } }`,
   ];
   const styles = [
-    ["schema-first", asSchemaFirst(ledgerModel())],
-    ["code-first", ledgerModel()],
-    ["code-first served stored", asStored(ledgerModel())],
+    ["legacy", asSchemaFirst(ledgerModel())],
+    ["current", ledgerModel()],
+    ["current served stored", asStored(ledgerModel())],
   ] as const;
 
   async function checkedAs(module: DocumentModelModule, denied?: string) {
@@ -142,9 +142,9 @@ describe("mutation authorization before input validation", () => {
   }
 
   it.each([
-    ["schema-first", asSchemaFirst(ledgerModel())],
-    ["code-first", ledgerModel()],
-    ["code-first served stored", asStored(ledgerModel())],
+    ["legacy", asSchemaFirst(ledgerModel())],
+    ["current", ledgerModel()],
+    ["current served stored", asStored(ledgerModel())],
   ])(
     "answers a caller without permission Forbidden whatever the %s input",
     async (_name, module) => {
@@ -174,9 +174,9 @@ describe("mutation failure messages", () => {
   }
 
   it.each([
-    ["code-first", ledgerModel(), "Action ADD_ENTRY not found"],
+    ["current", ledgerModel(), "Action ADD_ENTRY not found"],
     [
-      "code-first served stored",
+      "current served stored",
       asStored(ledgerModel()),
       "Action ADD_ENTRY not found",
     ],

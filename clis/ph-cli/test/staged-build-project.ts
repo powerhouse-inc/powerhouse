@@ -214,11 +214,11 @@ const DOCUMENT_MODEL = join(
 );
 
 /**
- * Adds the model fixture's code-first ledger to a classic package, with
+ * Adds the model fixture's ledger to a classic package, with
  * document-model and zod linked as an install would. tsc checks only what
  * the classic package always had; the ledger is the definition loader's.
  */
-export function addCodeFirstLedger(
+export function addDeclaredLedger(
   project: StagedProject,
   ledger = LEDGER_SOURCE,
 ): void {

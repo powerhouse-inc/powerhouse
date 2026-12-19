@@ -1,5 +1,6 @@
 import type {
   DocumentDispatch,
+  EditorProps,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import type { ReactNode } from "react";
@@ -19,7 +20,7 @@ const EditorDocumentContext = createContext<
  * as its props; `useSelected*Document` hooks below read them. */
 export function EditorDocumentProvider(props: {
   document: PHDocument;
-  dispatch: DocumentDispatch;
+  dispatch: NonNullable<EditorProps["dispatch"]>;
   children: ReactNode;
 }) {
   const { document, dispatch } = props;

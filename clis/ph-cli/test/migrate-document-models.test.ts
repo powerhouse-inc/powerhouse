@@ -14,6 +14,7 @@ import {
   mkdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -149,7 +150,7 @@ afterEach(() => {
 });
 
 /** A package with the schema-first Notes model, its reducer implemented. */
-async function notesProject(prelude = ""): Promise<string> {
+async function notesProject(prelude = "", model = NOTES): Promise<string> {
   project = createModelProject("empty", {
     "tsconfig.json": JSON.stringify({
       compilerOptions: {
@@ -159,7 +160,7 @@ async function notesProject(prelude = ""): Promise<string> {
         paths: { "document-models/*": ["./document-models/*/index.ts"] },
       },
     }),
-    "notes.json": JSON.stringify(NOTES),
+    "notes.json": JSON.stringify(model),
   });
   const { root } = project;
   const tsProject = buildTsMorphProject(root);
@@ -520,6 +521,39 @@ describe("ph migrate --document-models", () => {
     });
   }, 240_000);
 
+  it("converts an operation without input, and keeps a nested input that has only _empty", async () => {
+    const model = structuredClone(NOTES);
+    const [{ operations }] = model.specifications[0].modules;
+    const operation = (name: string, schema: string) =>
+      operations.push({ ...operations[0], id: name, name, schema });
+    operation("CLEAR_NOTES", "input ClearNotesInput {\n  _empty: Boolean\n}");
+    operation(
+      "MARK_NOTES",
+      "input MarkerInput {\n  _empty: Boolean\n}\n\ninput MarkNotesInput {\n  marker: MarkerInput\n  clear: ClearNotesInput\n}",
+    );
+    const root = await notesProject("", model);
+    const reducers = join(root, REDUCER);
+    writeFileSync(
+      reducers,
+      readFileSync(reducers, "utf8").replace(
+        /\n};\n$/,
+        "\n  clearNotesOperation(state) {\n    state.notes = [];\n  },\n  markNotesOperation() {},\n};\n",
+      ),
+    );
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(0);
+    const definition = readFileSync(
+      join(root, "document-models/notes/v1/definition.ts"),
+      "utf8",
+    );
+    expect(definition).toContain('ph.input("ClearNotesInput", { fields: {} })');
+    expect(definition).toContain("fields: { _empty: ph.Boolean() }");
+    expect((await check(root, true)).code).toBe(0);
+  }, 240_000);
+
   it("converts a model beside a stored file that is not a model, and still regenerates the barrels", async () => {
     const root = await notesProject();
     const bad = join(root, "document-models/zbad/zbad.json");
@@ -749,6 +783,34 @@ describe("ph migrate --document-models", () => {
     );
     expect(preview.output).toContain("would convert acme/notes");
   }, 240_000);
+
+  it.each([
+    { dirs: [], dryRun: false },
+    { dirs: ["notes"], dryRun: false },
+    { dirs: ["places"], dryRun: false },
+    { dirs: [], dryRun: true },
+  ])(
+    "stops before any write when a model is on the unversioned (5.x) layout, with %o",
+    async ({ dirs, dryRun }) => {
+      const root = await notesProject();
+      await addPlaces(root);
+      const places = join(root, "document-models/places");
+      for (const name of ["src", "gen"]) {
+        renameSync(join(places, "v1", name), join(places, name));
+      }
+      rmSync(join(places, "v1"), { recursive: true });
+      const before = snapshot(root);
+
+      const refused = run(root, dryRun, dirs);
+
+      await expect(refused).rejects.toThrow(
+        "5.x layout (no v1/src/ folder): places.",
+      );
+      await expect(refused).rejects.toThrow("ph-cli@6.2.4 migrate 6.2.4");
+      expect(snapshot(root)).toEqual(before);
+    },
+    240_000,
+  );
 
   it("converts nothing when a barrel holds a statement codegen did not write", async () => {
     const root = await notesProject();
@@ -1481,8 +1543,45 @@ export const aliases = { notes: "document-models/notes/v1/gen/index.ts" };
       "document-models/notes: not converted; its files are restored. The converted model does not pass ph model check:",
     );
     expect(output).toContain("could not be imported");
+    expect(output).toContain("Received: Error: notes cannot load");
     expect(code).toBe(1);
     expect(snapshot(root, join(root, "document-models"))).toEqual(before);
+  }, 240_000);
+
+  it("prints what the converted model's import threw when another model already fails to import", async () => {
+    const root = await notesProject(
+      'if (!process.env.NOTES_READY) throw new Error("notes cannot load");\n',
+    );
+    mkdirSync(join(root, "document-models/broken"), { recursive: true });
+    writeFileSync(
+      join(root, "document-models/broken/index.ts"),
+      'throw new Error("broken model");\n',
+    );
+    const { code, output } = await run(root, false, ["notes"]);
+    expect(output).toContain("Received: Error: notes cannot load");
+    expect(output).not.toContain("broken model");
+    expect(code).toBe(1);
+  }, 240_000);
+
+  it("converts a reducer with an inline type import in both the dry run and the real run", async () => {
+    const root = await notesProject(
+      'import { type AddNoteAction } from "../../gen/notes/actions.js";\n\nexport type AddedNote = AddNoteAction["input"];\n',
+    );
+    const tsconfig = JSON.parse(
+      readFileSync(join(root, "tsconfig.json"), "utf8"),
+    ) as { compilerOptions: Record<string, unknown> };
+    tsconfig.compilerOptions.verbatimModuleSyntax = true;
+    writeFileSync(join(root, "tsconfig.json"), JSON.stringify(tsconfig));
+    const dry = await run(root, true);
+    expect(dry.output).toContain(
+      "document-models/notes: would convert acme/notes (versions 1)",
+    );
+    expect(dry.code).toBe(0);
+    const { code, output } = await run(root);
+    expect(output).toContain(
+      "document-models/notes: converted acme/notes (versions 1); every version keeps its definition",
+    );
+    expect(code).toBe(0);
   }, 240_000);
 });
 

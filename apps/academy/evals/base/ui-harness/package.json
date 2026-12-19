@@ -1,0 +1,11 @@
+{
+  "name": "ph-evals-ui-harness",
+  "private": true,
+  "description": "The DOM and Testing Library that graders render editors with. base/Dockerfile installs it in /opt/ph-evals/ui, outside the project; base/test.sh links it to /app/node_modules for the hidden tests.",
+  "dependencies": {
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "happy-dom": "21.0.4"
+  }
+}

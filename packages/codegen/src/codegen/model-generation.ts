@@ -1,9 +1,9 @@
 import type { DocumentModelGlobalState } from "@powerhousedao/shared/document-model";
 import type { Project } from "ts-morph";
 import type {
-  CodeFirstGenerationResult,
-  GenerateCodeFirstDocumentModelArgs,
-} from "../file-builders/document-model/code-first-model.js";
+  ScaffoldedDocumentModel,
+  ScaffoldDocumentModelArgs,
+} from "../file-builders/scaffold/document-model.js";
 
 export type GenerateEditorRequest = {
   readonly editorName: string;
@@ -17,7 +17,7 @@ export type GeneratedDocumentModels = {
   readonly documentModels: DocumentModelGlobalState[];
 
   readonly unreadableDirs: string[];
-  readonly codeFirstDocumentModels: readonly {
+  readonly declaredDocumentModels: readonly {
     readonly id: string;
     readonly name: string;
   }[];
@@ -35,7 +35,7 @@ export type GeneratedEditors = {
 
 /**
  * Document-model and editor generation for a package's
- * discovered models, schema-first and code-first alike. Every method reads
+ * discovered models, legacy and `defineDocumentModel` alike. Every method reads
  * the whole inventory before it writes, and finishes through the one barrel
  * and manifest writer. The caller saves the project afterwards.
  */
@@ -51,9 +51,9 @@ export type ModelGeneration = {
   ): Promise<void>;
   generateAllEditors(project: Project): Promise<GeneratedEditors>;
   generateAll(project: Project): Promise<void>;
-  /** Writes a new code-first model, as `ph generate document-model --name` does. */
+  /** Writes a new `defineDocumentModel` model, as `ph generate document-model --name` does. */
   scaffoldDocumentModel(
-    args: GenerateCodeFirstDocumentModelArgs,
+    args: ScaffoldDocumentModelArgs,
     project: Project,
-  ): Promise<CodeFirstGenerationResult>;
+  ): Promise<ScaffoldedDocumentModel>;
 };

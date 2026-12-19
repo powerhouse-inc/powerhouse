@@ -1,0 +1,12 @@
+# A smoke task of the UI harness: `node evals/run.ts --smoke` runs it with the
+# oracle or the wrong solutions only. No environment_mode: the verifier runs in
+# the agent's container. No [metadata] tier, because no agent runs it.
+
+[agent]
+timeout_sec = 600.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

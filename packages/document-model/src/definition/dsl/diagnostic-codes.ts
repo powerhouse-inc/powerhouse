@@ -67,12 +67,6 @@ export const dslDiagnostics = defineDiagnosticCatalog(
       meaning:
         "A field uses a catalog scalar that only the reactor host declares, such as JSONObject",
     },
-    "PH-SCALAR-DEFINITION-INVALID": {
-      severity: "error",
-      phase: "definition",
-      meaning:
-        "ph.scalar received a value that is not a scalar definition of this release's format",
-    },
     "PH-SCALAR-UNKNOWN": {
       severity: "error",
       phase: "definition",

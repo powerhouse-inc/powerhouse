@@ -1,4 +1,4 @@
-// `ph build` checks code-first subgraphs: a subgraph step in the edit
+// `ph build` checks `Subgraph` classes: a subgraph step in the edit
 // profile for a package whose definitions step checks nothing. These builds
 // run in this process on copies of the classic fixture.
 
@@ -8,12 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runBuild } from "../src/services/build.js";
 import type { BuildArgs } from "../src/types.js";
 import {
-  addCodeFirstLedger,
+  addDeclaredLedger,
   createStagedProject,
   type StagedProject,
 } from "./staged-build-project.js";
 import {
-  codeFirstSubgraph,
+  subgraphModule,
   DUPLICATE_ITEMS,
   gqlModule,
   installSubgraphDependencies,
@@ -38,16 +38,16 @@ let warnings: string[];
 
 /**
  * The classic fixture with `files` on top and the peers a subgraph package
- * declares, as the current directory. Without `codeFirstLedger` it has no
- * document model directory, so discovery finds no code-first model.
+ * declares, as the current directory. Without `declaredLedger` it has no
+ * document model directory, so discovery finds no `defineDocumentModel` model.
  */
 function stagedProject(
   files: Readonly<Record<string, string>>,
-  codeFirstLedger = false,
+  declaredLedger = false,
 ): StagedProject {
   const made = createStagedProject();
   projects.push(made);
-  if (codeFirstLedger) addCodeFirstLedger(made);
+  if (declaredLedger) addDeclaredLedger(made);
   else {
     made.write("powerhouse.config.json", "{}\n");
     rmSync(join(made.root, "document-models", "thing"), { recursive: true });
@@ -74,7 +74,7 @@ function stagedProject(
 }
 
 const ITEMS = subgraphFiles(
-  { items: { "index.ts": codeFirstSubgraph() } },
+  { items: { "index.ts": subgraphModule() } },
   { ItemsSubgraph: "items" },
 );
 
@@ -118,8 +118,8 @@ afterEach(() => {
   for (const made of projects.splice(0)) made.dispose();
 });
 
-describe("ph build with code-first subgraphs", { timeout: 60_000 }, () => {
-  it("prints the subgraph check in the edit profile of a package with no code-first model, and builds", async () => {
+describe("ph build with Subgraph classes", { timeout: 60_000 }, () => {
+  it("prints the subgraph check in the edit profile of a package with no defineDocumentModel model, and builds", async () => {
     const made = stagedProject(DUPLICATE_ITEMS);
     await phBuild();
     expect(existsSync(join(made.dist, "node", "subgraphs", "index.mjs"))).toBe(
@@ -136,7 +136,7 @@ describe("ph build with code-first subgraphs", { timeout: 60_000 }, () => {
     expect(warning).toContain("PH-SG-DUPLICATE-NAME");
   }, 240_000);
 
-  it("leaves the edit profile to the definitions step when the package has a code-first model", async () => {
+  it("leaves the edit profile to the definitions step when the package has a defineDocumentModel model", async () => {
     stagedProject(ITEMS, true);
     await phBuild();
     expect(logs).not.toContain(CHECKING);

@@ -38,11 +38,9 @@ function fieldBase(field: AnyFieldDescriptor): z.ZodType {
     case "scalar":
       return (field as ScalarDescriptor<any, any, any>).baseValidator;
     case "list":
-      return z.array(
-        itemValidator((field as ListDescriptor<any, any, any>).item),
-      );
+      return z.array(itemValidator((field as ListDescriptor).item));
     case "ref": {
-      const reference = field as ReferenceDescriptor<any, any, any>;
+      const reference = field as ReferenceDescriptor;
       return z.lazy(() => resolveReference(reference).validator);
     }
   }
@@ -99,7 +97,7 @@ function objectShape(fields: ObjectFields): Record<string, z.ZodType> {
 }
 
 export function resolveReference(
-  descriptor: ReferenceDescriptor<any, any, any>,
+  descriptor: ReferenceDescriptor,
 ): AnyTypeDescriptor {
   const resolve = referenceResolver(descriptor);
   if (resolve === undefined) {

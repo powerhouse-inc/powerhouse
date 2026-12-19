@@ -1,0 +1,16 @@
+# No environment_mode: the verifier runs in the agent's container and grades
+# the project the agent left in /app/project.
+
+[metadata]
+tier = "core"
+# Docs page IDs the task exercises. `pnpm verify` checks that they exist.
+pages = ["document-models/test-a-document-model", "get-started/check-your-work"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 900.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -19,6 +19,7 @@ import type {
   AnyTypeDescriptor,
   InputDescriptor,
   InputOf,
+  ObjectFields,
   SourceOf,
 } from "../dsl/types.js";
 
@@ -100,12 +101,24 @@ type ModelOperationContext<
   readonly dispatch: SignalDispatch | undefined;
 };
 
+/** What an operation takes as `input`: a `ph.input`, or its fields as a shortcut. */
+type OperationInput = InputDescriptor | ObjectFields;
+
+/** The `ph.input` an operation's `input` stands for. */
+type OperationInputDescriptor<TInput extends OperationInput> =
+  TInput extends InputDescriptor
+    ? TInput
+    : TInput extends ObjectFields
+      ? InputDescriptor<TInput>
+      : never;
+
 type ModelOperationConfig<
   TState,
-  TInput extends InputDescriptor,
+  TInput extends OperationInput,
   TErrors extends readonly OperationErrorEntry[],
 > = {
   readonly description?: string;
+  /** A `ph.input`, or its fields alone as a shortcut. */
   readonly input: TInput;
   readonly errors?: TErrors & UniqueErrorNames<TErrors>;
   readonly examples?: readonly DefinitionExampleDeclaration[];
@@ -113,8 +126,8 @@ type ModelOperationConfig<
   readonly reducerTemplate?: string | null;
   readonly reduce: (
     state: Mutable<TState>,
-    input: Mutable<InputOf<TInput>>,
-    context: ModelOperationContext<TInput, TErrors>,
+    input: Mutable<InputOf<OperationInputDescriptor<TInput>>>,
+    context: ModelOperationContext<OperationInputDescriptor<TInput>, TErrors>,
   ) => void;
 };
 
@@ -124,7 +137,7 @@ declare const operationTokenBrand: unique symbol;
 
 /** An operation declared by a scope builder. */
 export interface ModelOperationToken<
-  TInput extends InputDescriptor = InputDescriptor,
+  TInput extends OperationInput = OperationInput,
   TScope extends "global" | "local" = "global" | "local",
 > {
   readonly kind: "powerhouse.document-model-operation";
@@ -139,7 +152,7 @@ export interface ModelOperationBuilder<
   TScope extends "global" | "local",
 > {
   <
-    const TInput extends InputDescriptor,
+    const TInput extends OperationInput,
     const TErrors extends readonly OperationErrorEntry[] = readonly [],
   >(
     config: ModelOperationConfig<TState, TInput, TErrors>,
@@ -147,7 +160,9 @@ export interface ModelOperationBuilder<
 }
 
 type InputOfOperation<T> =
-  T extends ModelOperationToken<infer TInput, any> ? InputOf<TInput> : never;
+  T extends ModelOperationToken<infer TInput, any>
+    ? InputOf<OperationInputDescriptor<TInput>>
+    : never;
 type ScopeOfOperation<T> =
   T extends ModelOperationToken<any, infer TScope> ? TScope : never;
 

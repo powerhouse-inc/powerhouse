@@ -62,8 +62,7 @@ function relocated(
  * @experimental Runs every check over a loaded project and builds the stored
  * check report with the project's load diagnostics. `definitions` adds
  * inventory entries a caller checked itself; `profile` (default `edit`) names
- * the check list the caller ran. Experimental while code-first projects are
- * introduced.
+ * the check list the caller ran.
  */
 export async function checkProjectDefinitions<
   TInput extends DefinitionCheckInput = DefinitionCheckInput,

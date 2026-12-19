@@ -40,8 +40,8 @@ export type SubgraphProtocol = {
  * it read.
  */
 export type SubgraphProtocolRead =
-  | { readonly kind: "schema-first" }
-  | { readonly kind: "code-first"; readonly protocol: SubgraphProtocol }
+  | { readonly kind: "absent" }
+  | { readonly kind: "supported"; readonly protocol: SubgraphProtocol }
   | { readonly kind: "unsupported"; readonly version: unknown };
 
 /**
@@ -50,11 +50,11 @@ export type SubgraphProtocolRead =
  * class or calls the protocol.
  */
 export function readSubgraphProtocol(value: unknown): SubgraphProtocolRead {
-  if (typeof value !== "function") return { kind: "schema-first" };
+  if (typeof value !== "function") return { kind: "absent" };
   const protocol: unknown = (value as { [SUBGRAPH_PROTOCOL]?: unknown })[
     SUBGRAPH_PROTOCOL
   ];
-  if (protocol === undefined) return { kind: "schema-first" };
+  if (protocol === undefined) return { kind: "absent" };
   if (protocol === null || typeof protocol !== "object") {
     return { kind: "unsupported", version: undefined };
   }
@@ -66,7 +66,7 @@ export function readSubgraphProtocol(value: unknown): SubgraphProtocolRead {
     typeof candidate.describe === "function" &&
     typeof candidate.validate === "function"
   ) {
-    return { kind: "code-first", protocol: protocol as SubgraphProtocol };
+    return { kind: "supported", protocol: protocol as SubgraphProtocol };
   }
   return { kind: "unsupported", version: candidate.version };
 }

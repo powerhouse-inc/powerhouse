@@ -53,12 +53,12 @@ type Verification =
   | { readonly ok: false; readonly reason: string };
 
 /**
- * `ph migrate --subgraphs`: converts schema-first subgraphs into code-first
- * ones. Each written directory is loaded as `ph model check` loads it and
+ * `ph migrate --subgraphs`: converts legacy subgraphs into `Subgraph`
+ * classes. Each written directory is loaded as `ph model check` loads it and
  * must serve the schema it served before; otherwise its files are restored.
  * Without named directories, a directory whose `index.ts` holds no class, or
  * a subgraph built with `defineIndexSubgraph`, is skipped. Returns the exit
- * code: 0 when every requested subgraph converted or was already code-first,
+ * code: 0 when every requested subgraph converted or already extended `Subgraph`,
  * 1 otherwise.
  */
 export async function migrateSubgraphs(

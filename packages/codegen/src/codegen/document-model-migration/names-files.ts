@@ -93,13 +93,16 @@ export function namesFilesText(
   emit(P, `export const ${P} = ${module};`);
   emit("reducer", `export const reducer = ${P}.reducer;`);
   emit("actions", `export const actions = ${P}.actions;`);
+  // The type 6.2's generated utils.ts gave it. Without it, a declaration
+  // file writes the model's state into each member, and a large model
+  // exceeds what TypeScript serializes (TS7056).
   emit(
     "utils",
     keeps.customUtils !== undefined
-      ? `export const utils = { ...${P}.utils, ...customUtils };`
-      : `export const utils = ${P}.utils;`,
+      ? `export const utils: DocumentModelUtils<${P}PHState> = { ...${P}.utils, ...customUtils };`
+      : `export const utils: DocumentModelUtils<${P}PHState> = ${P}.utils;`,
   );
-  // The code-first model stores a module under its key and an operation
+  // The `defineDocumentModel` model stores a module under its key and an operation
   // under its action type. A stored name that differs from those is kept
   // here for code that read it.
   const storedNames = context.model.specifications.flatMap((specification) =>

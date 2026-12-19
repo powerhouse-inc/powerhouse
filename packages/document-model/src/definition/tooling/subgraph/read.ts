@@ -12,14 +12,14 @@ import {
 } from "../../subgraph/protocol.js";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
 
-/** @experimental The definition a code-first class's `describe()` compiled. */
+/** @experimental The definition a `Subgraph` class's `describe()` compiled. */
 export type TypedSubgraphDefinition = Extract<
   SubgraphDefinition,
   { readonly schemaKind: "typed" }
 >;
 
-/** @experimental A code-first subgraph whose description compiled. */
-export type CodeFirstSubgraph = {
+/** @experimental A `Subgraph` class whose description compiled. */
+export type DescribedSubgraph = {
   readonly name: string;
   readonly source: DefinitionSource;
   readonly definition: TypedSubgraphDefinition;
@@ -28,7 +28,7 @@ export type CodeFirstSubgraph = {
 /** @experimental What {@link readSubgraphDefinitions} found in a module. */
 export type SubgraphDefinitions = {
   /** In export order: the module's own order, or name order for an ES module namespace. */
-  readonly subgraphs: readonly CodeFirstSubgraph[];
+  readonly subgraphs: readonly DescribedSubgraph[];
   /** Protocol, describe and name problems, and each description's own diagnostics. */
   readonly diagnostics: readonly DefinitionDiagnostic[];
 };
@@ -156,12 +156,12 @@ function describe(
 }
 
 /**
- * @experimental Reads the code-first subgraph classes a module exports, as
+ * @experimental Reads the `Subgraph` classes a module exports, as
  * the host's extraction reaches them: each export, and each value of an
  * exported object. It calls each class's protocol `describe()` and never
  * constructs a class, so a constructor that needs a database or environment
  * does not run. Schema-first classes and other values are left out. A
- * code-first class without a name is a base: it is skipped when another
+ * `Subgraph` class without a name is a base: it is skipped when another
  * export extends it, and reported when none does.
  */
 export function readSubgraphDefinitions(
@@ -169,7 +169,7 @@ export function readSubgraphDefinitions(
   options: { readonly specifier?: `./${string}` } = {},
 ): SubgraphDefinitions {
   const specifier = options.specifier ?? DEFAULT_SPECIFIER;
-  const codeFirst: (Candidate & { readonly protocol: SubgraphProtocol })[] = [];
+  const classes: (Candidate & { readonly protocol: SubgraphProtocol })[] = [];
   const diagnostics: DefinitionDiagnostic[] = [];
   for (const candidate of candidatesOf(exports)) {
     const source = { specifier, exportPath: candidate.exportPath };
@@ -187,8 +187,8 @@ export function readSubgraphDefinitions(
       );
       continue;
     }
-    if (read.kind === "code-first") {
-      codeFirst.push({ ...candidate, protocol: read.protocol });
+    if (read.kind === "supported") {
+      classes.push({ ...candidate, protocol: read.protocol });
     } else if (read.kind === "unsupported") {
       diagnostics.push(
         subgraphToolingDiagnostics.create({
@@ -204,8 +204,8 @@ export function readSubgraphDefinitions(
       );
     }
   }
-  const subgraphs: CodeFirstSubgraph[] = [];
-  for (const candidate of codeFirst) {
+  const subgraphs: DescribedSubgraph[] = [];
+  for (const candidate of classes) {
     const source = { specifier, exportPath: candidate.exportPath };
     const label = candidate.exportPath.join(".");
     const described = describe(candidate.protocol, source, label);
@@ -215,7 +215,7 @@ export function readSubgraphDefinitions(
     }
     const { name, definition } = described.description;
     if (name === undefined) {
-      if (codeFirst.some(({ value }) => extendsClass(value, candidate.value))) {
+      if (classes.some(({ value }) => extendsClass(value, candidate.value))) {
         continue;
       }
       diagnostics.push(

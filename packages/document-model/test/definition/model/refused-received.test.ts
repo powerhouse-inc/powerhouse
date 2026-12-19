@@ -8,7 +8,7 @@ import {
   materialize,
   ph,
 } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 function receivedAt(
@@ -113,7 +113,7 @@ function refusals(value: unknown): Record<string, string | undefined> {
       diagnosticsOf(() => model.module("m", { operations: value as never })),
       "module.operations",
     ),
-    "operations.input": receivedAt(
+    "module.operations.op.input": receivedAt(
       diagnosticsOf(() =>
         model.module("m", {
           operations: ({ global }) => ({
@@ -121,7 +121,7 @@ function refusals(value: unknown): Record<string, string | undefined> {
           }),
         }),
       ),
-      "operations.input",
+      "module.operations.op.input",
     ),
     "operations.reduce": receivedAt(
       diagnosticsOf(() =>
@@ -157,7 +157,7 @@ const SITES = [
   "scopes.global.schema",
   "scopes.global.examples.0.value",
   "module.operations",
-  "operations.input",
+  "module.operations.op.input",
   "operations.reduce",
   "upgradeManifest.upgrades.v2.upgradeReducer",
 ];
@@ -458,7 +458,7 @@ describe("a legitimate declaration", () => {
               global: Object.freeze({
                 schema: ph.object("SampleState", {
                   fields: Object.freeze({
-                    title: ph.scalar(Probe),
+                    title: Probe(),
                     tags: ph.list(ph.String()),
                   }),
                 }),

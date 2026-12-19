@@ -5,16 +5,16 @@ import type {
 import { isScalarDefinition } from "../../../scalars/types.js";
 import { canonicalDigest, compareCodeUnits } from "../../kernel/primitives.js";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
-import type { CodeFirstSubgraph, SubgraphDefinitions } from "./read.js";
+import type { DescribedSubgraph, SubgraphDefinitions } from "./read.js";
 import type { SchemaFirstSubgraphSource } from "./schema-first/sdl-conflicts.js";
 
 /**
- * @experimental Everything the subgraph checks read: the code-first
- * subgraphs as their classes describe them, the text of the schema-first
- * ones, and the scalars the package exports.
+ * @experimental Everything the subgraph checks read: the `Subgraph`
+ * classes as they describe themselves, the text of the legacy
+ * subgraphs, and the scalars the package exports.
  */
 export type SubgraphCheckInput = {
-  readonly codeFirst: readonly CodeFirstSubgraph[];
+  readonly described: readonly DescribedSubgraph[];
   readonly schemaFirst: readonly SchemaFirstSubgraphSource[];
   /**
    * The scalar names `scalars/index.ts` exports under their own name, sorted.
@@ -23,12 +23,12 @@ export type SubgraphCheckInput = {
   readonly packageScalars: readonly string[] | undefined;
   /** Import, protocol and describe problems, and each description's own diagnostics. */
   readonly diagnostics: readonly DefinitionDiagnostic[];
-  /** What a host's admission does with each code-first subgraph, as the caller replayed it; empty when it did not. */
+  /** What a host's admission does with each `Subgraph` class, as the caller replayed it; empty when it did not. */
   readonly hostConflicts: readonly SubgraphHostConflict[];
 };
 
 /**
- * @experimental A code-first subgraph a host would refuse or leave out, from
+ * @experimental A `Subgraph` class a host would refuse or leave out, from
  * a replay of the host's admission: `nameHeldBy` when a built-in subgraph or
  * a document model's subgraph holds its name, and `claims` for the types and
  * root fields other subgraphs own, with their owners.
@@ -42,7 +42,7 @@ export type SubgraphHostConflict = {
   }[];
 };
 
-/** @experimental A code-first subgraph's entry in the check report. */
+/** @experimental A `Subgraph` class's entry in the check report. */
 export type SubgraphInventoryEntry =
   DefinitionCheckReport["definitions"][number];
 
@@ -84,7 +84,7 @@ function importFailed({
  * is the namespace of `scalars/index.ts`: `null` when the package has none,
  * absent when the caller did not read it. `importFailures` names the
  * modules the caller could not import. `hostConflicts` is the caller's replay
- * of a host's admission of the code-first subgraphs.
+ * of a host's admission of the `Subgraph` classes.
  */
 export function subgraphCheckInput(request: {
   readonly definitions: SubgraphDefinitions;
@@ -99,7 +99,7 @@ export function subgraphCheckInput(request: {
   const { definitions, scalars } = request;
   return {
     input: {
-      codeFirst: definitions.subgraphs,
+      described: definitions.subgraphs,
       schemaFirst: request.schemaFirst ?? [],
       packageScalars:
         scalars === undefined

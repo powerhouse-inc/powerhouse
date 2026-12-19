@@ -153,29 +153,126 @@ function emittedExtension(path: string): string {
   return ".js";
 }
 
+const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
+
 /** An import that closes a cycle among the files the converted model loads. */
 export type ImportCycle = {
   readonly file: string;
   readonly line: number;
-  /** The binding the importer reads when it loads, or `*` for a re-export. */
+  /** The binding the importer reads when it loads, or `*` for a re-export or a bare import. */
   readonly name: string;
   readonly from: string;
+  /** The importer reads nothing from `from` when it runs, so `import type` or `export type` would not load it. */
+  readonly typesOnly: boolean;
   /** The files of the cycle, starting and ending with `file`. */
   readonly path: readonly string[];
 };
 
 /**
+ * In the TypeScript files `entry` loads, writes each import of one of
+ * `targets` that reads no binding when it runs as `import type`, and each
+ * re-export of only types from one as `export type`. Returns the files it
+ * changed. With verbatimModuleSyntax, `import { type A } from "m"` stays
+ * `import {} from "m"` and still loads `m`. Pass as `targets` only files
+ * whose loading loads the model and does nothing else: the model is loading
+ * already, so the loads the rewrite removes change nothing.
+ */
+export function withTypeOnlyModelImports(
+  files: ReadonlyMap<string, string>,
+  layout: ModelsLayout,
+  entry: string,
+  targets: ReadonlySet<string>,
+): Map<string, string> {
+  const project = new Project({
+    useInMemoryFileSystem: true,
+    manipulationSettings: { quoteKind: QuoteKind.Double },
+  });
+  const changed = new Map<string, string>();
+  const seen = new Set<string>();
+  const queue = [entry];
+  for (let path = queue.pop(); path !== undefined; path = queue.pop()) {
+    if (seen.has(path)) continue;
+    seen.add(path);
+    const text = files.get(path);
+    if (text === undefined || !CODE_FILE.test(path)) continue;
+    const file = project.createSourceFile(`/${path}`, text, {
+      overwrite: true,
+    });
+    const target = (specifier: string | undefined) =>
+      specifier === undefined
+        ? undefined
+        : resolveSpecifier(files, layout, path, specifier);
+    if (TYPESCRIPT_FILE.test(path)) {
+      const values = valueImportNames(file);
+      let edited = false;
+      for (const declaration of file.getImportDeclarations()) {
+        const bindings = importBindings(declaration);
+        if (
+          declaration.isTypeOnly() ||
+          declaration.getAttributes() !== undefined ||
+          bindings.length === 0 ||
+          // `import type` takes a default import or named bindings, not both.
+          (declaration.getDefaultImport() !== undefined &&
+            bindings.length > 1) ||
+          bindings.some(
+            ({ local, isTypeOnly }) =>
+              !isTypeOnly && values.has(local.getText()),
+          ) ||
+          !targets.has(target(declaration.getModuleSpecifierValue()) ?? "")
+        ) {
+          continue;
+        }
+        for (const named of declaration.getNamedImports()) {
+          named.setIsTypeOnly(false);
+        }
+        declaration.setIsTypeOnly(true);
+        edited = true;
+      }
+      for (const declaration of file.getExportDeclarations()) {
+        const named = declaration.getNamedExports();
+        if (
+          declaration.isTypeOnly() ||
+          declaration.getAttributes() !== undefined ||
+          named.length === 0 ||
+          !named.every((specifier) => specifier.isTypeOnly()) ||
+          !targets.has(target(declaration.getModuleSpecifierValue()) ?? "")
+        ) {
+          continue;
+        }
+        for (const specifier of named) specifier.setIsTypeOnly(false);
+        declaration.setIsTypeOnly(true);
+        edited = true;
+      }
+      if (edited) changed.set(path, file.getFullText());
+    }
+    for (const declaration of [
+      ...file.getImportDeclarations(),
+      ...file.getExportDeclarations(),
+    ]) {
+      if (declaration.isTypeOnly()) continue;
+      const to = target(declaration.getModuleSpecifierValue());
+      if (to !== undefined) queue.push(to);
+    }
+  }
+  return changed;
+}
+
+/**
  * The first cycle of load-time imports among the files `entry` loads that
  * passes through `readers`, the files that read the materialized model. A
  * cycle without one existed before, among the reducers and the project's
- * own files, and is left alone. An import read only as a type is erased and
- * loads nothing; `import()` loads only when called.
+ * own files, and is left alone. `import()` loads only when called. With
+ * `verbatim`, the project's verbatimModuleSyntax, every import and re-export
+ * loads its module except `import type` and `export type`. Without it,
+ * compilers drop a TypeScript file's import whose bindings only types read,
+ * and its re-export of only types.
  */
 export function importCycle(
   files: ReadonlyMap<string, string>,
   layout: ModelsLayout,
   entry: string,
   readers: ReadonlySet<string>,
+  verbatim: (file: string) => boolean | "unknown",
 ): ImportCycle | undefined {
   const project = new Project({
     useInMemoryFileSystem: true,
@@ -187,6 +284,7 @@ export function importCycle(
     readonly line: number;
     readonly name: string;
     readonly from: string;
+    readonly typesOnly: boolean;
   };
   const edges = new Map<string, Edge[]>();
   const queue = [entry];
@@ -199,42 +297,56 @@ export function importCycle(
     });
     const values = valueImportNames(file);
     const out: Edge[] = [];
-    const add = (specifier: string | undefined, line: number, name: string) => {
+    let mode: boolean | "unknown" | undefined;
+    const add = (
+      specifier: string | undefined,
+      line: number,
+      name: string | undefined,
+    ) => {
       if (specifier === undefined) return;
+      // JavaScript has no types, so its imports always load.
+      if (
+        name === undefined &&
+        TYPESCRIPT_FILE.test(path) &&
+        (mode ??= verbatim(path)) === false
+      ) {
+        return;
+      }
       const to = resolveSpecifier(files, layout, path, specifier);
       if (to === undefined) return;
-      out.push({ to, line, name, from: specifier });
+      out.push({
+        to,
+        line,
+        name: name ?? "*",
+        from: specifier,
+        typesOnly: name === undefined,
+      });
       queue.push(to);
     };
     for (const declaration of file.getImportDeclarations()) {
       if (declaration.isTypeOnly()) continue;
-      const read = importBindings(declaration).find(
+      const bindings = importBindings(declaration);
+      const read = bindings.find(
         ({ local, isTypeOnly }) => !isTypeOnly && values.has(local.getText()),
       );
-      // An import that binds nothing runs its module; one whose bindings are
-      // all read as types is erased.
-      if (declaration.getImportClause() !== undefined && read === undefined) {
-        continue;
-      }
       add(
         declaration.getModuleSpecifierValue(),
         declaration.getStartLineNumber(),
-        read?.local.getText() ?? "*",
+        // An import without bindings runs its module.
+        declaration.getImportClause() === undefined
+          ? "*"
+          : read?.local.getText(),
       );
     }
     for (const declaration of file.getExportDeclarations()) {
       if (declaration.isTypeOnly()) continue;
       const named = declaration.getNamedExports();
-      if (
-        named.length > 0 &&
-        named.every((specifier) => specifier.isTypeOnly())
-      ) {
-        continue;
-      }
       add(
         declaration.getModuleSpecifierValue(),
         declaration.getStartLineNumber(),
-        named.find((specifier) => !specifier.isTypeOnly())?.getName() ?? "*",
+        named.length === 0
+          ? "*"
+          : named.find((specifier) => !specifier.isTypeOnly())?.getName(),
       );
     }
     edges.set(path, out);
@@ -286,19 +398,23 @@ export function importCycle(
     ) {
       continue;
     }
-    // Name the import that enters the readers from the model's own code,
-    // which is the one the project can change.
+    // Name an import of the model's own code that reads nothing when it
+    // runs, which `import type` takes out of the cycle; else the one that
+    // enters the readers, which is the one the project can change.
     const sorted = [...component].sort();
-    const [importer, edge] =
+    const fromOwnCode = (keep: (edge: Edge) => boolean) =>
       sorted
         .flatMap((node) =>
           readers.has(node)
             ? []
             : inside(node)
-                .filter(({ to }) => readers.has(to))
+                .filter(keep)
                 .map((found) => [node, found] as const),
         )
-        .at(0) ??
+        .at(0);
+    const [importer, edge] =
+      fromOwnCode(({ typesOnly }) => typesOnly) ??
+      fromOwnCode(({ to }) => readers.has(to)) ??
       sorted.flatMap((node) =>
         inside(node).map((found) => [node, found] as const),
       )[0];
@@ -322,6 +438,7 @@ export function importCycle(
       line: edge.line,
       name: edge.name,
       from: edge.from,
+      typesOnly: edge.typesOnly,
       path: [importer, edge.to, ...back],
     };
   }

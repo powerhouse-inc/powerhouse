@@ -6,6 +6,7 @@ export * from "./graphql.js";
 export * from "./install-added-dependencies.js";
 export * from "./kysely.js";
 export * from "./migrate.js";
+export { assertVersionedDocumentModels } from "./migrate-layout-floor.js";
 export {
   assertDocumentModelBarrelsWritable,
   regenerateDocumentModelBarrels,
@@ -48,9 +49,9 @@ export {
 export * from "./types.js";
 export * from "./utils.js";
 export {
-  type CodeFirstGenerationResult,
-  type GenerateCodeFirstDocumentModelArgs,
-} from "../file-builders/document-model/code-first-model.js";
+  type ScaffoldedDocumentModel,
+  type ScaffoldDocumentModelArgs,
+} from "../file-builders/scaffold/document-model.js";
 export type {
   GenerateEditorRequest,
   GeneratedDocumentModels,

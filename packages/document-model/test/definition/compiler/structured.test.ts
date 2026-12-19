@@ -18,7 +18,7 @@ import type {
 } from "../../../src/definition/dsl/types.js";
 import { canonicalDigest } from "../../../src/definition/kernel/primitives.js";
 import { scalarCatalog } from "../../../src/scalars/catalog.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import { Invoice, invoice } from "../fixtures/invoice.js";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
@@ -270,7 +270,7 @@ describe("the structured definition builder", () => {
       expected: "FirstInput",
       received: "PagingInput",
     });
-    expect(diagnostics[0]?.repair).toContain("ph.input({ fields: { ... } })");
+    expect(diagnostics[0]?.repair).toContain("input: PagingInput.fields");
     const named = model.module("named", {
       operations: ({ global }) => ({
         first: global({
@@ -1185,9 +1185,9 @@ describe("operation input defaults", () => {
         code: "PH-DEF-OPTION-INVALID",
         path: [
           "modules",
-          0,
+          "defaults",
           "operations",
-          0,
+          "setValue",
           "input",
           "fields",
           "value",
@@ -1296,7 +1296,7 @@ describe("project scalars in the stored SDL", () => {
       global: {
         schema: ph.object("PayrollState", {
           fields: {
-            iban: ph.scalar(Iban, { required: true }),
+            iban: Iban({ required: true }),
             total: ph.Money(),
           },
         }),
@@ -1304,7 +1304,7 @@ describe("project scalars in the stored SDL", () => {
       },
       local: {
         schema: ph.object("PayrollLocalState", {
-          fields: { bic: ph.scalar(Bic) },
+          fields: { bic: Bic() },
         }),
         initialValue: { bic: null },
       },
@@ -1315,8 +1315,8 @@ describe("project scalars in the stored SDL", () => {
       pay: global({
         input: ph.input({
           fields: {
-            iban: ph.scalar(Iban, { required: true }),
-            reference: ph.scalar(Reference),
+            iban: Iban({ required: true }),
+            reference: Reference(),
           },
         }),
         reduce() {},
@@ -1365,13 +1365,13 @@ describe("project scalars in the stored SDL", () => {
       operations: ({ global }) => ({
         a: global({
           input: ph.input({
-            fields: { value: ph.scalar(OnlyA, { required: true }) },
+            fields: { value: OnlyA({ required: true }) },
           }),
           reduce() {},
         }),
         b: global({
           input: ph.input({
-            fields: { value: ph.scalar(OnlyB, { required: true }) },
+            fields: { value: OnlyB({ required: true }) },
           }),
           reduce() {},
         }),
@@ -1384,7 +1384,15 @@ describe("project scalars in the stored SDL", () => {
     ).toStrictEqual([
       {
         code: "PH-SCALAR-DUPLICATE-NAME",
-        path: ["modules", 0, "operations", 1, "input", "fields", "value"],
+        path: [
+          "modules",
+          "main",
+          "operations",
+          "b",
+          "input",
+          "fields",
+          "value",
+        ],
         received: "SharedScalar",
       },
     ]);

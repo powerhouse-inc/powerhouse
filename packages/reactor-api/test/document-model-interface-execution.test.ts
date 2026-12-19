@@ -1,7 +1,7 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { defineDocumentModel, materialize, ph } from "document-model";
 import { describe, expect, it } from "vitest";
-import { withBlankStoredSdl } from "./utils/code-first-models.js";
+import { withBlankStoredSdl } from "./utils/declared-models.js";
 import { hostFor, messages } from "./utils/document-model-host.js";
 
 function reviewModel(union: boolean, discriminator: boolean) {

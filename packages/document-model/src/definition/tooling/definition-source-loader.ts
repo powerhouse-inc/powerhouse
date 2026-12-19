@@ -740,7 +740,7 @@ export class DefinitionSourceLoader {
    * package revision as the selected sources, so a module both reach is
    * evaluated once. A module outside the package root is refused as an
    * outside source is. Experimental: tooling uses it for the project scalars
-   * module while code-first projects are introduced.
+   * module.
    */
   async importPackageModule(
     request: DefinitionSourceLoadRequest & {

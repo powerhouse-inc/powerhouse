@@ -2,7 +2,10 @@ import { strToU8, unzip } from "fflate";
 import { describe, expect, it } from "vitest";
 import { createBaseState } from "./state.js";
 import { createPresignedHeader } from "./header.js";
+import type { Operation } from "./operations.js";
 import {
+  baseLoadFromInput,
+  baseLoadHeaderFromInput,
   createZip,
   documentModelLoadFromInput,
   isDocumentZip,
@@ -101,5 +104,95 @@ describe("zipEntries", () => {
         ),
     );
     expect(Object.keys(files).sort()).toEqual(["F/", "F/leaf.txt", "F/sub/"]);
+  });
+});
+
+describe("loading a document file's rows", () => {
+  type Row = { index?: number; type?: string; skip?: number };
+
+  function operation(index: number, { type = "EDIT", skip = 0 }: Row) {
+    const timestampUtcMs = new Date(1700000000000 + index).toISOString();
+    return {
+      id: `op-${index}`,
+      index,
+      skip,
+      hash: "",
+      timestampUtcMs,
+      action: {
+        id: `action-${index}`,
+        type,
+        scope: "global",
+        input: {},
+        timestampUtcMs,
+      },
+    } as Operation;
+  }
+
+  async function fileWith(baseReducer: number, rows: Row[]) {
+    const header = createPresignedHeader("doc-1", "test/doc");
+    header.protocolVersions = { "base-reducer": baseReducer };
+    const state = createBaseState(undefined, { version: 1 });
+    return await createZip({
+      header,
+      state,
+      initialState: state,
+      operations: {
+        global: rows.map((row, position) =>
+          operation(row.index ?? position, row),
+        ),
+      },
+      clipboard: [],
+    });
+  }
+
+  async function loadedIndices(baseReducer: number, rows: Row[]) {
+    const document = await baseLoadFromInput(
+      await fileWith(baseReducer, rows),
+      (document) => document,
+    );
+    return document.operations.global.map((row) => row.index);
+  }
+
+  const undo: Row = { type: "NOOP", skip: 1 };
+
+  it("keeps every row of a base-reducer 2 file with undos", async () => {
+    expect(await loadedIndices(2, [{}, {}, {}, undo, undo, {}])).toEqual([
+      0, 1, 2, 3, 4, 5,
+    ]);
+  });
+
+  it("clears the skipped rows of a base-reducer 2 file with a rewound row", async () => {
+    expect(await loadedIndices(2, [{}, {}, { skip: 1 }, {}, undo])).toEqual([
+      0, 2, 4,
+    ]);
+  });
+
+  it("clears the skipped rows of a base-reducer 2 file with a rewound undo", async () => {
+    expect(await loadedIndices(2, [{}, {}, { type: "NOOP", skip: 2 }])).toEqual(
+      [2],
+    );
+  });
+
+  it("keeps one row per index of a base-reducer 2 file that repeats one", async () => {
+    expect(
+      await loadedIndices(2, [{ index: 0 }, { index: 0 }, { index: 1 }]),
+    ).toEqual([0, 1]);
+  });
+
+  it("clears the skipped rows of a base-reducer 1 file", async () => {
+    expect(await loadedIndices(1, [{}, {}, undo])).toEqual([0, 2]);
+  });
+
+  it("reads the header of a base-reducer 3 file without a reducer", async () => {
+    const header = await baseLoadHeaderFromInput(await fileWith(3, [{}, {}]));
+
+    expect(header.documentType).toBe("test/doc");
+    expect(header.protocolVersions).toEqual({ "base-reducer": 3 });
+  });
+
+  it("rejects a file that holds no document", async () => {
+    await expect(baseLoadHeaderFromInput(await bulkZip())).rejects.toThrow(
+      "Initial state not found",
+    );
   });
 });

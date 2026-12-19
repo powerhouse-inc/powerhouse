@@ -10,7 +10,7 @@ import {
 import { createOrUpdateManifest } from "./manifest.js";
 
 /** Lists the subgraph in `subgraphs/index.ts` and the manifest. Both styles
- * register here, so one barrel exports schema-first and code-first classes. */
+ * register here, so one barrel exports legacy and `Subgraph` classes. */
 export async function registerSubgraph(args: {
   project: Project;
   subgraphsDir: string;
@@ -57,11 +57,11 @@ export async function makeSubgraphsIndexFile(args: {
         .relative(subgraphsDir, sourceFile.getDirectoryPath())
         .split(/[\\/]/)[0],
     })),
-    // A code-first anonymous default class has no name to export its module
+    // An anonymous default `Subgraph` class has no name to export its module
     // under; a schema-first one still throws, as it always has.
     filter(
       ({ style, classDeclaration }) =>
-        style === "schema-first" || classDeclaration?.getName() !== undefined,
+        style === "legacy" || classDeclaration?.getName() !== undefined,
     ),
     flatMap(({ classDeclaration, subgraphDir }) =>
       classDeclaration === undefined || subgraphDir === ""

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import {
   compileSubgraph,
   createSubgraphEntryBuilders,
@@ -108,6 +108,156 @@ describe("compileSubgraph diagnostics", () => {
       ["PH-DEF-OPTION-INVALID", "entries.2.spec.cache"],
       ["PH-SCALAR-FACTORY-AS-FIELD", "entries.3.spec.type"],
       ["PH-DEF-NAME-INVALID", "entries.4.spec.args.x-y"],
+    ]);
+  });
+
+  it.each([
+    {
+      mistake: "a named input",
+      args: Filter,
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields, not an input.",
+      repair:
+        "Pass InvoiceFilter.fields to make each field an argument, or { filter: ph.ref(InvoiceFilter) } to take one input object.",
+    },
+    {
+      mistake: "an input without a name",
+      args: ph.input({ fields: { id: ph.OID() } }),
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields, not an input.",
+      repair: "Write the fields directly, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "an object type",
+      args: Invoice,
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: 'the object type "Invoice"',
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "one field",
+      args: ph.ref(Filter),
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "one field",
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "a list",
+      args: [ph.OID()],
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "array",
+      repair: "Name each argument, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "the options of an input",
+      args: { description: "One invoice", fields: { id: ph.OID() } },
+      path: "entries.0.spec.args.fields",
+      message:
+        "`fields` is an option of ph.input, and `args` takes the fields directly.",
+      repair: "Write the fields directly, as in args: { id: ph.OID() }.",
+    },
+    {
+      mistake: "an object in an argument",
+      args: { date_range: { from: ph.DateTime() } },
+      path: "entries.0.spec.args.date_range",
+      message:
+        'Argument "date_range" holds an object, and an argument cannot declare its own fields.',
+      repair:
+        'Declare the object as ph.input("DateRangeInput", { fields: { ... } }) and use it with date_range: ph.ref(DateRangeInput).',
+    },
+    {
+      mistake: "an object in an argument named with an underscore and a digit",
+      args: { _1: { from: ph.DateTime() } },
+      path: "entries.0.spec.args._1",
+      repair:
+        'Declare the object as ph.input("_1Input", { fields: { ... } }) and use it with _1: ph.ref(_1Input).',
+    },
+    {
+      mistake: "a type without ph.ref",
+      args: { filter: Filter },
+      path: "entries.0.spec.args.filter",
+      code: "PH-DEF-TYPE-AS-FIELD",
+      repair: "Wrap the type with ph.ref(InvoiceFilter).",
+    },
+    {
+      mistake: "an array in an argument",
+      args: { ids: [ph.OID()] },
+      path: "entries.0.spec.args.ids",
+      message:
+        '"ids" must be a field: a scalar, a list or a reference to a type.',
+      received: "array",
+    },
+    {
+      mistake: "a string",
+      args: "id",
+      path: "entries.0.spec.args",
+      message: "`args` must be an object of fields.",
+      received: "string",
+    },
+    {
+      mistake: "a value that is not a field",
+      args: { id: "ID" },
+      path: "entries.0.spec.args.id",
+      message:
+        '"id" must be a field: a scalar, a list or a reference to a type.',
+      received: "string",
+      repair:
+        "Use a built-in scalar, as in ph.String(), your own scalar, as in MyScalar(), ph.list(...) or ph.ref(Type).",
+    },
+  ])(
+    "refuses $mistake as args and says what to write",
+    ({ args, path, mistake: _mistake, ...expected }) => {
+      const { diagnostics } = compileSubgraph({
+        name: "shop",
+        entries: [
+          schema.query("invoices", {
+            args: args as never,
+            type: ph.String(),
+            resolve: none,
+          }),
+        ],
+      });
+      expect(
+        diagnostics.map((entry) => ({ ...entry, path: entry.path.join(".") })),
+      ).toMatchObject([{ path, ...expected }]);
+    },
+  );
+
+  it("takes an argument named fields, and the fields of an input", () => {
+    const { diagnostics } = compileSubgraph({
+      name: "shop",
+      entries: [
+        schema.query("picked", {
+          args: { fields: ph.String() },
+          type: ph.String(),
+          resolve: none,
+        }),
+        schema.query("filtered", {
+          args: Filter.fields,
+          type: ph.String(),
+          resolve: none,
+        }),
+      ],
+    });
+    expect(diagnostics).toStrictEqual([]);
+  });
+
+  it("names `type` when an entry's type is not a field", () => {
+    const { diagnostics } = compileSubgraph({
+      name: "shop",
+      entries: [
+        schema.query("hello", { type: "String", resolve: none } as never),
+      ],
+    });
+    expect(diagnostics).toMatchObject([
+      {
+        path: ["entries", 0, "spec", "type"],
+        message:
+          "`type` must be a field: a scalar, a list or a reference to a type.",
+      },
     ]);
   });
 
@@ -278,7 +428,7 @@ describe("compileSubgraph diagnostics", () => {
     const type =
       kind === "types"
         ? ph.ref(ph.object(name, { fields: { id: ph.ID() } }))
-        : ph.scalar(defineScalar({ name, schema: z.string() }));
+        : defineScalar({ name, schema: z.string() })();
     const entries = [schema.mutation("make", { type, resolve: none })];
     const result = compileSubgraph({ name: "shop", entries });
     expect([codes(result), result.diagnostics[0]?.message]).toStrictEqual([

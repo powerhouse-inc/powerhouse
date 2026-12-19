@@ -17,7 +17,7 @@ import { join } from "node:path";
 // Templates with substitutions are skipped: their SDL is only known at runtime.
 const GQL_TEMPLATE = /\bgql\s*`([^`]*)`/g;
 const SUBGRAPH_NAME = /\bname\s*=\s*["'`]([^"'`]+)["'`]/;
-const CODE_FIRST_NAME =
+const STATIC_SUBGRAPH_NAME =
   /\bstatic\s+(?:override\s+)?(?:readonly\s+)?subgraphName(?:\s*:\s*string)?\s*=\s*["'`]([^"'`$]+)["'`]/;
 const SUBGRAPH_EXPORT = /from\s+["']\.\/([^/"']+)\/index\.js["']/g;
 
@@ -163,7 +163,7 @@ export function findModelNameConflict(
   return `Document model "${name}" needs the subgraph name "${modelSubgraph}", which subgraphs/${dir} already uses, so Switchboard would serve the model and stop serving that subgraph. Rename the subgraph or choose another model name.`;
 }
 
-function codeFirstName(dir: string): string | undefined {
+function staticSubgraphName(dir: string): string | undefined {
   const files = [
     "index.ts",
     ...readdirSync(dir, { recursive: true, encoding: "utf8" })
@@ -171,7 +171,7 @@ function codeFirstName(dir: string): string | undefined {
       .sort(),
   ];
   for (const file of files) {
-    const name = CODE_FIRST_NAME.exec(read(join(dir, file)) ?? "")?.[1];
+    const name = STATIC_SUBGRAPH_NAME.exec(read(join(dir, file)) ?? "")?.[1];
     if (name !== undefined) return name;
   }
   return undefined;
@@ -179,8 +179,8 @@ function codeFirstName(dir: string): string | undefined {
 
 function subgraphNameIn(subgraphsDir: string, dir: string): string | undefined {
   const path = join(subgraphsDir, dir);
-  if (subgraphDirStyle(subgraphsDir, dir) === "code-first") {
-    return codeFirstName(path);
+  if (subgraphDirStyle(subgraphsDir, dir) === "current") {
+    return staticSubgraphName(path);
   }
   return SUBGRAPH_NAME.exec(read(join(path, "index.ts")) ?? "")?.[1] ?? dir;
 }
@@ -193,7 +193,7 @@ export async function lintSubgraphTypes(projectDir: string): Promise<string[]> {
   for (const dir of subgraphDirs(subgraphsDir)) {
     const name = subgraphNameIn(subgraphsDir, dir);
     if (name === undefined) continue;
-    if (subgraphDirStyle(subgraphsDir, dir) === "code-first") {
+    if (subgraphDirStyle(subgraphsDir, dir) === "current") {
       // Its schema is `ph` descriptors, which `ph model check` reads; this
       // lint checks only its name, in index.ts or a module of its directory.
       subgraphs.push({

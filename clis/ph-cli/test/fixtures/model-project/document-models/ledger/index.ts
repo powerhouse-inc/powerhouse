@@ -14,7 +14,7 @@ const model = defineDocumentModel({
         fields: {
           total: ph.Int({ required: true }),
           currency: ph.Currency(),
-          iban: ph.scalar(Iban),
+          iban: Iban(),
         },
       }),
       initialValue: { total: 0, currency: null, iban: null },

@@ -4,13 +4,14 @@ import type {
   Node,
 } from "@powerhousedao/shared/document-drive";
 import type {
+  Action,
   DocumentDispatch,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import type { DocumentModelModule } from "document-model";
-import type { PropsWithChildren, ReactNode } from "react";
+import type { ComponentProps, PropsWithChildren, ReactNode } from "react";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import { render, renderHook } from "vitest-browser-react";
 import { useDispatch } from "../src/hooks/dispatch.js";
 import { DriveProvider } from "../src/hooks/drive-context.js";
@@ -185,6 +186,13 @@ describe("EditorDocumentProvider", () => {
     await expect
       .element(screen.getByTestId("inner"))
       .toHaveTextContent("Inner");
+  });
+
+  it("takes the dispatch of an editor typed for its document model", () => {
+    type NoteAction = Action & { type: "SET_TEXT"; input: { text: string } };
+    expectTypeOf<DocumentDispatch<NoteAction>>().toExtend<
+      ComponentProps<typeof EditorDocumentProvider>["dispatch"]
+    >();
   });
 });
 

@@ -25,7 +25,7 @@ export type PlannedDocumentModels = {
 };
 
 /**
- * A second model source in a code-first package. Planning reads and never
+ * A second model source in a package of `defineDocumentModel` models. Planning reads and never
  * writes, so the package can refuse a conflict before the source writes.
  */
 export type ModelGenerationSource = {

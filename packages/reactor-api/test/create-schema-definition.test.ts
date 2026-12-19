@@ -19,7 +19,7 @@ import {
   ledgerModel,
   taskFamilyModels,
   withBlankStoredSdl,
-} from "./utils/code-first-models.js";
+} from "./utils/declared-models.js";
 import { sortedSchema } from "./utils/document-model-host.js";
 
 const EMPTY: DocumentNode = { kind: Kind.DOCUMENT, definitions: [] };
@@ -160,7 +160,7 @@ type Board implements IDocument {
   stateJSON: JSONObject
 }`;
 
-describe("a code-first model served from its definition", () => {
+describe("a defineDocumentModel model served from its definition", () => {
   it.each(MATRIX)(
     "serves %s exactly as its stored model does",
     (_name, module) => {

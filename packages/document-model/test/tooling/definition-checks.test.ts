@@ -9,7 +9,7 @@ import { defineDocumentModel, materialize, ph } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
 import type { OperationErrorEntry } from "../../src/definition/dsl/operation-error.js";
 import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
-import { adaptCodeFirstDocumentModelSource } from "../../src/definition/tooling/adapters/code-first-document-model-source-adapter.js";
+import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import {
   checkProjectDefinitions,
@@ -21,12 +21,12 @@ import type { DefinitionSourceSet } from "../../src/definition/tooling/definitio
 import { adaptSchemaFirstDocumentModelModule } from "../../src/definition/tooling/schema-first/schema-first-document-model-module-adapter.js";
 import { storedModelRelocation } from "../../src/definition/tooling/schema-first/stored-locations.js";
 import {
-  codeFirstParity,
+  declaredParity,
   schemaFirstParity,
 } from "../definition/fixtures/parity-model.js";
 import { operation, storedModel } from "./project-fixtures.js";
 
-const CODE_FIRST: DefinitionSource = { specifier: "./src/parity.ts" };
+const DECLARED: DefinitionSource = { specifier: "./src/parity.ts" };
 const STORED: DefinitionSource = {
   specifier: "./document-models/parity/parity.json",
 };
@@ -41,11 +41,11 @@ function sourceSet(...sources: DefinitionSource[]): DefinitionSourceSet {
   return { ...value, digest: canonicalDigest(value) };
 }
 
-function codeFirst(
+function declared(
   value: unknown,
-  source: DefinitionSource = CODE_FIRST,
+  source: DefinitionSource = DECLARED,
 ): NormalizedDocumentModelArtifact {
-  const result = adaptCodeFirstDocumentModelSource(value, source);
+  const result = adaptDocumentModelSource(value, source);
   expect(result.diagnostics).toEqual([]);
   return result.artifacts[0];
 }
@@ -97,7 +97,7 @@ async function run(
   input: Partial<DefinitionCheckInput>,
 ): Promise<readonly DefinitionDiagnostic[]> {
   return check(name).run({
-    sourceSet: sourceSet(CODE_FIRST),
+    sourceSet: sourceSet(DECLARED),
     artifacts: [],
     unregistered: [],
     ...input,
@@ -110,7 +110,7 @@ const codes = (diagnostics: readonly DefinitionDiagnostic[]) =>
 /** Every registered check over the artifacts, as `ph model check` reports them. */
 async function checked(...artifacts: NormalizedDocumentModelArtifact[]) {
   const report = await checkProjectDefinitions({
-    sourceSet: sourceSet(CODE_FIRST),
+    sourceSet: sourceSet(DECLARED),
     artifacts,
     unregistered: [],
     diagnostics: [],
@@ -126,16 +126,16 @@ async function checked(...artifacts: NormalizedDocumentModelArtifact[]) {
   return { status: report.status, diagnostics: codes(report.diagnostics) };
 }
 
-type StoredGlobal = (typeof codeFirstParity)["documentModel"]["global"];
+type StoredGlobal = (typeof declaredParity)["documentModel"]["global"];
 type StoredSpecification = StoredGlobal["specifications"][number];
 
 /** The parity module with its stored model edited the way a hand-made module could be. */
 function forgedParity(edit: (global: StoredGlobal) => unknown): unknown {
   return {
-    ...codeFirstParity,
+    ...declaredParity,
     documentModel: {
-      ...codeFirstParity.documentModel,
-      global: edit(codeFirstParity.documentModel.global),
+      ...declaredParity.documentModel,
+      global: edit(declaredParity.documentModel.global),
     },
   };
 }
@@ -174,7 +174,7 @@ function ledger(options: {
           fields: {
             total: ph.Int({ required: true }),
             ...(options.scalar !== undefined && {
-              iban: ph.scalar(options.scalar),
+              iban: options.scalar(),
             }),
           },
         }),
@@ -216,9 +216,9 @@ describe("the default check registry", () => {
     ]);
   });
 
-  it("reports nothing for clean code-first and schema-first models", async () => {
+  it("reports nothing for clean defineDocumentModel and legacy models", async () => {
     const artifacts = [
-      codeFirst(codeFirstParity),
+      declared(declaredParity),
       schemaFirst(schemaFirstParity.documentModel.global, {
         specifier: "./document-models/other/other.json",
       }),
@@ -239,14 +239,14 @@ describe("the default check registry", () => {
 });
 
 describe("stored-materialization", () => {
-  const { global } = codeFirstParity.documentModel;
+  const { global } = declaredParity.documentModel;
   const [specification] = global.specifications;
 
   it("reports a stored initial value the definition does not materialize", async () => {
     const forged = {
-      ...codeFirstParity,
+      ...declaredParity,
       documentModel: {
-        ...codeFirstParity.documentModel,
+        ...declaredParity.documentModel,
         global: {
           ...global,
           specifications: [
@@ -265,11 +265,11 @@ describe("stored-materialization", () => {
       },
     };
     const [diagnostic] = await run("stored-materialization", {
-      artifacts: [codeFirst(forged)],
+      artifacts: [declared(forged)],
     });
     expect(diagnostic).toMatchObject({
       code: "PH-DM-INITIAL-VALUE-INVALID",
-      source: CODE_FIRST,
+      source: DECLARED,
       definition: { kind: "document-model", key: "test/parity", version: 1 },
       path: [
         "documentModel",
@@ -287,9 +287,9 @@ describe("stored-materialization", () => {
 
   it("reports a stored history that covers other versions", async () => {
     const forged = {
-      ...codeFirstParity,
+      ...declaredParity,
       documentModel: {
-        ...codeFirstParity.documentModel,
+        ...declaredParity.documentModel,
         global: {
           ...global,
           specifications: [specification, { ...specification, version: 2 }],
@@ -297,7 +297,7 @@ describe("stored-materialization", () => {
       },
     };
     expect(
-      await run("stored-materialization", { artifacts: [codeFirst(forged)] }),
+      await run("stored-materialization", { artifacts: [declared(forged)] }),
     ).toMatchObject([
       {
         code: "PH-DM-DECLARATION-INVALID",
@@ -360,8 +360,8 @@ describe("checks that read the stored model", () => {
     "report %s once instead of throwing",
     async (_, module, path, received) => {
       const report = await checkProjectDefinitions({
-        sourceSet: sourceSet(CODE_FIRST),
-        artifacts: [codeFirst(module)],
+        sourceSet: sourceSet(DECLARED),
+        artifacts: [declared(module)],
         unregistered: [],
         diagnostics: [],
       });
@@ -379,7 +379,7 @@ describe("checks that read the stored model", () => {
           {
             code: "PH-DM-DECLARATION-INVALID",
             path,
-            source: CODE_FIRST,
+            source: DECLARED,
             received,
           },
         ],
@@ -689,7 +689,7 @@ describe("duplicate-identities", () => {
     expect(
       await run("duplicate-identities", {
         artifacts: [
-          codeFirst(
+          declared(
             ledger({
               errors: [
                 ph.error("Overdrawn", { code: "OVER" }),
@@ -858,7 +858,7 @@ describe("error-code-format", () => {
     ).toStrictEqual([]);
   });
 
-  it("leaves code-first models to ph.error", async () => {
+  it("leaves defineDocumentModel models to ph.error", async () => {
     const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
     const { definition } = artifact;
     expect(
@@ -888,13 +888,13 @@ describe("package-scalar-names", () => {
     const shared = iban("shared");
     const diagnostics = await run("package-scalar-names", {
       artifacts: [
-        codeFirst(ledger({ id: "test/a", scalar: shared }), {
+        declared(ledger({ id: "test/a", scalar: shared }), {
           specifier: "./src/a.ts",
         }),
-        codeFirst(ledger({ id: "test/b", scalar: shared }), {
+        declared(ledger({ id: "test/b", scalar: shared }), {
           specifier: "./src/b.ts",
         }),
-        codeFirst(ledger({ id: "test/c", scalar: iban("other") }), {
+        declared(ledger({ id: "test/c", scalar: iban("other") }), {
           specifier: "./src/c.ts",
         }),
       ],
@@ -922,7 +922,7 @@ describe("logical-collisions", () => {
       await run("logical-collisions", {
         artifacts: [
           schemaFirst(schemaFirstParity.documentModel.global),
-          codeFirst(codeFirstParity),
+          declared(declaredParity),
         ],
       }),
     ).toEqual([
@@ -930,7 +930,7 @@ describe("logical-collisions", () => {
         code: "PH-PKG-LOGICAL-COLLISION",
         severity: "error",
         phase: "package",
-        source: CODE_FIRST,
+        source: DECLARED,
         definition: { kind: "document-model", key: "test/parity", version: 1 },
         path: [],
         message:
@@ -954,11 +954,8 @@ describe("logical-collisions", () => {
     const other = { specifier: "./src/other.ts" } as const;
     expect(
       await run("logical-collisions", {
-        sourceSet: sourceSet(CODE_FIRST, other),
-        artifacts: [
-          codeFirst(codeFirstParity),
-          codeFirst(codeFirstParity, other),
-        ],
+        sourceSet: sourceSet(DECLARED, other),
+        artifacts: [declared(declaredParity), declared(declaredParity, other)],
       }),
     ).toEqual([]);
   });
@@ -1151,10 +1148,10 @@ describe("stored model relocation", () => {
 });
 
 describe("retained-serialization", () => {
-  const [stored] = codeFirstParity.documentModel.global.specifications;
+  const [stored] = declaredParity.documentModel.global.specifications;
   const storedSchema = stored.state.global.schema;
   const withGlobalSchema = (schema: string) =>
-    codeFirst(
+    declared(
       forgedServed((specification) => ({
         ...specification,
         state: {
@@ -1164,7 +1161,7 @@ describe("retained-serialization", () => {
       })),
     );
 
-  it("reports a forged stored state schema on a code-first module", async () => {
+  it("reports a forged stored state schema on a defineDocumentModel module", async () => {
     expect(
       await checked(withGlobalSchema("type ParityState {\n  forged: Int\n}")),
     ).toEqual({
@@ -1173,7 +1170,7 @@ describe("retained-serialization", () => {
         {
           code: "PH-DEF-COMPATIBILITY-INVALID",
           path: [...STORED_SPECIFICATION, "state", "global", "schema"],
-          source: CODE_FIRST,
+          source: DECLARED,
         },
       ],
     });
@@ -1197,7 +1194,7 @@ describe("retained-serialization", () => {
           "schema",
           "ParityItem",
         ],
-        source: CODE_FIRST,
+        source: DECLARED,
       },
     ]);
     expect(diagnostics[0].message).toBe(
@@ -1508,10 +1505,10 @@ describe("graphql-schema: graphql-js validation", () => {
 });
 
 describe("retained-serialization: folded types and segment sets", () => {
-  const [stored] = codeFirstParity.documentModel.global.specifications;
+  const [stored] = declaredParity.documentModel.global.specifications;
   const forged = (edit: (specification: StoredSpecification) => unknown) =>
     run("retained-serialization", {
-      artifacts: [codeFirst(forgedServed(edit))],
+      artifacts: [declared(forgedServed(edit))],
     });
 
   it("compares a stored extension folded into the type it extends", async () => {
@@ -1535,7 +1532,7 @@ describe("retained-serialization: folded types and segment sets", () => {
           "schema",
           "ParityState",
         ],
-        source: CODE_FIRST,
+        source: DECLARED,
       },
     ]);
   });

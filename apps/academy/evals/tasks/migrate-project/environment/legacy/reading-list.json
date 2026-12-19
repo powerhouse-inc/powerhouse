@@ -1,0 +1,48 @@
+{
+  "id": "project/reading-list",
+  "name": "ReadingList",
+  "extension": ".reading-list",
+  "description": "Books to read.",
+  "author": {
+    "name": "project",
+    "website": ""
+  },
+  "specifications": [
+    {
+      "version": 1,
+      "changeLog": [],
+      "state": {
+        "global": {
+          "schema": "type ReadingListState {\n  books: [ReadingListBook!]!\n}\n\ntype ReadingListBook {\n  id: OID!\n  title: String!\n  author: String!\n}",
+          "initialValue": "{\n  \"books\": []\n}",
+          "examples": []
+        },
+        "local": {
+          "schema": "",
+          "initialValue": "",
+          "examples": []
+        }
+      },
+      "modules": [
+        {
+          "id": "books",
+          "name": "books",
+          "description": "",
+          "operations": [
+            {
+              "id": "add-book",
+              "name": "ADD_BOOK",
+              "description": "Adds a book to the end of the list.",
+              "schema": "input AddBookInput {\n  id: OID!\n  title: String!\n  author: String!\n}",
+              "template": "",
+              "reducer": "state.books.push({\n  id: action.input.id,\n  title: action.input.title,\n  author: action.input.author,\n});",
+              "errors": [],
+              "examples": [],
+              "scope": "global"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

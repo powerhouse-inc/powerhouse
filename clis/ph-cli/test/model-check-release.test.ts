@@ -75,7 +75,7 @@ const where = ({
 });
 
 describe("ph model check --release", () => {
-  it.each(["code-first", "mixed"] as const)(
+  it.each(["current", "mixed"] as const)(
     "exits 0 for a healthy %s project and writes nothing",
     async (shape) => {
       const root = project(shape);
@@ -97,7 +97,7 @@ describe("ph model check --release", () => {
   );
 
   it("exits 1 when the scalars entry does not export a scalar a model declares", async () => {
-    const root = project("code-first", scalarsEntry("export {};\n"));
+    const root = project("current", scalarsEntry("export {};\n"));
 
     const result = await check(root, { json: false, release: true });
 
@@ -115,7 +115,7 @@ describe("ph model check --release", () => {
 
   it("exits 1 when the scalars entry exports another Iban than the model declares", async () => {
     const root = project(
-      "code-first",
+      "current",
       scalarsEntry(
         IBAN.replace(
           "International bank account number",
@@ -148,7 +148,7 @@ describe("ph model check --release", () => {
 
   it("exits 1 when the scalars entry exports an Iban with the model's metadata and another validator", async () => {
     const root = project(
-      "code-first",
+      "current",
       scalarsEntry(IBAN.replace("/^[A-Z]{2}\\d{2}[A-Z0-9]{11,30}$/", "/^DE/")),
     );
 
@@ -192,7 +192,7 @@ describe("ph model check --release", () => {
       ).replace('  example: "DE89370400440532013000",\n', "");
 
     it("exits 0 when the scalars entry exports the Iban the model uses", async () => {
-      const root = project("code-first", {
+      const root = project("current", {
         ...scalarsEntry('export { Iban } from "./iban.js";\n'),
         "scalars/iban.ts": refined("DE"),
       });
@@ -205,7 +205,7 @@ describe("ph model check --release", () => {
     }, 60_000);
 
     it("exits 1 when the scalars entry exports one refined the other way", async () => {
-      const root = project("code-first", {
+      const root = project("current", {
         ...scalarsEntry(refined("NL")),
         "scalars/iban.ts": refined("DE"),
       });
@@ -255,7 +255,7 @@ describe("ph model check --release", () => {
 
   it("fails with the reason when the scalars entry throws", async () => {
     const root = project(
-      "code-first",
+      "current",
       scalarsEntry('throw new Error("scalars exploded");\n'),
     );
 
@@ -275,7 +275,7 @@ describe("ph model check --release", () => {
   }, 60_000);
 
   it("fails when package.json has no name", async () => {
-    const root = project("code-first", {
+    const root = project("current", {
       "package.json": JSON.stringify({ version: "0.0.0", type: "module" }),
     });
 
@@ -296,12 +296,12 @@ describe("ph model check --release", () => {
   }, 60_000);
 
   it("exits 0 for a package without a scalars entry whose models use only catalog scalars", async () => {
-    const root = project("code-first", {
+    const root = project("current", {
       "document-models/ledger/index.ts": LEDGER_SOURCE.replace(
         'import { Iban } from "../../scalars/index.js";\n',
         "",
       )
-        .replace("          iban: ph.scalar(Iban),\n", "")
+        .replace("          iban: Iban(),\n", "")
         .replace(", iban: null", ""),
     });
     rmSync(join(root, "scalars"), { recursive: true });
@@ -317,7 +317,7 @@ describe("ph model check --release", () => {
   }, 60_000);
 
   it("leaves the edit profile as it was", async () => {
-    const root = project("code-first", scalarsEntry("export {};\n"));
+    const root = project("current", scalarsEntry("export {};\n"));
 
     const result = await check(root, { json: true });
 
@@ -337,7 +337,7 @@ describe("ph model check --prepack", () => {
   };
 
   it("exits 1 and names the reason when there is no approval, and loads no module", async () => {
-    const root = project("code-first", marking);
+    const root = project("current", marking);
 
     expect(await check(root, { json: true, prepack: true })).toEqual({
       code: 1,
@@ -378,7 +378,7 @@ describe("ph model check --prepack", () => {
       "it is not an approval this ph-cli reads (Invalid input: expected string, received number at publishedFiles.0.sha256)",
     ],
   ])("exits 1 for an approval that is %s", async (_, text, reason) => {
-    const root = project("code-first", {
+    const root = project("current", {
       ".ph/build/release-approval.json": text,
     });
 
@@ -395,7 +395,7 @@ describe("ph model check --prepack", () => {
   });
 
   it("cannot be combined with --release", async () => {
-    const root = project("code-first");
+    const root = project("current");
 
     expect(
       await check(root, { json: true, prepack: true, release: true }),

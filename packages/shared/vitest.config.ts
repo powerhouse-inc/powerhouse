@@ -80,6 +80,7 @@ export default defineConfig({
       "document-model/base-reducer-version.test.ts",
       "document-model/create-base-reducer.test.ts",
       "document-model/definition-types.test.ts",
+      "document-model/editor-props.test.ts",
       "document-model/subgraph-definition-types.test.ts",
       "document-model/files.test.ts",
       "document-model/mock.test.ts",

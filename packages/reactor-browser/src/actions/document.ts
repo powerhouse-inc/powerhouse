@@ -43,14 +43,16 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import {
   assertAuthPreservedOnDuplicate,
-  baseLoadFromInput,
   baseLoadFromInputVersioned,
+  baseLoadHeaderFromInput,
   baseSaveToFileHandle,
+  capabilitiesFor,
   createCopyHeader,
   createPresignedHeader,
   createZip,
   creationState,
   documentModelDocumentType,
+  garbageCollectV2,
   generateId,
   hasDerivedDocumentId,
   replayDocumentVersioned,
@@ -276,6 +278,33 @@ export function filterDomainOperations(
   );
 }
 
+/**
+ * The operations an import replays. An upload sends actions without their
+ * `skip`, so a NOOP undo row would undo nothing in the new document: the row
+ * and the edit it undid are both left out.
+ *
+ * A scope with index gaps is returned as is: the loader already resolved it.
+ */
+export function withoutUndoneOperations(
+  document: Pick<PHDocument, "header" | "operations">,
+): DocumentOperations {
+  if (
+    capabilitiesFor(document.header.protocolVersions)?.undo !== "noop-chain"
+  ) {
+    return document.operations;
+  }
+  return Object.fromEntries(
+    Object.entries(document.operations).map(([scope, rows]) => [
+      scope,
+      rows.every((row, position) => row.index === position)
+        ? garbageCollectV2(rows).filter(
+            (row) => row.action.type !== "NOOP" || !row.skip,
+          )
+        : rows,
+    ]),
+  );
+}
+
 /** Domain operations to replay, and the version to upgrade to afterwards. */
 export interface ImportSegment {
   operations: DocumentOperations;
@@ -417,11 +446,7 @@ export async function exportFile(document: PHDocument, suggestedName?: string) {
  * the document type.
  */
 export async function loadFile(path: string | File) {
-  const baseDocument = await baseLoadFromInput(
-    path,
-    (state: PHDocument) => state,
-    { checkHashes: true },
-  );
+  const { documentType } = await baseLoadHeaderFromInput(path);
 
   // document model modules are only available on the full reactor client
   const reactorClient = getFullReactorClient();
@@ -429,7 +454,6 @@ export async function loadFile(path: string | File) {
     throw new Error("ReactorClient not initialized");
   }
 
-  const documentType = baseDocument.header.documentType;
   const { results: documentModelModules } =
     await reactorClient.read.getDocumentModelModules();
   const modulesForType = documentModelModules.filter(
@@ -794,7 +818,9 @@ export async function addFileWithProgress(
 
     // Uploading stage (20-100%), re-dispatching each mid-history upgrade at
     // its boundary
-    const segments = splitAtUpgradeBoundaries(document.operations);
+    const segments = splitAtUpgradeBoundaries(
+      withoutUndoneOperations(document),
+    );
     const totalOperations = segments.reduce(
       (total, segment) => total + countOperations(segment.operations),
       0,

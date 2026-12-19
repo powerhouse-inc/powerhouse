@@ -6,6 +6,7 @@ import {
   type Unzipped,
   type Zippable,
 } from "fflate";
+import { capabilitiesFor } from "./base-reducer-protocol.js";
 import type { PHDocument, PHDocumentHeader } from "./documents.js";
 import {
   filterDocumentOperationsResultingState,
@@ -13,6 +14,7 @@ import {
   replayDocument,
 } from "./documents.js";
 import { FileSystemError } from "./errors.js";
+import { sortOperations } from "./operation-order.js";
 import type { DocumentOperations } from "./operations.js";
 import { documentModelReducer } from "./reducers.js";
 import { SIGNATURE_PROTOCOL } from "./signature-policy.js";
@@ -162,7 +164,7 @@ function readEntry(files: Unzipped, name: string): string {
 type ParsedZip<TState> = {
   initialState: TState;
   header: PHDocumentHeader;
-  clearedOperations: DocumentOperations;
+  operations: DocumentOperations;
 };
 
 async function parseZipData<TState extends PHBaseState>(
@@ -199,7 +201,47 @@ async function parseZipData<TState extends PHBaseState>(
     throw new Error(errorMessages.join("\n"));
   }
 
-  return { initialState, header, clearedOperations };
+  const sortedOperations = sortDocumentOperations(operations);
+  return {
+    initialState,
+    header,
+    operations: undoesByNoopChain(header, sortedOperations)
+      ? sortedOperations
+      : clearedOperations,
+  };
+}
+
+/**
+ * On a "noop-chain" base-reducer each undo is a NOOP row with a skip of 1, and
+ * two in a row undo two edits. Clearing the skipped rows would bring the first
+ * undone edit back. Clearing resolves everything else: a replica's rewind, and
+ * rows that repeat an index, which some older exports hold.
+ */
+function undoesByNoopChain(
+  header: PHDocumentHeader,
+  sortedOperations: DocumentOperations,
+): boolean {
+  return (
+    capabilitiesFor(header.protocolVersions)?.undo === "noop-chain" &&
+    Object.values(sortedOperations).every((rows) =>
+      rows.every(
+        (row, position) =>
+          row.index === position &&
+          (!row.skip || (row.action.type === "NOOP" && row.skip === 1)),
+      ),
+    )
+  );
+}
+
+function sortDocumentOperations(
+  operations: DocumentOperations,
+): DocumentOperations {
+  return Object.fromEntries(
+    Object.entries(operations).map(([scope, rows]) => [
+      scope,
+      sortOperations(rows),
+    ]),
+  );
 }
 
 /** header.json is a snapshot; the stored CREATE_DOCUMENT input wins. */
@@ -235,12 +277,11 @@ async function loadFromZipData<TState extends PHBaseState>(
   reducer: Reducer<TState>,
   options?: ReplayDocumentOptions,
 ): Promise<PHDocument<TState>> {
-  const { initialState, header, clearedOperations } =
-    await parseZipData<TState>(data);
+  const { initialState, header, operations } = await parseZipData<TState>(data);
 
   // document-scope ops are applied by dedicated platform handlers; auth ops replay here
   const replayOperations = Object.fromEntries(
-    Object.entries(clearedOperations).filter(([scope]) => scope !== "document"),
+    Object.entries(operations).filter(([scope]) => scope !== "document"),
   ) as DocumentOperations;
 
   const result = replayDocument(
@@ -253,7 +294,7 @@ async function loadFromZipData<TState extends PHBaseState>(
     options,
   );
 
-  return { ...result, operations: clearedOperations };
+  return { ...result, operations };
 }
 
 async function loadFromZipDataVersioned<TState extends PHBaseState>(
@@ -261,19 +302,29 @@ async function loadFromZipDataVersioned<TState extends PHBaseState>(
   config: VersionedReplayConfig,
   options?: ReplayDocumentOptions,
 ): Promise<PHDocument<TState>> {
-  const { initialState, header, clearedOperations } =
-    await parseZipData<TState>(data);
+  const { initialState, header, operations } = await parseZipData<TState>(data);
 
   const result = replayDocumentVersioned<TState>(
     initialState,
-    clearedOperations,
+    operations,
     config,
     header,
     undefined,
     options,
   );
 
-  return { ...result, operations: clearedOperations };
+  return { ...result, operations };
+}
+
+/**
+ * Reads a document file's header without replaying the document, so it needs no
+ * reducer. Throws on a file the loaders below cannot parse.
+ */
+export async function baseLoadHeaderFromInput(
+  input: FileInput,
+): Promise<PHDocumentHeader> {
+  const { header } = await parseZipData(await toUint8Array(input));
+  return header;
 }
 
 export async function baseLoadFromInput<TState extends PHBaseState>(

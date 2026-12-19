@@ -1,4 +1,4 @@
-/** Checks the SDL against what code-first descriptors can express, and models the types and entries to emit. */
+/** Checks the SDL against what `ph` descriptors can express, and models the types and entries to emit. */
 import { ph } from "document-model";
 import { getCatalogScalar } from "document-model/scalars";
 import {
@@ -435,7 +435,7 @@ export function analyze(
 
 /**
  * The types no root field reaches, in SDL order, leaving out a type that an
- * earlier one reaches. A code-first subgraph serves a type only through an
+ * earlier one reaches. A `Subgraph` class serves a type only through an
  * entry, and nothing leads from an interface to the types that implement it.
  */
 function unreachedTypes(

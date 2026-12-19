@@ -10,8 +10,7 @@ const json = flag({
 });
 
 /**
- * @experimental Arguments of `ph model check`. Experimental while code-first
- * projects are introduced.
+ * @experimental Arguments of `ph model check`.
  */
 export const modelCheckArgs = {
   /** @experimental Runs the release profile instead of the edit profile. */
@@ -37,8 +36,7 @@ export const modelCheckArgs = {
 };
 
 /**
- * @experimental Arguments of `ph model inspect`. Experimental while code-first
- * projects are introduced.
+ * @experimental Arguments of `ph model inspect`.
  */
 export const modelInspectArgs = {
   selector: positional({

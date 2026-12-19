@@ -23,14 +23,14 @@ export const DEFAULT_DOCUMENT_MODELS_DIR = "./document-models";
  * @experimental What one immediate directory of the models directory holds.
  *
  * - `stored`: a schema-first model, because `<name>/<name>.json` exists. An
- *   unreadable or invalid file is still this model's, never a code-first one.
+ *   unreadable or invalid file is still this model's, never a `defineDocumentModel` one.
  * - `generated`: schema-first generated code (`gen/` or `v<N>/gen/`) without
  *   its stored specification. Its generated modules stay; nothing is pruned.
- * - `module`: a code-first model, whose entry is the directory's one
+ * - `module`: a `defineDocumentModel` model, whose entry is the directory's one
  *   `index.<ext>` module. Generated code wins over an index, which codegen
  *   writes into schema-first directories too.
  * - `invalid`: a directory discovery cannot classify; a diagnostic says why.
- * - `none`: no model entry. The declaration scan reports code-first models
+ * - `none`: no model entry. The declaration scan reports `defineDocumentModel` models
  *   declared here without an entry.
  */
 export type DocumentModelDirectory = {
