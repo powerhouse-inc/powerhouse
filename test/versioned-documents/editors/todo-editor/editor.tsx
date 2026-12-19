@@ -1,14 +1,19 @@
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import type { EditorProps } from "document-model";
-import { generateId } from "document-model/core";
+import {
+  generateId,
+  type ActionOf,
+  type DocumentOf,
+  type EditorProps,
+} from "document-model";
 import { useState } from "react";
-import type { TodoAction, TodoDocument } from "document-models/todo";
-import { actions } from "document-models/todo";
+import { Todo } from "document-models/todo";
+
+const { actions } = Todo;
 
 export default function Editor({
   document,
   dispatch,
-}: EditorProps<TodoDocument, TodoAction>) {
+}: EditorProps<DocumentOf<typeof Todo>, ActionOf<typeof Todo>>) {
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [titleInput, setTitleInput] = useState(
     document.state.global.title ?? "",
