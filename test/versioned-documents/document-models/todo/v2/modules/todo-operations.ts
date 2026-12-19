@@ -4,13 +4,11 @@ import { todoModel } from "../definition.js";
 export const todoOperations = todoModel.module("todo_operations", {
   operations: ({ global }) => ({
     addTodo: global({
-      input: ph.input({
-        fields: {
-          id: ph.String({ required: true }),
-          title: ph.String({ required: true }),
-          completed: ph.Boolean({ required: true }),
-        },
-      }),
+      input: {
+        id: ph.String({ required: true }),
+        title: ph.String({ required: true }),
+        completed: ph.Boolean({ required: true }),
+      },
       reduce(state, input) {
         state.todos.push({
           id: input.id,
@@ -20,20 +18,18 @@ export const todoOperations = todoModel.module("todo_operations", {
       },
     }),
     removeTodo: global({
-      input: ph.input({ fields: { id: ph.String({ required: true }) } }),
+      input: { id: ph.String({ required: true }) },
       reduce(state, input) {
         const index = state.todos.findIndex((todo) => todo.id === input.id);
         if (index !== -1) state.todos.splice(index, 1);
       },
     }),
     updateTodo: global({
-      input: ph.input({
-        fields: {
-          id: ph.String({ required: true }),
-          title: ph.String(),
-          completed: ph.Boolean(),
-        },
-      }),
+      input: {
+        id: ph.String({ required: true }),
+        title: ph.String(),
+        completed: ph.Boolean(),
+      },
       reduce(state, input) {
         const todo = state.todos.find((candidate) => candidate.id === input.id);
         if (todo === undefined) return;
@@ -42,7 +38,7 @@ export const todoOperations = todoModel.module("todo_operations", {
       },
     }),
     editTitle: global({
-      input: ph.input({ fields: { title: ph.String() } }),
+      input: { title: ph.String() },
       reduce(state, input) {
         state.title = input.title || null;
       },
