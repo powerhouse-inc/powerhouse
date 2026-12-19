@@ -18,6 +18,8 @@ export { hostScalarFactories as hostScalars } from "./dsl/scalar-fields.js";
 export { DefinitionError } from "./kernel/diagnostics.js";
 export type { Ph } from "./dsl/field.js";
 export type {
+  AnyFieldDescriptor,
+  AnyTypeDescriptor,
   EnumDescriptor,
   InputDescriptor,
   InputObjectOf,
@@ -61,7 +63,6 @@ export { isLegacyDocumentModelModule } from "./runtime/inspection.js";
 export { materialize } from "./runtime/materialize.js";
 export type {
   ActionOf,
-  CodeFirstDocumentModelModule,
   DocumentModelFamily,
   DocumentOf,
   GlobalStateOf,

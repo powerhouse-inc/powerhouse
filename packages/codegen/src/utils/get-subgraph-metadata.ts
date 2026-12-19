@@ -13,7 +13,7 @@ import {
   type SubgraphDirContent,
 } from "./subgraph-dir-content.js";
 import {
-  codeFirstClasses,
+  subgraphClassNames,
   projectSourceText,
   type SubgraphStyle,
 } from "./subgraph-style.js";
@@ -52,7 +52,7 @@ function staticSubgraphNameLiteral(classDeclaration: ClassDeclaration) {
 }
 
 /** The subgraph class an `index.ts` under `subgraphs/`
- * declares, its style and its name. A code-first class names itself with
+ * declares, its style and its name. A `Subgraph` class names itself with
  * `static subgraphName`, a schema-first one with its instance `name`; either
  * is read only as a string literal. */
 export function readSubgraphClass(
@@ -65,20 +65,20 @@ export function readSubgraphClass(
   readonly subgraphName?: string;
 } {
   const classes = sourceFile.getClasses();
-  const codeFirst = codeFirstClasses(
+  const classNames = subgraphClassNames(
     sourceFile.getFilePath(),
     subgraphsDir,
     projectSourceText(project),
   ).map(({ name }) => name);
-  if (codeFirst.length > 0) {
+  if (classNames.length > 0) {
     const named = (candidate: ClassDeclaration) =>
       staticSubgraphNameLiteral(candidate) !== undefined;
     const classDeclaration =
       classes.find(
         (candidate) =>
-          codeFirst.includes(candidate.getName()) && named(candidate),
+          classNames.includes(candidate.getName()) && named(candidate),
       ) ??
-      codeFirst
+      classNames
         .flatMap((name) =>
           name === undefined
             ? []
@@ -87,7 +87,7 @@ export function readSubgraphClass(
         .filter(Node.isClassDeclaration)
         .find(named);
     return {
-      style: "code-first",
+      style: "current",
       classDeclaration,
       subgraphName:
         classDeclaration && staticSubgraphNameLiteral(classDeclaration),
@@ -95,7 +95,7 @@ export function readSubgraphClass(
   }
   const classDeclaration = classes.find(extendsBaseSubgraph);
   return {
-    style: "schema-first",
+    style: "legacy",
     classDeclaration,
     subgraphName: classDeclaration && instanceNameLiteral(classDeclaration),
   };
@@ -123,7 +123,7 @@ export function getSubgraphMetadata(
   if (sourceFile === undefined)
     return {
       subgraphName: undefined,
-      style: "schema-first",
+      style: "legacy",
       content: { kind: "helpers" },
     };
   const subgraphsDir = subgraphDir.getParentOrThrow().getPath();
@@ -136,7 +136,7 @@ export function getSubgraphMetadata(
     subgraphName,
     style,
     content:
-      style === "code-first"
+      style === "current"
         ? { kind: "class" }
         : legacySubgraphContent(
             subgraphsDir,

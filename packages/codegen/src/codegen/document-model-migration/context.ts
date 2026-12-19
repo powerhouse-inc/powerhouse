@@ -1,5 +1,6 @@
 /** The result types of a document-model migration, its refusals, and what each version's conversion reads. */
 import { camelCase } from "change-case";
+import { posix } from "node:path";
 import type { FormatConfig } from "oxfmt";
 import {
   ModuleKind,
@@ -198,6 +199,79 @@ export function formatOptionsOf(
     : undefined;
 }
 
+type TsConfig = {
+  compilerOptions?: { verbatimModuleSyntax?: unknown };
+  extends?: unknown;
+  references?: unknown;
+};
+
+/**
+ * Whether the tsconfig.json nearest to `file` sets verbatimModuleSyntax,
+ * itself or through the configs it extends, or `unknown` when the answer
+ * depends on a config this does not follow: one that is not in `files`,
+ * such as a package's.
+ */
+export function verbatimModuleSyntaxOf(
+  files: ReadonlyMap<string, string>,
+  file: string,
+): boolean | "unknown" {
+  const read = (path: string) =>
+    ts.parseConfigFileTextToJson(path, files.get(path)!).config as
+      | TsConfig
+      | undefined;
+  const seen = new Set<string>();
+  /** Undefined when nothing in the chain sets it, so TypeScript's default, off, holds. */
+  const setting = (path: string): boolean | "unknown" | undefined => {
+    if (!files.has(path)) return "unknown";
+    if (seen.has(path)) return undefined;
+    seen.add(path);
+    const config = read(path);
+    const own = config?.compilerOptions?.verbatimModuleSyntax;
+    if (typeof own === "boolean") return own;
+    // A later config of an `extends` list overrides an earlier one.
+    for (const base of [config?.extends].flat().reverse()) {
+      if (typeof base !== "string") continue;
+      if (!base.startsWith(".")) return "unknown";
+      const target = posix.join(posix.dirname(path), base);
+      const found = setting(
+        target.endsWith(".json") ? target : `${target}.json`,
+      );
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  for (let at = posix.dirname(file); ; at = posix.dirname(at)) {
+    const path = posix.join(at, "tsconfig.json");
+    if (files.has(path)) {
+      const references = read(path)?.references;
+      if (Array.isArray(references) && references.length > 0) {
+        // The loader gives matching referenced projects priority. Let TypeScript
+        // match files/include/exclude against the converted path, even if it is new.
+        const project = new Project({ useInMemoryFileSystem: true });
+        const fs = project.getFileSystem();
+        for (const [name, text] of files) {
+          if (name.endsWith(".json")) fs.writeFileSync(`/${name}`, text);
+        }
+        fs.writeFileSync(`/${file}`, "");
+        for (const reference of references as { path?: string }[]) {
+          if (typeof reference?.path !== "string") return "unknown";
+          const target = posix.join(at, reference.path);
+          const config = target.endsWith(".json")
+            ? target
+            : posix.join(target, "tsconfig.json");
+          if (!files.has(config)) return "unknown";
+          const sources = project.addSourceFilesFromTsConfig(`/${config}`);
+          if (sources.some((source) => source.getFilePath() === `/${file}`)) {
+            return setting(config) ?? false;
+          }
+        }
+      }
+      return setting(path) ?? false;
+    }
+    if (at === "." || at === "/" || at === "") return false;
+  }
+}
+
 /** The `name` of a package.json, which the package imports itself by. */
 function packageNameOf(text: string | undefined): string | undefined {
   if (text === undefined) return undefined;
@@ -267,7 +341,7 @@ export function exportedNames(file: SourceFile): Map<string, Node> {
 }
 
 /**
- * The key a stored module is declared under. A code-first model stores a
+ * The key a stored module is declared under. A `defineDocumentModel` model stores a
  * module under its key, so the key is the stored name where that name can be
  * a key, and its camelCase otherwise.
  */

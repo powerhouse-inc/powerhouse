@@ -29,7 +29,7 @@ export const INDEX_SUBGRAPH: unique symbol = Symbol.for(
 export function isLegacySubgraphClass(candidate: unknown): boolean {
   return (
     isSubgraphClass(candidate) &&
-    readSubgraphProtocol(candidate).kind === "schema-first" &&
+    readSubgraphProtocol(candidate).kind === "absent" &&
     !(INDEX_SUBGRAPH in candidate)
   );
 }

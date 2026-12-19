@@ -80,9 +80,9 @@ describe("deprecated input fields", () => {
         code: "PH-DEF-FIELD-OPTION-UNSUPPORTED",
         path: [
           "modules",
-          0,
+          "main",
           "operations",
-          0,
+          "doIt",
           "input",
           "fields",
           "a",
@@ -226,7 +226,7 @@ describe("interface implementations", () => {
 });
 
 describe("input object cycles", () => {
-  const opInput = ["modules", 0, "operations", 0, "input", "fields"];
+  const opInput = ["modules", "main", "operations", "doIt", "input", "fields"];
 
   it("refuses an input that contains itself through a non-null field", () => {
     const Node = ph.input("NodeInput", {

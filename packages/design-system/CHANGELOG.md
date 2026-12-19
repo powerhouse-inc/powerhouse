@@ -263,6 +263,35 @@ This was a version bump only for @powerhousedao/design-system to align it with o
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.29 (2026-12-19)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.28 (2026-12-18)
+
+### 🚀 Features
+
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+
+### 🩹 Fixes
+
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
+## 6.3.0-dev.27 (2026-12-17)
+
+### 🩹 Fixes
+
+- **deps:** upgrade Vite to 8.3.8 and Rolldown to 1.2.19 for CVE-2026-140097 ([#3487](https://github.com/powerhouse-inc/powerhouse/pull/3487))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.26 (2026-12-16)
 
 ### 🚀 Features

@@ -133,7 +133,7 @@ describe("document model discovery", () => {
     expect(imported).toEqual([LEDGER]);
   });
 
-  it("loads one source for symlinked aliases of the same code-first directory", async () => {
+  it("loads one source for symlinked aliases of the same model directory", async () => {
     const { loaded, imported, codes } = await discover((root) => {
       symlinkSync("ledger", join(root, "document-models/z-ledger"));
     });

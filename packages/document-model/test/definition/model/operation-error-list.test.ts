@@ -289,9 +289,9 @@ describe("errors list diagnostics", () => {
     expect(diagnose({ op: [ItemNotFound, ItemNotFound] })).toStrictEqual([
       {
         code: "PH-DM-DUPLICATE-NAME",
-        path: "modules.0.operations.0.errors.1",
+        path: "modules.items.operations.op.errors.1",
         received: "ItemNotFound",
-        related: ["modules.0.operations.0.errors.0"],
+        related: ["modules.items.operations.op.errors.0"],
       },
     ]);
     expect(
@@ -299,7 +299,7 @@ describe("errors list diagnostics", () => {
         ({ code, path }) => [code, path],
       ),
     ).toStrictEqual([
-      ["PH-DM-DUPLICATE-NAME", "modules.0.operations.0.errors.1"],
+      ["PH-DM-DUPLICATE-NAME", "modules.items.operations.op.errors.1"],
     ]);
   });
 
@@ -309,9 +309,9 @@ describe("errors list diagnostics", () => {
     expect(diagnostics).toStrictEqual([
       {
         code: "PH-DM-DUPLICATE-NAME",
-        path: "modules.1.operations.0.errors.0",
+        path: "modules.orders.operations.second.errors.0",
         received: "ItemNotFound",
-        related: ["modules.0.operations.0.errors.0"],
+        related: ["modules.items.operations.first.errors.0"],
       },
     ]);
   });
@@ -348,8 +348,8 @@ describe("errors list diagnostics", () => {
         ({ code, path }) => [code, path],
       ),
     ).toStrictEqual([
-      ["PH-DM-DUPLICATE-ERROR-CODE", "modules.0.operations.0.errors.1"],
-      ["PH-DM-DUPLICATE-NAME", "modules.1.operations.0.errors.0"],
+      ["PH-DM-DUPLICATE-ERROR-CODE", "modules.items.operations.a.errors.1"],
+      ["PH-DM-DUPLICATE-NAME", "modules.orders.operations.b.errors.0"],
     ]);
   });
 
@@ -378,9 +378,9 @@ describe("errors list diagnostics", () => {
     expect(diagnose({ op: [ItemNotFound, Missing] })).toStrictEqual([
       {
         code: "PH-DM-DUPLICATE-ERROR-CODE",
-        path: "modules.0.operations.0.errors.1",
+        path: "modules.items.operations.op.errors.1",
         received: "ITEM_NOT_FOUND",
-        related: ["modules.0.operations.0.errors.0"],
+        related: ["modules.items.operations.op.errors.0"],
       },
     ]);
   });
@@ -405,32 +405,32 @@ describe("errors list diagnostics", () => {
     ).toStrictEqual([
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.0",
+        path: "modules.items.operations.op.errors.0",
         received: "function",
       },
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.1",
+        path: "modules.items.operations.op.errors.1",
         received: "a subclass of a ph.error class",
       },
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.2",
+        path: "modules.items.operations.op.errors.2",
         received: "a subclass of a ph.error class",
       },
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.3",
+        path: "modules.items.operations.op.errors.3",
         received: "a describe() listing of undefined",
       },
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.4",
+        path: "modules.items.operations.op.errors.4",
         received: "object",
       },
       {
         code: "PH-DM-DECLARATION-INVALID",
-        path: "modules.0.operations.0.errors.5",
+        path: "modules.items.operations.op.errors.5",
         received: "string",
       },
     ]);

@@ -1,10 +1,11 @@
 import { dslDiagnostics } from "./diagnostic-codes.js";
 import type { z } from "zod";
 import {
-  isTypeDescriptor,
+  isScalarFactory,
   registerFieldDescriptor,
   registerReference,
   registerTypeDescriptor,
+  scalarFactoryCall,
 } from "./descriptor-registry.js";
 import {
   assertAuthoredName,
@@ -27,16 +28,12 @@ import {
   type EnumValueInput,
   FIELD_USE_ROLE,
   type InputDescriptor,
-  type InputOf,
   type InterfaceDescriptor,
   type ListDescriptor,
   NAMED_TYPE_ROLE,
-  type Nullable,
   type ObjectDescriptor,
   type ObjectFields,
-  type OutputOf,
   type ReferenceDescriptor,
-  type SourceOf,
   type UnionDescriptor,
   type DefaultFlag,
   type FieldBuilderOptions,
@@ -46,7 +43,6 @@ import {
   builtInScalarFactories,
   catalogScalarFactories,
   refuseScalarFactory,
-  scalarField,
 } from "./scalar-fields.js";
 import { operationError } from "./operation-error.js";
 import { buildValidator } from "./zod.js";
@@ -82,7 +78,7 @@ function fieldMap(value: unknown, path: readonly string[]): ObjectFields {
   const members = snapshotFieldMap(value, path);
   for (const [key, member] of Object.entries(members)) {
     assertAuthoredName(key, [...path, key]);
-    assertFieldUse(member, [...path, key]);
+    assertFieldUse(member, [...path, key], JSON.stringify(key));
   }
   return Object.freeze({ ...members }) as ObjectFields;
 }
@@ -168,7 +164,9 @@ function refTarget(
     candidate,
     path,
     "PH-DEF-REFERENCE-TARGET-INVALID",
-    "Pass a named type returned by ph.enum, ph.object, ph.input, ph.interface, or ph.union, or a thunk returning one.",
+    isScalarFactory(candidate)
+      ? `Call the scalar instead of wrapping it in ph.ref, as in ${scalarFactoryCall(candidate)}.`
+      : "Pass a named type returned by ph.enum, ph.object, ph.input, ph.interface, or ph.union, or a thunk returning one.",
   );
   if (candidate.name === null) {
     dslDiagnostics.fail({
@@ -309,14 +307,13 @@ function scalarFactoryGuard<T extends object>(builders: T): Readonly<T> {
 
 /**
  * The field and type builders of a document model:
- * scalar factories such as `ph.String()` and `ph.PHID()`, `ph.scalar` for a
- * project scalar, and `list`, `ref`, `enum`, `object`, `interface`, `input`,
- * and `union`; `ph.error` declares an operation error.
+ * scalar factories such as `ph.String()` and `ph.PHID()`, and `list`, `ref`,
+ * `enum`, `object`, `interface`, `input`, and `union`; `ph.error` declares an
+ * operation error. A scalar of your own is called directly, as in `Iban()`.
  */
 export const ph = scalarFactoryGuard({
   ...builtInScalarFactories,
   ...catalogScalarFactories,
-  scalar: scalarField,
   error: operationError,
 
   list<
@@ -326,14 +323,8 @@ export const ph = scalarFactoryGuard({
   >(
     item: TItem,
     options?: FieldBuilderOptions<TRequired, TDefault>,
-  ): ListDescriptor<
-    Nullable<readonly InputOf<TItem>[], TRequired>,
-    Nullable<readonly OutputOf<TItem>[], TRequired>,
-    Nullable<readonly SourceOf<TItem>[], TRequired>,
-    TRequired,
-    DefaultFlag<TDefault>
-  > {
-    assertFieldUse(item, ["item"]);
+  ): ListDescriptor<TItem, TRequired, DefaultFlag<TDefault>> {
+    assertFieldUse(item, ["item"], "A list item");
     assertBareListItem(item, ["item"]);
     const { required, presentation } = resolveFieldOptions(options, [
       "options",
@@ -354,9 +345,7 @@ export const ph = scalarFactoryGuard({
     descriptor.validator = buildValidator(descriptor);
     return registerFieldDescriptor(
       Object.freeze(descriptor) as unknown as ListDescriptor<
-        any,
-        any,
-        any,
+        TItem,
         TRequired,
         DefaultFlag<TDefault>
       >,
@@ -370,25 +359,16 @@ export const ph = scalarFactoryGuard({
   >(
     target: TTarget | (() => TTarget),
     options?: FieldBuilderOptions<TRequired, TDefault>,
-  ): ReferenceDescriptor<
-    Nullable<InputOf<TTarget>, TRequired>,
-    Nullable<OutputOf<TTarget>, TRequired>,
-    Nullable<SourceOf<TTarget>, TRequired>,
-    TRequired,
-    DefaultFlag<TDefault>
-  > {
+  ): ReferenceDescriptor<TTarget, TRequired, DefaultFlag<TDefault>> {
+    const isThunk = typeof target === "function" && !isScalarFactory(target);
     let resolved: AnyTypeDescriptor | undefined;
     const resolve = (): AnyTypeDescriptor => {
       if (resolved === undefined) {
-        const candidate: unknown =
-          typeof target === "function" && !isTypeDescriptor(target)
-            ? target()
-            : target;
-        resolved = refTarget(candidate, ["target"]);
+        resolved = refTarget(isThunk ? target() : target, ["target"]);
       }
       return resolved;
     };
-    if (typeof target !== "function") resolve();
+    if (!isThunk) resolve();
     const { required, presentation } = resolveFieldOptions(options, [
       "options",
     ]);
@@ -402,9 +382,7 @@ export const ph = scalarFactoryGuard({
       validator: undefined as unknown as z.ZodType,
     };
     const reference = descriptor as unknown as ReferenceDescriptor<
-      any,
-      any,
-      any,
+      TTarget,
       TRequired,
       DefaultFlag<TDefault>
     >;

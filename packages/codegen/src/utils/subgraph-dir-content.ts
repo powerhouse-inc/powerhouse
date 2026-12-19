@@ -3,7 +3,7 @@ import { readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ts } from "ts-morph";
 import {
-  codeFirstClasses,
+  subgraphClassNames,
   readSourceTextFromDisk,
   type ReadSourceText,
 } from "./subgraph-style.js";
@@ -39,7 +39,7 @@ export function subgraphDirContent(
   dirName: string,
   read: ReadSourceText = readSourceTextFromDisk,
 ): SubgraphDirContent {
-  return codeFirstClasses(
+  return subgraphClassNames(
     join(subgraphsDir, dirName, "index.ts"),
     subgraphsDir,
     read,

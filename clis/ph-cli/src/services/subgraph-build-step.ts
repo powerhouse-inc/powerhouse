@@ -16,7 +16,7 @@ async function definitionsStepCoversSubgraphs(
 }
 
 /**
- * Checks a package's code-first subgraphs in `ph build`'s edit profile when
+ * Checks a package's `Subgraph` classes in `ph build`'s edit profile when
  * the definitions step does not: a package where discovery skips it. Under `--release` the definitions
  * step runs the release profile, which carries the subgraph checks and
  * refuses on their errors.

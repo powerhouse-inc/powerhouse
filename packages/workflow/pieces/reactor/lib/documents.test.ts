@@ -34,7 +34,7 @@ describe("plainAction", () => {
   });
 });
 
-describe("a code-first model's actions", () => {
+describe("a defineDocumentModel model's actions", () => {
   const notes = defineDocumentModel({
     id: "acme/notes",
     name: "Notes",

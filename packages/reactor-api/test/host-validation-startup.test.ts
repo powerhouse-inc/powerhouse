@@ -7,7 +7,7 @@ import {
 import type { ILogger } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initializeAndStartAPI } from "../src/server.js";
-import { boardModel, ledgerModel } from "./utils/code-first-models.js";
+import { boardModel, ledgerModel } from "./utils/declared-models.js";
 
 function recordingLogger(): ILogger {
   const logger: ILogger = {

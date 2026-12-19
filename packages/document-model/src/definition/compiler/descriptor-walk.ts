@@ -256,7 +256,7 @@ export class DescriptorWalk {
         };
       }
       case "list": {
-        const list = field as ListDescriptor<unknown, unknown>;
+        const list = field as ListDescriptor;
         return {
           kind: "list",
           required: list.required,
@@ -264,7 +264,7 @@ export class DescriptorWalk {
         };
       }
       case "ref": {
-        const reference = field as ReferenceDescriptor<unknown, unknown>;
+        const reference = field as ReferenceDescriptor;
         const target = this.#resolve(reference, path);
         if (target === undefined) throw new WalkAbort();
         return {
@@ -403,17 +403,13 @@ export class DescriptorWalk {
       case "scalar":
         return;
       case "list":
-        this.#visitField(
-          (field as ListDescriptor<unknown, unknown>).item,
-          position,
-          [...path, "item"],
-        );
+        this.#visitField((field as ListDescriptor).item, position, [
+          ...path,
+          "item",
+        ]);
         return;
       case "ref": {
-        const target = this.#resolve(
-          field as ReferenceDescriptor<unknown, unknown>,
-          path,
-        );
+        const target = this.#resolve(field as ReferenceDescriptor, path);
         if (
           target === undefined ||
           !this.#checkPosition(target, position, path)
@@ -488,7 +484,7 @@ export class DescriptorWalk {
   }
 
   #resolve(
-    reference: ReferenceDescriptor<unknown, unknown>,
+    reference: ReferenceDescriptor,
     path: DefinitionPath,
   ): AnyTypeDescriptor | undefined {
     try {

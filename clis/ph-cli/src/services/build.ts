@@ -21,8 +21,8 @@ export { createTraceFiles, traceFiles } from "./package-build/steps/trace.js";
 async function withSubgraphStep(options: BuildOptions): Promise<BuildOptions> {
   if (!options.checkDefinitions) return options;
   if (!existsSync(join(process.cwd(), "subgraphs"))) return options;
-  const { hasCodeFirstSubgraph } = await import("./model/subgraph-gate.js");
-  if (!hasCodeFirstSubgraph(process.cwd())) return options;
+  const { hasSubgraphClass } = await import("./model/subgraph-gate.js");
+  if (!hasSubgraphClass(process.cwd())) return options;
   return {
     ...options,
     steps: [...(options.steps ?? standardBuildSteps), subgraphStep],

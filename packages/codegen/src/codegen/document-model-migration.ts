@@ -3,11 +3,11 @@ import { Kind } from "graphql";
 import { posix } from "node:path";
 import { Node, type Project, type SourceFile, SyntaxKind, ts } from "ts-morph";
 import {
-  codeFirstIndexTemplate,
-  type CodeFirstDocumentModelTemplateArgs,
-  codeFirstUpgradesTemplate,
-  codeFirstVersionTemplate,
-} from "../templates/code-first/document-model.js";
+  modelIndexTemplate,
+  type DocumentModelTemplateArgs,
+  upgradesIndexTemplate,
+  versionIndexTemplate,
+} from "../templates/scaffold/document-model.js";
 import { formatFileText } from "../utils/format-with-prettier.js";
 import {
   MODEL_UTILS,
@@ -42,6 +42,7 @@ import {
   sourceFile,
   unwrapExpression,
   type VersionContext,
+  verbatimModuleSyntaxOf,
 } from "./document-model-migration/context.js";
 import { definitionFileText } from "./document-model-migration/definition.js";
 import { valueImportNames } from "./subgraph-migration/source-imports.js";
@@ -60,6 +61,7 @@ import {
   type Unresolved,
   WHOLE,
   withoutUnusedImports,
+  withTypeOnlyModelImports,
 } from "./document-model-migration/imports.js";
 import {
   moduleFileText,
@@ -82,7 +84,7 @@ export type {
 
 /**
  * @experimental Converts the schema-first document model in
- * `<documentModelsDir>/<dirName>/` into a code-first one: a `definition.ts`,
+ * `<documentModelsDir>/<dirName>/` into a `defineDocumentModel` one: a `definition.ts`,
  * one module file per module that keeps each reducer's body, and a family
  * that materializes every version. Each version's `index.ts` keeps exporting
  * the names the generated code exported, derived from the declarations, and
@@ -135,7 +137,7 @@ async function convert(
       : undefined) ?? pascalCase(model.name);
   const modelCamel = camelCase(modelPascal);
   const graphQLName = pascalCase(model.name);
-  const templateArgs: CodeFirstDocumentModelTemplateArgs = {
+  const templateArgs: DocumentModelTemplateArgs = {
     displayName: model.name,
     pascalName: modelPascal,
     camelName: modelCamel,
@@ -222,7 +224,7 @@ async function convert(
         `${dir}/gen/index.ts`,
         1,
         `Version ${version} has no generated code in ${dir}/gen.`,
-        "Run ph generate (or ph migrate to update an unversioned layout) so every version has its generated code, then migrate again.",
+        "Run ph generate so every version has its generated code, then migrate again.",
       );
     }
     const { types, renamed } = declaredTypes(specification, specFile, {
@@ -307,7 +309,7 @@ async function convert(
     }
 
     written.set(`${dir}/definition.ts`, definitionFileText(context));
-    // The code-first runtime does not fill a default; GraphQL does.
+    // The runtime does not fill a default; GraphQL does.
     for (const [name, { node }] of context.types) {
       if (node.kind !== Kind.INPUT_OBJECT_TYPE_DEFINITION) continue;
       for (const field of node.fields ?? []) {
@@ -342,7 +344,7 @@ async function convert(
 
     written.set(
       `${dir}/version.ts`,
-      codeFirstVersionTemplate(
+      versionIndexTemplate(
         templateArgs,
         version,
         plans.map((plan) => ({
@@ -599,7 +601,7 @@ async function convert(
   const later = versions.slice(1);
   written.set(
     familyFile,
-    codeFirstIndexTemplate(templateArgs, versions, "version"),
+    modelIndexTemplate(templateArgs, versions, "version"),
   );
   // upgrades/index.ts keeps the names it exported besides the manifest.
   const upgradeNames = input.files.has(upgradesIndex)
@@ -608,7 +610,7 @@ async function convert(
   written.set(
     upgradesIndex,
     upgradesIndexText(
-      codeFirstUpgradesTemplate(templateArgs, versions),
+      upgradesIndexTemplate(templateArgs, versions),
       upgradeNames,
       later,
     ),
@@ -891,8 +893,32 @@ async function convert(
       `${root}/v${version}/names.ts`,
     ]),
   ]);
-  const cycle = importCycle(after, input, rootIndex, readers);
-  if (cycle !== undefined) {
+  for (const [path, text] of withTypeOnlyModelImports(
+    after,
+    input,
+    rootIndex,
+    readers,
+  )) {
+    after.set(path, text);
+  }
+  const verbatim = (file: string) => verbatimModuleSyntaxOf(input.files, file);
+  const cycle = importCycle(after, input, rootIndex, readers, verbatim);
+  if (cycle?.typesOnly === true) {
+    const javaScript = !/\.[cm]?tsx?$/.test(cycle.file);
+    const stillLoads = javaScript
+      ? "a JavaScript import still loads"
+      : verbatim(cycle.file) === true
+        ? "with verbatimModuleSyntax, which the project sets, the import still loads"
+        : "with verbatimModuleSyntax, which ph init projects set and the project may set in a tsconfig ph migrate does not follow, the import would still load";
+    refuse(
+      cycle.file,
+      cycle.line,
+      `${cycle.file} reads nothing from ${cycle.from} when it runs, but ${stillLoads} ${cycle.from}. The converted model loads ${cycle.file}, and ${cycle.from} now loads the model, so the import would be a cycle: ${cycle.path.join(" → ")}.`,
+      javaScript
+        ? "Remove the import if nothing uses it, or take what it gives from the model's own files, then migrate again."
+        : "Write it as `import type` (or `export type` for a re-export), or remove it if nothing uses it, then migrate again.",
+    );
+  } else if (cycle !== undefined) {
     refuse(
       cycle.file,
       cycle.line,
@@ -943,7 +969,7 @@ async function convert(
     });
   }
   files.sort((left, right) => left.path.localeCompare(right.path));
-  // A code-first model stores a module under its key and an operation under
+  // A `defineDocumentModel` model stores a module under its key and an operation under
   // its action type.
   const renamedNames = new Set(
     model.specifications.flatMap((specification) =>

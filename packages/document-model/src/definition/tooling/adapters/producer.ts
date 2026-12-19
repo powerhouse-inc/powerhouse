@@ -28,7 +28,7 @@ export type DefinitionProducerInput = {
   readonly signal?: AbortSignal;
   /** Absolute. */
   readonly packageRoot: string;
-  /** The selected code-first sources, imported once for every producer. */
+  /** The selected entry modules, imported once for every producer. */
   readonly loaded: LoadedDefinitionSet;
   /** Absolute and inside the package; absent when the configured directory cannot be read. */
   readonly documentModelsDir?: string;

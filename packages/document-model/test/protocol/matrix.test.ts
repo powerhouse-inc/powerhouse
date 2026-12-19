@@ -2,7 +2,7 @@ import type { Action } from "@powerhousedao/shared/document-model";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  codeFirstParity,
+  declaredParity,
   schemaFirstParity,
 } from "../definition/fixtures/parity-model.js";
 import { versionedTodo } from "../parity/corpus/versioned-todo.js";
@@ -66,7 +66,7 @@ const ROWS: readonly Row[] = [
   },
 ];
 
-type Pair = { readonly schemaFirst: AnyModule; readonly codeFirst: AnyModule };
+type Pair = { readonly schemaFirst: AnyModule; readonly declared: AnyModule };
 
 async function importOutsideTsProgram<T>(repoPath: string): Promise<T> {
   return (await import(pathToFileURL(`${REPO_ROOT}${repoPath}`).href)) as T;
@@ -84,11 +84,11 @@ const isValidatorIssueList = (error: string) => error.startsWith("[");
 const PAIRS: Readonly<Record<Row["subject"], Pair>> = {
   parity: {
     schemaFirst: schemaFirstParity as unknown as AnyModule,
-    codeFirst: codeFirstParity as unknown as AnyModule,
+    declared: declaredParity as unknown as AnyModule,
   },
   "todo v2": {
     schemaFirst: await generatedTodoV2(),
-    codeFirst: versionedTodo.at(2) as unknown as AnyModule,
+    declared: versionedTodo.at(2) as unknown as AnyModule,
   },
 };
 
@@ -175,9 +175,9 @@ describe("protocol matrix", () => {
       label: `${row.subject} ${row.route}: ${row.outcome}`,
     })),
   )("$label", (row) => {
-    const { schemaFirst, codeFirst } = PAIRS[row.subject];
+    const { schemaFirst, declared } = PAIRS[row.subject];
     const left = observe(row, schemaFirst, schemaFirst);
-    const right = observe(row, codeFirst, schemaFirst);
+    const right = observe(row, declared, schemaFirst);
     expect(right.summary).toBe(row.expected);
     expect(right).toStrictEqual(left);
   });

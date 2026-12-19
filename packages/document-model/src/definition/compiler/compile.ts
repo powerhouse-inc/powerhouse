@@ -323,11 +323,12 @@ export function compileDocumentModelVersion(
 
     const operations: DraftModule["operations"][number][] = [];
     const derivedOperations: DerivedOperationNames[] = [];
-    module.operations.forEach((operation, operationIndex) => {
+    module.operations.forEach((operation) => {
       const operationPath: DefinitionPath = [
-        ...modulePath,
+        "modules",
+        module.key,
         "operations",
-        operationIndex,
+        operation.key,
       ];
       const names = deriveDocumentModelOperationNames(operation.key);
       derivedOperations.push({ key: operation.key, names });
@@ -376,7 +377,7 @@ export function compileDocumentModelVersion(
           message: `Operation ${JSON.stringify(operation.key)} declares the input type ${JSON.stringify(operation.input.name)}, but the stored format binds an operation's input type name to the operation.`,
           expected: names.inputTypeName,
           received: operation.input.name,
-          repair: `Declare the input inline as ph.input({ fields: { ... } }), referencing a shared named input from a field when several operations need the same fields, or name it ${JSON.stringify(names.inputTypeName)}.`,
+          repair: `Pass the fields, as in input: ${operation.input.name}.fields, so the input is named after the operation, or name it ${JSON.stringify(names.inputTypeName)}.`,
         });
         return;
       }

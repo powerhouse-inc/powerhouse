@@ -21,9 +21,9 @@ import {
 } from "../../../src/definition/index.js";
 import { Invoice } from "../fixtures/invoice.js";
 import {
-  capturedCodeFirstInputs,
+  capturedDeclaredInputs,
   capturedSchemaFirstInputs,
-  codeFirstParity,
+  declaredParity,
   type ParityPHState,
   schemaFirstParity,
 } from "../fixtures/parity-model.js";
@@ -38,28 +38,28 @@ describe("a materialized module", () => {
   it("satisfies DocumentModelModule without a cast", () => {
     const consume = (module: DocumentModelModule<ParityPHState>) =>
       module.utils.fileExtension;
-    expect(consume(codeFirstParity)).toBe("parity");
+    expect(consume(declaredParity)).toBe("parity");
     expect(consume(schemaFirstParity)).toBe("parity");
-    expect(codeFirstParity.version).toBe(1);
-    expect(Object.isFrozen(codeFirstParity)).toBe(false);
+    expect(declaredParity.version).toBe(1);
+    expect(Object.isFrozen(declaredParity)).toBe(false);
   });
 
   it("is exactly as assignable as a generated module", () => {
     const generated: DocumentModelModule<DocumentDrivePHState> =
       driveDocumentModelModule;
-    const compiled: DocumentModelModule<ParityPHState> = codeFirstParity;
+    const compiled: DocumentModelModule<ParityPHState> = declaredParity;
     expect(generated.utils.fileExtension.length).toBeGreaterThan(0);
     expect(compiled.utils.fileExtension).toBe("parity");
     expectTypeOf<
       typeof driveDocumentModelModule
     >().not.toMatchTypeOf<DocumentModelModule>();
     expectTypeOf<
-      typeof codeFirstParity
+      typeof declaredParity
     >().not.toMatchTypeOf<DocumentModelModule>();
   });
 
   it("matches the schema-first actions map key for key", () => {
-    expect(Object.keys(codeFirstParity.actions)).toStrictEqual(
+    expect(Object.keys(declaredParity.actions)).toStrictEqual(
       Object.keys(schemaFirstParity.actions),
     );
   });
@@ -102,11 +102,11 @@ describe("a materialized module", () => {
     });
 
     expect(
-      diagnosticsOf(() =>
-        materialize(model.version({ modules: [module] })),
-      ).map(({ code, received }) => [code, received]),
+      diagnosticsOf(() => materialize(model.version({ modules: [module] })))
+        .map(({ code, received }) => [code, received])
+        .sort(),
     ).toStrictEqual(
-      platformTypes.map((type) => ["PH-DM-DUPLICATE-ACTION", type]),
+      platformTypes.map((type) => ["PH-DM-DUPLICATE-ACTION", type]).sort(),
     );
   });
 
@@ -146,24 +146,24 @@ describe("a materialized module", () => {
   it("produces the same action as the schema-first creator", () => {
     const input = { id: "a", title: "t", completed: false };
     expect(
-      withoutMetadata(codeFirstParity.actions.addTodo(input)),
+      withoutMetadata(declaredParity.actions.addTodo(input)),
     ).toStrictEqual(withoutMetadata(schemaFirstParity.actions.addTodo(input)));
-    expect(withoutMetadata(codeFirstParity.actions.clear())).toStrictEqual(
+    expect(withoutMetadata(declaredParity.actions.clear())).toStrictEqual(
       withoutMetadata(schemaFirstParity.actions.clear()),
     );
-    expect(withoutMetadata(codeFirstParity.actions.clear({}))).toStrictEqual(
+    expect(withoutMetadata(declaredParity.actions.clear({}))).toStrictEqual(
       withoutMetadata(schemaFirstParity.actions.clear({})),
     );
   });
 
   it("rejects invalid creator input the way the schema-first creator does", () => {
     const invalid = { id: 1, title: "t", completed: false } as never;
-    expect(() => codeFirstParity.actions.addTodo(invalid)).toThrow();
+    expect(() => declaredParity.actions.addTodo(invalid)).toThrow();
     expect(() => schemaFirstParity.actions.addTodo(invalid)).toThrow();
   });
 
   it("keeps unknown keys in the creator's shallow clone and hands the reducer the raw input", () => {
-    capturedCodeFirstInputs.length = 0;
+    capturedDeclaredInputs.length = 0;
     capturedSchemaFirstInputs.length = 0;
     const input = {
       id: "a",
@@ -171,43 +171,43 @@ describe("a materialized module", () => {
       completed: false,
       unknown: "kept",
     } as never;
-    const codeFirstAction = codeFirstParity.actions.addTodo(input);
+    const declaredAction = declaredParity.actions.addTodo(input);
     const schemaFirstAction = schemaFirstParity.actions.addTodo(input);
-    expect(codeFirstAction.input).toStrictEqual(schemaFirstAction.input);
-    expect((codeFirstAction.input as Record<string, unknown>).unknown).toBe(
+    expect(declaredAction.input).toStrictEqual(schemaFirstAction.input);
+    expect((declaredAction.input as Record<string, unknown>).unknown).toBe(
       "kept",
     );
-    expect(codeFirstAction.input).not.toBe(input);
-    codeFirstParity.reducer(
-      codeFirstParity.utils.createDocument(),
-      codeFirstAction,
+    expect(declaredAction.input).not.toBe(input);
+    declaredParity.reducer(
+      declaredParity.utils.createDocument(),
+      declaredAction,
     );
     schemaFirstParity.reducer(
       schemaFirstParity.utils.createDocument(),
       schemaFirstAction,
     );
-    expect(capturedCodeFirstInputs[0]).toBe(codeFirstAction.input);
+    expect(capturedDeclaredInputs[0]).toBe(declaredAction.input);
     expect(capturedSchemaFirstInputs[0]).toBe(schemaFirstAction.input);
   });
 
   it("routes state by the declared scope even when the persisted scope differs", () => {
     const misrouted = {
-      ...codeFirstParity.actions.setNote({ note: "hello" }),
+      ...declaredParity.actions.setNote({ note: "hello" }),
       scope: "global" as const,
     };
-    const codeFirstDocument = codeFirstParity.reducer(
-      codeFirstParity.utils.createDocument(),
+    const declaredDocument = declaredParity.reducer(
+      declaredParity.utils.createDocument(),
       misrouted,
     );
     const schemaFirstDocument = schemaFirstParity.reducer(
       schemaFirstParity.utils.createDocument(),
       { ...misrouted },
     );
-    expect(codeFirstDocument.state.global).toStrictEqual({
+    expect(declaredDocument.state.global).toStrictEqual({
       title: "",
       todos: [],
     });
-    expect(codeFirstDocument.state.local).toStrictEqual({ note: "hello" });
+    expect(declaredDocument.state.local).toStrictEqual({ note: "hello" });
     expect(schemaFirstDocument.state.global).toStrictEqual({
       title: "",
       todos: [],
@@ -216,55 +216,55 @@ describe("a materialized module", () => {
   });
 
   it("treats an unknown action type as a no-op", () => {
-    const document = codeFirstParity.utils.createDocument();
+    const document = declaredParity.utils.createDocument();
     const unknown = {
-      ...codeFirstParity.actions.clear(),
+      ...declaredParity.actions.clear(),
       type: "NOT_A_MODEL_ACTION",
     };
-    const codeFirst = codeFirstParity.reducer(document, unknown);
+    const declared = declaredParity.reducer(document, unknown);
     const schemaFirst = schemaFirstParity.reducer(
       schemaFirstParity.utils.createDocument(),
       { ...unknown },
     );
-    expect(codeFirst.state.global).toStrictEqual(schemaFirst.state.global);
-    expect(codeFirst.operations.global.at(-1)?.error).toBeUndefined();
+    expect(declared.state.global).toStrictEqual(schemaFirst.state.global);
+    expect(declared.operations.global.at(-1)?.error).toBeUndefined();
   });
 
   it("records the thrown message and rolls state back, like the schema-first module", () => {
-    const codeFirst = codeFirstParity.reducer(
-      codeFirstParity.utils.createDocument(),
-      codeFirstParity.actions.setNote({ note: "boom" }),
+    const declared = declaredParity.reducer(
+      declaredParity.utils.createDocument(),
+      declaredParity.actions.setNote({ note: "boom" }),
     );
     const schemaFirst = schemaFirstParity.reducer(
       schemaFirstParity.utils.createDocument(),
       schemaFirstParity.actions.setNote({ note: "boom" }),
     );
-    expect(codeFirst.operations.local.at(-1)?.error).toBe("note rejected");
+    expect(declared.operations.local.at(-1)?.error).toBe("note rejected");
     expect(schemaFirst.operations.local.at(-1)?.error).toBe("note rejected");
-    expect(codeFirst.state.local).toStrictEqual(schemaFirst.state.local);
-    expect(codeFirst.state.local.note).toBeNull();
+    expect(declared.state.local).toStrictEqual(schemaFirst.state.local);
+    expect(declared.state.local.note).toBeNull();
   });
 
   it("rejects invalid input again in the reducer, for a raw action", () => {
-    const document = codeFirstParity.utils.createDocument();
+    const document = declaredParity.utils.createDocument();
     const raw = {
-      ...codeFirstParity.actions.clear(),
+      ...declaredParity.actions.clear(),
       type: "ADD_TODO",
       input: { id: 1 },
     };
-    const codeFirst = codeFirstParity.reducer(document, raw);
+    const declared = declaredParity.reducer(document, raw);
     const schemaFirst = schemaFirstParity.reducer(
       schemaFirstParity.utils.createDocument(),
       { ...raw },
     );
-    expect(codeFirst.operations.global.at(-1)?.error).toBe(
+    expect(declared.operations.global.at(-1)?.error).toBe(
       schemaFirst.operations.global.at(-1)?.error,
     );
-    expect(codeFirst.state.global.todos).toStrictEqual([]);
+    expect(declared.state.global.todos).toStrictEqual([]);
   });
 
   it("matches the schema-first state and document guards", () => {
-    const valid = codeFirstParity.utils.createDocument();
+    const valid = declaredParity.utils.createDocument();
     const malformed: readonly unknown[] = [
       undefined,
       null,
@@ -279,7 +279,7 @@ describe("a materialized module", () => {
     ];
     for (const candidate of malformed) {
       expect(
-        codeFirstParity.utils.isStateOfType(candidate),
+        declaredParity.utils.isStateOfType(candidate),
         JSON.stringify(candidate),
       ).toBe(schemaFirstParity.utils.isStateOfType(candidate));
     }
@@ -293,41 +293,41 @@ describe("a materialized module", () => {
     ];
     for (const candidate of documents) {
       expect(
-        codeFirstParity.utils.isDocumentOfType(candidate),
+        declaredParity.utils.isDocumentOfType(candidate),
         JSON.stringify(candidate),
       ).toBe(schemaFirstParity.utils.isDocumentOfType(candidate));
     }
   });
 
   it("matches the schema-first assertion variants", () => {
-    const valid = codeFirstParity.utils.createDocument();
+    const valid = declaredParity.utils.createDocument();
     expect(() =>
-      codeFirstParity.utils.assertIsStateOfType(valid.state),
+      declaredParity.utils.assertIsStateOfType(valid.state),
     ).not.toThrow();
-    expect(() => codeFirstParity.utils.assertIsStateOfType({})).toThrow();
+    expect(() => declaredParity.utils.assertIsStateOfType({})).toThrow();
     expect(() =>
-      codeFirstParity.utils.assertIsDocumentOfType(valid),
+      declaredParity.utils.assertIsDocumentOfType(valid),
     ).not.toThrow();
-    expect(() => codeFirstParity.utils.assertIsDocumentOfType({})).toThrow();
+    expect(() => declaredParity.utils.assertIsDocumentOfType({})).toThrow();
   });
 
   it("accepts an absent nullable state key, as the schema-first model does", () => {
     const withoutTitle = {
-      ...codeFirstParity.utils.createDocument().state,
+      ...declaredParity.utils.createDocument().state,
       global: { todos: [] },
     };
     expect([
       schemaFirstParity.utils.isStateOfType(withoutTitle),
-      codeFirstParity.utils.isStateOfType(withoutTitle),
+      declaredParity.utils.isStateOfType(withoutTitle),
     ]).toStrictEqual([true, true]);
   });
 
   it("creates state and documents with the schema-first base fields", () => {
-    const codeFirst = codeFirstParity.utils.createState();
+    const declared = declaredParity.utils.createState();
     const schemaFirst = schemaFirstParity.utils.createState();
-    expect(codeFirst).toStrictEqual(schemaFirst);
-    expect(codeFirst.document.version).toBe(1);
-    const overridden = codeFirstParity.utils.createState({
+    expect(declared).toStrictEqual(schemaFirst);
+    expect(declared.document.version).toBe(1);
+    const overridden = declaredParity.utils.createState({
       global: { title: "given" } as never,
       document: { version: 7 } as never,
     });
@@ -340,41 +340,38 @@ describe("a materialized module", () => {
     ).toStrictEqual(overridden);
     expect(overridden.document.version).toBe(7);
     expect(overridden.local).toStrictEqual({ note: null });
-    const document = codeFirstParity.utils.createDocument();
+    const document = declaredParity.utils.createDocument();
     expect(document.header.documentType).toBe("test/parity");
     expect(document.state.global).toStrictEqual({ title: "", todos: [] });
   });
 
   it("stores the specification the schema-first module stores, except where a task mandates otherwise", () => {
-    const codeFirst = codeFirstParity.documentModel.global.specifications[0];
+    const declared = declaredParity.documentModel.global.specifications[0];
     const schemaFirst =
       schemaFirstParity.documentModel.global.specifications[0];
-    expect(codeFirst.version).toBe(schemaFirst.version);
-    expect(codeFirst.changeLog).toStrictEqual(schemaFirst.changeLog);
-    expect(codeFirst.state.global.initialValue).toBe(
+    expect(declared.version).toBe(schemaFirst.version);
+    expect(declared.changeLog).toStrictEqual(schemaFirst.changeLog);
+    expect(declared.state.global.initialValue).toBe(
       schemaFirst.state.global.initialValue,
     );
-    expect(codeFirst.state.local.initialValue).toBe(
+    expect(declared.state.local.initialValue).toBe(
       schemaFirst.state.local.initialValue,
     );
-    expect(codeFirst.state.global.examples).toStrictEqual([]);
-    expect(codeFirst.modules.map((module) => module.name)).toStrictEqual(
+    expect(declared.state.global.examples).toStrictEqual([]);
+    expect(declared.modules.map((module) => module.name)).toStrictEqual(
       schemaFirst.modules.map((module) => module.name),
     );
-    expect(codeFirst.modules[0].operations).toHaveLength(
+    expect(declared.modules[0].operations).toHaveLength(
       schemaFirst.modules[0].operations.length,
     );
 
-    expect(codeFirst.state.global.schema).toBe(
+    expect(declared.state.global.schema).toBe(
       `${schemaFirst.state.global.schema}\n`,
     );
-    expect(codeFirst.state.local.schema).toBe(
+    expect(declared.state.local.schema).toBe(
       `${schemaFirst.state.local.schema}\n`,
     );
-    for (const [
-      index,
-      operation,
-    ] of codeFirst.modules[0].operations.entries()) {
+    for (const [index, operation] of declared.modules[0].operations.entries()) {
       const equivalent = schemaFirst.modules[0].operations[index];
       expect(operation.name).toBe(equivalent.name);
       expect(operation.schema).toBe(`${equivalent.schema ?? ""}\n`);
@@ -383,17 +380,17 @@ describe("a materialized module", () => {
       expect(operation.examples).toStrictEqual(equivalent.examples);
     }
 
-    const divergences = codeFirst.modules.flatMap((module, moduleIndex) => {
+    const divergences = declared.modules.flatMap((module, moduleIndex) => {
       const equivalent = schemaFirst.modules[moduleIndex];
       return [
         {
           field: "module.description",
-          codeFirst: module.description,
+          declared: module.description,
           schemaFirst: equivalent.description,
         },
         ...module.operations.map((operation, operationIndex) => ({
           field: "operation.template",
-          codeFirst: operation.template,
+          declared: operation.template,
           schemaFirst: equivalent.operations[operationIndex].template,
         })),
       ];
@@ -401,13 +398,13 @@ describe("a materialized module", () => {
     expect(divergences).toStrictEqual([
       {
         field: "module.description",
-        codeFirst: null,
+        declared: null,
         schemaFirst: "",
       },
-      { field: "operation.template", codeFirst: null, schemaFirst: "" },
-      { field: "operation.template", codeFirst: null, schemaFirst: "" },
-      { field: "operation.template", codeFirst: null, schemaFirst: "" },
-      { field: "operation.template", codeFirst: null, schemaFirst: "" },
+      { field: "operation.template", declared: null, schemaFirst: "" },
+      { field: "operation.template", declared: null, schemaFirst: "" },
+      { field: "operation.template", declared: null, schemaFirst: "" },
+      { field: "operation.template", declared: null, schemaFirst: "" },
     ]);
   });
 

@@ -2,6 +2,7 @@
 # the project the agent left in /app/project.
 
 [metadata]
+tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [
   "subgraphs/create-a-subgraph",

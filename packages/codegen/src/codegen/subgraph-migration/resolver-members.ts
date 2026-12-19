@@ -163,7 +163,7 @@ function memberName(names: Names, wanted: readonly string[]): string {
   return takeMemberName(names, open ?? `#${wanted.at(-1)}`);
 }
 
-/** A code-first resolveType passes value, request and info, not abstractType. */
+/** A `Subgraph` class's resolveType passes value, request and info, not abstractType. */
 function checkResolveType(
   map: ObjectLiteralExpression,
   filePath: string,

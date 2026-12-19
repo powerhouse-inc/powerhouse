@@ -45,7 +45,7 @@ function text(value: unknown): string | null {
 
 /**
  * Every error listing of a specification, or of one operation, in spec order.
- * It reads legacy and code-first specifications alike. An error listed by
+ * It reads the specification of either authoring form. An error listed by
  * several operations appears once per operation; group by `name` and `code`
  * for a catalog. Errors without a name are left out, as codegen leaves them
  * out.

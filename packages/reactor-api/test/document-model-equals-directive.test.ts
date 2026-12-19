@@ -6,7 +6,7 @@ import {
   DocumentModelSchemaCache,
   reservedTypeNames,
 } from "../src/utils/create-schema.js";
-import { asSchemaFirst } from "./utils/code-first-models.js";
+import { asSchemaFirst } from "./utils/declared-models.js";
 import { hostFor, messages } from "./utils/document-model-host.js";
 
 function codeModel(): DocumentModelModule {
@@ -45,8 +45,8 @@ function codeModel(): DocumentModelModule {
 }
 
 const styles = [
-  ["code-first", codeModel()],
-  ["schema-first", asSchemaFirst(codeModel())],
+  ["current", codeModel()],
+  ["legacy", asSchemaFirst(codeModel())],
 ] as const;
 
 const setCode = (code: string) =>

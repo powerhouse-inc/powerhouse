@@ -19,7 +19,7 @@ import {
 import type { BuildArgs } from "../src/types.js";
 import { LEDGER_SOURCE } from "./model-project.js";
 import {
-  addCodeFirstLedger,
+  addDeclaredLedger,
   createStagedProject,
   type StagedProject,
   treeDigest,
@@ -78,16 +78,16 @@ const EXPORTS = {
 };
 
 /**
- * The classic fixture, with the code-first ledger unless `codeFirst` is
+ * The classic fixture, with the `defineDocumentModel` ledger unless `withLedger` is
  * false, published as `ph init` publishes (`files: ["/dist"]`, with the
  * generated exports), in a git work tree that ignores what a generated
  * project ignores and what the test stubs write.
  */
-function releaseProject(codeFirst = true): StagedProject {
+function releaseProject(withLedger = true): StagedProject {
   const made = createStagedProject();
   projects.push(made);
-  if (codeFirst) {
-    addCodeFirstLedger(made, LEDGER_WITH_GENERATED);
+  if (withLedger) {
+    addDeclaredLedger(made, LEDGER_WITH_GENERATED);
     made.write(GENERATED, 'export const LEDGER_DESCRIPTION = "A ledger.";\n');
   } else {
     made.write("powerhouse.config.json", "{}\n");
@@ -99,10 +99,10 @@ function releaseProject(codeFirst = true): StagedProject {
       {
         ...pkg,
         files: ["/dist"],
-        exports: codeFirst
+        exports: withLedger
           ? { ...EXPORTS, "./scalars": entry("scalars/index", false) }
           : EXPORTS,
-        ...(codeFirst && {
+        ...(withLedger && {
           peerDependencies: { "document-model": "*", zod: "*" },
         }),
       },

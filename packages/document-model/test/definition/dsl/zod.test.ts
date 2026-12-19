@@ -5,7 +5,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ph } from "../../../src/definition/dsl/field.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import type { AnyDescriptor } from "../../../src/definition/dsl/types.js";
 import { resolveReference } from "../../../src/definition/dsl/zod.js";
 
@@ -96,7 +96,7 @@ describe("validators are predicates over the raw input", () => {
         money: ph.Money(),
         amount: ph.Amount({ required: true }),
         address: ph.Address(),
-        json: ph.scalar(StringRecord),
+        json: StringRecord(),
         unknown: ph.Unknown(),
         status: ph.ref(Status),
         tags: ph.list(ph.list(ph.String({ required: true }))),

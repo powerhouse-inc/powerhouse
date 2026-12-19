@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const SUBGRAPHS_ENTRY = "./subgraphs/index.ts";
 
 export type SubgraphStyles = {
-  readonly hasCodeFirst: boolean;
+  readonly hasSubgraphClass: boolean;
   readonly schemaFirstUnits: readonly string[];
 };
 
@@ -13,15 +13,15 @@ export type SubgraphStyles = {
 export function scanSubgraphs(projectRoot: string): SubgraphStyles {
   const entry = join(projectRoot, SUBGRAPHS_ENTRY);
   if (!(statSync(entry, { throwIfNoEntry: false })?.isFile() ?? false))
-    return { hasCodeFirst: false, schemaFirstUnits: [] };
+    return { hasSubgraphClass: false, schemaFirstUnits: [] };
   const dirs = subgraphDirStyles(join(projectRoot, "subgraphs"));
   return {
-    hasCodeFirst: dirs.some(({ style }) => style === "code-first"),
+    hasSubgraphClass: dirs.some(({ style }) => style === "current"),
     schemaFirstUnits: dirs
-      .filter(({ style }) => style === "schema-first")
+      .filter(({ style }) => style === "legacy")
       .map(({ dirName }) => dirName),
   };
 }
 
-export const hasCodeFirstSubgraph = (projectRoot: string) =>
-  scanSubgraphs(projectRoot).hasCodeFirst;
+export const hasSubgraphClass = (projectRoot: string) =>
+  scanSubgraphs(projectRoot).hasSubgraphClass;

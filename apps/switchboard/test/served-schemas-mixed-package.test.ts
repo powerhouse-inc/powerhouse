@@ -1,8 +1,8 @@
 /**
  * One package whose subgraphs index exports a BaseSubgraph subclass and a
- * code-first Subgraph subclass, loaded from `packages.list` the way a local
+ * `Subgraph` subclass, loaded from `packages.list` the way a local
  * project is. Both serve through the switchboard supergraph: the schema-first
- * query, the code-first query and mutation, the code-first subscription
+ * query, the class's query and mutation, the class's subscription
  * beside the built-in `r` subgraph's on the supergraph's SSE stream, and
  * `r`'s over the WebSocket endpoint.
  */
@@ -202,14 +202,14 @@ async function expectDocumentCreation(events: unknown[], prefix: string) {
   });
 }
 
-describe("a package with a schema-first and a code-first subgraph", () => {
+describe("a package with a legacy subgraph and a Subgraph class", () => {
   it("answers the schema-first query through the supergraph", async () => {
     expect(await post('{ greeting(to: "Ada") }')).toEqual({
       data: { greeting: "Hello, Ada" },
     });
   });
 
-  it("answers the code-first query and mutation through the supergraph", async () => {
+  it("answers the Subgraph class's query and mutation through the supergraph", async () => {
     expect(await post('{ tally(id: "q") { id count doubled } }')).toEqual({
       data: { tally: { id: "q", count: 0, doubled: 0 } },
     });

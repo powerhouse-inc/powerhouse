@@ -555,8 +555,8 @@ function resolveSources(
 }
 
 /**
- * Discovers the package's model directories: each code-first directory's
- * entry module becomes a source, each schema-first one's stored file is
+ * Discovers the package's model directories: each `defineDocumentModel` directory's
+ * entry module becomes a source, each legacy one's stored file is
  * listed beside them. Nothing is imported.
  */
 export function resolveDefinitionSources(

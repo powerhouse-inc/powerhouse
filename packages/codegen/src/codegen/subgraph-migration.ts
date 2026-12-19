@@ -80,7 +80,7 @@ export type SubgraphMigration =
 
 /**
  * @experimental Converts the schema-first subgraph in `subgraphs/<dirName>/`
- * into a code-first one, or explains why it cannot keep the same schema and
+ * into a `Subgraph` class, or explains why it cannot keep the same schema and
  * behaviour. `files` holds the project's files by project-relative path: at
  * least those of the directory, and `scalars/index.ts` when it exists.
  * Nothing is read from or written to disk.

@@ -14,7 +14,7 @@ description: Convert legacy document models, legacy subgraphs, and operation err
 1. Commit your work, so that `git diff` shows what the conversion changed.
 2. Upgrade the Powerhouse packages with `ph migrate`.
 
-   The conversion needs the project's `document-model` package, for models, and `@powerhousedao/reactor-api`, for subgraphs, at the version of your `ph` or later. With an older one, the conversion changes nothing and names the `ph migrate <version>` to run. A project whose document models have no `v1/` folder, the 5.x layout, first needs the `ph migrate` of 6.2.2. The error message gives the command.
+   The conversion needs the project's `document-model` package, for models, and `@powerhousedao/reactor-api`, for subgraphs, at the version of your `ph` or later. With an older one, the conversion changes nothing and names the `ph migrate <version>` to run. A project whose document models have no `v1/` folder, the 5.x layout, first needs the `ph migrate` of 6.2.4. The error message gives the steps.
 3. Preview the conversion:
 
    ```bash

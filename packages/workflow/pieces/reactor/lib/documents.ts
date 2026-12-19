@@ -102,7 +102,7 @@ const listOf = (value: unknown, key: string): unknown[] => {
 };
 
 /**
- * A code-first module's definition maps stored names to action types. The
+ * A `defineDocumentModel` module's definition maps stored names to action types. The
  * definition is read as untrusted: hosts serve a module whose definition is
  * invalid from its stored model, and so does this.
  */

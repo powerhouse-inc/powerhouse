@@ -554,6 +554,7 @@ const sleep = (ms: number) =>
 const logger = childLogger(["workflow", "runtime"]);
 
 const DRIVE_DOCUMENT_TYPE = "powerhouse/document-drive";
+const DRIVE_NODE_PAGE_SIZE = 1000;
 const WORKFLOW_DOCUMENT_TYPE = "powerhouse/workflow";
 const CONNECTION_DOCUMENT_TYPE = "powerhouse/connection";
 // Document creation, deletion and parent linking are appended to the document
@@ -3533,22 +3534,28 @@ export class WorkflowRuntimeService {
   }
 
   private async workflowNodeIds(driveId: string): Promise<string[]> {
-    let page = await this.host.reactorClient.drives.listNodes(driveId);
-    const nodes = [...page.results];
+    const ids: string[] = [];
     // A drive past one page would otherwise scope runs to a prefix of its
     // workflows and read as a history that never happened.
-    while (page.next) {
-      page = await page.next();
-      nodes.push(...page.results);
-    }
-    // Only file nodes carry a documentType, so `in` also rules out folders.
-    return nodes
-      .filter(
-        (node) =>
+    let cursor: string | undefined = "";
+    while (cursor !== undefined) {
+      const page = await this.host.reactorClient.drives.listNodes(
+        driveId,
+        undefined,
+        { cursor, limit: DRIVE_NODE_PAGE_SIZE },
+      );
+      for (const node of page.results) {
+        // Only file nodes carry a documentType, so `in` also rules out folders.
+        if (
           "documentType" in node &&
-          node.documentType === WORKFLOW_DOCUMENT_TYPE,
-      )
-      .map((node) => node.id);
+          node.documentType === WORKFLOW_DOCUMENT_TYPE
+        ) {
+          ids.push(node.id);
+        }
+      }
+      cursor = page.nextCursor;
+    }
+    return ids;
   }
 
   // The run journal, scoped to what this caller may read: a run carries its

@@ -1,4 +1,4 @@
-/** Rewrites index.ts into the code-first subgraph class. */
+/** Rewrites index.ts into the `Subgraph` class. */
 import {
   GRAPHQL_PACKAGE,
   GRAPHQL_TAG_PACKAGE,
@@ -138,12 +138,9 @@ export async function indexFileText(
     ],
     [
       "document-model",
-      [
-        ...(entries.some((entry) => entry.host)
-          ? [{ name: "hostScalars" }]
-          : []),
-        { name: "ph" },
-      ],
+      sortedUnique(entries.flatMap((entry) => entry.builders)).map((name) => ({
+        name,
+      })),
     ],
     [
       GRAPHQL_PACKAGE,

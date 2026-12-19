@@ -5,7 +5,7 @@ import type {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { ph } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import type { NormalizedDocumentModelArtifact } from "../../../src/definition/tooling/adapters/types.js";
 import {
   checkProjectDefinitions,
@@ -20,7 +20,7 @@ import { readSubgraphDefinitions } from "../../../src/definition/tooling/subgrap
 import type { SchemaFirstSubgraphSource } from "../../../src/definition/tooling/subgraph/schema-first/sdl-conflicts.js";
 import {
   type Builders,
-  codeFirst,
+  subgraphClass,
   sourceSet,
   storedArtifact,
 } from "./fixture.js";
@@ -32,7 +32,7 @@ const ItemFilter = ph.input("ItemFilter", {
   fields: { label: ph.String() },
 });
 
-const itemsSubgraph = codeFirst("items", (schema) => [
+const itemsSubgraph = subgraphClass("items", (schema) => [
   schema.query("items", {
     args: { filter: ph.ref(ItemFilter) },
     type: ph.list(ph.ref(Item, { required: true }), { required: true }),
@@ -85,13 +85,13 @@ const summary = (diagnostics: readonly DefinitionDiagnostic[]) =>
   }));
 
 describe("subgraphChecks through checkProjectDefinitions", () => {
-  it("stays skipped when the module exports no code-first subgraph", async () => {
+  it("stays skipped when the module exports no Subgraph class", async () => {
     const report = await check({ exports: {} });
     expect(report.status).toBe("skipped");
   });
 
-  it("reports two code-first subgraphs with one name", async () => {
-    const twin = codeFirst("items", (schema) => [
+  it("reports two Subgraph classes with one name", async () => {
+    const twin = subgraphClass("items", (schema) => [
       schema.query("otherItems", { type: ph.String(), resolve: () => null }),
     ]);
     const report = await check({ exports: { A: itemsSubgraph, B: twin } });
@@ -114,11 +114,11 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
     ]);
   });
 
-  it("reports a root field two code-first subgraphs serve, and a type they define differently", async () => {
+  it("reports a root field two Subgraph classes serve, and a type they define differently", async () => {
     const OtherItem = ph.object("Item", {
       fields: { id: ph.OID({ required: true }), price: ph.Float() },
     });
-    const clash = codeFirst("clash", (schema) => [
+    const clash = subgraphClass("clash", (schema) => [
       schema.query("items", { type: ph.String(), resolve: () => null }),
       schema.query("cheapest", {
         type: ph.ref(OtherItem),
@@ -151,7 +151,7 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
       fields: { label: ph.String(), id: ph.OID({ required: true }) },
     });
     const shared = (name: string, type: typeof Item) =>
-      codeFirst(name, (schema: Builders) => [
+      subgraphClass(name, (schema: Builders) => [
         schema.query(name, { type: ph.ref(type), resolve: () => null }),
       ]);
     const report = await check({
@@ -161,17 +161,17 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
     expect(report.status).toBe("ok");
   });
 
-  it("reports code-first subgraphs a host refuses by name or by a type it owns", async () => {
+  it("reports Subgraph classes a host refuses by name or by a type it owns", async () => {
     const Operation = ph.object("Operation", { fields: { id: ph.OID() } });
     const report = await check({
       exports: {
-        System: codeFirst("system", (schema) => [
+        System: subgraphClass("system", (schema) => [
           schema.query("ping", { type: ph.String(), resolve: () => null }),
         ]),
-        Invoice: codeFirst("invoice", (schema) => [
+        Invoice: subgraphClass("invoice", (schema) => [
           schema.query("pong", { type: ph.String(), resolve: () => null }),
         ]),
-        Ops: codeFirst("ops", (schema) => [
+        Ops: subgraphClass("ops", (schema) => [
           schema.query("op", { type: ph.ref(Operation), resolve: () => null }),
         ]),
       },
@@ -220,7 +220,7 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
       fields: { title: ph.String() },
     });
     const Invoice = ph.object("Invoice", { fields: { id: ph.OID() } });
-    const clash = codeFirst("invoices", (schema) => [
+    const clash = subgraphClass("invoices", (schema) => [
       schema.query("invoice", {
         type: ph.ref(Invoice),
         resolve: () => null,
@@ -263,8 +263,8 @@ describe("subgraphChecks through checkProjectDefinitions", () => {
 
   describe("package scalars", () => {
     const Iban = defineScalar({ name: "Iban", schema: z.string() });
-    const Account = ph.object("Account", { fields: { iban: ph.scalar(Iban) } });
-    const accounts = codeFirst("accounts", (schema) => [
+    const Account = ph.object("Account", { fields: { iban: Iban() } });
+    const accounts = subgraphClass("accounts", (schema) => [
       schema.query("account", { type: ph.ref(Account), resolve: () => null }),
     ]);
 

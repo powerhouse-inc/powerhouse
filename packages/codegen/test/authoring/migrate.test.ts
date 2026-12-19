@@ -1,0 +1,85 @@
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { generateDocumentModel } from "../../src/codegen/index.js";
+import { migrate } from "../../src/codegen/migrate.js";
+import { loadDocumentModel } from "../../src/codegen/utils.js";
+import {
+  copySchemaFirstSpec,
+  createPackage,
+  createUnversionedModel,
+  inProject,
+  read,
+  removePackage,
+  tree,
+} from "./package.js";
+
+let dir: string;
+beforeEach(async () => {
+  dir = await createPackage();
+});
+afterEach(() => removePackage(dir));
+
+describe("ph migrate", () => {
+  beforeEach(() => {
+    Object.assign(globalThis, { WORKSPACE_PACKAGES: [] });
+  });
+
+  it.each([
+    { dryRun: false, partialV1: false },
+    { dryRun: true, partialV1: false },
+    { dryRun: false, partialV1: true },
+  ])(
+    "refuses an unversioned (5.x) layout before any write, with %o",
+    async ({ dryRun, partialV1 }) => {
+      await createUnversionedModel(dir, { partialV1 });
+      const before = tree(dir);
+      const refused = migrate("6.2.3-dev.90", dir, {
+        skipInstall: true,
+        dryRun,
+      });
+      await expect(refused).rejects.toThrow("subgraph-module");
+      await expect(refused).rejects.toThrow("ph-cli@6.2.4 migrate 6.2.4");
+      expect(tree(dir)).toStrictEqual(before);
+    },
+  );
+
+  it("rebuilds the barrels ph init wrote from 6.0.0-dev.106 to dev.111", async () => {
+    const sharedTypes = "@powerhousedao/shared/document-model";
+    writeFileSync(
+      join(dir, "document-models/document-models.ts"),
+      `import type { DocumentModelModule } from "${sharedTypes}";\n\nexport const documentModels: DocumentModelModule[] = [];\n`,
+    );
+    writeFileSync(
+      join(dir, "document-models/upgrade-manifests.ts"),
+      `import type { UpgradeManifest } from "${sharedTypes}";\n\nexport const upgradeManifests: UpgradeManifest<readonly number[]>[] = [];\n`,
+    );
+    await migrate("6.2.3-dev.90", dir, { skipInstall: true });
+    expect(read(dir, "document-models/document-models.ts")).not.toContain(
+      sharedTypes,
+    );
+    expect(read(dir, "document-models/upgrade-manifests.ts")).toContain(
+      'import type { UpgradeManifest } from "document-model";',
+    );
+  });
+
+  it("refuses an authored barrel before any migrate writes", async () => {
+    const state = await loadDocumentModel(copySchemaFirstSpec(dir));
+    await inProject(dir, (project) => generateDocumentModel(state, project));
+    writeFileSync(
+      join(dir, "document-models/index.ts"),
+      `${read(dir, "document-models/index.ts")}export const authored = 1;\n`,
+    );
+    const authoredImport =
+      'import { DocumentModelGlobalStateSchema } from "@powerhousedao/shared/document-model";';
+    writeFileSync(
+      join(dir, "document-models/document-models.ts"),
+      `${authoredImport}\n${read(dir, "document-models/document-models.ts")}`,
+    );
+    const before = tree(dir);
+    const refused = migrate("6.2.3-dev.90", dir, { skipInstall: true });
+    await expect(refused).rejects.toThrow("export const authored = 1");
+    await expect(refused).rejects.toThrow(authoredImport);
+    expect(tree(dir)).toStrictEqual(before);
+  });
+});

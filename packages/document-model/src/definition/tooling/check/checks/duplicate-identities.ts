@@ -18,7 +18,7 @@ import type { DefinitionCheck } from "../types.js";
 type Claim = { readonly path: DefinitionPath; readonly label: string };
 
 /**
- * Before a code-first module exists, the compiler refuses duplicate module
+ * Before a module exists, the compiler refuses duplicate module
  * keys, action types and creator keys, an action type the document runtime
  * owns, one error name with two codes, and two errors of one operation that
  * share a code, so this check fires only on a stored schema-first model. Error

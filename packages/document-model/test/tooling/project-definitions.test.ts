@@ -72,7 +72,7 @@ describe("loadProjectDefinitions on a schema-first package", () => {
     ]);
     expect({ ...report, definitions: undefined }).toEqual({
       kind: "powerhouse.definition-check",
-      formatVersion: 2,
+      formatVersion: 3,
       profile: "edit",
       status: "ok",
       sourceSet: project.sourceSet,
@@ -414,8 +414,8 @@ describe("loadProjectDefinitions on a schema-first package", () => {
   });
 });
 
-describe("loadProjectDefinitions on code-first and mixed packages", () => {
-  it("checks a code-first family and its alias", async () => {
+describe("loadProjectDefinitions on defineDocumentModel and mixed packages", () => {
+  it("checks a family and its alias", async () => {
     const { report } = await loadFixture("control", {
       files: CONTROL_INVOICE_ENTRY,
     });
@@ -464,7 +464,7 @@ describe("loadProjectDefinitions on code-first and mixed packages", () => {
     ]);
   });
 
-  it("reports a stored model that claims a code-first model's documentType@version", async () => {
+  it("reports a stored model that claims a defineDocumentModel model's documentType@version", async () => {
     const { report } = await loadFixture("mixed", {
       files: {
         "document-models/copy/copy.json": storedModel("example/ledger", "Copy"),
@@ -482,7 +482,7 @@ describe("loadProjectDefinitions on code-first and mixed packages", () => {
     ]);
   });
 
-  it("reports a code-first model no entry reaches, with or without other models", async () => {
+  it("reports a defineDocumentModel model no entry reaches, with or without other models", async () => {
     const mixed = await loadFixture("mixed", {
       files: {
         "document-models/notes/model.ts": ORPHAN,
@@ -542,7 +542,7 @@ describe("legacyDocumentModels", () => {
     ]);
   });
 
-  it("lists no legacy model for a code-first package", async () => {
+  it("lists no legacy model for a package of defineDocumentModel models", async () => {
     const { project } = await loadFixture("control", {
       files: CONTROL_INVOICE_ENTRY,
     });

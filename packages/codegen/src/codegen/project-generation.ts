@@ -3,6 +3,7 @@ import type { Project } from "ts-morph";
 import { projectPath } from "../utils/source-files.js";
 import { modelGeneration } from "./document-model-generation.js";
 import { generateNamedSubgraph } from "./subgraph-generation.js";
+import type { SubgraphStyle } from "../utils/subgraph-style.js";
 import { loadDocumentModel } from "./utils.js";
 
 export async function generateDocumentModel(
@@ -47,14 +48,14 @@ export async function generateFromFile(filePath: string, project: Project) {
   await modelGeneration.generateDocumentModel(state, project);
 }
 
-/** `codeFirst` writes a new subgraph code first; without it,
- * a new subgraph is schema first. */
+/** `createAs` is the form of a new subgraph: `"current"` writes a
+ * `Subgraph` class, and `"legacy"`, the default, a `BaseSubgraph` one. */
 export type GenerateSubgraphOptions = {
-  readonly codeFirst?: boolean;
+  readonly createAs?: SubgraphStyle;
 };
 
 /** Generates a subgraph. An existing `subgraphs/<kebab-case name>` keeps its
- * own style; `codeFirst` applies only to a new one. */
+ * own style; `createAs` applies only to a new one. */
 export async function generateSubgraph(
   subgraphName: string,
   project: Project,

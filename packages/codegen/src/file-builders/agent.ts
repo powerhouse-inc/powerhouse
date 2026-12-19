@@ -31,7 +31,7 @@ import {
   agentHostTemplate,
   agentProfileEntry,
   agentProfileTemplate,
-} from "../templates/code-first/agent.js";
+} from "../templates/scaffold/agent.js";
 import { createOrUpdateManifest, pruneManifestSection } from "./manifest.js";
 
 /** The pattern an agent id must match: the Mastra id and the `prompts.agents`

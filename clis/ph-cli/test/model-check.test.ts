@@ -63,8 +63,8 @@ const WALLET_DEFINITION = {
 
 describe("ph model check on a healthy project", () => {
   it.each([
-    ["schema-first", [], [WALLET], [WALLET_DEFINITION]],
-    ["code-first", [LEDGER], [], [LEDGER_DEFINITION]],
+    ["legacy", [], [WALLET], [WALLET_DEFINITION]],
+    ["current", [LEDGER], [], [LEDGER_DEFINITION]],
     ["mixed", [LEDGER], [WALLET], [LEDGER_DEFINITION, WALLET_DEFINITION]],
   ] as const)(
     "exits 0 for a %s project",
@@ -272,7 +272,7 @@ const titleOperation = storedOperation(
 const BROKEN = [
   {
     name: "a type name that is not a GraphQL name",
-    shape: "code-first",
+    shape: "current",
     files: () =>
       ledgerWith('ph.object("LedgerState"', 'ph.object("Ledger State"'),
     exitCode: 1,
@@ -287,7 +287,7 @@ const BROKEN = [
   },
   {
     name: "two stored operations with one action type",
-    shape: "schema-first",
+    shape: "legacy",
     files: () =>
       walletWith({
         modules: [
@@ -309,7 +309,7 @@ const BROKEN = [
   },
   {
     name: "two errors of a stored operation with one code",
-    shape: "schema-first",
+    shape: "legacy",
     files: () =>
       walletWith({
         modules: [
@@ -339,7 +339,7 @@ const BROKEN = [
   },
   {
     name: "a record of operation errors",
-    shape: "code-first",
+    shape: "current",
     files: () =>
       ledgerWith(
         "errors: [Overdrawn]",
@@ -357,7 +357,7 @@ const BROKEN = [
   },
   {
     name: "a stored type that does not implement its interface",
-    shape: "schema-first",
+    shape: "legacy",
     files: () =>
       walletWith({
         globalSchema:
@@ -375,7 +375,7 @@ const BROKEN = [
   },
   {
     name: "a stored scalar declaration scalars/index.ts does not export",
-    shape: "schema-first",
+    shape: "legacy",
     files: () =>
       walletWith({
         globalSchema:
@@ -393,7 +393,7 @@ const BROKEN = [
   },
   {
     name: "a stored scalar only a type extension uses",
-    shape: "schema-first",
+    shape: "legacy",
     files: () =>
       walletWith({
         globalSchema:
@@ -410,8 +410,8 @@ const BROKEN = [
     line: "PH-DM-DECLARATION-INVALID [error/definition] ./document-models/wallet/wallet.json document-model example/wallet@1 /specifications/0/state/global/schema: The stored schema uses scalar MissingScalar, which is not a GraphQL built-in",
   },
   {
-    name: "a code-first module whose stored state schema was replaced",
-    shape: "code-first",
+    name: "a defineDocumentModel module whose stored state schema was replaced",
+    shape: "current",
     files: () =>
       ledgerWith(
         "export const Ledger = materialize(model.version({ modules: [entries] }));",
@@ -437,8 +437,8 @@ const BROKEN = [
     line: "PH-DEF-COMPATIBILITY-INVALID [error/definition] ./document-models/ledger/index.ts#/Ledger document-model example/ledger@1 /documentModel/global/specifications/0/state/global/schema/LedgerState: The stored schema segment describes LedgerState differently than the definition.",
   },
   {
-    name: "a code-first module whose stored history is not an array",
-    shape: "code-first",
+    name: "a defineDocumentModel module whose stored history is not an array",
+    shape: "current",
     files: () =>
       ledgerWith(
         "export const Ledger = materialize(model.version({ modules: [entries] }));",
@@ -456,7 +456,7 @@ const BROKEN = [
   },
   {
     name: "a documentModelsDir that names a file",
-    shape: "schema-first",
+    shape: "legacy",
     files: () => ({
       "powerhouse.config.json": '{ "documentModelsDir": "./package.json" }',
     }),
@@ -472,7 +472,7 @@ const BROKEN = [
   },
   ...(["model.ts", "model.js", "model.mjs", "model.jsx"] as const).map(
     (file) => ({
-      name: `a code-first model in ${file} no model entry exports`,
+      name: `a defineDocumentModel model in ${file} no model entry exports`,
       shape: "mixed" as const,
       files: () => ({
         [`document-models/extra/${file}`]: LEDGER_SOURCE.replaceAll(
@@ -492,7 +492,7 @@ const BROKEN = [
     }),
   ),
   {
-    name: "a code-first model an entry imports only for its side effects",
+    name: "a defineDocumentModel model an entry imports only for its side effects",
     shape: "mixed",
     files: () => ({
       "document-models/extra/model.ts": LEDGER_SOURCE.replaceAll(
@@ -512,7 +512,7 @@ const BROKEN = [
     line: "PH-PKG-DEFINITION-UNREGISTERED [error/package] ./document-models/extra/model.ts (root): ./document-models/extra/ declares a document model that an entry module imports but does not export, so the package leaves it out. Expected: an entry module that exports the model ./document-models/extra/model.ts declares Received: imported, not exported",
   },
   {
-    name: "a code-first model in a directory that also stores a specification",
+    name: "a defineDocumentModel model in a directory that also stores a specification",
     shape: "mixed",
     files: () => ({
       "document-models/ledger/ledger.json": storedModel(
@@ -532,7 +532,7 @@ const BROKEN = [
   },
   {
     name: "a misspelled catalog scalar factory",
-    shape: "code-first",
+    shape: "current",
     files: () =>
       ledgerWith("currency: ph.Currency(),", "currency: ph.Curency(),"),
     exitCode: 1,
@@ -547,7 +547,7 @@ const BROKEN = [
   },
   {
     name: "a scalar factory only the reactor host declares",
-    shape: "code-first",
+    shape: "current",
     files: () =>
       ledgerWith("currency: ph.Currency(),", "currency: ph.JSONObject(),"),
     exitCode: 1,
@@ -556,13 +556,13 @@ const BROKEN = [
       code: "PH-SCALAR-INTERNAL",
       phase: "definition",
       source: { specifier: LEDGER },
-      path: ["definition"],
+      path: ["JSONObject"],
     },
-    line: "PH-SCALAR-INTERNAL [error/definition] ./document-models/ledger/index.ts scalar JSONObject /definition: JSONObject is internal to the reactor host. A document model cannot use it.",
+    line: "PH-SCALAR-INTERNAL [error/definition] ./document-models/ledger/index.ts scalar JSONObject /JSONObject: JSONObject is internal to the reactor host. A document model cannot use it.",
   },
   {
     name: "a module that throws while it loads",
-    shape: "code-first",
+    shape: "current",
     files: () => ({
       "document-models/ledger/index.ts":
         "throw new Error(`ledger exploded in ${import.meta.url}`);\n",
@@ -623,7 +623,7 @@ describe("ph model check on a broken project", () => {
 describe("ph model check on a stored error code that is not SCREAMING_SNAKE_CASE", () => {
   it("warns that ph migrate refuses the model, and exits 0", async () => {
     const root = project(
-      "schema-first",
+      "legacy",
       walletWith({
         modules: [
           storedModule("main", [
@@ -684,7 +684,7 @@ describe("ph model check on a stored error code that is not SCREAMING_SNAKE_CASE
 describe("ph model check output streams", () => {
   it("sends what a module prints while it loads to stderr", async () => {
     const root = project(
-      "code-first",
+      "current",
       ledgerWith(
         'import { defineDocumentModel, materialize, ph } from "document-model";',
         'import { defineDocumentModel, materialize, ph } from "document-model";\nprocess.stdout.write("noise from ledger\\n");',

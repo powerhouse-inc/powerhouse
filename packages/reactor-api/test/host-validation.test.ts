@@ -5,7 +5,7 @@ import {
   materialize,
   ph,
 } from "document-model";
-import { defineScalar, type ScalarDefinition } from "document-model/scalars";
+import { type CustomScalar, defineScalar } from "document-model/scalars";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { documentModelSchemaSource } from "../src/graphql/document-model-schema/source.js";
@@ -23,7 +23,7 @@ import {
   boardModel,
   Iban,
   ledgerModel,
-} from "./utils/code-first-models.js";
+} from "./utils/declared-models.js";
 import {
   makeDriveModule,
   makeHarness,
@@ -172,7 +172,7 @@ describe("validateDocumentModelsForHost", () => {
     const countryCode = (check: (value: string) => boolean) =>
       defineScalar({ name: "CountryCode", schema: z.string().refine(check) });
     const DeCode = countryCode(startsWithDe);
-    const model = (scalar: ScalarDefinition) =>
+    const model = (scalar: CustomScalar) =>
       materialize(
         defineDocumentModel({
           id: "test/bank",
@@ -184,7 +184,7 @@ describe("validateDocumentModelsForHost", () => {
           scopes: {
             global: {
               schema: ph.object("BankState", {
-                fields: { country: ph.scalar(scalar) },
+                fields: { country: scalar() },
               }),
               initialValue: { country: null },
             },
@@ -271,7 +271,7 @@ describe("validateDocumentModelsForHost", () => {
           scopes: {
             global: {
               schema: ph.object("SiteState", {
-                fields: { url: ph.scalar(host(/^a\.example$/)) },
+                fields: { url: host(/^a\.example$/)() },
               }),
               initialValue: { url: null },
             },

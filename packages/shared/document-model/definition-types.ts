@@ -556,17 +556,17 @@ export type DefinitionCheckProfile = "edit" | "release";
 
 /**
  * The document model sources a check or inspection read. Discovery lists
- * each model directory's entry module (code-first) and stored specification
- * (schema-first); `request` means a caller named the modules itself.
+ * each model directory's entry module (`defineDocumentModel`) and stored specification
+ * (legacy); `request` means a caller named the modules itself.
  */
 export type DefinitionSourceSet = {
   readonly origin: "discovery" | "request";
   /** The package-relative directory discovery read. */
   readonly documentModelsDir: `./${string}`;
   readonly digest: Sha256Digest;
-  /** Code-first entry modules, sorted. */
+  /** Entry modules, sorted. */
   readonly sources: readonly DefinitionSource[];
-  /** Schema-first stored specifications, sorted. */
+  /** Legacy stored specifications, sorted. */
   readonly stored: readonly DefinitionSource[];
 };
 
@@ -582,7 +582,7 @@ export type DefinitionCompatibilitySelection = {
 
 export type DefinitionCheckReport = {
   readonly kind: "powerhouse.definition-check";
-  readonly formatVersion: 2;
+  readonly formatVersion: 3;
   readonly profile: DefinitionCheckProfile;
   readonly sourceSet: DefinitionSourceSet;
   readonly definitions: readonly (DefinitionRef & {

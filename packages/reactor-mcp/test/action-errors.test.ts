@@ -230,7 +230,7 @@ describe("addActions results for a rejected action", () => {
   });
 });
 
-describe("addActions results for a code-first model's error", () => {
+describe("addActions results for a defineDocumentModel model's error", () => {
   const definition = defineDocumentModel({
     id: "test/limits",
     name: "Limits",

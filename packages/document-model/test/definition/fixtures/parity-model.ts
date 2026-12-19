@@ -352,7 +352,7 @@ export const ParityItemType = ph.object("ParityItem", {
   },
 });
 
-export const capturedCodeFirstInputs: unknown[] = [];
+export const capturedDeclaredInputs: unknown[] = [];
 
 const parity = defineDocumentModel({
   id: documentType,
@@ -391,7 +391,7 @@ const todos = parity.module("todos", {
         },
       }),
       reduce(state, input, ctx) {
-        capturedCodeFirstInputs.push(ctx.action.input);
+        capturedDeclaredInputs.push(ctx.action.input);
         state.todos.push({
           id: input.id,
           title: input.title,
@@ -421,7 +421,5 @@ const todos = parity.module("todos", {
   }),
 });
 
-export const codeFirstParity = materialize(
-  parity.version({ modules: [todos] }),
-);
+export const declaredParity = materialize(parity.version({ modules: [todos] }));
 export const parityContext = parity;

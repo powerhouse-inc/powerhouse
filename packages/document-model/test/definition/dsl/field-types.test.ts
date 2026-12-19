@@ -7,7 +7,7 @@ import {
 } from "../../../src/definition/dsl/descriptor-registry.js";
 import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
 import { ph } from "../../../src/definition/dsl/field.js";
-import { defineScalar } from "../../../src/scalars/define-scalar.js";
+import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
 import {
   type AnyFieldDescriptor,
   type AnyTypeDescriptor,
@@ -290,9 +290,9 @@ describe("the named-type / field-use split", () => {
       ph.ref(InvoiceStatus),
       ph.ref(InvoiceStatus, { defaultValue: "DRAFT" }),
     ];
-    const packaged: ReturnType<typeof ph.scalar>[] = [
-      ph.scalar(Probe),
-      ph.scalar(Probe, { defaultValue: "x" }),
+    const packaged: ReturnType<typeof Probe>[] = [
+      Probe(),
+      Probe({ defaultValue: "x" }),
     ];
     const satisfied = ph.Int({ defaultValue: 1 }) satisfies ReturnType<
       typeof ph.Int
@@ -363,6 +363,39 @@ describe("descriptor registry", () => {
       code: "PH-DEF-FIELD-INVALID",
       path: ["options", "fields", "a"],
     });
+  });
+});
+
+describe("declaration files", () => {
+  it("write a nested type once for each field that uses it", () => {
+    // Six levels, each using the next one twice: 2^5 copies of the deepest
+    // fields. Writing each level more than once per use exceeds what
+    // TypeScript serializes (TS7056).
+    const depth = 6;
+    const levels = Array.from(
+      { length: depth },
+      (_, index) => depth - 1 - index,
+    )
+      .map((level) => {
+        const strings = Array.from(
+          { length: 10 },
+          (_, field) => `l${level}f${field}: ph.String(),`,
+        ).join(" ");
+        const next =
+          level + 1 < depth
+            ? ` child: ph.ref(Level${level + 1}), children: ph.list(ph.ref(Level${level + 1}, { required: true })),`
+            : "";
+        return `const Level${level} = ph.object("Level${level}", { fields: { ${strings}${next} } });`;
+      })
+      .join("\n");
+    const source = [
+      'import { ph } from "../../src/definition/dsl/field.js";',
+      levels,
+      "export const Root = Level0;",
+    ].join("\n");
+    const { declaration, diagnostics } = emitDeclaration(source);
+    expect(diagnostics).toStrictEqual([]);
+    expect(declaration.match(/l5f0:/g)).toHaveLength(2 ** (depth - 1));
   });
 });
 

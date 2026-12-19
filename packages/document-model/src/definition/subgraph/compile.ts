@@ -355,7 +355,7 @@ function withEntityKeys(
 }
 
 /**
- * @experimental Compiles a code-first subgraph's entries into its stored
+ * @experimental Compiles a `Subgraph` class's entries into its stored
  * definition, plus the functions a host binds to each schema coordinate.
  * It never throws for an invalid declaration; it reports diagnostics.
  */

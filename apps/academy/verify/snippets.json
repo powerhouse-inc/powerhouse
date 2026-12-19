@@ -1,12 +1,13 @@
 {
   "coverage": {
-    "full": 41,
+    "full": 42,
     "partial": 85,
     "excluded": 19
   },
   "preludes": {
     "02-document-models/05-operation-errors.md": "snippets/model-actions.ts",
     "02-document-models/06-test-a-document-model.md": "snippets/model-actions.ts",
+    "03-documents-and-drives/03-manage-drive-nodes.md": "snippets/manage-drive-nodes.ts",
     "03-documents-and-drives/07-sync-drives.md": "snippets/sync-drives.ts",
     "03-documents-and-drives/08-import-and-export.md": "snippets/import-and-export.ts",
     "04-editors/02-read-and-change-the-document.md": "snippets/read-and-change-the-document.ts",

@@ -6,11 +6,11 @@ import {
   operationSchemaSlice,
   validateActions,
 } from "../src/tools/index.js";
-import { Ledger } from "./fixtures/code-first-package/document-models/ledger.js";
+import { Ledger } from "./fixtures/declared-model-package/document-models/ledger.js";
 
 const ledger = Ledger as unknown as DocumentModelModule;
 
-describe("validateActions on a code-first model", () => {
+describe("validateActions on a defineDocumentModel model", () => {
   it("builds actions from their action types", () => {
     const { actions, failures } = validateActions(ledger, [
       { type: "SET_TITLE", input: { title: "Q3" } },

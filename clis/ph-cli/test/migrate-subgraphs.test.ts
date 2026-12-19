@@ -676,7 +676,7 @@ const ITEM_SUBGRAPHS = {
 };
 
 describe("ph migrate --subgraphs on subgraphs that share a type name", () => {
-  // Schema-first subgraphs may each declare their own Item; code-first ones
+  // Legacy subgraphs may each declare their own Item; `Subgraph` classes
   // are composed, and the host leaves out one that redefines another's type.
   it("converts the first and restores the one the host would leave out", async () => {
     const root = writeProject(ITEM_SUBGRAPHS);

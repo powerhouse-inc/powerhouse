@@ -6,24 +6,14 @@ import {
   documentModelScalars,
   scalarCatalog,
 } from "../../scalars/catalog.js";
+import type { ScalarDefinition, ScalarValue } from "../../scalars/types.js";
 import {
-  isScalarDefinition,
-  SCALAR_DEFINITION_VERSION,
-  type ScalarDefinition,
-  scalarDefinitionVersion,
-  type ScalarValue,
-} from "../../scalars/types.js";
-import { describeReceived } from "../kernel/diagnostics.js";
-import { registerScalarFactory } from "./descriptor-registry.js";
+  registerScalarFactory,
+  type ScalarFactoryRole,
+  scalarFactoryRole,
+} from "./descriptor-registry.js";
 import { createScalarField } from "./field-options.js";
-import type {
-  DefaultFlag,
-  JsonLiteral,
-  Nullable,
-  ScalarBuilder,
-  ScalarBuilderOptions,
-  ScalarDescriptor,
-} from "./types.js";
+import type { ScalarBuilder, ScalarBuilderOptions } from "./types.js";
 
 const BUILDER_NAMES = {
   Amount_Money: "Money",
@@ -46,7 +36,7 @@ function builderName(name: string): string {
 }
 
 type ScalarFactory<TValue, TCall extends string> = ScalarBuilder<TValue> & {
-  readonly role: `field-use factory; call it, as ${TCall}({ required: true })`;
+  readonly role: ScalarFactoryRole<TCall>;
   readonly kind: "scalar-factory";
 };
 
@@ -61,7 +51,7 @@ function scalarFactory<TValue, TCall extends string>(
   return registerScalarFactory(
     Object.freeze(
       Object.assign(factory, {
-        role: `field-use factory; call it, as ${call}({ required: true })` as const,
+        role: scalarFactoryRole(call),
         kind: "scalar-factory" as const,
       }),
     ),
@@ -141,37 +131,11 @@ export const hostScalarFactories = Object.freeze(
   ),
 ) as HostScalarFactories;
 
-export function scalarField<
-  TName extends string,
-  TValue,
-  const TRequired extends boolean = false,
-  const TDefault extends JsonLiteral | undefined = undefined,
->(
-  definition: ScalarDefinition<TName, TValue>,
-  options?: ScalarBuilderOptions<TRequired, TDefault>,
-): ScalarDescriptor<
-  Nullable<TValue, TRequired>,
-  Nullable<TValue, TRequired>,
-  Nullable<TValue, TRequired>,
-  TRequired,
-  DefaultFlag<TDefault>
-> {
-  if (!isScalarDefinition(definition)) refuseScalarDefinition(definition);
-  if (hostOnlyScalars.has(definition.name))
-    refuseHostOnlyScalar(definition.name);
-  return createScalarField(
-    definition.name,
-    definition.schema,
-    options,
-    definition,
-  );
-}
-
 function refuseHostOnlyScalar(name: string): never {
   return dslDiagnostics.fail({
     code: "PH-SCALAR-INTERNAL",
     definition: { kind: "scalar", key: name },
-    path: ["definition"],
+    path: [name],
     message: `${name} is internal to the reactor host. A document model cannot use it.`,
     received: name,
     repair:
@@ -187,36 +151,6 @@ export function refuseScalarFactory(name: string): never {
     message: `ph.${name} names no catalog scalar.`,
     expected: `a scalar factory: ${[...Object.keys(builtInScalarFactories), ...Object.keys(catalogScalarFactories).sort()].join(", ")}`,
     received: `ph.${name}`,
-    repair:
-      "Correct the factory name, or declare a project scalar with defineScalar and use it as ph.scalar(definition).",
-  });
-}
-
-const EXPECTED_DEFINITION =
-  "a ScalarDefinition from defineScalar in document-model/scalars";
-
-function refuseScalarDefinition(value: unknown): never {
-  const version = scalarDefinitionVersion(value);
-  if (version === undefined) {
-    return dslDiagnostics.fail({
-      code: "PH-SCALAR-DEFINITION-INVALID",
-      path: ["definition"],
-      message: "ph.scalar takes a scalar definition returned by defineScalar.",
-      expected: EXPECTED_DEFINITION,
-      received: describeReceived(value),
-      repair:
-        "Pass the value defineScalar returned, or use a ph.<Scalar>() factory for a catalog scalar.",
-    });
-  }
-  const received =
-    typeof version === "number" ? String(version) : describeReceived(version);
-  return dslDiagnostics.fail({
-    code: "PH-SCALAR-DEFINITION-INVALID",
-    path: ["definition"],
-    message: `The scalar definition has format version ${received}; this release reads version ${SCALAR_DEFINITION_VERSION}.`,
-    expected: EXPECTED_DEFINITION,
-    received,
-    repair:
-      "Install the same document-model release in the package that defines the scalar and the package that uses it.",
+    repair: `Correct the factory name. A scalar of your own, made with defineScalar, is called without ph, as in ${name}().`,
   });
 }

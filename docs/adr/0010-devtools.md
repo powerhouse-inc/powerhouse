@@ -375,8 +375,8 @@ that user's pages, and another tool would have had to take that shape or change 
 What the reader reads:
 
 - **Document models** come from `readProjectDefinitions`, the loader behind `ph model check` and
-  `ph model inspect`. It reads both layouts: a stored `<name>.json` specification and a code-first
-  `index.ts`. A code-first model is evaluated in the dev server's process, in a private Vite
+  `ph model inspect`. It reads both layouts: a stored `<name>.json` specification and a `defineDocumentModel`
+  `index.ts`. A `defineDocumentModel` model is evaluated in the dev server's process, in a private Vite
   server, with a time limit.
 - **Editors, drive apps, processors and subgraphs** come from the ts-morph readers in
   `@powerhousedao/codegen/utils` (`getEditorMetadata`, `getProcessorMetadata`,
@@ -436,7 +436,7 @@ stops polling and asks for a reload. A server that cannot be reached is polled u
 - A host turns DevTools off in its host file, with `enabled: false`.
 - Build works in every Connect dev server. It needs no Vetra drive and no switchboard.
 - Build shows the code that runs, with its registration and manifest checked, for stored and
-  code-first document models alike.
+  `defineDocumentModel` document models alike.
 - A DevTools failure leaves the app running.
 - The app's stylesheet and DevTools' do not reach each other.
 - DevTools leaves the app's URL and history alone, apart from removing its share param.
@@ -476,10 +476,10 @@ stops polling and asks for a reload. A server that cannot be reached is polled u
   `ph generate` writes its module.
 - **Build does not know what the switchboard loaded.** A subgraph or a switchboard processor that
   fails to load there still passes its checks.
-- **A code-first subgraph shows no schema.** Its schema exists only when its module runs.
+- **A `Subgraph` class shows no schema.** Its schema exists only when its module runs.
 - **The readers assume the layout `ph generate` writes.** A module written by hand in another shape reads as
   partial.
-- **A code-first model runs in the dev server's process** when Build reads it, as it does for
+- **A `defineDocumentModel` model runs in the dev server's process** when Build reads it, as it does for
   `ph model` and for the switchboard of `ph vetra`. The read has a time limit and is not started
   again at every poll, but a module that exits the process, or blocks its thread, takes the dev
   server with it. Reading in a child process would contain that, and is not done yet.

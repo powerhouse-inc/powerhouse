@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { projectTypeErrors } from "@powerhousedao/codegen";
-import { startCodeFirstHost } from "../../../packages/reactor-api/test/utils/code-first-host.js";
+import { startSubgraphHost } from "../../../packages/reactor-api/test/utils/subgraph-host.js";
 import type { SubgraphClass } from "../../../packages/reactor-api/src/graphql/types.js";
 import { migrateSubgraphs } from "../src/services/migrate-subgraphs.js";
 import {
@@ -165,7 +165,7 @@ export class CountSubgraph extends BaseSubgraph {
         const module = (await import(
           pathToFileURL(join(root, "subgraphs/count/index.ts")).href
         )) as { CountSubgraph: SubgraphClass };
-        const host = await startCodeFirstHost();
+        const host = await startSubgraphHost();
         try {
           await host.applyPackage("@acme/count", [module.CountSubgraph]);
           expect(await host.post("/graphql/count", "{ value }")).toEqual({
@@ -218,7 +218,7 @@ export class CountdownSubgraph extends BaseSubgraph {
       )) as {
         CountdownSubgraph: SubgraphClass;
       };
-      const host = await startCodeFirstHost();
+      const host = await startSubgraphHost();
       try {
         await host.applyPackage("@acme/countdown", [module.CountdownSubgraph]);
         expect(
@@ -240,7 +240,7 @@ async function serve(root: string) {
   const module = (await import(
     pathToFileURL(join(root, "subgraphs/catalog/index.ts")).href
   )) as { CatalogSubgraph: never };
-  const host = await startCodeFirstHost();
+  const host = await startSubgraphHost();
   try {
     await host.applyPackage("@acme/catalog", [module.CatalogSubgraph]);
     const introspection = await host.post(
@@ -280,11 +280,11 @@ async function serve(root: string) {
   }
 }
 
-describe("a schema-first subgraph and its code-first conversion", () => {
+describe("a legacy subgraph and the Subgraph class it converts to", () => {
   const schemaFirst = writeProject(TWIN_FILES);
-  const codeFirst = writeProject(TWIN_FILES);
+  const subgraphClass = writeProject(TWIN_FILES);
   afterAll(() => {
-    for (const root of [schemaFirst, codeFirst]) {
+    for (const root of [schemaFirst, subgraphClass]) {
       rmSync(root, { recursive: true, force: true });
     }
   });
@@ -293,7 +293,7 @@ describe("a schema-first subgraph and its code-first conversion", () => {
     let output = "";
     expect(
       await migrateSubgraphs({
-        projectDir: codeFirst,
+        projectDir: subgraphClass,
         dirs: ["catalog"],
         dryRun: false,
         out: (text) => void (output += text),
@@ -303,11 +303,11 @@ describe("a schema-first subgraph and its code-first conversion", () => {
       "converted CatalogSubgraph; it serves the same schema",
     );
     expect(
-      readFileSync(join(codeFirst, "subgraphs/catalog/index.ts"), "utf8"),
+      readFileSync(join(subgraphClass, "subgraphs/catalog/index.ts"), "utf8"),
     ).toContain("export class CatalogSubgraph extends Subgraph {");
 
     const before = await serve(schemaFirst);
-    const after = await serve(codeFirst);
+    const after = await serve(subgraphClass);
 
     expect(after.schema).toBe(before.schema);
     expect(after.results).toEqual(before.results);

@@ -12,7 +12,7 @@ import type { SubgraphCheckInput } from "./input.js";
 /** @experimental One subgraph, as `ph model inspect` prints it. */
 export type SubgraphInspection =
   | {
-      readonly style: "code-first";
+      readonly style: "current";
       readonly name: string;
       readonly source: DefinitionSource;
       readonly digest: Sha256Digest;
@@ -26,7 +26,7 @@ export type SubgraphInspection =
       }[];
     }
   | {
-      readonly style: "schema-first";
+      readonly style: "legacy";
       readonly name: string | null;
       readonly source: DefinitionSource;
     };
@@ -37,7 +37,7 @@ export type SubgraphInspectionReport = DefinitionInspectionReport & {
 };
 
 function coordinates(
-  entries: SubgraphCheckInput["codeFirst"][number]["definition"]["entries"],
+  entries: SubgraphCheckInput["described"][number]["definition"]["entries"],
 ): readonly string[] {
   return entries.map((entry) => {
     switch (entry.kind) {
@@ -74,14 +74,14 @@ export function withSubgraphInspection(
       ...(project.skipReason !== undefined && {
         skipReason: project.skipReason,
       }),
-      definitions: [...project.artifacts, ...subgraphs.codeFirst],
+      definitions: [...project.artifacts, ...subgraphs.described],
       diagnostics,
     }),
     diagnostics,
     subgraphs: [
-      ...subgraphs.codeFirst.map(
+      ...subgraphs.described.map(
         ({ name, source, definition }): SubgraphInspection => ({
-          style: "code-first",
+          style: "current",
           name,
           source,
           digest: canonicalDigest(definition),
@@ -95,7 +95,7 @@ export function withSubgraphInspection(
         }),
       ),
       ...subgraphs.schemaFirst.map(({ name, source }): SubgraphInspection => ({
-        style: "schema-first",
+        style: "legacy",
         name,
         source,
       })),
