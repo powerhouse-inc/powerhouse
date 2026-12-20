@@ -1,12 +1,6 @@
 // Single-step testing over real workflow documents and a real piece worker:
 // upstream test outputs, SET_LAST_TEST, redaction and the picker's test source.
-import {
-  actions,
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { Action } from "document-model";
+import type { Action, DocumentOf } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +11,9 @@ import { packagePieces } from "./piece-registry.js";
 import { LocalEncryptedSecretStore } from "./secret-store.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import { CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const PIECE = "@powerhousedao/piece-step-test";
 const KEY = "c".repeat(64);
@@ -94,10 +91,10 @@ class Documents {
   readonly byId = new Map<string, WorkflowDocument>();
 
   apply(id: string, ...list: Action[]): WorkflowDocument {
-    let document = this.byId.get(id) ?? utils.createDocument();
+    let document = this.byId.get(id) ?? Workflow.utils.createDocument();
     document.header.id = id;
     for (const action of list) {
-      document = reducer(document, action as never);
+      document = Workflow.reducer(document, action as never);
       const error = document.operations.global.at(-1)?.error;
       if (error) throw new Error(`${action.type}: ${error}`);
     }
@@ -137,15 +134,15 @@ function expressionFields(...props: string[]) {
 function invoiceWorkflow(documents: Documents, id: string) {
   return documents.apply(
     id,
-    actions.setWorkflowName({ name: "Invoices" }),
-    actions.setTrigger({
+    Workflow.actions.setWorkflowName({ name: "Invoices" }),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: PIECE,
       pieceVersion: "1.0.0",
       triggerName: "poll",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "s1",
       key: "fetch-invoice",
       name: "Fetch invoice",
@@ -154,7 +151,7 @@ function invoiceWorkflow(documents: Documents, id: string) {
       actionName: "fetch",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "s2",
       key: "notify",
       name: "Notify",
@@ -166,8 +163,8 @@ function invoiceWorkflow(documents: Documents, id: string) {
       },
       propertySettings: expressionFields("text"),
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
-    actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+    Workflow.actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
   );
 }
 
@@ -241,15 +238,15 @@ describe("testStep", () => {
   it("calls the action's test method, where a run calls run", async () => {
     documents.apply(
       "wf-sample",
-      actions.setWorkflowName({ name: "Sample" }),
-      actions.setTrigger({
+      Workflow.actions.setWorkflowName({ name: "Sample" }),
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "sample",
         name: "Sample",
@@ -258,7 +255,12 @@ describe("testStep", () => {
         actionName: "sample",
         config: {},
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e1",
+        from: "t1",
+        to: "s1",
+        port: "next",
+      }),
     );
     expect(await service.testStep("wf-sample", "s1", CTX)).toMatchObject({
       status: "SUCCEEDED",
@@ -267,8 +269,10 @@ describe("testStep", () => {
 
     documents.apply(
       "wf-sample",
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const run = await service.fire(
       "wf-sample",
@@ -305,14 +309,14 @@ describe("testStep", () => {
   it("dispatches SET_LAST_TEST for a failed test too", async () => {
     documents.apply(
       "wf-fail",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "post",
         name: "Post",
@@ -321,7 +325,12 @@ describe("testStep", () => {
         actionName: "fail",
         config: {},
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e1",
+        from: "t1",
+        to: "s1",
+        port: "next",
+      }),
     );
 
     const result = await service.testStep("wf-fail", "s1", CTX);
@@ -339,7 +348,7 @@ describe("testStep", () => {
     // A failed upstream test is no sample for a step reading its output.
     documents.apply(
       "wf-fail",
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s2",
         key: "after",
         name: "After",
@@ -349,7 +358,12 @@ describe("testStep", () => {
         config: { text: "{{steps.post.output}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e2",
+        from: "s1",
+        to: "s2",
+        port: "next",
+      }),
     );
     expect((await service.testStep("wf-fail", "s2", CTX)).error).toBe(
       'Test "post" first: its last test failed',
@@ -361,14 +375,14 @@ describe("testStep", () => {
   it("reports INDETERMINATE, not SUCCEEDED, when a host call does not answer", async () => {
     documents.apply(
       "wf-indeterminate",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "charge",
         name: "Charge",
@@ -377,7 +391,12 @@ describe("testStep", () => {
         actionName: "unconfirmed",
         config: {},
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e1",
+        from: "t1",
+        to: "s1",
+        port: "next",
+      }),
     );
 
     const result = await service.testStep("wf-indeterminate", "s1", CTX);
@@ -395,7 +414,7 @@ describe("testStep", () => {
     // on a null nobody confirmed.
     documents.apply(
       "wf-indeterminate",
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s2",
         key: "after",
         name: "After",
@@ -405,7 +424,12 @@ describe("testStep", () => {
         config: { text: "{{steps.charge.output}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e2",
+        from: "s1",
+        to: "s2",
+        port: "next",
+      }),
     );
     expect((await service.testStep("wf-indeterminate", "s2", CTX)).error).toBe(
       'Test "charge" again: its last test is INDETERMINATE, so it has no confirmed output',
@@ -421,20 +445,20 @@ describe("testStep", () => {
     });
     documents.apply(
       "wf-secret",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.setVariable({
+      Workflow.actions.setVariable({
         id: "v1",
         key: "token",
         value: ref,
         type: "SECRET",
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "auth",
         name: "Auth",
@@ -444,7 +468,7 @@ describe("testStep", () => {
         config: { text: "Bearer {{variables.token}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s2",
         key: "call",
         name: "Call",
@@ -454,8 +478,18 @@ describe("testStep", () => {
         config: { text: "{{steps.auth.output.text}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
-      actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e1",
+        from: "t1",
+        to: "s1",
+        port: "next",
+      }),
+      Workflow.actions.addEdge({
+        id: "e2",
+        from: "s1",
+        to: "s2",
+        port: "next",
+      }),
     );
 
     const result = await service.testStep("wf-secret", "s1", CTX);
@@ -482,14 +516,14 @@ describe("testStep", () => {
   it("refuses a sample the journal truncated, naming the step", async () => {
     documents.apply(
       "wf-big",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "big",
         name: "Big",
@@ -498,7 +532,7 @@ describe("testStep", () => {
         actionName: "big",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "s2",
         key: "after",
         name: "After",
@@ -508,8 +542,18 @@ describe("testStep", () => {
         config: { text: "{{steps.big.output.blob}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
-      actions.addEdge({ id: "e2", from: "s1", to: "s2", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "e1",
+        from: "t1",
+        to: "s1",
+        port: "next",
+      }),
+      Workflow.actions.addEdge({
+        id: "e2",
+        from: "s1",
+        to: "s2",
+        port: "next",
+      }),
     );
 
     // The test itself succeeds and serves its live output whole; only the

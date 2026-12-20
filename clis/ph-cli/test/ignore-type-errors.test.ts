@@ -11,22 +11,22 @@ import {
   verbs as switchboardVerbs,
 } from "../src/runners/switchboard.js";
 import {
-  classicBuildArgs,
-  classicConnectBuildArgs,
-} from "../src/services/classic-args.js";
+  buildServiceArgs,
+  connectBuildServiceArgs,
+} from "../src/services/service-args.js";
 
 // A build that finds type errors where it can't ask tells the user to pass
 // --ignore-type-errors. Every command that runs that build takes the flag.
 describe("--ignore-type-errors, which the package build's type check names", () => {
-  it("is taken by `ph build` and classic `ph connect build`", async () => {
+  it("is taken by the `ph build` and `ph connect build` services", async () => {
     expect(
-      (await classicBuildArgs(["--ignore-type-errors"])).ignoreTypeErrors,
+      (await buildServiceArgs(["--ignore-type-errors"])).ignoreTypeErrors,
     ).toBe(true);
     expect(
-      (await classicConnectBuildArgs(["--ignore-type-errors"]))
+      (await connectBuildServiceArgs(["--ignore-type-errors"]))
         .ignoreTypeErrors,
     ).toBe(true);
-    expect((await classicConnectBuildArgs()).ignoreTypeErrors).toBe(false);
+    expect((await connectBuildServiceArgs()).ignoreTypeErrors).toBe(false);
   });
 
   const runners = [

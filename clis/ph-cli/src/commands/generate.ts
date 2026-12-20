@@ -1,4 +1,5 @@
 import { subcommands } from "cmd-ts";
+import { generateAgentCmd } from "./generate-agent.js";
 import { generateAllCmd } from "./generate-all.js";
 import { generateAppCmd } from "./generate-app.js";
 import { generateConnectRoutesCmd } from "./generate-connect-routes.js";
@@ -28,6 +29,7 @@ export const generateCmds = {
   "connect-routes": generateConnectRoutesCmd,
   "desktop-shell": generateDesktopShellCmd,
   hosts: generateHostsCmd,
+  agent: generateAgentCmd,
 } as const;
 
 export const generate = subcommands({

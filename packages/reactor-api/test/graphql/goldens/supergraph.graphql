@@ -2673,17 +2673,23 @@ type Mutation {
     idOrSlug: String
     identifier: String @deprecated(reason: "Use idOrSlug.")
     propagate: PropagationMode
+    signedDelete: ActionInput
   ): Boolean!
   deleteDocuments(
     idsOrSlugs: [String!]
     identifiers: [String!] @deprecated(reason: "Use idsOrSlugs.")
     propagate: PropagationMode
+    signedDeletes: [ActionInput!]
   ): Boolean!
   touchChannel(input: TouchChannelInput!): TouchChannelResult!
   pushSyncEnvelopes(
     envelopes: [SyncEnvelopeInput!]!
     peerManifestRevision: String
   ): Boolean!
+  addRemoteDrive(url: String!): Remote!
+  publishDrive(url: String!): Remote!
+  removeRemoteDrive(name: String!): Boolean!
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 
 scalar OID
@@ -2980,6 +2986,8 @@ type Query {
   ): PollSyncEnvelopesResult!
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
+  remotes: [Remote!]!
+  syncSessionStatus: SyncSession!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -3103,6 +3111,20 @@ type ReactorStorageFacts {
   selfHeal: Boolean!
 }
 
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  collectionId: String!
+  url: String
+  state: String!
+  lastSyncedAtUtcMs: String
+  peerSeenAtUtcMs: String
+  error: String
+  deadLetters: Int!
+}
+
 type RemoteCursor {
   remoteName: String!
   cursorOrdinal: Int!
@@ -3199,6 +3221,19 @@ input SyncRefusalInput {
   documentId: String!
   branch: String!
   kind: String
+}
+
+type SyncSession {
+  status: String!
+  label: String!
+  appDid: String
+  address: String
+  expirationDate: String
+  approvalUrl: String
+  code: String
+  host: String
+  reason: String
+  renewal: String
 }
 
 type SystemInfo {

@@ -1,7 +1,10 @@
 // Typed workflow variables, coerced when a run starts. An untyped variable
 // passes through as authored.
-import type { WorkflowVariable } from "@powerhousedao/workflow/document-models/workflow";
 import type { SecretProvider, WorkflowVariableDef } from "../pieces/index.js";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type WorkflowVariable = GlobalStateOf<typeof Workflow>["variables"][number];
 
 export class VariableTypeError extends Error {
   constructor(message: string) {

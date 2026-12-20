@@ -1,15 +1,9 @@
-import {
-  reducer,
-  setLastTest,
-  setTrigger,
-  setTriggerConfig,
-  setTriggerConnection,
-  setTriggerPieceVersion,
-  utils,
-  type WorkflowAction,
-  type WorkflowDocument,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { ActionOf, DocumentOf } from "document-model";
+
+type WorkflowAction = ActionOf<typeof Workflow>;
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const TRIGGER = "trigger-tttttt";
 
@@ -18,7 +12,7 @@ function apply(
   ...actions: WorkflowAction[]
 ): WorkflowDocument {
   return actions.reduce(
-    (current, action) => reducer(current, action),
+    (current, action) => Workflow.reducer(current, action),
     document,
   );
 }
@@ -34,9 +28,9 @@ function at<T extends { timestampUtcMs: string }>(action: T, time: string): T {
 
 function withTrigger(): WorkflowDocument {
   return apply(
-    utils.createDocument(),
+    Workflow.utils.createDocument(),
     at(
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@acme/piece-mail",
         pieceVersion: "1.0.0",
@@ -56,7 +50,7 @@ describe("SET_TRIGGER_CONFIG", () => {
     const before = withTrigger().state.global.trigger!;
     const document = apply(
       withTrigger(),
-      setTriggerConfig({ config: { folder: "sent" } }),
+      Workflow.actions.setTriggerConfig({ config: { folder: "sent" } }),
     );
     expect(lastError(document)).toBeUndefined();
     const { updatedAt: _updatedAt, ...after } = document.state.global.trigger!;
@@ -67,7 +61,7 @@ describe("SET_TRIGGER_CONFIG", () => {
   it("replaces the settings when given, and clears them on null", () => {
     const set = apply(
       withTrigger(),
-      setTriggerConfig({
+      Workflow.actions.setTriggerConfig({
         config: { folder: "sent" },
         propertySettings: [{ prop: "folder", mode: "MANUAL" }],
       }),
@@ -77,7 +71,10 @@ describe("SET_TRIGGER_CONFIG", () => {
     ]);
     const cleared = apply(
       set,
-      setTriggerConfig({ config: { folder: "sent" }, propertySettings: null }),
+      Workflow.actions.setTriggerConfig({
+        config: { folder: "sent" },
+        propertySettings: null,
+      }),
     );
     expect(cleared.state.global.trigger?.propertySettings).toBeNull();
   });
@@ -86,7 +83,7 @@ describe("SET_TRIGGER_CONFIG", () => {
     const same = apply(
       withTrigger(),
       at(
-        setTriggerConfig({ config: { folder: "inbox" } }),
+        Workflow.actions.setTriggerConfig({ config: { folder: "inbox" } }),
         "2026-09-28T10:00:00.000Z",
       ),
     );
@@ -96,7 +93,7 @@ describe("SET_TRIGGER_CONFIG", () => {
     const changed = apply(
       withTrigger(),
       at(
-        setTriggerConfig({ config: { folder: "sent" } }),
+        Workflow.actions.setTriggerConfig({ config: { folder: "sent" } }),
         "2026-09-28T10:00:00.000Z",
       ),
     );
@@ -106,14 +103,17 @@ describe("SET_TRIGGER_CONFIG", () => {
   });
 
   it("refuses a config that is not an object, and a missing trigger", () => {
-    const notObject = apply(withTrigger(), setTriggerConfig({ config: [] }));
+    const notObject = apply(
+      withTrigger(),
+      Workflow.actions.setTriggerConfig({ config: [] }),
+    );
     expect(lastError(notObject)).toMatch(/must be an object/);
     expect(notObject.state.global.trigger?.config).toEqual({
       folder: "inbox",
     });
     const none = apply(
-      utils.createDocument(),
-      setTriggerConfig({ config: {} }),
+      Workflow.utils.createDocument(),
+      Workflow.actions.setTriggerConfig({ config: {} }),
     );
     expect(lastError(none)).toMatch(/no trigger to configure/);
   });
@@ -123,7 +123,7 @@ describe("SET_TRIGGER_CONNECTION", () => {
   it("changes only the connection it names", () => {
     const document = apply(
       withTrigger(),
-      setTriggerConnection({ connectionId: "phd:mail-2" }),
+      Workflow.actions.setTriggerConnection({ connectionId: "phd:mail-2" }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.trigger).toMatchObject({
@@ -136,7 +136,7 @@ describe("SET_TRIGGER_CONNECTION", () => {
   it("clears a connection on null", () => {
     const document = apply(
       withTrigger(),
-      setTriggerConnection({ reactorConnectionId: null }),
+      Workflow.actions.setTriggerConnection({ reactorConnectionId: null }),
     );
     expect(document.state.global.trigger).toMatchObject({
       connectionId: "phd:mail-1",
@@ -146,8 +146,8 @@ describe("SET_TRIGGER_CONNECTION", () => {
 
   it("refuses a missing trigger", () => {
     const document = apply(
-      utils.createDocument(),
-      setTriggerConnection({ connectionId: "phd:mail-2" }),
+      Workflow.utils.createDocument(),
+      Workflow.actions.setTriggerConnection({ connectionId: "phd:mail-2" }),
     );
     expect(lastError(document)).toMatch(/no trigger to connect/);
   });
@@ -157,7 +157,7 @@ describe("SET_TRIGGER_PIECE_VERSION", () => {
   it("changes the version and drops the old version's test", () => {
     const tested = apply(
       withTrigger(),
-      setLastTest({
+      Workflow.actions.setLastTest({
         id: TRIGGER,
         runId: "run-1",
         testedAt: "2026-09-28T09:30:00.000Z",
@@ -166,7 +166,7 @@ describe("SET_TRIGGER_PIECE_VERSION", () => {
     expect(tested.state.global.trigger?.lastTest).not.toBeNull();
     const document = apply(
       tested,
-      setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
+      Workflow.actions.setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.trigger).toMatchObject({
@@ -183,7 +183,7 @@ describe("SET_TRIGGER_PIECE_VERSION", () => {
     const before = withTrigger();
     const document = apply(
       before,
-      setTriggerPieceVersion({ pieceVersion: "1.0.0" }),
+      Workflow.actions.setTriggerPieceVersion({ pieceVersion: "1.0.0" }),
     );
     expect(document.state.global).toEqual(before.state.global);
   });
@@ -191,13 +191,13 @@ describe("SET_TRIGGER_PIECE_VERSION", () => {
   it("refuses an inexact version, and a missing trigger", () => {
     const inexact = apply(
       withTrigger(),
-      setTriggerPieceVersion({ pieceVersion: "^1.0.0" }),
+      Workflow.actions.setTriggerPieceVersion({ pieceVersion: "^1.0.0" }),
     );
     expect(lastError(inexact)).toMatch(/not an exact semver/);
     expect(inexact.state.global.trigger?.pieceVersion).toBe("1.0.0");
     const none = apply(
-      utils.createDocument(),
-      setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
+      Workflow.utils.createDocument(),
+      Workflow.actions.setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
     );
     expect(lastError(none)).toMatch(/no trigger to update/);
   });
@@ -208,8 +208,8 @@ describe("two trigger edits made before either echoes", () => {
   it("keeps a picked connection and a config edit", () => {
     const document = apply(
       withTrigger(),
-      setTriggerConnection({ connectionId: "phd:mail-2" }),
-      setTriggerConfig({ config: { folder: "sent" } }),
+      Workflow.actions.setTriggerConnection({ connectionId: "phd:mail-2" }),
+      Workflow.actions.setTriggerConfig({ config: { folder: "sent" } }),
     );
     expect(document.state.global.trigger).toMatchObject({
       connectionId: "phd:mail-2",
@@ -220,9 +220,11 @@ describe("two trigger edits made before either echoes", () => {
   it("keeps a config edit and a version update", () => {
     const document = apply(
       withTrigger(),
-      setTriggerConfig({ config: { folder: "sent" } }),
-      setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
-      setTriggerConnection({ reactorConnectionId: "phd:reactor-2" }),
+      Workflow.actions.setTriggerConfig({ config: { folder: "sent" } }),
+      Workflow.actions.setTriggerPieceVersion({ pieceVersion: "1.1.0" }),
+      Workflow.actions.setTriggerConnection({
+        reactorConnectionId: "phd:reactor-2",
+      }),
     );
     expect(document.state.global.trigger).toMatchObject({
       pieceVersion: "1.1.0",

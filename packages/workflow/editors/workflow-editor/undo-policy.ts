@@ -1,6 +1,6 @@
 // How the workflow editor's undo treats the runtime's facts.
 import type { Action } from "@powerhousedao/shared/document-model";
-import { actions as workflowActions } from "document-models/workflow";
+import { Workflow } from "document-models/workflow";
 import type { UndoPolicy } from "../shared/undo-plan.js";
 
 // Whether an edit adds the block `id`, or sets the trigger it names.
@@ -16,15 +16,15 @@ export const WORKFLOW_UNDO: UndoPolicy = {
   replay: (action, undone) => {
     if (action.type === "SET_LAST_TEST") {
       const input = action.input as Parameters<
-        typeof workflowActions.setLastTest
+        typeof Workflow.actions.setLastTest
       >[0];
       return undone.some((edit) => placesBlock(edit, input.id))
         ? undefined
-        : workflowActions.setLastTest(input);
+        : Workflow.actions.setLastTest(input);
     }
     if (action.type === "SET_LAST_RUN") {
-      return workflowActions.setLastRun(
-        action.input as Parameters<typeof workflowActions.setLastRun>[0],
+      return Workflow.actions.setLastRun(
+        action.input as Parameters<typeof Workflow.actions.setLastRun>[0],
       );
     }
     return undefined;

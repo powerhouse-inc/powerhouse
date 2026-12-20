@@ -37,12 +37,8 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import {
   buildAndSignCredential,
   MemoryKeyStorage,
@@ -208,6 +204,7 @@ const OPEN: IAuthorizationService = {
   },
   // The reactor gate, not IAuthorizationService, is under test.
   isSupremeAdmin: () => true,
+  isOperator: () => false,
   canCreate: () => true,
   canRead: () => Promise.resolve(true),
   canWrite: () => Promise.resolve(true),
@@ -297,11 +294,11 @@ async function harness(authEnforcement: boolean): Promise<Harness> {
     }),
   );
   await client.execute("conn-open", "main", [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: REACTOR_CONNECTOR_ID,
       authType: "REACTOR",
     }),
-    connectionActions.setConfig({ config: { endpoint: "local" } }),
+    Connection.actions.setConfig({ config: { endpoint: "local" } }),
   ]);
 
   const { db } = getDbClient();
@@ -342,7 +339,7 @@ async function harness(authEnforcement: boolean): Promise<Harness> {
 }
 
 const publish = () =>
-  workflowActions.publishWorkflow({ publishedAt: new Date().toISOString() });
+  Workflow.actions.publishWorkflow({ publishedAt: new Date().toISOString() });
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "switchboard-enforcement-"));
@@ -520,7 +517,7 @@ describe("a run, as its run user", () => {
     );
     await publisher.execute(WORKFLOW, "main", [
       ...["rename", "read", "delete"].map((actionName) =>
-        workflowActions.addStep({
+        Workflow.actions.addStep({
           id: actionName,
           key: actionName,
           name: actionName,
@@ -547,7 +544,7 @@ describe("a run, as its run user", () => {
 
   async function step(stepId: string, id: string) {
     await publisher.execute(WORKFLOW, "main", [
-      workflowActions.updateStep({ id: stepId, config: { id } }),
+      Workflow.actions.updateStep({ id: stepId, config: { id } }),
     ]);
     return (await mutations.testStep(
       {},
@@ -644,25 +641,25 @@ describe("a run, as its run user", () => {
       grant("host-only", { address: HOST.address }, { can: "execute" }),
     ]);
     await module.client.execute(connection, "main", [
-      connectionActions.setConnector({
+      Connection.actions.setConnector({
         connectorId: REACTOR_CONNECTOR_ID,
         authType: "REACTOR",
       }),
-      connectionActions.setConfig({ config: { endpoint: "local" } }),
+      Connection.actions.setConfig({ config: { endpoint: "local" } }),
     ]);
     await createDocument(Workflow as never, workflowId, [
       grant("publisher", { address: PUBLISHER.address }, { can: "execute" }),
       hostGrant,
     ]);
     await publisher.execute(workflowId, "main", [
-      workflowActions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      workflowActions.addStep({
+      Workflow.actions.addStep({
         id: "read",
         key: "read",
         name: "read",
@@ -672,14 +669,14 @@ describe("a run, as its run user", () => {
         config: { id: connection },
         reactorConnectionId: connection,
       }),
-      workflowActions.addEdge({
+      Workflow.actions.addEdge({
         id: "e1",
         from: "t1",
         to: "read",
         port: "next",
       }),
       publish(),
-      workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     ]);
 
     await expect(
@@ -713,14 +710,14 @@ async function hostSignedWorkflow(
     over.publisher,
   );
   await over.publisher.execute(workflowId, "main", [
-    workflowActions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    workflowActions.addStep({
+    Workflow.actions.addStep({
       id: "rename",
       key: "rename",
       name: "rename",
@@ -730,14 +727,14 @@ async function hostSignedWorkflow(
       config: { id: target },
       reactorConnectionId: "conn-open",
     }),
-    workflowActions.addEdge({
+    Workflow.actions.addEdge({
       id: "e1",
       from: "t1",
       to: "rename",
       port: "next",
     }),
     publish(),
-    workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   ]);
   await over.module.client.execute(workflowId, "main", [publish()]);
 }

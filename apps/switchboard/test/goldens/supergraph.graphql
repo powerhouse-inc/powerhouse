@@ -557,6 +557,9 @@ type Connection_ConnectionState {
   accountLabel: String
 }
 
+"""
+Input Types for Initial State
+"""
 input Connection_ConnectionStateInput {
   name: String
   connectorId: String
@@ -605,8 +608,8 @@ type Connection_FullState {
 }
 
 input Connection_InitialStateInput {
-  local: JSONObject
   global: Connection_ConnectionStateInput
+  local: JSONObject
 }
 
 """
@@ -688,9 +691,6 @@ type Connection_SecretRef {
   ref: String!
 }
 
-"""
-Input Types for Initial State
-"""
 input Connection_SecretRefInput {
   id: OID
   name: String
@@ -3002,17 +3002,23 @@ type Mutation {
     idOrSlug: String
     identifier: String @deprecated(reason: "Use idOrSlug.")
     propagate: PropagationMode
+    signedDelete: ActionInput
   ): Boolean!
   deleteDocuments(
     idsOrSlugs: [String!]
     identifiers: [String!] @deprecated(reason: "Use idsOrSlugs.")
     propagate: PropagationMode
+    signedDeletes: [ActionInput!]
   ): Boolean!
   touchChannel(input: TouchChannelInput!): TouchChannelResult!
   pushSyncEnvelopes(
     envelopes: [SyncEnvelopeInput!]!
     peerManifestRevision: String
   ): Boolean!
+  addRemoteDrive(url: String!): Remote!
+  publishDrive(url: String!): Remote!
+  removeRemoteDrive(name: String!): Boolean!
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
   ReactorDrive: ReactorDriveMutations!
   ReactorGroup: ReactorGroupMutations!
   Workflow: WorkflowMutations!
@@ -3425,6 +3431,8 @@ type Query {
   ): PollSyncEnvelopesResult!
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
+  remotes: [Remote!]!
+  syncSessionStatus: SyncSession!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -4161,6 +4169,20 @@ type ReactorStorageFacts {
   selfHeal: Boolean!
 }
 
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  collectionId: String!
+  url: String
+  state: String!
+  lastSyncedAtUtcMs: String
+  peerSeenAtUtcMs: String
+  error: String
+  deadLetters: Int!
+}
+
 type RemoteCursor {
   remoteName: String!
   cursorOrdinal: Int!
@@ -4285,6 +4307,19 @@ input SyncRefusalInput {
   documentId: String!
   branch: String!
   kind: String
+}
+
+type SyncSession {
+  status: String!
+  label: String!
+  appDid: String
+  address: String
+  expirationDate: String
+  approvalUrl: String
+  code: String
+  host: String
+  reason: String
+  renewal: String
 }
 
 type SystemInfo {
@@ -5193,6 +5228,9 @@ input Workflow_AddEdgeInput {
   condition: String
 }
 
+"""
+Module: Steps
+"""
 input Workflow_AddStepInput {
   id: OID!
   key: String!
@@ -5222,9 +5260,6 @@ input Workflow_AddStepPropertySettingInput {
   schema: Unknown
 }
 
-"""
-Module: Steps
-"""
 input Workflow_AddStepRetryPolicyInput {
   maxAttempts: Int!
   backoff: Workflow_BackoffKind!
@@ -5283,8 +5318,8 @@ type Workflow_FullState {
 }
 
 input Workflow_InitialStateInput {
-  local: JSONObject
   global: Workflow_WorkflowStateInput
+  local: JSONObject
 }
 
 """
@@ -5411,9 +5446,6 @@ type Workflow_RetryPolicy {
   retryOn: [String!]!
 }
 
-"""
-Input Types for Initial State
-"""
 input Workflow_RetryPolicyInput {
   maxAttempts: Int
   backoff: Workflow_BackoffKind
@@ -5467,6 +5499,9 @@ input Workflow_SetManagedByInput {
   label: String
 }
 
+"""
+Module: Policy
+"""
 input Workflow_SetPolicyInput {
   concurrency: Workflow_ConcurrencyMode
   maxParallelRuns: Int
@@ -5478,9 +5513,6 @@ input Workflow_SetPolicyInput {
   journalAsDocument: Boolean
 }
 
-"""
-Module: Policy
-"""
 input Workflow_SetPolicyRetryPolicyInput {
   maxAttempts: Int!
   backoff: Workflow_BackoffKind!
@@ -5517,6 +5549,9 @@ input Workflow_SetTriggerConnectionInput {
   reactorConnectionId: PHID
 }
 
+"""
+Module: Trigger
+"""
 input Workflow_SetTriggerInput {
   id: OID!
   pieceName: String!
@@ -5532,9 +5567,6 @@ input Workflow_SetTriggerPieceVersionInput {
   pieceVersion: String!
 }
 
-"""
-Module: Trigger
-"""
 input Workflow_SetTriggerPropertySettingInput {
   prop: String!
   mode: Workflow_PropertyMode!
@@ -5799,6 +5831,9 @@ type Workflow_WorkflowState {
   lastRunStatus: Workflow_RunStatus
 }
 
+"""
+Input Types for Initial State
+"""
 input Workflow_WorkflowStateInput {
   name: String
   description: String

@@ -63,6 +63,11 @@ const {
 const MUTATIONS_WITHOUT_WRITE_CLIENT = [
   "Mutation.touchChannel",
   "Mutation.pushSyncEnvelopes",
+  "Mutation.addRemoteDrive",
+  "Mutation.publishDrive",
+  "Mutation.removeRemoteDrive",
+  // Starts an approval at Renown's console: no document, no write.
+  "Mutation.syncSessionApproval",
 ];
 
 /** `Query.<field>` coordinates bound to the write half. */
@@ -421,6 +426,7 @@ describe("the stitched schema binds queries to the read half and mutations to th
       "jobStatus",
       "peerAgreement",
       "pollSyncEnvelopes",
+      "remotes",
       "syncHolds",
       "undoRedoTargets",
     ]);

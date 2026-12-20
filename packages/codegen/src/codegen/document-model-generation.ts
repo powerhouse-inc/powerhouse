@@ -24,6 +24,7 @@ import {
   createOrUpdateManifest,
   pruneManifestSection,
 } from "../file-builders/manifest.js";
+import { generateAllAgents } from "../file-builders/agent.js";
 import { syncProjectAiToolsExport } from "../file-builders/project-index.js";
 import {
   generateAllApps,
@@ -510,6 +511,7 @@ export function documentModelGeneration(
       await generateAllSubgraphs(project);
       await generateAllProcessors(project);
       await generateAllPieces(project);
+      await generateAllAgents(project);
       syncProjectAiToolsExport(project);
     },
   };

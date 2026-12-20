@@ -1,6 +1,5 @@
 // The workflow's shape as a graph, coloured by the latest run, plus the steps
 // runs never reach.
-import type { WorkflowState } from "document-models/workflow";
 import type { RunRecord } from "../../workflow-editor/runtime-client.js";
 import {
   blockMeta,
@@ -16,6 +15,10 @@ import { STEP_TONE, toneOf, type Tone } from "./run-format.js";
 import { ScrollFade } from "./ScrollFade.js";
 import { stepOutline, type OutlineStep } from "./step-outline.js";
 import { WorkflowGraph } from "./WorkflowGraph.js";
+import type { Workflow } from "document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 const RAIL: Record<Tone, string> = {
   ok: "bg-wf-ok",

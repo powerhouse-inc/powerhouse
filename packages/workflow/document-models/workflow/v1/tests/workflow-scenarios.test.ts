@@ -1,34 +1,18 @@
-import {
-  addEdge,
-  addStep,
-  clearTrigger,
-  reducer,
-  removeEdge,
-  removeStep,
-  removeVariable,
-  setLastRun,
-  setPolicy,
-  setStepConfig,
-  setTrigger,
-  setVariable,
-  setWorkflowDescription,
-  setWorkflowName,
-  setWorkflowStatus,
-  updateStep,
-  utils,
-  type WorkflowDocument,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const STEP_A = "step-aaaaaaaa";
 const STEP_B = "step-bbbbbbbb";
 const TRIGGER = "trigger-tttttt";
 
 function buildGraph(): WorkflowDocument {
-  let document = utils.createDocument();
-  document = reducer(
+  let document = Workflow.utils.createDocument();
+  document = Workflow.reducer(
     document,
-    setTrigger({
+    Workflow.actions.setTrigger({
       id: TRIGGER,
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: "1.0.0",
@@ -36,9 +20,9 @@ function buildGraph(): WorkflowDocument {
       config: { cron: "0 * * * *" },
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addStep({
+    Workflow.actions.addStep({
       id: STEP_A,
       key: "fetch",
       name: "Fetch",
@@ -48,9 +32,9 @@ function buildGraph(): WorkflowDocument {
       config: { url: "https://example.com" },
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addStep({
+    Workflow.actions.addStep({
       id: STEP_B,
       key: "notify",
       name: "Notify",
@@ -71,13 +55,18 @@ function buildGraph(): WorkflowDocument {
       position: { x: 100, y: 200 },
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addEdge({ id: "edge-entry", from: TRIGGER, to: STEP_A, port: "next" }),
+    Workflow.actions.addEdge({
+      id: "edge-entry",
+      from: TRIGGER,
+      to: STEP_A,
+      port: "next",
+    }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addEdge({
+    Workflow.actions.addEdge({
       id: "edge-a-b",
       from: STEP_A,
       to: STEP_B,
@@ -110,16 +99,22 @@ describe("workflow scenarios", () => {
   });
 
   it("handles name, description, status and lastRun without version bumps", () => {
-    let document = utils.createDocument();
-    document = reducer(document, setWorkflowName({ name: "Nightly sync" }));
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setWorkflowDescription({ description: "Syncs things" }),
+      Workflow.actions.setWorkflowName({ name: "Nightly sync" }),
     );
-    document = reducer(document, setWorkflowStatus({ status: "DISABLED" }));
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastRun({
+      Workflow.actions.setWorkflowDescription({ description: "Syncs things" }),
+    );
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
+    );
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setLastRun({
         lastRunAt: "2026-09-01T00:00:00.000Z",
         lastRunStatus: "SUCCEEDED",
       }),
@@ -133,15 +128,18 @@ describe("workflow scenarios", () => {
     expect(state.lastRunStatus).toBe("SUCCEEDED");
     expect(state.version).toBe(0);
 
-    document = reducer(document, setWorkflowDescription({}));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setWorkflowDescription({}),
+    );
     expect(document.state.global.description).toBeNull();
   });
 
   it("replaces and clears the trigger", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: "trigger-2",
         pieceName: "@acme/connector-imap",
         pieceVersion: "1.0.0",
@@ -154,7 +152,7 @@ describe("workflow scenarios", () => {
     expect(state.trigger?.connectionId).toBe("phd:connection-2");
     expect(state.trigger).not.toHaveProperty("filter");
 
-    document = reducer(document, clearTrigger({}));
+    document = Workflow.reducer(document, Workflow.actions.clearTrigger({}));
     state = document.state.global;
     expect(state.trigger).toBeNull();
     expect(state.version).toBe(7);
@@ -167,7 +165,7 @@ describe("workflow scenarios", () => {
       "edge-a-b",
     ]);
 
-    document = reducer(document, clearTrigger({}));
+    document = Workflow.reducer(document, Workflow.actions.clearTrigger({}));
 
     const state = document.state.global;
     expect(state.trigger).toBeNull();
@@ -177,8 +175,11 @@ describe("workflow scenarios", () => {
   });
 
   it("rejects clearing an unset trigger and keeps state unchanged", () => {
-    const document = utils.createDocument();
-    const updated = reducer(document, clearTrigger({}));
+    const document = Workflow.utils.createDocument();
+    const updated = Workflow.reducer(
+      document,
+      Workflow.actions.clearTrigger({}),
+    );
     expect(updated.operations.global[0].error).toBe(
       "Workflow has no trigger to clear",
     );
@@ -188,9 +189,9 @@ describe("workflow scenarios", () => {
 
   it("rejects duplicate step ids and keys", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addStep({
+      Workflow.actions.addStep({
         id: STEP_A,
         key: "other",
         name: "Other",
@@ -203,9 +204,9 @@ describe("workflow scenarios", () => {
     expect(document.operations.global[5].error).toBe(
       "A step with this id already exists",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addStep({
+      Workflow.actions.addStep({
         id: "step-c",
         key: "fetch",
         name: "Other",
@@ -224,9 +225,9 @@ describe("workflow scenarios", () => {
 
   it("updates every step field and honors partial updates", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({
+      Workflow.actions.updateStep({
         id: STEP_A,
         key: "fetch2",
         name: "Fetch v2",
@@ -257,37 +258,55 @@ describe("workflow scenarios", () => {
     expect(full.idempotencyKeyExpression).toBe("{{trigger.dedupe}}");
     expect(full.position).toEqual({ x: 1, y: 2 });
 
-    document = reducer(document, updateStep({ id: STEP_A }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A }),
+    );
     expect(document.state.global.steps[0].key).toBe("fetch2");
     expect(document.state.global.version).toBe(7);
 
-    document = reducer(document, updateStep({ id: STEP_A, key: "fetch2" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A, key: "fetch2" }),
+    );
     expect(document.operations.global[7].error).toBeUndefined();
   });
 
   it("distinguishes an explicit null position from an omitted one", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({ id: STEP_A, position: { x: 1, y: 2 } }),
+      Workflow.actions.updateStep({ id: STEP_A, position: { x: 1, y: 2 } }),
     );
     expect(document.state.global.steps[0].position).toEqual({ x: 1, y: 2 });
 
     // Omitted: leave the stored position unchanged.
-    document = reducer(document, updateStep({ id: STEP_A, name: "Fetch v2" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A, name: "Fetch v2" }),
+    );
     expect(document.state.global.steps[0].position).toEqual({ x: 1, y: 2 });
 
     // Explicit null: clear it.
-    document = reducer(document, updateStep({ id: STEP_A, position: null }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A, position: null }),
+    );
     expect(document.state.global.steps[0].position).toBeNull();
   });
 
   it("rejects updates to missing steps and conflicting keys", () => {
     let document = buildGraph();
-    document = reducer(document, updateStep({ id: "step-x", name: "Nope" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: "step-x", name: "Nope" }),
+    );
     expect(document.operations.global[5].error).toBe("Step not found");
 
-    document = reducer(document, updateStep({ id: STEP_A, key: "notify" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A, key: "notify" }),
+    );
     expect(document.operations.global[6].error).toBe(
       "Another step already uses this key",
     );
@@ -296,50 +315,77 @@ describe("workflow scenarios", () => {
 
   it("removes a step and prunes its edges", () => {
     let document = buildGraph();
-    document = reducer(document, removeStep({ id: STEP_A }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeStep({ id: STEP_A }),
+    );
     const state = document.state.global;
     expect(state.steps.map((step) => step.id)).toEqual([STEP_B]);
     expect(state.edges).toHaveLength(0);
     expect(state.version).toBe(6);
 
-    document = reducer(document, removeStep({ id: STEP_A }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeStep({ id: STEP_A }),
+    );
     expect(document.operations.global[6].error).toBe("Step not found");
   });
 
   it("sets step config and rejects unknown steps", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: STEP_A, config: { url: "https://new.example" } }),
+      Workflow.actions.setStepConfig({
+        id: STEP_A,
+        config: { url: "https://new.example" },
+      }),
     );
     expect(document.state.global.steps[0].config).toEqual({
       url: "https://new.example",
     });
     expect(document.state.global.version).toBe(6);
 
-    document = reducer(document, setStepConfig({ id: "step-x", config: {} }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setStepConfig({ id: "step-x", config: {} }),
+    );
     expect(document.operations.global[6].error).toBe("Step not found");
   });
 
   it("validates edge endpoints and ids", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addEdge({ id: "edge-entry", from: STEP_A, to: STEP_B, port: "next" }),
+      Workflow.actions.addEdge({
+        id: "edge-entry",
+        from: STEP_A,
+        to: STEP_B,
+        port: "next",
+      }),
     );
     expect(document.operations.global[5].error).toBe(
       "An edge with this id already exists",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addEdge({ id: "edge-x", from: "step-x", to: STEP_B, port: "next" }),
+      Workflow.actions.addEdge({
+        id: "edge-x",
+        from: "step-x",
+        to: STEP_B,
+        port: "next",
+      }),
     );
     expect(document.operations.global[6].error).toBe(
       "Edge source step or trigger not found",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addEdge({ id: "edge-y", from: STEP_A, to: "step-x", port: "next" }),
+      Workflow.actions.addEdge({
+        id: "edge-y",
+        from: STEP_A,
+        to: "step-x",
+        port: "next",
+      }),
     );
     expect(document.operations.global[7].error).toBe(
       "Edge target step not found",
@@ -350,9 +396,14 @@ describe("workflow scenarios", () => {
   it("rejects an edge that would close a cycle", () => {
     let document = buildGraph();
     // buildGraph already wires trigger->A->B; B->A would close the loop.
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addEdge({ id: "edge-b-a", from: STEP_B, to: STEP_A, port: "next" }),
+      Workflow.actions.addEdge({
+        id: "edge-b-a",
+        from: STEP_B,
+        to: STEP_A,
+        port: "next",
+      }),
     );
     expect(document.operations.global[5].error).toBe(
       "Edge would create a cycle in the workflow graph",
@@ -360,9 +411,14 @@ describe("workflow scenarios", () => {
     expect(document.state.global.edges).toHaveLength(2);
 
     // A self-loop is a trivial cycle too.
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addEdge({ id: "edge-a-a", from: STEP_A, to: STEP_A, port: "next" }),
+      Workflow.actions.addEdge({
+        id: "edge-a-a",
+        from: STEP_A,
+        to: STEP_A,
+        port: "next",
+      }),
     );
     expect(document.operations.global[6].error).toBe(
       "Edge would create a cycle in the workflow graph",
@@ -371,36 +427,49 @@ describe("workflow scenarios", () => {
 
   it("removes edges and rejects unknown edge ids", () => {
     let document = buildGraph();
-    document = reducer(document, removeEdge({ id: "edge-a-b" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeEdge({ id: "edge-a-b" }),
+    );
     expect(document.state.global.edges.map((edge) => edge.id)).toEqual([
       "edge-entry",
     ]);
     expect(document.state.global.version).toBe(6);
 
-    document = reducer(document, removeEdge({ id: "edge-a-b" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeEdge({ id: "edge-a-b" }),
+    );
     expect(document.operations.global[6].error).toBe("Edge not found");
   });
 
   it("upserts variables by id and removes them by id", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setVariable({
+      Workflow.actions.setVariable({
         id: "var-1",
         key: "region",
         value: "eu-west-1",
         description: "Deployment region",
       }),
     );
-    document = reducer(document, setVariable({ id: "var-2", key: "dryRun" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setVariable({ id: "var-2", key: "dryRun" }),
+    );
     let state = document.state.global;
     expect(state.variables).toHaveLength(2);
     expect(state.variables[1].value).toBeNull();
     expect(state.variables[1].description).toBeNull();
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", value: "us-east-1" }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        value: "us-east-1",
+      }),
     );
     state = document.state.global;
     expect(state.variables).toHaveLength(2);
@@ -408,27 +477,37 @@ describe("workflow scenarios", () => {
     expect(state.variables[0].value).toBe("us-east-1");
     expect(state.variables[0].description).toBe("Deployment region");
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", description: "Primary" }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        description: "Primary",
+      }),
     );
     expect(document.state.global.variables[0].description).toBe("Primary");
 
-    document = reducer(document, removeVariable({ id: "var-1" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeVariable({ id: "var-1" }),
+    );
     expect(document.state.global.variables.map((v) => v.key)).toEqual([
       "dryRun",
     ]);
     expect(document.state.global.version).toBe(5);
 
-    document = reducer(document, removeVariable({ id: "var-1" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.removeVariable({ id: "var-1" }),
+    );
     expect(document.operations.global[5].error).toBe("Variable not found");
   });
 
   it("clears a variable description via null or empty string, but not by omitting it", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setVariable({
+      Workflow.actions.setVariable({
         id: "var-1",
         key: "region",
         value: "eu-west-1",
@@ -437,38 +516,54 @@ describe("workflow scenarios", () => {
     );
 
     // Omitted: leaves the stored description alone.
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", value: "us-east-1" }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        value: "us-east-1",
+      }),
     );
     expect(document.state.global.variables[0].description).toBe(
       "Deployment region",
     );
 
     // Explicit null: clears it.
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", description: null }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        description: null,
+      }),
     );
     expect(document.state.global.variables[0].description).toBeNull();
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", description: "Restored" }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        description: "Restored",
+      }),
     );
     // Explicit "": also clears it.
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "var-1", key: "region", description: "" }),
+      Workflow.actions.setVariable({
+        id: "var-1",
+        key: "region",
+        description: "",
+      }),
     );
     expect(document.state.global.variables[0].description).toBeNull();
   });
 
   it("updates policy fields individually and together", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setPolicy({
+      Workflow.actions.setPolicy({
         concurrency: "PARALLEL",
         maxParallelRuns: 4,
         runTimeoutSeconds: 600,
@@ -496,21 +591,27 @@ describe("workflow scenarios", () => {
     expect(policy.journalAsDocument).toBe(true);
     expect(document.state.global.version).toBe(1);
 
-    document = reducer(document, setPolicy({ journalAsDocument: false }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setPolicy({ journalAsDocument: false }),
+    );
     policy = document.state.global.policy;
     expect(policy.journalAsDocument).toBe(false);
     expect(policy.concurrency).toBe("PARALLEL");
     expect(document.state.global.version).toBe(2);
 
-    document = reducer(document, setPolicy({ retainRunsDays: null }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setPolicy({ retainRunsDays: null }),
+    );
     expect(document.state.global.policy.retainRunsDays).toBe(90);
   });
 
   it("clears retry, timeout and idempotency when updated with null", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "s1",
         name: "Step",
@@ -530,15 +631,18 @@ describe("workflow scenarios", () => {
       }),
     );
     // Undefined fields leave the runtime options untouched.
-    document = reducer(document, updateStep({ id: "s1", name: "Renamed" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: "s1", name: "Renamed" }),
+    );
     const untouched = document.state.global.steps[0];
     expect(untouched.retry?.maxAttempts).toBe(2);
     expect(untouched.timeoutSeconds).toBe(30);
     expect(untouched.idempotencyKeyExpression).toBe("{{trigger.payload.id}}");
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({
+      Workflow.actions.updateStep({
         id: "s1",
         retry: null,
         timeoutSeconds: null,

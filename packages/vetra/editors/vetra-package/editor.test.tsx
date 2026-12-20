@@ -1,15 +1,19 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Editor from "./editor.js";
+import { PackageGithubSlotProvider } from "./github-slot.js";
+import * as entry from "./index.js";
 
 // What the host passes the editor: the package document and its dispatch.
 let hosted: [unknown, unknown] = [undefined, undefined];
 const setPackage = (value: unknown[]) => {
   hosted = value as [unknown, unknown];
 };
+// A document always has a header; the fixtures below give only its state.
 const props = () => ({
-  document: hosted[0] as never,
+  document: { header: { id: "pkg-test" }, ...(hosted[0] as object) } as never,
   dispatch: hosted[1] as never,
 });
 
@@ -17,8 +21,15 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
   DocumentToolbar: () => null,
 }));
 
+const drive = vi.hoisted(() => ({
+  renameDriveNode: vi.fn(),
+  useSelectedDriveId: vi.fn(),
+}));
+
 vi.mock("@powerhousedao/reactor-browser", () => ({
   useSetPHDocumentEditorConfig: vi.fn(),
+  renameDriveNode: drive.renameDriveNode,
+  useSelectedDriveId: drive.useSelectedDriveId,
 }));
 
 describe("VetraPackage Editor", () => {
@@ -26,6 +37,8 @@ describe("VetraPackage Editor", () => {
 
   beforeEach(() => {
     mockDispatch = vi.fn();
+    drive.renameDriveNode.mockReset().mockResolvedValue(undefined);
+    drive.useSelectedDriveId.mockReset().mockReturnValue(undefined);
     setPackage([
       {
         state: {
@@ -456,6 +469,348 @@ describe("VetraPackage Editor", () => {
             id: expect.any(String),
           }),
         }),
+      );
+    });
+  });
+
+  describe("Following the document", () => {
+    const doc = (global: Record<string, unknown> = {}) => ({
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+          ...global,
+        },
+      },
+    });
+    const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms));
+
+    it("shows values written elsewhere while a field is not being edited", () => {
+      setPackage([doc(), mockDispatch]);
+      const { rerender } = render(<Editor {...props()} />);
+      setPackage([
+        doc({
+          name: "Pizza Plaza",
+          githubUrl: "https://github.com/acme/pizza",
+        }),
+        mockDispatch,
+      ]);
+      rerender(<Editor {...props()} />);
+      expect(screen.getByLabelText("Name")).toHaveValue("Pizza Plaza");
+      expect(screen.getByLabelText("Github Repository")).toHaveValue(
+        "https://github.com/acme/pizza",
+      );
+    });
+
+    it("never writes back a value it received", async () => {
+      setPackage([doc(), mockDispatch]);
+      const { rerender } = render(<Editor {...props()} />);
+      setPackage([
+        doc({
+          name: "Pizza Plaza",
+          githubUrl: "https://github.com/acme/pizza",
+        }),
+        mockDispatch,
+      ]);
+      rerender(<Editor {...props()} />);
+      await settle();
+      expect(mockDispatch).not.toHaveBeenCalled();
+    });
+
+    it("keeps the person's typing when the document changes underneath", async () => {
+      setPackage([doc(), mockDispatch]);
+      const user = userEvent.setup();
+      const { rerender } = render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza");
+      setPackage([doc({ name: "Other" }), mockDispatch]);
+      rerender(<Editor {...props()} />);
+      expect(screen.getByLabelText("Name")).toHaveValue("Pizza");
+      await waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_NAME",
+              input: { name: "Pizza" },
+            }),
+          ),
+        { timeout: 600 },
+      );
+    });
+
+    it.each([
+      ["Github Repository", "https://github.com/acme/old"],
+      ["NPM-package", "https://www.npmjs.com/package/old"],
+      ["Publisher URL", "https://acme.example"],
+    ])(
+      "keeps invalid text in %s and says so, without dispatching",
+      async (label, saved) => {
+        setPackage([
+          doc({
+            githubUrl: "https://github.com/acme/old",
+            npmUrl: "https://www.npmjs.com/package/old",
+            author: { name: null, website: "https://acme.example" },
+          }),
+          mockDispatch,
+        ]);
+        const user = userEvent.setup();
+        render(<Editor {...props()} />);
+        const input = screen.getByLabelText(label);
+        await user.clear(input);
+        await user.type(input, "not a url");
+        await settle();
+        expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+        expect(mockDispatch).not.toHaveBeenCalled();
+        await user.tab();
+        expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+        expect(input).toHaveValue("not a url");
+        await user.clear(input);
+        await user.tab();
+        await settle();
+        expect(screen.queryByText("Not a valid URL")).toBeNull();
+        expect(mockDispatch).not.toHaveBeenCalled();
+        expect(input).toHaveValue(saved);
+      },
+    );
+  });
+
+  describe("The name names the document", () => {
+    const named = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+        },
+      },
+    };
+    const nameSaved = () =>
+      waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_NAME",
+              input: { name: "Pizza Plaza" },
+            }),
+          ),
+        { timeout: 600 },
+      );
+
+    it("renames the document with the name", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
+      await nameSaved();
+      expect(drive.renameDriveNode).toHaveBeenCalledWith(
+        "drive-1",
+        "pkg-1",
+        "Pizza Plaza",
+      );
+    });
+
+    it("renames once, when the Name field is left, with the trimmed name", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      render(<Editor {...props()} />);
+      const input = screen.getByLabelText("Name");
+      await user.type(input, "Pizza ");
+      await new Promise((r) => setTimeout(r, 350));
+      await user.type(input, "Plaza ");
+      await new Promise((r) => setTimeout(r, 350));
+      expect(drive.renameDriveNode).not.toHaveBeenCalled();
+      await user.tab();
+      await waitFor(() =>
+        expect(drive.renameDriveNode).toHaveBeenCalledTimes(1),
+      );
+      expect(drive.renameDriveNode).toHaveBeenCalledWith(
+        "drive-1",
+        "pkg-1",
+        "Pizza Plaza",
+      );
+    });
+
+    it("saves the name when the rename is refused or there is no drive", async () => {
+      drive.useSelectedDriveId.mockReturnValue("drive-1");
+      drive.renameDriveNode.mockRejectedValue(
+        new Error("User is not allowed to rename documents"),
+      );
+      setPackage([named, mockDispatch]);
+      const user = userEvent.setup();
+      const { unmount } = render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
+      await nameSaved();
+      unmount();
+
+      mockDispatch = vi.fn();
+      drive.renameDriveNode.mockClear();
+      drive.useSelectedDriveId.mockReturnValue(undefined);
+      setPackage([named, mockDispatch]);
+      render(<Editor {...props()} />);
+      await user.type(screen.getByLabelText("Name"), "Pizza Plaza");
+      await user.tab();
+      await nameSaved();
+      expect(drive.renameDriveNode).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("The GitHub slot", () => {
+    const withGithub = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: null,
+          description: null,
+          category: null,
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: "https://github.com/acme/pizza",
+          npmUrl: null,
+        },
+      },
+    };
+
+    it("renders the host's GitHub instead of the field", () => {
+      setPackage([withGithub, mockDispatch]);
+      render(
+        <PackageGithubSlotProvider
+          slot={({ githubUrl }) => <p>Host GitHub: {githubUrl ?? "none"}</p>}
+        >
+          <Editor {...props()} />
+        </PackageGithubSlotProvider>,
+      );
+      expect(
+        screen.getByText("Host GitHub: https://github.com/acme/pizza"),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Github Repository")).toBeNull();
+      expect(screen.getByText("Github Repository")).toBeInTheDocument();
+    });
+
+    it("keeps the field without a host", () => {
+      setPackage([withGithub, mockDispatch]);
+      render(<Editor {...props()} />);
+      expect(screen.getByLabelText("Github Repository")).toHaveValue(
+        "https://github.com/acme/pizza",
+      );
+    });
+
+    it("exports the slot", () => {
+      expect(typeof entry.PackageGithubSlotProvider).toBe("function");
+      expect(typeof entry.usePackageGithubSlot).toBe("function");
+    });
+  });
+
+  describe("Under a host whose writes land later, as Connect's do", () => {
+    type Doc = {
+      header: { id: string };
+      state: { global: Record<string, unknown> };
+    };
+    const start: Doc = {
+      header: { id: "pkg-1" },
+      state: {
+        global: {
+          name: "Old",
+          description: null,
+          category: "Finance",
+          author: { name: null, website: null },
+          keywords: [],
+          githubUrl: null,
+          npmUrl: null,
+        },
+      },
+    };
+    const fields: Record<
+      string,
+      (input: Record<string, unknown>) => Record<string, unknown>
+    > = {
+      SET_PACKAGE_NAME: (input) => ({ name: input.name }),
+      SET_PACKAGE_CATEGORY: (input) => ({ category: input.category }),
+      SET_PACKAGE_GITHUB_URL: (input) => ({ githubUrl: input.url }),
+    };
+    function AsyncHost() {
+      const [doc, setDoc] = useState(start);
+      const dispatch = (action: {
+        type: string;
+        input: Record<string, unknown>;
+      }) => {
+        mockDispatch(action);
+        setTimeout(() => {
+          setDoc((d) => ({
+            ...d,
+            state: {
+              global: {
+                ...d.state.global,
+                ...(action.type in fields
+                  ? fields[action.type](action.input)
+                  : {}),
+              },
+            },
+          }));
+        }, 100);
+      };
+      return <Editor document={doc as never} dispatch={dispatch as never} />;
+    }
+
+    it("shows what was typed after leaving the field, before the write lands", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      const input = screen.getByLabelText("Name");
+      await user.clear(input);
+      await user.type(input, "Pizza");
+      await user.tab();
+      expect(input).toHaveValue("Pizza");
+      await new Promise((r) => setTimeout(r, 200));
+      expect(input).toHaveValue("Pizza");
+    });
+
+    it("shows the chosen category before the write lands", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.selectOptions(screen.getByLabelText("Category"), "Legal");
+      expect(screen.getByLabelText("Category")).toHaveValue("Legal");
+      await new Promise((r) => setTimeout(r, 200));
+      expect(screen.getByLabelText("Category")).toHaveValue("Legal");
+    });
+
+    it("waits for the edit to settle before saying it is not a URL", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.type(screen.getByLabelText("Github Repository"), "h");
+      expect(screen.queryByText("Not a valid URL")).toBeNull();
+      await new Promise((r) => setTimeout(r, 400));
+      expect(screen.getByText("Not a valid URL")).toBeInTheDocument();
+    });
+
+    it("saves a pasted address without surrounding spaces", async () => {
+      const user = userEvent.setup();
+      render(<AsyncHost />);
+      await user.type(
+        screen.getByLabelText("Github Repository"),
+        "https://github.com/acme/pizza ",
+      );
+      await waitFor(
+        () =>
+          expect(mockDispatch).toHaveBeenCalledWith(
+            expect.objectContaining({
+              type: "SET_PACKAGE_GITHUB_URL",
+              input: { url: "https://github.com/acme/pizza" },
+            }),
+          ),
+        { timeout: 600 },
       );
     });
   });

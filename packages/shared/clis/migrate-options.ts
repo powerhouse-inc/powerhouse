@@ -21,6 +21,8 @@ export const migrateOptionsSince = {
   "--document-model": "6.3.0-dev.3",
   "--strict-resolvers": "6.3.0-dev.3",
   "--rename-conflicting-types": "6.3.0-dev.3",
+  "--identity": "6.4.0-next.7",
+  "--renown-url": "6.4.0-next.7",
 } as const;
 
 export type MigrateOption = keyof typeof migrateOptionsSince;
@@ -94,7 +96,11 @@ function migrateTo(runningVersion: string, fallbackRelease: string) {
   };
 }
 
-const VALUE_OPTIONS = new Set(["--subgraph", "--document-model"]);
+const VALUE_OPTIONS = new Set([
+  "--subgraph",
+  "--document-model",
+  "--renown-url",
+]);
 
 /** `args` without the version and `--force`, which the conversions refuse. */
 function conversionArgs(args: readonly string[]): string[] {

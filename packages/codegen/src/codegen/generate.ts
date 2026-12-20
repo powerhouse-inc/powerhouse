@@ -178,6 +178,14 @@ export async function generateProcessor(
   });
 }
 
+/* The agent stub (`ph generate agent`) and its `--all` re-sync, from file-builders. */
+export {
+  generateAgent,
+  generateAllAgents,
+  type GenerateAgentArgs,
+  type GeneratedAgent,
+} from "../file-builders/agent.js";
+
 /* Runs generate for each processor found in the project's `processors` directory.
  * Folders that hold no processor, such as shared helpers, are left alone. */
 export async function generateAllProcessors(project: Project) {

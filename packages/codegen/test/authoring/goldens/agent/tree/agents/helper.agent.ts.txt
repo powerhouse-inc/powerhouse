@@ -1,0 +1,32 @@
+/**
+ * The sub-agent "helper" (Helper),
+ * generated from the Agent document; edit it in Vetra Studio. Until the agent
+ * has a document, this is the stub `ph generate agent` wrote.
+ */
+import { Agent } from "@mastra/core/agent";
+import { MCPClient } from "@mastra/mcp";
+import type { AgentSetupContext } from "@powerhousedao/clint";
+import {
+  mastraModelConfig,
+  type MastraHelpers,
+} from "@powerhousedao/clint/mastra";
+
+export async function createHelperAgent(
+  ctx: AgentSetupContext,
+  m: MastraHelpers,
+) {
+  return new Agent({
+    id: "helper",
+    name: "Helper",
+    description:
+      "A sub-agent of @acme/books: say what it does, so the main agent knows when to delegate to it.",
+    instructions: m.getAgentInstructions("helper"),
+    // PH_AGENT_MODEL overrides the model id; the key is read from OPENROUTER_API_KEY.
+    model: mastraModelConfig(
+      process.env.PH_AGENT_MODEL ?? "openrouter/anthropic/claude-sonnet-4.6",
+      process.env.OPENROUTER_API_KEY,
+    ),
+    // The Cli's commands and the MCP tools of its services: none for a sub-agent.
+    tools: async () => m.getTools({ MCPClient, include: [] }),
+  });
+}

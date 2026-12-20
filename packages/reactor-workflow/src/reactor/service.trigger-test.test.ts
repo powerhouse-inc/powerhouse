@@ -1,7 +1,6 @@
 // Testing a core trigger: manual takes a sample payload, schedule samples a
 // fire now, and webhook waits for the next delivery, running it only if armed.
 import type { WebhookRequest } from "@powerhousedao/shared/processors";
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import type { OperationWithContext } from "document-model";
 import {
   afterEach,
@@ -16,6 +15,7 @@ import { Documents } from "../../test/helpers/documents.js";
 import { testRuntime } from "../../test/helpers/runtime.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 const WORKFLOW = "wf-core-test";
@@ -49,7 +49,7 @@ const delivery = (body: unknown): WebhookRequest => ({
 function draftWith(triggerName: string, config: Record<string, unknown>) {
   documents.apply(
     WORKFLOW,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
@@ -63,8 +63,10 @@ function draftWith(triggerName: string, config: Record<string, unknown>) {
 async function armDraft(): Promise<void> {
   const document = documents.apply(
     WORKFLOW,
-    actions.publishWorkflow({ publishedAt: "2026-09-29T10:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-09-29T10:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
   await service.onOperations([
     {

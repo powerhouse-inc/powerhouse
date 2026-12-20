@@ -1,6 +1,5 @@
 // The core Router and Loop through a real runtime: routing, and a loop's
 // iterations journaled under their own paths beside each step's own row.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { describe, expect, it, vi } from "vitest";
 import {
   CORE,
@@ -12,6 +11,7 @@ import {
 } from "../../test/helpers/waitpoints.js";
 import { RUN_ITERATIONS_LIMIT } from "./service.js";
 import { TRUNCATED_PAYLOAD_KEY, TRUNCATED_PAYLOAD_SENTINEL } from "./store.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 // check fails on its reject value; list splits its text into rows.
 const suite = waitpointSuite({
@@ -45,7 +45,7 @@ function republish(id: string, ...changes: unknown[]) {
   suite.documents.apply(
     id,
     ...(changes as never[]),
-    actions.publishWorkflow({
+    Workflow.actions.publishWorkflow({
       publishedAt: new Date(published++).toISOString(),
     }),
   );
@@ -202,7 +202,7 @@ describe("Loop", () => {
       republish(
         id,
         ...Object.entries(changes).map(([step, value]) =>
-          actions.setStepConfig({ id: step, config: { value } }),
+          Workflow.actions.setStepConfig({ id: step, config: { value } }),
         ),
       );
     const failedRun = async (id: string) => {
@@ -313,7 +313,7 @@ describe("Loop rerun", () => {
     const before = await pathsOf(fired.runId!);
     republish(
       "wf-iter",
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "check",
         config: { text: "{{steps.loop.output.item}}", reject: "none" },
       }),
@@ -354,7 +354,7 @@ describe("Loop rerun", () => {
     await settles(suite.service, fired.runId!, "FAILED");
     republish(
       "wf-iter-items",
-      actions.setStepConfig({ id: "src", config: { text: "a,x" } }),
+      Workflow.actions.setStepConfig({ id: "src", config: { text: "a,x" } }),
     );
 
     const rerun = await suite.service.rerun(fired.runId!, CTX);
@@ -389,9 +389,17 @@ describe("Loop rerun", () => {
     await settles(suite.service, fired.runId!, "FAILED");
     republish(
       "wf-iter-rewired",
-      actions.removeEdge({ id: "e2" }),
-      actions.addEdge({ id: "e9", from: "echo", to: "check", port: "next" }),
-      actions.setStepConfig({ id: "after", config: { value: "done" } }),
+      Workflow.actions.removeEdge({ id: "e2" }),
+      Workflow.actions.addEdge({
+        id: "e9",
+        from: "echo",
+        to: "check",
+        port: "next",
+      }),
+      Workflow.actions.setStepConfig({
+        id: "after",
+        config: { value: "done" },
+      }),
     );
 
     const rerun = await suite.service.rerun(fired.runId!, CTX);
@@ -422,7 +430,7 @@ describe("Loop rerun", () => {
       .execute();
     republish(
       "wf-iter-reread",
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "after",
         config: { value: "{{steps.echo.output.text}}" },
       }),
@@ -470,7 +478,10 @@ describe("Loop rerun", () => {
     expect(before["loop[1]/noop"]?.config_hash).not.toBeNull();
     republish(
       "wf-iter-skip",
-      actions.setStepConfig({ id: "after", config: { value: "done" } }),
+      Workflow.actions.setStepConfig({
+        id: "after",
+        config: { value: "done" },
+      }),
     );
 
     const rerun = await suite.service.rerun(fired.runId!, CTX);

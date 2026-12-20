@@ -116,6 +116,47 @@ describe("discoverMcpTools", () => {
     expect(createdClients).toHaveLength(1);
   });
 
+  it("sends each request the bearer it is given, minted per request", async () => {
+    const configs = [];
+    function CapturingMCPClient(config) {
+      configs.push(config);
+      return FakeMCPClient(config);
+    }
+    const services = mockServices([
+      readyInstance({
+        serviceId: "reactor-project",
+        instanceId: "reactor-project:abc123",
+        mcpUrl: "http://localhost:4001/mcp",
+      }),
+    ]);
+    let minted = 0;
+    const asked = [];
+    await discoverMcpTools(services, undefined, CapturingMCPClient, (ep) => {
+      asked.push(ep);
+      return Promise.resolve(++minted === 1 ? "agent-token" : undefined);
+    });
+    const server = configs[0].servers["reactor-project"];
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (_url, init) => {
+      sent.push(new Headers(init?.headers).get("authorization"));
+      return Promise.resolve(new Response("{}"));
+    };
+    try {
+      await server.fetch("http://localhost:4001/mcp", { method: "POST" });
+      await server.fetch("http://localhost:4001/mcp", { method: "POST" });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(sent).toEqual(["Bearer agent-token", null]);
+    // It names the host the request goes to (F3g).
+    expect(asked[0]).toEqual({
+      url: "http://localhost:4001/mcp",
+      serviceId: "reactor-project",
+      aud: "localhost:4001",
+    });
+  });
+
   it("returns empty when no services are ready", async () => {
     const services = mockServices([
       {
@@ -200,5 +241,68 @@ describe("discoverMcpTools", () => {
     await discoverMcpTools(emptyServices, undefined, FakeMCPClient);
 
     expect(createdClients[0].disconnected).toBe(true);
+  });
+
+  it("runs the reactor tools here with a signer, and takes only the host's own tools from the endpoint", async () => {
+    function HostToolsClient(config: { servers: Record<string, unknown> }) {
+      const serverKey = Object.keys(config.servers)[0];
+      return {
+        listTools: async () => ({
+          [`${serverKey}_getDocument`]: { from: "endpoint" },
+          [`${serverKey}_getCodegenStatus`]: { from: "endpoint" },
+        }),
+        disconnect: async () => {},
+      };
+    }
+    const services = mockServices([
+      readyInstance({
+        serviceId: "reactor-project",
+        instanceId: "reactor-project:abc123",
+        mcpUrl: "http://localhost:4001/mcp",
+      }),
+    ]);
+    const signer = { user: { address: "0xagent" } };
+    const tools = await discoverMcpTools(
+      services,
+      undefined,
+      HostToolsClient,
+      undefined,
+      { signer: async () => signer },
+    );
+
+    expect(tools["reactor-project-mcp__getCodegenStatus"]).toEqual({
+      from: "endpoint",
+    });
+    expect(tools["reactor-project-mcp__getDocument"]).not.toEqual({
+      from: "endpoint",
+    });
+    expect(Object.keys(tools)).toEqual(
+      expect.arrayContaining([
+        "reactor-project-mcp__createDocument",
+        "reactor-project-mcp__addActions",
+        "reactor-project-mcp__deleteDocument",
+      ]),
+    );
+  });
+
+  it("needs no MCPClient for the tools it runs here", async () => {
+    const services = mockServices([
+      readyInstance({
+        serviceId: "reactor-project",
+        instanceId: "reactor-project:abc123",
+        mcpUrl: "http://localhost:4001/mcp",
+      }),
+    ]);
+    const tools = await discoverMcpTools(
+      services,
+      undefined,
+      undefined,
+      undefined,
+      {
+        signer: async () => ({ user: { address: "0xagent" } }),
+      },
+    );
+    expect(Object.keys(tools)).toContain("reactor-project-mcp__getDocument");
+    expect(createdClients).toHaveLength(0);
   });
 });

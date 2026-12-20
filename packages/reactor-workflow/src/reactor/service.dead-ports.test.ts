@@ -1,6 +1,5 @@
 // An edge on a port its source never emits is never taken. The run still
 // finishes, but it carries a warning rather than reading as a plain success.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Documents } from "../../test/helpers/documents.js";
 import { testRuntime } from "../../test/helpers/runtime.js";
@@ -10,6 +9,7 @@ import {
   CORE_PIECE_NAME,
   CORE_PIECE_VERSION,
 } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 const PUBLISHED_AT = "2026-09-28T10:00:00.000Z";
@@ -49,14 +49,14 @@ describe("edges on undeclared ports", () => {
   it("warns about a branch wired on next, and the steps behind it never run", async () => {
     documents.apply(
       "wf-dead-port",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "b",
         key: "check",
         name: "Check",
@@ -65,7 +65,7 @@ describe("edges on undeclared ports", () => {
         actionName: "branch",
         config: { operator: "EXISTS", left: "x" },
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "after",
         name: "After",
@@ -74,10 +74,10 @@ describe("edges on undeclared ports", () => {
         actionName: "assert",
         config: { value: "ok" },
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "b", port: "next" }),
-      actions.addEdge({ id: "e2", from: "b", to: "a", port: "next" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "b", port: "next" }),
+      Workflow.actions.addEdge({ id: "e2", from: "b", to: "a", port: "next" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
 
     const result = await service.fire(
@@ -103,14 +103,14 @@ describe("edges on undeclared ports", () => {
   it("adds nothing for a graph on declared ports", async () => {
     documents.apply(
       "wf-live-port",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "b",
         key: "check",
         name: "Check",
@@ -119,9 +119,9 @@ describe("edges on undeclared ports", () => {
         actionName: "branch",
         config: { operator: "EXISTS", left: "x" },
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "b", port: "next" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "b", port: "next" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const result = await service.fire(
       "wf-live-port",

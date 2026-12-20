@@ -1,6 +1,5 @@
 // Sub-flows through Activepieces' own piece, fetched from the CDN or npm and
 // skipped offline: Call Flow, Callable Flow and Return Response in one drive.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import type { OperationWithContext } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -24,6 +23,7 @@ import { memoryWebhooks } from "../../test/helpers/webhooks.js";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
 import { packagePieces } from "./piece-registry.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const SUBFLOWS = "@activepieces/piece-subflows";
 const SUBFLOWS_VERSION = "0.7.0";
@@ -165,8 +165,8 @@ describe.skipIf(!bundleDir)("sub-flows", () => {
     drives.set(drive, [...(drives.get(drive) ?? []), id]);
     return documents.apply(
       id,
-      actions.setWorkflowName({ name: `Workflow ${id}` }),
-      actions.setTrigger({
+      Workflow.actions.setWorkflowName({ name: `Workflow ${id}` }),
+      Workflow.actions.setTrigger({
         id: "t1",
         ...(trigger === "callable"
           ? {
@@ -183,7 +183,7 @@ describe.skipIf(!bundleDir)("sub-flows", () => {
             }),
       } as never),
       ...steps.map(([key, piece, action, config = {}]) =>
-        actions.addStep({
+        Workflow.actions.addStep({
           id: key,
           key,
           name: key,
@@ -193,15 +193,17 @@ describe.skipIf(!bundleDir)("sub-flows", () => {
         } as never),
       ),
       ...steps.map(([key], index) =>
-        actions.addEdge({
+        Workflow.actions.addEdge({
           id: `e${index}`,
           from: index === 0 ? "t1" : steps[index - 1]![0],
           to: key,
           port: "next",
         }),
       ),
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
   }
 
@@ -442,8 +444,10 @@ describe.skipIf(!bundleDir)("sub-flows", () => {
     await settles(service, childId, "FAILED");
     documents.apply(
       "wf-gated",
-      actions.setStepConfig({ id: "gate", config: { open: "yes" } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "gate", config: { open: "yes" } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     const rerun = await service.rerun(childId, CTX);
     expect(rerun.status).toBe("SUCCEEDED");

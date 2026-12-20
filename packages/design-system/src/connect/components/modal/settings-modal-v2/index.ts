@@ -1,4 +1,5 @@
 export * from "./about.js";
+export * from "./access-tokens.js";
 export * from "./danger-zone.js";
 export * from "./default-editor.js";
 export * from "./package-manager/available-packages-panel.js";

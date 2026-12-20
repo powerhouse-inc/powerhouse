@@ -1,11 +1,6 @@
 // The drive's workflows at a glance: each one's graph coloured by the latest
 // run, and its recent runs. The studio's landing view.
 import { useDispatch } from "@powerhousedao/reactor-browser";
-import {
-  actions as workflowActions,
-  useWorkflowDocumentsInSelectedDrive,
-  type WorkflowDocument,
-} from "document-models/workflow";
 import { StatusToggle } from "../../workflow-editor/ui/PublishControls.js";
 import type { RunRecord } from "../../workflow-editor/runtime-client.js";
 import { usePieceLogos } from "../../workflow-editor/ui/block-meta.js";
@@ -32,6 +27,11 @@ import {
 } from "./Waitpoints.js";
 import { WorkflowGraph } from "./WorkflowGraph.js";
 import { WorkflowMenu } from "./WorkflowMenu.js";
+import { Workflow } from "document-models/workflow";
+import { useWorkflowDocumentsInSelectedDrive } from "../../../document-models/workflow/v1/hooks.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 // A folded row's workflow: the trigger as words, then its steps as logos.
 function CollapsedChain(props: {
@@ -107,7 +107,7 @@ function RowToggle(props: { document: WorkflowDocument }) {
       published={Boolean(state.published)}
       status={state.status}
       onChange={(status) =>
-        dispatch(workflowActions.setWorkflowStatus({ status }))
+        dispatch(Workflow.actions.setWorkflowStatus({ status }))
       }
     />
   );

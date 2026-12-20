@@ -15,7 +15,6 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Connection } from "../../document-models/connection/v1/module.js";
 import { documentCreateAction } from "./lib/actions/document-create.js";
 import { documentDispatchAction } from "./lib/actions/document-dispatch.js";
 import { documentFindAction } from "./lib/actions/document-find.js";
@@ -31,7 +30,8 @@ import {
   folderProp,
 } from "./lib/reactor.js";
 import { reactor as piece } from "./index.js";
-import { testSigner } from "./test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Connection } from "../../document-models/connection/index.js";
 
 const CONNECTION = "powerhouse/connection";
 const DRIVE = "powerhouse/document-drive";

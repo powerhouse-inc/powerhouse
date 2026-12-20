@@ -1,10 +1,7 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the Todo model. ../index.ts materializes it as TodoV1.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { todoModel } from "./definition.js";
+import { todoOperations } from "./modules/todo-operations.js";
+
+export const todoV1 = todoModel.version({ modules: [todoOperations] });

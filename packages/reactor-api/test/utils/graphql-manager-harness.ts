@@ -21,13 +21,18 @@ import type {
 import type { RequireAuthFetchMiddleware } from "../../src/graphql/gateway/require-auth-middleware.js";
 import { GraphQLManager } from "../../src/graphql/graphql-manager.js";
 import type { IReactorInspectionSource } from "../../src/graphql/inspection/source.js";
-import type { Context, SubgraphClass } from "../../src/graphql/types.js";
+import type {
+  Context,
+  RemoteSyncSource,
+  SubgraphClass,
+} from "../../src/graphql/types.js";
 import {
   AuthorizationPolicy,
   createAuthorizationService,
   type IAuthorizationService,
 } from "../../src/services/authorization.service.js";
 import type { IAttachmentClientProvider } from "../../src/services/authorized-attachment.service.js";
+import { managerClientsOf } from "./client-halves.js";
 
 /** An ILogger whose methods are spies, for asserting on log calls. */
 export function makeHarnessLogger(): ILogger {
@@ -152,6 +157,8 @@ export type HarnessOptions = HarnessClients & {
   authorizationService?: IAuthorizationService;
   attachments?: IAttachmentClientProvider;
   inspection?: IReactorInspectionSource;
+  remoteSync?: RemoteSyncSource;
+  syncManager?: ISyncManager;
   reportError?: (error: unknown) => void;
   gatewayAdapter?: IGatewayAdapter<Context>;
   hostValidation?: "log" | "refuse";
@@ -178,10 +185,10 @@ export function makeHarness(options: HarnessOptions = {}) {
     wsServer,
     ...(options.clients
       ? { readClient: options.clients.read, writeClient: options.clients.write }
-      : { reactorClient }),
+      : managerClientsOf(reactorClient)),
     relationalDb: {} as IRelationalDb,
     analyticsStore: {} as IAnalyticsStore,
-    syncManager: {} as ISyncManager,
+    syncManager: options.syncManager ?? ({} as ISyncManager),
     logger: options.logger ?? makeHarnessLogger(),
     httpAdapter,
     gatewayAdapter: options.gatewayAdapter ?? gatewayAdapter,
@@ -199,6 +206,7 @@ export function makeHarness(options: HarnessOptions = {}) {
       }),
     attachments: options.attachments,
     inspection: options.inspection,
+    remoteSync: options.remoteSync,
     reportError: options.reportError,
     hostValidation: options.hostValidation,
   });

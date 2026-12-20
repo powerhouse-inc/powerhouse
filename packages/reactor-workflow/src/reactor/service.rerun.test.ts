@@ -1,6 +1,5 @@
 // A rerun replays a journaled step only while its definition is unchanged; an
 // edited step is recomputed, so a fixed config is not answered with old output.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +16,7 @@ import {
 } from "./store.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import { CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const PIECE = "@acme/piece-rerun";
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
@@ -52,14 +52,14 @@ let service: WorkflowRuntimeService;
 function failingWorkflow(id: string) {
   documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "a",
       key: "first",
       name: "First",
@@ -68,7 +68,7 @@ function failingWorkflow(id: string) {
       actionName: "echo",
       config: { text: "v1" },
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "b",
       key: "second",
       name: "Second",
@@ -77,10 +77,12 @@ function failingWorkflow(id: string) {
       actionName: "gate",
       config: { open: false },
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-    actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+    Workflow.actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 
@@ -136,8 +138,10 @@ describe("rerun", () => {
     const failed = await failedRun("wf-unchanged");
     documents.apply(
       "wf-unchanged",
-      actions.setStepConfig({ id: "b", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "b", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);
@@ -154,9 +158,11 @@ describe("rerun", () => {
     const failed = await failedRun("wf-edited");
     documents.apply(
       "wf-edited",
-      actions.setStepConfig({ id: "a", config: { text: "v2" } }),
-      actions.setStepConfig({ id: "b", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "a", config: { text: "v2" } }),
+      Workflow.actions.setStepConfig({ id: "b", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);
@@ -177,8 +183,10 @@ describe("rerun", () => {
     await truncateJournaledOutput(failed.runId!, "a", '{"text":"v1"');
     documents.apply(
       "wf-truncated",
-      actions.setStepConfig({ id: "b", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "b", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);
@@ -196,8 +204,10 @@ describe("rerun", () => {
     await truncateJournaledOutput(failed.runId!, "a", '{"text":"v1"');
     documents.apply(
       "wf-truncated-reader",
-      actions.setStepConfig({ id: "b", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "b", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     const rereads = vi
       .spyOn(
@@ -220,11 +230,13 @@ describe("rerun", () => {
     documents.apply(
       "wf-truncated-read",
       // The second step now reads the first's output, which is gone.
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "b",
         config: { open: "{{steps.first.output.text}}" },
       }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);
@@ -246,11 +258,13 @@ describe("rerun", () => {
     // this rerun must fail on the truncation rather than on anything else.
     documents.apply(
       "wf-truncated-twice",
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "b",
         config: { open: "{{steps.first.output.text}}" },
       }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const first = await service.rerun(failed.runId!, CTX);
@@ -284,13 +298,15 @@ describe("rerun", () => {
     const failed = await failedRun("wf-modes");
     documents.apply(
       "wf-modes",
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "a",
         config: { text: "v1" },
         propertySettings: [{ prop: "text", mode: "MANUAL" }],
       }),
-      actions.setStepConfig({ id: "b", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "b", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);

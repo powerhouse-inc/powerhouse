@@ -1,6 +1,6 @@
 ---
 title: Switchboard environment variables
-description: Reference of the environment variables a project owner sets on Switchboard, with their values and defaults, for its server, storage, features, packages, protocol, authentication, attachments, privacy, and monitoring. Read it to configure a deployed Switchboard.
+description: Reference of the environment variables a project owner sets on Switchboard, with their values and defaults, for its server, storage, features, packages, protocol, authentication, outgoing sync, attachments, privacy, and monitoring. Read it to configure a deployed Switchboard.
 ---
 
 # Switchboard environment variables
@@ -50,6 +50,7 @@ See [Choose Switchboard's storage](04-choose-switchboard-storage.md).
 | `PH_PACKAGES` | unset | A comma-separated list of installed packages to load, beside the project's own. |
 | `PH_REGISTRY_URL` | `packageRegistryUrl` of `powerhouse.config.json` | The package registry. |
 | `PH_REGISTRY_PACKAGES` | unset | A comma-separated list of packages to fetch from the registry at start. |
+| `PH_SWITCHBOARD_PACKAGES_MODELS_ONLY` | unset | A comma-separated list of installed packages or package paths to load for their document models only, without their subgraphs, processors, or pieces. See [Load a package's document models only](05-run-switchboard-on-its-own.md#load-a-packages-document-models-only). |
 | `DYNAMIC_MODEL_LOADING` | off | `true` fetches a document model the reactor doesn't have from the registry when a document of that type arrives. |
 
 ## Protocol
@@ -76,6 +77,20 @@ These variables win over `auth` in `config.switchboard` and in `powerhouse.confi
 | `REQUIRE_AUTHENTICATED_CALLER` | off | Refuses anonymous callers with `401` before any subgraph sees the request. Needs caller identity on. |
 | `REQUIRE_AUTHENTICATED_CALLER_EXEMPT_PATHS` | none | A comma-separated list of paths that stay open to anonymous callers. Each is matched against the whole path. Needs `REQUIRE_AUTHENTICATED_CALLER`. |
 | `ATTACHMENT_READS_FOLLOW_DOCUMENT_POLICY` | off | Decides an attachment read by the policy of the document that references it. |
+
+A `ph run` switchboard checks credentials at the project's Renown (`auth.renown.url` of its `powerhouse.config.json`) unless `RENOWN_URL`, its host's `config.switchboard.auth.renown.url`, or the config file the host names sets one.
+
+## Outgoing sync
+
+The variable sets `sync.session` of `config.switchboard`. `sync.projectDir`, the project whose founding key signs, has no variable: unless the host file names one, it is the project `ph run` runs in, or the working directory.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PH_SWITCHBOARD_SYNC_SESSION` | unset | `data-folder`: outgoing sync signs as the app's founding key (`.ph/app.key.json` of the project, `sync.projectDir`) under a credential labelled `sync` that a person approves once at Renown's console (`syncSessionApproval`), kept in this switchboard's data folder. Until then, and for a project without a founding key, the sync goes anonymous. Unset, the sync goes anonymous: the switchboard's own key never signs it. |
+
+The approval needs renown.id 2.1.0 or later, whose console signs the `sync` label. Switchboard keeps no credential with another label, and `syncSessionStatus` says why in `reason`.
+
+Renown's console doesn't renew the credential yet. While the wallet holds a live credential for the founding key, the console hands that one back, so a renewal asked in its last week reports the credential unchanged, with `renewal: "console-cannot-renew-yet"`. Once it has ended, approve again and the console signs a new one. Withdrawing it at the switchboard with `ph credentials withdraw` stops the sync at once, and an approval before its end then comes back `withdrawn`.
 
 ## Attachments
 

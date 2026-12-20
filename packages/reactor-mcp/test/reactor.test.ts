@@ -5,11 +5,13 @@ import { createServer as createHttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type {
   InProcessReactorClientModule,
+  IReactorWriteClient,
   ISyncManager,
   JobInfo,
   WriteHandle,
 } from "@powerhousedao/reactor";
 import {
+  CallerSigner,
   JobFailedError,
   JobStatus,
   ReactorBuilder,
@@ -30,6 +32,7 @@ import {
   getDocumentTool,
   getDrivesTool,
   getDriveTool,
+  HostAccessGate,
   isWriteTool,
   reactorAdminTools,
   reactorTools,
@@ -53,11 +56,13 @@ import {
   setName,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
+import { testSigner } from "@powerhousedao/shared/testing";
 import {
   documentModelCreateDocument,
   documentModelDocumentModelModule,
 } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { logger as mcpLogger } from "../src/logger.js";
 import { createP256Signer } from "./utils/p256-signer.js";
 
 type ReactorClient = InProcessReactorClientModule["client"];
@@ -1763,7 +1768,7 @@ describe("reactor tools", () => {
 
       afterEach(() => close());
 
-      function remoteTool() {
+      function remoteTool(caller?: { address?: string; label?: string }) {
         const added: unknown[] = [];
         const syncManager = {
           list: () => [],
@@ -1775,9 +1780,60 @@ describe("reactor tools", () => {
         const tool = reactorAdminTools({
           syncManager,
           remoteDriveUrls: [origin],
+          ...(caller ? { caller } : {}),
         }).find((t) => t.name === "addRemoteDrive")!;
         return { added, tool: toMcpTool(tool, { client }) };
       }
+
+      it("logs the drive it connected with the caller's address and session", async () => {
+        const info = vi.spyOn(mcpLogger, "info").mockImplementation(() => {});
+        try {
+          const { tool } = remoteTool({ address: "0xabc", label: "mcp x" });
+          await tool.callback({ url: `${origin}/d/info` } as never);
+          expect(info).toHaveBeenCalledWith(
+            "Administration: @action by @administrator",
+            `connected remote drive remote-drive from ${origin}/graphql`,
+            "0xabc (mcp x)",
+          );
+        } finally {
+          info.mockRestore();
+        }
+      });
+
+      it("connects a remote drive for an operator only, even under OPEN", async () => {
+        const access = (operator: boolean) => ({
+          unrestricted: true,
+          operator,
+          authenticated: true,
+          canRead: () => Promise.resolve(true),
+          canWrite: () => Promise.resolve(true),
+          canMutate: () => Promise.resolve(true),
+          canCreate: () => true,
+        });
+        const syncManager = {
+          list: () => [],
+          add: () => Promise.resolve({}),
+        } as unknown as ISyncManager;
+        const toolFor = (operator: boolean) =>
+          toMcpTool(
+            reactorAdminTools({
+              syncManager,
+              remoteDriveUrls: [origin],
+              gate: new HostAccessGate(access(operator), client),
+            }).find((t) => t.name === "addRemoteDrive")!,
+            { client },
+          );
+        const refused = await toolFor(false).callback({
+          url: `${origin}/d/info`,
+        } as never);
+        expect(refused._meta?.error).toMatchObject({ code: "FORBIDDEN" });
+        const connected = await toolFor(true).callback({
+          url: `${origin}/d/info`,
+        } as never);
+        expect(connected.structuredContent).toEqual({
+          driveId: "remote-drive",
+        });
+      });
 
       it("syncs with an allowed endpoint resolved against the info URL", async () => {
         const { added, tool } = remoteTool();
@@ -1953,6 +2009,146 @@ describe("reactor tools", () => {
       expect((error as Error).message).toMatch(
         /^INVALID_ACTION: 2 actions failed/,
       );
+    });
+
+    it("refuses a write over a host's caller writes with the host's fix, and serves reads", async () => {
+      const documentId = await newModelDocument();
+      const server = await createServer({
+        client,
+        write: reactorModule.callerWrite,
+        subject: { address: "0xcaller" },
+        label: "mcp test",
+      });
+      const mcp = new Client({ name: "test", version: "1.0.0" });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(serverSide), mcp.connect(clientSide)]);
+      try {
+        const refused = (await mcp.callTool({
+          name: "addActions",
+          arguments: {
+            documentId,
+            actions: [{ type: "SET_NAME", input: "nobody's" }],
+          },
+        })) as CallToolResult;
+        expect(refused.isError).toBe(true);
+        const text = JSON.stringify(refused.content);
+        expect(text).toContain("UNSIGNED_WRITE");
+        expect(text).toContain(
+          "`addActions` from 0xcaller (mcp test) over HTTP /mcp asks the host to sign SET_NAME",
+        );
+        expect(text).toContain("`ph mcp`");
+        expect((await client.get(documentId)).header.name).not.toBe("nobody's");
+
+        const read = (await mcp.callTool({
+          name: "getDocument",
+          arguments: { documentId },
+        })) as CallToolResult;
+        expect(read.isError).toBeFalsy();
+      } finally {
+        await mcp.close();
+        await server.close();
+      }
+    });
+
+    /** An MCP client of a server over `write`, as `0xcaller` (mcp test). */
+    async function callerServer(write: IReactorWriteClient) {
+      const server = await createServer({
+        client,
+        write,
+        subject: { address: "0xcaller" },
+        label: "mcp test",
+      });
+      const mcp = new Client({ name: "test", version: "1.0.0" });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await Promise.all([server.connect(serverSide), mcp.connect(clientSide)]);
+      return {
+        call: async (name: string, args: Record<string, unknown>) =>
+          (await mcp.callTool({ name, arguments: args })) as CallToolResult,
+        close: async () => {
+          await mcp.close();
+          await server.close();
+        },
+      };
+    }
+
+    it("refuses the drive tools over a host's caller writes with the host's fix", async () => {
+      const before = (await client.find({ type: "powerhouse/document-drive" }))
+        .results.length;
+      const driveId = await newDrive();
+      const { call, close } = await callerServer(reactorModule.callerWrite);
+      try {
+        const added = await call("addDrive", { name: "Nobody's" });
+        expect(added.isError).toBe(true);
+        const addText = JSON.stringify(added.content);
+        expect(addText).toContain("UNSIGNED_WRITE");
+        expect(addText).toContain(
+          "`addDrive` from 0xcaller (mcp test) over HTTP /mcp asks the host to sign",
+        );
+        expect(addText).toContain("`ph mcp`");
+        expect(
+          (await client.find({ type: "powerhouse/document-drive" })).results,
+        ).toHaveLength(before + 1);
+
+        const deleted = await call("deleteDrive", { documentId: driveId });
+        expect(deleted.isError).toBe(true);
+        const deleteText = JSON.stringify(deleted.content);
+        expect(deleteText).toContain(
+          "`deleteDrive` from 0xcaller (mcp test) over HTTP /mcp asks the host to sign DELETE_DOCUMENT",
+        );
+        expect(deleteText).toContain("`ph mcp`");
+        await expect(client.get(driveId)).resolves.toBeDefined();
+      } finally {
+        await close();
+      }
+    });
+
+    it("signs the drive tools with the signer a caller delegated", async () => {
+      const session = await testSigner(
+        "0x00000000000000000000000000000000000000d5",
+        { app: "host session" },
+      );
+      const { call, close } = await callerServer(
+        client.callerWrite(new CallerSigner({ resolve: () => session })),
+      );
+      try {
+        const added = await call("addDrive", {
+          name: "Delegated",
+          icon: "d",
+          preferredEditor: "app",
+        });
+        expect(added.isError, JSON.stringify(added.content)).toBeFalsy();
+        const { driveId } = added.structuredContent as { driveId: string };
+        const drive = await client.get<DocumentDriveDocument>(driveId);
+        expect(drive.header.name).toBe("Delegated");
+        expect(drive.header.meta?.preferredEditor).toBe("app");
+        expect(drive.state.global.icon).toBe("d");
+        const operations = Object.values(
+          await reactorModule.reactor.getOperations(driveId),
+        ).flatMap((page) => page.results);
+        expect(operations.map((op) => op.action.type)).toEqual(
+          expect.arrayContaining([
+            "CREATE_DOCUMENT",
+            "SET_PREFERRED_EDITOR",
+            "SET_NAME",
+            "SET_DRIVE_NAME",
+            "SET_DRIVE_ICON",
+          ]),
+        );
+        for (const operation of operations) {
+          expect(operation.action.context?.signer?.user?.address).toBe(
+            session.user?.address,
+          );
+          expect(operation.action.context?.signer?.app?.name).toBe(
+            "host session",
+          );
+        }
+
+        const deleted = await call("deleteDrive", { documentId: driveId });
+        expect(deleted.isError, JSON.stringify(deleted.content)).toBeFalsy();
+        await expect(client.get(driveId)).rejects.toThrow();
+      } finally {
+        await close();
+      }
     });
 
     it("serves every tool through the MCP server with valid output", async () => {

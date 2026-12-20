@@ -1,22 +1,16 @@
-import {
-  addStep,
-  publishWorkflow,
-  reducer,
-  revertToPublished,
-  setTrigger,
-  updateStep,
-  utils,
-  type WorkflowDocument,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const TRIGGER = "trigger-tttttt";
 const STEP = "step-aaaaaaaa";
 
 function withStep(reactorConnectionId?: string | null): WorkflowDocument {
-  return reducer(
-    utils.createDocument(),
-    addStep({
+  return Workflow.reducer(
+    Workflow.utils.createDocument(),
+    Workflow.actions.addStep({
       id: STEP,
       key: "archive",
       name: "Archive",
@@ -41,20 +35,26 @@ describe("reactorConnectionId", () => {
 
   it("is left by an update that omits it, and cleared by null", () => {
     let document = withStep("phd:reactor-1");
-    document = reducer(document, updateStep({ id: STEP, name: "Renamed" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP, name: "Renamed" }),
+    );
     expect(document.state.global.steps[0].reactorConnectionId).toBe(
       "phd:reactor-1",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({ id: STEP, reactorConnectionId: "phd:reactor-2" }),
+      Workflow.actions.updateStep({
+        id: STEP,
+        reactorConnectionId: "phd:reactor-2",
+      }),
     );
     expect(document.state.global.steps[0].reactorConnectionId).toBe(
       "phd:reactor-2",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({ id: STEP, reactorConnectionId: null }),
+      Workflow.actions.updateStep({ id: STEP, reactorConnectionId: null }),
     );
     expect(document.state.global.steps[0]).toMatchObject({
       connectionId: "phd:connection-1",
@@ -70,34 +70,42 @@ describe("reactorConnectionId", () => {
       triggerName: "invoice_created",
       config: {},
     };
-    let document = reducer(
-      utils.createDocument(),
-      setTrigger({ ...trigger, reactorConnectionId: "phd:reactor-1" }),
+    let document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.setTrigger({
+        ...trigger,
+        reactorConnectionId: "phd:reactor-1",
+      }),
     );
     expect(document.state.global.trigger?.reactorConnectionId).toBe(
       "phd:reactor-1",
     );
-    document = reducer(document, setTrigger(trigger));
+    document = Workflow.reducer(document, Workflow.actions.setTrigger(trigger));
     expect(document.state.global.trigger?.reactorConnectionId).toBeNull();
   });
 
   it("travels with the published snapshot and back on revert", () => {
     let document = withStep("phd:reactor-1");
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: "2026-10-02T10:00:00.000Z" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-10-02T10:00:00.000Z",
+      }),
     );
     expect(document.state.global.published?.steps[0].reactorConnectionId).toBe(
       "phd:reactor-1",
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      updateStep({ id: STEP, reactorConnectionId: null }),
+      Workflow.actions.updateStep({ id: STEP, reactorConnectionId: null }),
     );
     expect(document.state.global.published?.steps[0].reactorConnectionId).toBe(
       "phd:reactor-1",
     );
-    document = reducer(document, revertToPublished({}));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.revertToPublished({}),
+    );
     expect(document.state.global.steps[0].reactorConnectionId).toBe(
       "phd:reactor-1",
     );

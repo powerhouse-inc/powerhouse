@@ -755,6 +755,94 @@ describe("SyncManager - Unit Tests", () => {
       ).rejects.toThrow("Remote with name 'remote1' already exists");
     });
 
+    /** Suspends the next record write until the returned release is called. */
+    function suspendUpsert(): () => void {
+      let release!: () => void;
+      vi.mocked(mockRemoteStorage.upsert).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+      );
+      return () => release();
+    }
+
+    it("claims the name before writing the record, so a concurrent add of it is refused", async () => {
+      await syncManager.startup();
+      const channelConfig: ChannelConfig = { type: "internal", parameters: {} };
+      const releaseUpsert = suspendUpsert();
+
+      const first = syncManager.add(
+        "remote1",
+        DriveCollectionId.forDrive("collection1"),
+        channelConfig,
+      );
+      const second = syncManager.add(
+        "remote1",
+        DriveCollectionId.forDrive("collection1"),
+        channelConfig,
+      );
+
+      await expect(second).rejects.toThrow(
+        "Remote with name 'remote1' already exists",
+      );
+      releaseUpsert();
+      await first;
+      expect(syncManager.list()).toHaveLength(1);
+      expect(mockRemoteStorage.upsert).toHaveBeenCalledTimes(1);
+      expect(mockChannelFactory.instance).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a remove while the record is being written, and the add completes", async () => {
+      await syncManager.startup();
+      const channelConfig: ChannelConfig = { type: "internal", parameters: {} };
+      const releaseUpsert = suspendUpsert();
+
+      const adding = syncManager.add(
+        "remote1",
+        DriveCollectionId.forDrive("collection1"),
+        channelConfig,
+      );
+      await vi.waitFor(() =>
+        expect(mockRemoteStorage.upsert).toHaveBeenCalledTimes(1),
+      );
+
+      await expect(syncManager.remove("remote1")).rejects.toThrow(
+        "Remote with name 'remote1' is being added",
+      );
+      expect(mockRemoteStorage.remove).not.toHaveBeenCalled();
+
+      releaseUpsert();
+      await adding;
+      expect(syncManager.list().map((remote) => remote.meta.name)).toEqual([
+        "remote1",
+      ]);
+      await syncManager.remove("remote1");
+      expect(syncManager.list()).toHaveLength(0);
+    });
+
+    it("frees the name when the record cannot be written", async () => {
+      await syncManager.startup();
+      const channelConfig: ChannelConfig = { type: "internal", parameters: {} };
+      vi.mocked(mockRemoteStorage.upsert).mockRejectedValueOnce(
+        new Error("storage down"),
+      );
+
+      await expect(
+        syncManager.add(
+          "remote1",
+          DriveCollectionId.forDrive("collection1"),
+          channelConfig,
+        ),
+      ).rejects.toThrow("storage down");
+
+      await syncManager.add(
+        "remote1",
+        DriveCollectionId.forDrive("collection1"),
+        channelConfig,
+      );
+      expect(syncManager.list()).toHaveLength(1);
+    });
+
     it("should throw error if manager is shutdown", async () => {
       await syncManager.startup();
       syncManager.shutdown();
@@ -1029,6 +1117,58 @@ describe("SyncManager - Unit Tests", () => {
       releaseStorageRemove();
       await removal;
       expect(syncManager.list()).toHaveLength(0);
+    });
+
+    it("holds the slot while it deletes an unconnected remote's rows", async () => {
+      await syncManager.startup();
+      const channelConfig: ChannelConfig = { type: "internal", parameters: {} };
+      // First contact fails on the network: the record stays, no channel.
+      vi.mocked(mockChannel.init).mockRejectedValueOnce(
+        new GraphQLRequestError("fetch failed", "network"),
+      );
+      await expect(
+        syncManager.add(
+          "remote1",
+          DriveCollectionId.forDrive("collection1"),
+          channelConfig,
+        ),
+      ).rejects.toThrow("fetch failed");
+      expect(syncManager.list()).toHaveLength(0);
+
+      let releaseStorageRemove!: () => void;
+      vi.mocked(mockRemoteStorage.remove).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          releaseStorageRemove = resolve;
+        }),
+      );
+      const removal = syncManager.remove("remote1");
+      await vi.waitFor(() =>
+        expect(mockRemoteStorage.remove).toHaveBeenCalledWith("remote1"),
+      );
+
+      await expect(
+        syncManager.add(
+          "remote1",
+          DriveCollectionId.forDrive("collection1"),
+          channelConfig,
+        ),
+      ).rejects.toThrow("Remote with name 'remote1' already exists");
+      await expect(syncManager.remove("remote1")).rejects.toThrow(
+        "Remote with name 'remote1' is being removed",
+      );
+
+      releaseStorageRemove();
+      await removal;
+      expect(mockCursorStorage.remove).toHaveBeenCalledWith("remote1");
+      await expect(syncManager.remove("remote1")).rejects.toThrow(
+        "Remote with name 'remote1' does not exist",
+      );
+      await syncManager.add(
+        "remote1",
+        DriveCollectionId.forDrive("collection1"),
+        channelConfig,
+      );
+      expect(syncManager.list()).toHaveLength(1);
     });
 
     it("releases the registry slot even if the storage delete throws", async () => {

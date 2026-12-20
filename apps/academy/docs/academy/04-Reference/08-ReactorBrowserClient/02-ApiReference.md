@@ -122,7 +122,7 @@ Construct it directly only outside React. Under React, mount
 | Option             | Type                                 | Default                      | Notes                                                                                                         |
 | ------------------ | ------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `url`              | `string`                             | required                     | The Switchboard's GraphQL endpoint, e.g. `http://localhost:4001/graphql`.                                     |
-| `tokenProvider`    | `() => Promise<string \| undefined>` | `ambientRenownTokenProvider` | Resolves the bearer token per request.                                                                        |
+| `tokenProvider`    | `BearerTokenProvider`                | `ambientRenownTokenProvider` | Resolves the bearer token per request, for its target `{ url, aud }`: see [Auth](#auth).                      |
 | `subscriptionsUrl` | `string`                             | derived from `url`           | The websocket endpoint. `http` -> `ws`, `https` -> `wss`, `/subscriptions` appended.                          |
 | `realtime`         | `boolean`                            | `true`                       | `false` opens no websocket; the client then emits only its own changes.                                       |
 | `graphqlClient`    | `ReactorGraphQLClient`               | built from `url`             | A pre-built SDK, mainly a test seam. It owns its own transport and headers, so it carries no auth middleware. |
@@ -158,7 +158,7 @@ those pages with no realtime at all and nothing logged.
 | Prop                | Type                                 | Default                   | What it does                                                                              |
 | ------------------- | ------------------------------------ | ------------------------- | ----------------------------------------------------------------------------------------- |
 | `url`               | `string`                             | required                  | The Switchboard's GraphQL endpoint.                                                       |
-| `tokenProvider`     | `() => Promise<string \| undefined>` | the logged-in Renown user | Resolves the bearer token, per request. Return `undefined` to send a request anonymously. |
+| `tokenProvider`     | `BearerTokenProvider`                | the logged-in Renown user | Resolves the bearer token, per request. Return `undefined` to send a request anonymously. |
 | `subscriptionsUrl`  | `string`                             | derived from `url`        | The websocket endpoint.                                                                   |
 | `realtime`          | `boolean`                            | `true`                    | Whether server-pushed changes reach subscribers.                                          |
 | `attachmentService` | `PHGlobal["attachmentService"]`      | none                      | Published into the slot the editors read.                                                 |
@@ -309,6 +309,25 @@ The default provider returns the logged-in Renown user's bearer token, and
 `undefined` when nobody is logged in. Returning `undefined` or an empty string
 sends the request with no authorization header at all. A provider that rejects
 fails the request rather than silently downgrading to anonymous.
+
+The provider is called with the request's target, `{ url, aud }`
+(`BearerTokenProvider = (target?: { url: string; aud: string | false }) =>
+Promise<string | undefined>`). A bearer names the host it is for, and a 6.4
+host refuses a 6.4 bearer that names none (`audience-missing`). A provider
+that mints must pass `target.aud` on:
+
+```ts
+const tokenProvider: BearerTokenProvider = (target) =>
+  renown.getBearerToken({ expiresIn: 600, aud: target?.aud });
+// or, with a session: (target) => session.bearer({ aud: target?.aud })
+```
+
+`aud` is `false` for a host older than 6.4 that answered as one: the bearer
+then names none, and lives a minute at most. A provider that ignores its
+target (`() => renown.getBearerToken({ expiresIn: 600 })`) gets every
+request refused by a 6.4 host; the client warns once in the console when it
+sees such a bearer. A provider that hands out a token it did not mint (a host
+session token, `session?.accessToken` above) can ignore the target.
 
 ## Limitations
 

@@ -15,7 +15,9 @@ afterEach(() => {
 
 describe("ph generate hosts", () => {
   it("is registered", () => {
-    expect(Object.keys(generateCmds)).toContain("hosts");
+    expect(Object.keys(generateCmds)).toEqual(
+      expect.arrayContaining(["hosts", "agent"]),
+    );
   });
 
   it("is a no-op success without a hosts/ folder", async () => {

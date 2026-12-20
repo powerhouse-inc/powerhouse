@@ -655,6 +655,126 @@ export class DocumentPermissionService {
   }
 
   /**
+   * Claims an id nobody holds rows for, for a document about to be created:
+   * inserts its protection row naming the owner only if the id has none, then
+   * the owner's ADMIN grant. It reads the store, never the cache, and the
+   * insert is the claim: of two concurrent claims of one id exactly one
+   * inserts the row. An id that already has a protection row, a grant or an
+   * operation grant is not claimed and nothing is written, so a row written
+   * before (an operator's pre-grant) is never raised or replaced. If the
+   * grant cannot be written, the protection row this call inserted is
+   * removed again: both rows or neither. Returns whether the id was claimed;
+   * {@link releaseDocumentClaim} withdraws a claim.
+   */
+  async claimNewDocument(
+    documentId: string,
+    ownerAddress: string,
+    isProtected: boolean,
+  ): Promise<boolean> {
+    const owner = ownerAddress.toLowerCase();
+    const grant = await this.db
+      .selectFrom("DocumentPermission")
+      .select("documentId")
+      .where("documentId", "=", documentId)
+      .limit(1)
+      .executeTakeFirst();
+    if (grant) return false;
+    const operationGrant = await this.db
+      .selectFrom("OperationUserPermission")
+      .select("documentId")
+      .where("documentId", "=", documentId)
+      .limit(1)
+      .executeTakeFirst();
+    if (operationGrant) return false;
+
+    const now = new Date();
+    // RETURNING: PGlite reports no affected-row count.
+    const claimed = await this.db
+      .insertInto("DocumentProtection")
+      .values({
+        documentId,
+        protected: isProtected,
+        ownerAddress: owner,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflict((oc) => oc.column("documentId").doNothing())
+      .returning("documentId")
+      .execute()
+      .finally(() => this.#touched(documentId));
+    if (claimed.length === 0) return false;
+
+    let granted: { documentId: string }[];
+    try {
+      granted = await this.db
+        .insertInto("DocumentPermission")
+        .values({
+          documentId,
+          userAddress: owner,
+          permission: "ADMIN",
+          grantedBy: owner,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .onConflict((oc) =>
+          oc.columns(["documentId", "userAddress"]).doNothing(),
+        )
+        .returning("documentId")
+        .execute()
+        .finally(() => this.#touched(documentId));
+    } catch (error) {
+      try {
+        await this.#deleteProtectionOwnedBy(documentId, owner);
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [error, cleanupError],
+          `Could not grant the claim of ${documentId}, nor remove its protection row`,
+          { cause: cleanupError },
+        );
+      }
+      throw error;
+    }
+    if (granted.length === 0) {
+      // A grant written since the check above is not this claim's to raise.
+      await this.#deleteProtectionOwnedBy(documentId, owner);
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Withdraws a claim {@link claimNewDocument} made, for a document that
+   * never arrived: the owner's grant and the protection row naming the owner,
+   * the two rows the claim inserted. Rows anyone else holds on the id stay.
+   */
+  async releaseDocumentClaim(
+    documentId: string,
+    ownerAddress: string,
+  ): Promise<void> {
+    const owner = ownerAddress.toLowerCase();
+    await this.db
+      .deleteFrom("DocumentPermission")
+      .where("documentId", "=", documentId)
+      .where("userAddress", "=", owner)
+      .execute()
+      .finally(() => this.#touched(documentId));
+    await this.#deleteProtectionOwnedBy(documentId, owner);
+  }
+
+  /** Deletes a document's protection row if it names `owner` (lower case). */
+  async #deleteProtectionOwnedBy(
+    documentId: string,
+    owner: string,
+  ): Promise<void> {
+    await this.db
+      .deleteFrom("DocumentProtection")
+      .where("documentId", "=", documentId)
+      .where("ownerAddress", "=", owner)
+      .execute()
+      .finally(() => this.#touched(documentId));
+  }
+
+  /**
    * Get the full protection info for a document.
    */
   async getDocumentProtection(documentId: string): Promise<{

@@ -1,5 +1,6 @@
 import { consoleLogin } from "./console-login.js";
 import type { CreateBearerTokenOptions, IRenown, User } from "./types.js";
+import { NAMELESS_BEARER_MAX_SECONDS } from "./utils.js";
 
 const SECONDS_IN_DAY = 24 * 60 * 60;
 
@@ -16,6 +17,8 @@ export interface BrowserLoginOptions {
   onBrowserOpenFailed?: (url: string) => void;
   /** AbortSignal to cancel the login flow */
   signal?: AbortSignal;
+  /** The label the login's credential signs; see `ConsoleLoginOptions.label`. */
+  label?: string;
 }
 
 export interface BrowserLoginResult {
@@ -66,7 +69,7 @@ export async function browserLogin(
 ): Promise<BrowserLoginResult> {
   if (renown.user?.credential) {
     throw new Error(
-      `Already authenticated as ${renown.user.address}. Logout first.`,
+      `Already authenticated as ${renown.user.address} at ${renown.baseUrl}. Logout first.`,
     );
   }
 
@@ -78,6 +81,7 @@ export async function browserLogin(
     onPollTick: options.onPollTick,
     onOpenFailed: options.onBrowserOpenFailed,
     signal: options.signal,
+    ...(options.label === undefined ? {} : { label: options.label }),
   });
   return { user, cliDid: renown.did };
 }
@@ -124,12 +128,19 @@ export async function generateAccessToken(
   }
 
   const token = await renown.getBearerToken(options ?? {});
+  // A bearer that names no host for an old one (`aud: false`) lives a
+  // minute at most (F3g).
+  const asked = options?.expiresIn ?? 0;
+  const expiresIn =
+    options?.aud === false
+      ? Math.min(asked > 0 ? asked : Infinity, NAMELESS_BEARER_MAX_SECONDS)
+      : asked;
 
   return {
     token,
     did: renown.did,
     address: user.address,
-    expiresIn: options?.expiresIn ?? 0,
+    expiresIn,
   };
 }
 

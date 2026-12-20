@@ -1,14 +1,8 @@
-import {
-  addStep,
-  reducer,
-  setLastTest,
-  setStepConfig,
-  setTrigger,
-  updateStep,
-  utils,
-  type WorkflowDocument,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const STEP = "step-aaaaaaaa";
 const TRIGGER = "trigger-tttttt";
@@ -19,10 +13,10 @@ function at<T extends { timestampUtcMs: string }>(action: T, time: string): T {
 }
 
 function withStep(): WorkflowDocument {
-  const document = reducer(
-    utils.createDocument(),
+  const document = Workflow.reducer(
+    Workflow.utils.createDocument(),
     at(
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
@@ -32,10 +26,10 @@ function withStep(): WorkflowDocument {
       "2026-09-28T09:00:00.000Z",
     ),
   );
-  return reducer(
+  return Workflow.reducer(
     document,
     at(
-      addStep({
+      Workflow.actions.addStep({
         id: STEP,
         key: "fetch",
         name: "Fetch",
@@ -62,18 +56,21 @@ describe("updatedAt", () => {
   });
 
   it("UPDATE_STEP stamps the step", () => {
-    const document = reducer(
+    const document = Workflow.reducer(
       withStep(),
-      at(updateStep({ id: STEP, name: "Fetch it" }), "2026-09-28T11:00:00Z"),
+      at(
+        Workflow.actions.updateStep({ id: STEP, name: "Fetch it" }),
+        "2026-09-28T11:00:00Z",
+      ),
     );
     expect(stepOf(document).updatedAt).toBe("2026-09-28T11:00:00Z");
   });
 
   it("SET_STEP_CONFIG stamps only when the config changed", () => {
-    const same = reducer(
+    const same = Workflow.reducer(
       withStep(),
       at(
-        setStepConfig({
+        Workflow.actions.setStepConfig({
           id: STEP,
           config: { url: "https://a.dev" },
           propertySettings: [{ prop: "url", mode: "EXPRESSION" }],
@@ -82,10 +79,13 @@ describe("updatedAt", () => {
       ),
     );
     expect(stepOf(same).updatedAt).toBe("2026-09-28T10:00:00.000Z");
-    const changed = reducer(
+    const changed = Workflow.reducer(
       same,
       at(
-        setStepConfig({ id: STEP, config: { url: "https://b.dev" } }),
+        Workflow.actions.setStepConfig({
+          id: STEP,
+          config: { url: "https://b.dev" },
+        }),
         "2026-09-28T12:00:00Z",
       ),
     );
@@ -93,10 +93,10 @@ describe("updatedAt", () => {
   });
 
   it("SET_TRIGGER stamps the trigger on every edit", () => {
-    const document = reducer(
+    const document = Workflow.reducer(
       withStep(),
       at(
-        setTrigger({
+        Workflow.actions.setTrigger({
           id: TRIGGER,
           pieceName: "@powerhousedao/piece-core",
           pieceVersion: "1.0.0",
@@ -113,10 +113,10 @@ describe("updatedAt", () => {
 
   it("last-test ops leave it alone", () => {
     let document = withStep();
-    document = reducer(
+    document = Workflow.reducer(
       document,
       at(
-        setLastTest({
+        Workflow.actions.setLastTest({
           id: TRIGGER,
           runId: "run-1",
           testedAt: "2026-09-28T16:00:00Z",

@@ -1,0 +1,25 @@
+{
+  "name": "@acme/things",
+  "description": "",
+  "category": "",
+  "publisher": {
+    "name": "",
+    "url": ""
+  },
+  "documentModels": [],
+  "apps": [],
+  "editors": [],
+  "processors": [],
+  "subgraphs": [],
+  "agents": [
+    {
+      "id": "main",
+      "name": "Main"
+    },
+    {
+      "id": "helper",
+      "name": "Helper"
+    }
+  ],
+  "config": []
+}

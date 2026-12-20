@@ -1,14 +1,6 @@
 import { showDeleteNodeModal } from "@powerhousedao/reactor-browser";
-import type { EditorProps } from "document-model";
-import type {
-  ConnectionAction,
-  ConnectionDocument,
-} from "document-models/connection";
-import {
-  isReactorConnectorId,
-  reducer,
-  useSelectedConnectionDocument,
-} from "document-models/connection";
+import type { EditorProps, ActionOf, DocumentOf } from "document-model";
+import { isReactorConnectorId, Connection } from "document-models/connection";
 import { useMemo } from "react";
 import { DocumentErrorBoundary } from "../shared/DocumentErrorBoundary.js";
 import { BackButton, UndoRedo } from "../shared/editor-chrome.js";
@@ -24,6 +16,10 @@ import { enabledDependents } from "./connection-usage.js";
 import { ConnectionToolbar } from "./ConnectionToolbar.js";
 import { ReactorBindings } from "./ReactorBindings.js";
 import { UsedBy, useConnectionUsage } from "./UsedBy.js";
+import { useSelectedConnectionDocument } from "../../document-models/connection/v1/hooks.js";
+
+type ConnectionAction = ActionOf<typeof Connection>;
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 function ConnectionEditor() {
   const [document, dispatch] = useSelectedConnectionDocument();
@@ -51,7 +47,10 @@ function ConnectionEditor() {
       <div className="flex h-full min-h-0 flex-col bg-background">
         <div className="flex items-center justify-between border-b border-solid border-foreground/10 px-4 py-2">
           <BackButton documentId={document.header.id} />
-          <UndoRedo documentId={document.header.id} reducer={reducer} />
+          <UndoRedo
+            documentId={document.header.id}
+            reducer={Connection.reducer}
+          />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-2xl px-6 py-10">

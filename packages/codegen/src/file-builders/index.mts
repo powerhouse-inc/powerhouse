@@ -1,3 +1,4 @@
+export * from "./agent.js";
 export * from "./app.js";
 export * from "./boilerplate/agent-files.js";
 export * from "./boilerplate/generated-project-files.js";

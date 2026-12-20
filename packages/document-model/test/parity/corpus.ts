@@ -30,7 +30,6 @@ export type ParityPair = {
 };
 
 const VETRA = "packages/vetra/document-models";
-const VERSIONED_TODO = "test/versioned-documents/document-models/todo";
 const FIXTURES = "packages/document-model/test/parity/fixtures";
 
 function single(
@@ -66,14 +65,22 @@ export const PARITY_PAIRS: readonly ParityPair[] = [
   ),
   vetra("app-module", appModule),
   vetra("processor-module", processorModule),
-  vetra("vetra-package", vetraPackage),
+  {
+    name: "vetra-package",
+    original: `${VETRA}/vetra-package/vetra-package.json`,
+    versions: [1, 2].map((version) => ({
+      version,
+      twin: vetraPackage.at(version as 1 | 2),
+      zod: `${VETRA}/vetra-package/v${version}/gen/schema/zod.ts`,
+    })),
+  },
   {
     name: "versioned-todo",
-    original: `${VERSIONED_TODO}/todo.json`,
+    original: `${FIXTURES}/versioned-todo/todo.json`,
     versions: [1, 2].map((version) => ({
       version,
       twin: versionedTodo.at(version as 1 | 2),
-      zod: `${VERSIONED_TODO}/v${version}/gen/schema/zod.ts`,
+      zod: `${FIXTURES}/versioned-todo/v${version}/zod.ts`,
     })),
   },
   single("extensions", `${FIXTURES}/extensions.json`, extensions, null),

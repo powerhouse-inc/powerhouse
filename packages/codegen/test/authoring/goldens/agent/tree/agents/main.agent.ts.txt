@@ -1,0 +1,47 @@
+/**
+ * The main agent "main" (Main),
+ * generated from the Agent document; edit it in Vetra Studio. Until the agent
+ * has a document, this is the stub `ph generate agent` wrote.
+ */
+import { Agent, type AgentConfig } from "@mastra/core/agent";
+import { MCPClient } from "@mastra/mcp";
+import type { AgentSetupContext } from "@powerhousedao/clint";
+import {
+  mastraModelConfig,
+  type MastraHelpers,
+} from "@powerhousedao/clint/mastra";
+import { createHelperAgent } from "./helper.agent.js";
+
+export type MainAgentOptions = {
+  /** The memory the agent keeps between runs (`m.createMemory()`). */
+  memory?: AgentConfig["memory"];
+  /** A workspace with file tools (`m.createWorkspace()`). */
+  workspace?: AgentConfig["workspace"];
+};
+
+export async function createMainAgent(
+  ctx: AgentSetupContext,
+  m: MastraHelpers,
+  options: MainAgentOptions = {},
+) {
+  return new Agent({
+    id: "main",
+    name: "Main",
+    description: "The @acme/books agent.",
+    instructions: m.getAgentInstructions("main"),
+    // PH_AGENT_MODEL overrides the model id; the key is read from OPENROUTER_API_KEY.
+    model: mastraModelConfig(
+      process.env.PH_AGENT_MODEL ?? "openrouter/anthropic/claude-sonnet-4.6",
+      process.env.OPENROUTER_API_KEY,
+    ),
+    // The Cli's commands and the MCP tools of its services.
+    tools: async () => m.getTools({ MCPClient }),
+    memory: options.memory,
+    workspace: options.workspace,
+    // The sub-agents it delegates to, by key (the tool `agent-<key>`).
+    // `ph generate agent --role sub --parent main` adds one.
+    agents: {
+      helper: await createHelperAgent(ctx, m),
+    },
+  });
+}

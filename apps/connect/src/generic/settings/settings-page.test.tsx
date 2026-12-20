@@ -11,7 +11,6 @@ import {
   bindPHStoreToWindow,
   createPHStore,
   PHStoreProvider,
-  showPHModal,
   useLinkProps,
 } from "@powerhousedao/reactor-browser";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
@@ -32,6 +31,16 @@ import {
   it,
   vi,
 } from "vitest";
+
+/**
+ * A wait for a settings tab to render. Each tab's route loads lazily, which
+ * on a busy Windows runner takes longer than vi.waitFor's and findBy's
+ * default second (the Access Tokens test timed out there on 9 December).
+ */
+const ROUTE_LOAD = { timeout: 5_000 };
+function waitForRoute<T>(check: () => T) {
+  return vi.waitFor(check, ROUTE_LOAD);
+}
 import {
   addConnectRoutes,
   bindConnectRouter,
@@ -193,14 +202,14 @@ const tabLink = (name: string) => screen.getByRole("link", { name });
 describe("Connect settings page", () => {
   it("redirects bare /settings to the first tab, in place", async () => {
     const { history } = mount("/settings");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await waitForRoute(() => expect(shownTab()).toBe("packages"));
     expect(history.location.pathname).toBe("/settings/package-manager");
     expect(history.length).toBe(1);
   });
 
   it("lists the tabs by order, a project's among them, and hides a missing one", async () => {
     mount("/settings/about");
-    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    await waitForRoute(() => expect(shownTab()).toBe("about"));
     const nav = screen.getByRole("navigation", { name: "Settings" });
     const labels = Array.from(nav.querySelectorAll("a")).map(
       (a) => a.textContent,
@@ -218,52 +227,52 @@ describe("Connect settings page", () => {
 
   it("lists the ai assistant first when the shell provides it, and redirects from it when not", async () => {
     const { history } = mount("/settings/ai-assistant");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await waitForRoute(() => expect(shownTab()).toBe("packages"));
     expect(history.location.pathname).toBe("/settings/package-manager");
     cleanup();
     unbind?.();
 
     mount("/settings", { "ai-assistant": tab("ai"), about: tab("about") });
-    await vi.waitFor(() => expect(shownTab()).toBe("ai"));
+    await waitForRoute(() => expect(shownTab()).toBe("ai"));
     expect(tabLink("AI Assistant").getAttribute("aria-current")).toBe("page");
   });
 
   it("switches tabs through links that mark the current one", async () => {
     const { history } = mount("/settings/package-manager");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await waitForRoute(() => expect(shownTab()).toBe("packages"));
     expect(tabLink("Package Manager").getAttribute("aria-current")).toBe(
       "page",
     );
     expect(tabLink("About").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("About"));
-    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    await waitForRoute(() => expect(shownTab()).toBe("about"));
     expect(history.location.pathname).toBe("/settings/about");
     expect(tabLink("About").getAttribute("aria-current")).toBe("page");
     expect(tabLink("Package Manager").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("Reports"));
-    await vi.waitFor(() => expect(shownTab()).toBe("reports"));
+    await waitForRoute(() => expect(shownTab()).toBe("reports"));
   });
 
   it("titles each tab", async () => {
     mount("/settings/default-editors");
-    await vi.waitFor(() =>
+    await waitForRoute(() =>
       expect(document.title).toBe("Settings · Default Editors · Connect"),
     );
     click(tabLink("Danger Zone"));
-    await vi.waitFor(() =>
+    await waitForRoute(() =>
       expect(document.title).toBe("Settings · Danger Zone · Connect"),
     );
     click(tabLink("Reports"));
-    await vi.waitFor(() =>
+    await waitForRoute(() =>
       expect(document.title).toBe("Settings · Reports · Connect"),
     );
   });
 
   it("closes back to where it was opened, past its tab switches", async () => {
     const { history } = mount("/?theme=dark");
-    await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
+    await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     const link = screen.getByTestId("settings-link");
     expect(link.getAttribute("href")).toBe(
       "/settings/package-manager?theme=dark",
@@ -271,19 +280,19 @@ describe("Connect settings page", () => {
     expect(link.getAttribute("aria-current")).toBeNull();
 
     click(link);
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await waitForRoute(() => expect(shownTab()).toBe("packages"));
     expect(
       screen.getByTestId("settings-link").getAttribute("aria-current"),
     ).toBe("page");
     click(tabLink("About"));
     click(tabLink("Danger Zone"));
-    await vi.waitFor(() => expect(shownTab()).toBe("danger"));
+    await waitForRoute(() => expect(shownTab()).toBe("danger"));
     // Already on settings: the sidebar link keeps the open tab.
     click(screen.getByTestId("settings-link"));
     expect(history.location.pathname).toBe("/settings/danger-zone");
 
     click(screen.getByRole("button", { name: "Close" }));
-    await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
+    await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     expect(history.location.pathname).toBe("/");
     expect(history.location.search).toBe("?theme=dark");
     expect(history.location.state.__TSR_index).toBe(0);
@@ -310,34 +319,78 @@ describe("Connect settings page", () => {
       "package-manager": tab("packages"),
       "danger-zone": DeletingTab,
     });
-    await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
+    await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     click(screen.getByTestId("settings-link"));
-    click(await screen.findByRole("link", { name: "Danger Zone" }));
-    click(await screen.findByRole("button", { name: "Delete" }));
-    await vi.waitFor(() =>
+    click(await screen.findByRole("link", { name: "Danger Zone" }, ROUTE_LOAD));
+    click(await screen.findByRole("button", { name: "Delete" }, ROUTE_LOAD));
+    await waitForRoute(() =>
       expect(
         Reflect.get(history.location.state, "phOpenedFrom"),
       ).toBeUndefined(),
     );
 
     click(screen.getByRole("button", { name: "Close" }));
-    await vi.waitFor(() => expect(history.location.pathname).toBe("/"));
+    await waitForRoute(() => expect(history.location.pathname).toBe("/"));
   });
 
   it("closes a deep-linked settings page to home", async () => {
     const { history } = mount("/settings/about");
-    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    await waitForRoute(() => expect(shownTab()).toBe("about"));
     click(screen.getByRole("button", { name: "Close" }));
-    await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
+    await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     expect(history.location.pathname).toBe("/");
   });
 
-  it("opens the page for showPHModal({ type: 'settings' })", async () => {
-    const { history } = mount("/");
-    await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
-    act(() => showPHModal({ type: "settings" }));
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
-    expect(store.modal).toBeUndefined();
+  it("lists Access Tokens once a switchboard is found to issue them, without a reload", async () => {
+    mount("/settings/about");
+    await waitForRoute(() => expect(shownTab()).toBe("about"));
+    expect(screen.queryByRole("link", { name: "Access Tokens" })).toBeNull();
+    const service = {
+      hosts: [
+        {
+          base: "http://sb.test",
+          issuer: "http://sb.test",
+          graphqlUrl: "http://sb.test/graphql",
+        },
+      ],
+      approval: () => "browser" as const,
+      signer: () => "Anonymous 0x1a2b…9f3c, this browser's pseudonym",
+      list: vi.fn(() => Promise.resolve([])),
+      withdraw: vi.fn(),
+      start: vi.fn(),
+      approve: vi.fn(),
+      collect: vi.fn(),
+      cancel: vi.fn(),
+    };
+    try {
+      act(() => {
+        store.accessTokens = service;
+      });
+      // Found after boot: the tab joins the others, before Danger Zone.
+      const nav = screen.getByRole("navigation", { name: "Settings" });
+      await waitForRoute(() =>
+        expect(
+          Array.from(nav.querySelectorAll("a")).map((a) => a.textContent),
+        ).toEqual([
+          "Package Manager",
+          "Default Editors",
+          "Access Tokens",
+          "Reports",
+          "Danger Zone",
+          "About",
+        ]),
+      );
+      click(tabLink("Access Tokens"));
+      await waitForRoute(() =>
+        expect(
+          screen.getByText(/No access tokens on this switchboard yet/),
+        ).toBeTruthy(),
+      );
+      expect(service.list).toHaveBeenCalledWith(service.hosts[0]);
+    } finally {
+      act(() => {
+        store.accessTokens = undefined;
+      });
+    }
   });
 });

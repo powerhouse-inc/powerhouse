@@ -2,6 +2,8 @@
 import {
   OPENED_FROM_STATE_KEY,
   SETTINGS_PATH,
+  subscribePHStore,
+  type PHStore,
 } from "@powerhousedao/reactor-browser";
 import type {
   AnyRoute,
@@ -11,7 +13,7 @@ import type {
 } from "@tanstack/react-router";
 import { notFound, redirect, useRouter } from "@tanstack/react-router";
 import type { ComponentType } from "react";
-import { useMemo } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useRoutesById } from "./route-tree.js";
 import type { ConnectRouterContext } from "./drive-route-loader.js";
 import { appTitle } from "./titles.js";
@@ -82,10 +84,38 @@ export function settingsTabs(router: AnyRouter): SettingsTabEntry[] {
   );
 }
 
+/** Calls `onChange` on any change of `store`; nothing for one it cannot watch. */
+function watchStore(store: PHStore | undefined, onChange: () => void) {
+  if (!store) return () => {};
+  try {
+    return subscribePHStore(store, onChange);
+  } catch {
+    // Not a store made by createPHStore (a test's plain object).
+    return () => {};
+  }
+}
+
+/**
+ * The enabled settings tabs, in order. A tab's `enabled` may read the
+ * router's store (Access Tokens: a switchboard found after boot to issue
+ * them), so they are read again when it changes.
+ */
 export function useSettingsTabs() {
   const router = useRouter();
   const routesById = useRoutesById();
-  return useMemo(() => settingsTabs(router), [router, routesById]);
+  const store = (
+    router.options.context as Partial<ConnectRouterContext> | undefined
+  )?.store;
+  const subscribe = useCallback(
+    (onChange: () => void) => watchStore(store, onChange),
+    [store],
+  );
+  const enabled = () =>
+    settingsTabs(router)
+      .map((tab) => tab.id)
+      .join("\n");
+  const shown = useSyncExternalStore(subscribe, enabled, enabled);
+  return useMemo(() => settingsTabs(router), [router, routesById, shown]);
 }
 
 /** Whether `matches` show a tab that may stay: not bare /settings, not a disabled tab. */

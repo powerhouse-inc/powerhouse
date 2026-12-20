@@ -4,25 +4,37 @@ import {
   AuthEnforcementDisabledError,
   BatchJobFailedError,
   type BatchWriteHandle,
+  type ChannelConfig,
   ChannelError,
   ChannelErrorSource,
+  completesSignedDeletes,
+  type ConnectionStateSnapshot,
   consolidateSyncOperations,
   type ConsistencyToken,
+  type DeleteAuthorizer,
   type DocumentRelationship,
   DriveCollectionId,
   envelopesToSyncOperations,
   type ExecutionJobPlan,
-  type IDriveClient,
+  GQL_CHANNEL_TYPE,
+  InvalidSignedDeleteError,
+  isDriveAuthError,
   type IReactorReadClient,
   type IReactorWriteClient,
+  type ISyncInspector,
   type ISyncManager,
   type JobInfo,
   JOB_NOT_FOUND_ERROR_NAME,
   JobStatus,
+  type JwtHandler,
   type OperationFilter,
   type PagedResults,
   type PagingOptions,
+  parseDriveUrl,
+  type PropagationMode,
+  type Remote as SyncRemote,
   type RemoteFilter,
+  type RemoteSyncInspection,
   type SearchFilter,
   supportsPurgeRefusals,
   syncOperationErrorType,
@@ -63,7 +75,8 @@ const DEFAULT_BRANCH = "main";
  *   runs in a query.
  * - `pollSyncEnvelopes`, `syncHolds` and `peerAgreement` serve peers from the
  *   operation index and the sync tables through the sync manager; they touch
- *   neither client.
+ *   neither client. `remotes` reads the sync manager and its inspector, for
+ *   an operator.
  * - `undoRedoTargets` resolves against the write side's operation log, as an
  *   undo does before it submits.
  * - `jobStatus` answers from the job tracker, which the read half exposes.
@@ -77,6 +90,7 @@ export const WRITE_SIDE_QUERIES = {
   pollSyncEnvelopes: "syncManager",
   syncHolds: "syncManager",
   peerAgreement: "syncManager",
+  remotes: "syncManager",
   jobStatus: "read",
 } as const satisfies Record<string, "write" | "read" | "syncManager">;
 
@@ -120,6 +134,29 @@ async function removeNodeFromDrive(
 ): Promise<void> {
   const handle = await clients.write.drives.removeNode(driveId, nodeId);
   await handle.readable;
+}
+
+/**
+ * The write each returned document was read back for, keyed by the GraphQL
+ * object a mutation hands out. Its `operations` field reads pinned to that
+ * write (see `IReactorReadClient.getOperations`): a later write to the
+ * document, such as a processor deleting it in reaction, would otherwise fail
+ * the response of a write that succeeded.
+ */
+const readBacks = new WeakMap<object, ReadBackTarget>();
+
+/** Marks `document`, a mutation's result, as the read-back of `target`. */
+export function asReadBackOf<TDocument extends object>(
+  document: TDocument,
+  target: ReadBackTarget,
+): TDocument {
+  readBacks.set(document, target);
+  return document;
+}
+
+/** The write `document` was read back for, when a mutation returned it. */
+export function readBackOf(document: object): ReadBackTarget | undefined {
+  return readBacks.get(document);
 }
 
 /**
@@ -775,6 +812,7 @@ export async function documentOperations(
     } | null;
   },
   subject?: AuthSubject,
+  consistencyToken?: ConsistencyToken,
 ): Promise<ReactorOperationResultPage> {
   let view: ViewFilter | undefined = subject ? { subject } : undefined;
   const branch = fromInputMaybe(args.filter.branch);
@@ -823,6 +861,8 @@ export async function documentOperations(
       view,
       operationFilter,
       paging,
+      undefined,
+      consistencyToken,
     );
   } catch (error) {
     throw new GraphQLError(
@@ -964,8 +1004,6 @@ export async function createDocument(
     document: unknown;
     parentIdOrSlug?: string | null;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   // Validate that document is a PHDocument
@@ -1014,7 +1052,7 @@ export async function createDocument(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1029,8 +1067,6 @@ export async function createEmptyDocument(
     parentIdOrSlug?: string | null;
     name?: string | null;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   const parentIdOrSlug = fromInputMaybe(args.parentIdOrSlug);
@@ -1068,7 +1104,7 @@ export async function createEmptyDocument(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1086,8 +1122,6 @@ export async function createDocumentWithInitialState(
     preferredEditor?: string | null;
     initialState: Record<string, Record<string, unknown>>;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
   subject?: AuthSubject,
 ): Promise<ReturnType<typeof toGqlPhDocument>> {
   const parentIdOrSlug = fromInputMaybe(args.parentIdOrSlug);
@@ -1174,7 +1208,7 @@ export async function createDocumentWithInitialState(
   const result = await readAsCaller(clients.read, receipt, subject);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert created document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1223,7 +1257,7 @@ export async function execute(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert executed document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1483,7 +1517,7 @@ export async function mutateDocument(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert mutated document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1562,7 +1596,7 @@ export async function renameDocument(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert renamed document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1601,7 +1635,7 @@ export async function setPreferredEditor(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert updated document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1642,7 +1676,7 @@ export async function addRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1684,7 +1718,7 @@ export async function updateRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1722,7 +1756,7 @@ export async function removeRelationship(
   const result = await readAsCaller(clients.read, receipt, subject, branch);
 
   try {
-    return toGqlPhDocument(result);
+    return asReadBackOf(toGqlPhDocument(result), receipt);
   } catch (error) {
     throw new GraphQLError(
       `Failed to convert document to GraphQL: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1773,8 +1807,8 @@ export async function moveRelationship(
 
   try {
     return {
-      source: toGqlPhDocument(result.source),
-      target: toGqlPhDocument(result.target),
+      source: asReadBackOf(toGqlPhDocument(result.source), removed),
+      target: asReadBackOf(toGqlPhDocument(result.target), added),
     };
   } catch (error) {
     throw new GraphQLError(
@@ -1783,16 +1817,33 @@ export async function moveRelationship(
   }
 }
 
+/**
+ * Deletes a document. With `signedDelete` (the caller's own signed
+ * DELETE_DOCUMENT of it) the host completes that delete as its own work,
+ * asking `mayDelete` for each document it removes; see
+ * `ISignedDeleteWriteClient.deleteSigned`. Without one the host is asked to
+ * build the delete, which the caller writes refuse unless the request
+ * delegated a signer to the host.
+ */
 export async function deleteDocument(
   clients: RequestClients,
   args: {
     idOrSlug: string;
     propagate?: GqlPropagationMode | null;
+    signedDelete?: ActionInput | null;
+    mayDelete?: DeleteAuthorizer;
   },
-  /** @deprecated Unused: drive writes go through `clients.write.drives`. */
-  _reactorDriveClient?: IDriveClient,
 ): Promise<boolean> {
   const propagate = toReactorPropagationMode(args.propagate);
+  if (args.signedDelete) {
+    await deleteSigned(
+      clients.write,
+      args.signedDelete,
+      propagate,
+      args.mayDelete,
+    );
+    return true;
+  }
 
   try {
     // Cascade discovery reads the relationship graph, as it always has.
@@ -1821,15 +1872,67 @@ export async function deleteDocument(
   }
 }
 
+/** Completes the caller's signed delete; see {@link deleteDocument}. */
+async function deleteSigned(
+  write: IReactorWriteClient | Pick<IReactorWriteClient, "deleteDocuments">,
+  signedDelete: ActionInput,
+  propagate: PropagationMode | undefined,
+  mayDelete: DeleteAuthorizer | undefined,
+): Promise<void> {
+  if (!completesSignedDeletes(write)) {
+    throw new GraphQLError("This host cannot complete a signed delete", {
+      extensions: { code: "BAD_USER_INPUT" },
+    });
+  }
+  const [action] = toSubmittableActions([signedDelete]);
+  try {
+    const handle = await write.deleteSigned({
+      action,
+      ...(propagate === undefined ? {} : { propagate }),
+      ...(mayDelete ? { mayDelete } : {}),
+    });
+    await handle.readable;
+  } catch (error) {
+    throw new GraphQLError(
+      `Failed to delete document: ${error instanceof Error ? error.message : "Unknown error"}`,
+      InvalidSignedDeleteError.isError(error)
+        ? { extensions: { code: "BAD_USER_INPUT" } }
+        : undefined,
+    );
+  }
+}
+
+/** The document a signed DELETE_DOCUMENT deletes, or undefined for any other action. */
+export function signedDeleteTarget(
+  signedDelete: ActionInput,
+): string | undefined {
+  const documentId = (signedDelete.input as { documentId?: unknown } | null)
+    ?.documentId;
+  return signedDelete.type === "DELETE_DOCUMENT" &&
+    typeof documentId === "string"
+    ? documentId
+    : undefined;
+}
+
 export async function deleteDocuments(
   write: Pick<IReactorWriteClient, "deleteDocuments">,
   args: {
     idsOrSlugs: readonly string[];
     propagate?: GqlPropagationMode | null;
+    signedDeletes?: readonly ActionInput[] | null;
+    mayDelete?: DeleteAuthorizer;
   },
 ): Promise<boolean> {
   const propagate = toReactorPropagationMode(args.propagate);
   const idsOrSlugs = [...args.idsOrSlugs];
+  if (args.signedDeletes) {
+    await Promise.all(
+      args.signedDeletes.map((signedDelete) =>
+        deleteSigned(write, signedDelete, propagate, args.mayDelete),
+      ),
+    );
+    return true;
+  }
 
   try {
     const handles = await write.deleteDocuments(idsOrSlugs, propagate);
@@ -1963,6 +2066,412 @@ export function peerAgreement(
       remoteNames: agreement.limitedBy(args.collectionId, protocol),
     })),
   };
+}
+
+/** `connecting`, `live`, `error`, or `refused` when the peer refused this host's credential. */
+export type RemoteState = "connecting" | "live" | "error" | "refused";
+
+/** One row of `Query.remotes`: a remote's status, for an operator or a launcher. */
+export type RemoteRow = {
+  name: string;
+  collectionId: string;
+  url: string | null;
+  state: RemoteState;
+  lastSyncedAtUtcMs: string | null;
+  peerSeenAtUtcMs: string | null;
+  error: string | null;
+  /** The channel's dead-letter mailbox depth, as `inspection { remotes }` counts it. */
+  deadLetters: number;
+};
+
+/** A remote a remote-drive mutation registered, or found already registered. */
+export type AttachedRemoteDrive = {
+  remote: RemoteRow;
+  added: boolean;
+};
+
+function channelUrl(config: ChannelConfig): string | null {
+  const url = config.parameters.url;
+  return typeof url === "string" ? url : null;
+}
+
+function remoteState(snapshot: ConnectionStateSnapshot): RemoteState {
+  switch (snapshot.state) {
+    case "connected":
+      return "live";
+    case "connecting":
+    case "reconnecting":
+      return "connecting";
+    case "error":
+    case "disconnected":
+      return snapshot.requiresAuth ? "refused" : "error";
+  }
+}
+
+function remoteStateError(
+  state: RemoteState,
+  snapshot: ConnectionStateSnapshot,
+): string | null {
+  switch (state) {
+    case "refused":
+      return "The peer refused this host's credential";
+    case "error":
+      return snapshot.state === "disconnected"
+        ? "The channel is shut down"
+        : "The last request to the peer failed";
+    default:
+      return null;
+  }
+}
+
+/** The later of the two cursors' last sync. */
+function lastSyncedAt(inspection: RemoteSyncInspection | undefined) {
+  const times = [
+    inspection?.inboxCursor.lastSyncedAtUtcMs,
+    inspection?.outboxCursor.lastSyncedAtUtcMs,
+  ].filter((time): time is number => typeof time === "number");
+  return times.length > 0 ? String(Math.max(...times)) : null;
+}
+
+function liveRemoteRow(
+  remote: SyncRemote,
+  inspection: RemoteSyncInspection | undefined,
+): RemoteRow {
+  const snapshot = remote.channel.getConnectionState();
+  const state = remoteState(snapshot);
+  return {
+    name: remote.meta.name,
+    collectionId: remote.meta.collectionId.key,
+    url: channelUrl(remote.meta.channelConfig),
+    state,
+    lastSyncedAtUtcMs: lastSyncedAt(inspection),
+    peerSeenAtUtcMs: remote.meta.peer
+      ? String(remote.meta.peer.receivedAtUtcMs)
+      : null,
+    error: remoteStateError(state, snapshot),
+    deadLetters: remote.channel.deadLetter.items.length,
+  };
+}
+
+/**
+ * This host's sync remotes: those with a channel (`syncManager.list()`, each
+ * channel's connection state), then those whose channel did not connect
+ * (their records kept for a retry), which only the sync inspector lists. The
+ * inspector also gives the cursors' last sync times; it is the source
+ * `inspection { remotes }` reads, so both list the same remotes.
+ */
+export async function remotes(
+  syncManager: ISyncManager,
+  inspector: ISyncInspector | undefined,
+): Promise<RemoteRow[]> {
+  const inspections = inspector ? await inspector.inspectRemotes() : [];
+  const byName = new Map(
+    inspections.map((inspection) => [inspection.remoteName, inspection]),
+  );
+  const rows = syncManager
+    .list()
+    .map((remote) => liveRemoteRow(remote, byName.get(remote.meta.name)));
+  const live = new Set(rows.map((row) => row.name));
+  for (const inspection of inspections) {
+    const unconnected = inspection.unconnected;
+    if (!unconnected || live.has(inspection.remoteName)) continue;
+    rows.push({
+      name: inspection.remoteName,
+      collectionId: unconnected.collectionId,
+      url: unconnected.url ?? null,
+      state: inspection.connection.snapshot.requiresAuth ? "refused" : "error",
+      lastSyncedAtUtcMs: lastSyncedAt(inspection),
+      peerSeenAtUtcMs: null,
+      error: unconnected.error,
+      deadLetters: inspection.mailboxDepths.deadLetter,
+    });
+  }
+  return rows;
+}
+
+/** `remote-drive-<driveId>`, or the first `-<n>` after it that is free. */
+export function remoteDriveName(
+  driveId: string,
+  taken: ReadonlySet<string>,
+): string {
+  const base = `remote-drive-${driveId}`;
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const name = `${base}-${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+/** A failure after which the sync manager keeps the remote's record. */
+function keepsRecord(error: unknown): boolean {
+  if (isDriveAuthError(error)) return true;
+  const category = (error as { category?: unknown } | null)?.category;
+  return category === "network" || category === "timeout";
+}
+
+/** Per sync manager, by collection and endpoint: the attach under way. */
+const attachesInFlight = new WeakMap<
+  ISyncManager,
+  Map<string, Promise<AttachedRemoteDrive>>
+>();
+
+/**
+ * Syncs `driveId` with the peer at `endpoint` (its GraphQL URL) through a
+ * `gql` request channel. A remote already syncing that drive with that peer
+ * is returned as it is (`added: false`), so a restart or a repeated call adds
+ * nothing; one stored but not connected is retried under its own name. A new
+ * one is named by {@link remoteDriveName}. A remote whose first contact fails
+ * is kept by the sync manager and returned in state `error` or `refused`;
+ * only a failure that drops it (an unusable config) throws. A call made while
+ * another for the same drive and peer is under way (a double submit, or the
+ * boot and a mutation) joins it and gets its row with `added: false`.
+ */
+export async function attachRemoteDrive(
+  syncManager: ISyncManager,
+  inspector: ISyncInspector | undefined,
+  driveId: string,
+  endpoint: string,
+): Promise<AttachedRemoteDrive> {
+  const key = `${DriveCollectionId.forDrive(driveId).key} ${endpoint}`;
+  let inFlight = attachesInFlight.get(syncManager);
+  if (!inFlight) {
+    inFlight = new Map();
+    attachesInFlight.set(syncManager, inFlight);
+  }
+  const pending = inFlight.get(key);
+  if (pending) {
+    return { remote: (await pending).remote, added: false };
+  }
+  const attaching = attachOnce(syncManager, inspector, driveId, endpoint);
+  inFlight.set(key, attaching);
+  try {
+    return await attaching;
+  } finally {
+    inFlight.delete(key);
+  }
+}
+
+async function attachOnce(
+  syncManager: ISyncManager,
+  inspector: ISyncInspector | undefined,
+  driveId: string,
+  endpoint: string,
+): Promise<AttachedRemoteDrive> {
+  const collectionId = DriveCollectionId.forDrive(driveId);
+  const rows = await remotes(syncManager, inspector);
+  const same = rows.find(
+    (row) => row.collectionId === collectionId.key && row.url === endpoint,
+  );
+  const live = same
+    ? syncManager.list().find((remote) => remote.meta.name === same.name)
+    : undefined;
+  if (same && live) return { remote: same, added: false };
+
+  const name =
+    same?.name ?? remoteDriveName(driveId, new Set(rows.map((r) => r.name)));
+  try {
+    await syncManager.add(name, collectionId, {
+      type: GQL_CHANNEL_TYPE,
+      parameters: { url: endpoint },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const kept = (await remotes(syncManager, inspector)).find(
+      (row) => row.name === name,
+    );
+    if (kept) return { remote: kept, added: true };
+    if (!inspector && keepsRecord(error)) {
+      return {
+        remote: {
+          name,
+          collectionId: collectionId.key,
+          url: endpoint,
+          state: isDriveAuthError(error) ? "refused" : "error",
+          lastSyncedAtUtcMs: null,
+          peerSeenAtUtcMs: null,
+          error: message,
+          deadLetters: 0,
+        },
+        added: true,
+      };
+    }
+    throw new GraphQLError(`Failed to add remote "${name}": ${message}`);
+  }
+  const added = (await remotes(syncManager, inspector)).find(
+    (row) => row.name === name,
+  );
+  return {
+    remote: added ?? liveRemoteRow(syncManager.getByName(name), undefined),
+    added: true,
+  };
+}
+
+/** What `GET <host>/d/<drive>` answers with, as far as a remote needs it. */
+export type RemoteDriveInfo = { id: string; graphqlEndpoint: string };
+
+/** How long a peer has to answer a drive-info read, body included. */
+export const DRIVE_INFO_TIMEOUT_MS = 10_000;
+
+/** The drive id or slug a drive URL names: its last path segment. */
+function driveRefOf(url: URL): string {
+  const segment = url.pathname.split("/").filter(Boolean).pop() ?? "";
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+function fetchFailure(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const cause = (error as { cause?: unknown }).cause;
+  return cause instanceof Error
+    ? `${error.message} (${cause.message})`
+    : error.message;
+}
+
+/**
+ * Reads a peer's drive info (`GET <host>/d/<drive>`), with this host's sync
+ * bearer whenever there is one: a peer under DOCUMENT_PERMISSIONS refuses a
+ * protected drive to an anonymous caller. As reactor-browser's
+ * `fetchDriveInfo`, for a server: a refusal or an absent drive throws.
+ *
+ * The bearer is never sent on: a redirect is refused, and the peer has
+ * `timeoutMs` to answer. Its answer is checked, since it decides what this
+ * host syncs and where to: the drive must be the one the URL names (by id or
+ * slug), so a peer cannot answer with the id of another drive this host holds
+ * and have it pushed, and the GraphQL endpoint must be on the URL's origin.
+ */
+export async function fetchRemoteDriveInfo(
+  url: string,
+  jwtHandler: JwtHandler | undefined,
+  timeoutMs: number = DRIVE_INFO_TIMEOUT_MS,
+): Promise<RemoteDriveInfo> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new GraphQLError(`Not a drive URL: ${url}`);
+  }
+  let token: string | undefined;
+  try {
+    token = await jwtHandler?.(url);
+  } catch {
+    token = undefined;
+  }
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      redirect: "error",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new GraphQLError(`${url} did not answer within ${timeoutMs} ms`);
+    }
+    throw new GraphQLError(`Could not reach ${url}: ${fetchFailure(error)}`);
+  }
+  let body: {
+    id?: unknown;
+    slug?: unknown;
+    graphqlEndpoint?: unknown;
+    reason?: unknown;
+  };
+  try {
+    body = (await response.json()) as typeof body;
+  } catch {
+    body = {};
+  }
+  if (!response.ok) {
+    const reason = typeof body.reason === "string" ? ` (${body.reason})` : "";
+    throw new GraphQLError(
+      `Failed to resolve drive info from ${url}: HTTP ${response.status}${reason}`,
+    );
+  }
+  if (typeof body.id !== "string" || !body.id) {
+    throw new GraphQLError(`${url} did not answer with a drive`);
+  }
+  const named = driveRefOf(target);
+  if (body.id !== named && body.slug !== named) {
+    throw new GraphQLError(
+      `${url} answered with drive "${body.id}", which is not the drive "${named}" the URL names`,
+    );
+  }
+  if (typeof body.graphqlEndpoint !== "string") {
+    return { id: body.id, graphqlEndpoint: parseDriveUrl(url).graphqlEndpoint };
+  }
+  let endpoint: URL;
+  try {
+    endpoint = new URL(body.graphqlEndpoint, target);
+  } catch {
+    throw new GraphQLError(
+      `${url} answered with an unusable GraphQL endpoint: ${body.graphqlEndpoint}`,
+    );
+  }
+  if (endpoint.origin !== target.origin) {
+    throw new GraphQLError(
+      `${url} names a GraphQL endpoint on another origin (${endpoint.href}); add the drive by its URL on that origin`,
+    );
+  }
+  return { id: body.id, graphqlEndpoint: endpoint.href };
+}
+
+/** Syncs a peer's drive; see {@link attachRemoteDrive}. */
+export async function addRemoteDrive(
+  syncManager: ISyncManager,
+  source: { inspector?: ISyncInspector; jwtHandler?: JwtHandler },
+  args: { url: string },
+): Promise<RemoteRow> {
+  const info = await fetchRemoteDriveInfo(args.url, source.jwtHandler);
+  const attached = await attachRemoteDrive(
+    syncManager,
+    source.inspector,
+    info.id,
+    info.graphqlEndpoint,
+  );
+  return attached.remote;
+}
+
+/**
+ * Pushes a drive of this host to a peer that may not hold it yet: the remote
+ * is registered without reading the peer's drive info, on the GraphQL
+ * endpoint `parseDriveUrl` derives from `url`. `driveId` is the local drive's
+ * canonical id, which the collection is keyed on.
+ */
+export async function publishDrive(
+  syncManager: ISyncManager,
+  inspector: ISyncInspector | undefined,
+  args: { url: string; driveId: string },
+): Promise<RemoteRow> {
+  let endpoint: string;
+  try {
+    endpoint = parseDriveUrl(args.url).graphqlEndpoint;
+  } catch {
+    throw new GraphQLError(`Not a drive URL: ${args.url}`);
+  }
+  const attached = await attachRemoteDrive(
+    syncManager,
+    inspector,
+    args.driveId,
+    endpoint,
+  );
+  return attached.remote;
+}
+
+/** Stops syncing with a remote, connected or not, and forgets it. */
+export async function removeRemoteDrive(
+  syncManager: ISyncManager,
+  args: { name: string },
+): Promise<boolean> {
+  try {
+    await syncManager.remove(args.name);
+  } catch (error) {
+    throw new GraphQLError(
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+  return true;
 }
 
 /**
@@ -2443,12 +2952,17 @@ export async function silenceUnversionedPoll(
  * The `ordinal` in each operation's context is the client's local ordinal.
  * It must be preserved because the inbox mailbox tracks applied ordinals
  * and returns the highest one as `ackOrdinal` in pollSyncEnvelopes.
+ *
+ * `onQueued` is called each time an inbox takes its operations, with the ids
+ * of the documents they are for: a later failure (another channel's inbox,
+ * the received markers) does not take back operations already queued.
  */
 export async function pushSyncEnvelopes(
   syncManager: ISyncManager,
   args: {
     envelopes: SyncEnvelopeArg[];
   },
+  onQueued?: (documentIds: ReadonlySet<string>) => void,
 ): Promise<boolean> {
   type RemoteRef = ReturnType<ISyncManager["getById"]>;
   const remoteSyncOps = new Map<RemoteRef, SyncOperation[]>();
@@ -2497,6 +3011,7 @@ export async function pushSyncEnvelopes(
     }
 
     remote.channel.inbox.add(...consolidated);
+    onQueued?.(new Set(consolidated.map((op) => op.documentId)));
   }
 
   // A received marker is stored before the pusher hears it arrived.
