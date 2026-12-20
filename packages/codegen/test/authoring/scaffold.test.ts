@@ -28,6 +28,7 @@ import {
   read,
   readJson,
   removePackage,
+  schemaFirstSpecPath,
   todo,
   typeCheck,
   tree,
@@ -509,13 +510,7 @@ it("allows the family and its exported manifest to be selected together", async 
 it("refuses a stored schema-first spec with the same document type", async () => {
   mkdirSync(join(dir, "document-models/existing"), { recursive: true });
   const fixture: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../vetra/document-models/subgraph-module/subgraph-module.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
+    readFileSync(schemaFirstSpecPath, "utf8"),
   );
   writeFileSync(
     join(dir, "document-models/existing/existing.json"),
@@ -533,15 +528,7 @@ it("refuses a stored schema-first spec with the same document type", async () =>
 
 it("refuses a scaffold that shares a directory and aggregate export with a stored model", async () => {
   const fixture = DocumentModelGlobalStateSchema().parse(
-    JSON.parse(
-      readFileSync(
-        new URL(
-          "../../../vetra/document-models/subgraph-module/subgraph-module.json",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    ),
+    JSON.parse(readFileSync(schemaFirstSpecPath, "utf8")),
   );
   mkdirSync(join(dir, "document-models/todo-list"), { recursive: true });
   writeFileSync(

@@ -75,10 +75,7 @@ it("writes each project's files into its own directory, whatever the process's c
 it("reads a relative spec path from the project", async () => {
   const root = makeProjectDir("@acme/modules");
   copyFileSync(
-    join(
-      import.meta.dirname,
-      "../../../vetra/document-models/subgraph-module/subgraph-module.json",
-    ),
+    join(import.meta.dirname, "../../test/fixtures/subgraph-module.json"),
     join(root, "subgraph-module.json"),
   );
   const project = buildTsMorphProject(root);

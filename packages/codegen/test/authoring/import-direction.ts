@@ -490,7 +490,6 @@ export function importDirectionViolations(
   }
 
   function checkNode(file: string, source: ts.SourceFile, node: ts.Node) {
-    const path = rel(file);
     const specifier = specifierOf(node);
     if (specifier) checkImport(file, source, node, specifier);
     if (generationSet.has(file) && !isFlagSwitch(file)) {
@@ -569,8 +568,8 @@ export function importDirectionViolations(
     "packages/reactor/src",
     "packages/reactor-workflow/src",
     "packages/workflow/pieces",
-    "packages/vetra/src",
-    "packages/vetra/processors",
+    "packages/vetra/document-models",
+    "packages/vetra/editors",
     "apps/switchboard/src",
   ]
     .flatMap((directory) => walk(join(root, directory)))
