@@ -1,18 +1,17 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { AudienceSheetV1 } from "../../document-models/audience-sheet/index.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import { actions } from "document-models/audience-sheet";
-import type {
-  AudienceSheetAction,
-  AudienceSheetDocument,
-} from "document-models/audience-sheet";
 import { AgentFeedbackSection } from "../shared/AgentFeedback.js";
 import { SegmentsSection } from "./components/sections.js";
+
+const { actions } = AudienceSheetV1;
 
 export function AudienceSheetEditor({
   document,
   dispatch,
 }: {
-  document: AudienceSheetDocument;
-  dispatch: DocumentDispatch<AudienceSheetAction>;
+  document: DocumentOf<typeof AudienceSheetV1>;
+  dispatch: DocumentDispatch<ActionOf<typeof AudienceSheetV1>>;
 }) {
   const state = document.state.global;
   return (

@@ -1,41 +1,25 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
+import type { DocumentOf, InputOf } from "document-model";
+import { ProcessorModuleV1 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { replayDocument } from "@powerhousedao/shared/document-model";
-import { generateMock } from "@powerhousedao/shared/document-model/mock";
-import type {
-  AddDocumentTypeInput,
-  ProcessorModuleDocument,
-  SetProcessorNameInput,
-  SetProcessorTypeInput,
-} from "@powerhousedao/vetra/document-models/processor-module";
-import {
-  addDocumentType,
-  AddDocumentTypeInputSchema,
-  addProcessorApp,
-  isProcessorModuleDocument,
-  reducer,
-  removeDocumentType,
-  RemoveDocumentTypeInputSchema,
-  removeProcessorApp,
-  setProcessorName,
-  SetProcessorNameInputSchema,
-  setProcessorStatus,
-  SetProcessorStatusInputSchema,
-  setProcessorType,
-  SetProcessorTypeInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/processor-module";
-import {
-  AddProcessorAppInputSchema,
-  RemoveProcessorAppInputSchema,
-} from "document-models/processor-module/v1";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type AddDocumentTypeInput = InputOf<typeof declared.AddDocumentTypeInput>;
+type SetProcessorNameInput = InputOf<typeof declared.SetProcessorNameInput>;
+type SetProcessorTypeInput = InputOf<typeof declared.SetProcessorTypeInput>;
+const { utils, reducer } = ProcessorModuleV1;
+const {
+  addDocumentType,
+  addProcessorApp,
+  removeDocumentType,
+  removeProcessorApp,
+  setProcessorName,
+  setProcessorStatus,
+  setProcessorType,
+} = ProcessorModuleV1.actions;
+
 describe("BaseOperations Operations", () => {
-  let document: ProcessorModuleDocument;
+  let document: DocumentOf<typeof ProcessorModuleV1>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -347,11 +331,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setProcessorName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetProcessorNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setProcessorName(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PROCESSOR_NAME",
@@ -364,11 +348,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setProcessorType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetProcessorTypeInputSchema());
+    const input = { type: "relational" };
 
     const updatedDocument = reducer(document, setProcessorType(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PROCESSOR_TYPE",
@@ -381,11 +365,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle addDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(AddDocumentTypeInputSchema());
+    const input = { id: "note", documentType: "example/note" };
 
     const updatedDocument = reducer(document, addDocumentType(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "ADD_DOCUMENT_TYPE",
@@ -398,11 +382,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle removeDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(RemoveDocumentTypeInputSchema());
+    const input = { id: "note" };
 
     const updatedDocument = reducer(document, removeDocumentType(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "REMOVE_DOCUMENT_TYPE",
@@ -415,11 +399,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setProcessorStatus operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetProcessorStatusInputSchema());
+    const input = { status: "DRAFT" as const };
 
     const updatedDocument = reducer(document, setProcessorStatus(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PROCESSOR_STATUS",
@@ -459,11 +443,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle addProcessorApp operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(AddProcessorAppInputSchema());
+    const input = { processorApp: "connect" };
 
     const updatedDocument = reducer(document, addProcessorApp(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "ADD_PROCESSOR_APP",
@@ -476,11 +460,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle removeProcessorApp operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(RemoveProcessorAppInputSchema());
+    const input = { processorApp: "connect" };
 
     const updatedDocument = reducer(document, removeProcessorApp(input));
 
-    expect(isProcessorModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "REMOVE_PROCESSOR_APP",

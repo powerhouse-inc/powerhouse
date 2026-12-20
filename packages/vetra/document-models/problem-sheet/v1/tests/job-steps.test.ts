@@ -1,12 +1,9 @@
-import {
-  addJobStep,
-  reducer,
-  removeJobStep,
-  reorderJobSteps,
-  updateJobStep,
-  utils,
-} from "document-models/problem-sheet/v1";
+import { ProblemSheetV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = ProblemSheetV1;
+const { addJobStep, removeJobStep, reorderJobSteps, updateJobStep } =
+  ProblemSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

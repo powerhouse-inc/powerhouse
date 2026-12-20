@@ -1,10 +1,8 @@
-import {
-  clearContext,
-  reducer,
-  setContext,
-  utils,
-} from "document-models/problem-sheet/v1";
+import { ProblemSheetV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = ProblemSheetV1;
+const { clearContext, setContext } = ProblemSheetV1.actions;
 
 describe("Context operations", () => {
   it("sets the context", () => {

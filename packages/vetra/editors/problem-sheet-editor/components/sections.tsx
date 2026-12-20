@@ -1,21 +1,8 @@
+import type { ActionOf, GlobalStateOf, SourceOf } from "document-model";
+import { ProblemSheetV1 } from "../../../document-models/problem-sheet/index.js";
+import type * as declared from "../../../document-models/problem-sheet/v1/definition.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
-import { actions } from "document-models/problem-sheet";
-import type {
-  Constraint,
-  JobMapStep,
-  JobStatement,
-  JobStep,
-  Motivation,
-  Outcome,
-  OutcomeDirection,
-  OutcomeScope,
-  ProblemSheetAction,
-  ProblemSheetState,
-  Role,
-  RoleKind,
-  Severity,
-} from "document-models/problem-sheet";
 import { useState } from "react";
 import {
   AddButton,
@@ -29,7 +16,21 @@ import {
   Select,
 } from "../../shared/fields.js";
 
-type Dispatch = DocumentDispatch<ProblemSheetAction>;
+type Constraint = SourceOf<typeof declared.Constraint>;
+type JobMapStep = SourceOf<typeof declared.JobMapStep>;
+type JobStatement = SourceOf<typeof declared.JobStatement>;
+type JobStep = SourceOf<typeof declared.JobStep>;
+type Motivation = SourceOf<typeof declared.Motivation>;
+type Outcome = SourceOf<typeof declared.Outcome>;
+type OutcomeDirection = SourceOf<typeof declared.OutcomeDirection>;
+type OutcomeScope = SourceOf<typeof declared.OutcomeScope>;
+type ProblemSheetState = GlobalStateOf<typeof ProblemSheetV1>;
+type Role = SourceOf<typeof declared.Role>;
+type RoleKind = SourceOf<typeof declared.RoleKind>;
+type Severity = SourceOf<typeof declared.Severity>;
+const { actions } = ProblemSheetV1;
+
+type Dispatch = DocumentDispatch<ActionOf<typeof ProblemSheetV1>>;
 
 const MOTIVATIONS: Motivation[] = [
   "WANT_TO",

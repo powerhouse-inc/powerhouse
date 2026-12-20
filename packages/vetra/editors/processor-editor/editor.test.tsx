@@ -1,8 +1,10 @@
+import { ProcessorModuleV1 } from "../../document-models/processor-module/index.js";
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { utils } from "../../document-models/processor-module/index.js";
 import Editor from "./editor.js";
+
+const { utils } = ProcessorModuleV1;
 
 // What the host passes the editor: its document and dispatch.
 let hosted: [unknown, unknown] = [undefined, undefined];

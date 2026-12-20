@@ -1,26 +1,25 @@
+import type { ActionOf, DocumentOf, InputOf } from "document-model";
+import { DocumentEditorV1 } from "../../document-models/document-editor/index.js";
+import type * as declared from "../../document-models/document-editor/v1/definition.js";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import type { EditorProps } from "@powerhousedao/shared/document-model";
-import type {
-  DocumentEditorAction,
-  DocumentEditorDocument,
-} from "../../document-models/document-editor/index.js";
 import { useSetPHDocumentEditorConfig } from "@powerhousedao/reactor-browser";
 import { useCallback } from "react";
-import {
-  addDocumentType,
-  removeDocumentType,
-  setEditorName,
-  setEditorStatus,
-  type AddDocumentTypeInput,
-  type RemoveDocumentTypeInput,
-} from "../../document-models/document-editor/index.js";
 import { DocumentEditorForm } from "./components/DocumentEditorForm.js";
 import { editorConfig } from "./config.js";
+
+type AddDocumentTypeInput = InputOf<typeof declared.AddDocumentTypeInput>;
+type RemoveDocumentTypeInput = InputOf<typeof declared.RemoveDocumentTypeInput>;
+const { addDocumentType, removeDocumentType, setEditorName, setEditorStatus } =
+  DocumentEditorV1.actions;
 
 export default function Editor({
   document,
   dispatch,
-}: EditorProps<DocumentEditorDocument, DocumentEditorAction>) {
+}: EditorProps<
+  DocumentOf<typeof DocumentEditorV1>,
+  ActionOf<typeof DocumentEditorV1>
+>) {
   useSetPHDocumentEditorConfig(editorConfig);
 
   const onEditorNameChange = useCallback(
@@ -56,7 +55,7 @@ export default function Editor({
       <DocumentToolbar document={document} />
       <DocumentEditorForm
         status={document.state.global.status}
-        editorName={document.state.global.name ?? ""}
+        editorName={document.state.global.name}
         documentTypes={document.state.global.documentTypes}
         onEditorNameChange={onEditorNameChange}
         onAddDocumentType={onAddDocumentType}

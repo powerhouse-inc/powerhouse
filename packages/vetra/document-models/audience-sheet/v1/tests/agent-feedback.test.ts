@@ -1,12 +1,13 @@
-import {
+import { AudienceSheetV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = AudienceSheetV1;
+const {
   addSuggestion,
-  reducer,
   removeSuggestion,
   resolveSuggestion,
   setReadyForFeedback,
-  utils,
-} from "document-models/audience-sheet/v1";
-import { describe, expect, it } from "vitest";
+} = AudienceSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

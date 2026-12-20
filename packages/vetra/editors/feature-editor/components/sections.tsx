@@ -1,17 +1,8 @@
+import type { ActionOf, GlobalStateOf, SourceOf } from "document-model";
+import { FeatureV1 } from "../../../document-models/feature/index.js";
+import type * as declared from "../../../document-models/feature/v1/definition.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
-import { actions } from "document-models/feature";
-import type {
-  Effort,
-  Evidence,
-  EvidenceSource,
-  FeatureAction,
-  FeatureScope,
-  FeatureState,
-  FeatureStatus,
-  OutcomeTarget,
-  SegmentRef,
-} from "document-models/feature";
 import { useState } from "react";
 import {
   Card,
@@ -28,7 +19,17 @@ import {
   titleCase,
 } from "../../shared/fields.js";
 
-type Dispatch = DocumentDispatch<FeatureAction>;
+type Effort = SourceOf<typeof declared.Effort>;
+type Evidence = SourceOf<typeof declared.Evidence>;
+type EvidenceSource = SourceOf<typeof declared.EvidenceSource>;
+type FeatureScope = SourceOf<typeof declared.FeatureScope>;
+type FeatureState = GlobalStateOf<typeof FeatureV1>;
+type FeatureStatus = SourceOf<typeof declared.FeatureStatus>;
+type OutcomeTarget = SourceOf<typeof declared.OutcomeTarget>;
+type SegmentRef = SourceOf<typeof declared.SegmentRef>;
+const { actions } = FeatureV1;
+
+type Dispatch = DocumentDispatch<ActionOf<typeof FeatureV1>>;
 
 const SCOPES: FeatureScope[] = [
   "MICRO_MVP",

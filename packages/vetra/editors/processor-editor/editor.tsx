@@ -1,16 +1,17 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { ProcessorModuleV1 } from "../../document-models/processor-module/index.js";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import type { EditorProps } from "@powerhousedao/shared/document-model";
-import type {
-  ProcessorModuleAction,
-  ProcessorModuleDocument,
-} from "../../document-models/processor-module/index.js";
 import { useSetPHDocumentEditorConfig } from "@powerhousedao/reactor-browser";
 import type {
   ProcessorApp,
   ProcessorApps,
 } from "@powerhousedao/shared/processors";
 import { useCallback } from "react";
-import {
+import { ProcessorEditorForm } from "./components/ProcessorEditorForm.js";
+import { editorConfig } from "./config.js";
+
+const {
   addDocumentType,
   addProcessorApp,
   removeDocumentType,
@@ -18,14 +19,15 @@ import {
   setProcessorName,
   setProcessorStatus,
   setProcessorType,
-} from "../../document-models/processor-module/index.js";
-import { ProcessorEditorForm } from "./components/ProcessorEditorForm.js";
-import { editorConfig } from "./config.js";
+} = ProcessorModuleV1.actions;
 
 export default function Editor({
   document,
   dispatch,
-}: EditorProps<ProcessorModuleDocument, ProcessorModuleAction>) {
+}: EditorProps<
+  DocumentOf<typeof ProcessorModuleV1>,
+  ActionOf<typeof ProcessorModuleV1>
+>) {
   useSetPHDocumentEditorConfig(editorConfig);
 
   const onConfirm = useCallback(() => {
@@ -88,9 +90,9 @@ export default function Editor({
         onAddProcessorApp={onAddProcessorApp}
         onRemoveProcessorApp={onRemoveProcessorApp}
         status={document.state.global.status}
-        processorName={document.state.global.name ?? ""}
-        processorType={document.state.global.type ?? ""}
-        documentTypes={document.state.global.documentTypes ?? []}
+        processorName={document.state.global.name}
+        processorType={document.state.global.type}
+        documentTypes={document.state.global.documentTypes}
         processorApps={document.state.global.processorApps as ProcessorApps}
         onConfirm={onConfirm}
       />

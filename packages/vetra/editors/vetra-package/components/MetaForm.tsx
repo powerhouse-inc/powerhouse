@@ -1,5 +1,6 @@
+import type { SourceOf } from "document-model";
+import type * as declared from "../../../document-models/vetra-package/v2/definition.js";
 import { useState } from "react";
-import type { Keyword } from "../../../document-models/vetra-package/index.js";
 import {
   isWebUrl,
   useDraftField,
@@ -9,6 +10,8 @@ import {
   PackageGithubSlotOutlet,
   usePackageGithubSlot,
 } from "../github-slot.js";
+
+type Keyword = SourceOf<typeof declared.Keyword>;
 
 export interface MetaFormProps {
   name: string;

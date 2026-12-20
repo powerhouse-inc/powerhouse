@@ -1,15 +1,8 @@
+import type { ActionOf, GlobalStateOf, SourceOf } from "document-model";
+import { WorkBreakdownStructureV1 } from "../../../document-models/work-breakdown-structure/index.js";
+import type * as declared from "../../../document-models/work-breakdown-structure/v1/definition.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
-import { actions } from "document-models/work-breakdown-structure";
-import type {
-  Task,
-  TaskKind,
-  TaskStatus,
-  WbsStatus,
-  WorkBreakdownStructureAction,
-  WorkBreakdownStructureState,
-  WorkPackage,
-} from "document-models/work-breakdown-structure";
 import { useState } from "react";
 import {
   ClearButton,
@@ -23,7 +16,17 @@ import {
   Section,
 } from "../../shared/fields.js";
 
-type Dispatch = DocumentDispatch<WorkBreakdownStructureAction>;
+type Task = WorkBreakdownStructureState["tasks"][number];
+type TaskKind = SourceOf<typeof declared.TaskKind>;
+type TaskStatus = SourceOf<typeof declared.TaskStatus>;
+type WbsStatus = SourceOf<typeof declared.WbsStatus>;
+type WorkBreakdownStructureState = GlobalStateOf<
+  typeof WorkBreakdownStructureV1
+>;
+type WorkPackage = SourceOf<typeof declared.WorkPackage>;
+const { actions } = WorkBreakdownStructureV1;
+
+type Dispatch = DocumentDispatch<ActionOf<typeof WorkBreakdownStructureV1>>;
 
 const TASK_KINDS: TaskKind[] = [
   "IMPLEMENTATION",

@@ -1,14 +1,15 @@
-import {
+import { BrandSheetV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = BrandSheetV1;
+const {
   clearConcept,
   clearMaxim,
   clearProductName,
-  reducer,
   setConcept,
   setMaxim,
   setProductName,
-  utils,
-} from "document-models/brand-sheet/v1";
-import { describe, expect, it } from "vitest";
+} = BrandSheetV1.actions;
 
 describe("Identity operations", () => {
   it("sets and clears name, maxim, and concept", () => {

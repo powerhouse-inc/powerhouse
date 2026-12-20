@@ -1,5 +1,5 @@
 import { PACKAGE_DOCUMENT_TYPE } from "../../drive-layout/layout.js";
-import { DOCUMENT_TYPES } from "../vetra-drive-app/document-types.js";
+import { DOCUMENT_TYPES } from "../../drive-layout/document-types.js";
 
 /** The package document, the tree's first row. */
 export { PACKAGE_DOCUMENT_TYPE };

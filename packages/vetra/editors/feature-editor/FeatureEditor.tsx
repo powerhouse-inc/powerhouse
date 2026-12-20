@@ -1,6 +1,6 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { FeatureV1 } from "../../document-models/feature/index.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import { actions } from "document-models/feature";
-import type { FeatureAction, FeatureDocument } from "document-models/feature";
 import { AgentFeedbackSection } from "../shared/AgentFeedback.js";
 import {
   BetSection,
@@ -11,12 +11,14 @@ import {
   TargetsSection,
 } from "./components/sections.js";
 
+const { actions } = FeatureV1;
+
 export function FeatureEditor({
   document,
   dispatch,
 }: {
-  document: FeatureDocument;
-  dispatch: DocumentDispatch<FeatureAction>;
+  document: DocumentOf<typeof FeatureV1>;
+  dispatch: DocumentDispatch<ActionOf<typeof FeatureV1>>;
 }) {
   const state = document.state.global;
   return (

@@ -1,12 +1,9 @@
-import {
-  clearFeature,
-  reducer,
-  setFeature,
-  setWbsName,
-  updateFeatureSnippet,
-  utils,
-} from "document-models/work-breakdown-structure/v1";
+import { WorkBreakdownStructureV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = WorkBreakdownStructureV1;
+const { clearFeature, setFeature, setWbsName, updateFeatureSnippet } =
+  WorkBreakdownStructureV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

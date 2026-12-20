@@ -1,24 +1,25 @@
-import {
+import { AudienceSheetV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = AudienceSheetV1;
+const {
   addOutcomePriority,
   addSegment,
   addSegmentEvidence,
   addSegmentRole,
-  reducer,
   removeOutcomePriority,
   removeSegment,
   removeSegmentEvidence,
   removeSegmentRole,
   reorderOutcomePriorities,
-  reorderSegmentRoles,
+
   reorderSegments,
   updateOutcomePriority,
   updateOutcomePrioritySnippet,
   updateSegment,
   updateSegmentEvidence,
   updateSegmentRoleSnippet,
-  utils,
-} from "document-models/audience-sheet/v1";
-import { describe, expect, it } from "vitest";
+} = AudienceSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

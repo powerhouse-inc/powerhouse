@@ -1,12 +1,12 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
-import type { EditorModule } from "document-model";
+import type { FeatureV1 } from "../../document-models/feature/index.js";
+import type { ActionOf, DocumentOf, EditorModule } from "document-model";
 import { lazy } from "react";
 
 /** Document editor module for the "powerhouse/feature" document type */
-export const FeatureEditor: EditorModule = {
+export const FeatureEditor: EditorModule<
+  DocumentOf<typeof FeatureV1>,
+  ActionOf<typeof FeatureV1>
+> = {
   Component: lazy(() => import("./editor.js")),
   documentTypes: ["powerhouse/feature"],
   config: {

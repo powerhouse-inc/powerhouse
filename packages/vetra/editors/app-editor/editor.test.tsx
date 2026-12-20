@@ -1,77 +1,44 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useSelectedAppModuleDocument } from "../../document-models/app-module/index.js";
 import Editor from "./editor.js";
-
-// What the host passes the editor: its document and dispatch.
-let hosted: [unknown, unknown] = [undefined, undefined];
-const mockHosted = (value: unknown[]) => {
-  hosted = value as [unknown, unknown];
-  vi.mocked(useSelectedAppModuleDocument).mockReturnValue(value as never);
-};
-const props = () => ({
-  document: hosted[0] as never,
-  dispatch: hosted[1] as never,
-});
-
-vi.mock(
-  "../../document-models/app-module/index.js",
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    useSelectedAppModuleDocument: vi.fn(),
-  }),
-);
+import { AppModuleV1 } from "../../document-models/app-module/index.js";
 
 vi.mock("@powerhousedao/design-system/connect", () => ({
   DocumentToolbar: () => null,
 }));
 
-vi.mock("@powerhousedao/reactor-browser", async (importOriginal) => {
-  const actual = await importOriginal<any>();
-  return {
-    ...actual,
-    useDocumentTypesInSelectedDrive: vi.fn(() => [
-      "powerhouse/document-model",
-      "powerhouse/budget-statement",
-      "powerhouse/project-tracker",
-    ]),
-    useSupportedDocumentTypesInReactor: vi.fn(() => []),
-    useSetPHDocumentEditorConfig: vi.fn(),
-    // These are needed by DocumentToolbar but mocked in setupTests
-    useSelectedDocument: vi.fn(() => [null, vi.fn()]),
-    useSelectedDocumentSafe: vi.fn(() => [null, vi.fn()]),
-    useDocumentById: vi.fn(() => [null, vi.fn()]),
-    useDocumentTimeline: vi.fn(() => []),
-    useNodeParentFolderById: vi.fn(() => null),
-    useGetSwitchboardLink: vi.fn(() => null),
-    setSelectedNode: vi.fn(),
-    useSetSelectedNode: vi.fn(() => vi.fn()),
-    setSelectedTimelineItem: vi.fn(),
-    showRevisionHistory: vi.fn(),
-    downloadDocument: vi.fn(),
-  };
-});
+vi.mock("@powerhousedao/reactor-browser", () => ({
+  useDocumentTypesInSelectedDrive: () => [
+    "powerhouse/document-model",
+    "powerhouse/budget-statement",
+    "powerhouse/project-tracker",
+  ],
+  useSupportedDocumentTypesInReactor: () => [
+    "powerhouse/package",
+    "powerhouse/package",
+  ],
+  useSetPHDocumentEditorConfig: vi.fn(),
+}));
 
 describe("AppModule Editor", () => {
-  let mockDispatch: (...args: any[]) => any;
+  const mockDispatch = vi.fn();
+  let document: ReturnType<typeof AppModuleV1.utils.createDocument>;
+  function props() {
+    return { document, dispatch: mockDispatch };
+  }
 
   beforeEach(() => {
     window.ph = {};
-    mockDispatch = vi.fn();
-    mockHosted([
-      {
-        state: {
-          global: {
-            name: "",
-            status: "DRAFT",
-            allowedDocumentTypes: null,
-            isDragAndDropEnabled: true,
-          },
-        },
+    mockDispatch.mockClear();
+    document = AppModuleV1.utils.createDocument({
+      global: {
+        name: "",
+        status: "DRAFT",
+        allowedDocumentTypes: null,
+        isDragAndDropEnabled: true,
       },
-      mockDispatch,
-    ] as any);
+    });
   });
 
   afterEach(() => {
@@ -91,22 +58,17 @@ describe("AppModule Editor", () => {
     });
 
     it("should display existing app data when document has values", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: [
-                "powerhouse/document-model",
-                "powerhouse/budget-statement",
-              ],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: [
+            "powerhouse/document-model",
+            "powerhouse/budget-statement",
+          ],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -142,19 +104,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should dispatch when clearing a non-empty field", async () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "existing-app",
-              status: "DRAFT",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "existing-app",
+          status: "DRAFT",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -176,19 +133,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should NOT dispatch when typing identical value without clearing", async () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test",
-              status: "DRAFT",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test",
+          status: "DRAFT",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -218,6 +170,13 @@ describe("AppModule Editor", () => {
   });
 
   describe("Document Types Management", () => {
+    it("offers one choice per reactor type across model versions", () => {
+      render(<Editor {...props()} />);
+      expect(
+        screen.getAllByRole("option", { name: "powerhouse/package" }),
+      ).toHaveLength(1);
+    });
+
     it("should add regular document type from dropdown", async () => {
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -257,22 +216,17 @@ describe("AppModule Editor", () => {
     });
 
     it("should remove document type", async () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: [
-                "powerhouse/document-model",
-                "powerhouse/budget-statement",
-              ],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: [
+            "powerhouse/document-model",
+            "powerhouse/budget-statement",
+          ],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -295,19 +249,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should NOT show duplicate document type in dropdown", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: ["powerhouse/document-model"],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: ["powerhouse/document-model"],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -324,22 +273,17 @@ describe("AppModule Editor", () => {
     });
 
     it("should display existing document types list", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: [
-                "powerhouse/document-model",
-                "powerhouse/budget-statement",
-              ],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: [
+            "powerhouse/document-model",
+            "powerhouse/budget-statement",
+          ],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -350,19 +294,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should show 'All documents (*)' when allowedDocumentTypes is empty", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: [],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: [],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -370,19 +309,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should show 'All documents (*)' when allowedDocumentTypes is null", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -407,19 +341,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should NOT dispatch when value equals current value", async () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -440,19 +369,14 @@ describe("AppModule Editor", () => {
 
   describe("Confirm Button", () => {
     it("should dispatch setAppStatus when confirm clicked", async () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       const user = userEvent.setup();
       render(<Editor {...props()} />);
@@ -476,19 +400,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should be hidden when status is CONFIRMED", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "CONFIRMED",
-              allowedDocumentTypes: null,
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "CONFIRMED",
+          allowedDocumentTypes: null,
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -499,19 +418,14 @@ describe("AppModule Editor", () => {
 
   describe("Read-only Mode", () => {
     it("should disable form fields when status is CONFIRMED", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "CONFIRMED",
-              allowedDocumentTypes: ["powerhouse/document-model"],
-              isDragAndDropEnabled: true,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "CONFIRMED",
+          allowedDocumentTypes: ["powerhouse/document-model"],
+          isDragAndDropEnabled: true,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 
@@ -531,19 +445,14 @@ describe("AppModule Editor", () => {
     });
 
     it("should enable form fields when status is DRAFT", () => {
-      mockHosted([
-        {
-          state: {
-            global: {
-              name: "test-app",
-              status: "DRAFT",
-              allowedDocumentTypes: ["powerhouse/document-model"],
-              isDragAndDropEnabled: false,
-            },
-          },
+      document = AppModuleV1.utils.createDocument({
+        global: {
+          name: "test-app",
+          status: "DRAFT",
+          allowedDocumentTypes: ["powerhouse/document-model"],
+          isDragAndDropEnabled: false,
         },
-        mockDispatch,
-      ] as any);
+      });
 
       render(<Editor {...props()} />);
 

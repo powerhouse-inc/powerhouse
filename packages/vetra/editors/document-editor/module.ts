@@ -1,18 +1,11 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
-import type { EditorModule } from "document-model";
-import type {
-  DocumentEditorAction,
-  DocumentEditorDocument,
-} from "../../document-models/document-editor/index.js";
+import type { ActionOf, DocumentOf, EditorModule } from "document-model";
+import type { DocumentEditorV1 } from "../../document-models/document-editor/index.js";
 import { lazy } from "react";
 
 /** Document editor module for the "powerhouse/document-editor" document type */
 export const DocumentEditorEditor: EditorModule<
-  DocumentEditorDocument,
-  DocumentEditorAction
+  DocumentOf<typeof DocumentEditorV1>,
+  ActionOf<typeof DocumentEditorV1>
 > = {
   Component: lazy(() => import("./editor.js")),
   documentTypes: ["powerhouse/document-editor"],

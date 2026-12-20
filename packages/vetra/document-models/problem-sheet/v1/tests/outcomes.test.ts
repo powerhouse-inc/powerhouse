@@ -1,15 +1,16 @@
-import {
+import { ProblemSheetV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = ProblemSheetV1;
+const {
   addOutcome,
   clearOutcomeMetric,
   clearOutcomeRole,
   clearOutcomeStep,
-  reducer,
   removeOutcome,
   reorderOutcomes,
   updateOutcome,
-  utils,
-} from "document-models/problem-sheet/v1";
-import { describe, expect, it } from "vitest";
+} = ProblemSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

@@ -1,45 +1,53 @@
+import { AppModuleV1 } from "../../../document-models/app-module/index.js";
 import {
   useDocumentTypesInSelectedDrive,
   useSupportedDocumentTypesInReactor,
 } from "@powerhousedao/reactor-browser";
-import {
+import { useCallback, useEffect, useState } from "react";
+import { twMerge } from "tailwind-merge";
+import type { ActionOf, DocumentOf, EditorProps } from "document-model";
+import { StatusPill } from "../../components/index.js";
+import { useDebounce } from "../../hooks/index.js";
+
+const {
   addDocumentType,
   removeDocumentType,
   setAppName,
   setAppStatus,
   setDocumentTypes,
   setDragAndDropEnabled,
-} from "@powerhousedao/vetra/document-models/app-module";
-import { useCallback, useEffect, useState } from "react";
-import { twMerge } from "tailwind-merge";
-import { useSelectedAppModuleDocument } from "../../../document-models/app-module/index.js";
-import { StatusPill } from "../../components/index.js";
-import { useDebounce } from "../../hooks/index.js";
+} = AppModuleV1.actions;
 
 const ALL_IN_DRIVE = "all-in-drive";
 const ALL_IN_REACTOR = "all-in-reactor";
 const ALLOW_ANY = "allow-any";
 
-export const AppEditorForm = () => {
-  const [document, dispatch] = useSelectedAppModuleDocument();
+export const AppEditorForm = ({
+  document,
+  dispatch,
+}: EditorProps<
+  DocumentOf<typeof AppModuleV1>,
+  ActionOf<typeof AppModuleV1>
+>) => {
   const documentName = document.state.global.name;
   const status = document.state.global.status;
   const isDragAndDropEnabled = document.state.global.isDragAndDropEnabled;
   const allowedDocumentTypes = document.state.global.allowedDocumentTypes;
   const [appName, handleSetAppName] = useState(documentName);
   const [isConfirmed, setIsConfirmed] = useState(status === "CONFIRMED");
-  const documentTypesInSelectedDrive = useDocumentTypesInSelectedDrive();
-  const supportedDocumentTypesInReactor = useSupportedDocumentTypesInReactor();
+  const documentTypesInSelectedDrive = [
+    ...new Set(useDocumentTypesInSelectedDrive()),
+  ];
+  const supportedDocumentTypesInReactor = [
+    ...new Set(useSupportedDocumentTypesInReactor()),
+  ];
   const [selectedDocumentTypes, setSelectedDocumentTypes] = useState(
     allowedDocumentTypes ?? [],
   );
 
-  // Use the debounce hook for name changes
-
   const onNameChange = useCallback(
     (name: string) => {
       if (name === documentName) return;
-      console.log("onNameChange", name);
       dispatch(setAppName({ name }));
     },
     [documentName, dispatch],
@@ -89,10 +97,7 @@ export const AppEditorForm = () => {
 
   const handleAddAllDocumentTypesInDrive = () => {
     const newDocumentTypes = [
-      ...new Set([
-        ...selectedDocumentTypes,
-        ...(documentTypesInSelectedDrive ?? []),
-      ]),
+      ...new Set([...selectedDocumentTypes, ...documentTypesInSelectedDrive]),
     ];
     setSelectedDocumentTypes(newDocumentTypes);
     dispatch(setDocumentTypes({ documentTypes: newDocumentTypes }));
@@ -102,7 +107,7 @@ export const AppEditorForm = () => {
     const newDocumentTypes = [
       ...new Set([
         ...selectedDocumentTypes,
-        ...(supportedDocumentTypesInReactor ?? []),
+        ...supportedDocumentTypesInReactor,
       ]),
     ];
     setSelectedDocumentTypes(newDocumentTypes);
@@ -180,7 +185,7 @@ export const AppEditorForm = () => {
                 Add all document types in Vetra drive
               </option>
               {documentTypesInSelectedDrive
-                ?.filter((dt) => !selectedDocumentTypes.includes(dt))
+                .filter((dt) => !selectedDocumentTypes.includes(dt))
                 .map((docType) => (
                   <option key={docType} value={docType}>
                     {docType}
@@ -191,7 +196,7 @@ export const AppEditorForm = () => {
                 Add all document types in Reactor
               </option>
               {supportedDocumentTypesInReactor
-                ?.filter((dt) => !selectedDocumentTypes.includes(dt))
+                .filter((dt) => !selectedDocumentTypes.includes(dt))
                 .map((docType) => (
                   <option key={docType} value={docType}>
                     {docType}

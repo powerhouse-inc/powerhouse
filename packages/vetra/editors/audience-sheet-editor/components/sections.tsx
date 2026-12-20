@@ -1,14 +1,8 @@
+import type { ActionOf, SourceOf } from "document-model";
+import { AudienceSheetV1 } from "../../../document-models/audience-sheet/index.js";
+import type * as declared from "../../../document-models/audience-sheet/v1/definition.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
-import { actions } from "document-models/audience-sheet";
-import type {
-  AudienceSheetAction,
-  Evidence,
-  EvidenceSource,
-  OutcomePriority,
-  RoleRef,
-  Segment,
-} from "document-models/audience-sheet";
 import { useState } from "react";
 import {
   AddButton,
@@ -24,7 +18,14 @@ import {
   titleCase,
 } from "../../shared/fields.js";
 
-type Dispatch = DocumentDispatch<AudienceSheetAction>;
+type Evidence = SourceOf<typeof declared.Evidence>;
+type EvidenceSource = SourceOf<typeof declared.EvidenceSource>;
+type OutcomePriority = SourceOf<typeof declared.OutcomePriority>;
+type RoleRef = SourceOf<typeof declared.RoleRef>;
+type Segment = SourceOf<typeof declared.Segment>;
+const { actions } = AudienceSheetV1;
+
+type Dispatch = DocumentDispatch<ActionOf<typeof AudienceSheetV1>>;
 
 const SOURCES: EvidenceSource[] = ["BUILDER", "AI_SIMULATION", "USER_RESEARCH"];
 

@@ -1,3 +1,5 @@
+import type { SourceOf } from "document-model";
+import type * as declared from "../../../document-models/processor-module/v1/definition.js";
 import {
   PROCESSOR_APPS,
   type ProcessorApp,
@@ -5,9 +7,10 @@ import {
 } from "@powerhousedao/shared/processors";
 import { useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
-import type { DocumentTypeItem } from "../../../document-models/processor-module/index.js";
 import { StatusPill } from "../../components/index.js";
 import { useAvailableDocumentTypes, useDebounce } from "../../hooks/index.js";
+
+type DocumentTypeItem = SourceOf<typeof declared.DocumentTypeItem>;
 
 export interface ProcessorEditorFormProps {
   processorName?: string;

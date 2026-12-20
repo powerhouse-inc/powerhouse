@@ -1,11 +1,8 @@
-import {
-  clearCoreJob,
-  reducer,
-  setCoreJob,
-  updateCoreJob,
-  utils,
-} from "document-models/problem-sheet/v1";
+import { ProblemSheetV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = ProblemSheetV1;
+const { clearCoreJob, setCoreJob, updateCoreJob } = ProblemSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

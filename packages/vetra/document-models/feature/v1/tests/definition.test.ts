@@ -1,15 +1,16 @@
-import {
+import { FeatureV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = FeatureV1;
+const {
   clearEstimates,
-  reducer,
   setConfidence,
   setEffort,
   setFeatureName,
   setImpact,
   setPremise,
   setScope,
-  utils,
-} from "document-models/feature/v1";
-import { describe, expect, it } from "vitest";
+} = FeatureV1.actions;
 
 describe("Definition operations", () => {
   it("defaults scope and status, then sets bet fields", () => {

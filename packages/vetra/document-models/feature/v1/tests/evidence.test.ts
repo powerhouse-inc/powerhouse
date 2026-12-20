@@ -1,11 +1,8 @@
-import {
-  addEvidence,
-  reducer,
-  removeEvidence,
-  updateEvidence,
-  utils,
-} from "document-models/feature/v1";
+import { FeatureV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = FeatureV1;
+const { addEvidence, removeEvidence, updateEvidence } = FeatureV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

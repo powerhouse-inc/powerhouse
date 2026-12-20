@@ -1,8 +1,6 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import type { BrandSheetV1 } from "../../document-models/brand-sheet/index.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import type {
-  BrandSheetAction,
-  BrandSheetDocument,
-} from "document-models/brand-sheet";
 import {
   BrandHeader,
   ColorPalette,
@@ -17,8 +15,8 @@ export function BrandSheetEditor({
   document,
   dispatch,
 }: {
-  document: BrandSheetDocument;
-  dispatch: DocumentDispatch<BrandSheetAction>;
+  document: DocumentOf<typeof BrandSheetV1>;
+  dispatch: DocumentDispatch<ActionOf<typeof BrandSheetV1>>;
 }) {
   const state = document.state.global;
   return (
