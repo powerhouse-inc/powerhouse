@@ -55,7 +55,7 @@ There are 5 main concepts to know of:
 
 When planning to add multiple actions to a document, try to reduce the number of "addActions" calls to a minimum by adding multiple actions at once.
 "addActions" returns one result per action. When "success" is false, the results with an "error" say which actions were not applied and why.
-In Vetra, a change to a document model, editor, app, processor, subgraph or package document makes Vetra generate code from it a few seconds later; "getCodegenStatus" says when that is done, and why it failed or was skipped.
+Use "getCodegenStatus" to check whether this reactor runs a code generator. When it is active, the tool reports generation results for the documents it watches.
 Unless the user specifies otherwise, and a drive with slug "vetra" is available, create new documents inside it by passing its ID as the "driveId" parameter to "createDocument".
 
 Examples:

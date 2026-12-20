@@ -74,7 +74,7 @@ export function codegenStatusTool(codegen: CodegenStatusRegistry) {
     name: "getCodegenStatus",
     title: "Read Vetra's code generation status",
     description:
-      "Vetra's code generation for its documents (document models, editors, apps, processors, subgraphs and the package): each one's state, why it failed or was skipped, and the files it wrote. Vetra regenerates a document's code a few seconds after it changes; call this after addActions on such a document, with `waitSeconds` to wait until it settles, before reading or editing the generated code. `loadFailures` lists the project modules Vetra could not load, e.g. generated code that throws on import.",
+      "Check whether this reactor runs a Vetra code generator. If active, read the status of watched documents, generated files, failures and skipped work. After addActions, use waitSeconds to wait for pending work. loadFailures lists project modules that failed to load.",
     inputSchema: z.object({
       documentId: z
         .string()
@@ -125,8 +125,7 @@ export function codegenStatusTool(codegen: CodegenStatusRegistry) {
           settled: true,
           documents: [],
           loadFailures: codegen.loadFailures(),
-          message:
-            "No Vetra codegen runs on this reactor; `ph dev` runs it for the project's Vetra drive",
+          message: "No Vetra code generator is active on this reactor.",
         };
       }
       let documentId = args.documentId;
