@@ -1,3 +1,7 @@
+## 6.3.0-dev.30 (2026-12-20)
+
+This was a version bump only for @powerhousedao/registry to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 This was a version bump only for @powerhousedao/registry to align it with other projects, there were no code changes.
