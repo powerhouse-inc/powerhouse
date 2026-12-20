@@ -34,7 +34,6 @@ import {
   type TimelineSpan,
   type Tone,
 } from "./run-format.js";
-import { useWorkflowDocumentsInSelectedDrive } from "document-models/workflow";
 import { MiniChain, runLinks, triggerOfKind } from "./chain.js";
 import { triggerBlock } from "../../workflow-editor/ui/blocks.js";
 import { Select } from "../../shared/controls.js";
@@ -43,6 +42,7 @@ import { DataViewer } from "../../shared/data-viewer.js";
 import { Button, Icon, StatusText } from "./ui.js";
 import { StepError } from "../../workflow-editor/ui/StepError.js";
 import { CancelRunButton, RunWaitpoints } from "./Waitpoints.js";
+import { useWorkflowDocumentsInSelectedDrive } from "../../../document-models/workflow/v1/hooks.js";
 
 type StatusFilter = "ALL" | (typeof RUN_STATUSES)[number];
 const STATUS_FILTERS: readonly StatusFilter[] = ["ALL", ...RUN_STATUSES];

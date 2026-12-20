@@ -1,7 +1,6 @@
 // The whole workflow, left to right: the trigger as a labelled pill, then
 // every step it reaches, branches included, coloured by the latest run.
 import { stepPortLabel } from "@powerhousedao/pieces-framework/workflow";
-import type { WorkflowState } from "document-models/workflow";
 import {
   useLayoutEffect,
   useRef,
@@ -17,6 +16,10 @@ import { stepBlock, triggerBlock } from "../../workflow-editor/ui/blocks.js";
 import { graphLayout, TRIGGER_NODE, type GraphEdge } from "./graph-layout.js";
 import { STEP_TONE, toneOf, type Tone } from "./run-format.js";
 import { StepTip, Tip, TipProvider, TriggerTip } from "./tips.js";
+import type { Workflow } from "document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 // Sizes: compact for the overview, larger for a workflow's own page; both
 // name each step under its circle.

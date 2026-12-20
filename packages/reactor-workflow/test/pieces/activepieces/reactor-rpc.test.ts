@@ -23,12 +23,8 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import { documentModelDocumentModelModule } from "document-model";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -580,11 +576,11 @@ async function createDocument(
 async function reactorConnection(id: string, config: unknown) {
   await createDocument(Connection as never, id);
   await publisher.execute(id, "main", [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: REACTOR_CONNECTOR_ID,
       authType: "REACTOR",
     }),
-    connectionActions.setConfig({ config }),
+    Connection.actions.setConfig({ config }),
   ]);
 }
 
@@ -607,7 +603,7 @@ async function workflow(
   const id = `wf-${++workflows}`;
   await createDocument(Workflow as never, id);
   const stepActions = steps.map((step, index) =>
-    workflowActions.addStep({
+    Workflow.actions.addStep({
       id: `s${index + 1}`,
       key: `${step.actionName}-${index + 1}`,
       name: step.actionName,
@@ -619,7 +615,7 @@ async function workflow(
     }),
   );
   const edges = steps.map((_, index) =>
-    workflowActions.addEdge({
+    Workflow.actions.addEdge({
       id: `e${index + 1}`,
       from: index === 0 ? "t1" : `s${index}`,
       to: `s${index + 1}`,
@@ -627,9 +623,9 @@ async function workflow(
     }),
   );
   await publisher.execute(id, "main", [
-    workflowActions.setWorkflowName({ name: id }),
+    Workflow.actions.setWorkflowName({ name: id }),
     options.trigger
-      ? workflowActions.setTrigger({
+      ? Workflow.actions.setTrigger({
           id: "t1",
           pieceName: PIECE,
           pieceVersion: VERSION,
@@ -637,7 +633,7 @@ async function workflow(
           config: options.trigger.config,
           reactorConnectionId: options.trigger.reactorConnectionId,
         })
-      : workflowActions.setTrigger({
+      : Workflow.actions.setTrigger({
           id: "t1",
           pieceName: CORE_PIECE_NAME,
           pieceVersion: CORE_PIECE_VERSION,
@@ -648,10 +644,10 @@ async function workflow(
     ...edges,
     ...(options.publish
       ? [
-          workflowActions.publishWorkflow({
+          Workflow.actions.publishWorkflow({
             publishedAt: "2026-10-02T10:00:00.000Z",
           }),
-          workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+          Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
         ]
       : []),
   ]);
@@ -1141,14 +1137,14 @@ describe("ctx.reactor over the reactor RPC", () => {
       const id = `wf-${++workflows}`;
       await createDocument(Workflow as never, id);
       await publisher.execute(id, "main", [
-        workflowActions.setTrigger({
+        Workflow.actions.setTrigger({
           id: "t1",
           pieceName: REACTOR_PIECE,
           pieceVersion: "1.0.0",
           triggerName: "document-event",
           config: { documentType: MODEL },
         }),
-        workflowActions.addStep({
+        Workflow.actions.addStep({
           id: "s1",
           key: "read",
           name: "read",
@@ -1158,16 +1154,16 @@ describe("ctx.reactor over the reactor RPC", () => {
           config: { id: docs[0] },
           reactorConnectionId,
         }),
-        workflowActions.addEdge({
+        Workflow.actions.addEdge({
           id: "e1",
           from: "t1",
           to: "s1",
           port: "next",
         }),
-        workflowActions.publishWorkflow({
+        Workflow.actions.publishWorkflow({
           publishedAt: "2026-10-02T10:00:00.000Z",
         }),
-        workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
       ]);
       return id;
     };

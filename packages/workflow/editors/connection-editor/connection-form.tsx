@@ -2,12 +2,10 @@
 // piece catalog, auth form driven by the piece's PieceAuth descriptor.
 import { setSearchParams } from "@powerhousedao/reactor-browser";
 import { useEffect, useId, useRef, useState } from "react";
+import type { Connection } from "document-models/connection";
 import {
   isReactorConnectorId,
   REACTOR_CONNECTOR_ID,
-  type ConnectionAuthType,
-  type ConnectionState,
-  type ConnectionStatus,
 } from "document-models/connection";
 import type {
   PieceSummary,
@@ -47,6 +45,11 @@ import {
   type AuthField,
   type AuthPlan,
 } from "./piece-auth.js";
+import type { GlobalStateOf } from "document-model";
+
+type ConnectionAuthType = GlobalStateOf<typeof Connection>["authType"];
+type ConnectionState = GlobalStateOf<typeof Connection>;
+type ConnectionStatus = GlobalStateOf<typeof Connection>["status"];
 
 export interface ConnectionCallbacks {
   setName: (name: string) => void;

@@ -1,16 +1,10 @@
 // Block config is always an object, and variables are upserted by id with a
 // unique key: every writer reads the same document the same way.
-import {
-  addStep,
-  reducer,
-  setStepConfig,
-  setTrigger,
-  setVariable,
-  updateStep,
-  utils,
-  type WorkflowDocument,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const HTTP = {
   pieceName: "@acme/http",
@@ -23,9 +17,9 @@ function lastError(document: WorkflowDocument) {
 }
 
 function withStep(): WorkflowDocument {
-  return reducer(
-    utils.createDocument(),
-    addStep({
+  return Workflow.reducer(
+    Workflow.utils.createDocument(),
+    Workflow.actions.addStep({
       id: "s",
       key: "fetch",
       name: "Fetch",
@@ -42,9 +36,15 @@ describe("config must be an object", () => {
     ["null", null],
     ["a number", 5],
   ])("ADD_STEP refuses %s", (_label, config) => {
-    const document = reducer(
-      utils.createDocument(),
-      addStep({ id: "s", key: "k", name: "K", ...HTTP, config }),
+    const document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.addStep({
+        id: "s",
+        key: "k",
+        name: "K",
+        ...HTTP,
+        config,
+      }),
     );
     expect(lastError(document)).toBe("A step config must be an object");
     expect(document.state.global.steps).toHaveLength(0);
@@ -52,25 +52,28 @@ describe("config must be an object", () => {
 
   it("SET_STEP_CONFIG and UPDATE_STEP refuse a string and keep the old config", () => {
     let document = withStep();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: "s", config: '{"url":"x"}' }),
+      Workflow.actions.setStepConfig({ id: "s", config: '{"url":"x"}' }),
     );
     expect(lastError(document)).toBe("A step config must be an object");
-    document = reducer(document, updateStep({ id: "s", config: "text" }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: "s", config: "text" }),
+    );
     expect(lastError(document)).toBe("A step config must be an object");
     expect(document.state.global.steps[0].config).toEqual({});
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: "s", config: { url: "x" } }),
+      Workflow.actions.setStepConfig({ id: "s", config: { url: "x" } }),
     );
     expect(lastError(document)).toBeUndefined();
   });
 
   it("SET_TRIGGER refuses a string config", () => {
-    const document = reducer(
-      utils.createDocument(),
-      setTrigger({
+    const document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.setTrigger({
         id: "t",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
@@ -85,13 +88,13 @@ describe("config must be an object", () => {
 
 describe("variables", () => {
   it("are upserted by id, so a rename keeps the variable", () => {
-    let document = reducer(
-      utils.createDocument(),
-      setVariable({ id: "v1", key: "channel", value: "#ops" }),
+    let document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.setVariable({ id: "v1", key: "channel", value: "#ops" }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "room", value: "#ops" }),
+      Workflow.actions.setVariable({ id: "v1", key: "room", value: "#ops" }),
     );
     expect(document.state.global.variables).toEqual([
       expect.objectContaining({ id: "v1", key: "room", value: "#ops" }),
@@ -99,13 +102,13 @@ describe("variables", () => {
   });
 
   it("refuse a key another variable holds", () => {
-    let document = reducer(
-      utils.createDocument(),
-      setVariable({ id: "v1", key: "channel", value: "#ops" }),
+    let document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.setVariable({ id: "v1", key: "channel", value: "#ops" }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v2", key: "channel", value: "#dev" }),
+      Workflow.actions.setVariable({ id: "v2", key: "channel", value: "#dev" }),
     );
     expect(lastError(document)).toBe(
       'Another variable already uses the key "channel"',

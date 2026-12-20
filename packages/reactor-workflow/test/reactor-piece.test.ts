@@ -19,13 +19,8 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
-  type ConnectionDocument,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join } from "node:path";
@@ -47,6 +42,9 @@ import { REACTOR_PIECE } from "../src/reactor/reactor-piece.js";
 import type { WorkflowRuntimeService } from "../src/reactor/service.js";
 import { testRuntime } from "./helpers/runtime.js";
 import { testSigner } from "@powerhousedao/shared/testing";
+import type { DocumentOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 const CONNECTION = "powerhouse/connection";
 const DRIVE = "powerhouse/document-drive";
@@ -154,8 +152,8 @@ async function createDocument(
 async function connection(name: string, connectorId = "@acme/x#x") {
   const id = await createDocument(Connection as never);
   await publisher.execute(id, "main", [
-    connectionActions.setConnectionName({ name }),
-    connectionActions.setConnector({ connectorId, authType: "NONE" }),
+    Connection.actions.setConnectionName({ name }),
+    Connection.actions.setConnector({ connectorId, authType: "NONE" }),
   ]);
   return id;
 }
@@ -171,15 +169,15 @@ async function testStep(
   const id = `wf-piece-${++workflows}`;
   await createDocument(Workflow as never, id);
   await publisher.execute(id, "main", [
-    workflowActions.setWorkflowName({ name: id }),
-    workflowActions.setTrigger({
+    Workflow.actions.setWorkflowName({ name: id }),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    workflowActions.addStep({
+    Workflow.actions.addStep({
       id: "s1",
       key: "step",
       name: actionName,
@@ -189,7 +187,7 @@ async function testStep(
       config,
       reactorConnectionId,
     }),
-    workflowActions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
   ]);
   return service.testStep(id, "s1", caller(PUBLISHER));
 }
@@ -251,19 +249,19 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
 
     await createDocument(Connection as never, CONN);
     await publisher.execute(CONN, "main", [
-      connectionActions.setConnector({
+      Connection.actions.setConnector({
         connectorId: REACTOR_CONNECTOR_ID,
         authType: "REACTOR",
       }),
-      connectionActions.setConfig({ config: { endpoint: "local" } }),
+      Connection.actions.setConfig({ config: { endpoint: "local" } }),
     ]);
     await createDocument(Connection as never, CONN_READ);
     await publisher.execute(CONN_READ, "main", [
-      connectionActions.setConnector({
+      Connection.actions.setConnector({
         connectorId: REACTOR_CONNECTOR_ID,
         authType: "REACTOR",
       }),
-      connectionActions.setConfig({
+      Connection.actions.setConfig({
         config: { endpoint: "local", access: "read" },
       }),
     ]);
@@ -588,15 +586,15 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
       const id = `wf-journal-${++workflows}`;
       await createDocument(Workflow as never, id);
       await publisher.execute(id, "main", [
-        workflowActions.setWorkflowName({ name: id }),
-        workflowActions.setTrigger({
+        Workflow.actions.setWorkflowName({ name: id }),
+        Workflow.actions.setTrigger({
           id: "t1",
           pieceName: CORE_PIECE_NAME,
           pieceVersion: CORE_PIECE_VERSION,
           triggerName: "manual",
           config: {},
         }),
-        workflowActions.addStep({
+        Workflow.actions.addStep({
           id: "s1",
           key: "dispatch",
           name: "Dispatch",
@@ -609,7 +607,7 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
           },
           reactorConnectionId: CONN,
         }),
-        workflowActions.addStep({
+        Workflow.actions.addStep({
           id: "s2",
           key: "get",
           name: "Get",
@@ -620,7 +618,7 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
           propertySettings: expression("documentId"),
           reactorConnectionId: CONN,
         }),
-        workflowActions.addStep({
+        Workflow.actions.addStep({
           id: "s3",
           key: "check",
           name: "Check",
@@ -633,28 +631,28 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
           },
           propertySettings: expression("value"),
         }),
-        workflowActions.addEdge({
+        Workflow.actions.addEdge({
           id: "e1",
           from: "t1",
           to: "s1",
           port: "next",
         }),
-        workflowActions.addEdge({
+        Workflow.actions.addEdge({
           id: "e2",
           from: "s1",
           to: "s2",
           port: "next",
         }),
-        workflowActions.addEdge({
+        Workflow.actions.addEdge({
           id: "e3",
           from: "s2",
           to: "s3",
           port: "next",
         }),
-        workflowActions.publishWorkflow({
+        Workflow.actions.publishWorkflow({
           publishedAt: "2026-10-06T00:00:00.000Z",
         }),
-        workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
       ]);
       return id;
     }
@@ -677,7 +675,7 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
 
       // Someone approves the document between the run and its rerun.
       await publisher.execute(target, "main", [
-        connectionActions.setConnectionName({ name: "Approved" }),
+        Connection.actions.setConnectionName({ name: "Approved" }),
       ]);
       const approved = await publisher.get<ConnectionDocument>(target);
 
@@ -709,7 +707,7 @@ describe.skipIf(!workflowRoot)("the reactor piece", () => {
       const get = await service.testStep(workflowId, "s2", caller(PUBLISHER));
       expect(get.status).toBe("SUCCEEDED");
       await publisher.execute(target, "main", [
-        connectionActions.setConnectionName({ name: "Approved" }),
+        Connection.actions.setConnectionName({ name: "Approved" }),
       ]);
 
       const check = await service.testStep(workflowId, "s3", caller(PUBLISHER));

@@ -1,12 +1,6 @@
 // The runtime over documents built by the real workflow reducer: the published
 // snapshot runs, skip, DYNAMIC children, typed variables and lastTest.
-import {
-  actions,
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { Action, OperationWithContext } from "document-model";
+import type { Action, OperationWithContext, DocumentOf } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +13,9 @@ import { LocalEncryptedSecretStore } from "./secret-store.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import { configHash } from "./trigger-supervisor.js";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const PIECE = "@powerhousedao/piece-model-v2";
 const ECHO = { pieceName: PIECE, pieceVersion: "1.0.0", actionName: "echo" };
@@ -55,10 +52,10 @@ class Documents {
   readonly byId = new Map<string, WorkflowDocument>();
 
   apply(id: string, ...list: Action[]): WorkflowDocument {
-    let document = this.byId.get(id) ?? utils.createDocument();
+    let document = this.byId.get(id) ?? Workflow.utils.createDocument();
     document.header.id = id;
     for (const action of list) {
-      document = reducer(document, action as never);
+      document = Workflow.reducer(document, action as never);
       const error = document.operations.global.at(-1)?.error;
       if (error) throw new Error(`${action.type}: ${error}`);
     }
@@ -121,24 +118,24 @@ function expressionFields(...props: string[]) {
 function manualWorkflow(documents: Documents, id: string, text: string) {
   return documents.apply(
     id,
-    actions.setWorkflowName({ name: "Model v2" }),
-    actions.setTrigger({
+    Workflow.actions.setWorkflowName({ name: "Model v2" }),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "s1",
       key: "echo",
       name: "Echo",
       ...ECHO,
       config: { text },
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
-    actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+    Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 
@@ -176,11 +173,11 @@ describe("the runtime and the workflow model's publishing fields", () => {
     manualWorkflow(documents, "wf-pub", "published");
     documents.apply(
       "wf-pub",
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     const edited = documents.apply(
       "wf-pub",
-      actions.setStepConfig({ id: "s1", config: { text: "draft" } }),
+      Workflow.actions.setStepConfig({ id: "s1", config: { text: "draft" } }),
     );
     const publishedVersion = edited.state.global.published!.version;
     expect(edited.state.global.version).toBeGreaterThan(publishedVersion);
@@ -216,14 +213,14 @@ describe("the runtime and the workflow model's publishing fields", () => {
   it("passes over a skipped step along its next edge", async () => {
     documents.apply(
       "wf-skip",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "a",
         name: "A",
@@ -233,7 +230,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
         config: { value: "" },
         skip: true,
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "b",
         key: "b",
         name: "B",
@@ -243,10 +240,10 @@ describe("the runtime and the workflow model's publishing fields", () => {
         config: { operator: "DOES_NOT_EXIST", left: "{{steps.a.output}}" },
         propertySettings: expressionFields("left"),
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const result = await fire("wf-skip");
     // The core assert on "" would have failed the run had it executed.
@@ -273,7 +270,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
     manualWorkflow(documents, "wf-dynamic", "x");
     documents.apply(
       "wf-dynamic",
-      actions.setStepConfig({
+      Workflow.actions.setStepConfig({
         id: "s1",
         config: { text: "x", fields: { body: "hi" } },
         propertySettings: [
@@ -292,7 +289,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
           },
         ],
       }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     const result = await fire("wf-dynamic");
     expect(result.status).toBe("FAILED");
@@ -307,22 +304,27 @@ describe("the runtime and the workflow model's publishing fields", () => {
   it("coerces NUMBER and JSON variables when the run starts", async () => {
     documents.apply(
       "wf-typed",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.setVariable({ id: "v1", key: "n", value: "42", type: "NUMBER" }),
-      actions.setVariable({
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "n",
+        value: "42",
+        type: "NUMBER",
+      }),
+      Workflow.actions.setVariable({
         id: "v2",
         key: "j",
         value: '{"a":[1,2]}',
         type: "JSON",
       }),
-      actions.setVariable({ id: "v3", key: "raw", value: "42" }),
-      actions.addStep({
+      Workflow.actions.setVariable({ id: "v3", key: "raw", value: "42" }),
+      Workflow.actions.addStep({
         id: "a",
         key: "a",
         name: "A",
@@ -339,9 +341,9 @@ describe("the runtime and the workflow model's publishing fields", () => {
         },
         propertySettings: expressionFields("left"),
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const result = await fire("wf-typed");
     expect(result.status).toBe("SUCCEEDED");
@@ -353,16 +355,21 @@ describe("the runtime and the workflow model's publishing fields", () => {
   it("fails the run on a NUMBER variable that is not a number", async () => {
     documents.apply(
       "wf-nan",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.setVariable({ id: "v1", key: "n", value: "abc", type: "NUMBER" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "n",
+        value: "abc",
+        type: "NUMBER",
+      }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await expect(fire("wf-nan")).rejects.toThrow(
       'Variable "n" is a NUMBER, but its value "abc" is not a number',
@@ -380,20 +387,20 @@ describe("the runtime and the workflow model's publishing fields", () => {
     });
     documents.apply(
       "wf-secret",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.setVariable({
+      Workflow.actions.setVariable({
         id: "v1",
         key: "token",
         value: ref,
         type: "SECRET",
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "a",
         name: "A",
@@ -408,7 +415,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
         },
         propertySettings: expressionFields("left", "right"),
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "b",
         key: "b",
         name: "B",
@@ -416,10 +423,10 @@ describe("the runtime and the workflow model's publishing fields", () => {
         config: { text: "Bearer {{variables.token}}" },
         propertySettings: expressionFields("text"),
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.addEdge({ id: "e2", from: "a", to: "b", port: "true" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.addEdge({ id: "e2", from: "a", to: "b", port: "true" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const result = await fire("wf-secret");
     // The redacted echo shows the piece was handed the plaintext.
@@ -449,7 +456,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
   it("records a trigger test as a run and dispatches SET_LAST_TEST", async () => {
     documents.apply(
       "wf-test",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: PIECE,
         pieceVersion: "1.0.0",
@@ -478,7 +485,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
   it("fails a trigger test on missing DYNAMIC children and still records it", async () => {
     documents.apply(
       "wf-test-dynamic",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: PIECE,
         pieceVersion: "1.0.0",
@@ -510,15 +517,15 @@ describe("the runtime and the workflow model's publishing fields", () => {
 
     let document = documents.apply(
       "wf-arm",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "schedule",
         config: hourly,
       }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await service.onOperations([workflowOp("wf-arm", document)]);
     await vi.waitFor(async () =>
@@ -527,7 +534,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
 
     document = documents.apply(
       "wf-arm",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
@@ -540,7 +547,7 @@ describe("the runtime and the workflow model's publishing fields", () => {
 
     document = documents.apply(
       "wf-arm",
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     await service.onOperations([workflowOp("wf-arm", document)]);
     await vi.waitFor(async () =>

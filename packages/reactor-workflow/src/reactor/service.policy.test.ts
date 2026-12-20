@@ -1,10 +1,6 @@
 // `policy.concurrency` and `policy.onFailure`, enforced in the service: both
 // were document-model fields nothing read (backlog item 4, W3.3).
-import {
-  actions,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { OperationWithContext } from "document-model";
+import type { OperationWithContext, DocumentOf } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,6 +17,9 @@ import { WorkflowRunStore } from "./store.js";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
 import { REACTOR_PIECE } from "./reactor-piece.js";
 import { runnableDefinition } from "./runnable.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const PIECE = "@acme/piece-policy";
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
@@ -76,14 +75,14 @@ interface WorkflowOptions {
 function workflow(id: string, options: WorkflowOptions) {
   documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "a",
       key: "only",
       name: "Only",
@@ -92,10 +91,14 @@ function workflow(id: string, options: WorkflowOptions) {
       actionName: options.action,
       config: options.action === "slow" ? { tag: id } : {},
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-    ...(options.policy ? [actions.setPolicy(options.policy as never)] : []),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+    ...(options.policy
+      ? [Workflow.actions.setPolicy(options.policy as never)]
+      : []),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 
@@ -429,14 +432,14 @@ describe("policy.onFailure", () => {
     const schedule = { mode: "cron", cron: "0 * * * *" };
     const document = documents.apply(
       "wf-park-restart",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "schedule",
         config: schedule,
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "only",
         name: "Only",
@@ -445,10 +448,12 @@ describe("policy.onFailure", () => {
         actionName: "boom",
         config: {},
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.setPolicy({ onFailure: "PARK" } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await service.onOperations([workflowOp("wf-park-restart", document)]);
     const store = (await service.store())!;
@@ -494,14 +499,16 @@ describe("policy.onFailure", () => {
     // The way out: a re-publish that changes the trigger arms it again.
     const republished = documents.apply(
       "wf-park-restart",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "schedule",
         config: { mode: "cron", cron: "0 0 * * *" },
       }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     await rebooted.onOperations([workflowOp("wf-park-restart", republished)]);
     await vi.waitFor(async () =>
@@ -631,8 +638,10 @@ describe("policy.onFailure on an operator's run", () => {
     expect(failed.status).toBe("FAILED");
     documents.apply(
       "wf-park-rerun",
-      actions.setPolicy({ onFailure: "PARK" } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await service.rerun(failed.runId!, CTX);
@@ -665,14 +674,14 @@ function noteOp(documentId: string): OperationWithContext {
 function documentEventWorkflow(id: string) {
   return documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: REACTOR_PIECE,
       pieceVersion: "1.0.0",
       triggerName: "document-event",
       config: { documentType: "powerhouse/note", actionType: "SET_TITLE" },
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "a",
       key: "only",
       name: "Only",
@@ -681,10 +690,12 @@ function documentEventWorkflow(id: string) {
       actionName: "boom",
       config: {},
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-    actions.setPolicy({ onFailure: "PARK" } as never),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+    Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 
@@ -721,14 +732,14 @@ describe("a re-publish of a PARKED workflow", () => {
     const id = "wf-park-republish";
     const document = documents.apply(
       id,
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "schedule",
         config: { mode: "cron", cron: "0 * * * *" },
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "only",
         name: "Only",
@@ -737,10 +748,12 @@ describe("a re-publish of a PARKED workflow", () => {
         actionName: "boom",
         config: {},
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.setPolicy({ onFailure: "PARK" } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await service.onOperations([workflowOp(id, document)]);
     const store = (await service.store())!;
@@ -756,8 +769,13 @@ describe("a re-publish of a PARKED workflow", () => {
 
     const republished = documents.apply(
       id,
-      actions.setPolicy({ onFailure: "PARK", runTimeoutSeconds: 600 } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setPolicy({
+        onFailure: "PARK",
+        runTimeoutSeconds: 600,
+      } as never),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     await service.onOperations([workflowOp(id, republished)]);
 
@@ -781,8 +799,13 @@ describe("a re-publish of a PARKED workflow", () => {
 
     const republished = documents.apply(
       id,
-      actions.setPolicy({ onFailure: "PARK", runTimeoutSeconds: 600 } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setPolicy({
+        onFailure: "PARK",
+        runTimeoutSeconds: 600,
+      } as never),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     await service.onOperations([workflowOp(id, republished)]);
     const refired = await settledFirings(service, id, () =>
@@ -812,7 +835,7 @@ describe("a firing that waited for its slot", () => {
     await vi.waitFor(() => expect(gate().waiting(id)).toBe(1));
     const disabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
     await service.onOperations([workflowOp(id, disabled)]);
 
@@ -862,14 +885,14 @@ describe("a firing that waited for its slot", () => {
 function scheduleWorkflow(id: string) {
   return documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "schedule",
       config: { mode: "cron", cron: "0 * * * *" },
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "a",
       key: "only",
       name: "Only",
@@ -878,10 +901,12 @@ function scheduleWorkflow(id: string) {
       actionName: "boom",
       config: {},
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-    actions.setPolicy({ onFailure: "PARK" } as never),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+    Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 
@@ -908,7 +933,7 @@ describe("a failed run that outlived its workflow version", () => {
     const finish = whileClosing(async () => {
       const disabled = documents.apply(
         id,
-        actions.setWorkflowStatus({ status: "DISABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
       );
       await service.onOperations([workflowOp(id, disabled)]);
       await vi.waitFor(async () =>
@@ -924,7 +949,7 @@ describe("a failed run that outlived its workflow version", () => {
     expect(await store.getWorkflowPark(id)).toBeUndefined();
     const enabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await service.onOperations([workflowOp(id, enabled)]);
     await vi.waitFor(async () =>
@@ -942,11 +967,13 @@ describe("a failed run that outlived its workflow version", () => {
     const finish = whileClosing(async () => {
       const republished = documents.apply(
         id,
-        actions.setPolicy({
+        Workflow.actions.setPolicy({
           onFailure: "PARK",
           runTimeoutSeconds: 600,
         } as never),
-        actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+        Workflow.actions.publishWorkflow({
+          publishedAt: "2026-01-02T00:00:00.000Z",
+        }),
       );
       await service.onOperations([workflowOp(id, republished)]);
     });
@@ -979,7 +1006,7 @@ describe("a PARKED workflow disabled while the reactor was down", () => {
 
     const disabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
     const rebooted = testRuntime({
       reactorClient: documents.client() as never,
@@ -987,7 +1014,7 @@ describe("a PARKED workflow disabled while the reactor was down", () => {
     await rebooted.onOperations([workflowOp(id, disabled)]);
     const enabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     await rebooted.onOperations([workflowOp(id, enabled)]);
 
@@ -1036,14 +1063,14 @@ describe("rerunning a CANCELLED run", () => {
     const id = "wf-deadline-rerun";
     documents.apply(
       id,
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "first",
         name: "First",
@@ -1052,7 +1079,7 @@ describe("rerunning a CANCELLED run", () => {
         actionName: "crawl",
         config: {},
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "b",
         key: "second",
         name: "Second",
@@ -1061,15 +1088,17 @@ describe("rerunning a CANCELLED run", () => {
         actionName: "slow",
         config: { tag: "second" },
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
-      actions.setPolicy({
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.addEdge({ id: "e2", from: "a", to: "b", port: "next" }),
+      Workflow.actions.setPolicy({
         concurrency: "PARALLEL",
         onFailure: "IGNORE",
         runTimeoutSeconds: 1,
       } as never),
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const cancelled = await service.fire(
       id,
@@ -1128,14 +1157,16 @@ describe("an enable that bailed on a park that was then undone", () => {
     ) {
       const republished = documents.apply(
         id,
-        actions.setTrigger({
+        Workflow.actions.setTrigger({
           id: "t1",
           pieceName: CORE_PIECE_NAME,
           pieceVersion: CORE_PIECE_VERSION,
           triggerName: "schedule",
           config: { mode: "cron", cron: "0 0 * * *" },
         }),
-        actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+        Workflow.actions.publishWorkflow({
+          publishedAt: "2026-01-02T00:00:00.000Z",
+        }),
       );
       await service.onOperations([workflowOp(id, republished)]);
       park.mockRestore();
@@ -1169,7 +1200,7 @@ describe("registrations of one workflow", () => {
     const enabled = scheduleWorkflow(id);
     const disabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
     const read = vi.spyOn(ParkState.prototype, "get");
     read.mockImplementationOnce(async function (this: ParkState, ...args) {
@@ -1262,7 +1293,7 @@ describe("a park released while the trigger lane is busy", () => {
     try {
       const disabled = documents.apply(
         id,
-        actions.setWorkflowStatus({ status: "DISABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
       );
       expect(
         await settlesWithin(
@@ -1272,7 +1303,7 @@ describe("a park released while the trigger lane is busy", () => {
       ).toBe(true);
       const enabled = documents.apply(
         id,
-        actions.setWorkflowStatus({ status: "ENABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
       );
       expect(
         await settlesWithin(
@@ -1299,7 +1330,7 @@ describe("a park released while the trigger lane is busy", () => {
     const store = await parkedEventWorkflow(id, "note-busy-seed");
     const disabled = documents.apply(
       id,
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
     const rebooted = testRuntime({
       reactorClient: {
@@ -1336,11 +1367,13 @@ describe("a park released while the trigger lane is busy", () => {
 
       const republished = documents.apply(
         id,
-        actions.setPolicy({
+        Workflow.actions.setPolicy({
           onFailure: "IGNORE",
           runTimeoutSeconds: 600,
         } as never),
-        actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+        Workflow.actions.publishWorkflow({
+          publishedAt: "2026-01-02T00:00:00.000Z",
+        }),
       );
       expect(
         await settlesWithin(

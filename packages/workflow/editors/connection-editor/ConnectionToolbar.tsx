@@ -1,10 +1,8 @@
 // Connection identity and state, in the same shape as the workflow editor's
 // toolbar: name, connector, status, and the one destructive action.
 import { useState } from "react";
-import {
-  isReactorConnectorId,
-  type ConnectionState,
-} from "document-models/connection";
+import type { Connection } from "document-models/connection";
+import { isReactorConnectorId } from "document-models/connection";
 import { useSignInGate } from "../workflow-editor/reactor-hooks.js";
 import { SignInPrompt } from "../workflow-editor/ui/SignInPrompt.js";
 import type { ConnectionCheckResult } from "../workflow-editor/runtime-client.js";
@@ -17,6 +15,9 @@ import { Button } from "../shared/controls.js";
 import { Icon } from "../shared/icons.js";
 import { formatWhen } from "../workflow-studio/components/run-format.js";
 import { CONNECTION_STATUS_LABEL, CONNECTION_STATUS_STYLES } from "./status.js";
+import type { GlobalStateOf } from "document-model";
+
+type ConnectionState = GlobalStateOf<typeof Connection>;
 
 // Runs the piece's own check server-side; the outcome lands on the document.
 function useConnectionTest(connectionId: string) {

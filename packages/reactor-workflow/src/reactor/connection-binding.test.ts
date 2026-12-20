@@ -6,8 +6,6 @@ import {
   declaredConnectionIds,
   InMemorySecretProvider,
 } from "../pieces/index.js";
-import type { ConnectionDocument } from "@powerhousedao/workflow/document-models/connection";
-import type { WorkflowState } from "@powerhousedao/workflow/document-models/workflow";
 import { describe, expect, it, vi } from "vitest";
 import {
   boundConnections,
@@ -16,6 +14,12 @@ import {
   toWorkflowDefinition,
 } from "./lib.js";
 import { withRunScope } from "./run-scope.js";
+import type { Connection } from "@powerhousedao/workflow/document-models/connection";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { DocumentOf, GlobalStateOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 const SLACK_PACKAGE = "@activepieces/piece-slack";
 const IMAP_PACKAGE = "@activepieces/piece-imap";

@@ -14,10 +14,6 @@ import {
 import type { FileNode } from "@powerhousedao/shared/document-drive";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  useWorkflowDocumentsInSelectedDrive,
-  type WorkflowDocument,
-} from "document-models/workflow";
-import {
   MANUAL_TRIGGER,
   sameBlock,
   triggerBlock,
@@ -41,6 +37,11 @@ import {
   orderWorkflows,
   reorderActions,
 } from "./workflow-order.js";
+import type { Workflow } from "document-models/workflow";
+import { useWorkflowDocumentsInSelectedDrive } from "../../../document-models/workflow/v1/hooks.js";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const WORKFLOW_TYPE = "powerhouse/workflow";
 const CONNECTION_TYPE = "powerhouse/connection";

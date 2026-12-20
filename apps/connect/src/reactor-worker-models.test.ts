@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadFlaggedDocumentModels } from "./reactor-worker-models.js";
 
-// Shape the worker's filter keeps: a document-model module, not a type or a
-// helper the barrel also re-exports.
+// Shape the worker's filter keeps: a document-model module, not the upgrade
+// manifests the barrel also exports.
 function fakeModel(id: string) {
   return { documentModel: { global: { id } }, reducer: () => undefined };
 }
@@ -11,9 +11,9 @@ function loaders() {
   return {
     workflow: vi.fn(() =>
       Promise.resolve({
-        Workflow: fakeModel("powerhouse/workflow"),
-        Connection: fakeModel("powerhouse/connection"),
-        WorkflowStateSchema: () => undefined,
+        WorkflowV1: fakeModel("powerhouse/workflow"),
+        ConnectionV1: fakeModel("powerhouse/connection"),
+        upgradeManifests: [],
       }),
     ),
   };

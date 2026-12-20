@@ -1,10 +1,11 @@
 // Shared by the connection toolbar and the form, so a connection's status
 // looks the same wherever it appears.
-import type {
-  ConnectionAuthType,
-  ConnectionStatus,
-} from "document-models/connection";
 import { UNKNOWN_AUTH } from "./piece-auth.js";
+import type { Connection } from "document-models/connection";
+import type { GlobalStateOf } from "document-model";
+
+type ConnectionAuthType = GlobalStateOf<typeof Connection>["authType"];
+type ConnectionStatus = GlobalStateOf<typeof Connection>["status"];
 
 export const CONNECTION_STATUS_STYLES: Record<ConnectionStatus, string> = {
   OK: "bg-wf-ok/12 text-wf-ok",

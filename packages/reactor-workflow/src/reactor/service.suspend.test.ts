@@ -1,6 +1,5 @@
 // Suspend and resume (#3218): a step that waits leaves the run WAITING, and a
 // resume re-enters the same run, replaying what it journaled before.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { describe, expect, it, vi } from "vitest";
 import {
   BASE_URL,
@@ -19,6 +18,7 @@ import {
   buildActionContext,
   RunCannotPauseError,
 } from "../pieces/activepieces/context/action.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 // `legacy` is upstream's V0 run.pause; `shut` fails unless opened.
 const ACTIONS = `
@@ -311,8 +311,10 @@ describe("suspend and resume", () => {
     // Re-published meanwhile: rebuilt from the operations it pinned.
     suite.documents.apply(
       "wf-pin",
-      actions.setStepConfig({ id: "after", config: { text: "v2" } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "after", config: { text: "v2" } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     expect(await resolve(edited.runId!)).toBe("v1");
     expect(getOperations).toHaveBeenCalled();
@@ -417,8 +419,10 @@ describe("a rerun of a run that waited", () => {
     await settles(suite.service, fired.runId!, "FAILED");
     suite.documents.apply(
       "wf-rerun-decided",
-      actions.setStepConfig({ id: "check", config: { open: true } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "check", config: { open: true } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
 
     const rerun = await suite.service.rerun(fired.runId!, CTX);

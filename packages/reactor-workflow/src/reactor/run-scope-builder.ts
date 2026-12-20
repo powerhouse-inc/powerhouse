@@ -1,14 +1,17 @@
 // Builds the part of a step's RunScope that a reactor connection decides; the
 // caller adds `deadline` and `journal`.
+import type { Connection } from "@powerhousedao/workflow/document-models/connection";
 import {
   isReactorConnectorId,
   parseReactorConnectionConfig,
-  type ConnectionDocument,
 } from "@powerhousedao/workflow/document-models/connection";
 import type { WorkflowRuntimeHostDeps } from "./host.js";
 import { authEnforced, NO_RUN_USER_DENIAL } from "./reactor-access.js";
 import { accessDenied } from "./reactor-errors.js";
 import type { RunScope, RunUser } from "./run-scope.js";
+import type { DocumentOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 export type ReactorRunScopeBase = Pick<
   RunScope,

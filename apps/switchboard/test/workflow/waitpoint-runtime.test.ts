@@ -15,19 +15,16 @@ import {
   createRelationalDb,
   type IRelationalDb,
 } from "@powerhousedao/shared/processors";
-import {
-  actions,
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { Action } from "document-model";
+import type { Action, DocumentOf } from "document-model";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   registerWaitpointRoutes,
   waitpointBaseUrlOf,
 } from "../../src/workflow/waitpoint-routes.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 const POLL = { timeout: 15_000, interval: 25 };
@@ -38,10 +35,10 @@ let close: () => Promise<void>;
 
 // Manual trigger → Respond and wait for webhook → a Stop run answering `text`.
 function workflow(id: string, text: string) {
-  let document = utils.createDocument();
+  let document = Workflow.utils.createDocument();
   document.header.id = id;
   const step = (key: string, actionName: string, config: object) =>
-    actions.addStep({
+    Workflow.actions.addStep({
       id: key,
       key,
       name: key,
@@ -51,7 +48,7 @@ function workflow(id: string, text: string) {
       config,
     });
   const list: Action[] = [
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
@@ -63,12 +60,25 @@ function workflow(id: string, text: string) {
       responseType: "raw",
       text,
     }),
-    actions.addEdge({ id: "e0", from: "t1", to: "wait", port: "next" }),
-    actions.addEdge({ id: "e1", from: "wait", to: "stop", port: "next" }),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({
+      id: "e0",
+      from: "t1",
+      to: "wait",
+      port: "next",
+    }),
+    Workflow.actions.addEdge({
+      id: "e1",
+      from: "wait",
+      to: "stop",
+      port: "next",
+    }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   ];
-  for (const action of list) document = reducer(document, action as never);
+  for (const action of list)
+    document = Workflow.reducer(document, action as never);
   documents.set(id, document);
 }
 

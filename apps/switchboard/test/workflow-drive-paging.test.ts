@@ -24,10 +24,7 @@ import {
   createRelationalDb,
   type IRelationalDb,
 } from "@powerhousedao/shared/processors";
-import {
-  Workflow,
-  actions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
@@ -76,14 +73,14 @@ const logger = {
 
 // Manual trigger, then a Delay that keeps the run WAITING.
 const waitingWorkflow = () => [
-  actions.setTrigger({
+  Workflow.actions.setTrigger({
     id: "t1",
     pieceName: engine.CORE_PIECE_NAME,
     pieceVersion: engine.CORE_PIECE_VERSION,
     triggerName: "manual",
     config: {},
   }),
-  actions.addStep({
+  Workflow.actions.addStep({
     id: "wait",
     key: "wait",
     name: "wait",
@@ -92,11 +89,11 @@ const waitingWorkflow = () => [
     actionName: "delay",
     config: { mode: "for", amount: 1, unit: "days" },
   }),
-  actions.addEdge({ id: "e0", from: "t1", to: "wait", port: "next" }),
+  Workflow.actions.addEdge({ id: "e0", from: "t1", to: "wait", port: "next" }),
 ];
 
 const callableWorkflow = () => [
-  actions.setTrigger({
+  Workflow.actions.setTrigger({
     id: "t1",
     pieceName: "@activepieces/piece-subflows",
     pieceVersion: "0.7.0",
@@ -131,8 +128,10 @@ describe("the workflows of a drive with more than one page of nodes", () => {
     const id = await addWorkflow();
     await module.client.execute(id, "main", [
       ...definition,
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     ]);
     return id;
   }
