@@ -15,14 +15,10 @@ describe("the studio switchboard plugin", () => {
   });
 
   it("adds the entry's processorConfig to the server's, next to what is there", () => {
-    const vetraConfig = {
-      interactive: true,
-      driveUrl: "http://localhost:4001/d/vetra-1234abcd",
-      driveId: "vetra-1234abcd",
-    };
+    const config = { batchSize: 10 };
     // the default export is a factory: host-core hands it the entry config
     const plugin = studioSwitchboardPlugin({
-      processorConfig: { VetraConfig: vetraConfig },
+      processorConfig: { SearchIndex: config },
     });
     expect(plugin.name).toBe("vetra-studio-switchboard");
     const transform = plugin.hooks?.transformServerOptions;
@@ -30,7 +26,7 @@ describe("the studio switchboard plugin", () => {
     expect(transform?.({ a: 1 })).toEqual({
       a: 1,
       dev: true,
-      processorConfig: new Map([["VetraConfig", vetraConfig]]),
+      processorConfig: new Map([["SearchIndex", config]]),
     });
 
     const given = new Map<string, unknown>([["Other", { b: 2 }]]);
@@ -38,7 +34,7 @@ describe("the studio switchboard plugin", () => {
       dev: true,
       processorConfig: new Map<string, unknown>([
         ["Other", { b: 2 }],
-        ["VetraConfig", vetraConfig],
+        ["SearchIndex", config],
       ]),
     });
     // the caller's map is left as it was
