@@ -5,12 +5,7 @@ import {
   useFileNodesInSelectedDrive,
   useSelectedDriveId,
 } from "@powerhousedao/reactor-browser";
-import type { EditorProps } from "document-model";
-import type {
-  WorkflowAction,
-  WorkflowDocument,
-} from "document-models/workflow";
-import { reducer, useSelectedWorkflowDocument } from "document-models/workflow";
+import type { EditorProps, ActionOf, DocumentOf } from "document-model";
 import { WORKFLOW_UNDO } from "./undo-policy.js";
 import { useMemo } from "react";
 import { PiecePlaceholderContext } from "./ui/PropertyForm.js";
@@ -51,6 +46,11 @@ import {
 import type { DesignTimeService } from "./ui/forms.js";
 import { DocumentErrorBoundary } from "../shared/DocumentErrorBoundary.js";
 import { WorkflowEditorApp } from "./ui/WorkflowEditorApp.js";
+import { Workflow } from "document-models/workflow";
+import { useSelectedWorkflowDocument } from "../../document-models/workflow/v1/hooks.js";
+
+type WorkflowAction = ActionOf<typeof Workflow>;
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 function treeValue(nodes: OutputTreeNode[]): Record<string, unknown> {
   return Object.fromEntries(
@@ -281,7 +281,7 @@ function WorkflowEditor() {
                   <LastRunFact workflowId={workflowId} />
                   <UndoRedo
                     documentId={workflowId}
-                    reducer={reducer}
+                    reducer={Workflow.reducer}
                     policy={WORKFLOW_UNDO}
                     readOnly={model.readOnly}
                   />

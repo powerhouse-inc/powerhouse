@@ -1,7 +1,7 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 
-// A `document-models` barrel also re-exports types, schemas and helpers; keep
-// only the entries that are document-model modules.
+// A `document-models` barrel also exports values that are not models, such as
+// its upgrade manifests; keep only the document-model modules.
 export function toDocumentModelModules(
   candidates: unknown[],
 ): DocumentModelModule[] {

@@ -1,6 +1,5 @@
 // A pooled child is forked inside one run and then serves others: its host
 // calls must still be attributed to the run that made them.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,6 +11,7 @@ import { createFreshRelationalDb } from "../../test/helpers/pglite.js";
 import { packagePieces } from "./piece-registry.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import { CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const PIECE = "@acme/piece-pooled-upload";
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
@@ -54,7 +54,7 @@ const downloads: { documentId: string; ref: string }[] = [];
 function workflow(id: string, text: string) {
   documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
@@ -65,7 +65,7 @@ function workflow(id: string, text: string) {
       ["up", "upload", { text }],
       ["read", "consume", { attachment: "{{steps.up.output.ref}}" }],
     ].map(([key, actionName, config]) =>
-      actions.addStep({
+      Workflow.actions.addStep({
         id: key as string,
         key: key as string,
         name: key as string,
@@ -75,10 +75,17 @@ function workflow(id: string, text: string) {
         config: config as object,
       }),
     ),
-    actions.addEdge({ id: "e0", from: "t1", to: "up", port: "next" }),
-    actions.addEdge({ id: "e1", from: "up", to: "read", port: "next" }),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e0", from: "t1", to: "up", port: "next" }),
+    Workflow.actions.addEdge({
+      id: "e1",
+      from: "up",
+      to: "read",
+      port: "next",
+    }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 

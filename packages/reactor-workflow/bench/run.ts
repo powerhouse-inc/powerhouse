@@ -16,12 +16,8 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import { sql } from "kysely";
 import {
   existsSync,
@@ -303,12 +299,12 @@ async function create(model: DocumentModelModule, id: string) {
 await create(Connection as never, CONN);
 await (
   await publisher.write.execute(CONN, "main", [
-    connectionActions.setConnectionName({ name: "bench" }),
-    connectionActions.setConnector({
+    Connection.actions.setConnectionName({ name: "bench" }),
+    Connection.actions.setConnector({
       connectorId: REACTOR_CONNECTOR_ID,
       authType: "REACTOR",
     }),
-    connectionActions.setConfig({ config: { endpoint: "local" } }),
+    Connection.actions.setConfig({ config: { endpoint: "local" } }),
   ])
 ).document();
 
@@ -363,26 +359,26 @@ await create(Workflow as never, WORKFLOW_ID);
 const steps = Array.from({ length: STEPS }, (_, i) => stepFor(i));
 await (
   await publisher.write.execute(WORKFLOW_ID, "main", [
-    workflowActions.setWorkflowName({ name: "bench" }),
-    workflowActions.setTrigger({
+    Workflow.actions.setWorkflowName({ name: "bench" }),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    ...steps.map((step) => workflowActions.addStep(step as never)),
+    ...steps.map((step) => Workflow.actions.addStep(step as never)),
     ...steps.map((step, i) =>
-      workflowActions.addEdge({
+      Workflow.actions.addEdge({
         id: `e${i}`,
         from: i === 0 ? "t1" : `s${i - 1}`,
         to: step.id,
         port: "next",
       }),
     ),
-    workflowActions.setPolicy({ concurrency: args.policy } as never),
-    workflowActions.publishWorkflow({ publishedAt: new Date().toISOString() }),
-    workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.setPolicy({ concurrency: args.policy } as never),
+    Workflow.actions.publishWorkflow({ publishedAt: new Date().toISOString() }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   ])
 ).document();
 
@@ -394,7 +390,7 @@ for (let done = 0; done < HISTORY; done += 100) {
       WORKFLOW_ID,
       "main",
       Array.from({ length: count }, (_, i) =>
-        workflowActions.setWorkflowName({ name: `bench-${done + i}` }),
+        Workflow.actions.setWorkflowName({ name: `bench-${done + i}` }),
       ),
     )
   ).document();

@@ -1,7 +1,6 @@
 // The workflows that depend on this connection, and through which steps, so
 // nobody revokes or deletes it blind.
 import { useSetSelectedNode } from "@powerhousedao/reactor-browser";
-import { useWorkflowDocumentsInSelectedDrive } from "document-models/workflow";
 import { BlockLogo } from "../workflow-editor/ui/BlockSelector.js";
 import { stepBlock } from "../workflow-editor/ui/blocks.js";
 import {
@@ -9,6 +8,7 @@ import {
   type ConnectionUsage,
   type UsageWorkflow,
 } from "./connection-usage.js";
+import { useWorkflowDocumentsInSelectedDrive } from "../../document-models/workflow/v1/hooks.js";
 
 export function useConnectionUsage(connectionId: string) {
   const workflows = useWorkflowDocumentsInSelectedDrive() ?? [];

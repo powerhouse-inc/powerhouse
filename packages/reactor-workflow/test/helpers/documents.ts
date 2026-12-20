@@ -1,19 +1,17 @@
 // A reactor client over real workflow documents: execute runs the reducer.
-import {
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { Action } from "document-model";
+import type { Action, DocumentOf } from "document-model";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 export class Documents {
   readonly byId = new Map<string, WorkflowDocument>();
 
   apply(id: string, ...list: Action[]): WorkflowDocument {
-    let document = this.byId.get(id) ?? utils.createDocument();
+    let document = this.byId.get(id) ?? Workflow.utils.createDocument();
     document.header.id = id;
     for (const action of list) {
-      document = reducer(document, action as never);
+      document = Workflow.reducer(document, action as never);
       const error = document.operations.global.at(-1)?.error;
       if (error) throw new Error(`${action.type}: ${error}`);
     }

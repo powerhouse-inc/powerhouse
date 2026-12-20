@@ -1,7 +1,10 @@
-import type {
-  PublishedWorkflow,
-  WorkflowState,
-} from "@powerhousedao/workflow/document-models/workflow";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type PublishedWorkflow = NonNullable<
+  GlobalStateOf<typeof Workflow>["published"]
+>;
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 export interface RunnableDefinition {
   // The draft version the definition was taken at; a run records it.

@@ -557,6 +557,9 @@ type Connection_ConnectionState {
   accountLabel: String
 }
 
+"""
+Input Types for Initial State
+"""
 input Connection_ConnectionStateInput {
   name: String
   connectorId: String
@@ -605,8 +608,8 @@ type Connection_FullState {
 }
 
 input Connection_InitialStateInput {
-  local: JSONObject
   global: Connection_ConnectionStateInput
+  local: JSONObject
 }
 
 """
@@ -688,9 +691,6 @@ type Connection_SecretRef {
   ref: String!
 }
 
-"""
-Input Types for Initial State
-"""
 input Connection_SecretRefInput {
   id: OID
   name: String
@@ -5228,6 +5228,9 @@ input Workflow_AddEdgeInput {
   condition: String
 }
 
+"""
+Module: Steps
+"""
 input Workflow_AddStepInput {
   id: OID!
   key: String!
@@ -5257,9 +5260,6 @@ input Workflow_AddStepPropertySettingInput {
   schema: Unknown
 }
 
-"""
-Module: Steps
-"""
 input Workflow_AddStepRetryPolicyInput {
   maxAttempts: Int!
   backoff: Workflow_BackoffKind!
@@ -5318,8 +5318,8 @@ type Workflow_FullState {
 }
 
 input Workflow_InitialStateInput {
-  local: JSONObject
   global: Workflow_WorkflowStateInput
+  local: JSONObject
 }
 
 """
@@ -5446,9 +5446,6 @@ type Workflow_RetryPolicy {
   retryOn: [String!]!
 }
 
-"""
-Input Types for Initial State
-"""
 input Workflow_RetryPolicyInput {
   maxAttempts: Int
   backoff: Workflow_BackoffKind
@@ -5502,6 +5499,9 @@ input Workflow_SetManagedByInput {
   label: String
 }
 
+"""
+Module: Policy
+"""
 input Workflow_SetPolicyInput {
   concurrency: Workflow_ConcurrencyMode
   maxParallelRuns: Int
@@ -5513,9 +5513,6 @@ input Workflow_SetPolicyInput {
   journalAsDocument: Boolean
 }
 
-"""
-Module: Policy
-"""
 input Workflow_SetPolicyRetryPolicyInput {
   maxAttempts: Int!
   backoff: Workflow_BackoffKind!
@@ -5552,6 +5549,9 @@ input Workflow_SetTriggerConnectionInput {
   reactorConnectionId: PHID
 }
 
+"""
+Module: Trigger
+"""
 input Workflow_SetTriggerInput {
   id: OID!
   pieceName: String!
@@ -5567,9 +5567,6 @@ input Workflow_SetTriggerPieceVersionInput {
   pieceVersion: String!
 }
 
-"""
-Module: Trigger
-"""
 input Workflow_SetTriggerPropertySettingInput {
   prop: String!
   mode: Workflow_PropertyMode!
@@ -5834,6 +5831,9 @@ type Workflow_WorkflowState {
   lastRunStatus: Workflow_RunStatus
 }
 
+"""
+Input Types for Initial State
+"""
 input Workflow_WorkflowStateInput {
   name: String
   description: String

@@ -8,7 +8,7 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import { z } from "zod";
 import type { BlockFormProp } from "../editors/workflow-editor/ui/forms.js";
-import { REACTOR_CONNECTOR_ID } from "../document-models/connection/v1/src/reactor-connection.js";
+import { REACTOR_CONNECTOR_ID } from "../document-models/connection/v1/reactor-connection.js";
 import {
   CORE_PIECE,
   REACTOR_PIECE,

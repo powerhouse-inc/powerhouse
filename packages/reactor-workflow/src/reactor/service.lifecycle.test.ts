@@ -14,10 +14,7 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import {
-  Workflow,
-  actions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import {
   documentModelDocumentModelModule,
   type OperationWithContext,
@@ -481,16 +478,18 @@ describe("document lifecycle triggers on an in-process reactor", () => {
       withSignaturePolicy(Workflow.utils.createDocument(), "legacy", { id }),
     );
     await module.client.execute(id, "main", [
-      actions.setWorkflowName({ name: "Lifecycle watcher" }),
-      actions.setTrigger({
+      Workflow.actions.setWorkflowName({ name: "Lifecycle watcher" }),
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: REACTOR_PIECE,
         pieceVersion: "1.0.0",
         triggerName,
         config,
       }),
-      actions.publishWorkflow({ publishedAt: "2026-10-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-10-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     ]);
     await drain();
   }

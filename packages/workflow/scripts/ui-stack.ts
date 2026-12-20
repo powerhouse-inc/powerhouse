@@ -21,8 +21,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type * as ConnectionModel from "../document-models/connection/v1/index.js";
-import type * as WorkflowModel from "../document-models/workflow/v1/index.js";
+import type { Connection } from "../document-models/connection/index.js";
+import type { Workflow } from "../document-models/workflow/index.js";
 
 export const PKG = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ROOT = resolve(PKG, "../..");
@@ -284,8 +284,8 @@ export async function evaluateWithReactor<A, R>(
 
 // Modules tests import on demand; each can make Vite find a new dependency.
 const WARM_MODULES = [
-  "packages/workflow/document-models/workflow/v1/index.ts",
-  "packages/workflow/document-models/connection/v1/index.ts",
+  "packages/workflow/document-models/workflow/index.ts",
+  "packages/workflow/document-models/connection/index.ts",
   "packages/workflow/editors/index.ts",
   "packages/workflow/test/ui/harness/prop-controls.tsx",
 ];
@@ -401,8 +401,19 @@ export async function openHarness<A>(
 // ─── document models in the page ────────────────────────────────────────────
 
 const MODEL_SOURCES = {
-  "powerhouse/workflow": "document-models/workflow/v1/index.ts",
-  "powerhouse/connection": "document-models/connection/v1/index.ts",
+  "powerhouse/workflow": {
+    path: "document-models/workflow/index.ts",
+    name: "Workflow",
+  },
+  "powerhouse/connection": {
+    path: "document-models/connection/index.ts",
+    name: "Connection",
+  },
+};
+
+/** What window.__uiModel(type) gives a test: the model's action creators and its utils. */
+type PageModel<T extends { actions: object; utils: object }> = T["actions"] & {
+  utils: T["utils"];
 };
 
 /**
@@ -416,15 +427,18 @@ function pageHelpersScript(): string {
     : "@powerhousedao/reactor-browser";
   const sources = connectDev()
     ? Object.fromEntries(
-        Object.entries(MODEL_SOURCES).map(([type, path]) => [
+        Object.entries(MODEL_SOURCES).map(([type, { path, name }]) => [
           type,
-          viteFsUrl(join(PKG, path)),
+          { url: viteFsUrl(join(PKG, path)), name },
         ]),
       )
     : null;
   return `window.__uiModel = async (type) => {
   const sources = ${JSON.stringify(sources)};
-  if (sources) return import(sources[type]);
+  if (sources) {
+    const model = (await import(sources[type].url))[sources[type].name];
+    return { ...model.actions, utils: model.utils };
+  }
   for (let attempt = 0; attempt < 40; attempt++) {
     for (const pkg of window.ph?.vetraPackageManager?.packages ?? []) {
       for (const model of pkg.documentModels ?? []) {
@@ -599,9 +613,9 @@ async function addConnectionSecrets(
     page,
     async ({ connectionId, refs }) => {
       const w = window as unknown as PhWindow;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
       await w.ph!.reactorClientModule!.client.execute(
         connectionId,
         "main",
@@ -765,12 +779,12 @@ function seedInBrowser(page: Page, input: SeedInput): Promise<Seeded> {
     async ({ drive, blocks, defaults }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const wf = (await w.__uiModel!(
-        "powerhouse/workflow",
-      )) as typeof WorkflowModel;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const wf = (await w.__uiModel!("powerhouse/workflow")) as PageModel<
+        typeof Workflow
+      >;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
 
       // The drive can be readable before it accepts files, so the first add
       // retries; inline because tsx wraps named functions in a missing __name.
@@ -1331,9 +1345,9 @@ export async function createWorkflowInBrowser(
     async ({ drive, spec }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const wf = (await w.__uiModel!(
-        "powerhouse/workflow",
-      )) as typeof WorkflowModel;
+      const wf = (await w.__uiModel!("powerhouse/workflow")) as PageModel<
+        typeof Workflow
+      >;
       // An unseeded drive may not accept files yet; as in the seed, retry.
       let doc: { header: { id: string } } | undefined;
       for (let attempt = 0; !doc; attempt++) {
@@ -1406,9 +1420,9 @@ export async function createConnectionInBrowser(
     async ({ drive, spec }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
       // An unseeded drive may not accept files yet; as in the seed, retry.
       let doc: { header: { id: string } } | undefined;
       for (let attempt = 0; !doc; attempt++) {

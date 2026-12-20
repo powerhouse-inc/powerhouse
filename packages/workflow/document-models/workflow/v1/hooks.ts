@@ -1,53 +1,37 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * The Workflow document hooks the editors use. The node build replaces this
+ * file with a stub, since a host renders no editor.
  */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
-  useDocumentById,
   useDocumentsInSelectedDrive,
-  useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  WorkflowAction,
-  WorkflowDocument,
-} from "document-models/workflow/v1";
-import {
-  assertIsWorkflowDocument,
-  isWorkflowDocument,
-} from "./gen/document-schema.js";
+import type { ActionOf, DocumentOf } from "document-model";
+import { Workflow } from "../index.js";
 
-/** Hook to get a Workflow document by its id */
-export function useWorkflowDocumentById(
-  documentId: string | null | undefined,
-):
-  | [WorkflowDocument, DocumentDispatch<WorkflowAction>]
-  | [undefined, undefined] {
-  const [document, dispatch] = useDocumentById(documentId);
-  if (!isWorkflowDocument(document)) return [undefined, undefined];
-  return [document, dispatch];
-}
+type WorkflowDocument = DocumentOf<typeof Workflow>;
+type WorkflowAction = ActionOf<typeof Workflow>;
 
-/** Hook to get the selected Workflow document */
+// An assertion narrows only through an explicitly typed name.
+const assertIsWorkflowDocument: (
+  document: unknown,
+) => asserts document is WorkflowDocument =
+  Workflow.utils.assertIsDocumentOfType;
+
+/** The selected document, which must be a workflow. */
 export function useSelectedWorkflowDocument(): [
   WorkflowDocument,
   DocumentDispatch<WorkflowAction>,
 ] {
   const [document, dispatch] = useSelectedDocument();
-
   assertIsWorkflowDocument(document);
-  return [document, dispatch] as const;
+  return [document, dispatch];
 }
 
-/** Hook to get all Workflow documents in the selected drive */
-export function useWorkflowDocumentsInSelectedDrive() {
-  const documentsInSelectedDrive = useDocumentsInSelectedDrive();
-  return documentsInSelectedDrive?.filter(isWorkflowDocument);
-}
-
-/** Hook to get all Workflow documents in the selected folder */
-export function useWorkflowDocumentsInSelectedFolder() {
-  const documentsInSelectedFolder = useDocumentsInSelectedFolder();
-  return documentsInSelectedFolder?.filter(isWorkflowDocument);
+/** The workflows in the selected drive. */
+export function useWorkflowDocumentsInSelectedDrive():
+  | WorkflowDocument[]
+  | undefined {
+  return useDocumentsInSelectedDrive()?.filter(Workflow.utils.isDocumentOfType);
 }

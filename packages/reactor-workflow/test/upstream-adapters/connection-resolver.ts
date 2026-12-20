@@ -1,11 +1,14 @@
 // Upstream's createConnectionResolver over ours: a powerhouse/connection
 // document resolved by resolveConnectionWithSecrets, read back as ctx.auth.
 import type { ContextVersion } from "@powerhousedao/pieces-framework";
-import type { ConnectionDocument } from "@powerhousedao/workflow/document-models/connection";
 import { buildActionContext } from "../../src/pieces/activepieces/context/action.js";
 import { InMemorySecretProvider } from "../../src/pieces/engine/secrets.js";
 import { resolveConnectionWithSecrets } from "../../src/reactor/lib.js";
 import type { AppConnectionStatus } from "./shared.js";
+import type { Connection } from "@powerhousedao/workflow/document-models/connection";
+import type { DocumentOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 interface UpstreamConnection {
   id: string;

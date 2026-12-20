@@ -4,15 +4,7 @@
 import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
 import type { Action } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import {
-  addEdge,
-  addStep,
-  publishWorkflow,
-  setTrigger,
-  setWorkflowName,
-  setWorkflowStatus,
-  Workflow,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 /** The address the suite's own writes are signed for. */
 export const E2E_WRITER_ADDRESS = "0x00000000000000000000000000000000000000e4";
@@ -233,17 +225,19 @@ export async function createWorkflow(
     await writer.execute(id, "main", [action]);
   };
 
-  await write(setWorkflowName({ name: input.name }));
-  await write(setTrigger(input.trigger));
+  await write(Workflow.actions.setWorkflowName({ name: input.name }));
+  await write(Workflow.actions.setTrigger(input.trigger));
   for (const step of input.steps) {
-    await write(addStep(step));
+    await write(Workflow.actions.addStep(step));
   }
   for (const edge of input.edges) {
-    await write(addEdge(edge));
+    await write(Workflow.actions.addEdge(edge));
   }
   // Enabling requires a published snapshot.
-  await write(publishWorkflow({ publishedAt: new Date().toISOString() }));
-  await write(setWorkflowStatus({ status: "ENABLED" }));
+  await write(
+    Workflow.actions.publishWorkflow({ publishedAt: new Date().toISOString() }),
+  );
+  await write(Workflow.actions.setWorkflowStatus({ status: "ENABLED" }));
 
   return id;
 }
