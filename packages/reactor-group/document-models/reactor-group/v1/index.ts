@@ -1,10 +1,10 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the Reactor Group model. ../index.ts materializes it as
+ * ReactorGroupV1.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { reactorGroupModel } from "./definition.js";
+import { groupOperations } from "./modules/group.js";
+
+export const reactorGroupV1 = reactorGroupModel.version({
+  modules: [groupOperations],
+});

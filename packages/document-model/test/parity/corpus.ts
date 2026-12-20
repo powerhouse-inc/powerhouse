@@ -59,9 +59,9 @@ export const PARITY_PAIRS: readonly ParityPair[] = [
   ),
   single(
     "reactor-group",
-    "packages/reactor-group/document-models/reactor-group/reactor-group.json",
+    `${FIXTURES}/reactor-group/reactor-group.json`,
     reactorGroup,
-    "packages/reactor-group/document-models/reactor-group/v1/gen/schema/zod.ts",
+    `${FIXTURES}/reactor-group/v1/gen/schema/zod.ts`,
   ),
   vetra("app-module", appModule),
   vetra("processor-module", processorModule),

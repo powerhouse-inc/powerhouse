@@ -3153,9 +3153,6 @@ importers:
       document-model:
         specifier: workspace:*
         version: link:../document-model
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.5
     devDependencies:
       '@electric-sql/pglite':
         specifier: 'catalog:'
@@ -3163,9 +3160,6 @@ importers:
       '@powerhousedao/reactor':
         specifier: workspace:*
         version: link:../reactor
-      '@powerhousedao/reactor-browser':
-        specifier: workspace:*
-        version: link:../reactor-browser
       kysely:
         specifier: 'catalog:'
         version: 0.28.16

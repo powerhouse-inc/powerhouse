@@ -167,8 +167,6 @@ graph TD
 
     rb --> ds["design-system<br/>scalar components use the hooks"]
     rb --> common["@powerhousedao/common"]
-    rb --> rgroup["reactor-group"]
-    rgroup --> rapi["reactor-api (!)"]
     rb --> vetra["vetra"]
     rb --> connect["apps/connect"]
     rb --> phvp["powerhouse-vetra-packages (dev)"]
@@ -182,7 +180,6 @@ graph TD
 | `design-system` | Its Connect-scoped components consume the hooks directly |
 | `@powerhousedao/common` | Base drive UI built on the hooks |
 | `vetra` | Its editors are React apps built on the hooks |
-| `reactor-group` | Ships group-editor hooks — and this is the edge that drags `reactor-browser` into `reactor-api`'s tree |
 | `test/test-fusion` | A Next.js host exercising `RemoteDocumentController` from a plain webapp |
 | `test/versioned-documents` | Declares it as a **peer** dependency, the shape a real user package has |
 
