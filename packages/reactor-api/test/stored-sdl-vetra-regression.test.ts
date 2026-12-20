@@ -14,7 +14,7 @@ const EMPTY: DocumentNode = { kind: Kind.DOCUMENT, definitions: [] };
 
 function vetraModel(name: string): DocumentModelGlobalState {
   const url = new URL(
-    `../../vetra/document-models/${name}/${name}.json`,
+    `../../document-model/test/parity/fixtures/${name}/${name}.json`,
     import.meta.url,
   );
   return JSON.parse(readFileSync(url, "utf8")) as DocumentModelGlobalState;
@@ -32,7 +32,7 @@ function servedSdl(global: DocumentModelGlobalState): string {
   ].join("\n\n");
 }
 
-describe("vetra's schema-first models serve their stored SDL", () => {
+describe("legacy Vetra fixtures serve their stored SDL", () => {
   it("serves processor-module as before", async () => {
     await expect(
       `${servedSdl(vetraModel("processor-module"))}\n`,
