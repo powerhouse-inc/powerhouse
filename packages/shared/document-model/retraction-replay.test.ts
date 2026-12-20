@@ -3,7 +3,10 @@ import type { Action } from "./actions.js";
 import { AUTH_NO_GRANT_REASON } from "./denied.js";
 import type { PHDocument, PHDocumentHeader } from "./documents.js";
 import { hashDocumentStateForScope, replayDocument } from "./documents.js";
-import { HashMismatchError } from "./errors.js";
+import {
+  HashMismatchError,
+  UnsupportedDocumentModelVersionError,
+} from "./errors.js";
 import { baseLoadFromInput, createZip } from "./files.js";
 import { createPresignedHeader } from "./header.js";
 import type { Operation } from "./operations.js";
@@ -260,7 +263,11 @@ describe("replayDocumentVersioned on base-reducer 3", () => {
     },
   };
 
-  function spine(extra: Operation[] = []): Operation[] {
+  function spine(
+    extra: Operation[] = [],
+    toVersion = 1,
+    inline = true,
+  ): Operation[] {
     return [
       row(0, 0, { id: "create", type: "CREATE_DOCUMENT" }, "document"),
       row(
@@ -269,7 +276,11 @@ describe("replayDocumentVersioned on base-reducer 3", () => {
         {
           id: "seed",
           type: "UPGRADE_DOCUMENT",
-          input: { fromVersion: 0, toVersion: 1, initialState: initialState() },
+          input: {
+            fromVersion: 0,
+            toVersion,
+            ...(inline ? { initialState: initialState() } : {}),
+          },
         },
         "document",
       ),
@@ -296,26 +307,90 @@ describe("replayDocumentVersioned on base-reducer 3", () => {
     add(5, "e"),
   ];
 
-  it("applies each row through its segment's reducer, the rule across segments", () => {
-    const expected = ["a!", "c!", "D", "E"];
-    const hash = hashDocumentStateForScope(
-      { state: { global: { items: expected } } },
-      "global",
-    );
+  it.each([1, 0])(
+    "replays a creation target of %i through v1 before the upgrade to v2",
+    (target) => {
+      const expected = ["a!", "c!", "D", "E"];
+      const hash = hashDocumentStateForScope(
+        { state: { global: { items: expected } } },
+        "global",
+      );
 
-    const result = replayDocumentVersioned(
-      initialState(),
-      { document: spine([upgrade]), global: withLastHash(global, hash) },
-      { reducers: { 1: v1, 2: v2 }, upgradeManifest: manifest },
-      header(3),
-      undefined,
-      { checkHashes: false },
-    );
+      const result = replayDocumentVersioned(
+        initialState(),
+        {
+          document: spine([upgrade], target),
+          global: withLastHash(global, hash),
+        },
+        { reducers: { 1: v1, 2: v2 }, upgradeManifest: manifest },
+        header(3),
+        undefined,
+        { checkHashes: false },
+      );
 
-    expect(result.state.global.items).toEqual(expected);
-    expect(result.state.document.version).toBe(2);
-    expect(result.operations.global).toMatchObject(withLastHash(global, hash));
-    expect(result.header.revision.global).toBe(6);
+      expect(result.state.global.items).toEqual(expected);
+      expect(result.state.document.version).toBe(2);
+      expect(result.operations.global).toMatchObject(
+        withLastHash(global, hash),
+      );
+      expect(result.header.revision.global).toBe(6);
+    },
+  );
+
+  it.each([0, 1])(
+    "uses v1 for creation target %i with only state.json",
+    (target) => {
+      const document = spine([], target, false);
+      const ops = [add(0, "a")];
+      const result = replayDocumentVersioned(
+        initialState(),
+        { document, global: ops },
+        { reducers: { 1: v1, 2: v2 }, upgradeManifest: manifest },
+        header(3),
+      );
+      expect(result.state.global.items).toEqual(["a"]);
+      expect(result.operations.document).toEqual(document);
+    },
+  );
+
+  it.each([{ deniedReason: AUTH_NO_GRANT_REASON }, { error: "failed" }])(
+    "keeps an unapplied upgrade in history without requiring its target reducer (%o)",
+    (failure) => {
+      const document = spine([{ ...upgrade, ...failure }], 0);
+      const result = replayDocumentVersioned(
+        initialState(),
+        { document, global: [add(0, "a")] },
+        { reducers: { 1: v1 } },
+        header(3),
+      );
+      expect(result.state.global.items).toEqual(["a"]);
+      expect(result.state.document.version).toBe(1);
+      expect(result.operations.document).toEqual(document);
+    },
+  );
+
+  describe.each([true, false])("inline creation state %s", (inline) => {
+    it.each([-1, 3])("rejects unsupported creation version %i", (target) => {
+      expect(() =>
+        replayDocumentVersioned(
+          initialState(),
+          { document: spine([], target, inline), global },
+          { reducers: { 1: v1, 2: v2 }, upgradeManifest: manifest },
+          header(3),
+        ),
+      ).toThrow(UnsupportedDocumentModelVersionError);
+    });
+
+    it("refuses a zero creation version when only a newer reducer is installed", () => {
+      expect(() =>
+        replayDocumentVersioned(
+          initialState(),
+          { document: spine([], 0, inline), global },
+          { reducers: { 2: v2 } },
+          header(3),
+        ),
+      ).toThrow("No reducer registered for document version 1");
+    });
   });
 
   it("runs a header at a number this build does not know as base-reducer 3", () => {

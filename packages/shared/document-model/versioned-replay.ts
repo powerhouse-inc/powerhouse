@@ -22,7 +22,11 @@ import {
   HashMismatchError,
   UnsupportedDocumentModelVersionError,
 } from "./errors.js";
-import type { DocumentOperations, Operation } from "./operations.js";
+import {
+  operationOutcome,
+  type DocumentOperations,
+  type Operation,
+} from "./operations.js";
 import { PURGE_DOCUMENT } from "./purge.js";
 import { scopeDeriver } from "./retraction.js";
 import { backfillAuthState } from "./state.js";
@@ -61,9 +65,9 @@ function highestReducerVersion(reducers: VersionedReducers): number {
  *
  * Algorithm (D5):
  *   a. Build spine from operations["document"]. Empty spine or no upgrades → legacy fallback.
- *   b. Collect UPGRADE_DOCUMENT ops from the spine.
+ *   b. Collect applied UPGRADE_DOCUMENT ops from the spine.
  *   c. Seed state from the creation upgrade (fromVersion===0). Missing seed with validated
- *      upgrades throws; otherwise falls back to legacy.
+ *      upgrades throws. Otherwise replay state.json with the creation reducer.
  *   d. Identify validated upgrades (fromVersion > 0, version increases). Compute per-scope
  *      boundaries using revision snapshot (preferred) or timestamp fallback.
  *   e. Loop over version segments, replaying each scope's ops through the matching reducer,
@@ -98,21 +102,34 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
     .slice()
     .sort((a, b) => a.index - b.index);
 
-  const upgrades = spine.filter((op) => op.action.type === "UPGRADE_DOCUMENT");
+  const upgrades = spine.filter(
+    (op) =>
+      op.action.type === "UPGRADE_DOCUMENT" &&
+      operationOutcome(op).kind === "applied",
+  );
 
-  const legacyFallback = (): PHDocument<TState> => {
+  function requireReducer(version: number): Reducer<TState> {
+    if (!Object.hasOwn(config.reducers, version)) {
+      throw new UnsupportedDocumentModelVersionError(
+        header.documentType,
+        version,
+        Object.keys(config.reducers)
+          .map(Number)
+          .sort((a, b) => a - b),
+      );
+    }
+    return config.reducers[version] as unknown as Reducer<TState>;
+  }
+
+  const replayStoredState = (version: number): PHDocument<TState> => {
     // document-scope ops are applied by dedicated platform handlers; auth ops replay here
     const replayOps = Object.fromEntries(
       Object.entries(operations).filter(([s]) => s !== "document"),
     ) as DocumentOperations;
-    const latestVersion = highestReducerVersion(config.reducers);
-    const reducer = config.reducers[
-      latestVersion
-    ] as unknown as Reducer<TState>;
     const result = replayDocument(
       initialState,
       replayOps,
-      reducer,
+      requireReducer(version),
       header,
       dispatch,
       {},
@@ -121,49 +138,39 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
     return { ...result, operations };
   };
 
-  if (spine.length === 0 || upgrades.length === 0) {
-    return legacyFallback();
-  }
-
-  const seedOp = upgrades[0];
-  if (!seedOp) {
-    return legacyFallback();
-  }
-  const seedAction = seedOp.action as UpgradeDocumentAction;
-  if (seedAction.input.fromVersion !== 0) {
-    return legacyFallback();
+  const seedAction = upgrades.at(0)?.action as
+    | UpgradeDocumentAction
+    | undefined;
+  if (seedAction?.input.fromVersion !== 0) {
+    return replayStoredState(highestReducerVersion(config.reducers));
   }
 
   const seedInput = seedAction.input as {
     initialState?: TState;
     state?: TState;
   };
-  const seedState = (seedInput.initialState ?? seedInput.state) as
-    | TState
-    | undefined;
+  const seedState = seedInput.initialState ?? seedInput.state;
 
-  if (!seedState) {
-    const validatedUpgradeCount = upgrades.filter((op) => {
-      const a = op.action as UpgradeDocumentAction;
-      return a.input.fromVersion > 0 && a.input.fromVersion < a.input.toVersion;
-    }).length;
-
-    if (validatedUpgradeCount > 0) {
-      throw new Error(
-        `Cannot reconstruct versioned history: the creation UPGRADE_DOCUMENT operation ` +
-          `carries no initialState, but the document has ${validatedUpgradeCount} version-changing ` +
-          `upgrade(s) recorded after creation. Pre-migration states cannot be reconstructed without the seeded initialState.`,
-      );
-    }
-    return legacyFallback();
-  }
-
-  const startVersion = seedAction.input.toVersion;
+  // Older single-version factories wrote 0 on creation. Use the same v1
+  // reducer as the registry without changing the stored state or history.
+  const startVersion =
+    seedAction.input.toVersion === 0 ? 1 : seedAction.input.toVersion;
 
   const validatedUpgrades = upgrades.filter((op) => {
     const a = op.action as UpgradeDocumentAction;
     return a.input.fromVersion > 0 && a.input.fromVersion < a.input.toVersion;
   });
+
+  if (!seedState) {
+    if (validatedUpgrades.length > 0) {
+      throw new Error(
+        `Cannot reconstruct versioned history: the creation UPGRADE_DOCUMENT operation ` +
+          `carries no initialState, but the document has ${validatedUpgrades.length} version-changing ` +
+          `upgrade(s) recorded after creation. Pre-migration states cannot be reconstructed without the seeded initialState.`,
+      );
+    }
+    return replayStoredState(startVersion);
+  }
 
   // the base reducer applies auth ops identically in every version segment
   const replayScopes = Object.keys(operations).filter((s) => s !== "document");
@@ -251,18 +258,7 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
   }
 
   for (let k = 0; k <= validatedUpgrades.length; k++) {
-    const reducer = config.reducers[currentVersion] as unknown as
-      | Reducer<TState>
-      | undefined;
-    if (!reducer) {
-      throw new UnsupportedDocumentModelVersionError(
-        header.documentType,
-        currentVersion,
-        Object.keys(config.reducers)
-          .map(Number)
-          .sort((a, b) => a - b),
-      );
-    }
+    const reducer = requireReducer(currentVersion);
 
     for (const s of replayScopes) {
       const ops = scopeOps[s] ?? [];
