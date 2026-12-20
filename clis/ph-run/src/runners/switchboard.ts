@@ -132,7 +132,7 @@ const invocationArgs = {
   httpsCertFile: switchboardArgs.httpsCertFile,
   remoteDrives: switchboardArgs.remoteDrives,
   remoteDrive: vetraArgs.remoteDrive,
-  // Read by the ph-cli runner, for the codegen processor of a vetra host.
+  // Accept the flag in existing Vetra host invocations.
   interactive: vetraArgs.interactive,
   // Read by the `reset` verb.
   yes: switchboardArgs.yes,
