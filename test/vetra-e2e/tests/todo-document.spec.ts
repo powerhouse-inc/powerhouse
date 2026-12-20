@@ -1,7 +1,7 @@
 import { closeContext } from "@powerhousedao/coverage-baseline/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { ChildProcess } from "child_process";
-import { execSync, spawn } from "child_process";
+import { execFileSync, execSync, spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import type { DocumentBasicData } from "@powerhousedao/e2e-utils/types";
@@ -241,40 +241,14 @@ test("Create ToDoDocument Editor", async ({ page }) => {
 
   await documentTypesSelect.selectOption({ label: "powerhouse/todo" });
 
-  // Click the Confirm button to trigger codegen
+  // Confirm the saved editor specification.
   const confirmButton = page.getByRole("button", { name: "Confirm" });
   await expect(confirmButton).toBeEnabled({ timeout: 10_000 });
   await confirmButton.click();
 
-  // Wait for code generation to complete
-  await waitForAppReady(page);
-
-  // Poll for the generated editor files by waiting for editors/index.ts to be
-  // updated with a real export (not just "export {};")
-  const editorsDir = path.join(process.cwd(), "editors");
-  const editorsIndex = path.join(editorsDir, "index.ts");
-  const pollStart = Date.now();
-
-  let editorGenComplete = false;
-  while (Date.now() - pollStart < maxWaitMs) {
-    if (fs.existsSync(editorsIndex)) {
-      const indexContent = fs.readFileSync(editorsIndex, "utf-8");
-      if (
-        indexContent.trim() !== "export {};" &&
-        indexContent.includes("export")
-      ) {
-        const entries = fs.readdirSync(editorsDir, { withFileTypes: true });
-        const subdirs = entries.filter((e) => e.isDirectory());
-        if (subdirs.length > 0) {
-          editorGenComplete = true;
-          break;
-        }
-      }
-    }
-    await page.waitForTimeout(500);
-  }
-
-  expect(editorGenComplete).toBe(true);
+  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
 });
 
 test("Build and Publish to Registry", async () => {
@@ -294,6 +268,25 @@ test("Build and Publish to Registry", async () => {
   // Create test user and write .npmrc for auth
   const token = await createTestUser();
   writeNpmrc(testDir, token);
+
+  // Explorer stores specifications. Generate the package and its editor
+  // explicitly through the same public command a project author uses.
+  execFileSync(
+    "pnpm",
+    [
+      "exec",
+      "ph-cli",
+      "generate",
+      "document-model",
+      "--name",
+      DOCUMENT_NAME,
+      "--id",
+      TEST_DOCUMENT_DATA.documentType,
+      "--extension",
+      TEST_DOCUMENT_DATA.extension,
+    ],
+    { cwd: testDir, stdio: "pipe", timeout: 120_000 },
+  );
 
   // Ensure the manifest has the package name set (codegen populates
   // documentModels/editors but not the name field)
@@ -322,19 +315,29 @@ test("Build and Publish to Registry", async () => {
   expect(fs.existsSync(distManifest)).toBe(true);
 
   const manifest = JSON.parse(fs.readFileSync(distManifest, "utf-8")) as {
-    documentModels: unknown[];
-    editors: unknown[];
+    documentModels: { id: string }[];
+    editors: { documentTypes: string[] }[];
   };
-  expect(manifest.documentModels.length).toBeGreaterThan(0);
-  expect(manifest.editors.length).toBeGreaterThan(0);
+  expect(manifest.documentModels).toContainEqual(
+    expect.objectContaining({ id: TEST_DOCUMENT_DATA.documentType }),
+  );
+  expect(manifest.editors).toContainEqual(
+    expect.objectContaining({
+      documentTypes: [TEST_DOCUMENT_DATA.documentType],
+    }),
+  );
 
   // Publish to the local registry
   console.log("Publishing package to local registry...");
-  execSync("pnpm exec ph-cli publish", {
-    cwd: testDir,
-    stdio: "pipe",
-    timeout: 60_000,
-  });
+  execFileSync(
+    "pnpm",
+    ["exec", "ph-cli", "publish", "--registry", REGISTRY_URL],
+    {
+      cwd: testDir,
+      stdio: "pipe",
+      timeout: 60_000,
+    },
+  );
 
   // Verify the package was published
   const maxWaitMs = 30_000;
@@ -534,7 +537,10 @@ test("Install Package in Consumer Project", async ({ browser }) => {
 
     // Pick the ToDoDocument type from the select
     await dialog.getByText("Select document type…", { exact: true }).click();
-    await dialog.getByText("ToDoDocument", { exact: false }).first().click();
+    await dialog
+      .getByText(/To\s*Do\s*Document/i)
+      .first()
+      .click();
 
     const createDocButton = dialog.getByRole("button", {
       name: "Create",
@@ -824,32 +830,21 @@ async function setupDocument(
   await navigateToVetraDrive(page);
   await createDocumentAndFillBasicData(page, DOCUMENT_NAME, data);
 
-  // Wait for the app to settle, then give the codegen processor time to
-  // write files
+  // Reopen the saved specification to check persistence independently of generation.
   await waitForAppReady(page);
-
-  // Poll for the generated files with a timeout
-  // We need to wait for the full code generation including index.ts update
-  const maxWaitMs = 60000;
-  const startTime = Date.now();
-  const documentModelsDir = path.join(process.cwd(), "document-models");
-  const todoDocModelDir = path.join(documentModelsDir, "to-do-document");
-  const documentModelsIndex = path.join(documentModelsDir, "index.ts");
-  const expectedExport =
-    'export { ToDoDocument as ToDoDocumentV1 } from "./to-do-document/v1/module.js"';
-
-  while (Date.now() - startTime < maxWaitMs) {
-    if (fs.existsSync(documentModelsIndex) && fs.existsSync(todoDocModelDir)) {
-      const indexContent = fs.readFileSync(documentModelsIndex, "utf-8");
-      if (indexContent.includes(expectedExport)) {
-        break;
-      }
-    }
-    await page.waitForTimeout(500);
-  }
-
-  expect(fs.existsSync(todoDocModelDir)).toBe(true);
-
-  const docModelsIndexContent = fs.readFileSync(documentModelsIndex, "utf-8");
-  expect(docModelsIndexContent).toContain(expectedExport);
+  await page.reload();
+  await waitForAppReady(page);
+  await expect(page.getByPlaceholder("Document Type")).toHaveValue(
+    data.documentType,
+    { timeout: 30000 },
+  );
+  await expect(
+    page.getByPlaceholder("Describe your document to others"),
+  ).toHaveValue(data.description);
+  await expect(page.locator(".cm-content").first()).toContainText(
+    "ToDoDocumentState",
+  );
+  await expect(page.locator(".cm-content").last()).toContainText(
+    "DeleteTodoItemInputInput",
+  );
 }

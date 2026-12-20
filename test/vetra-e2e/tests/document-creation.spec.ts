@@ -1,8 +1,6 @@
-import { closeDocumentFromToolbar } from "@powerhousedao/e2e-utils";
 import { createDocument, navigateToVetraDrive } from "./helpers/document.js";
 import { expect, test } from "./helpers/fixtures.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
-import { waitForAppReady } from "./helpers/wait.js";
 
 // Run these tests serially to avoid conflicts with other tests
 // that modify the shared Vetra drive
@@ -32,70 +30,48 @@ test("should create document of each supported type in Vetra drive", async ({
   // Navigate to Vetra drive (cookies already handled via storageState)
   await navigateToVetraDrive(page);
 
-  // Define document types to test
-  const documentTypes = [
-    {
-      type: "powerhouse/document-model",
-      name: "Test Document Model",
-    },
-    {
-      type: "powerhouse/document-editor",
-      name: "Test Editor",
-    },
-    {
-      type: "powerhouse/app",
-      name: "Test App",
-    },
-    {
-      type: "powerhouse/subgraph",
-      name: "Test Subgraph",
-    },
-    {
-      type: "powerhouse/processor",
-      name: "Test Processor",
-    },
-  ];
+  const documents = [
+    [
+      "powerhouse/document-model",
+      "Test Document Model",
+      page.getByPlaceholder("Document Type"),
+    ],
+    ["powerhouse/document-editor", "Test Editor", page.locator("#editor-name")],
+    ["powerhouse/app", "Test App", page.locator("#app-name")],
+    ["powerhouse/subgraph", "Test Subgraph", page.locator("#subgraph-name")],
+    ["powerhouse/processor", "Test Processor", page.locator("#processor-name")],
+    ["powerhouse/agent", "Test Agent", page.getByPlaceholder("Agent name")],
+    [
+      "powerhouse/problem-sheet",
+      "Test Problem",
+      page.getByText("Core Job", { exact: true }),
+    ],
+    [
+      "powerhouse/audience-sheet",
+      "Test Audience",
+      page.getByRole("button", { name: "Add segment" }),
+    ],
+    [
+      "powerhouse/brand-sheet",
+      "Test Brand",
+      page.getByPlaceholder("Product name"),
+    ],
+    [
+      "powerhouse/feature",
+      "Test Feature",
+      page.getByPlaceholder("Feature name"),
+    ],
+    [
+      "powerhouse/work-breakdown-structure",
+      "Test Work",
+      page.getByPlaceholder("Work breakdown structure name"),
+    ],
+  ] as const;
 
-  // Create each document type
-  for (let i = 0; i < documentTypes.length; i++) {
-    const doc = documentTypes[i];
-    console.log(`Creating ${doc.type}: ${doc.name}`);
-
-    const documentUrl = await createDocument(page, doc.type, doc.name);
-    expect(documentUrl).toContain("/d/vetra-");
-
-    // Wait for the document toolbar to be fully rendered before closing
-    await waitForAppReady(page);
-    await closeDocumentFromToolbar(page);
-    await waitForAppReady(page);
-
-    const documentHeading = page.getByRole("heading", {
-      name: doc.name,
-      level: 3,
-      exact: true,
-    });
-    await expect(documentHeading).toBeVisible({
-      timeout: LONG_VISIBLE_TIMEOUT,
+  for (const [type, name, editor] of documents) {
+    await test.step(type, async () => {
+      await createDocument(page, type, name);
+      await expect(editor).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
     });
   }
-});
-
-test("should log console message when attempting to create powerhouse/codegen-processor", async ({
-  page,
-}) => {
-  await navigateToVetraDrive(page);
-
-  const consoleMessages: string[] = [];
-  page.on("console", (msg) => {
-    consoleMessages.push(msg.text());
-  });
-  const codegenButton = page.getByRole("button", {
-    name: "Add new specification powerhouse/codegen-processor",
-  });
-
-  await expect(codegenButton).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-  await codegenButton.click();
-
-  // Wait for any console messages to appear
-  await waitForAppReady(page);
 });
