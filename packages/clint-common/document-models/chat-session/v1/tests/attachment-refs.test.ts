@@ -3,33 +3,27 @@ import {
   InvalidActionInputZodError,
   type DocumentModelModule,
 } from "document-model";
-import {
-  addAssistantMessage,
-  addToolResult,
-  addUserMessage,
-  appendAssistantContent,
-  ChatSession,
-  isChatSessionDocument,
-  reducer,
-  setAgentImage,
-  startSession,
-  utils,
-} from "document-models/chat-session/v1";
-import type {
-  ChatSessionAction,
-  ChatSessionDocument,
-  Scalars,
-} from "document-models/chat-session/v1";
 import { describe, expect, it } from "vitest";
-import { T0, T1, T2, testRef } from "./session-fixtures.js";
+import { ChatSessionV1 } from "../../index.js";
+import {
+  actions,
+  apply,
+  type AttachmentRef,
+  type ChatSessionAction,
+  type ChatSessionDocument,
+  reducer,
+  T0,
+  T1,
+  T2,
+  testRef,
+  utils,
+} from "./fixtures.js";
 
 // A switchboard serves an attachment only through a document whose
 // operations reference it, and its reference index counts only fields typed
 // AttachmentRef. These tests pin that every chat operation that carries an
 // attachment declares the field so, and that typing it changes nothing for
 // documents whose attachments are refs or empty.
-
-type AttachmentRef = Scalars["AttachmentRef"]["input"];
 
 const AVATAR = testRef("a");
 const USER_FILE = testRef("b");
@@ -39,31 +33,25 @@ const TOOL_FILE = testRef("e");
 
 // The switchboard's reference read model compiles the registered module so.
 const compiler = new AttachmentSchemaCompiler();
-const chatSession = ChatSession as unknown as DocumentModelModule;
+const chatSession = ChatSessionV1 as unknown as DocumentModelModule;
 
 function refsOf(action: ChatSessionAction): string[] {
   return compiler.forModuleAction(chatSession, action.type).extract(action);
 }
 
-function apply(
-  doc: ChatSessionDocument,
-  actions: ChatSessionAction[],
-): ChatSessionDocument {
-  return actions.reduce((d, a) => reducer(d, a), doc);
-}
-
 /** Every operation that carries an attachment, each with a ref, a null or none. */
 function session(): ChatSessionDocument {
-  return apply(utils.createDocument(), [
-    startSession({
+  return apply(
+    utils.createDocument(),
+    actions.startSession({
       threadId: "t1",
       resourceId: "r1",
       agent: { id: "ag", name: "Agent" },
       startedAt: T0,
     }),
-    setAgentImage({ attachment: null }),
-    setAgentImage({ attachment: AVATAR }),
-    addUserMessage({
+    actions.setAgentImage({ attachment: null }),
+    actions.setAgentImage({ attachment: AVATAR }),
+    actions.addUserMessage({
       id: "u1",
       content: [
         { id: "u1-t", type: "TEXT", text: "see the file" },
@@ -78,7 +66,7 @@ function session(): ChatSessionDocument {
       ],
       createdAt: T1,
     }),
-    addAssistantMessage({
+    actions.addAssistantMessage({
       id: "a1",
       content: [
         { id: "a1-t", type: "TEXT", text: "here it is" },
@@ -93,7 +81,7 @@ function session(): ChatSessionDocument {
       stepIndex: 0,
       createdAt: T1,
     }),
-    appendAssistantContent({
+    actions.appendAssistantContent({
       messageId: "a1",
       part: {
         id: "a1-f",
@@ -102,7 +90,7 @@ function session(): ChatSessionDocument {
         filename: "b.bin",
       },
     }),
-    addToolResult({
+    actions.addToolResult({
       id: "tr1",
       content: [
         {
@@ -123,14 +111,13 @@ function session(): ChatSessionDocument {
       stepIndex: 1,
       createdAt: T2,
     }),
-  ]);
+  );
 }
 
 describe("chat-session attachment refs", () => {
   it("indexes the ref of each operation that carries one", () => {
-    const actions = session().operations.global.map((op) => op.action);
     const refs = Object.fromEntries(
-      actions.map((action, index) => [
+      session().operations.global.map(({ action }, index) => [
         `${index} ${action.type}`,
         refsOf(action as ChatSessionAction),
       ]),
@@ -147,10 +134,10 @@ describe("chat-session attachment refs", () => {
   });
 
   it("indexes nothing for an absent attachment", () => {
-    expect(refsOf(setAgentImage({}))).toStrictEqual([]);
+    expect(refsOf(actions.setAgentImage({}))).toStrictEqual([]);
     expect(
       refsOf(
-        addUserMessage({
+        actions.addUserMessage({
           id: "u1",
           content: [{ id: "u1-t", type: "TEXT", text: "hi" }],
           createdAt: T0,
@@ -161,11 +148,11 @@ describe("chat-session attachment refs", () => {
 
   it("refuses an attachment that is not a ref, in the creators and in the reducer", () => {
     const notARef = "ref-1" as AttachmentRef;
-    expect(() => setAgentImage({ attachment: notARef })).toThrow(
+    expect(() => actions.setAgentImage({ attachment: notARef })).toThrow(
       InvalidActionInputZodError,
     );
     expect(() =>
-      addUserMessage({
+      actions.addUserMessage({
         id: "u1",
         content: [{ id: "u1-f", type: "FILE", attachment: notARef }],
         createdAt: T0,
@@ -174,7 +161,7 @@ describe("chat-session attachment refs", () => {
 
     // An action that skipped the creator: the operation records the error
     // and the state stays as it was, so the reference index skips it too.
-    const valid = setAgentImage({ attachment: AVATAR });
+    const valid = actions.setAgentImage({ attachment: AVATAR });
     const doc = reducer(utils.createDocument(), {
       ...valid,
       input: { attachment: notARef },
@@ -199,7 +186,7 @@ describe("chat-session attachment refs", () => {
       "gPbJMOFOtq45vUGmcbV644hpz4w=",
       "Mz1gpgkK/9w84oX0d0ZqX2ZIJzA=",
     ]);
-    expect(isChatSessionDocument(doc)).toBe(true);
+    expect(utils.isDocumentOfType(doc)).toBe(true);
   });
 
   it("accepts a document whose attachments are null or absent", () => {
@@ -210,13 +197,13 @@ describe("chat-session attachment refs", () => {
     delete (assistant.content[1] as { attachment?: unknown }).attachment;
     delete (tool.content[0] as { attachment?: unknown }).attachment;
     delete (state.global.agent as { attachment?: unknown }).attachment;
-    expect(isChatSessionDocument({ ...doc, state })).toBe(true);
+    expect(utils.isDocumentOfType({ ...doc, state })).toBe(true);
   });
 
   it("refuses a document whose state holds an attachment that is not a ref", () => {
     const doc = session();
     const state = structuredClone(doc.state);
     state.global.messages[0].content[1].attachment = "ref-1" as AttachmentRef;
-    expect(isChatSessionDocument({ ...doc, state })).toBe(false);
+    expect(utils.isDocumentOfType({ ...doc, state })).toBe(false);
   });
 });

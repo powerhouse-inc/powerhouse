@@ -1,11 +1,16 @@
-import type { Message } from "../gen/types.js";
+import type { SourceOf } from "document-model";
+import type { Message } from "./definition.js";
+
+type StoredMessage = SourceOf<typeof Message>;
 
 /**
  * A user message has content when it carries text or an attachment part.
  * Shared by the watcher's skip guard and the editor's responding derivation
  * so both agree on which messages start a turn.
  */
-export function hasMessageContent(message: Pick<Message, "content">): boolean {
+export function hasMessageContent(
+  message: Pick<StoredMessage, "content">,
+): boolean {
   return message.content.some(
     (p) =>
       (p.type === "TEXT" && !!p.text) ||
@@ -21,7 +26,7 @@ export function hasMessageContent(message: Pick<Message, "content">): boolean {
  * Messages from documents created before `failure` existed read as not failed.
  */
 export function isFailedTurn(
-  message: Pick<Message, "role"> & { failure?: Message["failure"] },
+  message: Pick<StoredMessage, "role"> & { failure?: StoredMessage["failure"] },
 ): boolean {
   return message.role === "ASSISTANT" && !!message.failure;
 }
