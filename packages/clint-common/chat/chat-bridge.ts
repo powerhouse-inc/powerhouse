@@ -10,7 +10,11 @@
  */
 import { randomUUID } from "node:crypto";
 import type { StreamChunk, ReactorContext, Logger } from "@powerhousedao/clint";
-import {
+import type { ChatSessionRegistry } from "./chat-session-init.js";
+import { ChatSession } from "@powerhousedao/clint-common/document-models/chat-session";
+import type { ChatSessionAction } from "./chat-session-types.js";
+
+const {
   addAssistantMessage,
   appendAssistantContent,
   updateAssistantContent,
@@ -19,9 +23,7 @@ import {
   updateUsageSummary,
   failTurn,
   finishAssistantMessage,
-} from "@powerhousedao/clint-common/document-models/chat-session";
-import type { ChatSessionAction } from "@powerhousedao/clint-common/document-models/chat-session";
-import type { ChatSessionRegistry } from "./chat-session-init.js";
+} = ChatSession.actions;
 
 const FLUSH_INTERVAL_MS = 500;
 

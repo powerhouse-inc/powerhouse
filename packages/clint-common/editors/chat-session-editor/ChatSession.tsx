@@ -1,10 +1,10 @@
 import type { IAttachmentService } from "@powerhousedao/reactor-attachments";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
+import { ChatSession as ChatSessionModel } from "document-models/chat-session";
 import type {
   ChatSessionAction,
   ChatSessionDocument,
-} from "document-models/chat-session";
-import { resumeSession, retryTurn } from "document-models/chat-session";
+} from "./lib/chat-session-types.js";
 import {
   useCallback,
   useEffect,
@@ -36,6 +36,8 @@ import { SessionStatusBar } from "./components/SessionStatusBar.js";
 import { TestPane } from "./components/test-pane/TestPane.js";
 import { deriveTurnView } from "./lib/turn-state.js";
 import { cn } from "./lib/utils.js";
+
+const { resumeSession, retryTurn } = ChatSessionModel.actions;
 
 export type ChatSessionProps = {
   document: ChatSessionDocument;

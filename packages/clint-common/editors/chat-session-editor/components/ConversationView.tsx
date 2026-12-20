@@ -1,7 +1,7 @@
 import type {
   Message as MessageType,
   ContentPart,
-} from "document-models/chat-session";
+} from "../lib/chat-session-types.js";
 import {
   Conversation,
   ConversationContent,

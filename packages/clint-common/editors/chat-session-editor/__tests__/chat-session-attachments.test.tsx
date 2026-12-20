@@ -2,15 +2,13 @@
 import type { IAttachmentService } from "@powerhousedao/reactor-attachments";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { render, waitFor } from "@testing-library/react";
-import {
-  addUserMessage,
-  reducer,
-  startSession,
-  utils,
-} from "document-models/chat-session";
-import type { ChatSessionAction } from "document-models/chat-session";
+import { ChatSession as ChatSessionModel } from "document-models/chat-session";
+import type { ChatSessionAction } from "../lib/chat-session-types.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ChatSession } from "../ChatSession.js";
+
+const { reducer, utils } = ChatSessionModel;
+const { addUserMessage, startSession } = ChatSessionModel.actions;
 
 const REF = `attachment://v1:${"a".repeat(64)}` as const;
 

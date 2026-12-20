@@ -11,7 +11,10 @@ export {
   type WriteBridgeResult,
   type TurnFailureCode,
 } from "./chat-bridge.js";
-export { ensureSessionInitialized } from "./chat-session-init.js";
+export {
+  ensureSessionInitialized,
+  type ChatSessionRegistry,
+} from "./chat-session-init.js";
 export {
   DEFAULT_DOWNLOADS_DIR,
   extractAttachments,

@@ -1,121 +1,161 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import {
-  assertIsChatSessionDocument,
-  assertIsChatSessionState,
-  chatSessionDocumentType,
-  initialGlobalState,
-  initialLocalState,
-  isChatSessionDocument,
-  isChatSessionState,
-  utils,
-} from "document-models/chat-session/v1";
+import { createZip } from "document-model";
 import { describe, expect, it } from "vitest";
-import { ZodError } from "zod";
+import { ChatSession, ChatSessionV1 } from "../../index.js";
+import {
+  actions,
+  apply,
+  sessionWithUserMessage,
+  T2,
+  utils,
+} from "./fixtures.js";
 
-describe("ChatSession Document Model", () => {
-  it("should create a new ChatSession document", () => {
+// From the legacy chat-session.json: module, operation (the stored action
+// type), scope and declared error codes. Stored histories replay these.
+const LEGACY_OPERATIONS: [string, string, string, string[]][] = [
+  ["system", "START_SESSION", "global", []],
+  ["system", "SET_AGENT_INFO", "global", []],
+  ["system", "END_SESSION", "global", []],
+  ["system", "UPDATE_USAGE_SUMMARY", "global", []],
+  ["system", "ADD_SYSTEM_MESSAGE", "global", []],
+  ["system", "SET_AGENT_IMAGE", "global", []],
+  ["system", "SET_AGENT_DESCRIPTION", "global", []],
+  ["user", "ADD_USER_MESSAGE", "global", ["INVALID_CONTENT_PART"]],
+  [
+    "user",
+    "DELETE_USER_MESSAGE",
+    "global",
+    ["MESSAGE_NOT_FOUND", "NOT_USER_MESSAGE"],
+  ],
+  ["user", "ABORT_SESSION", "global", []],
+  ["user", "INTERRUPT_AGENT", "global", []],
+  ["user", "RETRY_TURN", "global", ["MESSAGE_NOT_FOUND", "NOT_USER_MESSAGE"]],
+  ["user", "RESUME_SESSION", "global", ["SESSION_NOT_RESUMABLE"]],
+  ["agent", "ADD_ASSISTANT_MESSAGE", "global", ["INVALID_CONTENT_PART"]],
+  [
+    "agent",
+    "APPEND_ASSISTANT_CONTENT",
+    "global",
+    ["MESSAGE_NOT_FOUND", "NOT_ASSISTANT_MESSAGE", "INVALID_CONTENT_PART"],
+  ],
+  [
+    "agent",
+    "UPDATE_ASSISTANT_CONTENT",
+    "global",
+    ["MESSAGE_NOT_FOUND", "CONTENT_PART_NOT_FOUND"],
+  ],
+  ["agent", "SET_MESSAGE_USAGE", "global", ["MESSAGE_NOT_FOUND"]],
+  ["agent", "FINISH_ASSISTANT_MESSAGE", "global", ["MESSAGE_NOT_FOUND"]],
+  ["agent", "MARK_MESSAGE_PICKED_UP", "global", ["MESSAGE_NOT_FOUND"]],
+  ["agent", "FAIL_TURN", "global", []],
+  ["agent", "CLEAR_RETRY_REQUEST", "global", []],
+  ["tool", "ADD_TOOL_RESULT", "global", []],
+  ["tool", "ADD_TOOL_OUTPUT", "global", ["MESSAGE_NOT_FOUND"]],
+];
+
+describe("ChatSession v1", () => {
+  it("is the latest version", () => {
+    expect(ChatSession).toBe(ChatSessionV1);
+  });
+
+  it("declares its id, name, extension and author", () => {
+    const model = ChatSessionV1.documentModel.global;
+    expect(model.id).toBe("powerhouse/chat-session");
+    expect(model.name).toBe("ChatSession");
+    expect(model.extension).toBe("chat");
+    expect(model.author).toStrictEqual({
+      name: "Powerhouse",
+      website: "https://www.powerhouse.inc/",
+    });
+    expect(utils.fileExtension).toBe("chat");
+  });
+
+  it("creates a version 1 document with the initial state", () => {
     const document = utils.createDocument();
-
-    expect(document).toBeDefined();
-    expect(document.header.documentType).toBe(chatSessionDocumentType);
+    expect(document.header.documentType).toBe("powerhouse/chat-session");
+    expect(document.state.document.version).toBe(1);
+    expect(document.state.global).toStrictEqual({
+      threadId: null,
+      resourceId: null,
+      agent: null,
+      status: "ACTIVE",
+      startedAt: null,
+      endedAt: null,
+      messages: [],
+      usage: null,
+      interruptRequested: false,
+      retryRequestedFor: null,
+      retryRequestedAt: null,
+    });
+    expect(document.state.local).toStrictEqual({});
+    expect(utils.isDocumentOfType(document)).toBe(true);
+    expect(utils.isStateOfType(document.state)).toBe(true);
   });
 
-  it("should create a new ChatSession document with a valid initial state", () => {
+  it("refuses a document of another type", () => {
     const document = utils.createDocument();
-    expect(document.state.global).toStrictEqual(initialGlobalState);
-    expect(document.state.local).toStrictEqual(initialLocalState);
-    expect(isChatSessionDocument(document)).toBe(true);
-    expect(isChatSessionState(document.state)).toBe(true);
+    document.header.documentType = "powerhouse/other";
+    expect(utils.isDocumentOfType(document)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(document)).toThrow();
   });
-  it("should reject a document that is not a ChatSession document", () => {
-    const wrongDocumentType = utils.createDocument();
-    wrongDocumentType.header.documentType = "the-wrong-thing-1234";
-    try {
-      expect(assertIsChatSessionDocument(wrongDocumentType)).toThrow();
-      expect(isChatSessionDocument(wrongDocumentType)).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ZodError);
-    }
-  });
-  const wrongState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongState.state.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isChatSessionState(wrongState.state)).toBe(false);
-    expect(assertIsChatSessionState(wrongState.state)).toThrow();
-    expect(isChatSessionDocument(wrongState)).toBe(false);
-    expect(assertIsChatSessionDocument(wrongState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
 
-  const wrongInitialState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongInitialState.initialState.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isChatSessionState(wrongInitialState.state)).toBe(false);
-    expect(assertIsChatSessionState(wrongInitialState.state)).toThrow();
-    expect(isChatSessionDocument(wrongInitialState)).toBe(false);
-    expect(assertIsChatSessionDocument(wrongInitialState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingIdInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingIdInHeader.header.id;
-  try {
-    expect(isChatSessionDocument(missingIdInHeader)).toBe(false);
-    expect(assertIsChatSessionDocument(missingIdInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingNameInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingNameInHeader.header.name;
-  try {
-    expect(isChatSessionDocument(missingNameInHeader)).toBe(false);
-    expect(assertIsChatSessionDocument(missingNameInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingCreatedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingCreatedAtUtcIsoInHeader.header.createdAtUtcIso;
-  try {
-    expect(isChatSessionDocument(missingCreatedAtUtcIsoInHeader)).toBe(false);
-    expect(
-      assertIsChatSessionDocument(missingCreatedAtUtcIsoInHeader),
-    ).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingLastModifiedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingLastModifiedAtUtcIsoInHeader.header.lastModifiedAtUtcIso;
-  try {
-    expect(isChatSessionDocument(missingLastModifiedAtUtcIsoInHeader)).toBe(
-      false,
+  it("declares the legacy operations with their scopes and error codes", () => {
+    const [specification] = ChatSessionV1.documentModel.global.specifications;
+    const declared = specification.modules.flatMap((module) =>
+      module.operations.map((operation) => [
+        module.name,
+        operation.name,
+        operation.scope,
+        operation.errors.map((error) => error.code),
+      ]),
     );
-    expect(
-      assertIsChatSessionDocument(missingLastModifiedAtUtcIsoInHeader),
-    ).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
+
+    expect(declared).toStrictEqual(LEGACY_OPERATIONS);
+  });
+
+  it("refuses a state that is not a chat session", () => {
+    const document = utils.createDocument();
+    const state = { ...document.state, global: { notWhat: "you want" } };
+    expect(utils.isStateOfType(state)).toBe(false);
+    expect(() => utils.assertIsStateOfType(state)).toThrow();
+    const withState = { ...document, state };
+    expect(utils.isDocumentOfType(withState)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(withState)).toThrow();
+  });
+
+  it("refuses a document whose initial state is not a chat session", () => {
+    const document = utils.createDocument();
+    const initialState = {
+      ...document.initialState,
+      global: { notWhat: "you want" },
+    };
+    const withInitialState = { ...document, initialState };
+    expect(utils.isDocumentOfType(withInitialState)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(withInitialState)).toThrow();
+  });
+
+  it.each(["id", "name", "createdAtUtcIso", "lastModifiedAtUtcIso"] as const)(
+    "refuses a document whose header has no %s",
+    (field) => {
+      const document = utils.createDocument();
+      const { [field]: _missing, ...header } = document.header;
+      const withoutField = { ...document, header };
+      expect(utils.isDocumentOfType(withoutField)).toBe(false);
+      expect(() => utils.assertIsDocumentOfType(withoutField)).toThrow();
+    },
+  );
+
+  it("loads a saved session with the same state", async () => {
+    const saved = apply(
+      sessionWithUserMessage(),
+      actions.markMessagePickedUp({ messageId: "u1", pickedUpAt: T2 }),
+    );
+
+    const loaded = await utils.loadFromInput(await createZip(saved));
+
+    expect(loaded.header.id).toBe(saved.header.id);
+    expect(loaded.state.global).toStrictEqual(saved.state.global);
+    expect(loaded.operations.global.map((op) => op.hash)).toStrictEqual(
+      saved.operations.global.map((op) => op.hash),
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import type { TurnFailure } from "document-models/chat-session";
+import type { TurnFailure } from "../lib/chat-session-types.js";
 import {
   createContext,
   useContext,

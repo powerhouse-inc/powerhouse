@@ -1,4 +1,4 @@
-import type { SessionStatus, UsageSummary } from "document-models/chat-session";
+import type { SessionStatus, UsageSummary } from "../lib/chat-session-types.js";
 import {
   ActivityIcon,
   CheckCircleIcon,

@@ -3,8 +3,8 @@
  * This file is auto-generated and updated by codegen
  */
 import type { UpgradeManifest } from "document-model";
-import { chatSessionUpgradeManifest } from "document-models/chat-session/upgrades";
+import * as modelSource0 from "./chat-session/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
-  chatSessionUpgradeManifest,
+  modelSource0.chatSessionUpgradeManifest,
 ];

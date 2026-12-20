@@ -1,24 +1,25 @@
 // @vitest-environment jsdom
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import {
+import { ChatSession as ChatSessionModel } from "document-models/chat-session";
+import type {
+  ChatSessionAction,
+  ChatSessionDocument,
+  TurnFailure,
+} from "../lib/chat-session-types.js";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ChatSession } from "../ChatSession.js";
+
+const { reducer, utils } = ChatSessionModel;
+const {
   addUserMessage,
   clearRetryRequest,
   endSession,
   failTurn,
   markMessagePickedUp,
-  reducer,
   retryTurn,
   startSession,
-  utils,
-} from "document-models/chat-session";
-import type {
-  ChatSessionAction,
-  ChatSessionDocument,
-  TurnFailure,
-} from "document-models/chat-session";
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ChatSession } from "../ChatSession.js";
+} = ChatSessionModel.actions;
 
 const T0 = "2026-01-01T00:00:00.000Z";
 const T1 = "2026-01-01T00:00:01.000Z";

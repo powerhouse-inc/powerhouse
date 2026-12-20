@@ -46,19 +46,6 @@ import {
   extractAttachments,
   type ExtractedAttachment,
 } from "./extract-attachments.js";
-import type {
-  ChatSessionAction,
-  ChatSessionState,
-  ContentPart,
-  Message,
-} from "@powerhousedao/clint-common/document-models/chat-session";
-import {
-  clearRetryRequest,
-  finishAssistantMessage,
-  hasMessageContent,
-  isFailedTurn,
-  markMessagePickedUp,
-} from "@powerhousedao/clint-common/document-models/chat-session";
 import {
   beginSteerableTurn,
   drainSteers,
@@ -67,6 +54,20 @@ import {
   isSteerDelivered,
   type SteerMessage,
 } from "./steer.js";
+import {
+  ChatSession,
+  hasMessageContent,
+  isFailedTurn,
+} from "@powerhousedao/clint-common/document-models/chat-session";
+import type {
+  ChatSessionAction,
+  ChatSessionState,
+  ContentPart,
+  Message,
+} from "./chat-session-types.js";
+
+const { clearRetryRequest, finishAssistantMessage, markMessagePickedUp } =
+  ChatSession.actions;
 
 const DOCUMENT_TYPE = "powerhouse/chat-session" as const;
 const TAG = "[chat-session-watch]";

@@ -1,11 +1,11 @@
 import type { IAttachmentService } from "@powerhousedao/reactor-attachments";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { usePHToast } from "@powerhousedao/reactor-browser";
+import { ChatSession } from "document-models/chat-session";
 import type {
   ChatSessionAction,
   UserContentPartInput,
-} from "document-models/chat-session";
-import { addUserMessage, interruptAgent } from "document-models/chat-session";
+} from "../lib/chat-session-types.js";
 import { generateId } from "document-model";
 import {
   useCallback,
@@ -24,6 +24,8 @@ import {
   usePromptInputAttachments,
 } from "./ai-elements/prompt-input.js";
 import { FileIcon, ImageIcon, XIcon } from "lucide-react";
+
+const { addUserMessage, interruptAgent } = ChatSession.actions;
 
 function DropBridge({
   addFilesRef,

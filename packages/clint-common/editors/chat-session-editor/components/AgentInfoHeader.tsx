@@ -1,4 +1,4 @@
-import type { AgentInfo } from "document-models/chat-session";
+import type { AgentInfo } from "../lib/chat-session-types.js";
 import {
   BotIcon,
   BrainIcon,

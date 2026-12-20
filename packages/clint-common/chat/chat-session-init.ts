@@ -9,15 +9,14 @@ import type {
   DocumentRegistry,
   RegistryEntry,
 } from "@powerhousedao/clint";
-import {
-  startSession,
-  setAgentImage,
-} from "@powerhousedao/clint-common/document-models/chat-session";
+import { ChatSession } from "@powerhousedao/clint-common/document-models/chat-session";
 import type {
   ChatSessionState,
   ChatSessionPHState,
   ChatSessionAction,
-} from "@powerhousedao/clint-common/document-models/chat-session";
+} from "./chat-session-types.js";
+
+const { startSession, setAgentImage } = ChatSession.actions;
 
 const TAG = "[chat-session-init]";
 

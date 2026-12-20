@@ -1,8 +1,14 @@
 import { useState, useCallback } from "react";
 import { generateId } from "document-model";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import type { ChatSessionAction } from "document-models/chat-session";
-import {
+import { ChatSession } from "document-models/chat-session";
+import type { ChatSessionAction } from "../../lib/chat-session-types.js";
+import { ModuleTabs, type ModuleName } from "./ModuleTabs.js";
+import { OperationForm } from "./OperationForm.js";
+import { OperationLog, type LogEntry } from "./OperationLog.js";
+import { getOperationsForModule, type OperationDef } from "./operations.js";
+
+const {
   startSession,
   setAgentInfo,
   setAgentImage,
@@ -24,11 +30,7 @@ import {
   failTurn,
   clearRetryRequest,
   addToolOutput,
-} from "document-models/chat-session";
-import { ModuleTabs, type ModuleName } from "./ModuleTabs.js";
-import { OperationForm } from "./OperationForm.js";
-import { OperationLog, type LogEntry } from "./OperationLog.js";
-import { getOperationsForModule, type OperationDef } from "./operations.js";
+} = ChatSession.actions;
 
 interface TestPaneProps {
   dispatch: DocumentDispatch<ChatSessionAction>;

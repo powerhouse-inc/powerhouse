@@ -1,10 +1,13 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the ChatSession model. ../index.ts materializes it as
+ * ChatSessionV1.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { chatSessionModel } from "./definition.js";
+import { agentOperations } from "./modules/agent.js";
+import { systemOperations } from "./modules/system.js";
+import { toolOperations } from "./modules/tool.js";
+import { userOperations } from "./modules/user.js";
+
+export const chatSessionV1 = chatSessionModel.version({
+  modules: [systemOperations, userOperations, agentOperations, toolOperations],
+});
