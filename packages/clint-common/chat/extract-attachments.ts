@@ -6,10 +6,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { Logger, IAttachmentService } from "@powerhousedao/clint";
-import type {
-  ContentPart,
-  Message,
-} from "@powerhousedao/clint-common/document-models/chat-session";
+import type { ContentPart, Message } from "./chat-session-types.js";
 
 const TAG = "[extract-attachments]";
 

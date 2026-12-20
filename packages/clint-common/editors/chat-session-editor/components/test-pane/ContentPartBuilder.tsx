@@ -1,5 +1,5 @@
 import { generateId } from "document-model";
-import type { ContentPartType } from "document-models/chat-session";
+import type { ContentPartType } from "../../lib/chat-session-types.js";
 import { PlusIcon, TrashIcon } from "lucide-react";
 import { cn } from "../../lib/utils.js";
 

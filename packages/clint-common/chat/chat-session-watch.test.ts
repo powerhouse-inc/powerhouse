@@ -4,21 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AttachmentRef, StreamChunk } from "@powerhousedao/clint";
-import {
-  abortSession,
-  addAssistantMessage,
-  addToolResult,
-  addUserMessage,
-  failTurn,
-  finishAssistantMessage,
-  interruptAgent,
-  markMessagePickedUp,
-  reducer,
-  retryTurn,
-  startSession,
-  utils,
-} from "document-models/chat-session/v1";
-import type { Message } from "document-models/chat-session/v1";
+import { ChatSession } from "document-models/chat-session";
+import type { Message } from "./chat-session-types.js";
 import {
   CONTINUE_PROMPT,
   createChatSessionWatchTrigger,
@@ -45,6 +32,20 @@ import {
   enqueueSteer,
   hasInFlightTurn,
 } from "./steer.js";
+
+const { reducer, utils } = ChatSession;
+const {
+  abortSession,
+  addAssistantMessage,
+  addToolResult,
+  addUserMessage,
+  failTurn,
+  finishAssistantMessage,
+  interruptAgent,
+  markMessagePickedUp,
+  retryTurn,
+  startSession,
+} = ChatSession.actions;
 
 const T2 = "2026-01-01T00:00:02.000Z";
 

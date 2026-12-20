@@ -1,5 +1,5 @@
 import { isFailedTurn } from "document-models/chat-session";
-import type { ChatSessionState, Message } from "document-models/chat-session";
+import type { ChatSessionState, Message } from "./chat-session-types.js";
 
 /** Delivery state of the message the agent should work on next. The editor
  *  cannot see sync, so until the agent picks a message up it is "sending". */

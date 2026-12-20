@@ -1,4 +1,4 @@
-import type { Message } from "document-models/chat-session";
+import type { Message } from "../lib/chat-session-types.js";
 import { describe, expect, it } from "vitest";
 import { deriveTurnView } from "../lib/turn-state.js";
 

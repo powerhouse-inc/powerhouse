@@ -2,12 +2,18 @@ import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import { createRemoteAttachmentService } from "@powerhousedao/reactor-attachments";
 import {
   DEFAULT_SWITCHBOARD_URL,
+  type DocumentDispatch,
   getSwitchboardGatewayUrlFromDriveUrl,
+  useSelectedDocument,
   useSelectedDrive,
 } from "@powerhousedao/reactor-browser";
-import { useSelectedChatSessionDocument } from "document-models/chat-session";
+import { ChatSession as ChatSessionModel } from "document-models/chat-session";
 import { useMemo } from "react";
 import { ChatSession } from "./ChatSession.js";
+import type {
+  ChatSessionAction,
+  ChatSessionDocument,
+} from "./lib/chat-session-types.js";
 
 export { ChatSession } from "./ChatSession.js";
 export type { ChatSessionProps } from "./ChatSession.js";
@@ -19,8 +25,15 @@ export type {
   ToolRenderState,
 } from "./components/tool-rendering.js";
 
+const assertIsChatSessionDocument: (
+  document: unknown,
+) => asserts document is ChatSessionDocument =
+  ChatSessionModel.utils.assertIsDocumentOfType;
+
 export default function Editor() {
-  const [document, dispatch] = useSelectedChatSessionDocument();
+  const [document, dispatchAny] = useSelectedDocument();
+  assertIsChatSessionDocument(document);
+  const dispatch: DocumentDispatch<ChatSessionAction> = dispatchAny;
   const [drive] = useSelectedDrive();
 
   // Derive the switchboard base URL from the drive's remote URL when available,

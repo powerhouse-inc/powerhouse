@@ -11,17 +11,15 @@ import type {
   StreamChunk,
   TriggerContext,
 } from "@powerhousedao/clint";
-import {
-  addUserMessage,
-  reducer,
-  startSession,
-  utils,
-} from "document-models/chat-session/v1";
-import type {
-  ChatSessionAction,
-  ChatSessionDocument,
-} from "document-models/chat-session/v1";
+import type { DocumentOf } from "document-model";
+import { ChatSession } from "document-models/chat-session";
 import type { ChatSessionRegistry } from "../chat-session-init.js";
+import type { ChatSessionAction } from "../chat-session-types.js";
+
+type ChatSessionDocument = DocumentOf<typeof ChatSession>;
+
+const { reducer, utils } = ChatSession;
+const { addUserMessage, startSession } = ChatSession.actions;
 
 export const T0 = "2026-01-01T00:00:00.000Z";
 export const T1 = "2026-01-01T00:00:01.000Z";

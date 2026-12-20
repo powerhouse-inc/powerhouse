@@ -5,10 +5,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import type {
-  ContentPart,
-  Message,
-} from "@powerhousedao/clint-common/document-models/chat-session";
+import type { ContentPart, Message } from "./chat-session-types.js";
 import type {
   IAttachmentService,
   AttachmentRef,

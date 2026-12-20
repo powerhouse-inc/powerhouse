@@ -1,5 +1,8 @@
 import { generateId } from "document-model";
-import type { ContentPartType, Scalars } from "document-models/chat-session";
+import type {
+  AttachmentRef,
+  ContentPartType,
+} from "../../lib/chat-session-types.js";
 import { useState, useCallback } from "react";
 import { cn } from "../../lib/utils.js";
 import { useAttachmentService } from "../ContentPartRenderer.js";
@@ -312,8 +315,6 @@ function FieldInput({ field, value, onChange }: FieldInputProps) {
       return null;
   }
 }
-
-type AttachmentRef = Scalars["AttachmentRef"]["input"];
 
 export interface UserContentPartFormData {
   [key: string]: unknown;

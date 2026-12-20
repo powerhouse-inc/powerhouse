@@ -1,4 +1,4 @@
-import type { ContentPart } from "document-models/chat-session";
+import type { ContentPart } from "../lib/chat-session-types.js";
 import {
   createContext,
   useContext,
