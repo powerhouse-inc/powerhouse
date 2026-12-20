@@ -1,4 +1,3 @@
-import { VETRA_PROCESSOR_CONFIG_KEY } from "@powerhousedao/config";
 import {
   argsSchema as phRunArgsSchema,
   dev as startDev,
@@ -10,12 +9,9 @@ import {
 import {
   entryActiveForVerb,
   normalizePluginEntries,
-  normalizePluginEntry,
-  projectDriveId,
   resolveDriveDeclaration,
   type RunnerContext,
 } from "@powerhousedao/host-core";
-import { DEFAULT_SWITCHBOARD_PORT } from "@powerhousedao/shared/clis/constants";
 import { ignoreTypeErrorsOf, withBuildArgs } from "./build-args.js";
 
 export * from "@powerhousedao/ph-run/runners/switchboard";
@@ -191,34 +187,6 @@ function hasStudioPlugin(
   );
 }
 
-/** The host with `processorConfig` on its studio plugin entry: the plugin
- * hands it to the server (vetra-studio switchboard.ts). */
-function withStudioProcessorConfig(
-  host: SwitchboardHostParsed,
-  processorConfig: Record<string, unknown>,
-): SwitchboardHostParsed {
-  return {
-    ...host,
-    runner: {
-      ...host.runner,
-      plugins: host.runner.plugins?.map((entry) => {
-        const normalized = normalizePluginEntry(entry);
-        if (normalized.module !== STUDIO_PLUGIN) return entry;
-        const authored = normalized.config.processorConfig as
-          | Record<string, unknown>
-          | undefined;
-        return {
-          ...normalized,
-          config: {
-            ...normalized.config,
-            processorConfig: { ...authored, ...processorConfig },
-          },
-        };
-      }),
-    },
-  };
-}
-
 async function startVetraSwitchboard(
   host: SwitchboardHostParsed,
   ctx: RunnerContext,
@@ -235,29 +203,9 @@ async function startVetraSwitchboard(
   const remoteDrive =
     passed.remoteDrive ??
     (vetraDrive?.kind === "remote" ? vetraDrive.remoteUrl : undefined);
-  // The slug the local vetra drive is served under (its project-hashed id).
-  const localDriveId =
-    vetraDrive?.slug ?? projectDriveId(ctx.projectRoot, VETRA_DRIVE);
-  const requestedPort =
-    passed.port ?? host.runner.port ?? DEFAULT_SWITCHBOARD_PORT;
-  const {
-    configureVetraRemoteDrive,
-    printVetraSwitchboardUrls,
-    vetraProcessorConfigOf,
-  } = await import("../services/vetra-switchboard.js");
-  const vetraConfig = vetraProcessorConfigOf({
-    interactive: passed.interactive ?? false,
-    remoteDrive,
-    localDriveUrl: `http://localhost:${requestedPort}/d/${localDriveId}`,
-    localDriveId,
-  });
-
-  const handle = await start(
-    withStudioProcessorConfig(host, {
-      [VETRA_PROCESSOR_CONFIG_KEY]: vetraConfig,
-    }),
-    ctx,
-  );
+  const { configureVetraRemoteDrive, printVetraSwitchboardUrls } =
+    await import("../services/vetra-switchboard.js");
+  const handle = await start(host, ctx);
 
   const { origin, drives } = handle.outputs;
   const port = Number(new URL(origin).port);
@@ -272,7 +220,7 @@ async function startVetraSwitchboard(
       switchboardPort: port,
       // A remote drive is served here under its own id.
       driveUrl: remoteDrive
-        ? `${origin}/d/${vetraConfig.driveId}`
+        ? `${origin}/d/${remoteDrive.split("/").pop()}`
         : urlOf(VETRA_DRIVE),
       previewDriveUrl: urlOf(VETRA_PREVIEW_DRIVE),
       workflowsDriveUrl: urlOf(WORKFLOWS_DRIVE),
