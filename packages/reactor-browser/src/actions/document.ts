@@ -55,6 +55,7 @@ import {
   garbageCollectV2,
   generateId,
   hasDerivedDocumentId,
+  operationOutcome,
   replayDocumentVersioned,
   setName,
   setPreferredEditor,
@@ -333,7 +334,11 @@ export function splitAtUpgradeBoundaries(
   operations: DocumentOperations,
 ): ImportSegment[] {
   const upgrades = (operations.document ?? [])
-    .filter((op) => op.action.type === "UPGRADE_DOCUMENT")
+    .filter(
+      (op) =>
+        op.action.type === "UPGRADE_DOCUMENT" &&
+        operationOutcome(op).kind === "applied",
+    )
     .filter(
       (op) => (op.action.input as UpgradeDocumentActionInput).fromVersion > 0,
     )
