@@ -2,7 +2,6 @@
   "extends": "../../tsconfig.options.json",
   "compilerOptions": {
     "outDir": "./.tsbuild",
-    "resolveJsonModule": true,
     "types": ["node", "vitest/globals"],
     "paths": {
       "@powerhousedao/reactor-group/document-models": [
@@ -15,7 +14,7 @@
       "document-models/*": ["./document-models/*/index.ts"]
     }
   },
-  "include": ["**/*", "./document-models/**/*.json"],
+  "include": ["**/*"],
   "exclude": ["dist", "node_modules", ".ph"],
   "references": [
     {
@@ -23,9 +22,6 @@
     },
     {
       "path": "../reactor"
-    },
-    {
-      "path": "../reactor-browser"
     },
     {
       "path": "../shared"

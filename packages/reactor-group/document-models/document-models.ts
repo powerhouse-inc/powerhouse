@@ -1,8 +1,7 @@
-import { ReactorGroup as ReactorGroupV1 } from "document-models/reactor-group/v1";
-
 /**
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
+import * as modelSource0 from "./reactor-group/index.js";
 
-export const documentModels = [ReactorGroupV1] as const;
+export const documentModels = [modelSource0.ReactorGroup] as const;

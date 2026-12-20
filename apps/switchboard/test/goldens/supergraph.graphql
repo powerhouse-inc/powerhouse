@@ -3962,8 +3962,8 @@ type ReactorGroup_FullState {
 }
 
 input ReactorGroup_InitialStateInput {
-  local: JSONObject
   global: ReactorGroup_ReactorGroupStateInput
+  local: JSONObject
 }
 
 """

@@ -255,9 +255,9 @@ const fixtures: readonly ParityFixture[] = [
     namespaceExports: false,
   },
   {
-    json: "packages/reactor-group/document-models/reactor-group/reactor-group.json",
+    json: "packages/document-model/test/parity/fixtures/reactor-group/reactor-group.json",
     generatedRoot:
-      "packages/reactor-group/document-models/reactor-group/v1/gen",
+      "packages/document-model/test/parity/fixtures/reactor-group/v1/gen",
     directories: { group: "group" },
     interfaceFile: "operations.ts",
     namespaceExports: true,
