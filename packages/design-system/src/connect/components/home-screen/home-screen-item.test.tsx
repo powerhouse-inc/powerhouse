@@ -30,9 +30,17 @@ describe("HomeScreenItem", () => {
     );
   });
 
-  it("scales a built-in glyph to fill the box at large", () => {
-    render(<HomeScreenItem title="Finance" icon={glyph} size="large" />);
-    expect(iconBox().className.split(" ")).toContain("*:size-full");
+  // Built-in glyphs (the design system's Icon) size themselves with inline
+  // styles, which only an !important class outranks.
+  it("scales a built-in glyph to fill the box at large, over its inline size", () => {
+    render(
+      <HomeScreenItem
+        title="Finance"
+        size="large"
+        icon={<svg data-testid="glyph" style={{ width: 32, height: 32 }} />}
+      />,
+    );
+    expect(iconBox().className.split(" ")).toContain("*:size-full!");
   });
 
   it("drops the fixed tile height at medium and large", () => {
@@ -42,6 +50,18 @@ describe("HomeScreenItem", () => {
     expect(
       screen.getByRole("link", { name: "Finance" }).className,
     ).not.toContain("h-24");
+  });
+
+  it("lets a name wrap onto two lines at medium and large, and truncates at small", () => {
+    const { rerender } = render(
+      <HomeScreenItem title="Create New Drive" size="large" />,
+    );
+    const title = () =>
+      screen.getByRole("heading", { name: "Create New Drive" });
+    expect(title().className).toContain("line-clamp-2");
+    expect(title().className).not.toContain("truncate");
+    rerender(<HomeScreenItem title="Create New Drive" />);
+    expect(title().className).toContain("truncate");
   });
 
   it("shows the description only when one is given", () => {

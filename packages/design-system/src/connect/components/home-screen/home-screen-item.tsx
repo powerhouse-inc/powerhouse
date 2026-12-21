@@ -64,7 +64,8 @@ export const HomeScreenItem = function HomeScreenItem(
       {grown ? (
         <div
           className={twMerge(
-            "mx-auto mb-2 flex shrink-0 items-center justify-center *:size-full *:object-contain",
+            // `!`: the design system's Icon sizes itself inline.
+            "mx-auto mb-2 flex shrink-0 items-center justify-center *:size-full! *:object-contain",
             ICON_BOX[size],
           )}
         >
@@ -86,7 +87,13 @@ export const HomeScreenItem = function HomeScreenItem(
         </div>
       )}
       <div className="w-full max-w-full">
-        <h3 className="w-full max-w-full truncate px-2 text-foreground">
+        <h3
+          className={
+            grown
+              ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground"
+              : "w-full max-w-full truncate px-2 text-foreground"
+          }
+        >
           {title}
         </h3>
         {description && <p className="text-muted-foreground">{description}</p>}
