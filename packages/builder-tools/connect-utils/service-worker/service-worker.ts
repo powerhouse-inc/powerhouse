@@ -29,6 +29,7 @@ import {
   NetworkOnly,
   StaleWhileRevalidate,
 } from "workbox-strategies";
+import { isPackageEntry, isPinnedPackagePath } from "./cdn-routes.js";
 // Barrel import (not a subpath): shared's bundler only emits dist/connect/
 // index.js, so subpaths like ./connect/pwa-manifest have no dist target. The
 // barrel is `sideEffects: false`, so rolldown tree-shakes the unused siblings
@@ -183,10 +184,13 @@ precacheAndRoute(self.__WB_MANIFEST, {
 
 // ── runtime caching ──────────────────────────────────────────────────────────
 // Document-model editors/packages loaded at runtime from the registry CDN. The
-// registry ORIGIN is a runtime value, so match the stable "/-/cdn/" path. Two
-// rules (order matters): unversioned ENTRY points first (SWR — a newer editor
-// refreshes online, cached copy serves offline), then a catch-all CacheFirst
-// for the content-hashed (immutable) assets. statuses [0, 200] on both — the
+// registry ORIGIN is a runtime value, so match the stable "/-/cdn/" path. Three
+// rules (order matters): ENTRY points under a tag (`@latest`, or no version)
+// first, NetworkFirst — the tag moves on to each new build, and a stale copy
+// would install an old build that this Connect may refuse; online gets the
+// current one, the cached copy serves offline. Then entry points of one exact
+// version (SWR — the cached copy is current; it refreshes in the background),
+// then a catch-all CacheFirst for the content-hashed (immutable) assets. statuses [0, 200] on both — the
 // editor JS is a CORS import (200) but its stylesheet/assets are no-cors
 // (opaque/0); [200] alone silently dropped those and broke styles offline.
 // A no-cors request (a stylesheet's @import) caches an opaque copy; a CORS one
@@ -199,10 +203,22 @@ const noOpaqueForCors: WorkboxPlugin = {
 };
 registerRoute(
   ({ url }) =>
-    url.pathname.includes("/-/cdn/") &&
-    (url.pathname.endsWith("/browser/index.js") ||
-      url.pathname.endsWith("/style.css") ||
-      url.pathname.endsWith("/package.json")),
+    isPackageEntry(url.pathname) && !isPinnedPackagePath(url.pathname),
+  new NetworkFirst({
+    cacheName: "ph-package-cdn-tagged",
+    networkTimeoutSeconds: 5,
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 60,
+        maxAgeSeconds: 60 * 60 * 24 * 30,
+      }),
+      new CacheableResponsePlugin({ statuses: [0, 200] }),
+      noOpaqueForCors,
+    ],
+  }),
+);
+registerRoute(
+  ({ url }) => isPackageEntry(url.pathname),
   new StaleWhileRevalidate({
     cacheName: "ph-package-cdn-entry",
     plugins: [
