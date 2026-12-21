@@ -9,7 +9,7 @@ import {
   defineDocumentModelFamily,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 type TodoItemValue = { id: string; title: string; completed: boolean };
 type Todos = { todos: TodoItemValue[] };

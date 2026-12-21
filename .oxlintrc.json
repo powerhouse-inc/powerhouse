@@ -913,8 +913,8 @@
                 "message": "tooling/project/ composes the other tooling layers and nothing below it imports it. Move the shared piece into adapters/ or report/, or take it as a parameter."
               },
               {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel or compiler piece instead, or take the value as a parameter."
+                "group": ["@powerhousedao/shared/definition"],
+                "message": "Tooling reads normalized artifacts, and shared's authoring entry carries definition/model/ and definition/runtime/. Import the kernel or compiler piece from @powerhousedao/shared/definition/kernel or /internal, or take the value as a parameter."
               },
               {
                 "regex": "[Ss]ubgraph",
@@ -949,8 +949,8 @@
                 "message": "check/ and inspect/ sit below tooling/release/, so they never import it. Move what both need into report/ or adapters/types.ts."
               },
               {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel or compiler piece instead, or take the value as a parameter."
+                "group": ["@powerhousedao/shared/definition"],
+                "message": "Tooling reads normalized artifacts, and shared's authoring entry carries definition/model/ and definition/runtime/. Import the kernel or compiler piece from @powerhousedao/shared/definition/kernel or /internal, or take the value as a parameter."
               },
               {
                 "regex": "[Ss]ubgraph",
@@ -983,10 +983,6 @@
                 "message": "tooling/release/ imports only adapters/types.ts from adapters/. Read the normalized artifacts in the check input instead of running an adapter."
               },
               {
-                "regex": "^(\\.\\./)+(model|runtime|dsl|compiler)(/|$)",
-                "message": "tooling/release/ reads normalized artifacts and must not import definition/model/, runtime/, dsl/ or compiler/. Import the kernel piece instead, or take the value as part of the evidence."
-              },
-              {
                 "regex": "[Ss]ubgraph",
                 "message": "Subgraphs build on document-model tooling, not the reverse. Keep subgraph code out of tooling and pass what tooling needs in."
               },
@@ -995,9 +991,10 @@
                   "*",
                   "!./**",
                   "!../**",
-                  "!@powerhousedao/shared/document-model"
+                  "!@powerhousedao/shared/document-model",
+                  "!@powerhousedao/shared/definition/kernel"
                 ],
-                "message": "tooling/release/ imports no Node built-in and no package beyond the kernel's shared types (@powerhousedao/shared/document-model). Take what it needs as part of the evidence a caller passes in."
+                "message": "tooling/release/ imports no Node built-in and no package beyond the kernel (@powerhousedao/shared/definition/kernel) and its shared types (@powerhousedao/shared/document-model): never definition/model/, runtime/, dsl/ or compiler/. Take what it needs as part of the evidence a caller passes in."
               }
             ]
           }
@@ -1030,8 +1027,8 @@
                 "message": "check/ and inspect/ sit below tooling/release/, so they never import it. Move what both need into report/ or adapters/types.ts."
               },
               {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel or compiler piece instead, or take the value as a parameter."
+                "group": ["@powerhousedao/shared/definition"],
+                "message": "Tooling reads normalized artifacts, and shared's authoring entry carries definition/model/ and definition/runtime/. Import the kernel or compiler piece from @powerhousedao/shared/definition/kernel or /internal, or take the value as a parameter."
               },
               {
                 "regex": "[Ss]ubgraph",
@@ -1079,8 +1076,8 @@
                 "message": "Only tooling/project/project-definitions.ts imports tooling/schema-first/, so schema first stays deletable. Take the schema-first piece as a producer or adapter that project-definitions.ts passes in."
               },
               {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel or compiler piece instead, or take the value as a parameter."
+                "group": ["@powerhousedao/shared/definition"],
+                "message": "Tooling reads normalized artifacts, and shared's authoring entry carries definition/model/ and definition/runtime/. Import the kernel or compiler piece from @powerhousedao/shared/definition/kernel or /internal, or take the value as a parameter."
               },
               {
                 "regex": "[Ss]ubgraph",
@@ -1107,10 +1104,6 @@
               {
                 "regex": "(^|/)project(/|$)",
                 "message": "tooling/project/ composes the other tooling layers and nothing below it imports it. Move the shared piece into adapters/ or report/, or take it as a parameter."
-              },
-              {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel or compiler piece instead, or take the value as a parameter."
               },
               {
                 "regex": "[Ss]ubgraph",
@@ -1141,10 +1134,6 @@
               {
                 "regex": "^(\\.\\./)+schema-first(/|$)",
                 "message": "tooling/subgraph/ reads schema-first SDL through its own tooling/subgraph/schema-first/ folder, not through tooling/schema-first/."
-              },
-              {
-                "regex": "^(\\.\\./)+(model|runtime)(/|$)",
-                "message": "Tooling reads normalized artifacts and must not import definition/model/ or definition/runtime/. Import the kernel, compiler or subgraph piece instead, or take the value as a parameter."
               }
             ]
           }
@@ -1152,9 +1141,7 @@
       }
     },
     {
-      "files": [
-        "packages/document-model/src/definition/{kernel,dsl,compiler,model,subgraph,runtime}/**/*.ts"
-      ],
+      "files": ["packages/shared/{definition,scalars}/**/*.ts"],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -1162,15 +1149,19 @@
             "patterns": [
               {
                 "group": ["graphql", "graphql/*"],
-                "message": "Only definition/tooling/ loads the optional graphql peer. This layer ships in document-model's browser-safe main entry; build location-free AST nodes from the shared types instead."
+                "message": "Only document-model's definition/tooling/ loads the optional graphql peer. The authoring kernel ships in shared's browser-safe definition entry; build location-free AST nodes from the shared types instead."
               },
               {
                 "regex": "^node:",
-                "message": "Node built-ins belong to definition/tooling/. This layer runs in the browser."
+                "message": "Node built-ins belong to document-model's definition/tooling/. The authoring kernel runs in the browser."
               },
               {
                 "regex": "(^|/)tooling(/|$)",
-                "message": "definition/tooling/ builds on this layer, so this layer never imports it. Move the shared piece down or take it as a parameter."
+                "message": "document-model's definition/tooling/ builds on the authoring kernel, so the kernel never imports it. Move the shared piece down or take it as a parameter."
+              },
+              {
+                "regex": "^(document-model|@powerhousedao/)",
+                "message": "The authoring kernel sits below document-model, the reactor and every host, so a model or subgraph anywhere can use it. It imports zod, change-case and shared/document-model by relative path; take anything else as a parameter."
               }
             ]
           }
@@ -1185,8 +1176,8 @@
           {
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               }
             ]
           }
@@ -1201,8 +1192,8 @@
           {
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               },
               {
                 "regex": "(^|/)subgraph-class(/|$)",
@@ -1224,8 +1215,8 @@
           {
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               }
             ]
           }
@@ -1240,8 +1231,8 @@
           {
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               },
               {
                 "regex": "(^|/)document-model-schema(/|$)",
@@ -1274,8 +1265,8 @@
             ],
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               }
             ]
           }
@@ -1558,8 +1549,8 @@
           {
             "patterns": [
               {
-                "regex": "(^|/)document-model/(src|dist)(/|$)",
-                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from src/definition/index.ts instead of reaching into a deep path."
+                "regex": "(^|/)(document-model/(src|dist)|shared/(definition|scalars))(/|$)",
+                "message": "Hosts and readers import document-model's public entries (document-model, document-model/scalars). Export the piece from packages/shared/definition/index.ts instead of reaching into a deep path or into shared."
               },
               {
                 "regex": "(^|/)utils/create-schema(\\.js)?$",

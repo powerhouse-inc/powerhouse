@@ -4,8 +4,8 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ph } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+import { ph } from "@powerhousedao/shared/definition";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import type { NormalizedDocumentModelArtifact } from "../../../src/definition/tooling/adapters/types.js";
 import {
   checkProjectDefinitions,

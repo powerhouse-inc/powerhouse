@@ -1,12 +1,12 @@
 export {
   formatDefinitionDiagnostic,
   formatDefinitionSource,
-} from "./src/definition/kernel/diagnostics.js";
-export { deriveDefinitionId } from "./src/definition/compiler/identity.js";
+} from "@powerhousedao/shared/definition/kernel";
 export {
+  deriveDefinitionId,
   deriveErrorCode,
   isScreamingSnakeCase,
-} from "./src/definition/dsl/operation-error.js";
+} from "@powerhousedao/shared/definition/internal";
 export { adaptDocumentModelSource } from "./src/definition/tooling/adapters/document-model-source-adapter.js";
 export type {
   NormalizedDocumentModelArtifact,

@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import type {
   AnyFieldDescriptor,
   AnyTypeDescriptor,
-} from "../../../src/definition/dsl/types.js";
+} from "@powerhousedao/shared/definition/dsl/types";
 import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 function probe(options: {

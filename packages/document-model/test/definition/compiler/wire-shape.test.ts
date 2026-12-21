@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDocumentModelDefinitionShape } from "../../../src/definition/compiler/wire-shape.js";
+import { checkDocumentModelDefinitionShape } from "@powerhousedao/shared/definition/compiler/wire-shape";
 import { TaskV1 } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
 import { declaredParity } from "../fixtures/parity-model.js";

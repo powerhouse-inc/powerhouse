@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import {
   compileSubgraph,
   createSubgraphEntryBuilders,
   ph,
   type SubgraphCompilation,
-} from "../../../src/definition/index.js";
-import { registerFieldDescriptor } from "../../../src/definition/dsl/descriptor-registry.js";
+} from "@powerhousedao/shared/definition";
+import { registerFieldDescriptor } from "@powerhousedao/shared/definition/dsl/descriptor-registry";
 import {
   Card,
   Filter,

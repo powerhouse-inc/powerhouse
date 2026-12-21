@@ -3,12 +3,12 @@ import type {
   DefinitionPath,
   NamedGraphQLTypeDefinition,
 } from "@powerhousedao/shared/document-model";
-import { assignStoredSegments } from "../../../compiler/segments.js";
+import { assignStoredSegments } from "@powerhousedao/shared/definition/internal";
 import {
   canonicalJson,
   compareCodeUnits,
   EMPTY_INPUT_FIELD_NAME,
-} from "../../../kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelArtifact } from "../../adapters/types.js";
 import {
   declaredTypeNames,

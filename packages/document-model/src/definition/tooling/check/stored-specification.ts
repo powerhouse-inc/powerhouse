@@ -6,8 +6,8 @@ import {
   rejectionReceived,
   snapshotArray,
   snapshotRecord,
-} from "../../kernel/data-properties.js";
-import { describeReceived } from "../../kernel/diagnostics.js";
+  describeReceived,
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import { checkDiagnostics } from "./diagnostic-codes.js";
 import { documentModelRef } from "../report/served-specification.js";

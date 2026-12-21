@@ -2,7 +2,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 const DocumentTypeItem = ph.object("DocumentTypeItem", {
   description:

@@ -12,7 +12,7 @@ import {
   type Stats,
 } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { compareCodeUnits } from "../kernel/primitives.js";
+import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
 import { toolingDiagnostics } from "./diagnostic-codes.js";
 import { describeThrown } from "./structured-diagnostics.js";
 

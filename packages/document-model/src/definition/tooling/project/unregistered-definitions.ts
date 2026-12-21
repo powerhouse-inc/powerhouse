@@ -6,7 +6,7 @@ import { DEFINITION_SOURCE_EXTENSION } from "@powerhousedao/shared/clis/definiti
 import { pathWithin } from "@powerhousedao/shared/clis/real-paths";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { compareCodeUnits } from "../../kernel/primitives.js";
+import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
 import type { UnregisteredDefinition } from "../report/types.js";
 import { toolingDiagnostics } from "../diagnostic-codes.js";
 import { describeThrown } from "../structured-diagnostics.js";

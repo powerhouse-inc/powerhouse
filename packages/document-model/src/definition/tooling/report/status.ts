@@ -4,8 +4,11 @@ import type {
   DefinitionCheckSkipReason,
   DefinitionDiagnostic,
 } from "@powerhousedao/shared/document-model";
-import { compareDefinitionDiagnostics } from "../../kernel/diagnostics.js";
-import { canonicalJson, compareCodeUnits } from "../../kernel/primitives.js";
+import {
+  compareDefinitionDiagnostics,
+  canonicalJson,
+  compareCodeUnits,
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import type { DefinitionSourceSet } from "../definition-source-types.js";
 

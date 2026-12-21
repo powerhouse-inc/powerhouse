@@ -10,8 +10,8 @@ import {
   type SubgraphDescription,
   type SubgraphEntry,
   type SubgraphProtocol,
-} from "../../../src/definition/index.js";
-import { canonicalDigest } from "../../../src/definition/kernel/primitives.js";
+} from "@powerhousedao/shared/definition";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
 import type { NormalizedDocumentModelArtifact } from "../../../src/definition/tooling/adapters/types.js";
 import type { DefinitionSourceSet } from "../../../src/definition/tooling/definition-source-types.js";
 import { adaptSchemaFirstDocumentModelModule } from "../../../src/definition/tooling/schema-first/schema-first-document-model-module-adapter.js";

@@ -18,8 +18,8 @@ import {
   printNamedDefinition,
   printSchemaSegment,
   printTypeReference,
-} from "../../../src/definition/kernel/printer.js";
-import { EMPTY_INPUT_FIELD_NAME } from "../../../src/definition/kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel/printer";
+import { EMPTY_INPUT_FIELD_NAME } from "@powerhousedao/shared/definition/kernel/primitives";
 import {
   ESCAPED_DESCRIPTION,
   FIXTURE_SCALAR_PRELUDE,
@@ -193,7 +193,10 @@ describe("the deterministic SDL printer", () => {
 
   it("is byte-identical in a fresh process", () => {
     const script = resolve(tmpdir(), "cf-printer-fresh-process.ts");
-    const printer = resolve(here, "../../../src/definition/kernel/printer.js");
+    const printer = resolve(
+      here,
+      "../../../../shared/definition/kernel/printer.js",
+    );
     const fixture = resolve(here, "fixtures/printer-wire.js");
     writeFileSync(
       script,

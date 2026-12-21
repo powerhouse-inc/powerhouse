@@ -2,7 +2,7 @@ import {
   operationErrorIdentity,
   type DefinitionDiagnostic,
 } from "@powerhousedao/shared/document-model";
-import { isScreamingSnakeCase } from "../../../dsl/operation-error.js";
+import { isScreamingSnakeCase } from "@powerhousedao/shared/definition/internal";
 import type { NormalizedDocumentModelArtifact } from "../../adapters/types.js";
 import {
   documentModelRef,

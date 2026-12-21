@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type * as GlobalRegistry from "../../../src/definition/kernel/global-registry.js";
-import { getGlobalRegistry } from "../../../src/definition/kernel/global-registry.js";
+import type * as GlobalRegistry from "@powerhousedao/shared/definition/kernel/global-registry";
+import { getGlobalRegistry } from "@powerhousedao/shared/definition/kernel/global-registry";
 
-const SECOND_COPY = `../../../src/definition/kernel/global-registry.js${"?second-copy"}`;
+const SECOND_COPY = `@powerhousedao/shared/definition/kernel/global-registry${"?second-copy"}`;
 
 describe("global registries", () => {
   it("shares entries across independent helper loads", async () => {

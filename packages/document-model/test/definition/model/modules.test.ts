@@ -3,7 +3,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { Invoice, invoice } from "../fixtures/invoice.js";
 import { codesOf, diagnosticsOf } from "../helpers/diagnostics.js";
 

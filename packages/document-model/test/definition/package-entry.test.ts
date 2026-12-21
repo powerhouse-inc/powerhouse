@@ -2,8 +2,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as documentModel from "../../index.js";
-import * as definitionEntry from "../../src/definition/index.js";
+import * as definitionEntry from "@powerhousedao/shared/definition";
 
+const SHARED = resolve(import.meta.dirname, "../../../shared");
+const SHARED_DOCUMENT_MODEL = resolve(SHARED, "document-model");
+
+/** The bare specifiers the entry's files import at run time. The walk stops at shared's document-model. */
 function runtimeImports(entry: string): readonly string[] {
   const bare = new Set<string>();
   const seen = new Set<string>();
@@ -15,13 +19,21 @@ function runtimeImports(entry: string): readonly string[] {
       /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gms,
     )) {
       if (specifier.startsWith(".")) {
-        visit(resolve(dirname(file), specifier.replace(/\.js$/, ".ts")));
+        const target = resolve(
+          dirname(file),
+          specifier.replace(/\.js$/, ".ts"),
+        );
+        if (target.startsWith(SHARED_DOCUMENT_MODEL)) {
+          bare.add("@powerhousedao/shared/document-model");
+        } else {
+          visit(target);
+        }
       } else {
         bare.add(specifier);
       }
     }
   };
-  visit(resolve(import.meta.dirname, entry));
+  visit(resolve(SHARED, entry));
   return [...bare].sort();
 }
 
@@ -130,7 +142,7 @@ describe("the package entry", () => {
   });
 
   it("reaches no GraphQL runtime or Node built-in from the definition entry", () => {
-    expect(runtimeImports("../../src/definition/index.ts")).toStrictEqual([
+    expect(runtimeImports("definition/index.ts")).toStrictEqual([
       "@powerhousedao/shared/document-model",
       "change-case",
       "zod",

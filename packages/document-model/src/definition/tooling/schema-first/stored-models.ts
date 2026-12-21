@@ -6,7 +6,7 @@ import {
 import { pathWithin } from "@powerhousedao/shared/clis/real-paths";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import type { ScalarDefinition } from "../../../scalars/types.js";
+import type { ScalarDefinition } from "@powerhousedao/shared/scalars";
 import type {
   DefinitionProducer,
   DefinitionRelocation,

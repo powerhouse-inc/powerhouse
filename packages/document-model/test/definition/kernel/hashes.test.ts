@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { sha256, uuidV5 } from "../../../src/definition/kernel/hashes.js";
+import { sha256, uuidV5 } from "@powerhousedao/shared/definition/kernel/hashes";
 
 const DNS_NAMESPACE = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 const UUID_V5_PATTERN =

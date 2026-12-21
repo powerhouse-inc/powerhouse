@@ -11,14 +11,14 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import type {
   AnyFieldDescriptor,
   AnyTypeDescriptor,
-} from "../../../src/definition/dsl/types.js";
-import { canonicalDigest } from "../../../src/definition/kernel/primitives.js";
-import { scalarCatalog } from "../../../src/scalars/catalog.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/definition/dsl/types";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
+import { scalarCatalog } from "@powerhousedao/shared/scalars/catalog";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import { Invoice, invoice } from "../fixtures/invoice.js";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
@@ -439,7 +439,7 @@ describe("the structured definition builder", () => {
     writeFileSync(
       script,
       [
-        `import { canonicalDigest } from ${JSON.stringify(resolve(here, "../../../src/definition/kernel/primitives.js"))};`,
+        `import { canonicalDigest } from ${JSON.stringify(resolve(here, "../../../../shared/definition/kernel/primitives.js"))};`,
         `import { Invoice } from ${JSON.stringify(resolve(here, "../fixtures/invoice.js"))};`,
         "process.stdout.write(canonicalDigest(Invoice.definition));",
       ].join("\n"),

@@ -4,7 +4,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 const LimitReached = ph.error("LimitReached", {

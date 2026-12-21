@@ -6,7 +6,7 @@ import {
   materialize,
   ph,
   projectDocumentModelGraphQL,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { codesOf, diagnosticsOf } from "../helpers/diagnostics.js";
 
 const Status = ph.enum("Status", { values: ["OPEN", "DONE"] });

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 const GoodState = ph.object("SampleState", {

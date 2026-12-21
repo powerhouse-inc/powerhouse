@@ -11,7 +11,7 @@ import {
   ph,
 } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
-import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
 import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import {
