@@ -1600,6 +1600,24 @@ export type HostedEditorProps = {
   displayToolbar?: boolean;
 };
 
+/**
+ * What a drive app shows on its drive in Connect's home page and sidebar, for
+ * the person looking: a number, or only a mark that something is new.
+ */
+export type DriveBadge = {
+  /** How many things wait for this person, such as mentions. 0 shows no number. */
+  count?: number;
+  /** Something is new: marks the drive when there is no number to show. */
+  unread?: boolean;
+  /** What the badge means, read out with the drive's name, e.g. "3 mentions". */
+  label?: string;
+};
+
+/** A drive app's {@link EditorModule.useDriveBadge}. */
+export type UseDriveBadge = (
+  drive: PHDocument,
+) => DriveBadge | null | undefined;
+
 /** Hosts render `Component` with `document` and `dispatch`. */
 export type EditorModule<
   TDocument extends PHDocument = any,
@@ -1612,6 +1630,13 @@ export type EditorModule<
     id: string;
     name: string;
   };
+  /**
+   * For drive apps: a React hook Connect calls for each drive that opens in
+   * this app while the drive's home tile or sidebar icon shows, to put a
+   * badge on it. It may fetch or poll; return null for no badge. If it
+   * throws, the drive shows no badge.
+   */
+  useDriveBadge?: UseDriveBadge;
 };
 
 export type ValidationError = { message: string; details: object };

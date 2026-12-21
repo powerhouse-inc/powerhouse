@@ -25,6 +25,7 @@ import { getRuntimeConfig } from "@powerhousedao/connect-core/runtime-config";
 import { useDriveAuthGate, useVisibleDrives } from "./use-drive-auth-gate.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
+import { useAppDriveBadge } from "../drive-badge.js";
 
 /** Connect's home: the drives, and adding one. A custom home builds on its
  * parts: ConnectHomeScreen, HomeDriveItem, HomeAddDriveItem, useVisibleDrives. */
@@ -89,7 +90,8 @@ export function NodeView() {
 }
 
 /** A drive's card: its name, its app and a link that opens it, at the size
- * the person chose in Settings, and without the app when they turned it off. */
+ * the person chose in Settings, and without the app when they turned it off.
+ * The app can put a badge on it, such as unread messages. */
 export function HomeDriveItem({ drive }: { drive: DocumentDriveDocument }) {
   const [{ iconSize, showDriveApp }] = useHomeTilesPreferences();
   const editorModule = useAppModuleById(drive.header.meta?.preferredEditor);
@@ -97,16 +99,21 @@ export function HomeDriveItem({ drive }: { drive: DocumentDriveDocument }) {
   const link = useLinkProps({ driveSlug: makeDriveSlug(drive) }, () =>
     setSelectedDrive(drive),
   );
+  const { badge, probe } = useAppDriveBadge(drive, editorModule);
   return (
-    <HomeScreenItem
-      title={getDriveName(drive)}
-      description={showDriveApp ? description : undefined}
-      size={iconSize}
-      icon={<DriveIcon drive={drive} />}
-      href={link.href}
-      aria-current={link["aria-current"]}
-      onClick={link.onClick}
-      onPreload={() => preloadDrive(drive)}
-    />
+    <>
+      {probe}
+      <HomeScreenItem
+        title={getDriveName(drive)}
+        description={showDriveApp ? description : undefined}
+        size={iconSize}
+        icon={<DriveIcon drive={drive} />}
+        badge={badge}
+        href={link.href}
+        aria-current={link["aria-current"]}
+        onClick={link.onClick}
+        onPreload={() => preloadDrive(drive)}
+      />
+    </>
   );
 }

@@ -13,6 +13,7 @@ import {
   preloadDrive,
   setSelectedDrive,
   showPHModal,
+  useAppModuleById,
   useIsAddDriveEnabled,
   useLinkProps,
   useSelectedDriveSafe,
@@ -29,6 +30,7 @@ import { useNavRoutes } from "@powerhousedao/connect-core/router";
 import { DriveIcon } from "@powerhousedao/connect/components/shared";
 import { ErrorBoundary } from "@powerhousedao/connect/components/shared";
 import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
+import { useAppDriveBadge } from "../drive-badge.js";
 
 function DriveSidebarItem(props: {
   drive: DocumentDriveDocument;
@@ -38,16 +40,22 @@ function DriveSidebarItem(props: {
   const link = useLinkProps({ driveSlug: makeDriveSlug(drive) }, () =>
     setSelectedDrive(drive),
   );
+  const app = useAppModuleById(drive.header.meta?.preferredEditor);
+  const { badge, probe } = useAppDriveBadge(drive, app);
   return (
-    <SidebarItem
-      title={getDriveName(drive)}
-      href={link.href}
-      aria-current={link["aria-current"]}
-      onClick={link.onClick}
-      onPreload={() => preloadDrive(drive)}
-      active={active}
-      icon={<DriveIcon drive={drive} />}
-    />
+    <>
+      {probe}
+      <SidebarItem
+        title={getDriveName(drive)}
+        href={link.href}
+        aria-current={link["aria-current"]}
+        onClick={link.onClick}
+        onPreload={() => preloadDrive(drive)}
+        active={active}
+        icon={<DriveIcon drive={drive} />}
+        badge={badge}
+      />
+    </>
   );
 }
 

@@ -3,6 +3,9 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// The app a drive opens in, as useAppModuleById finds it; none by default.
+const apps = vi.hoisted(() => ({ module: undefined as unknown }));
+
 // The tiles themselves are the design system's (tested there): here, what
 // Connect's home passes them.
 vi.mock("@powerhousedao/design-system/connect", () => ({
@@ -19,8 +22,13 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
     title: string;
     description?: string;
     size?: string;
+    badge?: unknown;
   }) => (
-    <div data-testid="tile" data-size={props.size ?? ""}>
+    <div
+      data-testid="tile"
+      data-size={props.size ?? ""}
+      data-badge={JSON.stringify(props.badge ?? null)}
+    >
       {props.title}
       {props.description ? <p>{props.description}</p> : null}
     </div>
@@ -61,7 +69,7 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   makeDriveSlug: () => "finance",
   preloadDrive: vi.fn(),
   setSelectedDrive: vi.fn(),
-  useAppModuleById: () => undefined,
+  useAppModuleById: () => apps.module,
   useIsAddDriveEnabled: () => true,
   useLinkProps: () => ({ href: "/d/finance", onClick: vi.fn() }),
 }));
@@ -74,6 +82,7 @@ const drive = {
 const load = () => import("./content.js");
 
 beforeEach(async () => {
+  apps.module = undefined;
   const { setHomeTilesPreferences, DEFAULT_HOME_TILES } =
     await import("@powerhousedao/connect/hooks");
   setHomeTilesPreferences(DEFAULT_HOME_TILES);
@@ -98,6 +107,21 @@ describe("Connect's home tiles", () => {
     render(<HomeDriveItem drive={drive} />);
     expect(screen.getByText("Finance")).toBeTruthy();
     expect(screen.queryByText("Drive Explorer App")).toBeNull();
+  });
+
+  it("shows the badge the drive's app gives it", async () => {
+    apps.module = {
+      Component: () => null,
+      documentTypes: ["powerhouse/document-drive"],
+      config: { id: "chat", name: "Chat" },
+      useDriveBadge: () => ({ count: 2, label: "2 mentions" }),
+    };
+    const { HomeDriveItem } = await load();
+    render(<HomeDriveItem drive={drive} />);
+    expect(JSON.parse(screen.getByTestId("tile").dataset.badge!)).toEqual({
+      count: 2,
+      label: "2 mentions",
+    });
   });
 
   it("gives the tiles, the add-drive tile and the grid the chosen size", async () => {
