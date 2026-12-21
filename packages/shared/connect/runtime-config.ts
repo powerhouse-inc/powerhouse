@@ -32,6 +32,7 @@ export const DEFAULT_CONNECT_CONFIG: PHConnectRuntimeConfig = {
     offline: true,
     studioMode: false,
     cookieBanner: true,
+    requireSignIn: false,
   },
   ai: {
     assistantEnabled: false,
