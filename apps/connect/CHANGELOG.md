@@ -1,3 +1,18 @@
+## 6.3.2-staging.1 (2026-12-21)
+
+### 🚀 Features
+
+- **connect:** choose home tile size and app name in Settings ([13236ead4a](https://github.com/powerhouse-inc/powerhouse/commit/13236ead4a))
+- **connect:** remember each person's home tile choice ([4c0bfa42d4](https://github.com/powerhouse-inc/powerhouse/commit/4c0bfa42d4))
+
+### 🩹 Fixes
+
+- **connect:** every tab follows home tile changes made in another tab ([f58ec333be](https://github.com/powerhouse-inc/powerhouse/commit/f58ec333be))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.1 (2026-12-21)
 
 This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.

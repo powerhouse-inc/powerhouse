@@ -1,3 +1,17 @@
+## 6.3.2-staging.1 (2026-12-21)
+
+### 🚀 Features
+
+- **design-system:** home screen tiles take a size ([a5a861a950](https://github.com/powerhouse-inc/powerhouse/commit/a5a861a950))
+
+### 🩹 Fixes
+
+- **design-system:** grown home tiles scale inline-sized icons and wrap long names ([e03cd846b8](https://github.com/powerhouse-inc/powerhouse/commit/e03cd846b8))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.1 (2026-12-21)
 
 This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.

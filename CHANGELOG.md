@@ -1,3 +1,20 @@
+## 6.3.2-staging.1 (2026-12-21)
+
+### 🚀 Features
+
+- **connect:** remember each person's home tile choice ([4c0bfa42d4](https://github.com/powerhouse-inc/powerhouse/commit/4c0bfa42d4))
+- **connect:** choose home tile size and app name in Settings ([13236ead4a](https://github.com/powerhouse-inc/powerhouse/commit/13236ead4a))
+- **design-system:** home screen tiles take a size ([a5a861a950](https://github.com/powerhouse-inc/powerhouse/commit/a5a861a950))
+
+### 🩹 Fixes
+
+- **connect:** every tab follows home tile changes made in another tab ([f58ec333be](https://github.com/powerhouse-inc/powerhouse/commit/f58ec333be))
+- **design-system:** grown home tiles scale inline-sized icons and wrap long names ([e03cd846b8](https://github.com/powerhouse-inc/powerhouse/commit/e03cd846b8))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.1 (2026-12-21)
 
 This was a version bump only, there were no code changes.
