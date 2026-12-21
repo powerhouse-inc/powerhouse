@@ -126,6 +126,52 @@ describe("BrowserPackageManager.init — flag-gated local packages", () => {
   });
 });
 
+describe("BrowserPackageManager.init — packages stored from an earlier visit", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  /** What an earlier visit left in the browser: each package by its spec. */
+  function storedFromEarlierVisit(specs: [name: string, spec: string][]) {
+    window.localStorage.setItem(
+      "test:PH_PACKAGES",
+      JSON.stringify(
+        specs.map(([name, spec]) => [
+          name,
+          {
+            name,
+            importUrl: null,
+            stylesheetUrl: null,
+            version: spec.slice(name.length + 1),
+            spec,
+          },
+        ]),
+      ),
+    );
+  }
+
+  it("leaves a package the deployment configures to the configured version, never the stored one", async () => {
+    storedFromEarlierVisit([
+      ["@acme/notes", "@acme/notes@1.0.0"],
+      ["@acme/extra", "@acme/extra@0.1.0"],
+    ]);
+    const pm = new BrowserPackageManager("test", null);
+    const added = vi
+      .spyOn(pm, "addPackage")
+      .mockResolvedValue({ type: "success", package: {} as never });
+    await pm.init(undefined, undefined, false, false, true, [
+      "@acme/notes@2.0.0",
+    ]);
+    const specs = added.mock.calls.map(([spec]) => spec);
+    // The configured version is installed right after init; the stored one
+    // would only be fetched to be replaced (or refused, if it predates this
+    // Connect's rules).
+    expect(specs).not.toContain("@acme/notes@1.0.0");
+    // A package the person added themselves comes back as they left it.
+    expect(specs).toContain("@acme/extra@0.1.0");
+  });
+});
+
 describe("BrowserPackageManager.init — the generic chrome's editors", () => {
   beforeEach(() => {
     window.localStorage.clear();
