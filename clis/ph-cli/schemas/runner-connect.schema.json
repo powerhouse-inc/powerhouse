@@ -507,6 +507,11 @@
               "default": false,
               "type": "boolean"
             },
+            "requireSignIn": {
+              "description": "Show the sign-in gate on every page while nobody is signed in, for a site whose drives are all private: without it a visitor who is not signed in sees an empty app (the switchboard answers 404 for a drive the caller may not read). Only the display: the switchboard still decides who may read what. False by default.",
+              "default": false,
+              "type": "boolean"
+            },
             "cookieBanner": {
               "description": "Show the analytics cookie consent banner on a first visit, when a plugin that needs consent (Sentry, OpenPanel) is active. When false, no banner is shown and analytics consent stays rejected. `ph dev` turns it off for its local Studio; true by default.",
               "default": true,

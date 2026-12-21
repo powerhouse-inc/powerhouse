@@ -217,6 +217,11 @@ export const connectAppSchema = z
         "Studio mode: Connect runs as a builder's local dev instance and skips the check for a newer deployed version. Forced on by `ph dev` / `ph connect studio`; false by default.",
       default: false,
     }),
+    requireSignIn: z.boolean().optional().meta({
+      description:
+        "Show the sign-in gate on every page while nobody is signed in, for a site whose drives are all private: without it a visitor who is not signed in sees an empty app (the switchboard answers 404 for a drive the caller may not read). Only the display: the switchboard still decides who may read what. False by default.",
+      default: false,
+    }),
     cookieBanner: z.boolean().optional().meta({
       description:
         "Show the analytics cookie consent banner on a first visit, when a plugin that needs consent (Sentry, OpenPanel) is active. When false, no banner is shown and analytics consent stays rejected. `ph dev` turns it off for its local Studio; true by default.",
