@@ -73,7 +73,8 @@ function subscribe(listener: () => void) {
   };
 }
 
-function setHomeTiles(change: Partial<HomeTilesPreferences>) {
+/** Changes the choice, for this tab now and for the next visit. */
+export function setHomeTilesPreferences(change: Partial<HomeTilesPreferences>) {
   current = { ...current, ...change };
   try {
     localStorage.setItem(HOME_TILES_STORAGE_KEY, JSON.stringify(current));
@@ -89,5 +90,5 @@ export function useHomeTilesPreferences() {
     () => current,
     () => current,
   );
-  return [preferences, setHomeTiles] as const;
+  return [preferences, setHomeTilesPreferences] as const;
 }
