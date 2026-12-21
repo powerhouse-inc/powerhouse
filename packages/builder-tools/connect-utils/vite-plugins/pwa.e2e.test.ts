@@ -123,6 +123,9 @@ describe("connectPwaPlugins e2e build", () => {
     // resolved.
     expect(sw).toContain("manifest.webmanifest");
     expect(sw).toContain("ph-runtime-config");
+    // A package's entry points under a tag (`@latest`) go to the network
+    // first, in a cache of their own (cdn-routes.ts decides which are).
+    expect(sw).toContain("ph-package-cdn-tagged");
     // The SPA shell is intentionally NOT precached: it is served NetworkFirst
     // by the navigation route so a reload after a deploy fetches the fresh
     // index.html from the network (a precached shell would pin every page
