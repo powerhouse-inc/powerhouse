@@ -2,24 +2,47 @@ import {
   setBackendAuth,
   useBackendAuth,
   useLocalSignIn,
+  useRenownAuthAsync,
   useUser,
 } from "@powerhousedao/reactor-browser";
 import { logger } from "document-model";
 import { useEffect, useRef } from "react";
+import { getConnectRegistry } from "../registry.js";
 import { relistDrives } from "./drive-relist.js";
 
 /**
  * What the gate shows: nothing, a sign-in, a "not allowed" notice, what
  * sign-in by link needs of the person (a password, a refused link), or that
  * the page reached its backend under a name the backend does not answer
- * bearers for (`public-url`: open it at its public URL).
+ * bearers for (`public-url`: open it at its public URL), or a sign-in the
+ * site requires before anything (`required`: `connect.app.requireSignIn`).
  */
 export type BackendAuthGateMode =
   | "login"
   | "unauthorized"
   | "local-sign-in"
   | "public-url"
+  | "required"
   | null;
+
+type RequireSignInConfig = { connect?: { app?: { requireSignIn?: boolean } } };
+
+/**
+ * The site's `connect.app.requireSignIn`; no config loaded (a test, an
+ * embedding) is off. Read from the registry, where runtime-config.ts keeps the
+ * loaded config: importing that module here would close an import cycle
+ * through the plugin UI and the core views.
+ */
+function siteRequiresSignIn(): boolean {
+  try {
+    const config = getConnectRegistry().runtimeConfig?.getCached() as
+      | RequireSignInConfig
+      | undefined;
+    return config?.connect?.app?.requireSignIn === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * The gate decision for the app's backend: "login" when the backend refused
@@ -36,6 +59,9 @@ export function useBackendAuthGate(): BackendAuthGateMode {
   const refusal = useBackendAuth();
   const localSignIn = useLocalSignIn();
   const user = useUser();
+  // "unauthenticated" only once Renown has settled: while it restores a
+  // session ("resolving") the gate would flash on every reload.
+  const { state: authState } = useRenownAuthAsync();
   const address = user?.address;
   const refusedAt = refusal?.at;
   const refusedAs = useRef<{ at: string; address: string | undefined }>(
@@ -63,7 +89,11 @@ export function useBackendAuthGate(): BackendAuthGateMode {
   }, [address, refusedAt]);
   // The person opened a sign-in link: its password, or why it was refused.
   if (localSignIn && localSignIn.status !== "ended") return "local-sign-in";
-  if (!refusal) return null;
+  if (!refusal) {
+    return siteRequiresSignIn() && authState === "unauthenticated"
+      ? "required"
+      : null;
+  }
   // The bearer named the host this page reached, which is not one of the
   // backend's names (F3g): signing in again mints the same bearer.
   if (refusal.reason === "audience-mismatch") return "public-url";

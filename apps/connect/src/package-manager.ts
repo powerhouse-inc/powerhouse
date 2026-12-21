@@ -179,7 +179,11 @@ export class BrowserPackageManager implements IPackageManager {
     localPackageVersion?: string,
     workflowsEnabled?: boolean,
     genericChrome = true,
+    /** The deployment's packages (`packages` of the runtime config), installed
+     * right after init: a stored package of the same name is left to them. */
+    configuredPackages: readonly string[] = [],
   ) {
+    const configured = new Set(configuredPackages.map(parseBareName));
     // Common's editors (drive explorer, document model editor) are the generic
     // chrome's; without it, core gets only common's document models.
     this.addLocalPackage(
@@ -202,6 +206,10 @@ export class BrowserPackageManager implements IPackageManager {
       this.updateLocalPackage(localPackage, localPackageVersion);
     }
     for (const packageName of this.#storage.keys()) {
+      // The deployment's version replaces it right after init anyway; the
+      // stored one (an earlier visit's) would only be fetched to be replaced,
+      // or refused when it predates this Connect.
+      if (configured.has(packageName)) continue;
       // Re-hydrate with the originally-requested spec so a tag/version pick
       // sticks across reloads. Fall back to the bare key for legacy entries
       // (pre-spec) and for entries that never had a tag.
