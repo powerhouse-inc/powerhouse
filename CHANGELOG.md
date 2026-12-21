@@ -1,3 +1,13 @@
+## 6.3.3-staging.1 (2026-12-21)
+
+### 🚀 Features
+
+- **connect:** drive apps can badge their drives on the home page and sidebar ([cdadcf6ea2](https://github.com/powerhouse-inc/powerhouse/commit/cdadcf6ea2))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.2 (2026-12-21)
 
 This was a version bump only, there were no code changes.
