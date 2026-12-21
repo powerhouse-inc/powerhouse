@@ -1,3 +1,13 @@
+## 6.3.2-staging.2 (2026-12-21)
+
+### 🩹 Fixes
+
+- **design-system:** the Create New Drive plus scales with its tile ([624a54fd89](https://github.com/powerhouse-inc/powerhouse/commit/624a54fd89))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.2-staging.1 (2026-12-21)
 
 ### 🚀 Features
