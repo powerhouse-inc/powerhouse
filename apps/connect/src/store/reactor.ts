@@ -324,12 +324,16 @@ export async function createReactor(
   setVetraPackageManager(packageManager);
   // Until the packages below are in: their routes may serve a deep link.
   const releaseRoutes = holdConnectRoutes();
+  const remotePackages = runtimeConfig.packages
+    .filter((p) => p.provider !== "local")
+    .map((p) => (p.version ? `${p.packageName}@${p.version}` : p.packageName));
   await packageManager.init(
     localPackage,
     runtimeConfig.localPackage?.version,
     phGlobalConfig.studioMode,
     connectConfig.workflowsEnabled,
     getConnectPluginUi().commonEditors,
+    remotePackages,
   );
   // Register provider:"local" packages the vite plugin bundled in. The
   // specifier must stay a static string so the bundler resolves it through
@@ -341,9 +345,6 @@ export async function createReactor(
       default: (pm: IPackageManager) => void;
     };
   registerBundledPackages(packageManager);
-  const remotePackages = runtimeConfig.packages
-    .filter((p) => p.provider !== "local")
-    .map((p) => (p.version ? `${p.packageName}@${p.version}` : p.packageName));
   const packagesResult = await packageManager
     .addPackages(remotePackages)
     .finally(releaseRoutes);
