@@ -5,7 +5,8 @@ import { AppLayout } from "./layout/app-layout.js";
 import { DrivePending, RouteError } from "./layout/route-views.js";
 import { genericModals } from "./modals.js";
 import { DriveLayout, Home, NodeView } from "./pages/content.js";
-import { SettingsPage } from "./settings/tabs.js";
+import { LayoutGrid } from "lucide-react";
+import { SettingsPage, settingsTab } from "./settings/tabs.js";
 import { settingsTabRoutes } from "./settings-tabs.js";
 
 const GenericLayout = () => <AppLayout />;
@@ -23,8 +24,14 @@ const genericUi: ConnectPluginUi = {
       pendingComponent: DrivePending,
     },
     "/_app/settings": { component: SettingsPage },
-    // Core's tabs; the package manager and the theme toggle replace them.
-    "/_app/settings/appearance": { staticData: { settings: undefined } },
+    // Core's tabs. The theme moves to the sidebar's toggle, so Appearance
+    // holds the home page's tiles instead; the package manager replaces core's.
+    "/_app/settings/appearance": {
+      component: settingsTab("Appearance"),
+      staticData: {
+        settings: { label: "Appearance", order: 30, icon: LayoutGrid },
+      },
+    },
     "/_app/settings/packages": { staticData: { settings: undefined } },
   },
   addRoutes: settingsTabRoutes,

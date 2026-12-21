@@ -162,6 +162,7 @@ describe("Connect with and without the generic plugin", () => {
     expect(await settingsTabLabels()).toEqual([
       "Package Manager",
       "Default Editors",
+      "Appearance",
       "Danger Zone",
       "About",
     ]);
@@ -190,6 +191,7 @@ describe("Connect with and without the generic plugin", () => {
       expect(await settingsTabLabels()).toEqual([
         "Package Manager",
         "Default Editors",
+        "Appearance",
         "Danger Zone",
         "About",
       ]);
