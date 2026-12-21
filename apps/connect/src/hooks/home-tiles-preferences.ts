@@ -57,19 +57,24 @@ let current = readStored();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
-// Another tab of this Connect changed it.
+// Another tab of this Connect changed it, or cleared storage (key null).
+// Listened to for the module's whole life, not only while the home page or
+// the Appearance tab shows it: a tab elsewhere must not keep a stale choice
+// and later write it back over the other tab's.
 function onStorage(event: StorageEvent) {
-  if (event.key !== HOME_TILES_STORAGE_KEY) return;
-  current = readHomeTiles(event.newValue);
+  if (event.key !== null && event.key !== HOME_TILES_STORAGE_KEY) return;
+  current =
+    event.key === null ? DEFAULT_HOME_TILES : readHomeTiles(event.newValue);
   notify();
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", onStorage);
 }
 
 function subscribe(listener: () => void) {
-  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
   };
 }
 
