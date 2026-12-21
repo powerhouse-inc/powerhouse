@@ -13,17 +13,12 @@ import {
   hostSchema as switchboardHostSchema,
   type SwitchboardHost,
 } from "../src/runners/switchboard.js";
-import {
-  printVetraSwitchboardUrls,
-  vetraProcessorConfigOf,
-} from "../src/services/vetra-switchboard.js";
+import { printVetraSwitchboardUrls } from "../src/services/vetra-switchboard.js";
 
 /**
  * The vetra host's switchboard member (`ph run vetra`): a switchboard whose
  * composition has the Vetra Studio plugin active gets what makes it the
  * Vetra switchboard (services/vetra-switchboard.ts) —
- *  - the codegen processor's config (`VetraConfig`), handed to the server
- *    through the studio plugin's entry config;
  *  - the printed URL block, once the member is ready;
  *  - the GitHub URL of a remote vetra drive, before Connect starts.
  * Nothing starts here: the switchboard service is mocked.
@@ -110,38 +105,16 @@ describe("switchboard runner — the vetra host's switchboard", () => {
     log.mockRestore();
   });
 
-  it("hands the studio plugin the codegen processor config and prints the URLs once ready", async () => {
+  it("keeps the host plugin entries intact and prints the URLs once ready", async () => {
     const hostCore = await import("@powerhousedao/host-core");
     const vetraId = hostCore.projectDriveId("/lab", "vetra");
     const previewId = hostCore.projectDriveId("/lab", "vetra-preview");
 
     const runner = await import("../src/runners/switchboard.js");
-    const handle = await runner.dev(
-      vetraSwitchboard(),
-      ctx("dev", "--interactive"),
-    );
+    const host = vetraSwitchboard();
+    const handle = await runner.dev(host, ctx("dev", "--interactive"));
 
-    // the other entries pass as written; the studio entry carries VetraConfig
-    expect(await resolvedEntries()).toEqual([
-      "@powerhousedao/switchboard/plugins/attachments",
-      {
-        module: STUDIO,
-        enabled: true,
-        verbs: ["dev"],
-        config: {
-          processorConfig: {
-            VetraConfig: {
-              interactive: true,
-              driveUrl: `http://localhost:7599/d/${vetraId}`,
-              // the declared vetra drive only: the preview drive's slug
-              // also starts with "vetra-"
-              driveId: vetraId,
-            },
-          },
-        },
-      },
-    ]);
-
+    expect(await resolvedEntries()).toEqual(host.runner.plugins);
     await handle.ready;
     expect(log).toHaveBeenCalledWith(
       expect.stringContaining(
@@ -162,33 +135,12 @@ describe("switchboard runner — the vetra host's switchboard", () => {
     expect(await githubUrlCalls()).toEqual([]);
   });
 
-  it("is not interactive unless --interactive is passed", async () => {
-    const runner = await import("../src/runners/switchboard.js");
-    await runner.dev(vetraSwitchboard(), ctx("dev"));
-
-    expect((await resolvedEntries())[1]).toMatchObject({
-      config: { processorConfig: { VetraConfig: { interactive: false } } },
-    });
-  });
-
-  it("--remote-drive: codegen follows the remote drive, and its GitHub URL is configured before ready", async () => {
+  it("configures the GitHub URL for --remote-drive before ready", async () => {
     const runner = await import("../src/runners/switchboard.js");
     const handle = await runner.dev(
       vetraSwitchboard(),
       ctx("dev", "--remote-drive", REMOTE),
     );
-
-    expect((await resolvedEntries())[1]).toMatchObject({
-      config: {
-        processorConfig: {
-          VetraConfig: {
-            interactive: false,
-            driveUrl: REMOTE,
-            driveId: "remote-vetra",
-          },
-        },
-      },
-    });
 
     await handle.ready;
     expect(log).toHaveBeenCalledWith(
@@ -206,9 +158,6 @@ describe("switchboard runner — the vetra host's switchboard", () => {
       ctx("dev"),
     );
 
-    expect((await resolvedEntries())[1]).toMatchObject({
-      config: { processorConfig: { VetraConfig: { driveId: "remote-vetra" } } },
-    });
     await handle.ready;
     expect(await githubUrlCalls()).toEqual([[7599, REMOTE, false]]);
   });
@@ -229,26 +178,6 @@ describe("switchboard runner — the vetra host's switchboard", () => {
 });
 
 describe("what the vetra switchboard is made of", () => {
-  it("the codegen processor follows the remote drive when one is given", () => {
-    const local = {
-      interactive: false,
-      localDriveUrl: "http://localhost:3001/d/vetra-1234abcd",
-      localDriveId: "vetra-1234abcd",
-    };
-    expect(
-      vetraProcessorConfigOf({ ...local, remoteDrive: undefined }),
-    ).toEqual({
-      interactive: false,
-      driveUrl: "http://localhost:3001/d/vetra-1234abcd",
-      driveId: "vetra-1234abcd",
-    });
-    expect(vetraProcessorConfigOf({ ...local, remoteDrive: REMOTE })).toEqual({
-      interactive: false,
-      driveUrl: REMOTE,
-      driveId: "remote-vetra",
-    });
-  });
-
   it("prints the URL block, or the short lines under --logs", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     const lines = () => log.mock.calls.map((call) => String(call[0] ?? ""));

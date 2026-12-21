@@ -41,11 +41,6 @@
       "types": "./dist/editors/index.d.ts",
       "import": "./dist/editors/index.js"
     },
-    "./processors": {
-      "source": "./processors/index.ts",
-      "types": "./dist/processors/index.d.ts",
-      "import": "./dist/processors/index.js"
-    },
     "./drive-layout": {
       "source": "./drive-layout/index.ts",
       "types": "./dist/drive-layout/index.d.ts",
@@ -62,28 +57,21 @@
     "test:watch": "vitest",
     "test:document-models": "vitest run document-models",
     "test:editors": "vitest run editors",
-    "test:processors": "vitest run processors",
     "build": "pnpm run build:bundle",
     "build:bundle": "tsdown",
     "generate": "ph-cli generate",
     "migrate": "ph-cli migrate"
   },
   "dependencies": {
-    "@powerhousedao/codegen": "workspace:*",
-    "@powerhousedao/config": "workspace:*",
     "@powerhousedao/design-system": "workspace:*",
-    "@powerhousedao/reactor-api": "workspace:*",
     "@powerhousedao/reactor-browser": "workspace:*",
     "@powerhousedao/shared": "workspace:*",
     "change-case": "catalog:",
     "document-model": "workspace:*",
-    "graphql": "catalog:",
     "react": "catalog:",
-    "zod": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
-    "@powerhousedao/builder-tools": "workspace:*",
     "@tailwindcss/cli": "catalog:",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.0",
@@ -92,17 +80,14 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "kysely": "catalog:",
     "react-dom": "catalog:",
     "tailwindcss": "catalog:",
-    "ts-morph": "catalog:",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vite-tsconfig-paths": "catalog:",
     "vitest": "catalog:"
   },
-  "description": "Vetra — the agent-first builder platform for the Powerhouse ecosystem. Spec-driven and AI-native development of open-source, decentralized back-ends.",
+  "description": "Vetra \u2014 the agent-first builder platform for the Powerhouse ecosystem. Spec-driven and AI-native development of open-source, decentralized back-ends.",
   "keywords": [
     "powerhouse",
     "vetra",

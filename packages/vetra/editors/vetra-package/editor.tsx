@@ -1,3 +1,5 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { VetraPackageV2 } from "../../document-models/vetra-package/index.js";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import {
   renameDriveNode,
@@ -6,7 +8,10 @@ import {
 } from "@powerhousedao/reactor-browser";
 import type { EditorProps as PHEditorProps } from "@powerhousedao/shared/document-model";
 import { useCallback, useRef } from "react";
-import {
+import { MetaForm } from "./components/MetaForm.js";
+import { editorConfig } from "./config.js";
+
+const {
   addPackageKeyword,
   removePackageKeyword,
   setPackageAuthorName,
@@ -16,17 +21,11 @@ import {
   setPackageGithubUrl,
   setPackageName,
   setPackageNpmUrl,
-} from "../../document-models/vetra-package/index.js";
-import type {
-  VetraPackageAction,
-  VetraPackageDocument,
-} from "../../document-models/vetra-package/index.js";
-import { MetaForm } from "./components/MetaForm.js";
-import { editorConfig } from "./config.js";
+} = VetraPackageV2.actions;
 
 export type EditorProps = PHEditorProps<
-  VetraPackageDocument,
-  VetraPackageAction
+  DocumentOf<typeof VetraPackageV2>,
+  ActionOf<typeof VetraPackageV2>
 > & {
   displayToolbar?: boolean;
 };

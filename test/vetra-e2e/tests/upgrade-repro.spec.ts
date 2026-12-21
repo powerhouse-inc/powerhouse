@@ -1,4 +1,8 @@
 /**
+ * Historical diagnostic for projects that still run the schema-first Vetra
+ * codegen processor. Current hosts store specifications without writing files.
+ * Use the external config with a legacy project for this reproduction.
+ *
  * Repro for the reported bug:
  * 1. fresh project + `ph dev --watch`
  * 2. (vetra drive) create a new doc model + editor -> v1 folder generated

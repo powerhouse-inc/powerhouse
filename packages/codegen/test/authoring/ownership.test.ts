@@ -331,10 +331,7 @@ describe("generating every model in a package of defineDocumentModel models", ()
     async (method) => {
       mkdirSync(join(dir, "document-models/orphan/v1"), { recursive: true });
       const moduleText = readFileSync(
-        new URL(
-          "../../../vetra/document-models/subgraph-module/v1/module.ts",
-          import.meta.url,
-        ),
+        new URL("../fixtures/subgraph-module.ts.txt", import.meta.url),
         "utf8",
       );
       writeFileSync(

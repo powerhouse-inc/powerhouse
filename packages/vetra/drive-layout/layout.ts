@@ -1,4 +1,4 @@
-import { DOCUMENT_TYPES } from "../editors/vetra-drive-app/document-types.js";
+import { DOCUMENT_TYPES } from "./document-types.js";
 
 /** The package document: the drive's anchor, filed at the drive root. */
 export const PACKAGE_DOCUMENT_TYPE = DOCUMENT_TYPES.documentPackage;

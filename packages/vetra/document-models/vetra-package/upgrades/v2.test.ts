@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { VetraPackage as VetraPackageV1 } from "../v1/module.js";
-import { VetraPackage as VetraPackageV2 } from "../v2/module.js";
-import { vetraPackageUpgradeManifest } from "./upgrade-manifest.js";
+import { VetraPackageV1, VetraPackageV2 } from "../index.js";
+import { vetraPackageUpgradeManifest } from "./index.js";
 import { v2 } from "./v2.js";
 
 describe("vetra-package v1 to v2", () => {
@@ -20,12 +19,7 @@ describe("vetra-package v1 to v2", () => {
     );
     expect(v1Doc.state.global).not.toHaveProperty("appDid");
 
-    const upgraded = v2.upgradeReducer(v1Doc, {
-      type: "UPGRADE_DOCUMENT",
-    } as never) as typeof v1Doc & {
-      state: { global: { appDid: string | null; name: string | null } };
-      initialState: { global: { appDid: string | null } };
-    };
+    const upgraded = v2.upgradeReducer(v1Doc);
 
     expect(upgraded.state.global.appDid).toBeNull();
     expect(upgraded.initialState.global.appDid).toBeNull();
@@ -35,11 +29,9 @@ describe("vetra-package v1 to v2", () => {
 
   it("lets an upgraded document take its appDid once", () => {
     const v1Doc = VetraPackageV1.utils.createDocument();
-    const upgraded = v2.upgradeReducer(v1Doc, {
-      type: "UPGRADE_DOCUMENT",
-    } as never);
+    const upgraded = v2.upgradeReducer(v1Doc);
     const set = VetraPackageV2.reducer(
-      upgraded as never,
+      upgraded,
       VetraPackageV2.actions.setAppDid({ appDid: "did:key:zFounding" }),
     );
     expect(set.state.global.appDid).toBe("did:key:zFounding");
@@ -53,11 +45,9 @@ describe("vetra-package v1 to v2", () => {
 
   it("refuses an empty appDid, so a blank never counts as set", () => {
     const v1Doc = VetraPackageV1.utils.createDocument();
-    const upgraded = v2.upgradeReducer(v1Doc, {
-      type: "UPGRADE_DOCUMENT",
-    } as never);
+    const upgraded = v2.upgradeReducer(v1Doc);
     const blank = VetraPackageV2.reducer(
-      upgraded as never,
+      upgraded,
       VetraPackageV2.actions.setAppDid({ appDid: "  " }),
     );
     expect(blank.state.global.appDid).toBeNull();

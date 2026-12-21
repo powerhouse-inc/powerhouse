@@ -4,44 +4,20 @@
     "outDir": "./.tsbuild",
     "resolveJsonModule": true,
     "types": ["node", "vite/client", "vitest/globals"],
-    "lib": ["ESNext", "dom", "dom.iterable"],
-    "paths": {
-      "@powerhousedao/vetra/document-models": ["./document-models/index.ts"],
-      "@powerhousedao/vetra/document-models/*": [
-        "./document-models/*/index.ts"
-      ],
-      "@powerhousedao/vetra/editors": ["./editors/index.ts"],
-      "@powerhousedao/vetra/editors/*": ["./editors/*/index.ts"],
-      "@powerhousedao/vetra/processors": ["./processors/index.ts"],
-      "@powerhousedao/vetra/processors/*": ["./processors/*/index.ts"],
-      "document-models": ["./document-models/index.ts"],
-      "document-models/*": ["./document-models/*/index.ts"]
-    }
+    "lib": ["ESNext", "dom", "dom.iterable"]
   },
   "include": [
     "**/*",
     "./powerhouse.manifest.json",
-    "./document-models/**/*.json"
+    "./test/fixtures/legacy/expected.json"
   ],
   "exclude": ["dist", "node_modules", ".ph", "index.html"],
   "references": [
-    {
-      "path": "../builder-tools"
-    },
-    {
-      "path": "../codegen"
-    },
-    {
-      "path": "../config"
-    },
     {
       "path": "../design-system"
     },
     {
       "path": "../document-model"
-    },
-    {
-      "path": "../reactor-api"
     },
     {
       "path": "../reactor-browser"

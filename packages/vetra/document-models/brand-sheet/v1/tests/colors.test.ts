@@ -1,12 +1,9 @@
-import {
-  addColor,
-  reducer,
-  removeColor,
-  reorderColors,
-  updateColor,
-  utils,
-} from "document-models/brand-sheet/v1";
+import { BrandSheetV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = BrandSheetV1;
+const { addColor, removeColor, reorderColors, updateColor } =
+  BrandSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

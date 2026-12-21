@@ -2,7 +2,7 @@
 // vetra is the GENERIC compound over the project's switchboard and connect
 // members, each composed with the Vetra Studio plugins — there is no
 // vetra-specific runner. Studio is verb-scoped: `ph run vetra dev` gets the
-// Vite package loader + studio UI + codegen reload; `ph run vetra` (run) is
+// Vite package loader + studio UI; `ph run vetra` (run) is
 // the same stack headless. Members spread their sibling host's composition
 // (full inclusion) and add studio.
 // Requires @powerhousedao/vetra-studio in devDependencies (a versioned
@@ -28,7 +28,7 @@ export default /** @satisfies {PHHost} */ ({
           { module: "@powerhousedao/vetra-studio/switchboard", verbs: ["dev"] },
         ],
       },
-      // Vetra's document models and codegen processor come from its package.
+      // Load Vetra's document models from the shared package.
       // Connect gets its editors from powerhouse.config.json `packages`.
       config: {
         switchboard: { packages: { list: ["@powerhousedao/vetra"] } },
@@ -43,7 +43,7 @@ export default /** @satisfies {PHHost} */ ({
             slug: "vetra",
             name: "Vetra",
             projectHash: true,
-            preferredEditor: "vetra-drive-app",
+            preferredEditor: "vetra-explorer",
           },
           {
             slug: "vetra-preview",

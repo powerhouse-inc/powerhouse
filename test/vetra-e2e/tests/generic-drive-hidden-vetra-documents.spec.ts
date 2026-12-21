@@ -1,3 +1,4 @@
+import { signInByLink } from "./helpers/sign-in.js";
 import { expect, test } from "./helpers/fixtures.js";
 import { waitForAppReady } from "./helpers/wait.js";
 
@@ -32,9 +33,7 @@ const HIDDEN_DISPLAY_NAMES = [
 ];
 
 test("vetra document types are hidden in a generic drive", async ({ page }) => {
-  // 1. Navigate to the home page
-  await page.goto("/");
-  await waitForAppReady(page);
+  await signInByLink(page);
 
   // 2. Create a new local drive "Generic Docs Drive"
   const createDriveButton = page.getByText("Create New Drive");

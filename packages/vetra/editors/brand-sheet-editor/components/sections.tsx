@@ -1,18 +1,8 @@
+import type { ActionOf, GlobalStateOf, SourceOf } from "document-model";
+import { BrandSheetV1 } from "../../../document-models/brand-sheet/index.js";
+import type * as declared from "../../../document-models/brand-sheet/v1/definition.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
-import { actions } from "document-models/brand-sheet";
-import type {
-  BrandSheetAction,
-  BrandSheetState,
-  Color,
-  ColorRole,
-  Imagery,
-  Logo,
-  MarkType,
-  Typeface,
-  TypeRole,
-  Voice,
-} from "document-models/brand-sheet";
 import { useRef, useState } from "react";
 import { BrandMark, readableText } from "./BrandMark.js";
 import {
@@ -22,7 +12,18 @@ import {
   Section,
 } from "../../shared/fields.js";
 
-type Dispatch = DocumentDispatch<BrandSheetAction>;
+type BrandSheetState = GlobalStateOf<typeof BrandSheetV1>;
+type Color = SourceOf<typeof declared.Color>;
+type ColorRole = SourceOf<typeof declared.ColorRole>;
+type Imagery = NonNullable<BrandSheetState["imagery"]>;
+type Logo = SourceOf<typeof declared.Logo>;
+type MarkType = SourceOf<typeof declared.MarkType>;
+type Typeface = BrandSheetState["typography"][number];
+type TypeRole = SourceOf<typeof declared.TypeRole>;
+type Voice = NonNullable<BrandSheetState["voice"]>;
+const { actions } = BrandSheetV1;
+
+type Dispatch = DocumentDispatch<ActionOf<typeof BrandSheetV1>>;
 
 /** Resolve a logo's displayable image source: a URL, or its inline base64. */
 function logoSrc(logo: Logo): string | null {

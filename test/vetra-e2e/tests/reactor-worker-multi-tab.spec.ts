@@ -10,7 +10,11 @@ import {
   reactorWorkerModeRequested,
   test,
 } from "./helpers/fixtures.js";
-import { createDocument, navigateToVetraDrive } from "./helpers/document.js";
+import {
+  createDocument,
+  navigateToVetraDrive,
+  specifications,
+} from "./helpers/document.js";
 import { signedWriter } from "./helpers/signed-writer.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
 import { waitForAppReady } from "./helpers/wait.js";
@@ -270,7 +274,10 @@ test.describe("reactor worker multi-tab", () => {
 
     for (const tab of tabs.slice(1)) {
       await expect(
-        tab.getByRole("heading", { name: documentName, level: 3, exact: true }),
+        specifications(tab).getByRole("button", {
+          name: documentName,
+          exact: true,
+        }),
       ).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
     }
 

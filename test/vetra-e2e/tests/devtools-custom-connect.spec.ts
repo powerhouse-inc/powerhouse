@@ -2,6 +2,7 @@
 // routes and styles, served by `ph run connect dev` without `ph vetra`.
 import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
+import { customConnectSignInLink } from "../playwright.config.js";
 import {
   build,
   DEVTOOLS_PAGE_PATH,
@@ -57,7 +58,7 @@ test("shows the launcher and opens Overview for the project", async ({
 });
 
 test("the dock stays open on the project's routes", async ({ page }) => {
-  await gotoWithDevtools(page, "/", WORKER_REACTOR);
+  await gotoWithDevtools(page, customConnectSignInLink(), WORKER_REACTOR);
   await openFromLauncher(page);
   const { frame, launcher } = devtools(page);
 

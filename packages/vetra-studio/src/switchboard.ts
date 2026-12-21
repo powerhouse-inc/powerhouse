@@ -12,22 +12,10 @@ import type { HostPlugin } from "@powerhousedao/host-core";
  * The Studio's tab signs in by link (F3d): the Connect server's loopback
  * endpoint issues its credential as the person's own identity, so the
  * switchboard hands no login over.
- *
- * Codegen hot-reload stays a runner/dev-verb concern (the project-level
- * watcher), tracked as the R4 follow-up alongside external browser plugin
- * loading.
- *
- * The codegen PROCESSOR comes with `@powerhousedao/vetra`, when the host lists
- * that package (`config.switchboard.packages.list`); its config
- * (`VetraConfig`: which drive it generates from, `--interactive`) reaches it
- * through this plugin's entry config, which the ph-cli switchboard runner
- * fills in from the invocation.
  */
 
-/** The entry config. Not for host files: the runner writes it. */
 export interface StudioSwitchboardConfig {
-  /** Entries for the server's `processorConfig` map, by processor config key
-   * (classic `ph vetra` passes the same map to the same server option). */
+  /** Host-supplied entries for the server's processor configuration map. */
   processorConfig?: Record<string, unknown>;
 }
 

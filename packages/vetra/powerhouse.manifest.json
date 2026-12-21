@@ -62,10 +62,6 @@
   ],
   "apps": [
     {
-      "id": "vetra-drive-app",
-      "name": "Vetra Drive App"
-    },
-    {
       "id": "vetra-explorer",
       "name": "Vetra Explorer"
     }
@@ -74,74 +70,89 @@
     {
       "id": "vetra-package-editor",
       "name": "Vetra Package Editor",
-      "documentTypes": ["powerhouse/package"]
+      "documentTypes": [
+        "powerhouse/package"
+      ]
     },
     {
       "id": "environment-editor",
       "name": "Environment Editor",
-      "documentTypes": ["vetra-labs/environment"]
+      "documentTypes": [
+        "vetra-labs/environment"
+      ]
     },
     {
       "id": "document-editor-editor",
       "name": "Document Editor",
-      "documentTypes": ["powerhouse/document-editor"]
+      "documentTypes": [
+        "powerhouse/document-editor"
+      ]
     },
     {
       "id": "subgraph-module-editor",
       "name": "Subgraph Module Editor",
-      "documentTypes": ["powerhouse/subgraph"]
+      "documentTypes": [
+        "powerhouse/subgraph"
+      ]
     },
     {
       "id": "processor-module-editor",
       "name": "Processor Module Editor",
-      "documentTypes": ["powerhouse/processor"]
+      "documentTypes": [
+        "powerhouse/processor"
+      ]
     },
     {
       "id": "app-editor",
       "name": "App Editor",
-      "documentTypes": ["powerhouse/app"]
+      "documentTypes": [
+        "powerhouse/app"
+      ]
     },
     {
       "id": "problem-sheet-editor",
       "name": "Problem Sheet Editor",
-      "documentTypes": ["powerhouse/problem-sheet"]
+      "documentTypes": [
+        "powerhouse/problem-sheet"
+      ]
     },
     {
       "id": "audience-sheet-editor",
       "name": "Audience Sheet Editor",
-      "documentTypes": ["powerhouse/audience-sheet"]
+      "documentTypes": [
+        "powerhouse/audience-sheet"
+      ]
     },
     {
       "id": "brand-sheet-editor",
       "name": "Brand Sheet Editor",
-      "documentTypes": ["powerhouse/brand-sheet"]
+      "documentTypes": [
+        "powerhouse/brand-sheet"
+      ]
     },
     {
       "id": "feature-editor",
       "name": "Feature Editor",
-      "documentTypes": ["powerhouse/feature"]
+      "documentTypes": [
+        "powerhouse/feature"
+      ]
     },
     {
       "id": "work-breakdown-structure-editor",
       "name": "Work Breakdown Structure Editor",
-      "documentTypes": ["powerhouse/work-breakdown-structure"]
+      "documentTypes": [
+        "powerhouse/work-breakdown-structure"
+      ]
     },
     {
       "id": "agent-editor",
       "name": "Agent",
-      "documentTypes": ["powerhouse/agent"]
+      "documentTypes": [
+        "powerhouse/agent"
+      ]
     }
   ],
-  "processors": [
-    {
-      "id": "codegen",
-      "name": "codegen"
-    },
-    {
-      "id": "vetra-read-model",
-      "name": "vetra-read-model"
-    }
-  ],
+  "processors": [],
   "subgraphs": [],
   "config": []
 }

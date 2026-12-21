@@ -1,14 +1,13 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
-import type { Action, PHDocument, UpgradeTransition } from "document-model";
-import type { VetraPackagePHState as StateV1 } from "document-models/vetra-package/v1";
-import type { VetraPackagePHState as StateV2 } from "document-models/vetra-package/v2";
+import type { ModelState, PHDocument, UpgradeTransition } from "document-model";
+import type { VetraPackageState as StateV1 } from "../v1/definition.js";
+import type { VetraPackageState as StateV2 } from "../v2/definition.js";
+
+type PackageV1 = PHDocument<ModelState<typeof StateV1, null>>;
+type PackageV2 = PHDocument<ModelState<typeof StateV2, null>>;
 
 const addedGlobalFields = {
   appDid: null,
-} satisfies Partial<StateV2["global"]>;
+} satisfies Partial<PackageV2["state"]["global"]>;
 
 /*
  * Fields added in v2 are initialized from the new version's initial
@@ -16,10 +15,7 @@ const addedGlobalFields = {
  * that already existed. Both state and initialState are migrated so a
  * rebuild from the operation log converges with the stored state.
  */
-function upgradeReducer(
-  document: PHDocument<StateV1>,
-  action: Action,
-): PHDocument<StateV2> {
+function upgradeReducer(document: PackageV1): PackageV2 {
   return {
     ...document,
     state: {
@@ -33,8 +29,8 @@ function upgradeReducer(
   };
 }
 
-export const v2: UpgradeTransition = {
+export const v2 = {
   toVersion: 2,
   upgradeReducer,
   description: "",
-};
+} satisfies UpgradeTransition;

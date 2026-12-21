@@ -1,18 +1,14 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
+import { ProcessorModuleV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
 
-import {
+const { reducer, utils } = ProcessorModuleV1;
+const {
   addDocumentType,
-  reducer,
   removeDocumentType,
   setProcessorName,
   setProcessorStatus,
   setProcessorType,
-  utils,
-} from "@powerhousedao/vetra/document-models/processor-module";
-import { describe, expect, it } from "vitest";
+} = ProcessorModuleV1.actions;
 
 describe("Processor Module Document Model", () => {
   it("should have correct initial values", () => {

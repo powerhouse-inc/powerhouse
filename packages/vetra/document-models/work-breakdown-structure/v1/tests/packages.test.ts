@@ -1,14 +1,9 @@
-import {
-  addPackage,
-  addTask,
-  movePackage,
-  moveTask,
-  reducer,
-  removePackage,
-  reorderPackages,
-  utils,
-} from "document-models/work-breakdown-structure/v1";
+import { WorkBreakdownStructureV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = WorkBreakdownStructureV1;
+const { addPackage, addTask, moveTask, removePackage, reorderPackages } =
+  WorkBreakdownStructureV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

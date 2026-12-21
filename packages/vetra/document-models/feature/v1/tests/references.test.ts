@@ -1,16 +1,17 @@
-import {
+import { FeatureV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = FeatureV1;
+const {
   clearParentFeature,
   clearRole,
-  reducer,
   setParentFeature,
   setRelatedStep,
   setRole,
   setWbs,
   updateRoleSnippet,
   updateWbsSnippet,
-  utils,
-} from "document-models/feature/v1";
-import { describe, expect, it } from "vitest";
+} = FeatureV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

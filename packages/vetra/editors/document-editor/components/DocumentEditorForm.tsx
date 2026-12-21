@@ -1,12 +1,13 @@
+import type { InputOf, SourceOf } from "document-model";
+import type * as declared from "../../../document-models/document-editor/v1/definition.js";
 import { Suspense, useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
-import type {
-  AddDocumentTypeInput,
-  DocumentTypeItem,
-  RemoveDocumentTypeInput,
-} from "../../../document-models/document-editor/index.js";
 import { StatusPill } from "../../components/index.js";
 import { useAvailableDocumentTypes, useDebounce } from "../../hooks/index.js";
+
+type AddDocumentTypeInput = InputOf<typeof declared.AddDocumentTypeInput>;
+type DocumentTypeItem = SourceOf<typeof declared.DocumentTypeItem>;
+type RemoveDocumentTypeInput = InputOf<typeof declared.RemoveDocumentTypeInput>;
 
 export interface DocumentEditorFormProps {
   editorName?: string;

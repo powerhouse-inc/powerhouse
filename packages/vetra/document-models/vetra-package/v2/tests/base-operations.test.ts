@@ -1,49 +1,42 @@
-import type {
-  AddPackageKeywordInput,
-  SetPackageAuthorInput,
-  SetPackageAuthorNameInput,
-  SetPackageAuthorWebsiteInput,
-  SetPackageCategoryInput,
-  SetPackageDescriptionInput,
-  SetPackageGithubUrlInput,
-  SetPackageNameInput,
-  SetPackageNpmUrlInput,
-  VetraPackageDocument,
-} from "@powerhousedao/vetra/document-models/vetra-package";
-import {
-  addPackageKeyword,
-  AddPackageKeywordInputSchema,
-  isVetraPackageDocument,
-  reducer,
-  removePackageKeyword,
-  RemovePackageKeywordInputSchema,
-  setPackageAuthor,
-  SetPackageAuthorInputSchema,
-  setPackageAuthorName,
-  SetPackageAuthorNameInputSchema,
-  setPackageAuthorWebsite,
-  SetPackageAuthorWebsiteInputSchema,
-  setPackageCategory,
-  SetPackageCategoryInputSchema,
-  setPackageDescription,
-  SetPackageDescriptionInputSchema,
-  setPackageGithubUrl,
-  SetPackageGithubUrlInputSchema,
-  setPackageName,
-  SetPackageNameInputSchema,
-  setPackageNpmUrl,
-  SetPackageNpmUrlInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/vetra-package";
-import { generateMock } from "document-model/mock";
-import {
-  setAppDid,
-  SetAppDidInputSchema,
-} from "document-models/vetra-package/v2";
+import type { DocumentOf, InputOf } from "document-model";
+import { VetraPackageV2 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type AddPackageKeywordInput = InputOf<typeof declared.AddPackageKeywordInput>;
+type SetPackageAuthorInput = InputOf<typeof declared.SetPackageAuthorInput>;
+type SetPackageAuthorNameInput = InputOf<
+  typeof declared.SetPackageAuthorNameInput
+>;
+type SetPackageAuthorWebsiteInput = InputOf<
+  typeof declared.SetPackageAuthorWebsiteInput
+>;
+type SetPackageCategoryInput = InputOf<typeof declared.SetPackageCategoryInput>;
+type SetPackageDescriptionInput = InputOf<
+  typeof declared.SetPackageDescriptionInput
+>;
+type SetPackageGithubUrlInput = InputOf<
+  typeof declared.SetPackageGithubUrlInput
+>;
+type SetPackageNameInput = InputOf<typeof declared.SetPackageNameInput>;
+type SetPackageNpmUrlInput = InputOf<typeof declared.SetPackageNpmUrlInput>;
+const { utils, reducer } = VetraPackageV2;
+const {
+  addPackageKeyword,
+  removePackageKeyword,
+  setPackageAuthor,
+  setPackageAuthorName,
+  setPackageAuthorWebsite,
+  setPackageCategory,
+  setPackageDescription,
+  setPackageGithubUrl,
+  setPackageName,
+  setPackageNpmUrl,
+  setAppDid,
+} = VetraPackageV2.actions;
+
 describe("BaseOperations Operations", () => {
-  let document: VetraPackageDocument;
+  let document: DocumentOf<typeof VetraPackageV2>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -339,11 +332,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setPackageName(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_NAME",
@@ -356,11 +349,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageDescription operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageDescriptionInputSchema());
+    const input = { description: "Notes" };
 
     const updatedDocument = reducer(document, setPackageDescription(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_DESCRIPTION",
@@ -373,11 +366,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageCategory operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageCategoryInputSchema());
+    const input = { category: "Tools" };
 
     const updatedDocument = reducer(document, setPackageCategory(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_CATEGORY",
@@ -390,11 +383,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageAuthor operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageAuthorInputSchema());
+    const input = { name: "Test", website: "https://example.org/" };
 
     const updatedDocument = reducer(document, setPackageAuthor(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_AUTHOR",
@@ -407,11 +400,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageAuthorName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageAuthorNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setPackageAuthorName(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_AUTHOR_NAME",
@@ -424,11 +417,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageAuthorWebsite operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageAuthorWebsiteInputSchema());
+    const input = { website: "https://example.org/" };
 
     const updatedDocument = reducer(document, setPackageAuthorWebsite(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_AUTHOR_WEBSITE",
@@ -441,11 +434,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle addPackageKeyword operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(AddPackageKeywordInputSchema());
+    const input = { id: "note", label: "Notes" };
 
     const updatedDocument = reducer(document, addPackageKeyword(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "ADD_PACKAGE_KEYWORD",
@@ -458,11 +451,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle removePackageKeyword operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(RemovePackageKeywordInputSchema());
+    const input = { id: "note" };
 
     const updatedDocument = reducer(document, removePackageKeyword(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "REMOVE_PACKAGE_KEYWORD",
@@ -475,11 +468,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageGithubUrl operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageGithubUrlInputSchema());
+    const input = { url: "https://example.org/notes" };
 
     const updatedDocument = reducer(document, setPackageGithubUrl(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_GITHUB_URL",
@@ -492,11 +485,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setPackageNpmUrl operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetPackageNpmUrlInputSchema());
+    const input = { url: "https://example.org/notes" };
 
     const updatedDocument = reducer(document, setPackageNpmUrl(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_PACKAGE_NPM_URL",
@@ -534,11 +527,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setAppDid operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetAppDidInputSchema());
+    const input = { appDid: "did:key:zNotes" };
 
     const updatedDocument = reducer(document, setAppDid(input));
 
-    expect(isVetraPackageDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].error).toBeUndefined();
     expect(updatedDocument.operations.global[0].action.type).toBe(

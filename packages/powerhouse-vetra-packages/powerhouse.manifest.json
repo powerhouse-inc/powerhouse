@@ -57,9 +57,9 @@
   ],
   "apps": [
     {
-      "id": "vetra-drive-app",
-      "name": "Vetra Drive App",
-      "app": "vetra-drive-app"
+      "id": "GenericDriveExplorer",
+      "name": "Drive Explorer App",
+      "app": "GenericDriveExplorer"
     }
   ],
   "subgraphs": [],

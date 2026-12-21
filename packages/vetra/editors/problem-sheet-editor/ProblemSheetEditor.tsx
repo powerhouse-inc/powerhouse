@@ -1,9 +1,6 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { ProblemSheetV1 } from "../../document-models/problem-sheet/index.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import { actions } from "document-models/problem-sheet";
-import type {
-  ProblemSheetAction,
-  ProblemSheetDocument,
-} from "document-models/problem-sheet";
 import { AgentFeedbackSection } from "../shared/AgentFeedback.js";
 import {
   ConstraintsSection,
@@ -14,12 +11,14 @@ import {
   RolesSection,
 } from "./components/sections.js";
 
+const { actions } = ProblemSheetV1;
+
 export function ProblemSheetEditor({
   document,
   dispatch,
 }: {
-  document: ProblemSheetDocument;
-  dispatch: DocumentDispatch<ProblemSheetAction>;
+  document: DocumentOf<typeof ProblemSheetV1>;
+  dispatch: DocumentDispatch<ActionOf<typeof ProblemSheetV1>>;
 }) {
   const state = document.state.global;
   // Stand-in product name from the document title; the cross-document pass

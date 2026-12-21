@@ -595,6 +595,21 @@ describe("splitAtUpgradeBoundaries", () => {
     expect(segments[0].upgradeTo).toBeUndefined();
   });
 
+  it("does not dispatch denied or failed upgrades on import", () => {
+    const ops: DocumentOperations = {
+      global: [createFakeOperation(0), createFakeOperation(1)],
+      document: [
+        createCreateDocumentOperation(),
+        { ...midHistoryUpgrade(1, 2), deniedReason: "denied" },
+        { ...midHistoryUpgrade(2, 2), error: "failed" },
+      ],
+    };
+
+    expect(splitAtUpgradeBoundaries(ops)).toEqual([
+      { operations: { global: ops.global } },
+    ]);
+  });
+
   it("splits at a mid-history upgrade using its revision snapshot", () => {
     const ops: DocumentOperations = {
       global: [

@@ -1,12 +1,9 @@
-import {
-  addTypeface,
-  reducer,
-  removeTypeface,
-  reorderTypefaces,
-  updateTypeface,
-  utils,
-} from "document-models/brand-sheet/v1";
+import { BrandSheetV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = BrandSheetV1;
+const { addTypeface, removeTypeface, reorderTypefaces, updateTypeface } =
+  BrandSheetV1.actions;
 
 function failure(run: () => ReturnType<typeof reducer>): unknown {
   try {

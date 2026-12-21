@@ -38,7 +38,6 @@ export default /** @satisfies {PHHost} */ ({
             slug: "vetra",
             name: "Vetra",
             projectHash: true,
-            preferredEditor: "vetra-drive-app",
           },
           {
             slug: "vetra-preview",

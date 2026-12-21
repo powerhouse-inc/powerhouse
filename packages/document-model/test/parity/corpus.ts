@@ -29,7 +29,6 @@ export type ParityPair = {
   readonly versions: readonly ParityVersion[];
 };
 
-const VETRA = "packages/vetra/document-models";
 const FIXTURES = "packages/document-model/test/parity/fixtures";
 
 function single(
@@ -44,9 +43,9 @@ function single(
 function vetra(name: string, twin: Twin): ParityPair {
   return single(
     name,
-    `${VETRA}/${name}/${name}.json`,
+    `${FIXTURES}/${name}/${name}.json`,
     twin,
-    `${VETRA}/${name}/v1/gen/schema/zod.ts`,
+    `${FIXTURES}/${name}/v1/gen/schema/zod.ts`,
   );
 }
 
@@ -67,11 +66,11 @@ export const PARITY_PAIRS: readonly ParityPair[] = [
   vetra("processor-module", processorModule),
   {
     name: "vetra-package",
-    original: `${VETRA}/vetra-package/vetra-package.json`,
+    original: `${FIXTURES}/vetra-package/vetra-package.json`,
     versions: [1, 2].map((version) => ({
       version,
       twin: vetraPackage.at(version as 1 | 2),
-      zod: `${VETRA}/vetra-package/v${version}/gen/schema/zod.ts`,
+      zod: `${FIXTURES}/vetra-package/v${version}/gen/schema/zod.ts`,
     })),
   },
   {

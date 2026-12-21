@@ -1,32 +1,17 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import { generateMock } from "@powerhousedao/shared/document-model/mock";
-import type {
-  AddDocumentTypeInput,
-  DocumentEditorDocument,
-  SetEditorNameInput,
-  SetEditorStatusInput,
-} from "@powerhousedao/vetra/document-models/document-editor";
-import {
-  addDocumentType,
-  AddDocumentTypeInputSchema,
-  isDocumentEditorDocument,
-  reducer,
-  removeDocumentType,
-  RemoveDocumentTypeInputSchema,
-  setEditorName,
-  SetEditorNameInputSchema,
-  setEditorStatus,
-  SetEditorStatusInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/document-editor";
+import type { DocumentOf, InputOf } from "document-model";
+import { DocumentEditorV1 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type AddDocumentTypeInput = InputOf<typeof declared.AddDocumentTypeInput>;
+type SetEditorNameInput = InputOf<typeof declared.SetEditorNameInput>;
+type SetEditorStatusInput = InputOf<typeof declared.SetEditorStatusInput>;
+const { utils, reducer } = DocumentEditorV1;
+const { addDocumentType, removeDocumentType, setEditorName, setEditorStatus } =
+  DocumentEditorV1.actions;
+
 describe("BaseOperations Operations", () => {
-  let document: DocumentEditorDocument;
+  let document: DocumentOf<typeof DocumentEditorV1>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -268,11 +253,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setEditorName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetEditorNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setEditorName(input));
 
-    expect(isDocumentEditorDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_EDITOR_NAME",
@@ -285,11 +270,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle addDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(AddDocumentTypeInputSchema());
+    const input = { id: "note", documentType: "example/note" };
 
     const updatedDocument = reducer(document, addDocumentType(input));
 
-    expect(isDocumentEditorDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "ADD_DOCUMENT_TYPE",
@@ -302,11 +287,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle removeDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(RemoveDocumentTypeInputSchema());
+    const input = { id: "note" };
 
     const updatedDocument = reducer(document, removeDocumentType(input));
 
-    expect(isDocumentEditorDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "REMOVE_DOCUMENT_TYPE",
@@ -319,11 +304,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setEditorStatus operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetEditorStatusInputSchema());
+    const input = { status: "DRAFT" as const };
 
     const updatedDocument = reducer(document, setEditorStatus(input));
 
-    expect(isDocumentEditorDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_EDITOR_STATUS",

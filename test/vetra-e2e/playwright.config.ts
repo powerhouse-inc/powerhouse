@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  LOCAL_SIGN_IN_SECRET_ENV,
+  newSignInSecret,
+  signInLink,
+} from "@powerhousedao/shared/clis/local-sign-in";
 import { fileURLToPath } from "node:url";
 
 export const CONNECT_URL = "http://localhost:3001";
@@ -44,8 +49,18 @@ const customConnectProject = {
   use: { ...devices["Desktop Chrome"], baseURL: CUSTOM_CONNECT_URL },
 };
 
+// Standalone Connect has no Vetra run record. Share a per-run secret with
+// Playwright workers so the route test can mint a fresh link when it runs.
+const customConnectSecret = (process.env.PH_E2E_CUSTOM_CONNECT_SECRET ??=
+  newSignInSecret());
+
+export function customConnectSignInLink() {
+  return signInLink(CUSTOM_CONNECT_URL, customConnectSecret);
+}
+
 const customConnectWebServer = {
   command: "pnpm exec ph-cli run connect dev",
+  env: { [LOCAL_SIGN_IN_SECRET_ENV]: customConnectSecret },
   cwd: fileURLToPath(new URL("../versioned-documents", import.meta.url)),
   url: CUSTOM_CONNECT_URL,
   stderr: "pipe" as const,

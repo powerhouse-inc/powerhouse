@@ -1,11 +1,9 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
+import { VetraPackageV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
 
-import {
+const { reducer, utils } = VetraPackageV1;
+const {
   addPackageKeyword,
-  reducer,
   removePackageKeyword,
   setPackageAuthor,
   setPackageAuthorName,
@@ -15,9 +13,7 @@ import {
   setPackageGithubUrl,
   setPackageName,
   setPackageNpmUrl,
-  utils,
-} from "@powerhousedao/vetra/document-models/vetra-package";
-import { describe, expect, it } from "vitest";
+} = VetraPackageV1.actions;
 
 describe("Vetra Package Document Model", () => {
   it("should have correct initial values", () => {

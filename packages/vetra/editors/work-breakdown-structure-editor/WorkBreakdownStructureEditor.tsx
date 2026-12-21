@@ -1,16 +1,14 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import type { WorkBreakdownStructureV1 } from "../../document-models/work-breakdown-structure/index.js";
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import type {
-  WorkBreakdownStructureAction,
-  WorkBreakdownStructureDocument,
-} from "document-models/work-breakdown-structure";
 import { WbsHeader, WorkSection } from "./components/sections.js";
 
 export function WorkBreakdownStructureEditor({
   document,
   dispatch,
 }: {
-  document: WorkBreakdownStructureDocument;
-  dispatch: DocumentDispatch<WorkBreakdownStructureAction>;
+  document: DocumentOf<typeof WorkBreakdownStructureV1>;
+  dispatch: DocumentDispatch<ActionOf<typeof WorkBreakdownStructureV1>>;
 }) {
   const state = document.state.global;
   return (

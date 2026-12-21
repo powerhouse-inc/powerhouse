@@ -263,8 +263,9 @@ const fixtures: readonly ParityFixture[] = [
     namespaceExports: true,
   },
   {
-    json: "packages/vetra/document-models/vetra-package/vetra-package.json",
-    generatedRoot: "packages/vetra/document-models/vetra-package/v2/gen",
+    json: "packages/document-model/test/parity/fixtures/vetra-package/vetra-package.json",
+    generatedRoot:
+      "packages/document-model/test/parity/fixtures/vetra-package/v2/gen",
     directories: { base_operations: "base-operations" },
     interfaceFile: "operations.ts",
     namespaceExports: true,

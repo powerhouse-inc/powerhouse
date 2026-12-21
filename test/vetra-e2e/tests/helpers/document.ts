@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { test } from "./fixtures.js";
 import { signInByLink } from "./sign-in.js";
 import { LONG_VISIBLE_TIMEOUT } from "./timeouts.js";
 import { waitForAppReady } from "./wait.js";
@@ -15,46 +16,56 @@ export type { DocumentBasicData } from "@powerhousedao/e2e-utils/types";
 // Import the type for local use
 import type { DocumentBasicData } from "@powerhousedao/e2e-utils/types";
 
-/**
- * Helper function to create a new document in Vetra drive (Vetra-specific).
- * @param page - Playwright Page object
- * @param documentType - Type of document to create (e.g., "powerhouse/document-model")
- * @param documentName - Name for the new document
- * @returns The created document's URL
- */
+const specificationTypes = {
+  "powerhouse/document-model": ["Specify", "Document model"],
+  "powerhouse/document-editor": ["Specify", "Document editor"],
+  "powerhouse/app": ["Specify", "App"],
+  "powerhouse/subgraph": ["Specify", "Subgraph"],
+  "powerhouse/processor": ["Specify", "Processor"],
+  "powerhouse/agent": ["Specify", "Agent"],
+  "powerhouse/problem-sheet": ["Ideate", "Problem"],
+  "powerhouse/audience-sheet": ["Ideate", "Audience"],
+  "powerhouse/brand-sheet": ["Ideate", "Brand"],
+  "powerhouse/feature": ["Ideate", "Feature"],
+  "powerhouse/work-breakdown-structure": ["Ideate", "Work breakdown"],
+} as const;
+
+export function specifications(page: Page) {
+  return page.getByRole("navigation", { name: "Specifications" });
+}
+
+// The drive survives a Playwright retry. A duplicate name would select a
+// "(copy)" row while the test still checks the first attempt's document.
+export function specificationName(name: string) {
+  const { repeatEachIndex, retry } = test.info();
+  return repeatEachIndex || retry
+    ? `${name} ${repeatEachIndex}-${retry}`
+    : name;
+}
+
 export async function createDocument(
   page: Page,
-  documentType: string,
+  documentType: keyof typeof specificationTypes,
   documentName: string,
-): Promise<string> {
-  // Click the "Add new specification" button for the document type
-  const addButton = page.getByRole("button", {
-    name: `Add new specification ${documentType}`,
-  });
-  await expect(addButton).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-  await addButton.isEnabled({ timeout: 2 * 60 * 60 * 1000 });
-  await addButton.click();
-
-  // Wait for the create document dialog to be visible
-  // Look for the dialog that contains "Create a new document" text
+): Promise<void> {
+  const [stage, label] = specificationTypes[documentType];
+  const tree = specifications(page);
+  const add = tree.getByRole("button", { name: `New ${stage} document` });
+  await expect(add).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
+  await add.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
+  await dialog.getByPlaceholder("Document name").fill(documentName);
+  await dialog.getByText("Select document type…", { exact: true }).click();
+  await dialog.getByText(label, { exact: true }).click();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
 
-  // Fill in the document name - find the input within the dialog
-  const nameInput = dialog.getByPlaceholder("Document name");
-  await expect(nameInput).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-  await nameInput.fill(documentName);
-
-  // Wait for Create button to be enabled (validation passes)
-  const createButton = dialog.getByRole("button", { name: "Create" });
-  await expect(createButton).toBeEnabled({ timeout: 2 * 60 * 60 * 1000 });
-  await createButton.click();
-
-  // Wait for navigation to the new document
-  await waitForAppReady(page);
-
-  // Return the current URL
-  return page.url();
+  const row = tree.getByRole("button", { name: documentName, exact: true });
+  await expect(row).toHaveAttribute("data-document-type", documentType, {
+    timeout: LONG_VISIBLE_TIMEOUT,
+  });
+  await expect(row).toHaveAttribute("aria-current", "true", {
+    timeout: LONG_VISIBLE_TIMEOUT,
+  });
 }
 
 /**
@@ -98,33 +109,9 @@ export async function navigateToVetraDrive(
   // Wait for drive page to load
   await waitForAppReady(page);
 
-  // Verify we're on the drive page
-  const driveHeading = page.getByRole("heading", {
-    name: "Vetra Studio Drive",
-    level: 1,
+  await expect(specifications(page)).toBeVisible({
+    timeout: LONG_VISIBLE_TIMEOUT,
   });
-  await expect(driveHeading).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-}
-
-/**
- * Navigate back to drive using the back button in the UI (Vetra-specific).
- * @param page - Playwright Page object
- */
-export async function navigateBackToDrive(page: Page): Promise<void> {
-  // Click the back/home button in the header
-  // Looking for a button with an arrow/back icon
-  const backButton = page.locator('button[type="button"]').first();
-  await backButton.click();
-
-  // Wait for navigation
-  await waitForAppReady(page);
-
-  // Verify we're back on the drive page
-  const driveHeading = page.getByRole("heading", {
-    name: "Vetra Studio Drive",
-    level: 1,
-  });
-  await expect(driveHeading).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
 }
 
 async function fillAndCommit(

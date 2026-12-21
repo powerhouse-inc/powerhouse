@@ -36,8 +36,8 @@ const require = createRequire(import.meta.url);
 const packagesDir = fileURLToPath(new URL("../../../", import.meta.url));
 
 export const schemaFirstSpecPath = join(
-  packagesDir,
-  "vetra/document-models/subgraph-module/subgraph-module.json",
+  import.meta.dirname,
+  "../fixtures/subgraph-module.json",
 );
 
 export const todo = {

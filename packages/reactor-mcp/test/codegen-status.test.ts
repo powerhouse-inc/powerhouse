@@ -45,13 +45,14 @@ describe("getCodegenStatus tool", () => {
     };
   };
 
-  it("says no codegen runs on a reactor without Vetra", async () => {
+  it("reports when the reactor has no active generator", async () => {
     const tools = mount();
 
     const result = await tools.getCodegenStatus.callback({});
 
     expect(result.structuredContent).toMatchObject({
       active: false,
+      message: "No Vetra code generator is active on this reactor.",
       settled: true,
       documents: [],
       loadFailures: [],

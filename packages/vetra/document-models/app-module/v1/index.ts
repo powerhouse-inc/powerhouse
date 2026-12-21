@@ -1,10 +1,12 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the App Module model. To add version 2, copy this
+ * directory to `v2`, set `version: 2` in its `definition.ts`, and list the
+ * new version in `../index.ts` and in `../upgrades/index.ts`.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { appModuleModel } from "./definition.js";
+import { appModuleBaseOperations } from "./modules/base-operations.js";
+import { appModuleDndOperations } from "./modules/dnd-operations.js";
+
+export const appModuleV1 = appModuleModel.version({
+  modules: [appModuleBaseOperations, appModuleDndOperations],
+});

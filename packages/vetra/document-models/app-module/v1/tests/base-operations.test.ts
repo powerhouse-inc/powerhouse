@@ -1,34 +1,22 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import { generateMock } from "@powerhousedao/shared/document-model/mock";
-import type {
-  AddDocumentTypeInput,
-  AppModuleDocument,
-  SetAppNameInput,
-  SetAppStatusInput,
-} from "@powerhousedao/vetra/document-models/app-module";
-import {
-  addDocumentType,
-  AddDocumentTypeInputSchema,
-  isAppModuleDocument,
-  reducer,
-  removeDocumentType,
-  RemoveDocumentTypeInputSchema,
-  setAppName,
-  SetAppNameInputSchema,
-  setAppStatus,
-  SetAppStatusInputSchema,
-  setDocumentTypes,
-  SetDocumentTypesInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/app-module";
+import type { DocumentOf, InputOf } from "document-model";
+import { AppModuleV1 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type AddDocumentTypeInput = InputOf<typeof declared.AddDocumentTypeInput>;
+type SetAppNameInput = InputOf<typeof declared.SetAppNameInput>;
+type SetAppStatusInput = InputOf<typeof declared.SetAppStatusInput>;
+const { utils, reducer } = AppModuleV1;
+const {
+  addDocumentType,
+  removeDocumentType,
+  setAppName,
+  setAppStatus,
+  setDocumentTypes,
+} = AppModuleV1.actions;
+
 describe("BaseOperations Operations", () => {
-  let document: AppModuleDocument;
+  let document: DocumentOf<typeof AppModuleV1>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -364,11 +352,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setAppName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetAppNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setAppName(input));
 
-    expect(isAppModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_APP_NAME",
@@ -381,11 +369,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setAppStatus operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetAppStatusInputSchema());
+    const input = { status: "DRAFT" as const };
 
     const updatedDocument = reducer(document, setAppStatus(input));
 
-    expect(isAppModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_APP_STATUS",
@@ -398,11 +386,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle addDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(AddDocumentTypeInputSchema());
+    const input = { documentType: "example/note" };
 
     const updatedDocument = reducer(document, addDocumentType(input));
 
-    expect(isAppModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "ADD_DOCUMENT_TYPE",
@@ -415,11 +403,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle removeDocumentType operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(RemoveDocumentTypeInputSchema());
+    const input = { documentType: "example/note" };
 
     const updatedDocument = reducer(document, removeDocumentType(input));
 
-    expect(isAppModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "REMOVE_DOCUMENT_TYPE",
@@ -432,11 +420,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setDocumentTypes operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetDocumentTypesInputSchema());
+    const input = { documentTypes: ["example/note"] };
 
     const updatedDocument = reducer(document, setDocumentTypes(input));
 
-    expect(isAppModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_DOCUMENT_TYPES",
