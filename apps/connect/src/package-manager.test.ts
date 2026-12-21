@@ -159,9 +159,7 @@ describe("BrowserPackageManager.init — packages stored from an earlier visit",
     const added = vi
       .spyOn(pm, "addPackage")
       .mockResolvedValue({ type: "success", package: {} as never });
-    await pm.init(undefined, undefined, false, false, true, [
-      "@acme/notes@2.0.0",
-    ]);
+    await pm.init(undefined, undefined, false, true, ["@acme/notes@2.0.0"]);
     const specs = added.mock.calls.map(([spec]) => spec);
     // The configured version is installed right after init; the stored one
     // would only be fetched to be replaced (or refused, if it predates this
