@@ -1,5 +1,29 @@
 # Release Changelog
 
+## 🚀 **v6.3.3**
+
+A patch release for Connect: drive apps can put a badge on their drives, such as unread messages.
+
+### ✨ Highlights
+
+1. **Badges on drives** — a drive app can show a red number or an unread mark on its drives' home page tiles and sidebar icons, for the person looking, even while its editor isn't open.
+
+---
+
+### NEW FEATURES
+
+#### 🔴 Drive badges on the home page and sidebar (#3528)
+
+A drive app's module can now give Connect a `useDriveBadge(drive)` hook. Connect calls it for each drive that opens in the app while the drive's tile or sidebar icon shows, and draws what it returns:
+
+- **`count`:** a red number on the icon's corner, 99+ past 99. 0 shows no number.
+- **`unread`:** with no number, a dot on the home page tile and a bar at the sidebar's edge, as chat apps mark a server. On phones, where the sidebar's bars are hidden, a dot.
+- **`label`:** read out with the drive's name by screen readers, such as "Team chat, 3 mentions".
+
+The hook runs in its own error boundary: if it throws, Connect logs a warning and shows no badge, and the tile and icon stay. Connects before 6.3.3 ignore the field, so a package can add it without raising the Connect version it needs. The design system's `HomeScreenItem` and `SidebarItem` take a `badge`, drawn by the new `DriveBadgeMark`. See the academy page "Show a badge on a drive".
+
+✅ **What to try:** install a drive app that sets `useDriveBadge`, such as Power Chat 1.2.0, and look at its drive on the home page while someone mentions you.
+
 ## 🚀 **v6.3.2**
 
 A patch release for Connect: each person chooses how the home page shows their drives.
