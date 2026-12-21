@@ -1,5 +1,30 @@
 # Release Changelog
 
+## 🚀 **v6.3.2**
+
+A patch release for Connect: each person chooses how the home page shows their drives.
+
+### ✨ Highlights
+
+1. **Home page tiles your way** — Settings → **Appearance** sets the drive icon size (Small, Medium, Large) and whether each drive shows its app under its name, saved in the browser.
+
+---
+
+### NEW FEATURES
+
+#### 🖼️ Home page tiles in Settings → Appearance (#3527)
+
+Connect's home page shows every drive as a small 32px icon with its app's name underneath. Each person can now choose in **Settings → Appearance**:
+
+- **Icon size:** Small (today's tile, the default), Medium or Large. Medium and Large grow with the screen: Large is 64px on phones, 96px on tablets and 128px from 1024px wide, and long drive names wrap onto two lines.
+- **Show the app under the drive name:** on by default.
+
+The choice is kept in the browser, per Connect deployment, and every open tab follows it at once. Nobody who leaves the setting alone sees a change.
+
+The generic plugin now fills core's Appearance tab, which it used to hide (the theme stays in the sidebar's toggle). A project that overrides `settings/appearance` keeps its own view. Custom homes built from `ConnectHomeScreen`, `HomeDriveItem` and `HomeAddDriveItem` follow the setting with no change, and the design system's `HomeScreenItem`, `HomeScreenAddDriveItem` and `HomeScreen` take a `size` / `tileSize` of `"small" | "medium" | "large"`.
+
+✅ **What to try:** open Settings → Appearance, pick Large and turn off the app name, then go back to the home page.
+
 ## 🚀 **v6.3.1**
 
 A patch release for Connect: a setting for apps whose drives are all private, and no stale package versions after an upgrade.
