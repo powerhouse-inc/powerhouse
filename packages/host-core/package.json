@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/host-core",
-  "version": "6.3.1-staging.1",
+  "version": "6.3.1",
   "publishConfig": {
     "access": "public"
   },
