@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
+import { test } from "./fixtures.js";
 import { signInByLink } from "./sign-in.js";
 import { LONG_VISIBLE_TIMEOUT } from "./timeouts.js";
 import { waitForAppReady } from "./wait.js";
@@ -31,6 +32,15 @@ const specificationTypes = {
 
 export function specifications(page: Page) {
   return page.getByRole("navigation", { name: "Specifications" });
+}
+
+// The drive survives a Playwright retry. A duplicate name would select a
+// "(copy)" row while the test still checks the first attempt's document.
+export function specificationName(name: string) {
+  const { repeatEachIndex, retry } = test.info();
+  return repeatEachIndex || retry
+    ? `${name} ${repeatEachIndex}-${retry}`
+    : name;
 }
 
 export async function createDocument(

@@ -1,4 +1,8 @@
-import { createDocument, navigateToVetraDrive } from "./helpers/document.js";
+import {
+  createDocument,
+  navigateToVetraDrive,
+  specificationName,
+} from "./helpers/document.js";
 import { expect, test } from "./helpers/fixtures.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
 
@@ -70,7 +74,7 @@ test("should create document of each supported type in Vetra drive", async ({
 
   for (const [type, name, editor] of documents) {
     await test.step(type, async () => {
-      await createDocument(page, type, name);
+      await createDocument(page, type, specificationName(name));
       await expect(editor).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
     });
   }

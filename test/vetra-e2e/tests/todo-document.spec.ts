@@ -1,20 +1,25 @@
 import { closeContext } from "@powerhousedao/coverage-baseline/playwright";
+import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
 import type { BrowserContext, Page } from "@playwright/test";
 import type { ChildProcess } from "child_process";
 import { execFileSync, execSync, spawn } from "child_process";
 import fs from "fs";
+import { once } from "node:events";
 import path from "path";
 import type { DocumentBasicData } from "@powerhousedao/e2e-utils/types";
+import { REACTOR_URL } from "../playwright.config.js";
 import {
   createDocument,
   createDocumentAndFillBasicData,
   navigateToVetraDrive,
+  specificationName,
 } from "./helpers/document.js";
 import {
   expect,
   reactorWorkerModeRequested,
   test,
 } from "./helpers/fixtures.js";
+import { MANIFEST, rememberProjectCode } from "./helpers/project-code.js";
 import { DESCRIBE_TIMEOUT } from "./helpers/timeouts.js";
 import { waitForAppReady } from "./helpers/wait.js";
 import {
@@ -107,6 +112,7 @@ let consumerPreviewProcess: ChildProcess | undefined;
 // Closed by afterAll, not by the test that creates it.
 let consumerContext: BrowserContext | undefined;
 let consumerPage: Page | undefined;
+let restoreProjectCode: (() => void) | undefined;
 
 // Constants for the second registry started by the runtime-config-change test.
 // We can't reuse the e2e-utils REGISTRY_PORT (8080) because the whole point of
@@ -114,6 +120,15 @@ let consumerPage: Page | undefined;
 // dedicated storage + cdn cache directory to keep the two registries isolated.
 const NEW_REGISTRY_PORT = 8081;
 const NEW_REGISTRY_URL = `http://localhost:${NEW_REGISTRY_PORT}`;
+
+// The registry still accepts requests while draining. A retry can mistake
+// that process for the new server if it starts before the old one closes.
+async function stopRegistryAndWait(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const closed = once(child, "close");
+  stopRegistry(child);
+  await closed;
+}
 
 test.afterAll(async () => {
   if (consumerContext) {
@@ -130,10 +145,15 @@ test.afterAll(async () => {
     consumerPreviewProcess = undefined;
   }
   if (registryProcess) {
-    stopRegistry(registryProcess);
+    await stopRegistryAndWait(registryProcess);
     registryProcess = undefined;
   }
   cleanupConsumerBuildArtifacts();
+});
+
+// Serial retries reuse the project. Leave no scaffold from a prior attempt.
+test.afterAll(() => {
+  restoreProjectCode?.();
 });
 
 // ----------------------------------------------------------------------
@@ -163,7 +183,7 @@ async function restartRegistryOnPort(
       "--cdn-cache-dir",
       cdnCachePath,
     ],
-    { stdio: "pipe", detached: false },
+    { stdio: "pipe", detached: true },
   );
 
   child.stdout?.on("data", (d: Buffer) =>
@@ -191,7 +211,7 @@ async function restartRegistryOnPort(
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  child.kill();
+  await stopRegistryAndWait(child);
   throw new Error(`Registry on :${port} did not start within 30s`);
 }
 
@@ -206,7 +226,11 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   await navigateToVetraDrive(page);
 
   // Create a document-editor document
-  await createDocument(page, "powerhouse/document-editor", "ToDoEditor");
+  await createDocument(
+    page,
+    "powerhouse/document-editor",
+    specificationName("ToDoEditor"),
+  );
 
   // Wait for the editor form to load
   await waitForAppReady(page);
@@ -246,9 +270,21 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   await expect(confirmButton).toBeEnabled({ timeout: 10_000 });
   await confirmButton.click();
 
-  await expect(page.getByText("Confirmed", { exact: true })).toBeVisible({
-    timeout: 30_000,
+  const confirmed = page.getByText("Confirmed", { exact: true });
+  await expect(confirmed).toBeVisible({ timeout: 30_000 });
+  await expectSavedSpecification(page, {
+    name: "ToDoEditor",
+    status: "CONFIRMED",
+    documentTypes: [{ documentType: TEST_DOCUMENT_DATA.documentType }],
   });
+
+  await page.reload();
+  await expect(confirmed).toBeVisible({ timeout: 30_000 });
+  await expect(editorNameInput).toHaveValue("ToDoEditor");
+  await expect(editorNameInput).toBeDisabled();
+  await expect(
+    page.getByText(TEST_DOCUMENT_DATA.documentType, { exact: true }),
+  ).toBeVisible();
 });
 
 test("Build and Publish to Registry", async () => {
@@ -268,6 +304,8 @@ test("Build and Publish to Registry", async () => {
   // Create test user and write .npmrc for auth
   const token = await createTestUser();
   writeNpmrc(testDir, token);
+
+  restoreProjectCode = rememberProjectCode(testDir);
 
   // Explorer stores specifications. Generate the package and its editor
   // explicitly through the same public command a project author uses.
@@ -290,7 +328,7 @@ test("Build and Publish to Registry", async () => {
 
   // Ensure the manifest has the package name set (codegen populates
   // documentModels/editors but not the name field)
-  const manifestPath = path.join(testDir, "powerhouse.manifest.json");
+  const manifestPath = path.join(testDir, MANIFEST);
   const currentManifest = JSON.parse(
     fs.readFileSync(manifestPath, "utf-8"),
   ) as {
@@ -652,11 +690,9 @@ test("Change registry URL at runtime and install from new registry", async () =>
   const registryStoragePath = path.join(testDir, ".registry-storage");
   const registryCdnCachePath = path.join(testDir, ".registry-cdn-cache");
   if (registryProcess) {
-    stopRegistry(registryProcess);
+    await stopRegistryAndWait(registryProcess);
     registryProcess = undefined;
   }
-  // Give the registry process a moment to release the port + flush.
-  await new Promise((r) => setTimeout(r, 1000));
 
   console.log(`Restarting registry on :${NEW_REGISTRY_PORT} (same storage)...`);
   registryProcess = await restartRegistryOnPort(
@@ -823,12 +859,43 @@ test("Change registry URL at runtime and install from new registry", async () =>
 
 // Helper Functions
 
+// A worker can show edits before Switchboard receives them. Read the selected
+// document on the server before reloading the page or closing its context.
+async function expectSavedSpecification(
+  page: Page,
+  expected: Record<string, unknown>,
+) {
+  const id = await page.evaluate(() => window.ph?.selectedNodeId);
+  if (!id) throw new Error("No selected specification");
+  const switchboard = new GraphQLReactorClient({
+    url: `${REACTOR_URL}/graphql`,
+    realtime: false,
+  });
+  try {
+    await expect(async () => {
+      const saved = await switchboard.get(id);
+      expect(saved).toMatchObject({ state: { global: expected } });
+    }).toPass({ timeout: 30_000 });
+  } finally {
+    switchboard.dispose();
+  }
+}
+
 async function setupDocument(
   page: Page,
   data: DocumentBasicData,
 ): Promise<void> {
   await navigateToVetraDrive(page);
-  await createDocumentAndFillBasicData(page, DOCUMENT_NAME, data);
+  await createDocumentAndFillBasicData(
+    page,
+    specificationName(DOCUMENT_NAME),
+    data,
+  );
+
+  await expectSavedSpecification(page, {
+    id: data.documentType,
+    description: data.description,
+  });
 
   // Reopen the saved specification to check persistence independently of generation.
   await waitForAppReady(page);
