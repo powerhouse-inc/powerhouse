@@ -97,6 +97,37 @@ describe("home tiles preference", () => {
     });
   });
 
+  it("takes another tab's change made while nothing here showed the choice", async () => {
+    const { useHomeTilesPreferences, HOME_TILES_STORAGE_KEY } = await load();
+    const value = JSON.stringify({ iconSize: "large", showDriveApp: false });
+    // This tab is on a drive: no home page, no Appearance tab.
+    localStorage.setItem(HOME_TILES_STORAGE_KEY, value);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: HOME_TILES_STORAGE_KEY,
+        newValue: value,
+      }),
+    );
+    const { result } = renderHook(() => useHomeTilesPreferences());
+    expect(result.current[0]).toEqual({
+      iconSize: "large",
+      showDriveApp: false,
+    });
+  });
+
+  it("goes back to the default when another tab clears storage", async () => {
+    const { useHomeTilesPreferences, setHomeTilesPreferences } = await load();
+    setHomeTilesPreferences({ iconSize: "large" });
+    const { result } = renderHook(() => useHomeTilesPreferences());
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: null }));
+    });
+    expect(result.current[0]).toEqual({
+      iconSize: "small",
+      showDriveApp: true,
+    });
+  });
+
   it("keys the choice by the deployment's base path", async () => {
     const { HOME_TILES_STORAGE_KEY } = await load();
     const { connectConfig } = await import("@powerhousedao/connect/config");
