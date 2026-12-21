@@ -74,6 +74,82 @@ describe("HomeScreenItem", () => {
   });
 });
 
+describe("HomeScreenItem badge", () => {
+  const badgeMark = (container: HTMLElement) =>
+    container.querySelector("[data-slot=drive-badge]");
+  // jsdom puts a space before the visually hidden text that browsers don't.
+  const named = (expected: string) => (name: string) =>
+    name.replace(/\s+,/g, ",") === expected;
+
+  it.each(["small", "large"] as const)(
+    "shows the count over the icon's corner at %s, and says what it means",
+    (size) => {
+      const { container } = render(
+        <HomeScreenItem
+          title="Finance"
+          href="/f"
+          icon={glyph}
+          size={size}
+          badge={{ count: 3, label: "3 mentions" }}
+        />,
+      );
+      expect(badgeMark(container)?.textContent).toBe("3");
+      expect(
+        screen.getByRole("link", { name: named("Finance, 3 mentions") }),
+      ).toBeTruthy();
+    },
+  );
+
+  // The large icon box stretches all its children to fill it.
+  it("keeps the badge out of the stretched icon box at large", () => {
+    const { container } = render(
+      <HomeScreenItem
+        title="Finance"
+        icon={glyph}
+        size="large"
+        badge={{ count: 3 }}
+      />,
+    );
+    expect(iconBox().contains(badgeMark(container))).toBe(false);
+  });
+
+  it("caps the count at 99+", () => {
+    const { container } = render(
+      <HomeScreenItem title="Finance" badge={{ count: 120 }} />,
+    );
+    expect(badgeMark(container)?.textContent).toBe("99+");
+  });
+
+  it("marks an unread drive with a dot when there is no count", () => {
+    const { container } = render(
+      <HomeScreenItem
+        title="Finance"
+        href="/f"
+        icon={glyph}
+        badge={{ unread: true }}
+      />,
+    );
+    expect(badgeMark(container)).not.toBeNull();
+    expect(badgeMark(container)?.textContent).toBe("");
+    expect(
+      screen.getByRole("link", { name: named("Finance, unread") }),
+    ).toBeTruthy();
+  });
+
+  it("shows nothing for a zero count that isn't unread", () => {
+    const { container } = render(
+      <HomeScreenItem
+        title="Finance"
+        href="/f"
+        icon={glyph}
+        badge={{ count: 0, unread: false }}
+      />,
+    );
+    expect(badgeMark(container)).toBeNull();
+    expect(screen.getByRole("link", { name: "Finance" })).toBeTruthy();
+  });
+});
+
 describe("HomeScreenAddDriveItem", () => {
   it("keeps today's plus glyph at the default size", () => {
     const { container } = render(<HomeScreenAddDriveItem />);

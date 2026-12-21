@@ -63,7 +63,7 @@ Besides the components Connect's views use, `@powerhousedao/design-system/connec
 - `EditorUndoRedoButtons`, `ToolbarUndoButton` and `ToolbarRedoButton`: undo and redo controls. See [Undo and redo](../03-documents-and-drives/06-undo-and-redo.md).
 - `SyncStatusIcon`: a drive's sync status. See [Sync drives](../03-documents-and-drives/07-sync-drives.md).
 
-To show a toast, see [Show toasts](09-show-toasts.md).
+To show a toast, see [Show toasts](09-show-toasts.md). To mark a drive app's drives in Connect, see [Show a badge on a drive](10-show-a-drive-badge.md).
 
 ## Imports
 
