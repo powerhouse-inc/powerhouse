@@ -1,5 +1,37 @@
 # Release Changelog
 
+## 🚀 **v6.3.1**
+
+A patch release for Connect: a setting for apps whose drives are all private, and no stale package versions after an upgrade.
+
+### ✨ Highlights
+
+1. **Require sign-in for a private app** — `connect.app.requireSignIn` shows Connect's sign-in page on every page while nobody is signed in.
+2. **No stale package versions after an upgrade** — returning visitors load the versions the deployment configures, and the service worker no longer installs an old `@latest` build.
+
+---
+
+### NEW FEATURES
+
+#### 🔐 Require sign-in (`connect.app.requireSignIn`)
+
+On a site whose drives are all private, a visitor who was not signed in saw an empty app: the switchboard answers 404 for a drive the caller may not read, and Connect only logged `Failed to add default drive … HTTP 404` to the console. With `connect.app.requireSignIn` on, every page shows the sign-in gate ("Sign in to continue. This app is for signed-in users.") until the visitor signs in with Renown. The gate waits until Renown has finished restoring a session, so a reload does not flash it. After sign-in, the default drives missed while signed out are added; a refusal by the backend (401/403) keeps its own gate. It is off by default, and it changes only what Connect shows: the switchboard still decides who may read what.
+
+```json
+{
+  "connect": {
+    "app": { "requireSignIn": true }
+  }
+}
+```
+
+✅ **What to try:** set it in a private app's `powerhouse.config.json` (or in `PH_CONNECT_CONFIG_JSON` where the Connect image merges it), open the app in a private window, and see the sign-in page instead of an empty drive list.
+
+### BUG FIXES AND IMPROVEMENTS
+
+- **Connect no longer reloads a configured package at an older stored version (#3523).** At boot it re-added every package stored in the browser at the version of the visitor's last visit, before installing the configured ones. After a deployment moved a package to a new version, returning visitors first fetched the old build, and Connect refused it when it predated this Connect's document-model rules: one `Failed to install package` error per package. Packages the deployment configures now load at the configured version only; packages a person added themselves still come back as they left them.
+- **The service worker fetches a package's tagged entry points from the network first (#3524).** Entry points under a tag (`@latest`, or no version) are served network-first from their own cache, `ph-package-cdn-tagged`, with a 5-second timeout and the cached copy offline. Before, the first load after a publish could install the old cached build. Entry points of an exact version keep stale-while-revalidate.
+
 ## 🚀 **v6.3.0**
 
 ### ✨ Highlights
