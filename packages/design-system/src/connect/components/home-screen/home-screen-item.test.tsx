@@ -81,6 +81,15 @@ describe("HomeScreenAddDriveItem", () => {
   });
 
   it.each(["medium", "large"] as const)(
+    "scales the plus with the square at %s, over the glyph's inline size",
+    (size) => {
+      const { container } = render(<HomeScreenAddDriveItem size={size} />);
+      const square = container.querySelector(".border-dashed")!;
+      expect(square.className.split(" ")).toContain("*:size-1/3!");
+    },
+  );
+
+  it.each(["medium", "large"] as const)(
     "shows a dashed square the size of a drive icon at %s",
     (size) => {
       const { container } = render(<HomeScreenAddDriveItem size={size} />);

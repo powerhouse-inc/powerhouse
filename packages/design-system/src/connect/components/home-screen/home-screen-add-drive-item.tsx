@@ -19,8 +19,9 @@ export const HomeScreenAddDriveItem = function HomeScreenAddDriveItem(
           <Icon name="PlusSquare" size={32} />
         ) : (
           // A dashed square the size of a drive's icon, so the row lines up.
-          <span className="flex items-center justify-center rounded-2xl border-2 border-dashed border-current text-muted-foreground">
-            <Icon name="Plus" size={32} className="size-1/3" />
+          // Its plus is a third of it; `!` outranks the Icon's inline size.
+          <span className="flex items-center justify-center rounded-2xl border-2 border-dashed border-current text-muted-foreground *:size-1/3!">
+            <Icon name="Plus" size={32} />
           </span>
         )
       }
