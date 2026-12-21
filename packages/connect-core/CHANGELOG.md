@@ -1,3 +1,7 @@
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/connect-core to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.30 (2026-12-20)
 
 This was a version bump only for @powerhousedao/connect-core to align it with other projects, there were no code changes.
