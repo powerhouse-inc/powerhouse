@@ -6,7 +6,7 @@ import {
   deriveDocumentModelModuleNames,
   deriveDocumentModelNames,
   deriveDocumentModelOperationNames,
-} from "../../../src/definition/compiler/naming.js";
+} from "@powerhousedao/shared/definition/compiler/naming";
 
 const repoRoot = new URL("../../../../../", import.meta.url);
 

@@ -25,6 +25,7 @@ export default defineConfig({
     // their own runners / environment requirements; folding them in is a
     // separate effort.
     include: [
+      "definition/definition.test.ts",
       "document-model/set-slug.test.ts",
       "document-model/config-entry-schema.test.ts",
       "constants.test.ts",

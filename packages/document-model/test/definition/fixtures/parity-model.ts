@@ -27,7 +27,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 export type ParityItem = {
   __typename?: "ParityItem";

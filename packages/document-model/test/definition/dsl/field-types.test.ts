@@ -4,10 +4,10 @@ import { z } from "zod";
 import {
   isFieldDescriptor,
   isTypeDescriptor,
-} from "../../../src/definition/dsl/descriptor-registry.js";
-import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
-import { ph } from "../../../src/definition/dsl/field.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/definition/dsl/descriptor-registry";
+import { DefinitionError } from "@powerhousedao/shared/definition/kernel/diagnostics";
+import { ph } from "@powerhousedao/shared/definition/dsl/field";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import {
   type AnyFieldDescriptor,
   type AnyTypeDescriptor,
@@ -24,7 +24,7 @@ import {
   type RequiredOf,
   type ScalarDescriptor,
   type ScalarFieldOptions,
-} from "../../../src/definition/dsl/types.js";
+} from "@powerhousedao/shared/definition/dsl/types";
 
 const InvoiceStatus = ph.enum("InvoiceStatus", {
   values: ["DRAFT", "ISSUED", "PAID"],
@@ -389,7 +389,7 @@ describe("declaration files", () => {
       })
       .join("\n");
     const source = [
-      'import { ph } from "../../src/definition/dsl/field.js";',
+      'import { ph } from "@powerhousedao/shared/definition/dsl/field";',
       levels,
       "export const Root = Level0;",
     ].join("\n");
@@ -411,7 +411,7 @@ describe("type instantiation budget", () => {
       return `  f${index}: ${use},`;
     }).join("\n");
     const source = [
-      'import { ph } from "../../src/definition/dsl/field.js";',
+      'import { ph } from "@powerhousedao/shared/definition/dsl/field";',
       'const InvoiceStatus = ph.enum("InvoiceStatus", { values: ["A", "B"] });',
       'const LineItem = ph.object("LineItem", { fields: { id: ph.OID({ required: true }) } });',
       'export const Big = ph.object("Big", { fields: {',

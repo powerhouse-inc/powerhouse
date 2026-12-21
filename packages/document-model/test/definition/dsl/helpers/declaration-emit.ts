@@ -22,13 +22,7 @@ export function emitDeclaration(source: string): {
   const fixturePath = join(fixtureRoot, "fixture.ts");
   const outputRoot = join(fixtureRoot, "out");
   try {
-    writeFileSync(
-      fixturePath,
-      source.replaceAll(
-        '"../../src/',
-        `"${join(packageRoot, "src").replaceAll("\\", "/")}/`,
-      ),
-    );
+    writeFileSync(fixturePath, source);
     const configPath = join(fixtureRoot, "tsconfig.json");
     writeFileSync(
       configPath,

@@ -17,26 +17,26 @@ import type {
   OperationSpecification,
   StateDefinition,
 } from "@powerhousedao/shared/document-model";
-import { scalarCatalog } from "../../../scalars/catalog.js";
-import type { ScalarDefinition } from "../../../scalars/types.js";
-import { serializeAndValidateInitialValue } from "../../compiler/initial-value.js";
-import { scalarReferences } from "../../compiler/stored-scalar.js";
 import {
+  scalarCatalog,
+  type ScalarDefinition,
+} from "@powerhousedao/shared/scalars";
+import {
+  serializeAndValidateInitialValue,
+  scalarReferences,
   deriveDocumentModelNames,
   deriveDocumentModelSymbolNames,
-} from "../../compiler/naming.js";
-import { checkDocumentModelDefinitionShape } from "../../compiler/wire-shape.js";
+  checkDocumentModelDefinitionShape,
+} from "@powerhousedao/shared/definition/internal";
 import {
   rejectionReceived,
   snapshotRecord,
   snapshotDataRecord,
-} from "../../kernel/data-properties.js";
-import { DefinitionDiagnosticCollector } from "../../kernel/diagnostic-collector.js";
-import { describeReceived } from "../../kernel/diagnostics.js";
-import {
+  DefinitionDiagnosticCollector,
+  describeReceived,
   canonicalDigest,
   EMPTY_INPUT_FIELD_NAME,
-} from "../../kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelResult } from "../adapters/types.js";
 import {
   type ToolingDiagnosticCode,

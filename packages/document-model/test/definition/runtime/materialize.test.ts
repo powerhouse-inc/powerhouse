@@ -18,7 +18,7 @@ import {
   type LocalStateOf,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { Invoice } from "../fixtures/invoice.js";
 import {
   capturedDeclaredInputs,

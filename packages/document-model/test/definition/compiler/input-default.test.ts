@@ -1,16 +1,16 @@
 import { buildSchema, GraphQLError, GraphQLInputObjectType } from "graphql";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
-import { DescriptorWalk } from "../../../src/definition/compiler/descriptor-walk.js";
-import { compilerDiagnostics } from "../../../src/definition/compiler/diagnostic-codes.js";
-import { ph } from "../../../src/definition/dsl/field.js";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
+import { DescriptorWalk } from "@powerhousedao/shared/definition/compiler/descriptor-walk";
+import { compilerDiagnostics } from "@powerhousedao/shared/definition/compiler/diagnostic-codes";
+import { ph } from "@powerhousedao/shared/definition/dsl/field";
 import type {
   AnyFieldDescriptor,
   AnyTypeDescriptor,
-} from "../../../src/definition/dsl/types.js";
-import { DefinitionDiagnosticCollector } from "../../../src/definition/kernel/diagnostic-collector.js";
-import { printSchemaSegment } from "../../../src/definition/kernel/printer.js";
+} from "@powerhousedao/shared/definition/dsl/types";
+import { DefinitionDiagnosticCollector } from "@powerhousedao/shared/definition/kernel/diagnostic-collector";
+import { printSchemaSegment } from "@powerhousedao/shared/definition/kernel/printer";
 
 function compileAndBuild(root: AnyTypeDescriptor) {
   const collector = new DefinitionDiagnosticCollector(compilerDiagnostics);

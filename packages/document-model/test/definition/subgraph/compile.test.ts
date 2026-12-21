@@ -5,7 +5,7 @@ import {
   createSubgraphEntryBuilders,
   ph,
   type SubgraphEntry,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import {
   type Info,
   Invoice,

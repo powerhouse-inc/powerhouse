@@ -26,6 +26,12 @@ await build({
     // Its own declaration file, so editors' `dispatch` type is readable by name.
     "document-model/dispatch.ts",
     "document-drive/index.ts",
+    // The authoring kernel, which document-model re-exports.
+    "definition/index.ts",
+    "scalars/index.ts",
+    // Kernel pieces for document-model's tooling.
+    "definition/kernel.ts",
+    "definition/internal.ts",
     "processors/index.ts",
     // Test helpers; their PGlite peers are optional.
     "processors/testing.ts",

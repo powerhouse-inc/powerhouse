@@ -42,6 +42,8 @@
         "packages/document-model/src/**",
         "packages/document-model/*.ts",
         "packages/shared/document-model/**",
+        "packages/shared/definition/**",
+        "packages/shared/scalars/**",
         "packages/codegen/src/codegen/model-generation*.ts",
         "packages/codegen/src/codegen/document-model-generation.ts",
         "packages/codegen/src/codegen/project-scalars.ts",

@@ -3,7 +3,7 @@ import {
   readSubgraphProtocol,
   SUBGRAPH_PROTOCOL,
   type SubgraphProtocol,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 const protocol: SubgraphProtocol = {
   version: 1,

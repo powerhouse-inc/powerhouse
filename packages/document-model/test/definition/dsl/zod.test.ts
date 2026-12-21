@@ -4,10 +4,10 @@ import {
 } from "@powerhousedao/shared/document-drive";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { ph } from "../../../src/definition/dsl/field.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
-import type { AnyDescriptor } from "../../../src/definition/dsl/types.js";
-import { resolveReference } from "../../../src/definition/dsl/zod.js";
+import { ph } from "@powerhousedao/shared/definition/dsl/field";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
+import type { AnyDescriptor } from "@powerhousedao/shared/definition/dsl/types";
+import { resolveReference } from "@powerhousedao/shared/definition/dsl/zod";
 
 const FORBIDDEN_DEF_TYPES = new Set([
   "default",

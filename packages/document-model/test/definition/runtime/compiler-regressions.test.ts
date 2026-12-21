@@ -5,8 +5,8 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/definition";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import { emitDeclaration } from "../dsl/helpers/declaration-emit.js";
 
 const operationTypes = [
@@ -24,7 +24,7 @@ const operationTypes = [
 ] as const;
 
 const inferenceModel = `
-import { defineDocumentModel, materialize, ph } from "../../src/definition/index.js";
+import { defineDocumentModel, materialize, ph } from "@powerhousedao/shared/definition";
 const context = defineDocumentModel({
   id: "test/inference", name: "Inference", description: "", extension: "test", version: 1,
   author: { name: "Test" },
@@ -91,7 +91,7 @@ describe("compiler regressions", () => {
     const invoice = resolve(import.meta.dirname, "../fixtures/invoice.js");
     const result = emitDeclaration(`
 import { Invoice } from ${JSON.stringify(invoice)};
-import type { ActionOf } from "../../src/definition/index.js";
+import type { ActionOf } from "@powerhousedao/shared/definition";
 const issue = Invoice.actions.issue({ issuedAt: "2026-01-01T00:00:00Z" });
 const type: "ISSUE" = issue.type;
 declare const action: ActionOf<typeof Invoice>;

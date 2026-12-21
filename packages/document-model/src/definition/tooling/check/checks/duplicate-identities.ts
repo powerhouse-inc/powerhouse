@@ -3,7 +3,7 @@ import {
   type DefinitionDiagnostic,
   type DefinitionPath,
 } from "@powerhousedao/shared/document-model";
-import { PLATFORM_ACTION_TYPES } from "../../../compiler/naming.js";
+import { PLATFORM_ACTION_TYPES } from "@powerhousedao/shared/definition/internal";
 import type { NormalizedDocumentModelArtifact } from "../../adapters/types.js";
 import {
   type CheckDiagnosticCode,

@@ -1,6 +1,6 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { compareCodeUnits } from "../../kernel/primitives.js";
-import { isLegacyDocumentModelModule } from "../../runtime/inspection.js";
+import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
+import { isLegacyDocumentModelModule } from "@powerhousedao/shared/definition";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import type { LoadedDefinition } from "../definition-source-types.js";
 import {

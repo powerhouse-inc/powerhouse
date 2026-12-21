@@ -5,7 +5,10 @@ import type {
   DefinitionRelatedLocation,
   DefinitionSource,
 } from "@powerhousedao/shared/document-model";
-import { snapshotArray, snapshotRecord } from "../kernel/data-properties.js";
+import {
+  snapshotArray,
+  snapshotRecord,
+} from "@powerhousedao/shared/definition/kernel";
 import {
   type ToolingDiagnosticCode,
   toolingDiagnostics,

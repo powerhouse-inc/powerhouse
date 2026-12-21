@@ -47,6 +47,28 @@
       "source": "./document-drive/*.ts",
       "import": "./dist/document-drive/*.js"
     },
+    "./definition": {
+      "source": "./definition/index.ts",
+      "import": "./dist/definition/index.js"
+    },
+    "./definition/kernel": {
+      "source": "./definition/kernel.ts",
+      "import": "./dist/definition/kernel.js"
+    },
+    "./definition/internal": {
+      "source": "./definition/internal.ts",
+      "import": "./dist/definition/internal.js"
+    },
+    "./definition/*": {
+      "source": "./definition/*.ts"
+    },
+    "./scalars": {
+      "source": "./scalars/index.ts",
+      "import": "./dist/scalars/index.js"
+    },
+    "./scalars/*": {
+      "source": "./scalars/*.ts"
+    },
     "./connect": {
       "source": "./connect/index.ts",
       "import": "./dist/connect/index.js"

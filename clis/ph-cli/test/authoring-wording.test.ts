@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
-import { subgraphDiagnostics } from "../../../packages/document-model/src/definition/subgraph/diagnostic-codes.js";
+import { subgraphDiagnostics } from "../../../packages/shared/definition/subgraph/diagnostic-codes.js";
 import { checkDiagnostics } from "../../../packages/document-model/src/definition/tooling/check/diagnostic-codes.js";
 import { inspectDiagnostics } from "../../../packages/document-model/src/definition/tooling/inspect/diagnostic-codes.js";
 import { releaseDiagnostics } from "../../../packages/document-model/src/definition/tooling/release/diagnostic-codes.js";

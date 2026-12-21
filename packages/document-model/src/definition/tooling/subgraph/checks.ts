@@ -2,12 +2,14 @@ import type {
   DefinitionDiagnostic,
   DefinitionPath,
 } from "@powerhousedao/shared/document-model";
-import { projectDocumentModelGraphQL } from "../../compiler/graphql-projection.js";
-import { deriveDocumentModelNames } from "../../compiler/naming.js";
 import {
+  projectDocumentModelGraphQL,
   projectSubgraphGraphQL,
+} from "@powerhousedao/shared/definition";
+import {
+  deriveDocumentModelNames,
   ROOT_TYPES,
-} from "../../subgraph/projection.js";
+} from "@powerhousedao/shared/definition/internal";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import type { DefinitionCheck } from "../check/types.js";
 import { servedSpecification } from "../report/served-specification.js";

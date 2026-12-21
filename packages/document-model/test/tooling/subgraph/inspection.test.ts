@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ph } from "../../../src/definition/index.js";
+import { ph } from "@powerhousedao/shared/definition";
 import { inspectProjectDefinitions } from "../../../src/definition/tooling/inspect/inspect-project-definitions.js";
 import type { LoadedDefinitionProject } from "../../../src/definition/tooling/report/types.js";
 import { subgraphCheckInput } from "../../../src/definition/tooling/subgraph/input.js";

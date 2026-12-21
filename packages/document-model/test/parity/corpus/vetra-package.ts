@@ -9,7 +9,7 @@ import {
   defineDocumentModelFamily,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 const Author = ph.object("Author", {
   description: "Author/maintainer of the Vetra Package.",

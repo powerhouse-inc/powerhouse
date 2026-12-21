@@ -15,8 +15,8 @@ import {
   materialize,
   type MaterializedDocumentModelModule,
   ph,
-} from "../../../src/definition/index.js";
-import { canonicalJson } from "../../../src/definition/kernel/primitives.js";
+} from "@powerhousedao/shared/definition";
+import { canonicalJson } from "@powerhousedao/shared/definition/kernel/primitives";
 import {
   TaskFamily,
   TaskFamilyDefinition,

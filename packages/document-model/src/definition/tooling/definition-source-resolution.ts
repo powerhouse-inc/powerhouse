@@ -17,12 +17,10 @@ import { dirname, posix, resolve } from "node:path";
 import {
   compareDefinitionPaths,
   sortDefinitionDiagnostics,
-} from "../kernel/diagnostics.js";
-import {
   canonicalDigest,
   compareCodeUnits,
   isNFC,
-} from "../kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel";
 import type {
   DefinitionSourceOrigin,
   DefinitionSourceResolution,

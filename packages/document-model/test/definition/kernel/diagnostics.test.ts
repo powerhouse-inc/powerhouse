@@ -1,6 +1,6 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { kernelDiagnostics } from "../../../src/definition/kernel/diagnostic-codes.js";
+import { kernelDiagnostics } from "@powerhousedao/shared/definition/kernel/diagnostic-codes";
 import {
   type DefinitionDiagnosticInput,
   DefinitionError,
@@ -10,7 +10,7 @@ import {
   defineDiagnosticCatalog,
   formatDefinitionDiagnostic,
   sortDefinitionDiagnostics,
-} from "../../../src/definition/kernel/diagnostics.js";
+} from "@powerhousedao/shared/definition/kernel/diagnostics";
 
 const testEntry = (meaning: string) =>
   ({ severity: "error", phase: "definition", meaning }) as const;

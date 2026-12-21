@@ -3,7 +3,7 @@ import type {
   DefinitionSource,
 } from "@powerhousedao/shared/document-model";
 import { loadGraphQL } from "../../graphql/parse-schema.js";
-import { projectSubgraphGraphQL } from "../../../subgraph/projection.js";
+import { projectSubgraphGraphQL } from "@powerhousedao/shared/definition";
 import {
   conflictingClaims,
   isRootFieldClaim,

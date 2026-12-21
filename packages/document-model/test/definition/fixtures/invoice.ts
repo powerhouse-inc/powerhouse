@@ -1,9 +1,9 @@
-import type { AnyTypeDescriptor } from "../../../src/definition/dsl/types.js";
+import type { AnyTypeDescriptor } from "@powerhousedao/shared/definition/dsl/types";
 import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 export const InvoiceStatus = ph.enum("InvoiceStatus", {
   description: "Where an invoice is in its lifecycle.",

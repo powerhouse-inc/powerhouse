@@ -1,4 +1,4 @@
-import { canonicalJson } from "../../src/definition/kernel/primitives.js";
+import { canonicalJson } from "@powerhousedao/shared/definition/kernel/primitives";
 import { PARITY_PAIRS, type ParityPair, type ParityVersion } from "./corpus.js";
 
 export type Golden = { readonly file: string; readonly content: string };

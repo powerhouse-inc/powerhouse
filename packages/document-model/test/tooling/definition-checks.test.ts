@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineDocumentModel, materialize, ph } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
-import type { OperationErrorEntry } from "../../src/definition/dsl/operation-error.js";
-import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
+import type { OperationErrorEntry } from "@powerhousedao/shared/definition/dsl/operation-error";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
 import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import {

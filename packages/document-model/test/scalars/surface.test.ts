@@ -19,9 +19,12 @@ describe("scalar subpath", () => {
     ]);
   });
 
-  it("imports only zod through the built entry and its local chunks", () => {
+  it("imports only zod through the built entry, shared's built scalars entry and their local chunks", () => {
     const entry = fileURLToPath(
       new URL("../../dist/scalars.js", import.meta.url),
+    );
+    const sharedScalars = fileURLToPath(
+      new URL("../../../shared/dist/scalars/index.js", import.meta.url),
     );
     const seen = new Set<string>();
     const external = new Set<string>();
@@ -36,6 +39,8 @@ describe("scalar subpath", () => {
         const specifier = match[1];
         if (!specifier) throw new Error("Missing import specifier");
         if (specifier.startsWith(".")) visit(resolve(dirname(file), specifier));
+        else if (specifier === "@powerhousedao/shared/scalars")
+          visit(sharedScalars);
         else external.add(specifier);
       }
     }

@@ -9,7 +9,7 @@ import {
   hashDocumentStateForScope,
   replayDocument,
 } from "@powerhousedao/shared/document-model";
-import { canonicalJson } from "../../src/definition/kernel/primitives.js";
+import { canonicalJson } from "@powerhousedao/shared/definition/kernel/primitives";
 
 export type AnyModule = DocumentModelModule<PHBaseState>;
 export type AnyDocument = PHDocument<PHBaseState>;

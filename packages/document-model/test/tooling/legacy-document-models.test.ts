@@ -1,6 +1,6 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { describe, expect, it } from "vitest";
-import { isLegacyDocumentModelModule } from "../../src/definition/runtime/inspection.js";
+import { isLegacyDocumentModelModule } from "@powerhousedao/shared/definition/runtime/inspection";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import type { LoadedDefinition } from "../../src/definition/tooling/definition-source-types.js";
 import type { DocumentModelDirectory } from "../../src/definition/tooling/model-directories.js";
