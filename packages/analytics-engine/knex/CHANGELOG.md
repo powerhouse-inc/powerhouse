@@ -1,3 +1,7 @@
+## 6.3.2 (2026-12-21)
+
+This was a version bump only for @powerhousedao/analytics-engine-knex to align it with other projects, there were no code changes.
+
 ## 6.3.2-staging.2 (2026-12-21)
 
 This was a version bump only for @powerhousedao/analytics-engine-knex to align it with other projects, there were no code changes.
