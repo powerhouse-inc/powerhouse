@@ -5,15 +5,22 @@ import {
   addBackendAuthEventHandler,
   addDrivesEventHandler,
   addFullReactorClientEventHandler,
+  addRenownEventHandler,
   getPHStore,
+  RENOWN_INITIAL_ANONYMOUS,
+  RENOWN_INITIAL_UNKNOWN,
+  RenownInitialUserProvider,
   setBackendAuth,
   setFullReactorClient,
+  setRenown,
+  type RenownInitialAuth,
 } from "@powerhousedao/reactor-browser";
 import { render, screen } from "@testing-library/react";
-import { StrictMode } from "react";
+import { StrictMode, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   getAppDrives,
+  primeRuntimeConfig,
   refreshAppDrives,
   relistAppDrives,
   useBackendAuthGate,
@@ -27,10 +34,13 @@ beforeAll(() => {
   addDrivesEventHandler();
   addBackendAuthEventHandler();
   addFullReactorClientEventHandler();
+  addRenownEventHandler();
 });
 
 afterEach(() => {
   setBackendAuth(undefined);
+  setRenown(undefined);
+  primeRuntimeConfig({ connect: {} } as never);
   window.ph = {};
 });
 
@@ -118,6 +128,56 @@ describe("useBackendAuthGate", () => {
     render(<Probe />);
     expect(screen.getByRole("status").textContent).toBe("null");
   });
+
+  describe("on a site that requires sign-in (connect.app.requireSignIn)", () => {
+    const SIGNED_IN: RenownInitialAuth = {
+      state: "authenticated",
+      user: {
+        address: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+        chainId: 1,
+        networkId: "eip155",
+        did: "did:pkh:eip155:1:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+      } as never,
+    };
+    const requireSignIn = (on: boolean) =>
+      primeRuntimeConfig({ connect: { app: { requireSignIn: on } } } as never);
+    const gateAs = (initialAuth: RenownInitialAuth, extra?: ReactNode) => {
+      render(
+        <RenownInitialUserProvider initialAuth={initialAuth}>
+          <Probe />
+          {extra}
+        </RenownInitialUserProvider>,
+      );
+      return screen.getByRole("status").textContent;
+    };
+
+    it("asks a visitor who is not signed in to sign in", () => {
+      requireSignIn(true);
+      expect(gateAs(RENOWN_INITIAL_ANONYMOUS)).toBe("required");
+    });
+
+    it("waits while Renown restores a session, so a reload does not flash the gate", () => {
+      requireSignIn(true);
+      setRenown(null);
+      expect(gateAs(RENOWN_INITIAL_UNKNOWN)).toBe("null");
+    });
+
+    it("lets a signed-in user through", () => {
+      requireSignIn(true);
+      expect(gateAs(SIGNED_IN)).toBe("null");
+    });
+
+    it("keeps a backend refusal's own gate", () => {
+      requireSignIn(true);
+      setBackendAuth({ requiresAuth: true, status: 401, at: "t" });
+      expect(gateAs(RENOWN_INITIAL_ANONYMOUS)).toBe("login");
+    });
+
+    it("changes nothing with the setting off", () => {
+      requireSignIn(false);
+      expect(gateAs(RENOWN_INITIAL_ANONYMOUS)).toBe("null");
+    });
+  });
 });
 
 describe("relistAppDrives", () => {
@@ -149,6 +209,17 @@ describe("BackendAuthGate", () => {
     const dialog = screen.getByRole("dialog").textContent;
     expect(dialog).toContain("Sign in to continue");
     expect(dialog).toContain("(switchboard)");
+    expect(
+      screen.getByRole("button", { name: /sign in with renown/i }),
+    ).toBeTruthy();
+  });
+
+  it("tells a visitor the app is for signed-in users and offers a Renown sign-in", () => {
+    render(<BackendAuthGate mode="required" />);
+    const dialog = screen.getByRole("dialog").textContent;
+    expect(dialog).toContain("Sign in to continue");
+    expect(dialog).toContain("This app is for signed-in users.");
+    expect(dialog).not.toContain("This server");
     expect(
       screen.getByRole("button", { name: /sign in with renown/i }),
     ).toBeTruthy();
