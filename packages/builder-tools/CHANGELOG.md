@@ -1,3 +1,17 @@
+## 6.3.1-staging.1 (2026-12-21)
+
+### 🚀 Features
+
+- **connect:** connect.app.requireSignIn shows the sign-in gate while nobody is signed in ([#3525](https://github.com/powerhouse-inc/powerhouse/pull/3525))
+
+### 🩹 Fixes
+
+- **builder-tools:** the service worker serves a package's entry points under a tag from the network first ([#3524](https://github.com/powerhouse-inc/powerhouse/pull/3524))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.31 (2026-12-21)
 
 This was a version bump only for @powerhousedao/builder-tools to align it with other projects, there were no code changes.

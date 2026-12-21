@@ -1,3 +1,13 @@
+## 6.3.1-staging.1 (2026-12-21)
+
+### 🩹 Fixes
+
+- **connect:** a package the deployment configures is not first reloaded at the version an earlier visit stored ([#3523](https://github.com/powerhouse-inc/powerhouse/pull/3523))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.31 (2026-12-21)
 
 This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.
