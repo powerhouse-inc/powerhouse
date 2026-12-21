@@ -293,6 +293,19 @@ describe("connectConfigSchema", () => {
     ).toBe(false);
   });
 
+  it("takes requireSignIn as a boolean and nothing else", () => {
+    const withSetting = (requireSignIn: unknown) => ({
+      app: { requireSignIn },
+      instance,
+    });
+    expect(
+      connectRuntimeConfigSchema.safeParse(withSetting(true)).success,
+    ).toBe(true);
+    expect(
+      connectRuntimeConfigSchema.safeParse(withSetting("yes")).success,
+    ).toBe(false);
+  });
+
   it("fills no defaults on parse", () => {
     const input = { app: {}, instance };
     expect(connectConfigSchema.parse(input)).toEqual(input);

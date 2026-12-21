@@ -13,7 +13,8 @@ export type { BackendAuthGateMode } from "../runtime/backend-auth-gate.js";
 
 /**
  * Full-page gate rendered by the root view in place of the routes when the
- * backend refused the caller. Signing in goes through Renown's redirect, so
+ * backend refused the caller, or on a site that requires sign-in
+ * (`connect.app.requireSignIn`) while nobody is signed in. Signing in goes through Renown's redirect, so
  * the page comes back with the user and boots again as them.
  */
 export function BackendAuthGate({
@@ -31,14 +32,15 @@ export function BackendAuthGate({
       className="flex h-full min-h-[60vh] items-center justify-center p-6"
     >
       <div className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-core-border bg-core-bg p-6 text-core-fg">
-        {mode === "login" ? (
+        {mode === "login" || mode === "required" ? (
           <>
             <h1 id="backend-auth-gate-title" className="text-lg font-semibold">
               Sign in to continue
             </h1>
             <p className="text-sm text-core-muted">
-              This server{where} only answers signed-in users. Sign in with
-              Renown to open it.
+              {mode === "required"
+                ? "This app is for signed-in users. Sign in with Renown to open it."
+                : `This server${where} only answers signed-in users. Sign in with Renown to open it.`}
             </p>
             <button
               type="button"
