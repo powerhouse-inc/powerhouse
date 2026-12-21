@@ -6,8 +6,8 @@ import {
 } from "@powerhousedao/reactor-browser";
 import { logger } from "document-model";
 import { useEffect, useRef } from "react";
+import { getConnectRegistry } from "../registry.js";
 import { relistDrives } from "./drive-relist.js";
-import { getRuntimeConfig } from "./runtime-config.js";
 
 /**
  * What the gate shows: nothing, a sign-in after the backend refused an
@@ -16,10 +16,20 @@ import { getRuntimeConfig } from "./runtime-config.js";
  */
 export type BackendAuthGateMode = "login" | "unauthorized" | "required" | null;
 
-/** The site's `connect.app.requireSignIn`; no config loaded (a test, an embedding) is off. */
+type RequireSignInConfig = { connect?: { app?: { requireSignIn?: boolean } } };
+
+/**
+ * The site's `connect.app.requireSignIn`; no config loaded (a test, an
+ * embedding) is off. Read from the registry, where runtime-config.ts keeps the
+ * loaded config: importing that module here would close an import cycle
+ * through the plugin UI and the core views.
+ */
 function siteRequiresSignIn(): boolean {
   try {
-    return getRuntimeConfig().connect.app?.requireSignIn === true;
+    const config = getConnectRegistry().runtimeConfig?.getCached() as
+      | RequireSignInConfig
+      | undefined;
+    return config?.connect?.app?.requireSignIn === true;
   } catch {
     return false;
   }
