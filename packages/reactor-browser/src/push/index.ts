@@ -13,7 +13,7 @@ export type PushSupport =
   | "install-first"
   /** The person blocked notifications; only browser settings change that. */
   | "denied"
-  /** The browser can't, or this Connect runs without its service worker. */
+  /** The browser can't. */
   | "unsupported";
 
 const ICON_CACHE = "ph-push-icons";
@@ -50,7 +50,7 @@ export function pushSupport(): PushSupport {
     return "unsupported";
   }
   if (Notification.permission === "denied") return "denied";
-  return navigator.serviceWorker.controller ? "ready" : "unsupported";
+  return "ready";
 }
 
 async function shortHash(text: string): Promise<string> {
@@ -107,7 +107,9 @@ function keyBytes(publicKey: string): Uint8Array<ArrayBuffer> {
 /**
  * Subscribes this browser to pushes signed with the key, and returns what the
  * app's server needs to send them. Call it straight from a click: it asks for
- * permission, which browsers only allow then. Rejects when that is refused.
+ * permission, which browsers only allow then. Rejects when that is refused,
+ * and where Connect has no push worker: in development, or built without
+ * offline support.
  */
 export async function subscribeToPush(
   publicKey: string,
@@ -117,10 +119,15 @@ export async function subscribeToPush(
   if (permission !== "granted") {
     throw new Error("Permission to show notifications wasn't given.");
   }
-  const registration = await navigator.serviceWorker.register(
-    resolveUrlPathname("push-worker.js"),
-    { scope: await scopeOf(publicKey) },
-  );
+  const scope = await scopeOf(publicKey);
+  const registration = await navigator.serviceWorker
+    .register(resolveUrlPathname("push-worker.js"), { scope })
+    .catch((cause: unknown) => {
+      throw new Error(
+        "This Connect can't show push notifications: it runs without its push worker.",
+        { cause },
+      );
+    });
   await untilActive(registration);
   const subscription =
     (await registration.pushManager.getSubscription()) ??
