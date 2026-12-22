@@ -1,3 +1,13 @@
+## 6.3.4-staging.2 (2026-12-22)
+
+### 🩹 Fixes
+
+- **reactor-browser:** push is ready before the offline worker has started ([61bd238dc8](https://github.com/powerhouse-inc/powerhouse/commit/61bd238dc8))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.4-staging.1 (2026-12-22)
 
 This was a version bump only for @powerhousedao/academy to align it with other projects, there were no code changes.
