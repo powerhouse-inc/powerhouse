@@ -85,8 +85,8 @@ catalogs:
       specifier: 1.19.0
       version: 1.19.0
     '@powerhousedao/document-engineering':
-      specifier: 1.40.5
-      version: 1.40.5
+      specifier: 1.40.6
+      version: 1.40.6
     '@sindresorhus/fnv1a':
       specifier: 3.1.0
       version: 3.1.0
@@ -563,7 +563,7 @@ importers:
         version: link:../../packages/design-system
       '@powerhousedao/document-engineering':
         specifier: 'catalog:'
-        version: 1.40.5(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
+        version: 1.40.6(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
       '@powerhousedao/host-core':
         specifier: workspace:*
         version: link:../../packages/host-core
@@ -3954,7 +3954,7 @@ importers:
         version: link:../../packages/design-system
       '@powerhousedao/document-engineering':
         specifier: 'catalog:'
-        version: 1.40.5(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
+        version: 1.40.6(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
       '@powerhousedao/ph-cli':
         specifier: workspace:*
         version: link:../../clis/ph-cli
@@ -4475,7 +4475,7 @@ importers:
         version: link:../../packages/desktop
       '@powerhousedao/document-engineering':
         specifier: 'catalog:'
-        version: 1.40.5(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
+        version: 1.40.6(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
       '@powerhousedao/host-core':
         specifier: workspace:*
         version: link:../../packages/host-core
@@ -4583,7 +4583,7 @@ importers:
         version: link:../../packages/design-system
       '@powerhousedao/document-engineering':
         specifier: 'catalog:'
-        version: 1.40.5(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
+        version: 1.40.6(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)
       '@powerhousedao/reactor-browser':
         specifier: workspace:*
         version: link:../../packages/reactor-browser
@@ -9300,8 +9300,8 @@ packages:
   '@posthog/types@1.411.1':
     resolution: {integrity: sha512-Gd7tnSYctcSXup3naVlAgavvenByRao6rsSYdMgWgP35KE9jFn+rMHNRJeI5LNjJuLzMXHEVcgzAN7xcATefdw==}
 
-  '@powerhousedao/document-engineering@1.40.5':
-    resolution: {integrity: sha512-8gPp4cVFll64EcJ8MBUqM1zaeVAxAy8IiSHb5rwHCQH89XEB0E75AI/ScKauUudTkrTjUv1vhSG2BEN+PhavzQ==}
+  '@powerhousedao/document-engineering@1.40.6':
+    resolution: {integrity: sha512-VOsr0zUE5Cx9Fkgw9jVPcKmr13kSNKL59uMdVUh5XT3I2j9gKCl99ZF6i6xkZFoMkOoTeaZUjzOMSFPx3aYlkA==}
     peerDependencies:
       graphql: ^16.9.0
       react: ^19.2.0
@@ -28044,7 +28044,7 @@ snapshots:
 
   '@posthog/types@1.411.1': {}
 
-  '@powerhousedao/document-engineering@1.40.5(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)':
+  '@powerhousedao/document-engineering@1.40.6(@types/express@4.17.25)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(graphql@16.12.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(supports-color@8.1.1)(zod@4.6.5)':
     dependencies:
       '@noble/hashes': 1.8.0
       '@radix-ui/react-alert-dialog': 1.1.15(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
