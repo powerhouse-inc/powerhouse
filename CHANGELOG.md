@@ -1,3 +1,15 @@
+## 6.3.4-staging.1 (2026-12-22)
+
+### 🚀 Features
+
+- **connect:** a push worker that shows drive apps' notifications ([aaab88a31b](https://github.com/powerhouse-inc/powerhouse/commit/aaab88a31b))
+- **connect:** open pages from push notifications, count badges on the app icon and in the title ([bd85a1a8c0](https://github.com/powerhouse-inc/powerhouse/commit/bd85a1a8c0))
+- **reactor-browser:** push subscriptions for drive apps ([525af57843](https://github.com/powerhouse-inc/powerhouse/commit/525af57843))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.3 (2026-12-21)
 
 This was a version bump only, there were no code changes.

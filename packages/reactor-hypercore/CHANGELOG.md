@@ -1,3 +1,7 @@
+## 6.3.4-staging.1 (2026-12-22)
+
+This was a version bump only for @powerhousedao/reactor-hypercore to align it with other projects, there were no code changes.
+
 ## 6.3.3 (2026-12-21)
 
 This was a version bump only for @powerhousedao/reactor-hypercore to align it with other projects, there were no code changes.
