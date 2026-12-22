@@ -1,3 +1,4 @@
+import { reportDriveBadge } from "@powerhousedao/connect/utils";
 import type {
   DriveBadge,
   EditorModule,
@@ -5,7 +6,7 @@ import type {
   UseDriveBadge,
 } from "@powerhousedao/shared/document-model";
 import { childLogger } from "document-model";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { ErrorBoundary } from "react-error-boundary";
 
 const logger = childLogger(["Connect", "DriveBadge"]);
@@ -41,6 +42,14 @@ export function useAppDriveBadge(
   module: EditorModule | undefined,
 ): { badge: DriveBadge | null; probe: ReactNode } {
   const [badge, setBadge] = useState<DriveBadge | null>(null);
+  const itemId = useId();
+  const driveId = drive.header.id;
+  const count = badge?.count ?? 0;
+  // For the count on the app's icon and in the title.
+  useEffect(
+    () => (count > 0 ? reportDriveBadge(driveId, itemId, count) : undefined),
+    [driveId, itemId, count],
+  );
   const useBadge = module?.useDriveBadge;
   if (!module || !useBadge) return { badge: null, probe: null };
   return {

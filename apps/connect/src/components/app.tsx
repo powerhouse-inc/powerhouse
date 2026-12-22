@@ -1,16 +1,18 @@
 import { Analytics } from "./analytics.js";
 import { OpenPanel } from "./openpanel.js";
-import { Router } from "./router.js";
+import { getConnectRouter, Router } from "./router.js";
 
 import { connectConfig } from "@powerhousedao/connect/config";
 import { SentryProvider } from "../context/sentry-provider.js";
 import {
   DocumentEditorDebugTools,
   initLaunchQueueFileHandling,
+  initOpenFromPush,
   serviceWorkerManager,
 } from "@powerhousedao/connect/utils";
 import { useEditorPreloader, useTheme } from "@powerhousedao/reactor-browser";
 import { lazy, Suspense, useEffect } from "react";
+import { BadgeTotal } from "./badge-total.js";
 import { ToastContainer } from "../services/toast.js";
 import { MissingModelBanner } from "./missing-model-banner.js";
 import { OpenFileUploadList } from "./open-file-upload-list.js";
@@ -80,6 +82,12 @@ export const App = () => {
     initLaunchQueueFileHandling();
   }, []);
 
+  // A click on a push notification, while Connect is open.
+  useEffect(
+    () => initOpenFromPush((href) => getConnectRouter().history.push(href)),
+    [],
+  );
+
   return (
     <SentryProvider>
       <RenownWalletProviders>
@@ -91,6 +99,7 @@ export const App = () => {
         )}
         <MissingModelBanner />
         <Router />
+        <BadgeTotal />
         <OpenFileUploadList />
         <PackageInstallPrompt />
         <Analytics />
