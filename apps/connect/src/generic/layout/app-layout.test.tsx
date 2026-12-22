@@ -38,6 +38,10 @@ const served = vi.hoisted(() => ({
   composition: undefined as { module: string }[] | undefined,
 }));
 vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../../utils/drive-badge-total.js"),
+);
+vi.mock(
   "@powerhousedao/connect-core/runtime-config",
   async (importOriginal) => {
     const actual = await importOriginal<typeof RuntimeConfigModule>();

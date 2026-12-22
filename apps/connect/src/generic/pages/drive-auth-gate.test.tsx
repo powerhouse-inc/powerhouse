@@ -26,6 +26,10 @@ const mockDrives = vi.hoisted(() => ({
 
 // Only the gate decision is stubbed; `useVisibleDrives` and the hidden-drive
 // store stay real so the home screen filters for real.
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../../utils/drive-badge-total.js"),
+);
 vi.mock("./use-drive-auth-gate.js", async (importOriginal) => ({
   ...(await importOriginal<typeof UseDriveAuthGateModule>()),
   useDriveAuthGate: () => mockGate,

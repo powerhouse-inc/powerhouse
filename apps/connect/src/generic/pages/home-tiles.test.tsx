@@ -8,6 +8,10 @@ const apps = vi.hoisted(() => ({ module: undefined as unknown }));
 
 // The tiles themselves are the design system's (tested there): here, what
 // Connect's home passes them.
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../../utils/drive-badge-total.js"),
+);
 vi.mock("@powerhousedao/design-system/connect", () => ({
   DriveAuthGate: () => null,
   HomeScreen: (props: { children?: React.ReactNode; tileSize?: string }) => (
