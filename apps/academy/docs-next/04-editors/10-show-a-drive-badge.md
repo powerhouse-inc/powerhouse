@@ -35,6 +35,8 @@ Connect calls the hook for every drive that opens in the app while the drive's t
 - `label`: what the badge means, read out with the drive's name by screen readers, such as "3 mentions". Without it, Connect says "3 new" or "unread".
 - `null` or `undefined`: no badge.
 
+Connect also adds up the counts of all drives and shows the total on the installed app's icon and in front of the page title, such as "(3) Team chat". Drives that are only `unread` don't add to it.
+
 ## Keep the hook light
 
 The hook runs on Connect's home page for each of the app's drives, so keep it cheap:
