@@ -10,6 +10,7 @@ export * from "./src/graphql-client/index.js";
 export * from "./src/graphql/index.js";
 export * from "./src/hooks/index.js";
 export * from "./src/pglite/index.js";
+export * from "./src/push/index.js";
 export * from "./src/re-exports.js";
 export * from "./src/reactor.js";
 export * from "./src/routing/index.js";
