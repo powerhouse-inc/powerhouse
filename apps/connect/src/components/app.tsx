@@ -7,6 +7,7 @@ import { SentryProvider } from "../context/sentry-provider.js";
 import {
   DocumentEditorDebugTools,
   initLaunchQueueFileHandling,
+  followThemeOnPage,
   initOpenFromPush,
   serviceWorkerManager,
 } from "@powerhousedao/connect/utils";
@@ -81,6 +82,9 @@ export const App = () => {
   useEffect(() => {
     initLaunchQueueFileHandling();
   }, []);
+
+  // The page behind the app, and the bars around it on a phone.
+  useEffect(() => followThemeOnPage(), []);
 
   // A click on a push notification, while Connect is open.
   useEffect(
