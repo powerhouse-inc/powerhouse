@@ -1,5 +1,36 @@
 # Release Changelog
 
+## 🚀 **v6.3.4**
+
+A patch release for Connect: drive apps can send push notifications, and Connect shows how much waits on its app icon and in the page title.
+
+### ✨ Highlights
+
+1. **Push notifications for drive apps** — an app can reach people with Connect closed, also on their phone.
+2. **A total on the app icon and in the title** — Connect adds up the drives' badges, such as "(3) Team chat".
+
+---
+
+### NEW FEATURES
+
+#### 🔔 Push notifications for drive apps (#3529)
+
+A drive app subscribes the browser with new functions in `@powerhousedao/reactor-browser`, and sends the pushes from its own subgraph. Connect shows them and opens the right page on a click.
+
+- **`subscribeToPush(publicKey)`**, `currentPushSubscription` and `unsubscribeFromPush`: one subscription per sender's key, so several apps and Switchboards can notify the same person.
+- **`pushSupport()`:** whether this browser can get them, and if not, why.
+- **`keepPushIcon(driveId, icon)`:** notifications show the drive's icon.
+
+Connect handles pushes in a small service worker of its own, registered only when someone turns notifications on. The offline worker is unchanged. A click only opens pages of the same Connect.
+
+They need `connect.app.offline`, which is on by default. iPhone and iPad need iOS 16.4 or later and Connect on the Home Screen; this release wasn't tested on them. See the academy page "Send push notifications".
+
+#### 🔢 A badge total (#3529)
+
+Connect adds up the counts of all drive badges and shows the total on the installed app's icon, where the browser supports it, and in front of the page title. Drives that are only marked unread don't add to it.
+
+✅ **What to try:** open Connect with a drive app that sets `useDriveBadge`, get mentioned, and look at the browser tab.
+
 ## 🚀 **v6.3.3**
 
 A patch release for Connect: drive apps can put a badge on their drives, such as unread messages.
