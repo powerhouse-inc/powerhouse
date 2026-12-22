@@ -1,3 +1,13 @@
+## 6.3.5-staging.1 (2026-12-22)
+
+### 🩹 Fixes
+
+- **design-system:** dropdown lists are readable in dark mode in every app ([d6ff817d85](https://github.com/powerhouse-inc/powerhouse/commit/d6ff817d85))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.4 (2026-12-22)
 
 This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.

@@ -1,3 +1,14 @@
+## 6.3.5-staging.1 (2026-12-22)
+
+### 🩹 Fixes
+
+- **connect:** the page and a phone's bars follow the theme ([61f22c1bbd](https://github.com/powerhouse-inc/powerhouse/commit/61f22c1bbd))
+- **design-system:** dropdown lists are readable in dark mode in every app ([d6ff817d85](https://github.com/powerhouse-inc/powerhouse/commit/d6ff817d85))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.4 (2026-12-22)
 
 This was a version bump only, there were no code changes.
