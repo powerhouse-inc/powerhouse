@@ -24,6 +24,8 @@ minimumReleaseAgeExclude:
   - "@powerhousedao/renown-package"
   # Our own package, published from powerhouse-inc/verdaccio-aws-s3-postgres-storage.
   - "@powerhousedao/verdaccio-s3-storage"
+  # Our own package, published from powerhouse-inc/document-engineering.
+  - "@powerhousedao/document-engineering"
 dedupePeerDependents: false
 
 # pnpm 12 dropped built-in @jsr scope resolution.
@@ -56,7 +58,7 @@ catalog:
   "@types/cross-spawn": 6.0.6
   "vite-tsconfig-paths": 6.1.1
   "@modelcontextprotocol/sdk": 1.29.0
-  "@powerhousedao/document-engineering": 1.40.5
+  "@powerhousedao/document-engineering": 1.40.6
   "kysely": 0.28.16
   "kysely-pglite-dialect": 1.2.0
   "kysely-pglite": 0.6.1

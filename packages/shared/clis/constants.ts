@@ -413,7 +413,7 @@ export const LEGACY_LINT_FORMAT_FILES = [
 export const externalDevDependencies = {
   "@electric-sql/pglite": "0.3.15",
   "@electric-sql/pglite-tools": "0.2.20",
-  "@powerhousedao/document-engineering": "1.40.5",
+  "@powerhousedao/document-engineering": "1.40.6",
   "@tailwindcss/cli": "^4.1.18",
   "@tailwindcss/vite": "^4.1.18",
   "@types/node": "^24.9.2",
