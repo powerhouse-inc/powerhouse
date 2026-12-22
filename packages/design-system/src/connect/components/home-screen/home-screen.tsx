@@ -2,6 +2,7 @@ import type { PHBackground } from "@powerhousedao/shared/clis";
 import { normalizeBackground } from "@powerhousedao/shared/connect";
 import { twMerge } from "tailwind-merge";
 import { BackgroundLayers } from "../branding/background-layers.js";
+import type { HomeScreenItemSize } from "./home-screen-item.js";
 import { HomeBackgroundImage } from "./home-background-image.js";
 
 type HomeScreenProps = {
@@ -10,6 +11,8 @@ type HomeScreenProps = {
   /** The project's background (`connect.branding.homeBackground`, images
    * resolved); null or undefined keeps the bundled gradient. */
   readonly homeBackground?: PHBackground | null;
+  /** The tiles' size: medium and large tighten the grid on phones. */
+  readonly tileSize?: HomeScreenItemSize;
 };
 
 export const HomeScreen = function HomeScreen(props: HomeScreenProps) {
@@ -26,7 +29,9 @@ export const HomeScreen = function HomeScreen(props: HomeScreenProps) {
       {/* Above the background, but isolated so a portalled modal paints over it. */}
       <div
         className={twMerge(
-          "relative z-10 m-8 flex flex-wrap justify-center gap-4 pt-12",
+          props.tileSize && props.tileSize !== "small"
+            ? "relative z-10 m-4 flex flex-wrap justify-center gap-2 pt-6 sm:m-8 sm:gap-4 sm:pt-12 lg:gap-6"
+            : "relative z-10 m-8 flex flex-wrap justify-center gap-4 pt-12",
           // tiles sit on the default gradient; over project art they get a
           // translucent panel so their labels stay readable
           background &&

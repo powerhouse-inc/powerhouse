@@ -1,11 +1,24 @@
 import { Icon } from "#design-system";
 import { twMerge } from "tailwind-merge";
 
+/** A home tile's size. "small" is the compact tile; medium and large grow the
+ * icon and the tile with the screen. */
+export type HomeScreenItemSize = "small" | "medium" | "large";
+
+// The icon box per size. The icon passed in is scaled to fill it, so a drive's
+// 32px icon image and a built-in glyph both show at the tile's size.
+const ICON_BOX: Record<Exclude<HomeScreenItemSize, "small">, string> = {
+  medium: "size-12 sm:size-16",
+  large: "size-16 sm:size-24 lg:size-32",
+};
+
 type HomeScreenItemProps = {
   readonly icon?: React.JSX.Element;
   readonly title: string;
   readonly description?: string;
   readonly containerClassName?: string;
+  /** Default "small": the compact tile. */
+  readonly size?: HomeScreenItemSize;
   readonly shareable?: boolean;
   /** Renders a real link; `onClick` can still take plain clicks in-app. */
   readonly href?: string;
@@ -28,14 +41,18 @@ export const HomeScreenItem = function HomeScreenItem(
     href,
     onClick,
     onPreload,
+    size = "small",
   } = props;
   const Element = href ? "a" : "div";
+  const grown = size !== "small";
   return (
     <Element
       href={href}
       aria-current={href ? props["aria-current"] : undefined}
       className={twMerge(
-        "relative flex h-24 w-40 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-md p-2 text-center text-sm text-foreground hover:hover-effect",
+        grown
+          ? "relative flex w-28 cursor-pointer flex-col items-center justify-start overflow-hidden rounded-xl p-3 text-center text-sm text-foreground hover:hover-effect sm:w-36 lg:w-44"
+          : "relative flex h-24 w-40 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-md p-2 text-center text-sm text-foreground hover:hover-effect",
         containerClassName,
         onClick && "cursor-pointer",
       )}
@@ -44,17 +61,39 @@ export const HomeScreenItem = function HomeScreenItem(
       onTouchStart={onPreload}
       onFocus={href ? onPreload : undefined}
     >
-      <div className="mx-auto pb-2">
-        {icon || (
-          <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
-            <span className="w-6 text-primary-foreground">
+      {grown ? (
+        <div
+          className={twMerge(
+            // `!`: the design system's Icon sizes itself inline.
+            "mx-auto mb-2 flex shrink-0 items-center justify-center *:size-full! *:object-contain",
+            ICON_BOX[size],
+          )}
+        >
+          {icon || (
+            <div className="flex items-center justify-center rounded-2xl bg-primary text-2xl font-semibold text-primary-foreground sm:text-3xl lg:text-5xl">
               {title.slice(0, 1).toUpperCase()}
-            </span>
-          </div>
-        )}
-      </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="mx-auto pb-2">
+          {icon || (
+            <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
+              <span className="w-6 text-primary-foreground">
+                {title.slice(0, 1).toUpperCase()}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
       <div className="w-full max-w-full">
-        <h3 className="w-full max-w-full truncate px-2 text-foreground">
+        <h3
+          className={
+            grown
+              ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground"
+              : "w-full max-w-full truncate px-2 text-foreground"
+          }
+        >
           {title}
         </h3>
         {description && <p className="text-muted-foreground">{description}</p>}

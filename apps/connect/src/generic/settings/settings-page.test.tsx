@@ -57,6 +57,8 @@ const CONNECT_TABS = [
   "ai-assistant",
   "package-manager",
   "default-editors",
+  // Core's route, which the generic plugin fills with its own view.
+  "appearance",
   "danger-zone",
   "about",
 ];
@@ -145,6 +147,7 @@ function mount(
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
     "default-editors": tab("editors"),
+    appearance: tab("appearance"),
     "danger-zone": tab("danger"),
     about: tab("about"),
   },
@@ -209,6 +212,7 @@ describe("Connect settings page", () => {
     expect(labels).toEqual([
       "Package Manager",
       "Default Editors",
+      "Appearance",
       "Reports",
       "Danger Zone",
       "About",
