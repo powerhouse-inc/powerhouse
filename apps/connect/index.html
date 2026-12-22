@@ -19,13 +19,20 @@
           var s = localStorage.getItem("ph:theme");
           var m = matchMedia("(prefers-color-scheme: dark)");
           var d = s === "dark" || ((!s || s === "system") && m.matches);
-          document.documentElement.classList.toggle("dark", d);
+          var r = document.documentElement;
+          var c = document.createElement("meta");
+          c.name = "theme-color";
+          document.head.appendChild(c);
+          var a = function (d) {
+            r.classList.toggle("dark", d);
+            c.content = r.style.backgroundColor = d ? "#151819" : "#fcfcfc";
+          };
+          a(d);
           // Same as builder-tools' theme-boot: follow a late OS preference.
           if (!s || s === "system") {
             var f = function () {
               var t = localStorage.getItem("ph:theme");
-              if (!t || t === "system")
-                document.documentElement.classList.toggle("dark", m.matches);
+              if (!t || t === "system") a(m.matches);
             };
             m.addEventListener("change", f);
             requestAnimationFrame(f);

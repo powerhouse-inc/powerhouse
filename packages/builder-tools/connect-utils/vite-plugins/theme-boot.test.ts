@@ -36,6 +36,9 @@ function runBootScript(options: { dark: boolean; saved?: string }) {
       listeners.push(listener);
     },
   };
+  const meta = { name: "", content: "" };
+  const tags: (typeof meta)[] = [];
+  const style = { backgroundColor: "" };
   const page = {
     location: { search: "" },
     localStorage: {
@@ -45,7 +48,10 @@ function runBootScript(options: { dark: boolean; saved?: string }) {
     matchMedia: () => media,
     requestAnimationFrame: (callback: () => void) => frames.push(callback),
     document: {
+      createElement: () => meta,
+      head: { appendChild: (tag: typeof meta) => tags.push(tag) },
       documentElement: {
+        style,
         classList: {
           toggle: (name: string, on: boolean) =>
             on ? classes.add(name) : classes.delete(name),
@@ -61,6 +67,8 @@ function runBootScript(options: { dark: boolean; saved?: string }) {
   return {
     storage,
     isDark: () => classes.has("dark"),
+    /** What the phone's bars and the page behind the app show. */
+    colors: () => [tags.map((tag) => [tag.name, tag.content]), style],
     setOsDark(dark: boolean) {
       media.matches = dark;
       for (const listener of listeners) listener();
@@ -121,5 +129,18 @@ describe("connectThemeBootPlugin", () => {
       `<head><script ${THEME_BOOT_MARKER}>/* preset */</script>`,
     );
     expect(runTransform(withMarker)).toBeUndefined();
+  });
+
+  it("colors the page and the phone's bars before the app has loaded", () => {
+    const page = runBootScript({ dark: true });
+    expect(page.colors()).toEqual([
+      [["theme-color", "#151819"]],
+      { backgroundColor: "#151819" },
+    ]);
+    page.setOsDark(false);
+    expect(page.colors()).toEqual([
+      [["theme-color", "#fcfcfc"]],
+      { backgroundColor: "#fcfcfc" },
+    ]);
   });
 });
