@@ -307,6 +307,19 @@
   --destructive: var(--color-red-900);
 }
 
+/*
+ * The list a browser draws for a <select>. It starts out white, also in dark
+ * mode, while its text takes the theme's light color: unreadable in every app
+ * that sets no background itself. Both colors together stay readable, and
+ * unlike `color-scheme: dark` leave the fields of light-only apps alone.
+ */
+@layer base {
+  .dark :is(option, optgroup) {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
