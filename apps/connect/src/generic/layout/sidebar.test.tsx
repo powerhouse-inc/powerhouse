@@ -10,6 +10,10 @@ const drive = {
 
 // The strip's items are the design system's (tested there): here, what
 // Connect passes them.
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../../utils/drive-badge-total.js"),
+);
 vi.mock("@powerhousedao/design-system/connect", () => ({
   ConnectSidebar: () => null,
   ConnectTooltipProvider: (props: { children?: React.ReactNode }) =>

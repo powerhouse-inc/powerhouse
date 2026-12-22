@@ -5,6 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BadgeTotal, titleWithBadge } from "./badge-total.js";
 import { useAppDriveBadge } from "../generic/drive-badge.js";
 
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../utils/drive-badge-total.js"),
+);
+
 const setAppBadge = vi.fn((_count: number) => Promise.resolve());
 const clearAppBadge = vi.fn(() => Promise.resolve());
 

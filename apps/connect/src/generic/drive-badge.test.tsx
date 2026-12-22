@@ -5,6 +5,11 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAppDriveBadge } from "./drive-badge.js";
 
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../utils/drive-badge-total.js"),
+);
+
 const drive = {
   header: { id: "d1", name: "Team chat", meta: { preferredEditor: "chat" } },
   state: { global: { name: "Team chat" } },
