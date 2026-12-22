@@ -1,5 +1,5 @@
 import { type PHConnectPwa } from "@powerhousedao/shared/connect";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin, PluginOption } from "vite";
@@ -153,6 +153,8 @@ export const BASE_PRECACHE: ConnectPrecacheOptions = {
     "**/*.map",
     "index.html",
     "**/*.gz",
+    // The browser keeps and updates the push worker itself.
+    "push-worker.js",
   ],
 };
 
@@ -169,6 +171,7 @@ export function staticFilesIn(dir: string): string[] {
 }
 
 const SW_FILENAME = "service-worker.ts";
+const PUSH_WORKER_FILENAME = "push-worker.js";
 
 /**
  * Absolute directory holding the hand-written service-worker source. Resolved
@@ -212,6 +215,27 @@ function phSwConfigPlugin(data: Record<string, unknown>): Plugin {
           ([key, value]) => `export const ${key} = ${JSON.stringify(value)};`,
         )
         .join("\n");
+    },
+  };
+}
+
+/**
+ * Emits the push worker as it is, beside the main one. Pages register it only
+ * when someone turns notifications on, once per sender's key.
+ */
+function pushWorkerPlugin(): Plugin {
+  return {
+    name: "ph-connect-push-worker",
+    apply: "build",
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: PUSH_WORKER_FILENAME,
+        source: readFileSync(
+          join(resolveServiceWorkerDir(), PUSH_WORKER_FILENAME),
+          "utf-8",
+        ),
+      });
     },
   };
 }
@@ -295,6 +319,7 @@ export function connectPwaPlugins(options: {
 
   return [
     connectPwaIconsPlugin(),
+    pushWorkerPlugin(),
     devManifestRevisionPlugin(),
     VitePWA({
       strategies: "injectManifest",
