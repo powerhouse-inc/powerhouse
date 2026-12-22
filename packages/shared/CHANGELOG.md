@@ -1,3 +1,13 @@
+## 6.3.0-dev.32 (2026-12-22)
+
+### 🚀 Features
+
+- **connect:** connect.app.requireSignIn shows the sign-in gate while nobody is signed in ([#3525](https://github.com/powerhouse-inc/powerhouse/pull/3525))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.31 (2026-12-21)
 
 This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
