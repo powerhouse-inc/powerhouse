@@ -14,6 +14,8 @@ const PWA_ICONS = [
   "pwa-512x512-maskable.png",
   "document-icon-192x192.png",
   "document-icon-512x512.png",
+  // The small one-colour icon of push notifications (push-worker.js).
+  "push-badge.png",
 ] as const;
 
 export function connectPwaIconsPlugin(): Plugin {
