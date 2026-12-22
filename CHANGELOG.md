@@ -1,3 +1,7 @@
+## 6.3.5 (2026-12-22)
+
+This was a version bump only, there were no code changes.
+
 ## 6.3.5-staging.1 (2026-12-22)
 
 ### 🩹 Fixes

@@ -1,7 +1,7 @@
 {
   "name": "@powerhousedao/connect",
   "productName": "Powerhouse-Connect",
-  "version": "6.3.5-staging.1",
+  "version": "6.3.5",
   "description": "Powerhouse Connect",
   "main": "dist/index.html",
   "type": "module",
