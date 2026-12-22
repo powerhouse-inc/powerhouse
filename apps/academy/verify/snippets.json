@@ -193,6 +193,11 @@
         "mode": "partial"
       }
     },
+    "04-editors/10-show-a-drive-badge.md": {
+      "6d3f84ee6dca": {
+        "mode": "project-specific"
+      }
+    },
     "05-drive-apps/02-build-the-drive-app.md": {
       "d286c7033a1e": {
         "mode": "project-specific"
