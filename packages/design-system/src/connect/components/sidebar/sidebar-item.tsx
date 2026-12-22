@@ -1,4 +1,11 @@
+import type { DriveBadge } from "@powerhousedao/shared/document-model";
 import { twMerge } from "tailwind-merge";
+import {
+  badgedName,
+  driveBadgeCount,
+  DriveBadgeMark,
+  showsDriveBadge,
+} from "../drive-badge/drive-badge.js";
 import { ConnectTooltip } from "../tooltip/tooltip.js";
 
 type SidebarItemProps = {
@@ -15,6 +22,8 @@ type SidebarItemProps = {
   onClick?(this: void, event: React.MouseEvent<HTMLElement>): void;
   /** Called on hover or touch, before a likely click. */
   readonly onPreload?: () => void;
+  /** A number on the icon, or an unread mark at the strip's edge. */
+  readonly badge?: DriveBadge | null;
 };
 export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
   const {
@@ -26,6 +35,7 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
     href,
     onClick,
     onPreload,
+    badge,
   } = props;
   const Element = href ? "a" : onClick ? "button" : "div";
   const current = href ? props["aria-current"] : undefined;
@@ -49,7 +59,7 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
         href={href}
         type={Element === "button" ? "button" : undefined}
         // The strip shows only icons: the name and description are for assistive tech.
-        aria-label={title}
+        aria-label={badgedName(title, badge)}
         aria-description={description}
         aria-current={current}
         className={twMerge(
@@ -76,17 +86,36 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
             active && "hidden",
           )}
         />
+        {showsDriveBadge(badge) && !active && (
+          // Discord's unread bar: it grows on hover and gives way to the open item's.
+          <div
+            data-slot="unread-mark"
+            className="absolute top-1/2 left-0 h-2 w-1 -translate-y-1/2 rounded-r-sm bg-foreground transition-all group-hover/sidebar-item:h-6 group-aria-[current=page]/sidebar-item:hidden max-sm:hidden"
+          />
+        )}
         <div className="mx-auto py-4 max-sm:px-3 max-sm:py-2">
-          {icon || (
-            <div
-              aria-hidden
-              className="flex size-8 items-center justify-center rounded-lg bg-primary"
-            >
-              <span className="text-sm font-medium text-primary-foreground">
-                {title.slice(0, 1).toUpperCase()}
-              </span>
-            </div>
-          )}
+          <div className="relative">
+            {icon || (
+              <div
+                aria-hidden
+                className="flex size-8 items-center justify-center rounded-lg bg-primary"
+              >
+                <span className="text-sm font-medium text-primary-foreground">
+                  {title.slice(0, 1).toUpperCase()}
+                </span>
+              </div>
+            )}
+            {driveBadgeCount(badge) ? (
+              // Smaller than a tile's: the strip's icons are small.
+              <DriveBadgeMark
+                badge={badge}
+                className="-right-2.5 -bottom-1.5 h-4 min-w-4 px-1 text-[10px] leading-4"
+              />
+            ) : (
+              // Small screens hide the edge bars, so a dot marks unread there.
+              <DriveBadgeMark badge={badge} className="sm:hidden" />
+            )}
+          </div>
         </div>
       </Element>
     </ConnectTooltip>

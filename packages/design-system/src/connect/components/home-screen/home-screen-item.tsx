@@ -1,5 +1,11 @@
 import { Icon } from "#design-system";
+import type { DriveBadge } from "@powerhousedao/shared/document-model";
 import { twMerge } from "tailwind-merge";
+import {
+  badgedName,
+  DriveBadgeMark,
+  showsDriveBadge,
+} from "../drive-badge/drive-badge.js";
 
 /** A home tile's size. "small" is the compact tile; medium and large grow the
  * icon and the tile with the screen. */
@@ -28,6 +34,8 @@ type HomeScreenItemProps = {
   onClick?(this: void, event: React.MouseEvent<HTMLElement>): void;
   /** Called on hover or touch, before a likely click. */
   readonly onPreload?: () => void;
+  /** A number or unread mark on the icon's corner, e.g. from the drive's app. */
+  readonly badge?: DriveBadge | null;
 };
 export const HomeScreenItem = function HomeScreenItem(
   props: HomeScreenItemProps,
@@ -41,6 +49,7 @@ export const HomeScreenItem = function HomeScreenItem(
     href,
     onClick,
     onPreload,
+    badge,
     size = "small",
   } = props;
   const Element = href ? "a" : "div";
@@ -62,28 +71,35 @@ export const HomeScreenItem = function HomeScreenItem(
       onFocus={href ? onPreload : undefined}
     >
       {grown ? (
-        <div
-          className={twMerge(
-            // `!`: the design system's Icon sizes itself inline.
-            "mx-auto mb-2 flex shrink-0 items-center justify-center *:size-full! *:object-contain",
-            ICON_BOX[size],
-          )}
-        >
-          {icon || (
-            <div className="flex items-center justify-center rounded-2xl bg-primary text-2xl font-semibold text-primary-foreground sm:text-3xl lg:text-5xl">
-              {title.slice(0, 1).toUpperCase()}
-            </div>
-          )}
+        // The badge sits beside the icon box, whose children are all stretched.
+        <div className="relative mx-auto mb-2 shrink-0">
+          <div
+            className={twMerge(
+              // `!`: the design system's Icon sizes itself inline.
+              "flex items-center justify-center *:size-full! *:object-contain",
+              ICON_BOX[size],
+            )}
+          >
+            {icon || (
+              <div className="flex items-center justify-center rounded-2xl bg-primary text-2xl font-semibold text-primary-foreground sm:text-3xl lg:text-5xl">
+                {title.slice(0, 1).toUpperCase()}
+              </div>
+            )}
+          </div>
+          <DriveBadgeMark badge={badge} />
         </div>
       ) : (
         <div className="mx-auto pb-2">
-          {icon || (
-            <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
-              <span className="w-6 text-primary-foreground">
-                {title.slice(0, 1).toUpperCase()}
-              </span>
-            </div>
-          )}
+          <div className="relative">
+            {icon || (
+              <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
+                <span className="w-6 text-primary-foreground">
+                  {title.slice(0, 1).toUpperCase()}
+                </span>
+              </div>
+            )}
+            <DriveBadgeMark badge={badge} />
+          </div>
         </div>
       )}
       <div className="w-full max-w-full">
@@ -95,6 +111,11 @@ export const HomeScreenItem = function HomeScreenItem(
           }
         >
           {title}
+          {showsDriveBadge(badge) && (
+            <span className="sr-only">
+              {badgedName(title, badge).slice(title.length)}
+            </span>
+          )}
         </h3>
         {description && <p className="text-muted-foreground">{description}</p>}
       </div>

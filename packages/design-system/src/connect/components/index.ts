@@ -33,6 +33,7 @@ export * from "./form/add-remote-drive-form.js";
 export * from "./formatted-json-viewer.js";
 export * from "./branding/background-layers.js";
 export * from "./branding/connect-branding.js";
+export * from "./drive-badge/drive-badge.js";
 export * from "./home-screen/home-background-image.js";
 export * from "./home-screen/home-screen-add-drive-item.js";
 export * from "./home-screen/home-screen-item.js";
