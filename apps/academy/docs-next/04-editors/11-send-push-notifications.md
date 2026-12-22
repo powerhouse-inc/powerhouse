@@ -9,7 +9,7 @@ A drive app can notify people through their browser or phone while Connect is cl
 
 ## What people need
 
-- Connect built with offline support (`connect.app.offline`, on by default). It isn't available in development.
+- Connect built with offline support (`connect.app.offline`, on by default). Without it, and in development, `subscribeToPush` rejects.
 - On iPhone and iPad, iOS 16.4 or later and Connect added to the Home Screen.
 - To allow notifications when the browser asks.
 

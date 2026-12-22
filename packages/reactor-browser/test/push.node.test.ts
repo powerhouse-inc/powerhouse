@@ -113,8 +113,12 @@ function browser(
 afterEach(() => vi.unstubAllGlobals());
 
 describe("pushSupport", () => {
-  it("is ready where Connect's worker runs", () => {
+  it("is ready, also before Connect's offline worker has started", () => {
     browser();
+    expect(pushSupport()).toBe("ready");
+    vi.unstubAllGlobals();
+    // The first visit, or after a forced reload.
+    browser({ controlled: false });
     expect(pushSupport()).toBe("ready");
   });
 
@@ -131,12 +135,8 @@ describe("pushSupport", () => {
     expect(pushSupport()).toBe("denied");
   });
 
-  it("is unsupported without push, or without Connect's worker", () => {
+  it("is unsupported without push", () => {
     browser({ notifications: false });
-    expect(pushSupport()).toBe("unsupported");
-    vi.unstubAllGlobals();
-    // Development, or a deployment with offline support off.
-    browser({ controlled: false });
     expect(pushSupport()).toBe("unsupported");
   });
 
@@ -182,10 +182,20 @@ describe("subscribing", () => {
     expect(container.register).not.toHaveBeenCalled();
   });
 
-  it("asks for permission before anything else, while the click still counts", () => {
+  it("says so when this Connect has no push worker", async () => {
+    // Development, or a deployment with offline support off.
+    const { container } = browser();
+    container.register.mockRejectedValueOnce(new TypeError("bad MIME type"));
+    await expect(subscribeToPush(KEY_A)).rejects.toThrow(
+      /This Connect can't show push notifications/,
+    );
+  });
+
+  it("asks for permission before anything else, while the click still counts", async () => {
     const { requestPermission } = browser();
-    void subscribeToPush(KEY_A);
+    const done = subscribeToPush(KEY_A);
     expect(requestPermission).toHaveBeenCalled();
+    await done;
   });
 });
 
