@@ -1,3 +1,7 @@
+## 6.3.4 (2026-12-22)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
 ## 6.3.4-staging.2 (2026-12-22)
 
 This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
