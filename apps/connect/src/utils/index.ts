@@ -11,6 +11,7 @@ export * from "./open-file-uploads.js";
 export * from "./open-from-push.js";
 export * from "./openUrl.js";
 export * from "./package-json.js";
+export * from "./page-color.js";
 export * from "./path.js";
 export * from "./pwa-idb.js";
 export * from "./pwa-manifest-link.js";
