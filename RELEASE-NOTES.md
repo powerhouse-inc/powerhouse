@@ -1,5 +1,23 @@
 # Release Changelog
 
+## 🚀 **v6.3.5**
+
+A patch release for Connect: dark mode reaches the places the browser and the phone draw themselves.
+
+---
+
+### BUG FIXES
+
+#### 🌙 A phone's bars follow the theme (#3530)
+
+Installed as an app on a phone, Connect in dark mode had a white status bar above and a white bar below. Connect now gives the browser its theme's background color, from the first moment and when the theme changes, and colors the page behind the app with it. A project's own theme color works too. The splash screen keeps the color of the app manifest, which can't follow the theme. How the bar at the bottom looks is up to the phone.
+
+#### 📋 Dropdown lists are readable in dark mode in every app (#3530)
+
+The list a browser draws for a `<select>` starts out white, while its text took the dark theme's light color: near-white on white in apps that set no background themselves. The theme now sets both colors for these lists. Packages don't need an update.
+
+✅ **What to try:** switch Connect to dark mode and open a dropdown in an app, or open the installed Connect on a phone.
+
 ## 🚀 **v6.3.4**
 
 A patch release for Connect: drive apps can send push notifications, and Connect shows how much waits on its app icon and in the page title.
