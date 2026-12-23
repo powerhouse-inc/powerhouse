@@ -1,5 +1,19 @@
 # Release Changelog
 
+## 🚀 **v6.3.8**
+
+A patch release for Switchboard: apps are up to date sooner after an update.
+
+---
+
+### BUG FIXES
+
+#### ⏱️ Quick rebuilds go first (#3536)
+
+After a package update, Switchboard reads its whole history again for each processor, a few at a time. A quick one had to wait until every slow one before it was completely done: on an environment with 98,000 operations, chat messages showed up more than ten minutes late. Processors that replay without state (`replayState: "operations"`) now go first, and a slow replay lets them in after its current page. Nothing changes for other processors.
+
+✅ **What to try:** update a package with an index of its own and watch how soon its data is complete.
+
 ## 🚀 **v6.3.7**
 
 A patch release for Connect on phones.
