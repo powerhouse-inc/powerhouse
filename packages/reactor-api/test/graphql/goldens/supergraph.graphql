@@ -2380,6 +2380,9 @@ type InspectorAccess {
   sql: Boolean!
 }
 
+"""
+The `JSONObject` scalar type represents JSON objects as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
 scalar JSONObject
 
 """
@@ -2451,95 +2454,6 @@ input MultiCurrencyConversions {
 }
 
 type Mutation {
-  setDocumentProtection(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    protected: Boolean!
-  ): DocumentProtectionInfo!
-  transferDocumentOwnership(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    newOwnerAddress: String!
-  ): DocumentProtectionInfo!
-  grantDocumentPermission(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    userAddress: String!
-    permission: DocumentPermissionLevel!
-  ): DocumentPermissionEntry!
-  revokeDocumentPermission(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    userAddress: String!
-  ): Boolean!
-  grantOperationPermission(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    operationType: String!
-    userAddress: String!
-  ): OperationUserPermission!
-  revokeOperationPermission(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    operationType: String!
-    userAddress: String!
-  ): Boolean!
-  DocumentDrive: DocumentDriveMutations!
-  DocumentModel: DocumentModelMutations!
-  """
-  Clears a processor's error and replays from its cursor.
-  """
-  inspectionRetryProcessor(processorId: String!): Boolean!
-  """
-  Replays a processor. With clear, it and the processors sharing its clear
-  scope are cleared and replayed from their floor; otherwise its cursor moves
-  back to fromOrdinal, between its floor and its cursor. Answers once the
-  replay ends or has run for two seconds; its progress shows in the
-  processor's lastOrdinal, and a later failure in its status and the log.
-  """
-  inspectionRerunProcessor(
-    processorId: String!
-    clear: Boolean!
-    fromOrdinal: Float!
-  ): Boolean!
-  """
-  Sets the pace of processor backfills: mode dynamic hands the level to the
-  load controller (level must be absent); mode fixed holds level, 0-7.
-  """
-  inspectionSetCatchUpPriority(mode: String!, level: Int): Boolean!
-  """
-  Starts or stops memory telemetry, or changes its interval or outputs, without a restart.
-  """
-  inspectionSetMemoryTelemetry(
-    enabled: Boolean!
-    intervalMs: Int
-    outputs: [String!]
-  ): Boolean!
-  """
-  Writes a V8 heap snapshot of the main thread and returns its path on the
-  host. Blocks the server for seconds to minutes. force skips the check for
-  free memory.
-  """
-  inspectionWriteHeapSnapshot(force: Boolean): String!
-  """
-  Starts a keyframe clean-up and answers at once; poll
-  inspectionKeyframeCleanup. A dry run only reports. Otherwise it applies the
-  configured keep and removes the keyframes of deleted documents. Refused
-  while another run or a reclaim is going.
-  """
-  inspectionStartKeyframeCleanup(
-    dryRun: Boolean!
-  ): InspectionKeyframeCleanupRun!
-  """
-  Stops a running keyframe clean-up after its current statement.
-  """
-  inspectionCancelKeyframeCleanup: Boolean!
-  """
-  Rewrites the Keyframe table to give its dead space back to the disk, once
-  the store is quiet; poll inspectionKeyframeReclaim. Where the host has no
-  way to do that, it answers with what to do by hand.
-  """
-  inspectionReclaimKeyframeSpace: InspectionKeyframeReclaim!
   createDocument(
     document: JSONObject!
     parentIdOrSlug: String
@@ -2684,6 +2598,95 @@ type Mutation {
     envelopes: [SyncEnvelopeInput!]!
     peerManifestRevision: String
   ): Boolean!
+  """
+  Clears a processor's error and replays from its cursor.
+  """
+  inspectionRetryProcessor(processorId: String!): Boolean!
+  """
+  Replays a processor. With clear, it and the processors sharing its clear
+  scope are cleared and replayed from their floor; otherwise its cursor moves
+  back to fromOrdinal, between its floor and its cursor. Answers once the
+  replay ends or has run for two seconds; its progress shows in the
+  processor's lastOrdinal, and a later failure in its status and the log.
+  """
+  inspectionRerunProcessor(
+    processorId: String!
+    clear: Boolean!
+    fromOrdinal: Float!
+  ): Boolean!
+  """
+  Sets the pace of processor backfills: mode dynamic hands the level to the
+  load controller (level must be absent); mode fixed holds level, 0-7.
+  """
+  inspectionSetCatchUpPriority(mode: String!, level: Int): Boolean!
+  """
+  Starts or stops memory telemetry, or changes its interval or outputs, without a restart.
+  """
+  inspectionSetMemoryTelemetry(
+    enabled: Boolean!
+    intervalMs: Int
+    outputs: [String!]
+  ): Boolean!
+  """
+  Writes a V8 heap snapshot of the main thread and returns its path on the
+  host. Blocks the server for seconds to minutes. force skips the check for
+  free memory.
+  """
+  inspectionWriteHeapSnapshot(force: Boolean): String!
+  """
+  Starts a keyframe clean-up and answers at once; poll
+  inspectionKeyframeCleanup. A dry run only reports. Otherwise it applies the
+  configured keep and removes the keyframes of deleted documents. Refused
+  while another run or a reclaim is going.
+  """
+  inspectionStartKeyframeCleanup(
+    dryRun: Boolean!
+  ): InspectionKeyframeCleanupRun!
+  """
+  Stops a running keyframe clean-up after its current statement.
+  """
+  inspectionCancelKeyframeCleanup: Boolean!
+  """
+  Rewrites the Keyframe table to give its dead space back to the disk, once
+  the store is quiet; poll inspectionKeyframeReclaim. Where the host has no
+  way to do that, it answers with what to do by hand.
+  """
+  inspectionReclaimKeyframeSpace: InspectionKeyframeReclaim!
+  setDocumentProtection(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    protected: Boolean!
+  ): DocumentProtectionInfo!
+  transferDocumentOwnership(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    newOwnerAddress: String!
+  ): DocumentProtectionInfo!
+  grantDocumentPermission(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    userAddress: String!
+    permission: DocumentPermissionLevel!
+  ): DocumentPermissionEntry!
+  revokeDocumentPermission(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    userAddress: String!
+  ): Boolean!
+  grantOperationPermission(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    operationType: String!
+    userAddress: String!
+  ): OperationUserPermission!
+  revokeOperationPermission(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    operationType: String!
+    userAddress: String!
+  ): Boolean!
+  DocumentDrive: DocumentDriveMutations!
+  DocumentModel: DocumentModelMutations!
 }
 
 scalar OID
@@ -2836,37 +2839,7 @@ enum PropagationMode {
 
 type Query {
   analytics: AnalyticsQuery
-  documentAccess(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-  ): DocumentAccessInfo!
-  documentProtection(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-  ): DocumentProtectionInfo!
-  userDocumentPermissions: [DocumentPermissionEntry!]!
-  operationPermissions(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    operationType: String!
-  ): OperationPermissionsInfo!
-  canExecuteOperation(
-    documentIdOrSlug: String
-    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
-    operationType: String!
-  ): Boolean!
-  DocumentDrive: DocumentDriveQueries!
-  DocumentModel: DocumentModelQueries!
-  inspection: ReactorInspection!
-  inspectionAdmin: InspectionAdmin!
-  """
-  The running or latest keyframe clean-up.
-  """
-  inspectionKeyframeCleanup: InspectionKeyframeCleanupRun
-  """
-  The running or latest reclaim of the Keyframe table's disk space.
-  """
-  inspectionKeyframeReclaim: InspectionKeyframeReclaim
+  system: SystemInfo!
   documentModels(
     namespace: String
     paging: PagingInput
@@ -2988,7 +2961,37 @@ type Query {
   ): DriveNodePage!
   driveNode(driveId: ID!, id: ID!): DriveNode
   driveDescendants(driveId: ID!, root: ID!): [DriveNode!]!
-  system: SystemInfo!
+  inspection: ReactorInspection!
+  inspectionAdmin: InspectionAdmin!
+  """
+  The running or latest keyframe clean-up.
+  """
+  inspectionKeyframeCleanup: InspectionKeyframeCleanupRun
+  """
+  The running or latest reclaim of the Keyframe table's disk space.
+  """
+  inspectionKeyframeReclaim: InspectionKeyframeReclaim
+  documentAccess(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+  ): DocumentAccessInfo!
+  documentProtection(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+  ): DocumentProtectionInfo!
+  userDocumentPermissions: [DocumentPermissionEntry!]!
+  operationPermissions(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    operationType: String!
+  ): OperationPermissionsInfo!
+  canExecuteOperation(
+    documentIdOrSlug: String
+    documentId: String @deprecated(reason: "Use documentIdOrSlug.")
+    operationType: String!
+  ): Boolean!
+  DocumentDrive: DocumentDriveQueries!
+  DocumentModel: DocumentModelQueries!
 }
 
 """
@@ -3229,6 +3232,9 @@ type UndoRedoTargets {
   redoTarget: String
 }
 
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
 scalar Unknown
 
 scalar Upload

@@ -1,5 +1,4 @@
 import { createRequire } from "node:module";
-import { ApolloGateway, LocalCompose } from "@apollo/gateway";
 import type {
   IReactorReadClient,
   IReactorWriteClient,
@@ -24,6 +23,7 @@ import {
   buildSubgraphSchemaModule,
   createSchema,
 } from "../src/utils/create-schema.js";
+import { mergeSubgraphSchemas } from "../src/graphql/gateway/adapter-gateway-stitching.js";
 
 // The CommonJS build @apollo/subgraph uses; vite would hand this file the ESM one.
 const { graphql, isInputObjectType, isObjectType } = createRequire(
@@ -255,51 +255,46 @@ describe("document model subgraph argument names", () => {
     }
   });
 
-  it("keeps deprecations in the composed API schema", async () => {
+  it("keeps deprecations in the merged supergraph schema", () => {
     const subgraph = buildSubgraph([]);
-    const gateway = new ApolloGateway({
-      supergraphSdl: new LocalCompose({
-        localServiceList: [
-          {
-            name: "ledger",
-            typeDefs: buildSubgraphSchemaModule(
-              [MODULE],
-              subgraph.resolvers,
-              subgraph.typeDefs,
-            ).typeDefs,
-            url: "http://localhost/ledger",
-          },
-        ],
-      }),
-    });
+    const module = buildSubgraphSchemaModule(
+      [MODULE],
+      subgraph.resolvers,
+      subgraph.typeDefs,
+    );
+    const api = mergeSubgraphSchemas(
+      [
+        {
+          name: "ledger",
+          typeDefs: module.typeDefs,
+          resolvers: module.resolvers,
+          url: "http://localhost/ledger",
+        },
+      ],
+      "last",
+    );
 
-    try {
-      const { schema: api } = await gateway.load();
-
-      for (const pair of PAIRS) {
-        const typeName = `${NAMESPACE}${pair.kind === "query" ? "Queries" : "Mutations"}`;
-        const type = api.getType(typeName);
-        if (!isObjectType(type)) throw new Error(typeName);
-        const field = Object.values(type.getFields()).find(
-          ({ name }) => name === pair.field,
-        );
-        if (!field) throw new Error(pair.field);
-        const reasons = Object.fromEntries(
-          field.args.map((arg) => [arg.name, arg.deprecationReason ?? null]),
-        );
-        expect(reasons, pair.field).toMatchObject({
-          [pair.current]: null,
-          [pair.deprecated]: `Use ${pair.current}.`,
-        });
-      }
-
-      const search = api.getType(`${NAMESPACE}_SearchFilterInput`);
-      if (!isInputObjectType(search)) throw new Error("SearchFilterInput");
-      expect(search.getFields()).toMatchObject({
-        identifiers: { deprecationReason: "Ignored. Filter by parentId." },
+    for (const pair of PAIRS) {
+      const typeName = `${NAMESPACE}${pair.kind === "query" ? "Queries" : "Mutations"}`;
+      const type = api.getType(typeName);
+      if (!isObjectType(type)) throw new Error(typeName);
+      const field = Object.values(type.getFields()).find(
+        ({ name }) => name === pair.field,
+      );
+      if (!field) throw new Error(pair.field);
+      const reasons = Object.fromEntries(
+        field.args.map((arg) => [arg.name, arg.deprecationReason ?? null]),
+      );
+      expect(reasons, pair.field).toMatchObject({
+        [pair.current]: null,
+        [pair.deprecated]: `Use ${pair.current}.`,
       });
-    } finally {
-      await gateway.stop();
     }
+
+    const search = api.getType(`${NAMESPACE}_SearchFilterInput`);
+    if (!isInputObjectType(search)) throw new Error("SearchFilterInput");
+    expect(search.getFields()).toMatchObject({
+      identifiers: { deprecationReason: "Ignored. Filter by parentId." },
+    });
   });
 });

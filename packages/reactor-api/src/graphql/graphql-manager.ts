@@ -143,11 +143,11 @@ import {
   type WsConnection,
   type WsHandlers,
 } from "./gateway/types.js";
+import { withoutFederationDirectives } from "./gateway/federation-directives.js";
 import {
   createGraphQLSSEHandler,
   SSEStreams,
   mergeStreamSubgraphs,
-  withoutFederationDirectives,
 } from "./sse.js";
 
 const NON_MODEL_TYPE_NAMES = new Set([
@@ -1950,12 +1950,12 @@ export class GraphQLManager {
 
     try {
       await this.gatewayAdapter.updateSupergraph();
-      this.logger.debug("Updated Apollo Gateway supergraph");
+      this.logger.debug("Updated the supergraph");
     } catch (error) {
       reportFailure(
         this.#reporting,
         error,
-        "Failed to update Apollo Gateway supergraph: @error",
+        "Failed to update the supergraph: @error",
       );
     }
 
@@ -2046,7 +2046,7 @@ export class GraphQLManager {
 
     await this.#wsRouter.dispose();
 
-    // Stop all Apollo servers (per-subgraph + federation gateway) via the adapter.
+    // Stop every subgraph server and the supergraph via the adapter.
     await this.gatewayAdapter.stop();
 
     return new Promise((resolve) => {
@@ -2376,7 +2376,7 @@ export class GraphQLManager {
         name: subgraphPath.replace("/", ":"),
         typeDefs: module.typeDefs,
         // In-process form: the stitching adapter merges these resolvers into
-        // the supergraph; federation adapters ignore the field.
+        // the supergraph; the Mercurius federation adapter ignores the field.
         resolvers: module.resolvers,
         url: `${herokuOrLocal}${subgraphPath}`,
       });

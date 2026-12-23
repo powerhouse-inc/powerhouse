@@ -2,7 +2,12 @@ import type { ILogger } from "document-model";
 import type { Context } from "../types.js";
 import type { IGatewayAdapter, IHttpAdapter } from "./types.js";
 
-export type GatewayAdapterType = "apollo" | "mercurius" | "stitching";
+/**
+ * `stitching` (the default) merges every subgraph into one in-process schema
+ * with graphql-tools; `mercurius` is a federation gateway for the Fastify
+ * HTTP adapter.
+ */
+export type GatewayAdapterType = "mercurius" | "stitching";
 export type HttpAdapterType = "express" | "fastify";
 
 export async function createGatewayAdapter(
@@ -10,11 +15,6 @@ export async function createGatewayAdapter(
   logger: ILogger,
 ): Promise<IGatewayAdapter<Context>> {
   switch (type) {
-    case "apollo": {
-      const { ApolloGatewayAdapter } =
-        await import("./adapter-gateway-apollo.js");
-      return new ApolloGatewayAdapter(logger);
-    }
     case "mercurius": {
       const { MercuriusGatewayAdapter } =
         await import("./adapter-gateway-mercurius.js");
