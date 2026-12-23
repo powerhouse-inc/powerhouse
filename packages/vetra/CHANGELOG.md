@@ -1,3 +1,7 @@
+## 6.3.9 (2026-12-23)
+
+This was a version bump only for @powerhousedao/vetra to align it with other projects, there were no code changes.
+
 ## 6.3.9-staging.1 (2026-12-23)
 
 ### 🚀 Features
