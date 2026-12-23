@@ -1,3 +1,13 @@
+## 6.3.7-staging.1 (2026-12-23)
+
+### 🩹 Fixes
+
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([a1cc732303](https://github.com/powerhouse-inc/powerhouse/commit/a1cc732303))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.6 (2026-12-23)
 
 This was a version bump only for @powerhousedao/builder-tools to align it with other projects, there were no code changes.
