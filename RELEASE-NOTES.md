@@ -1,5 +1,23 @@
 # Release Changelog
 
+## 🚀 **v6.3.7**
+
+A patch release for Connect on phones.
+
+---
+
+### BUG FIXES
+
+#### 📱 App icons keep their size (#3533)
+
+With several apps, the icons in a phone's bottom bar shrank until they were hardly visible. They now keep their size, the bar scrolls sideways, and the open app is scrolled into view.
+
+#### 🌙 No white strip under the bar in dark mode (#3533, #3534)
+
+Connect now draws behind the phone's gesture bar, and its default install colors are dark instead of white. An app that is already installed takes these colors over after a while, or when you install it again. Colors set in a project's own `pwa` settings and a page's own `viewport-fit` still win.
+
+✅ **What to try:** open the installed Connect on a phone with more than five apps, in dark mode.
+
 ## 🚀 **v6.3.6**
 
 A patch release for people who run their own package registry: they can now decide who may publish.
