@@ -388,18 +388,19 @@ export const connectDrivesSchema = z
 
 export const connectRenownRainbowAdapterSchema = z
   .strictObject({
-    walletConnectProjectId: z
-      .string()
-      .optional()
-      .describe(
-        "WalletConnect project id; required for this adapter to function.",
-      ),
+    walletConnectProjectId: z.string().optional().meta({
+      deprecated: true,
+      description:
+        "No longer used: WalletConnect is not part of Connect. Accepted so existing configs stay valid; setting it logs a warning.",
+    }),
     infuraProjectId: z
       .string()
       .optional()
       .describe("Optional Infura project id used to build RPC transports."),
   })
-  .describe("wagmi + RainbowKit external-wallet adapter config.");
+  .describe(
+    "Browser-wallet adapter (wagmi): wallets that announce themselves in the page, such as MetaMask and Frame, and Safe Apps. Named rainbow from when it used RainbowKit.",
+  );
 
 export const connectRenownPrivyAdapterSchema = z
   .strictObject({

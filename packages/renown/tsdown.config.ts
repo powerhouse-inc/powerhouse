@@ -28,9 +28,9 @@ export default defineConfig({
       /^node:/,
       "react",
       "wagmi",
-      // Regex so subpaths stay external too (e.g. the "/styles.css" import the
-      // rainbow adapter pulls in — the host bundler resolves it lazily).
-      /^@rainbow-me\/rainbowkit(\/.*)?$/,
+      // Its subpaths too (wagmi/actions, /chains, /connectors).
+      /^wagmi\//,
+      "react-dom",
       "@tanstack/react-query",
       "@privy-io/react-auth",
     ],

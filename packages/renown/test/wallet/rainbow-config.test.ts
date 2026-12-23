@@ -1,63 +1,80 @@
-import { getDefaultWallets as rainbowGetDefaultWallets } from "@rainbow-me/rainbowkit";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { base, mainnet, polygon } from "wagmi/chains";
 import { buildWagmiConfig } from "../../src/wallet/rainbow/config.js";
-import { walletsWithoutWalletConnect } from "../../src/wallet/rainbow/config.js";
 
-// RainbowKit's exports map has no "types" condition, so type-aware lint sees its
-// exports as error-typed; assert the shapes we read.
-type Probe = (params: { projectId: string }) => { id?: string } | undefined;
-const getDefaultWallets = rainbowGetDefaultWallets as () => {
-  wallets: { wallets: unknown[] }[];
-};
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
-// A wallet creator returns a descriptor carrying a stable string `id`.
-function ids(groups: { wallets: unknown[] }[]): (string | undefined)[] {
-  return groups.flatMap((group) =>
-    group.wallets.map(
-      (create) => (create as Probe)({ projectId: "probe" })?.id,
-    ),
-  );
-}
-
-// All reach WalletConnect, so none can work without a project id.
-const NEEDS_WALLET_CONNECT = ["walletConnect", "rainbow", "metaMask"];
-
-describe("walletsWithoutWalletConnect", () => {
-  it("offers only the wallets that never reach WalletConnect", () => {
-    expect(ids(walletsWithoutWalletConnect())).toEqual(["injected", "safe"]);
+describe("buildWagmiConfig connectors", () => {
+  it("offers browser wallets and Safe, nothing else", () => {
+    const config = buildWagmiConfig({});
+    expect(config.connectors.map((connector) => connector.id)).toEqual([
+      "injected",
+      "safe",
+    ]);
   });
 
-  it("excludes every WalletConnect-dependent wallet", () => {
-    const offered = ids(walletsWithoutWalletConnect());
-    for (const id of NEEDS_WALLET_CONNECT) {
-      expect(offered).not.toContain(id);
+  it("adds no WalletConnect connector, even with a project id", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const config = buildWagmiConfig({ walletConnectProjectId: "test" });
+    expect(config.connectors.map((connector) => connector.id)).toEqual([
+      "injected",
+      "safe",
+    ]);
+  });
+
+  it("says once that a WalletConnect project id is no longer used", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    buildWagmiConfig({ walletConnectProjectId: "test" });
+    expect(
+      warn.mock.calls.filter(([message]) =>
+        String(message).includes("walletConnectProjectId"),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("adds each wallet that announces itself (EIP-6963), such as Frame", async () => {
+    vi.stubGlobal("window", new EventTarget());
+    try {
+      const config = buildWagmiConfig({});
+      // WagmiProvider hydrates on mount; wagmi ignores announcements before.
+      // `persist` is the zustand middleware's, not in wagmi's public type.
+      const store = config._internal.store as unknown as {
+        persist: { rehydrate(): Promise<void> };
+      };
+      await store.persist.rehydrate();
+      window.dispatchEvent(
+        new CustomEvent("eip6963:announceProvider", {
+          detail: Object.freeze({
+            info: {
+              uuid: "9a7c2b0e-0000-4000-8000-000000000001",
+              name: "Frame",
+              icon: "data:image/svg+xml;base64,ZnI=",
+              rdns: "sh.frame",
+            },
+            provider: { request: () => Promise.resolve(null) },
+          }),
+        }),
+      );
+      expect(
+        config.connectors.map((connector) => [connector.id, connector.name]),
+      ).toContainEqual(["sh.frame", "Frame"]);
+    } finally {
+      vi.unstubAllGlobals();
     }
-  });
-
-  // Pins why the list is built by hand rather than filtered.
-  it("is not just RainbowKit's defaults minus WalletConnect", () => {
-    const defaults = ids(getDefaultWallets().wallets);
-    expect(defaults).toContain("walletConnect");
-    const dependent = defaults.filter((id) =>
-      NEEDS_WALLET_CONNECT.includes(id ?? ""),
-    );
-    expect(dependent.length).toBeGreaterThan(1);
   });
 });
 
 describe("buildWagmiConfig chains", () => {
   // The narrow default is a bundle-size decision, so pin it.
   it("defaults to Ethereum mainnet alone", () => {
-    const config = buildWagmiConfig({ walletConnectProjectId: "test" });
+    const config = buildWagmiConfig({});
     expect(config.chains.map((chain) => chain.id)).toEqual([mainnet.id]);
   });
 
   it("uses the chains it is given, in order", () => {
-    const config = buildWagmiConfig({
-      walletConnectProjectId: "test",
-      chains: [polygon, mainnet, base],
-    });
+    const config = buildWagmiConfig({ chains: [polygon, mainnet, base] });
     expect(config.chains.map((chain) => chain.id)).toEqual([
       polygon.id,
       mainnet.id,
@@ -66,10 +83,7 @@ describe("buildWagmiConfig chains", () => {
   });
 
   it("builds one transport per configured chain", () => {
-    const config = buildWagmiConfig({
-      walletConnectProjectId: "test",
-      chains: [mainnet, polygon],
-    });
+    const config = buildWagmiConfig({ chains: [mainnet, polygon] });
     expect(Object.keys(config._internal.transports).map(Number)).toEqual([
       mainnet.id,
       polygon.id,

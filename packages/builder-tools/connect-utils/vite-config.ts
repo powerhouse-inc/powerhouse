@@ -68,6 +68,7 @@ import { reactorWorkerDevPlugin } from "./vite-plugins/reactor-worker-dev.js";
 import { connectThemeBootPlugin } from "./vite-plugins/theme-boot.js";
 import { connectViewportFitPlugin } from "./vite-plugins/viewport-fit.js";
 import { vendorImportMapPlugin } from "./vite-plugins/vendor-import-map.js";
+import { walletConnectStubPlugin } from "./vite-plugins/walletconnect-stub.js";
 
 export function getConnectHtmlTags(
   options: {
@@ -584,6 +585,9 @@ export function getConnectBaseViteConfig(options: IConnectOptions) {
         packages: localPackagesFromConfig,
         projectRoot: options.dirname,
       }),
+      // Privy's sign-in ships without WalletConnect, whose licence does not
+      // allow shipping it with Connect.
+      walletConnectStubPlugin(),
       // Dev-only: rewrite the importmap to Vite's pre-bundled React so Connect
       // and CDN editors share one instance (build uses reactSelfHostPlugin).
       devReactImportmapPlugin(options.dirname, mountedRoutesDir),
