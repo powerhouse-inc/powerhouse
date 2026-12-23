@@ -1,3 +1,7 @@
+## 6.3.7-staging.2 (2026-12-23)
+
+This was a version bump only for analytics-engine to align it with other projects, there were no code changes.
+
 ## 6.3.7-staging.1 (2026-12-23)
 
 This was a version bump only for analytics-engine to align it with other projects, there were no code changes.

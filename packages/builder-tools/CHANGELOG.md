@@ -1,3 +1,13 @@
+## 6.3.7-staging.2 (2026-12-23)
+
+### 🩹 Fixes
+
+- **builder-tools:** every Connect app draws behind a phone's gesture bar ([b5c06e88b3](https://github.com/powerhouse-inc/powerhouse/commit/b5c06e88b3))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.7-staging.1 (2026-12-23)
 
 ### 🩹 Fixes

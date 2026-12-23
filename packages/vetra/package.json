@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/vetra",
-  "version": "6.3.7-staging.1",
+  "version": "6.3.7-staging.2",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,
