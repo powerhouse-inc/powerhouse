@@ -101,6 +101,8 @@ A replay delivers operations the host reads back from its operation index: a pro
 
 A processor that records how values changed over time needs `exact`.
 
+The host replays only a few processors at once. Those with `operations` go first, and a slower replay lets them in after its current page. A new package version replays its processors, so an app whose index must be up to date soon after an update gains from `operations`.
+
 ## Clear and rebuild
 
 A processor can implement `clear()`, which erases everything it derived. A rerun with clear calls it, then replays the processor from its starting point. Processors of one drive and one factory that return the same `clearScope` share what they derived, so the host clears and replays them together. A processor without `clearScope` shares only with records that hold the same instance.

@@ -75,6 +75,8 @@ export type ProcessorQueueOptions = {
   lookupRetries?: number;
   /** Shared across a manager's queues; defaults to no limit. */
   backfillSlots?: IBackfillSlots;
+  /** Its replay needs no state: it goes before the slow ones for a slot. */
+  quickReplay?: boolean;
   /** Starts one backfill scan's state filling; without it a replay delivers as read. */
   replayState?: () => ReplayPage | undefined;
   /**
@@ -622,7 +624,12 @@ export class ProcessorQueue {
     const { stats } = this.options;
     const waiting = stats.mark();
     // Replaced when the scan gives its slot back between pages.
-    const slot = { release: await slots.acquire(this.closing.signal) };
+    const slot = {
+      release: await slots.acquire(
+        this.closing.signal,
+        this.options.quickReplay,
+      ),
+    };
     stats.recordSlotWait(waiting);
     if (this.closed) {
       slot.release();
@@ -708,11 +715,18 @@ export class ProcessorQueue {
       await betweenPages(this.closing.signal);
       stats.recordPause(pausing);
       if (this.closed) return;
-      // After a lower, scans over the new count queue again for a slot.
-      if (slots.oversubscribed()) {
+      // After a lower, scans over the new count queue again for a slot. A slow
+      // scan also does for a quick one, which else waits until its very end.
+      if (
+        slots.oversubscribed() ||
+        (!this.options.quickReplay && slots.quickWaiting())
+      ) {
         slot.release();
         const waiting = stats.mark();
-        slot.release = await slots.acquire(this.closing.signal);
+        slot.release = await slots.acquire(
+          this.closing.signal,
+          this.options.quickReplay,
+        );
         stats.recordSlotWait(waiting);
         if (this.closed) return;
       }
