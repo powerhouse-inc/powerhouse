@@ -14,7 +14,6 @@
     "@powerhousedao/reactor-browser": "workspace:*",
     "@powerhousedao/versioned-documents": "workspace:*",
     "@privy-io/react-auth": "3.35.0",
-    "@rainbow-me/rainbowkit": "^2.2.11",
     "@renown/sdk": "workspace:*",
     "@tanstack/react-query": "^5.90.2",
     "document-model": "workspace:*",

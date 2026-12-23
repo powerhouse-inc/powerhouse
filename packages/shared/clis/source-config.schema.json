@@ -907,7 +907,8 @@
                   "type": "object",
                   "properties": {
                     "walletConnectProjectId": {
-                      "description": "WalletConnect project id; required for this adapter to function.",
+                      "deprecated": true,
+                      "description": "No longer used: WalletConnect is not part of Connect. Accepted so existing configs stay valid; setting it logs a warning.",
                       "type": "string"
                     },
                     "infuraProjectId": {
@@ -916,7 +917,7 @@
                     }
                   },
                   "additionalProperties": false,
-                  "description": "wagmi + RainbowKit external-wallet adapter config."
+                  "description": "Browser-wallet adapter (wagmi): wallets that announce themselves in the page, such as MetaMask and Frame, and Safe Apps. Named rainbow from when it used RainbowKit."
                 },
                 "privy": {
                   "type": "object",

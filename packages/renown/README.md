@@ -102,12 +102,12 @@ fetched only when a login method is actually chosen.
 **You pay for the adapters you import.** Importing `@renown/sdk/wallet/<id>`
 loads no wallet library, but it does make that adapter's peer dependencies a
 build-time requirement for your bundler. An app that never imports
-`@renown/sdk/wallet/rainbow` does not need RainbowKit installed at all — no
-bundler aliases, no stub modules.
+`@renown/sdk/wallet/rainbow` does not need wagmi installed at all — no bundler
+aliases, no stub modules.
 
 | Subexport | Adapter | Peer dependencies to install |
 | --- | --- | --- |
-| `@renown/sdk/wallet/rainbow` | RainbowKit + wagmi (external wallets) | `wagmi`, `@rainbow-me/rainbowkit`, `@tanstack/react-query` |
+| `@renown/sdk/wallet/rainbow` | Browser wallets on wagmi (EIP-6963 wallets such as MetaMask and Frame, Safe Apps), with Renown's own wallet picker | `wagmi`, `@tanstack/react-query` |
 | `@renown/sdk/wallet/privy` | Privy (embedded / social / email) | `@privy-io/react-auth` |
 | `@renown/sdk/wallet/mock` | Headless test/dev signer (no UI) | none (`viem` is a direct dependency) |
 
@@ -146,8 +146,8 @@ controller with `connect(method?)`, `disconnect()`, and `getSession()`.
 `connect()` resolves a `WalletSession` (`{ address, chainId, signTypedData }`);
 pass it to `renown.signIn(session)` to write + log in the credential in-page.
 
-Both adapters honour `mode` and `accentColor`. `accentColorForeground` is
-RainbowKit-only — Privy derives its own contrast. Privy accepts hex only, so an
+Both adapters honour `mode` and `accentColor`. `accentColorForeground` is used
+only by the rainbow adapter's wallet picker — Privy derives its own contrast. Privy accepts hex only, so an
 accent it cannot convert to hex (a named or `hsl()` color) is dropped rather than
 forwarded; `rgb()`, which is what resolving a CSS token yields, converts fine.
 
@@ -158,14 +158,16 @@ run inside Privy's own modal (OAuth uses a popup, keeping the page alive) so
 sign-in completes in-page — no full-page redirect.
 
 **Configuration.** Only public identifiers belong in client config: Privy's
-`appId` (and optional `clientId`), and RainbowKit's `walletConnectProjectId`.
-Never put a Privy **App Secret** in browser config — it is server-only.
+`appId` (and optional `clientId`). Never put a Privy **App Secret** in browser
+config — it is server-only.
 
-`walletConnectProjectId` is optional, but treat it as required in practice: without
-it the rainbow adapter offers only an installed browser wallet and the Safe App
-iframe. Every other RainbowKit wallet connects over WalletConnect — `rainbowWallet`
-always when its extension is absent, `metaMaskWallet` on desktop without the
-extension — so those are omitted rather than offered and failing on the relay.
+The rainbow adapter offers the wallets in the user's browser: every wallet that
+announces itself in the page (EIP-6963 — MetaMask, Frame, Rabby, a wallet app's
+own browser), a page-injected wallet when none announces itself, and Safe when
+the page runs as a Safe App. On a phone with no wallet in the browser, its picker links to the
+page in the MetaMask, Coinbase Wallet and Trust Wallet apps. It ships no
+WalletConnect and no MetaMask SDK, whose licences do not allow shipping them
+with Connect; `walletConnectProjectId` is accepted but no longer used.
 
 The rainbow adapter's `chains` (from `wagmi/chains`) defaults to Ethereum mainnet
 alone, matching the chain credentials are issued on. Widen it only alongside
