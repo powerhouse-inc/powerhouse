@@ -1,5 +1,103 @@
 # Release Changelog
 
+## 🚀 **v6.3.9**
+
+A release for Switchboard and Connect: the supergraph runs in-process, and wallet sign-in ships only open-source code. Both changes are breaking for a few setups; the migration guide below lists them.
+
+---
+
+### ✨ Highlights
+
+1. **A faster supergraph** — `/graphql` is now built in-process with graphql-tools (the stitching gateway); the Apollo federation gateway is gone.
+2. **Wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK** — Connect no longer ships third-party code whose licence would follow every Connect build.
+
+---
+
+### BREAKING CHANGES
+
+#### ⚡ The stitching gateway is the default; the Apollo federation gateway is removed (#3535)
+
+The supergraph at `/graphql` was served by Apollo's federation gateway, which planned each request and then called every subgraph over loopback HTTP. Switchboard now merges the subgraphs into one schema with graphql-tools and runs their fields in-process. Apollo Server still serves each route, and `GATEWAY_ADAPTER=mercurius` is unchanged.
+
+The served schema stays the same: the same types, fields, arguments and deprecations. Three things differ:
+
+- Errors no longer carry `extensions.serviceName`, a federation field naming an internal subgraph route. `message` and `code` are unchanged.
+- The root fields of `Query` and `Mutation` come in a different order.
+- `JSONObject` and `Unknown` now have their scalar descriptions.
+
+Measured against the Apollo gateway on one machine, a query spanning three subgraphs went from 4.8 ms to 3.6 ms (p50), its throughput rose from 256 to 352 requests a second, and memory after load fell from 1.38 GB to 1.04 GB.
+
+It keeps what the Apollo gateway did: package subgraphs written for Apollo Federation (a typed subgraph's `schema.entity` emits `@key`; others `@link` Federation 2) are part of `/graphql`, and shutdown with an open subscription stream finishes within 10 seconds.
+
+**Before (v6.3.8):**
+
+```bash
+# The default; Apollo federation gateway
+GATEWAY_ADAPTER=apollo
+```
+
+**After (v6.3.9):**
+
+```bash
+# The default; no variable needed
+GATEWAY_ADAPTER=stitching
+```
+
+**Migration:** remove `GATEWAY_ADAPTER=apollo` and `gatewayAdapter: "apollo"`. Left in place, the environment variable logs `GATEWAY_ADAPTER="apollo" is no longer supported (the Apollo federation gateway was removed); using the default "stitching"`. A config file with `gatewayAdapter: "apollo"` fails validation, like any unknown value. In code, `createGatewayAdapter("apollo")` keeps working: it logs a warning and builds the stitching gateway. Clients that read `extensions.serviceName` from errors should read `extensions.code`.
+
+✅ **What to try:** run a Switchboard without `GATEWAY_ADAPTER`, query `/graphql`, then install a package and query its namespace there.
+
+#### 🔐 Wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK (#3537)
+
+Connect's in-page wallet sign-in shipped three components whose licences follow every Connect build: `ua-parser-js` 2.x (AGPL-3.0-or-later, through RainbowKit), the MetaMask SDK (proprietary, through RainbowKit's MetaMask wallet) and WalletConnect 2.22 with Reown AppKit (WalletConnect/Reown Community License, through Privy). Connect ships none of them now.
+
+- The `rainbow` adapter runs on wagmi with Renown's own wallet picker. It offers every wallet that announces itself in the page (MetaMask, Frame, Rabby, a wallet app's own browser) and Safe when Connect runs as a Safe App. A wallet on another network is asked to switch to the chain Renown issues on.
+- On a phone with no wallet in the browser, the picker offers links that open Connect in the MetaMask, Coinbase Wallet or Trust Wallet app.
+- Privy keeps email and social sign-in. Connect builds replace the WalletConnect modules Privy imports with a stub; a project's own package keeps the real ones.
+- Gone: connecting a phone wallet by WalletConnect QR code or deep link from an ordinary browser.
+- `@rainbow-me/rainbowkit` is no longer a peer dependency of `@renown/sdk`.
+
+**Before (v6.3.8):**
+
+```json
+{
+  "connect": {
+    "renown": {
+      "adapters": {
+        "rainbow": { "walletConnectProjectId": "<project-id>" }
+      }
+    }
+  }
+}
+```
+
+**After (v6.3.9):**
+
+```json
+{
+  "connect": {
+    "renown": {
+      "adapters": {
+        "rainbow": {}
+      }
+    }
+  }
+}
+```
+
+**Migration:** remove `walletConnectProjectId`. It is still accepted and only logs `walletConnectProjectId is no longer used`. Remove `@rainbow-me/rainbowkit` from a project that installed it only for `@renown/sdk/wallet/rainbow`.
+
+✅ **What to try:** turn on `connect.renown.adapters.rainbow`, click Connect a Wallet with MetaMask or Frame installed, and sign in; then open the same page on a phone.
+
+---
+
+### MIGRATION GUIDE
+
+1. Remove `GATEWAY_ADAPTER=apollo` from the Switchboard environment and `gatewayAdapter: "apollo"` from its config file.
+2. Read `extensions.code`, not `extensions.serviceName`, from GraphQL errors.
+3. Remove `walletConnectProjectId` from `connect.renown.adapters.rainbow`.
+4. Remove `@rainbow-me/rainbowkit` if a project installed it only for Renown's wallet adapter.
+
 ## 🚀 **v6.3.8**
 
 A patch release for Switchboard: apps are up to date sooner after an update.
