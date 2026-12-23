@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   isPhone,
+  targetChainId,
   walletAppLinks,
   walletOptions,
 } from "../../src/wallet/rainbow/wallet-list.js";
@@ -118,5 +119,19 @@ describe("walletAppLinks", () => {
         url: `https://link.trustwallet.com/open_url?coin_id=60&url=${encodeURIComponent(page)}`,
       },
     ]);
+  });
+});
+
+describe("targetChainId", () => {
+  it("keeps the wallet's chain when it is configured", () => {
+    expect(targetChainId(8453, [1, 8453])).toBe(8453);
+  });
+
+  it("asks for the first configured chain otherwise", () => {
+    expect(targetChainId(8453, [1])).toBe(1);
+  });
+
+  it("asks for the first configured chain when the wallet's is unknown", () => {
+    expect(targetChainId(undefined, [11155111, 1])).toBe(11155111);
   });
 });

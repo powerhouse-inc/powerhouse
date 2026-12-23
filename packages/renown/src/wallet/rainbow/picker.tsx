@@ -5,15 +5,19 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
-import { useConnect, useConnectors } from "wagmi";
+import { useConfig, useConnect, useConnectors } from "wagmi";
 import { normalizeWalletTheme, type WalletTheme } from "../types.js";
 import type { PickerState } from "./picker-state.js";
 import {
   isPhone,
+  targetChainId,
   walletAppLinks,
   walletOptions,
   type WalletOption,
 } from "./wallet-list.js";
+
+const FOCUSABLE =
+  'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
 
 interface PickerProps {
   state: PickerState;
@@ -68,7 +72,9 @@ function palette(theme: WalletTheme | undefined) {
 
 function PickerDialog({ state, theme, appName }: PickerProps) {
   const connectors = useConnectors();
+  const { chains } = useConfig();
   const { connectAsync } = useConnect();
+  const dialog = useRef<HTMLDivElement | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const firstButton = useRef<HTMLElement | null>(null);
@@ -82,12 +88,48 @@ function PickerDialog({ state, theme, appName }: PickerProps) {
   const phone = isPhone(navigator.userAgent, navigator.maxTouchPoints || 0);
 
   useEffect(() => {
-    firstButton.current?.focus();
+    // Back to whatever opened the picker (the sign-in button) when it closes.
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    (firstButton.current ?? dialog.current)?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") state.cancel();
+      if (event.key === "Escape") {
+        state.cancel();
+        return;
+      }
+      // Keep Tab inside the dialog, as aria-modal promises.
+      if (event.key !== "Tab" || !dialog.current) return;
+      const focusable = [
+        ...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      ];
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (
+        event.shiftKey &&
+        (active === first || !dialog.current.contains(active))
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (
+        !event.shiftKey &&
+        (active === last || !dialog.current.contains(active))
+      ) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      opener?.focus();
+    };
   }, [state]);
 
   async function choose(option: WalletOption) {
@@ -96,8 +138,16 @@ function PickerDialog({ state, theme, appName }: PickerProps) {
     setPending(option.id);
     setError(null);
     try {
-      // The controller sees the account and closes the picker.
-      await connectAsync({ connector });
+      // The wallet's chain when Renown accepts it, else the wallet is asked to
+      // switch; the controller then sees the account and closes the picker.
+      const walletChainId = await connector.getChainId().catch(() => undefined);
+      await connectAsync({
+        connector,
+        chainId: targetChainId(
+          walletChainId,
+          chains.map((chain) => chain.id),
+        ),
+      });
     } catch (connectError) {
       setError(describeConnectError(connectError));
     } finally {
@@ -138,9 +188,11 @@ function PickerDialog({ state, theme, appName }: PickerProps) {
       }}
     >
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby="renown-wallet-picker-title"
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
         style={{
           width: phone ? "100%" : "min(380px, 100%)",
@@ -256,12 +308,19 @@ function PickerDialog({ state, theme, appName }: PickerProps) {
             No wallet found in this browser. Install a wallet extension such as{" "}
             <a
               href="https://metamask.io/download/"
+              target="_blank"
+              rel="noopener noreferrer"
               style={{ color: colors.text }}
             >
               MetaMask
             </a>{" "}
             or{" "}
-            <a href="https://frame.sh/" style={{ color: colors.text }}>
+            <a
+              href="https://frame.sh/"
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{ color: colors.text }}
+            >
               Frame
             </a>
             , then reload this page.

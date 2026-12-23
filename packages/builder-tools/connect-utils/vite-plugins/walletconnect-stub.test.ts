@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { getConnectBaseViteConfig } from "../vite-config.js";
 import {
   WALLETCONNECT_STUB_MODULES,
   walletConnectStubPlugin,
@@ -68,4 +71,39 @@ describe("walletConnectStubPlugin", () => {
     const { load } = hooks();
     expect(load("/repo/src/main.ts")).toBeFalsy();
   });
+});
+
+describe("Connect's Vite config", () => {
+  const roots: string[] = [];
+  afterEach(() => {
+    for (const root of roots.splice(0)) {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  async function pluginNames(mode: string) {
+    // Under node_modules, so the project resolves this package's Connect.
+    const root = mkdtempSync(join(process.cwd(), "node_modules/.wc-stub-"));
+    roots.push(root);
+    writeFileSync(join(root, "powerhouse.config.json"), "{}");
+    const config = getConnectBaseViteConfig({ mode, dirname: root });
+    const names: string[] = [];
+    const collect = async (option: unknown): Promise<void> => {
+      const resolved: unknown = await option;
+      if (Array.isArray(resolved)) {
+        for (const item of resolved) await collect(item);
+      } else if (resolved) {
+        names.push((resolved as { name: string }).name);
+      }
+    };
+    await collect(config.plugins);
+    return names;
+  }
+
+  it.each(["production", "development"])(
+    "stubs WalletConnect in a %s build",
+    async (mode) => {
+      expect(await pluginNames(mode)).toContain("ph-walletconnect-stub");
+    },
+  );
 });

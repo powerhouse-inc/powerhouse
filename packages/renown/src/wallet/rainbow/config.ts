@@ -22,8 +22,8 @@ const INFURA_SUBDOMAINS: Record<number, string> = {
 /**
  * The wagmi config for browser wallets: every wallet that announces itself in
  * the page (EIP-6963: MetaMask, Frame, Rabby, a wallet app's own browser...),
- * a page-injected wallet that does not, and Safe when Connect runs as a Safe
- * App. No WalletConnect and no MetaMask SDK: their licences do not allow
+ * a page-injected wallet when none announces itself, and Safe when Connect
+ * runs as a Safe App. No WalletConnect and no MetaMask SDK: their licences do not allow
  * shipping them with Connect.
  */
 export function buildWagmiConfig(config: PHRenownRainbowAdapterConfig): Config {

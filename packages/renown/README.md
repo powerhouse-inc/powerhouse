@@ -163,8 +163,8 @@ config — it is server-only.
 
 The rainbow adapter offers the wallets in the user's browser: every wallet that
 announces itself in the page (EIP-6963 — MetaMask, Frame, Rabby, a wallet app's
-own browser), a page-injected wallet that does not, and Safe when the page runs
-as a Safe App. On a phone with no wallet in the browser, its picker links to the
+own browser), a page-injected wallet when none announces itself, and Safe when
+the page runs as a Safe App. On a phone with no wallet in the browser, its picker links to the
 page in the MetaMask, Coinbase Wallet and Trust Wallet apps. It ships no
 WalletConnect and no MetaMask SDK, whose licences do not allow shipping them
 with Connect; `walletConnectProjectId` is accepted but no longer used.

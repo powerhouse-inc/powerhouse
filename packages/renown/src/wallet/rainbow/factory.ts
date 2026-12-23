@@ -8,6 +8,7 @@ import {
   disconnect as wagmiDisconnect,
   getAccount,
   signTypedData as wagmiSignTypedData,
+  switchChain,
   watchAccount,
   type GetAccountReturnType,
 } from "wagmi/actions";
@@ -22,6 +23,11 @@ import { buildWagmiConfig } from "./config.js";
 import type { PHRenownRainbowAdapterConfig } from "./meta.js";
 import { createPickerState } from "./picker-state.js";
 import { createWalletProvider } from "./provider.js";
+import { waitUntilSettled } from "./settled.js";
+import { targetChainId } from "./wallet-list.js";
+
+// How long connect() waits for wagmi to restore a saved wallet on page load.
+const RECONNECT_WAIT_MS = 5000;
 
 type ConnectedAccount = Extract<GetAccountReturnType, { status: "connected" }>;
 
@@ -69,6 +75,24 @@ export function createRainbowAdapter(
     appName,
   });
 
+  // Renown rejects a session on any chain it does not issue on, and wagmi
+  // keeps a connection across retries, so move a wallet on another network.
+  async function sessionOnConfiguredChain(
+    account: ConnectedAccount,
+  ): Promise<WalletSession> {
+    const chainIds = wagmiConfig.chains.map((chain) => chain.id);
+    if (chainIds.includes(account.chainId)) {
+      return toSession(wagmiConfig, account);
+    }
+    await switchChain(wagmiConfig, {
+      chainId: targetChainId(account.chainId, chainIds),
+    });
+    const switched = getAccount(wagmiConfig);
+    return switched.status === "connected"
+      ? toSession(wagmiConfig, switched)
+      : toSession(wagmiConfig, account);
+  }
+
   const controller: WalletController = {
     getSession() {
       const account = getAccount(wagmiConfig);
@@ -79,18 +103,18 @@ export function createRainbowAdapter(
     async disconnect() {
       await wagmiDisconnect(wagmiConfig);
     },
-    connect(method?: LoginMethod) {
+    async connect(method?: LoginMethod) {
       if (method && method !== LoginMethod.WALLET) {
-        return Promise.reject(
-          new Error(
-            `rainbow adapter does not support login method "${method}"`,
-          ),
+        throw new Error(
+          `rainbow adapter does not support login method "${method}"`,
         );
       }
 
+      // A saved wallet may still be coming back: don't open the picker over it.
+      await waitUntilSettled(wagmiConfig, RECONNECT_WAIT_MS);
       const existing = getAccount(wagmiConfig);
       if (existing.status === "connected") {
-        return Promise.resolve(toSession(wagmiConfig, existing));
+        return sessionOnConfiguredChain(existing);
       }
 
       return new Promise<WalletSession>((resolve, reject) => {

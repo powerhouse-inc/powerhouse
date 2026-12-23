@@ -12,18 +12,47 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { walletConnectStubPlugin } from "./walletconnect-stub.js";
 
 /**
- * Licences Connect must not ship: they would follow every Connect build, so
- * Powerhouse could offer Connect under no licence but a compatible one (not,
- * for one, a commercial licence beside the AGPL). Read from each bundled
- * package's own `license` field, so a version change is judged by its terms:
- * ua-parser-js 1.x (MIT) passes, 2.x (AGPL-3.0-or-later) does not.
+ * Licences Connect may ship. Every bundled package must have one of them (or
+ * an SPDX expression of them), read from its own `license` field, else from
+ * its licence file. Anything else, or nothing at all, would follow every
+ * Connect build and could keep Powerhouse from offering Connect under a
+ * licence of its choice (a commercial one beside the AGPL). Judged per
+ * version: ua-parser-js 1.x (MIT) passes, 2.x (AGPL-3.0-or-later) does not.
  */
-const RESTRICTED_LICENCE =
-  /AGPL|SSPL|BUSL|Elastic|Commons Clause|SEE LICENSE|UNLICENSED|proprietary/i;
+const OPEN_LICENCES = new Set([
+  "MIT",
+  "MIT-0",
+  "ISC",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "0BSD",
+  "MPL-2.0",
+  "CC0-1.0",
+  "CC-BY-4.0",
+  "Unlicense",
+  "BlueOak-1.0.0",
+  "Zlib",
+  "Python-2.0",
+  "WTFPL",
+]);
 
-/** A licence file with no `license` field must be one of these. */
+/** A licence file with no `license` field counts as open if it reads as one. */
 const OPEN_LICENCE_TEXT =
   /MIT License|Apache License|BSD|ISC License|Permission is hereby granted|Mozilla Public License|The Unlicense|CC0/i;
+
+const OPEN_FILE = "(open licence file)";
+
+/** Whether an SPDX expression allows shipping: OR needs one side, AND both. */
+export function isOpenLicence(expression: string): boolean {
+  if (expression === OPEN_FILE) return true;
+  const bare = expression.replace(/[()]/g, "").trim();
+  if (/\sOR\s/i.test(bare)) return bare.split(/\sOR\s/i).some(isOpenLicence);
+  if (/\sAND\s/i.test(bare)) {
+    return bare.split(/\sAND\s/i).every(isOpenLicence);
+  }
+  return OPEN_LICENCES.has(bare);
+}
 
 interface BundledPackage {
   name: string;
@@ -45,13 +74,15 @@ function packageOf(moduleId: string): BundledPackage | undefined {
         name?: string;
         version?: string;
         license?: unknown;
+        licenses?: unknown;
       };
-      // Nested package.json files (e.g. "type" markers) carry no name.
-      if (json.name) {
+      // Nested package.json files (a "type" marker, or a subpath entry such
+      // as libphonenumber-js/min) lack a name or version: keep walking up.
+      if (json.name && json.version) {
         const found: BundledPackage = {
           name: json.name,
-          version: json.version ?? "?",
-          licence: licenceOf(dir, json.license),
+          version: json.version,
+          licence: licenceOf(dir, json.license ?? json.licenses),
         };
         packageCache.set(dir, found);
         return found;
@@ -63,11 +94,18 @@ function packageOf(moduleId: string): BundledPackage | undefined {
 }
 
 function licenceOf(dir: string, field: unknown): string {
-  if (typeof field === "string" && field.trim() !== "") return field;
+  if (typeof field === "string" && field.trim() !== "") return field.trim();
+  // Legacy forms: { type } or [{ type }, ...] (each an alternative).
+  const types = (Array.isArray(field) ? field : [field])
+    .map((entry) => (entry as { type?: unknown } | null)?.type)
+    .filter((type): type is string => typeof type === "string");
+  if (types.length > 0) return types.join(" OR ");
   const file = readdirSync(dir).find((name) => /^licen[cs]e/i.test(name));
   if (!file) return "(no licence)";
   const head = readFileSync(join(dir, file), "utf8").slice(0, 600);
-  return OPEN_LICENCE_TEXT.test(head) ? "(open licence file)" : "proprietary";
+  return OPEN_LICENCE_TEXT.test(head)
+    ? OPEN_FILE
+    : "(unrecognised licence file)";
 }
 
 // Inside cwd, like pwa.e2e.test.ts, so Vite accepts the entry path, and under
@@ -125,7 +163,7 @@ describe("the wallet sign-in a Connect build ships", () => {
     const offenders = new Set<string>();
     for (const id of bundled) {
       const found = packageOf(id);
-      if (found && RESTRICTED_LICENCE.test(found.licence)) {
+      if (found && !isOpenLicence(found.licence)) {
         offenders.add(`${found.name}@${found.version}: ${found.licence}`);
       }
     }

@@ -93,3 +93,17 @@ export function walletAppLinks(pageUrl: string): WalletAppLink[] {
     },
   ];
 }
+
+/**
+ * The chain to connect on: the wallet's own when Renown accepts it, else the
+ * first configured one (the wallet is asked to switch). As RainbowKit did, so
+ * a wallet on another network can still sign in.
+ */
+export function targetChainId(
+  walletChainId: number | undefined,
+  chainIds: readonly number[],
+): number {
+  return walletChainId !== undefined && chainIds.includes(walletChainId)
+    ? walletChainId
+    : chainIds[0];
+}
