@@ -1,3 +1,7 @@
+## 6.3.6 (2026-12-23)
+
+This was a version bump only for @powerhousedao/builder-tools to align it with other projects, there were no code changes.
+
 ## 6.3.6-staging.1 (2026-12-23)
 
 This was a version bump only for @powerhousedao/builder-tools to align it with other projects, there were no code changes.
