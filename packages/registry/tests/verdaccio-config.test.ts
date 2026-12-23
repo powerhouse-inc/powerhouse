@@ -38,6 +38,22 @@ describe("buildVerdaccioConfig", () => {
     expect(cfg.uplinks.npmjs.url).toBe("https://custom.example/registry/");
   });
 
+  it("hands the publish policy to the auth plugin", () => {
+    const publishPolicy = {
+      mode: "enforce" as const,
+      licenceUrl: "https://l.test",
+      licenceToken: "t",
+      allow: [],
+      reservedScopes: ["@powerhousedao"],
+      reservedAllow: [],
+    };
+    const cfg = buildVerdaccioConfig(
+      baseConfig({ databaseUrl: "postgres://x/y", publishPolicy }),
+    ) as VerdaccioConfig;
+
+    expect(cfg.auth["registry-auth"]).toMatchObject({ publishPolicy });
+  });
+
   it("passes trustProxy to verdaccio's server only when set", () => {
     const set = buildVerdaccioConfig(baseConfig({ trustProxy: 2 }));
     const unset = buildVerdaccioConfig(baseConfig());
