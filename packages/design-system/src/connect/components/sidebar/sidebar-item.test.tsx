@@ -56,6 +56,33 @@ describe("SidebarItem", () => {
     ).toBe("");
   });
 
+  // A flex row shrinks its items: with many drives the icons became specks.
+  it("keeps its size in a phone's row", () => {
+    inSidebar(<SidebarItem title="Inventory" href="/i" icon={<Box />} />);
+    expect(screen.getByRole("link", { name: "Inventory" }).className).toContain(
+      "max-sm:shrink-0",
+    );
+  });
+
+  it("brings the open item into view, and only that one", () => {
+    const scrolled: (string | null)[] = [];
+    // jsdom has none
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("aria-label"));
+    };
+    try {
+      inSidebar(
+        <>
+          <SidebarItem title="Inventory" href="/i" />
+          <SidebarItem title="Billing" href="/b" aria-current="page" />
+        </>,
+      );
+      expect(scrolled).toEqual(["Billing"]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   it("doesn't mark the item that is open", () => {
     const { container } = inSidebar(
       <SidebarItem title="Inventory" active badge={{ unread: true }} />,
