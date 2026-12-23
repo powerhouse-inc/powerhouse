@@ -22,6 +22,7 @@ const run = promisify(execFile);
 describe.each(["report", "enforce"])("npm releases in %s mode", (mode) => {
   let dir: string;
   let npm: http.Server;
+  const tarballs = new Map<string, Buffer>();
   let licenceServiceAsked = 0;
   let server: Awaited<ReturnType<typeof runRegistry>>;
   const store = createMemoryAuthStore();
@@ -43,11 +44,18 @@ describe.each(["report", "enforce"])("npm releases in %s mode", (mode) => {
         return;
       }
       const at = /-(\d+\.\d+\.\d+)\.tgz$/.exec(url)?.[1];
-      const tarball = (v: string) =>
-        packTarball(
-          { name, version: v },
-          { "index.js": `module.exports="${v}"` },
-        );
+      // Packed once: a tarball holds the time, and its checksum is announced first
+      const tarball = (v: string) => {
+        const key = `${name}@${v}`;
+        const packed =
+          tarballs.get(key) ??
+          packTarball(
+            { name, version: v },
+            { "index.js": `module.exports="${v}"` },
+          );
+        tarballs.set(key, packed);
+        return packed;
+      };
       if (at) {
         res.writeHead(200).end(tarball(at));
         return;
