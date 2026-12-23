@@ -1,10 +1,7 @@
-// Renders React (RainbowKitProvider + wagmi hooks), so RSC hosts must treat this
-// as a client module even though the descriptor entry reaches it lazily.
+// Renders React (WagmiProvider + the wallet picker), so RSC hosts must treat
+// this as a client module even though the descriptor entry reaches it lazily.
 "use client";
 
-// RainbowKit's modal styles; without them the connect modal renders unstyled.
-// Loaded lazily with this adapter, so it costs nothing until it's activated.
-import "@rainbow-me/rainbowkit/styles.css";
 import { QueryClient } from "@tanstack/react-query";
 import type { Config } from "wagmi";
 import {
@@ -21,10 +18,10 @@ import {
   type WalletController,
   type WalletSession,
 } from "../types.js";
-import { createRainbowBridge } from "./bridge.js";
 import { buildWagmiConfig } from "./config.js";
 import type { PHRenownRainbowAdapterConfig } from "./meta.js";
-import { createRainbowProvider } from "./provider.js";
+import { createPickerState } from "./picker-state.js";
+import { createWalletProvider } from "./provider.js";
 
 type ConnectedAccount = Extract<GetAccountReturnType, { status: "connected" }>;
 
@@ -55,20 +52,20 @@ function toSession(config: Config, account: ConnectedAccount): WalletSession {
   };
 }
 
-// wagmi + RainbowKit external-wallet adapter. connect() opens the RainbowKit
-// modal and resolves once wagmi reports a connected account.
+// Browser-wallet adapter on wagmi. connect() opens the wallet picker and
+// resolves once wagmi reports a connected account.
 export function createRainbowAdapter(
   config: PHRenownRainbowAdapterConfig,
 ): WalletAdapterImpl {
   const wagmiConfig = buildWagmiConfig(config);
   const queryClient = new QueryClient();
-  const bridge = createRainbowBridge();
+  const pickerState = createPickerState();
   const appName = config.appName ?? "Renown";
 
-  const Provider = createRainbowProvider({
+  const Provider = createWalletProvider({
     wagmiConfig,
     queryClient,
-    bridge,
+    pickerState,
     appName,
   });
 
@@ -101,33 +98,17 @@ export function createRainbowAdapter(
           onChange(account) {
             if (account.status === "connected") {
               unwatch();
-              bridge.setPendingReject(null);
+              pickerState.setPendingReject(null);
+              pickerState.dismiss();
               resolve(toSession(wagmiConfig, account));
             }
           },
         });
-        bridge.setPendingReject((error) => {
+        pickerState.setPendingReject((error) => {
           unwatch();
           reject(error);
         });
-        // Wait for the RainbowKit Provider to publish the modal opener (it can
-        // lag connect() during wagmi reconnect / StrictMode remount), then open.
-        bridge.whenOpenConnectModalReady().then(
-          (open) => {
-            try {
-              open();
-            } catch (error) {
-              unwatch();
-              bridge.setPendingReject(null);
-              reject(error instanceof Error ? error : new Error(String(error)));
-            }
-          },
-          (error: unknown) => {
-            unwatch();
-            bridge.setPendingReject(null);
-            reject(error instanceof Error ? error : new Error(String(error)));
-          },
-        );
+        pickerState.open();
       });
     },
   };

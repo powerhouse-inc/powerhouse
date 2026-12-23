@@ -136,7 +136,6 @@
     "@powerhousedao/vetra": "workspace:*",
     "@powerhousedao/workflow": "workspace:*",
     "@privy-io/react-auth": "3.35.0",
-    "@rainbow-me/rainbowkit": "^2.2.11",
     "@renown/sdk": "workspace:*",
     "@sentry/react": "^10.17.0",
     "@tailwindcss/node": "catalog:",

@@ -101,7 +101,6 @@
   },
   "devDependencies": {
     "@privy-io/react-auth": "3.35.0",
-    "@rainbow-me/rainbowkit": "^2.2.11",
     "@tanstack/react-query": "^5.90.2",
     "@types/react": "catalog:",
     "react": ">=19",
@@ -121,16 +120,12 @@
   },
   "peerDependencies": {
     "@privy-io/react-auth": "^3.25.0",
-    "@rainbow-me/rainbowkit": "^2.2.11",
     "@tanstack/react-query": "^5.90.2",
     "react": ">=19",
     "wagmi": "^2.19.5"
   },
   "peerDependenciesMeta": {
     "@privy-io/react-auth": {
-      "optional": true
-    },
-    "@rainbow-me/rainbowkit": {
       "optional": true
     },
     "@tanstack/react-query": {
