@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/ph-cli",
-  "version": "6.3.8-staging.1",
+  "version": "6.3.8",
   "description": "",
   "license": "AGPL-3.0-only",
   "type": "module",

@@ -1,3 +1,7 @@
+## 6.3.8 (2026-12-23)
+
+This was a version bump only for @powerhousedao/ph-cli to align it with other projects, there were no code changes.
+
 ## 6.3.8-staging.1 (2026-12-23)
 
 This was a version bump only for @powerhousedao/ph-cli to align it with other projects, there were no code changes.
