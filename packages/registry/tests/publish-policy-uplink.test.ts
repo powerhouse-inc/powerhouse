@@ -119,7 +119,12 @@ describe.each(["report", "enforce"])("npm releases in %s mode", (mode) => {
         "--cache",
         path.join(project, ".npm"),
       ],
-      { cwd: project, timeout: 25_000 },
+      {
+        cwd: project,
+        timeout: 25_000,
+        // npm is a .cmd file there, which only a shell starts
+        shell: process.platform === "win32",
+      },
     );
     const file = path.join(project, "node_modules", name, "package.json");
     return (JSON.parse(await readFile(file, "utf8")) as { version: string })
