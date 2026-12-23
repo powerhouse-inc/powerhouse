@@ -23,8 +23,10 @@ const BASE_MANIFEST: ConnectPwaManifest = {
   short_name: "Connect",
   description:
     "A navigation, collaboration and reporting tool for decentralised and open organisations.",
-  theme_color: "#ffffff",
-  background_color: "#ffffff",
+  // Connect's dark background. A manifest holds one color for both themes;
+  // white made a glaring bar on phones in dark mode. The open page sets its own.
+  theme_color: "#151819",
+  background_color: "#151819",
   display: "standalone",
   start_url: ".",
   scope: ".",

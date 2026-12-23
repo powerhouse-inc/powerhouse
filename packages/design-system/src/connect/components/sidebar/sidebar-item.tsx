@@ -1,4 +1,5 @@
 import type { DriveBadge } from "@powerhousedao/shared/document-model";
+import { useEffect, useRef } from "react";
 import { twMerge } from "tailwind-merge";
 import {
   badgedName,
@@ -39,6 +40,17 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
   } = props;
   const Element = href ? "a" : onClick ? "button" : "div";
   const current = href ? props["aria-current"] : undefined;
+  const open = active || current === "page";
+  const itemRef = useRef<HTMLElement>(null);
+  // The strip scrolls when it's full; the open item stays in view.
+  useEffect(() => {
+    if (open) {
+      itemRef.current?.scrollIntoView?.({
+        block: "nearest",
+        inline: "nearest",
+      });
+    }
+  }, [open]);
   return (
     <ConnectTooltip
       content={
@@ -56,6 +68,7 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
       className="border-none bg-primary px-3 py-2 text-sm text-primary-foreground"
     >
       <Element
+        ref={itemRef as React.Ref<never>}
         href={href}
         type={Element === "button" ? "button" : undefined}
         // The strip shows only icons: the name and description are for assistive tech.
@@ -63,7 +76,8 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
         aria-description={description}
         aria-current={current}
         className={twMerge(
-          "group/sidebar-item relative flex cursor-pointer flex-col items-center justify-center text-center text-sm text-foreground",
+          // On a phone the items share one row, which scrolls: they keep their size.
+          "group/sidebar-item relative flex cursor-pointer flex-col items-center justify-center text-center text-sm text-foreground max-sm:shrink-0",
           containerClassName,
           "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground",
           active && "bg-sidebar-accent text-sidebar-accent-foreground",
