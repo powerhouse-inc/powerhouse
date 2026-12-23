@@ -1,5 +1,17 @@
 # Release Changelog
 
+## 🚀 **v6.3.6**
+
+A patch release for people who run their own package registry: they can now decide who may publish.
+
+---
+
+### NEW
+
+#### 🔐 The registry can require a licence for publishing (#3532)
+
+Until now, anyone with a Renown sign-in could publish to a registry. With `PH_REGISTRY_PUBLISH_POLICY`, publishing can require a valid licence, and whole scopes such as `@your-org` can be kept for named accounts. `report` only logs who would be refused; `enforce` refuses them. It is off by default, and installing packages works as before, including packages mirrored from npm. The settings are in the registry's README.
+
 ## 🚀 **v6.3.5**
 
 A patch release for Connect: dark mode reaches the places the browser and the phone draw themselves.
