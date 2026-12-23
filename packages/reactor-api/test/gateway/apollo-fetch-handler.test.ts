@@ -1,15 +1,8 @@
 import type { ApolloServer } from "@apollo/server";
 import { describe, expect, it, vi } from "vitest";
-import {
-  ApolloGatewayAdapter,
-  createApolloFetchHandler,
-} from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { createApolloFetchHandler } from "../../src/graphql/gateway/apollo-fetch-handler.js";
 import type { GatewayContextFactory } from "../../src/graphql/gateway/types.js";
 import type { Context } from "../../src/graphql/types.js";
-import {
-  runGatewayAdapterContractTests,
-  type GatewayAdapterHarness,
-} from "./gateway-adapter-contract.js";
 import { UNUSED_CLIENTS } from "../utils/client-halves.js";
 
 // ─── helpers ────────────────────────────────────────────────────────────────
@@ -21,18 +14,6 @@ const noopCtx: GatewayContextFactory<Context> = () =>
     db: null,
     clients: UNUSED_CLIENTS,
   });
-
-/** A stub ILogger that satisfies the interface without printing anything. */
-const silentLogger = {
-  level: "error" as const,
-  verbose: vi.fn(),
-  debug: vi.fn(),
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-  errorHandler: vi.fn(),
-  child: () => silentLogger,
-};
 
 type ApolloHttpResult = Awaited<
   ReturnType<ApolloServer<Context>["executeHTTPGraphQLRequest"]>
@@ -60,19 +41,6 @@ function makeMockServer(result: ApolloHttpResult = makeApolloResult()) {
     executeHTTPGraphQLRequest,
   };
 }
-
-// ─── run the shared contract suite against ApolloGatewayAdapter ──────────────
-
-runGatewayAdapterContractTests(
-  "ApolloGatewayAdapter",
-  (): Promise<GatewayAdapterHarness> => {
-    const adapter = new ApolloGatewayAdapter(silentLogger);
-    return Promise.resolve({
-      adapter,
-      close: () => adapter.stop(),
-    });
-  },
-);
 
 // ─── createApolloFetchHandler – request conversion ───────────────────────────
 

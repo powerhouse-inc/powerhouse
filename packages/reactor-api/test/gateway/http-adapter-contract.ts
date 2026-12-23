@@ -172,8 +172,8 @@ export function runHttpAdapterContractTests(
     });
 
     it("routes all paths correctly when gateway is registered before subgraphs", async () => {
-      // Mirrors production order: the federation gateway is mounted first in
-      // #createApolloGateway(), then per-subgraph handlers in _updateRouter().
+      // Mirrors production order: the supergraph gateway is mounted first in
+      // #createSupergraphGateway(), then per-subgraph handlers in _updateRouter().
       h.adapter.mount("/graphql", echoHandler("gateway"));
       h.adapter.mount("/graphql/document-model", echoHandler("document-model"));
       h.adapter.mount("/graphql/document-drive", echoHandler("document-drive"));

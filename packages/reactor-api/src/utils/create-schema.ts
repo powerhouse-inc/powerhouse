@@ -336,8 +336,8 @@ const HOST_TYPES = gql`
 `.definitions;
 
 /**
- * A federation gateway composes this SDL, not the schema built from it, so the
- * description is declared here as well as on the resolver.
+ * The supergraph gateway works from this SDL, not from the schema built from
+ * it, so the description is declared here as well as on the resolver.
  */
 function generatedHead(scalars: ScalarRegistry): readonly DefinitionNode[] {
   return [

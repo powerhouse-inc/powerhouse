@@ -184,10 +184,18 @@ function parseGatewayAdapter(
   logger: ILogger,
 ): GatewayAdapterType | undefined {
   if (value === undefined) return undefined;
-  if (value === "apollo" || value === "mercurius" || value === "stitching") {
+  if (value === "mercurius" || value === "stitching") {
     return value;
   }
-  logger.warn(`Unknown GATEWAY_ADAPTER="${value}"; falling back to "apollo"`);
+  if (value === "apollo") {
+    logger.warn(
+      `GATEWAY_ADAPTER="apollo" is no longer supported (the Apollo federation gateway was removed); using the default "stitching"`,
+    );
+    return undefined;
+  }
+  logger.warn(
+    `Unknown GATEWAY_ADAPTER="${value}"; falling back to "stitching"`,
+  );
   return undefined;
 }
 

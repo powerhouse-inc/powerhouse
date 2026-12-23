@@ -14,7 +14,7 @@ import type http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket, WebSocketServer } from "ws";
 import { BaseSubgraph } from "../src/graphql/base-subgraph.js";
-import { ApolloGatewayAdapter } from "../src/graphql/gateway/adapter-gateway-apollo.js";
+import { StitchingGatewayAdapter } from "../src/graphql/gateway/adapter-gateway-stitching.js";
 import { ExpressHttpAdapter } from "../src/graphql/gateway/adapter-http-express.js";
 import { GraphQLManager } from "../src/graphql/graphql-manager.js";
 import type { SubgraphClass } from "../src/graphql/types.js";
@@ -142,7 +142,7 @@ async function startServer(core: SubgraphClass[] = [CoreFeed]) {
     syncManager: {} as ISyncManager,
     logger,
     httpAdapter,
-    gatewayAdapter: new ApolloGatewayAdapter(logger),
+    gatewayAdapter: new StitchingGatewayAdapter(logger),
     featureFlags: { enableDocumentModelSubgraphs: true },
     port,
     authorizationService: createAuthorizationService({

@@ -227,6 +227,18 @@ describe("reactorApiConfigFromEnv", () => {
     expect(logger.warnings).toEqual([]);
   });
 
+  it("warns that GATEWAY_ADAPTER=apollo was removed and leaves the default", () => {
+    const logger = recordingLogger();
+    expect(
+      reactorApiConfigFromEnv({ GATEWAY_ADAPTER: "apollo" }, logger),
+    ).toEqual({});
+    expect(logger.warnings).toEqual([
+      expect.stringContaining(
+        'GATEWAY_ADAPTER="apollo" is no longer supported',
+      ),
+    ]);
+  });
+
   it.each([
     ["GATEWAY_ADAPTER", "graphql-mesh", {}],
     ["DOCUMENT_PERMISSION_CACHE_TTL_MS", "soon", {}],

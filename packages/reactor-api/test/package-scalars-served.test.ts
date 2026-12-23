@@ -16,7 +16,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import { z } from "zod";
 import { BaseSubgraph } from "../src/graphql/base-subgraph.js";
-import { ApolloGatewayAdapter } from "../src/graphql/gateway/adapter-gateway-apollo.js";
 import { ExpressHttpAdapter } from "../src/graphql/gateway/adapter-http-express.js";
 import { StitchingGatewayAdapter } from "../src/graphql/gateway/adapter-gateway-stitching.js";
 import type {
@@ -178,7 +177,7 @@ function makeReactorClient(models: DocumentModelModule[], executed: unknown[]) {
   } as unknown as IReactorClient;
 }
 
-async function makeFederatedHost(logger: ILogger, models = [DRIVE, LEDGER]) {
+async function makeHttpHost(logger: ILogger, models = [DRIVE, LEDGER]) {
   const httpAdapter = new ExpressHttpAdapter();
   const server = (await httpAdapter.listen(
     0,
@@ -196,7 +195,7 @@ async function makeFederatedHost(logger: ILogger, models = [DRIVE, LEDGER]) {
     syncManager: {} as ISyncManager,
     logger,
     httpAdapter,
-    gatewayAdapter: new ApolloGatewayAdapter(logger),
+    gatewayAdapter: new StitchingGatewayAdapter(logger),
     featureFlags: { enableDocumentModelSubgraphs: true },
     port,
     authorizationService: createAuthorizationService({
@@ -727,13 +726,13 @@ describe("a scalars change on a host without document model subgraphs", () => {
   });
 });
 
-describe("a registered scalar in the Apollo federation supergraph", () => {
+describe("a registered scalar in the supergraph served over HTTP", () => {
   const ibanType = (description: string) => ({
     data: { __type: { name: "Iban", kind: "SCALAR", description } },
   });
 
   it("is introspected with its description, which a scalars change replaces", async () => {
-    const host = await makeFederatedHost(makeLogger());
+    const host = await makeHttpHost(makeLogger());
     const { edit } = await servePackage(
       host,
       { Iban },

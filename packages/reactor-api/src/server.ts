@@ -805,7 +805,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   const optionAuth = options.auth ?? {};
   const settings: ServerSettings = {
     basePath: options.server?.basePath ?? "/",
-    gatewayAdapter: options.server?.gatewayAdapter ?? "apollo",
+    gatewayAdapter: options.server?.gatewayAdapter ?? "stitching",
     wsCredentialRecheckIntervalMs: optionAuth.wsRecheckMs,
   };
 
