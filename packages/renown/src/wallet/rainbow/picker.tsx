@@ -101,9 +101,10 @@ function PickerDialog({ state, theme, appName }: PickerProps) {
       }
       // Keep Tab inside the dialog, as aria-modal promises.
       if (event.key !== "Tab" || !dialog.current) return;
-      const focusable = [
-        ...dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE),
-      ];
+      // Array.from, not a spread: hosts may type-check without DOM.Iterable.
+      const focusable = Array.from(
+        dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+      );
       if (focusable.length === 0) {
         event.preventDefault();
         return;

@@ -1,6 +1,7 @@
 Activepieces
 AI Elements
 camelCase
+Coinbase
 (?i)Connect
 dequeued?
 (?i)DevTools

@@ -80,7 +80,7 @@ By default, Connect signs users in by redirecting to Renown at `connect.renown.u
 }
 ```
 
-- `rainbow` connects the wallets in the user's browser: every wallet that announces itself in the page, such as MetaMask, Frame or Rabby, and Safe when Connect runs as a Safe App. On a phone with no wallet in the browser, it offers links that open Connect in the MetaMask, Coinbase Wallet or Trust Wallet app. It takes an optional `infuraProjectId`. `walletConnectProjectId` is no longer used: WalletConnect is not part of Connect.
+- `rainbow` connects the wallets in the user's browser: every wallet that announces itself in the page, such as MetaMask or Frame, and Safe when Connect runs as a Safe App. On a phone with no wallet in the browser, it offers links that open Connect in the MetaMask, Coinbase Wallet, or Trust Wallet app. It takes an optional `infuraProjectId`. Connect no longer uses `walletConnectProjectId`, because WalletConnect is not part of Connect.
 - `privy` offers social and email sign-in. It takes `appId`, an optional `clientId`, and `methods`. Enable each method in the Privy dashboard, and allow Connect's origin there.
 - The browser fetches this file, so put only public identifiers in it. Never put a Privy app secret here.
 - `ph connect config --renown-switchboard-url <url>` sets `switchboardUrl`. Set `adapters` in the file or in `PH_CONNECT_CONFIG_JSON`.
