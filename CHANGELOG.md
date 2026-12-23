@@ -1,3 +1,13 @@
+## 6.3.6-staging.1 (2026-12-23)
+
+### 🚀 Features
+
+- **registry:** publishing can require a licence and keep scopes reserved ([f67100a3b9](https://github.com/powerhouse-inc/powerhouse/commit/f67100a3b9))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.5 (2026-12-22)
 
 This was a version bump only, there were no code changes.
