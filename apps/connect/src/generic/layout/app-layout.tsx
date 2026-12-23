@@ -24,7 +24,7 @@ export function AppLayout({ sidebar, header, footer }: AppLayoutProps = {}) {
   return (
     <div
       // On a phone Connect's sidebar, wrapped or not, is a bar under the page; a project's keeps its place.
-      className="flex h-full items-stretch overflow-auto max-sm:has-[>[data-connect-sidebar]]:flex-col-reverse"
+      className="flex h-full items-stretch overflow-auto pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:has-[>[data-connect-sidebar]]:flex-col-reverse max-sm:has-[>[data-connect-sidebar]]:pb-0"
       role="presentation"
       tabIndex={0}
     >
