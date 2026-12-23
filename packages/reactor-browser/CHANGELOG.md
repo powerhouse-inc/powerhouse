@@ -1,3 +1,13 @@
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** push notifications for drive apps, and a badge total ([#3529](https://github.com/powerhouse-inc/powerhouse/pull/3529))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.32 (2026-12-22)
 
 This was a version bump only for @powerhousedao/reactor-browser to align it with other projects, there were no code changes.

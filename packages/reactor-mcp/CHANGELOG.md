@@ -1,3 +1,7 @@
+## 6.3.0-dev.33 (2026-12-23)
+
+This was a version bump only for @powerhousedao/reactor-mcp to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.32 (2026-12-22)
 
 This was a version bump only for @powerhousedao/reactor-mcp to align it with other projects, there were no code changes.

@@ -1,3 +1,21 @@
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** drive apps can badge their drives on the home page and sidebar ([#3528](https://github.com/powerhouse-inc/powerhouse/pull/3528))
+- **design-system:** home screen tiles take a size ([9b40f38e7e](https://github.com/powerhouse-inc/powerhouse/commit/9b40f38e7e))
+
+### 🩹 Fixes
+
+- **connect:** dark mode reaches a phone's bars and dropdown lists ([#3530](https://github.com/powerhouse-inc/powerhouse/pull/3530))
+- **design-system:** the Create New Drive plus scales with its tile ([4118f2dd1a](https://github.com/powerhouse-inc/powerhouse/commit/4118f2dd1a))
+- **design-system:** grown home tiles scale inline-sized icons and wrap long names ([23f339721d](https://github.com/powerhouse-inc/powerhouse/commit/23f339721d))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Frank Pfeift
+
 ## 6.3.0-dev.32 (2026-12-22)
 
 This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
