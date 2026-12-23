@@ -1,3 +1,7 @@
+import type {
+  PublishPolicyArgs,
+  PublishPolicyConfig,
+} from "./auth/publish-policy.js";
 export interface RegistryOptions {
   packagesDir: string;
 }
@@ -57,6 +61,8 @@ export interface RegistryConfig {
   verdaccioSecret?: string;
   /** Enable Renown JWT auth in front of verdaccio. */
   renown?: RenownAuthConfig;
+  /** Who may publish; unset, any signed-in account may. */
+  publishPolicy?: PublishPolicyConfig;
   /** Glob patterns served locally only — no npmjs uplink proxy. Lets you
    *  re-publish a workspace package whose version already exists on npmjs
    *  without bumping (verdaccio would otherwise reject with 409). */
@@ -80,7 +86,7 @@ export interface RegistryConfig {
   authStoreToken?: string;
 }
 
-export interface RegistryCommandArgs {
+export interface RegistryCommandArgs extends PublishPolicyArgs {
   port: number;
   storageDir: string;
   cdnCacheDir: string;

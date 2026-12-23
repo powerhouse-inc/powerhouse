@@ -249,6 +249,46 @@ export const registryCommand = command({
       defaultValue: () => process.env.PH_REGISTRY_VERDACCIO_SECRET,
       defaultValueIsSerializable: true,
     }),
+    publishPolicy: option({
+      long: "publish-policy",
+      type: optional(string),
+      description:
+        "Who may publish: off (any Renown account), report (only log who would be refused) or enforce (a valid licence is required)",
+      defaultValue: () => process.env.PH_REGISTRY_PUBLISH_POLICY,
+      defaultValueIsSerializable: true,
+    }),
+    licenceCheckUrl: option({
+      long: "licence-check-url",
+      type: optional(string),
+      description:
+        "Service asked whether an address holds a valid licence. Its bearer token: env PH_REGISTRY_LICENCE_CHECK_TOKEN",
+      defaultValue: () => process.env.PH_REGISTRY_LICENCE_CHECK_URL,
+      defaultValueIsSerializable: true,
+    }),
+    publishAllow: option({
+      long: "publish-allow",
+      type: optional(string),
+      description:
+        "Comma-separated addresses that publish without a licence, e.g. release accounts",
+      defaultValue: () => process.env.PH_REGISTRY_PUBLISH_ALLOW,
+      defaultValueIsSerializable: true,
+    }),
+    reservedScopes: option({
+      long: "reserved-scopes",
+      type: optional(string),
+      description:
+        "Comma-separated scopes (e.g. '@powerhousedao') that only --publish-allow and --reserved-allow publish under",
+      defaultValue: () => process.env.PH_REGISTRY_RESERVED_SCOPES,
+      defaultValueIsSerializable: true,
+    }),
+    reservedAllow: option({
+      long: "reserved-allow",
+      type: optional(string),
+      description:
+        "Comma-separated addresses that, with a licence, may publish under the reserved scopes",
+      defaultValue: () => process.env.PH_REGISTRY_RESERVED_ALLOW,
+      defaultValueIsSerializable: true,
+    }),
     localPackages: option({
       long: "local-packages",
       type: optional(string),
@@ -270,7 +310,11 @@ export const registryCommand = command({
     });
 
     try {
-      const server = await runRegistry(args);
+      const server = await runRegistry({
+        ...args,
+        // Not an option: `args` is logged above
+        licenceCheckToken: process.env.PH_REGISTRY_LICENCE_CHECK_TOKEN,
+      });
       const shutdown = () => {
         console.log("[registry] draining");
         void server.drain().finally(() => process.exit(0));

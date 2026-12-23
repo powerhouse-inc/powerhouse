@@ -3,6 +3,11 @@ import bcrypt from "bcryptjs";
 import { type AuthStore } from "./auth-store.js";
 import { migrateOnBoot } from "../db/migrations.js";
 import { createPgPool, createPgStore } from "./pg-store.js";
+import {
+  createPublishPolicy,
+  type PublishPolicy,
+  type PublishPolicyConfig,
+} from "./publish-policy.js";
 import { markStoreLoaded, takeAuthStore } from "./store-handoff.js";
 import {
   createRenownVerifier,
@@ -29,6 +34,8 @@ export interface RegistryAuthPluginConfig {
   publicUrl?: string;
   /** Renown issuer base URLs, tried in order (defaults to the SDK default). */
   renownUrls?: string[];
+  /** Who may publish; unset, any signed-in account may. */
+  publishPolicy?: PublishPolicyConfig;
 }
 
 const BCRYPT_ROUNDS = 10;
@@ -52,6 +59,7 @@ function internal(err: unknown): Error {
 export function createRegistryAuthPlugin(
   store: AuthStore,
   renownVerifier?: RenownVerifier,
+  publishPolicy?: PublishPolicy,
 ) {
   // Ensure the schema exists before any op; init() is idempotent + memoized.
   const ready = store.init();
@@ -112,8 +120,11 @@ export function createRegistryAuthPlugin(
         );
       }
       ready
-        .then(() => store.claimOwner(name, username))
-        .then((owners) => {
+        // Before the claim, or a refused publisher would still get the name
+        .then(() => publishPolicy?.(name, username) ?? null)
+        .then(async (refusal) => {
+          if (refusal) return cb(errorUtils.getForbidden(refusal));
+          const owners = await store.claimOwner(name, username);
           // Atomic claim already ran: if we're in the owner set, allow.
           if (owners.includes(username)) return cb(null, true);
           return cb(
@@ -181,7 +192,11 @@ export default function registryAuthPlugin(config: RegistryAuthPluginConfig) {
         renownUrls: config.renownUrls,
       })
     : undefined;
-  const plugin = createRegistryAuthPlugin(store, renownVerifier);
+  const plugin = createRegistryAuthPlugin(
+    store,
+    renownVerifier,
+    config.publishPolicy && createPublishPolicy(config.publishPolicy),
+  );
   // Signal a successful load so the launcher can fail fast if the plugin never
   // engaged (a configured DB but no auth is worse than not starting).
   if (config.storeToken) markStoreLoaded(config.storeToken);
