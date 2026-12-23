@@ -24,7 +24,7 @@ import { createServer } from "node:http";
 import { dirname } from "node:path";
 import { expect, vi } from "vitest";
 import { coreSubgraphClasses } from "../../src/config.js";
-import { ApolloGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { StitchingGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-stitching.js";
 import type { IReactorInspectionSource } from "../../src/graphql/inspection/source.js";
 import { SubgraphWsRouter } from "../../src/graphql/subgraph-ws-router.js";
 import type { IGatewayAdapter } from "../../src/graphql/gateway/types.js";
@@ -72,7 +72,7 @@ export type ServedSchemaHost = Awaited<
 /**
  * A real GraphQLManager with every core subgraph on, building its schemas for
  * the drive and document-model document models and serving them through the
- * real Apollo gateway adapter. The HTTP and WebSocket servers, the reactor
+ * real stitching gateway adapter, the default. The HTTP and WebSocket servers, the reactor
  * clients and the other services are stubs, which introspection never calls.
  */
 export async function createServedSchemaHost() {
@@ -89,21 +89,22 @@ export async function createServedSchemaHost() {
     clients: { read: readClient, write: {} as IReactorWriteClient },
   });
   const recorder = recordServedSchemas();
-  const apollo = new ApolloGatewayAdapter(logger);
+  const stitching = new StitchingGatewayAdapter(logger);
   const gateway: IGatewayAdapter<Context> = harness.gatewayAdapter;
   vi.spyOn(gateway, "createHandler").mockImplementation((schema, context) =>
-    apollo.createHandler(schema, context),
+    stitching.createHandler(schema, context),
   );
-  // Apollo's drain plugin attaches listeners to a real http.Server.
+  // The adapter keeps the http.Server to close it on stop; a server that
+  // never listens is left alone.
   const server = createServer();
   vi.spyOn(gateway, "createSupergraphHandler").mockImplementation(
     (subgraphs, _server, context) =>
-      apollo.createSupergraphHandler(subgraphs, server, context),
+      stitching.createSupergraphHandler(subgraphs, server, context),
   );
   vi.spyOn(gateway, "updateSupergraph").mockImplementation(() =>
-    apollo.updateSupergraph(),
+    stitching.updateSupergraph(),
   );
-  vi.spyOn(gateway, "stop").mockImplementation(() => apollo.stop());
+  vi.spyOn(gateway, "stop").mockImplementation(() => stitching.stop());
 
   const websocket = new Set<string>();
   const spies = [
@@ -183,17 +184,17 @@ export async function createServedSchemaHost() {
 }
 
 /**
- * Records the executable schema behind each path an Apollo gateway adapter in
- * this process answers, so `read` can introspect a host's endpoints and check
+ * Records the executable schema behind each subgraph path a stitching gateway
+ * adapter in this process answers, so `read` can introspect a host's endpoints and check
  * each against what it executes.
  */
 export function recordServedSchemas() {
   const answered = new Map<string, Executable>();
-  const createHandler = ApolloGatewayAdapter.prototype.createHandler;
+  const createHandler = StitchingGatewayAdapter.prototype.createHandler;
   const spy = vi
-    .spyOn(ApolloGatewayAdapter.prototype, "createHandler")
+    .spyOn(StitchingGatewayAdapter.prototype, "createHandler")
     .mockImplementation(async function (
-      this: ApolloGatewayAdapter,
+      this: StitchingGatewayAdapter,
       schema,
       context,
     ) {

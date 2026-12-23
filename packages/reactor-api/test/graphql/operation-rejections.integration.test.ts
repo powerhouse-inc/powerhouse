@@ -1,4 +1,4 @@
-// A rejected action over HTTP, through the Apollo gateway: a per-model sync
+// A rejected action over HTTP, through the supergraph gateway: a per-model sync
 // mutation answers with a GraphQL error, `execute` with the document.
 import {
   ReactorBuilder,
@@ -29,7 +29,6 @@ class ItemMissing extends Error {
   }
 }
 // The gateway tags each error with the subgraph that raised it.
-const SERVICE = ":graphql/rejection-items";
 
 function itemsModel(): DocumentModelModule {
   const items = defineDocumentModel({
@@ -187,7 +186,6 @@ describe("a per-model sync mutation", () => {
     expect(error.extensions).toEqual({
       code: "ITEM_NOT_FOUND",
       errorName: "ItemNotFound",
-      serviceName: SERVICE,
     });
     expect(ItemNotFound.is(error)).toBe(true);
     expect(response.data).toBeNull();
@@ -204,7 +202,6 @@ describe("a per-model sync mutation", () => {
     expect(error.extensions).toEqual({
       code: "ITEM_MISSING",
       errorName: "ItemMissing",
-      serviceName: SERVICE,
     });
     expect(ph.error("ItemMissing", { code: "ITEM_MISSING" }).is(error)).toBe(
       true,
@@ -223,7 +220,6 @@ describe("a per-model sync mutation", () => {
       expect(response.errors![0].message).toBe("plain failure");
       expect(response.errors![0].extensions).toEqual({
         code: "OPERATION_REJECTED",
-        serviceName: SERVICE,
       });
       expect(response.data).toBeNull();
     },
@@ -241,7 +237,6 @@ describe("a per-model sync mutation", () => {
     expect(error.message).toBe("No item x1");
     expect(error.extensions).toEqual({
       code: "OPERATION_REJECTED",
-      serviceName: SERVICE,
     });
     expect(ItemNotFound.is(error)).toBe(false);
     expect(response.data).toBeNull();
@@ -299,7 +294,6 @@ describe("a per-model sync mutation whose receipt reports a denial", () => {
       expect(response.errors![0].message).toBe("Not a member");
       expect(response.errors![0].extensions).toEqual({
         code: "FORBIDDEN",
-        serviceName: SERVICE,
       });
       expect(response.data).toBeNull();
     },
