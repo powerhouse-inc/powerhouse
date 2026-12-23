@@ -40,6 +40,48 @@ describe("BackfillSlots", () => {
     expect(third).toBe(false);
   });
 
+  it("hands a free slot to a quick caller before those already waiting", async () => {
+    const slots = new BackfillSlots(1);
+    const first = await slots.acquire();
+    const order: string[] = [];
+    const wait = (name: string, quick: boolean) =>
+      slots.acquire(undefined, quick).then((release) => {
+        order.push(name);
+        release();
+      });
+    const all = [
+      wait("slow 1", false),
+      wait("slow 2", false),
+      wait("quick 1", true),
+      wait("quick 2", true),
+    ];
+
+    first();
+    await Promise.all(all);
+
+    expect(order).toEqual(["quick 1", "quick 2", "slow 1", "slow 2"]);
+  });
+
+  it("tells holders of a waiting quick caller, until it has its slot or gives up", async () => {
+    const slots = new BackfillSlots(1);
+    const holder = await slots.acquire();
+    void slots.acquire();
+    expect(slots.quickWaiting()).toBe(false);
+
+    const cancel = new AbortController();
+    const cancelled = slots.acquire(cancel.signal, true);
+    expect(slots.quickWaiting()).toBe(true);
+    cancel.abort();
+    await cancelled;
+    expect(slots.quickWaiting()).toBe(false);
+
+    const quick = slots.acquire(undefined, true);
+    expect(slots.quickWaiting()).toBe(true);
+    holder();
+    await quick;
+    expect(slots.quickWaiting()).toBe(false);
+  });
+
   it("refuses a size that is not a non-negative integer", () => {
     expect(() => new BackfillSlots(-1)).toThrow("non-negative integer");
     expect(() => new BackfillSlots(1.5)).toThrow("non-negative integer");
