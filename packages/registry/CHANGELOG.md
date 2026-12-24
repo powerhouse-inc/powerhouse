@@ -1,3 +1,20 @@
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+- **registry:** publishing can require a licence and keep scopes reserved ([#3532](https://github.com/powerhouse-inc/powerhouse/pull/3532))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.33 (2026-12-23)
 
 This was a version bump only for @powerhousedao/registry to align it with other projects, there were no code changes.

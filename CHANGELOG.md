@@ -1,3 +1,26 @@
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+- **registry:** publishing can require a licence and keep scopes reserved ([#3532](https://github.com/powerhouse-inc/powerhouse/pull/3532))
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+
+### 🩹 Fixes
+
+- **builder-tools:** every Connect app draws behind a phone's gesture bar ([#3534](https://github.com/powerhouse-inc/powerhouse/pull/3534))
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([#3533](https://github.com/powerhouse-inc/powerhouse/pull/3533))
+- **reactor:** replays that need no state go first ([#3536](https://github.com/powerhouse-inc/powerhouse/pull/3536))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.33 (2026-12-23)
 
 ### 🚀 Features
