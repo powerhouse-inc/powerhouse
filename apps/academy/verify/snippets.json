@@ -36,7 +36,7 @@
       }
     },
     "02-document-models/04-add-operations.md": {
-      "28e113bc4851": {
+      "c7baf1edf90e": {
         "mode": "excluded",
         "reason": "an object member: it parses only inside its object"
       },

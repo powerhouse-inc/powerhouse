@@ -12,7 +12,8 @@ export const modelDiagnostics = defineDiagnosticCatalog(
     "PH-DM-SCOPE-UNSUPPORTED": {
       severity: "error",
       phase: "definition",
-      meaning: "A definition requests a scope outside global or local",
+      meaning:
+        "A definition requests a scope outside global or local, or a document operation in a model that may not declare one",
     },
     "PH-AUTH-UNSUPPORTED": {
       severity: "error",

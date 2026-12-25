@@ -1385,7 +1385,7 @@ export const notesV1 = notesModel.version({ modules: [notesNotes, taskExtra(note
     for (const dryRun of [true, false]) {
       const { code, output } = await run(root, dryRun);
       expect(output).toContain(
-        `document-models/notes: not converted\n  document-models/notes/notes.json: The operation ADD_NOTE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new ADD_NOTE action to the global scope.\n    Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.`,
+        `document-models/notes: not converted\n  document-models/notes/notes.json: The operation ADD_NOTE of version 1 has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new ADD_NOTE action to the global scope.\n    Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again. Everyone who can read a document can read its document scope.`,
       );
       expect(code).toBe(1);
     }

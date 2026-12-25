@@ -38,13 +38,13 @@ export type ParityItem = {
 
 export type ParityGlobalState = {
   __typename?: "ParityState";
-  title: string | null | undefined;
+  title: string | null;
   todos: ParityItem[];
 };
 
 export type ParityLocalState = {
   __typename?: "ParityLocalState";
-  note: string | null | undefined;
+  note: string | null;
 };
 
 export type ParityPHState = PHBaseState & {

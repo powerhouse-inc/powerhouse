@@ -501,7 +501,7 @@ export type DocumentModelOperationDefinition = {
   readonly description: string | null;
   readonly actionType: string;
   readonly creatorKey: string;
-  readonly scope: "global" | "local";
+  readonly scope: "global" | "local" | "document";
   readonly input: InputTypeDefinition | null;
   readonly errors: readonly CompiledErrorDefinition[];
   readonly examples: readonly DefinitionExample[];

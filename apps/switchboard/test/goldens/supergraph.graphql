@@ -393,12 +393,12 @@ type ConnectionMutations {
   setAccountLabel(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Connection_SetAccountLabelInput!
+    input: Connection_SetAccountLabelInput! = {}
   ): ConnectionMutationResult!
   setAccountLabelAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Connection_SetAccountLabelInput!
+    input: Connection_SetAccountLabelInput! = {}
   ): String!
   setConfig(
     documentIdOrSlug: String
@@ -958,12 +958,12 @@ type DocumentDriveMutations {
   setDriveIcon(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: DocumentDrive_SetDriveIconInput!
+    input: DocumentDrive_SetDriveIconInput! = {}
   ): DocumentDriveMutationResult!
   setDriveIconAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: DocumentDrive_SetDriveIconInput!
+    input: DocumentDrive_SetDriveIconInput! = {}
   ): String!
   setSharingType(
     documentIdOrSlug: String
@@ -1130,6 +1130,9 @@ type DocumentDrive_DocumentDriveState {
   icon: String
 }
 
+"""
+Input Types for Initial State
+"""
 input DocumentDrive_DocumentDriveStateInput {
   name: String
   nodes: [JSONObject]
@@ -1177,9 +1180,6 @@ type DocumentDrive_FolderNode {
   parentFolder: String
 }
 
-"""
-Input Types for Initial State
-"""
 input DocumentDrive_FolderNodeInput {
   id: String
   name: String
@@ -3546,12 +3546,12 @@ type ReactorDriveMutations {
   setDriveIcon(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: ReactorDrive_SetDriveIconInput!
+    input: ReactorDrive_SetDriveIconInput! = {}
   ): ReactorDriveMutationResult!
   setDriveIconAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: ReactorDrive_SetDriveIconInput!
+    input: ReactorDrive_SetDriveIconInput! = {}
   ): String!
   setSharingType(
     documentIdOrSlug: String
@@ -4509,12 +4509,12 @@ type WorkflowMutations {
   setWorkflowDescription(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetWorkflowDescriptionInput!
+    input: Workflow_SetWorkflowDescriptionInput! = {}
   ): WorkflowMutationResult!
   setWorkflowDescriptionAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetWorkflowDescriptionInput!
+    input: Workflow_SetWorkflowDescriptionInput! = {}
   ): String!
   setWorkflowStatus(
     documentIdOrSlug: String
@@ -4529,12 +4529,12 @@ type WorkflowMutations {
   setManagedBy(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetManagedByInput!
+    input: Workflow_SetManagedByInput! = {}
   ): WorkflowMutationResult!
   setManagedByAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetManagedByInput!
+    input: Workflow_SetManagedByInput! = {}
   ): String!
   setTrigger(
     documentIdOrSlug: String
@@ -4549,12 +4549,12 @@ type WorkflowMutations {
   clearTrigger(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_ClearTriggerInput!
+    input: Workflow_ClearTriggerInput! = {}
   ): WorkflowMutationResult!
   clearTriggerAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_ClearTriggerInput!
+    input: Workflow_ClearTriggerInput! = {}
   ): String!
   setTriggerConfig(
     documentIdOrSlug: String
@@ -4569,12 +4569,12 @@ type WorkflowMutations {
   setTriggerConnection(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetTriggerConnectionInput!
+    input: Workflow_SetTriggerConnectionInput! = {}
   ): WorkflowMutationResult!
   setTriggerConnectionAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetTriggerConnectionInput!
+    input: Workflow_SetTriggerConnectionInput! = {}
   ): String!
   setTriggerPieceVersion(
     documentIdOrSlug: String
@@ -4669,12 +4669,12 @@ type WorkflowMutations {
   setPolicy(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetPolicyInput!
+    input: Workflow_SetPolicyInput! = {}
   ): WorkflowMutationResult!
   setPolicyAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_SetPolicyInput!
+    input: Workflow_SetPolicyInput! = {}
   ): String!
   setLastRun(
     documentIdOrSlug: String
@@ -4709,12 +4709,12 @@ type WorkflowMutations {
   revertToPublished(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_RevertToPublishedInput!
+    input: Workflow_RevertToPublishedInput! = {}
   ): WorkflowMutationResult!
   revertToPublishedAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: Workflow_RevertToPublishedInput!
+    input: Workflow_RevertToPublishedInput! = {}
   ): String!
 }
 

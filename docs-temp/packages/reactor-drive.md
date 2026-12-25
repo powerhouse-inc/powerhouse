@@ -25,7 +25,7 @@ Single export (`.` → `index.ts` → `src/index.ts`). Six concerns:
 
 | Directory / file | Role |
 |---|---|
-| `src/module.ts`, `src/reducer.ts`, `src/actions.ts`, `src/types.ts` | The DocumentDrive document model wiring — its `DocumentModelModule`, reducers and action creators. (The model's schema and generated types live in `@powerhousedao/shared/document-drive`.) |
+| `src/definition.ts`, `src/module.ts`, `src/actions.ts`, `src/types.ts` | The `powerhouse/reactor-drive` document model, written with `defineDocumentModel` — its `DocumentModelModule`, action creators and types. The folder operations are declared `document`: they are only recorded, and the node processor turns them into nodes. (`powerhouse/document-drive`, the older drive model, lives in `@powerhousedao/shared/document-drive`.) |
 | `src/client/reactor-drive-client.ts` | `IDriveClient`-shaped, drive-oriented API over the reactor: create/move/rename/delete nodes, resolve paths |
 | `src/read-model/drive-node-view.ts` | The node read model — the queryable projection of the drive tree, with `interfaces.ts` describing its contract |
 | `src/processors/node-processor.ts` + `utils/collisions.ts` | The processor that keeps the node view in step with incoming operations, including **name-collision resolution** |
@@ -66,7 +66,7 @@ Depends on: `@powerhousedao/reactor`, `@powerhousedao/shared`, `document-model`.
 
 ```mermaid
 graph TD
-    shared["shared/document-drive<br/>schema + generated types"] --> rdrive
+    shared["shared/document-drive<br/>older drive model"] --> rdrive
     reactor["@powerhousedao/reactor"] --> rdrive["reactor-drive"]
 
     rdrive --> rbrowser["reactor-browser<br/>drive hooks, node tree UI"]
@@ -86,7 +86,6 @@ graph TD
 | `test/test-connect` | Drives the sync-load scenario against real drives |
 | `powerhouse-vetra-packages` | devDependency — its generic drive explorer editor is built against it |
 
-Note the split of the DocumentDrive model across two packages: the **schema and
-generated types** live in `@powerhousedao/shared/document-drive` (so `shared` stays
-dependency-free), while the **runtime behaviour** — reducers, client, read model,
-processor, subgraph — lives here.
+Two drive models exist. `powerhouse/document-drive` keeps its nodes in its own state
+and lives in `@powerhousedao/shared/document-drive`. `powerhouse/reactor-drive` lives
+here, with its client, read model, processor and subgraph.

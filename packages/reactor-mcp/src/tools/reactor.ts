@@ -1,4 +1,5 @@
 import type { PHDocument } from "@powerhousedao/shared/document-model";
+import { moduleSpecification } from "@powerhousedao/shared/document-model";
 import type { CodegenStatusRegistry } from "@powerhousedao/shared/processors";
 import { z } from "zod";
 import { codegenHint } from "./codegen.js";
@@ -29,7 +30,6 @@ import {
   documentModelInfoSchema,
   documentModelSummary,
   documentModelSummarySchema,
-  latestSpecification,
   operationSchemaSlice,
   operationSliceSchema,
   stateSchemaSlice,
@@ -130,7 +130,7 @@ export const getDocumentModelSchemaTool = defineTool({
   title: "Read a document model schema",
   description: `Read a document model's schema. Without options it returns the operation names per module.
 Pass "compact" before addActions for every action's type, scope and input definition, and the types those inputs use.
-Pass "operation" for one action's input schema (GraphQL SDL), "state" for a state schema, or "filter" for a JSONPath over the latest specification.
+Pass "operation" for one action's input schema (GraphQL SDL), "state" for a state schema, or "filter" for a JSONPath over the specification.
 Pass "definition" to also return the structured definition of a model authored in code.`,
   inputSchema: z.object({
     type: z
@@ -198,7 +198,7 @@ Pass "definition" to also return the structured definition of a model authored i
     let value: unknown;
     if (args.filter) {
       try {
-        value = applyJsonPath(latestSpecification(module), args.filter);
+        value = applyJsonPath(moduleSpecification(module), args.filter);
       } catch (error) {
         if (error instanceof JsonPathError) {
           throw new ReactorToolError("INVALID_ACTION", error.message);

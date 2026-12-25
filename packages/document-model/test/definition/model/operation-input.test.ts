@@ -140,6 +140,50 @@ describe("an operation's input as an object of fields", () => {
   });
 });
 
+describe("an operation that leaves input out", () => {
+  const clear = (withInput: boolean) =>
+    materialize(
+      model.version({
+        modules: [
+          model.module("main", {
+            operations: ({ global }) => ({
+              clear: global({
+                ...(withInput && { input: {} }),
+                reduce(state) {
+                  state.title = null;
+                },
+              }),
+            }),
+          }),
+        ],
+      }),
+    );
+  const leftOut = clear(false);
+  const empty = clear(true);
+
+  it("is stored and served exactly as one with an empty input", () => {
+    expect(leftOut.documentModel).toStrictEqual(empty.documentModel);
+    expect(leftOut.definition).toStrictEqual(empty.definition);
+    expect(leftOut.definition.formatVersion).toBe(1);
+    expect(graphqlOf(leftOut.definition)).toStrictEqual(
+      graphqlOf(empty.definition),
+    );
+    const [operation] =
+      leftOut.definition.specifications[0].modules[0].operations;
+    expect(operation.input).toMatchObject({ name: "ClearInput", fields: [] });
+  });
+
+  it("records {} and runs its reducer", () => {
+    const document = leftOut.utils.createDocument({
+      global: { title: "Shopping" },
+    });
+    const cleared = leftOut.reducer(document, leftOut.actions.clear());
+    expect(cleared.state.global).toStrictEqual({ title: null });
+    expect(cleared.operations.global.at(-1)?.action.input).toStrictEqual({});
+    expect(leftOut.actions.clear(undefined).input).toStrictEqual({});
+  });
+});
+
 describe("a mistake in an operation's input", () => {
   const path = ["module", "operations", "addItem", "input"];
   const notAnInput =
@@ -150,8 +194,8 @@ describe("a mistake in an operation's input", () => {
   it.each([
     [
       undefined,
-      "absent",
-      "Declare input: ph.input({ fields: { ... } }); an operation with no fields uses ph.input({ fields: {} }).",
+      "undefined",
+      expect.stringContaining("circular import") as string,
     ],
     [
       Item,
@@ -178,7 +222,7 @@ describe("a mistake in an operation's input", () => {
       "one field",
       "Give the field a name, as in input: { id: ph.OID() }.",
     ],
-    [null, "null", literal],
+    [null, "null", "Leave input out if the operation takes none."],
     [[ph.OID()], "array", literal],
     [ph.OID, "function", literal],
     ["id", "string", literal],

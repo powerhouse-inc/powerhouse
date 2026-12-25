@@ -1303,7 +1303,7 @@ describe("unregistered-definitions", () => {
 });
 
 describe("duplicate-identities: platform action types", () => {
-  it("reports a schema-first operation whose action type the document runtime reduces", async () => {
+  it("reports a schema-first operation whose action type belongs to the document runtime", async () => {
     const stored = JSON.parse(
       storedModel("test/shelf", "Shelf", {
         modules: [
@@ -1330,7 +1330,7 @@ describe("duplicate-identities: platform action types", () => {
         definition: { kind: "document-model", key: "test/shelf", version: 1 },
         path: ["specifications", 0, "modules", 0, "operations", 0, "key"],
         message:
-          'operation "main.setName" has action type SET_NAME, which the document runtime reduces itself, so this operation\'s reducer would never run.',
+          'operation "main.setName" has action type SET_NAME, which belongs to the document runtime, so this operation\'s reducer may never run.',
         expected: "an action type the document runtime does not own",
         received: "SET_NAME",
         repair: "Rename the operation.",

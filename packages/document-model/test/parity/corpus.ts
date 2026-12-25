@@ -3,7 +3,7 @@ import type {
   DocumentModelPHState,
 } from "@powerhousedao/shared/document-model";
 import { appModule } from "./corpus/app-module.js";
-import { documentDrive } from "./corpus/document-drive.js";
+import { DocumentDrive } from "@powerhousedao/shared/document-drive/definition";
 import { extensions } from "./corpus/extensions.js";
 import { processorModule } from "./corpus/processor-module.js";
 import { reactorGroup } from "./corpus/reactor-group.js";
@@ -52,9 +52,9 @@ function vetra(name: string, twin: Twin): ParityPair {
 export const PARITY_PAIRS: readonly ParityPair[] = [
   single(
     "document-drive",
-    "packages/shared/document-drive/document-drive.json",
-    documentDrive,
-    "packages/shared/document-drive/gen/schema/zod.ts",
+    `${FIXTURES}/document-drive/document-drive.json`,
+    DocumentDrive,
+    "packages/shared/document-drive/schema/zod.ts",
   ),
   single(
     "reactor-group",

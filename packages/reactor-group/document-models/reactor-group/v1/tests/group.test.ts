@@ -218,10 +218,8 @@ describe("removeMember", () => {
 });
 
 describe("an action under another scope", () => {
-  // Group state is global; the groups projection reads only that stream.
-  // Legacy reduced into the action's scope, so SET_GROUP_NAME and
-  // SET_GROUP_DESCRIPTION under "local" wrote local state; they are now
-  // refused like every other group operation.
+  // Group state is global, and the groups projection reads only that stream: an
+  // action stored elsewhere must never change the member list.
   const sampleActions = {
     SET_GROUP_NAME: actions.setGroupName({ name: "Renamed" }),
     SET_GROUP_DESCRIPTION: actions.setGroupDescription({
@@ -248,7 +246,7 @@ describe("an action under another scope", () => {
         const updated = reducer(document, { ...action, scope });
         const operations = updated.operations[scope] ?? [];
         expect(operations.at(-1)?.error).toBe(
-          `Group operations apply to the global scope, not "${scope}"`,
+          `${action.type} applies to the "global" scope, but its action names "${scope}"`,
         );
         expect(updated.state).toStrictEqual(document.state);
       }

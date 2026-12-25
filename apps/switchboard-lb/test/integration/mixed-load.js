@@ -94,9 +94,9 @@ function nowIso() {
 }
 
 // Minimum drive document shape. Mirrors what
-// `driveDocumentModelModule.utils.createDocument()` builds at
-// packages/shared/document-drive/gen/utils.ts:54-65 plus the base
-// header/state from packages/shared/document-model/{header,state,documents}.ts.
+// `driveDocumentModelModule.utils.createDocument()` builds: the initial state in
+// packages/shared/document-drive/definition.ts plus the base header/state from
+// packages/shared/document-model/{header,state,documents}.ts.
 function buildDrive(id) {
   const ts = nowIso();
   const state = {

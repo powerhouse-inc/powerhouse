@@ -49,8 +49,8 @@ model.module("cases", {
         void input.other;
       },
     }),
-    // @ts-expect-error an operation declares its input
-    missing: global({ reduce() {} }),
+    // @ts-expect-error null is not an input
+    nullInput: global({ input: null, reduce() {} }),
     // @ts-expect-error a type is not an object of fields
     type: global({ input: Item, reduce() {} }),
     // @ts-expect-error fields is an option of ph.input

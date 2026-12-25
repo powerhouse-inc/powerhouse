@@ -1,5 +1,5 @@
 import type { Action } from "@powerhousedao/shared/document-model";
-import { generateActionId } from "@powerhousedao/shared/document-model";
+import { ReactorDrive } from "./definition.js";
 import type {
   AddFolderActionInput,
   RemoveFolderActionInput,
@@ -11,79 +11,17 @@ export type SetDriveIconInput = { icon: string | null };
 export type SetSharingTypeInput = { sharingType: string };
 export type SetAvailableOfflineInput = { availableOffline: boolean };
 
-export function setDriveNameAction(input: SetDriveNameInput): Action {
-  return {
-    id: generateActionId(),
-    type: "SET_DRIVE_NAME",
-    scope: "global",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
+export const reactorDriveActions: {
+  setDriveName: (input: SetDriveNameInput) => Action;
+  setDriveIcon: (input: SetDriveIconInput) => Action;
+  setSharingType: (input: SetSharingTypeInput) => Action;
+  setAvailableOffline: (input: SetAvailableOfflineInput) => Action;
+  addFolder: (input: AddFolderActionInput) => Action;
+  updateFolder: (input: UpdateFolderActionInput) => Action;
+  removeFolder: (input: RemoveFolderActionInput) => Action;
+} = ReactorDrive.actions;
 
-export function setDriveIconAction(input: SetDriveIconInput): Action {
-  return {
-    id: generateActionId(),
-    type: "SET_DRIVE_ICON",
-    scope: "global",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export function setSharingTypeAction(input: SetSharingTypeInput): Action {
-  return {
-    id: generateActionId(),
-    type: "SET_SHARING_TYPE",
-    scope: "local",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export function setAvailableOfflineAction(
-  input: SetAvailableOfflineInput,
-): Action {
-  return {
-    id: generateActionId(),
-    type: "SET_AVAILABLE_OFFLINE",
-    scope: "local",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export function addFolderAction(input: AddFolderActionInput): Action {
-  return {
-    id: generateActionId(),
-    type: "ADD_FOLDER",
-    scope: "document",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export function updateFolderAction(input: UpdateFolderActionInput): Action {
-  return {
-    id: generateActionId(),
-    type: "UPDATE_FOLDER",
-    scope: "document",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export function removeFolderAction(input: RemoveFolderActionInput): Action {
-  return {
-    id: generateActionId(),
-    type: "REMOVE_FOLDER",
-    scope: "document",
-    timestampUtcMs: new Date().toISOString(),
-    input,
-  };
-}
-
-export const reactorDriveActions = {
+export const {
   setDriveName: setDriveNameAction,
   setDriveIcon: setDriveIconAction,
   setSharingType: setSharingTypeAction,
@@ -91,4 +29,4 @@ export const reactorDriveActions = {
   addFolder: addFolderAction,
   updateFolder: updateFolderAction,
   removeFolder: removeFolderAction,
-};
+} = reactorDriveActions;

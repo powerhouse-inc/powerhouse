@@ -1,5 +1,5 @@
 import type { DocumentModelGraphQLProjection } from "document-model";
-import type { DefinitionNode, DocumentNode } from "graphql";
+import { type DefinitionNode, type DocumentNode, Kind } from "graphql";
 import type { ModelProjection } from "../model-schema-templates.js";
 import {
   applyGraphQLTypePrefixes,
@@ -12,6 +12,7 @@ import {
 export type ModelMutationOperation = {
   readonly camelName: string;
   readonly inputTypeName: string;
+  readonly inputOptional: boolean;
   /** The operation name error messages use. */
   readonly storedName: string;
   /** The key a caller's permission to run the operation is checked under. */
@@ -63,6 +64,22 @@ export type ModelDocuments = {
     readonly document: DocumentNode | null;
   }[];
 };
+
+/**
+ * Whether `{}` is a valid value of an input type: no field is required, or each
+ * required one has a default.
+ */
+export function acceptsEmptyInput(
+  definition: DefinitionNode | undefined,
+): boolean {
+  return (
+    definition?.kind === Kind.INPUT_OBJECT_TYPE_DEFINITION &&
+    (definition.fields ?? []).every(
+      ({ type, defaultValue }) =>
+        type.kind !== Kind.NON_NULL_TYPE || defaultValue !== undefined,
+    )
+  );
+}
 
 export function buildModelProjection(
   documentName: string,

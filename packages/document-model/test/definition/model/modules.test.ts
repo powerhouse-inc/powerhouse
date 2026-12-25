@@ -88,20 +88,19 @@ describe("context.module and the scope builders", () => {
     expect(cleared.scope).toBe("global");
   });
 
-  it("rejects an operation with no input, naming the empty-input repair", () => {
+  it("rejects an operation without a reducer, which would only be recorded", () => {
     const diagnostics = diagnosticsOf(() =>
       model.module("missing", {
-        operations: ({ global }) => ({
-          // @ts-expect-error an operation must declare an input descriptor
-          broken: global({ reduce() {} }),
+        operations: ({ global, local }) => ({
+          first: global({ input: {} } as never),
+          second: local({ reduce: undefined } as never),
         }),
       }),
     );
-    expect(diagnostics[0]).toMatchObject({
-      code: "PH-DM-DECLARATION-INVALID",
-      received: "absent",
-    });
-    expect(diagnostics[0]?.repair).toContain("ph.input({ fields: {} })");
+    expect(diagnostics).toMatchObject([
+      { code: "PH-DM-DECLARATION-INVALID", received: "absent" },
+      { code: "PH-DM-DECLARATION-INVALID", received: "absent" },
+    ]);
   });
 
   it("defaults template and reducerTemplate to null and keeps an authored empty string", () => {
@@ -359,7 +358,7 @@ describe("context.module and the scope builders", () => {
         codesOf(() =>
           model.module("rejected", {
             operations: ({ global }) => {
-              token = global({ reduce() {} } as never);
+              token = global({ input: null, reduce() {} } as never);
               return { mutate: token as never };
             },
           }),

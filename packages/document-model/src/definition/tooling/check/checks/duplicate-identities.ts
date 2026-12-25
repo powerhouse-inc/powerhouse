@@ -107,7 +107,7 @@ function duplicates(
             source: artifact.source,
             definition: documentModelRef(artifact),
             path: [...operationPath, "key"],
-            message: `${claim.label} has action type ${operation.actionType}, which the document runtime reduces itself, so this operation's reducer would never run.`,
+            message: `${claim.label} has action type ${operation.actionType}, which belongs to the document runtime, so this operation's reducer may never run.`,
             expected: "an action type the document runtime does not own",
             received: operation.actionType,
             repair: "Rename the operation.",

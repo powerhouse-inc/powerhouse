@@ -1,9 +1,11 @@
 import type {
   DocumentModelModule,
-  DocumentSpecification,
   OperationSpecification,
 } from "@powerhousedao/shared/document-model";
-import { operationErrorIdentity } from "@powerhousedao/shared/document-model";
+import {
+  moduleSpecification,
+  operationErrorIdentity,
+} from "@powerhousedao/shared/document-model";
 import { z } from "zod";
 import { ReactorToolError } from "./errors.js";
 import { operationsByActionType } from "./model-operations.js";
@@ -85,15 +87,9 @@ export function documentModelInfo(
   };
 }
 
-export function latestSpecification(
-  module: DocumentModelModule,
-): DocumentSpecification | undefined {
-  return module.documentModel.global.specifications.at(-1);
-}
-
-/** The model's operations in its latest specification, without the base ones. */
+/** The operations of the module's version, without the base ones. */
 export function modelOperations(module: DocumentModelModule): ModelOperation[] {
-  return (latestSpecification(module)?.modules ?? []).flatMap((m) =>
+  return (moduleSpecification(module)?.modules ?? []).flatMap((m) =>
     m.operations
       .filter((op): op is OperationSpecification & { name: string } =>
         Boolean(op.name),
@@ -167,18 +163,18 @@ export const documentModelSummarySchema = z.object({
 
 export type DocumentModelSummary = z.infer<typeof documentModelSummarySchema>;
 
-/** Model name, latest version and its operation names by module. */
+/** Model name, version and operation names by module. */
 export function documentModelSummary(
   module: DocumentModelModule,
 ): DocumentModelSummary {
   const global = module.documentModel.global;
-  const latest = latestSpecification(module);
+  const specification = moduleSpecification(module);
   return {
     type: global.id,
     name: global.name,
     description: global.description,
-    version: latest?.version ?? global.specifications.length,
-    modules: (latest?.modules ?? []).map((m) => ({
+    version: specification?.version ?? global.specifications.length,
+    modules: (specification?.modules ?? []).map((m) => ({
       name: m.name,
       operations: m.operations
         .map((op) => op.name)
@@ -221,7 +217,7 @@ export function operationSchemaSlice(
       ),
     );
   }
-  const spec = latestSpecification(module)
+  const spec = moduleSpecification(module)
     ?.modules.flatMap((m) => m.operations)
     .find((op) => op.name === operation.name);
   // The stored name, as the model lists it, and the code a reducer reports,
@@ -264,12 +260,12 @@ export const stateSliceSchema = z.object({
 
 export type StateSlice = z.infer<typeof stateSliceSchema>;
 
-/** The state schema of one scope in the latest specification. */
+/** The state schema of one scope in the module's version. */
 export function stateSchemaSlice(
   module: DocumentModelModule,
   scope: "global" | "local" = "global",
 ): StateSlice {
-  const state = latestSpecification(module)?.state[scope];
+  const state = moduleSpecification(module)?.state[scope];
   return {
     scope,
     schema: state?.schema ?? "",

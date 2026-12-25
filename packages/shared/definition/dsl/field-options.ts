@@ -31,6 +31,7 @@ import {
   type FieldDefault,
   type FieldPresentation,
   type Nullable,
+  type NullableSource,
   type ScalarDescriptor,
   type ScalarBuilderOptions,
 } from "./types.js";
@@ -405,7 +406,7 @@ export function createScalarField<
 ): ScalarDescriptor<
   Nullable<TInput, TRequired>,
   Nullable<TBase, TRequired>,
-  Nullable<TInput, TRequired>,
+  NullableSource<TInput, TRequired>,
   TRequired,
   TDefaulted
 > {
@@ -448,7 +449,7 @@ export function createScalarField<
     Object.freeze(descriptor) as unknown as ScalarDescriptor<
       Nullable<TInput, TRequired>,
       Nullable<TBase, TRequired>,
-      Nullable<TInput, TRequired>,
+      NullableSource<TInput, TRequired>,
       TRequired,
       TDefaulted
     >,

@@ -60,6 +60,8 @@ import {
   setName,
   setPreferredEditor,
   signaturePolicyOf,
+  DOCUMENT_SCOPE_ACTION_TYPES,
+  isDenied,
   UnsupportedDocumentModelVersionError,
   type UpgradeDocumentActionInput,
 } from "@powerhousedao/shared/document-model";
@@ -272,11 +274,17 @@ export function extractInitialState(
 export function filterDomainOperations(
   operations: DocumentOperations,
 ): DocumentOperations {
-  return Object.fromEntries(
+  const domain = Object.fromEntries(
     Object.entries(operations).filter(
       ([scope]) => !NON_DOMAIN_SCOPES.has(scope),
     ),
   );
+  // A reactor-drive keeps its folders in the document scope.
+  const recorded = (operations.document ?? []).filter(
+    (row) =>
+      !DOCUMENT_SCOPE_ACTION_TYPES.has(row.action.type) && !isDenied(row),
+  );
+  return recorded.length > 0 ? { ...domain, document: recorded } : domain;
 }
 
 /**

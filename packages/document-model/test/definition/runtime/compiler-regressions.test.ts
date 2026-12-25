@@ -212,7 +212,7 @@ ${operationTypes.map(([key, type]) => `const ${key}: "${type}" = model.actions.$
           input: ph.input({ fields: { label: ph.String() } }),
           reduce(state, input, { action }) {
             seen.setLabel = { input, actionInput: action.input };
-            state.label = input.label;
+            state.label = input.label ?? null;
           },
         }),
       }),

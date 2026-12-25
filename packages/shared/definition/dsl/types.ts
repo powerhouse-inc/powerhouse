@@ -101,7 +101,7 @@ export type ScalarBuilder<TBase, TInput = TBase> = <
 ) => ScalarDescriptor<
   Nullable<TInput, TRequired>,
   Nullable<TBase, TRequired>,
-  Nullable<TInput, TRequired>,
+  NullableSource<TInput, TRequired>,
   TRequired,
   DefaultFlag<TDefault>
 >;
@@ -198,6 +198,12 @@ export type AnyDescriptor = AnyFieldDescriptor | AnyTypeDescriptor;
 export type Nullable<T, TRequired extends boolean> = TRequired extends true
   ? T
   : T | null | undefined;
+
+/** The value a nullable field holds in state: `null`, never `undefined`. */
+export type NullableSource<
+  T,
+  TRequired extends boolean,
+> = TRequired extends true ? T : T | null;
 
 /** The value a caller passes for a descriptor, such as an action input. */
 export type InputOf<T> =
@@ -352,7 +358,7 @@ export type ReferenceDescriptor<
 > = FieldDescriptor<
   Nullable<InputOf<TTarget>, TRequired>,
   Nullable<OutputOf<TTarget>, TRequired>,
-  Nullable<SourceOf<TTarget>, TRequired>,
+  NullableSource<SourceOf<TTarget>, TRequired>,
   TRequired,
   TDefaulted
 > & {
@@ -368,7 +374,7 @@ export type ListDescriptor<
 > = FieldDescriptor<
   Nullable<readonly InputOf<TItem>[], TRequired>,
   Nullable<readonly OutputOf<TItem>[], TRequired>,
-  Nullable<readonly SourceOf<TItem>[], TRequired>,
+  NullableSource<readonly SourceOf<TItem>[], TRequired>,
   TRequired,
   TDefaulted
 > & {

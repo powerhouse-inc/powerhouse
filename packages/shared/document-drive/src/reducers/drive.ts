@@ -1,11 +1,5 @@
-/**
- * This is a scaffold file meant for customization:
- * - modify it by implementing the reducer functions
- * - delete the file and run the code generator again to have it reset
- */
-
-import type { Listener, Trigger } from "../../gen/schema/types.js";
-import type { DocumentDriveDriveOperations } from "../../gen/drive/actions.js";
+import type { Listener, Trigger } from "../../schema/types.js";
+import type { DocumentDriveDriveOperations } from "../../action-types.js";
 import { isDraft, original } from "mutative";
 
 /**

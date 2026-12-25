@@ -44,6 +44,7 @@ export type {
   ModelModuleToken,
   ModelOperationToken,
   ModelState,
+  RecordingModelContext,
 } from "./model/types.js";
 /**
  * @experimental Hosts and readers choose the native or the stored path from

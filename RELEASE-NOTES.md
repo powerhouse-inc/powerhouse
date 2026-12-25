@@ -1,5 +1,106 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — operations without `input`, and stricter model types
+
+### ✨ An operation that takes no input leaves `input` out
+
+In a `defineDocumentModel` model:
+
+```typescript
+clearItems: global({
+  reduce(state) {
+    state.items = [];
+  },
+}),
+```
+
+`actions.clearItems()` creates the action, with `{}` as its input. The model is stored and served exactly as with `input: ph.input({ fields: {} })`, which still works.
+
+**Packages for 6.3 and 6.4.** A 6.3 host refuses a whole package that holds such an operation. A package that must run on both writes `ph.input({ fields: {} })` and gives `document-model` a peer range that covers both. A package that leaves `input` out raises that peer to 6.4.
+
+### ✨ GraphQL callers can leave out an input that needs no values
+
+A model's own mutations now take `input: X! = {}` when `{}` is a valid input: when no field is required, or each required one has a default. Calls that send `input`, and clients that declare `$input: X!`, work as before. Leaving `input` out is the same as sending `{}`, so the fields' defaults apply. `null` is refused, as before. A 6.3 host still requires the argument, so a client of both sends `input: {}`.
+
+### ⚠️ State fields and `initialValue` no longer take `undefined`
+
+An optional state field is now `T | null`, at every depth. It was `T | null | undefined`, so a reducer could store `undefined` where every host serves `null`. Only the types change: stored documents and reducers run as before. Code that puts `undefined` into the state stops compiling. Add `?? null`:
+
+| Stops compiling | Write |
+| --- | --- |
+| `state.name = input.name`, when `name` is optional or has a default | `state.name = input.name ?? null` |
+| `state.items.push({ id: input.id, label: input.label })` | `label: input.label ?? null` |
+| `state.current = { ...item, label: input.label }` | `label: input.label ?? null` |
+| `state.city = input.address?.city` | `input.address?.city ?? null` |
+| `state.current = state.items.find(...)`, or the result of `pop()`, `at(-1)` or `Map.get()` | `state.items.find(...) ?? null` |
+| `state.tags = input.tags`, when the list's items are optional | `state.tags = input.tags?.map((tag) => tag ?? null) ?? null` |
+| `if (input.name !== null) state.name = input.name` | `if (input.name != null) state.name = input.name` |
+| `state.name = undefined`, `delete state.name` | `state.name = null` |
+| `const name: typeof state.name = input.name` | `input.name ?? null` |
+| `let found: typeof state.current;`, read before it is set | `let found: typeof state.current = null;` |
+| A state built with `undefined`, for example in an `upgradeReducer`, or from a type whose fields are optional or `Maybe` | `name: value ?? null` |
+| A hand-written state type with `name: string \| null \| undefined`, passed as the model's state | `name: string \| null` |
+
+A document saved before a field existed can still lack it, and so can one whose model left the field out of `initialValue`. An editor or a reducer that reads such a field keeps comparing with `!= null`.
+
+### ⚠️ The creator of an operation without fields takes no argument
+
+`actions.clearItems` accepted any object, so `onClick={actions.clearItems}` recorded the click event as the input. It is now a type error, for operations that leave `input` out and for those with `input: {}`. Write `onClick={() => dispatch(actions.clearItems())}`. The same goes for `ids.map(actions.clearItems)`.
+
+### ⚠️ `setSlug` and `noop` are reserved operation names
+
+`SET_SLUG` and `NOOP` are actions of the platform. An operation named `setSlug` never ran its reducer, and one named `noop` ran it only in documents on base-reducer 1 and 2. `defineDocumentModel` now refuses both names, and a package that holds one stops loading. Rename the operation. A `NOOP` action that a document already stores then no longer changes its state, so send the renamed action to a document that needs the change. `ph model check` reports both names in a legacy model too.
+
+### ⚡ `reduce` gets the exact action
+
+Inside `addItem`, `action.type` is `"ADD_ITEM"` and `action.scope` is the operation's scope. Both were `string`.
+
+---
+
+## 🚀 **Unreleased** — the drive models use `defineDocumentModel`, and an action must name its operation's scope
+
+`powerhouse/document-drive` and `powerhouse/reactor-drive` are now written with `defineDocumentModel`. Stored drives, their history and the served GraphQL schemas keep working. Upgrade Connect and its Switchboard together, so that both apply the rules below.
+
+### ⚠️ An action that names another scope than its operation is refused
+
+Each operation belongs to one scope. An action that named another one could change the state of the scope it named.
+
+- `execute`, `executeAsync`, `executeBatch`, `mutateDocument` and `mutateDocumentAsync` refuse it with `BAD_USER_INPUT`, for every document model, and store nothing. They can't check the scope while the document is still being created, before its model is loaded, or when the same batch upgrades the document. The reactor then decides, by the next rule.
+- A model written with `defineDocumentModel` stores it with an error and doesn't change its state. This covers actions that reach the reactor another way, such as sync, and actions a document already stores.
+
+`ph mutate` sends `global` unless told otherwise, so an operation of the local scope needs `--scope local`. In a workflow, an entry of a document step's action list also defaults to `global`, so give it `"scope": "local"`. The folder operations of `reactor-drive` (`ADD_FOLDER`, `UPDATE_FOLDER` and `REMOVE_FOLDER`) still take any scope.
+
+### ⚠️ `reactor-drive` validates its inputs
+
+`powerhouse/reactor-drive` accepted any input. Its action creators now throw on an invalid one, and an invalid action is stored with an error and doesn't change the drive.
+
+The rule also applies to the actions a drive already stores. Connect's sharing dialog wrote such an action: it sent `{ type }`, where `reactor-drive` takes `{ sharingType }`, so the drive lost its sharing type. The dialog and `setDriveSharingType` now send the right field. An affected drive shows its previous sharing type again once its state is computed again, usually at the next change in that scope. If ten or more changes in that scope followed the action, the drive can stay without a sharing type. To repair a drive, set the value again:
+
+```bash
+ph mutate <drive> SET_SHARING_TYPE --scope local --input '{"sharingType":"LOCAL"}'
+```
+
+The sharing type is only shown in the interface. It doesn't decide who can open a drive.
+
+### ⚠️ `reactorDriveStateReducer` is removed
+
+`@powerhousedao/reactor-drive` no longer exports it. Use `reactorDriveDocumentReducer`, which takes the document and an action.
+
+### 🐛 Drive files with folders or child documents open
+
+Loading or importing the file of a drive with folders or child documents failed. It now works, and an imported `reactor-drive` keeps its folders. The child documents aren't inside a drive file, so an import doesn't restore them.
+
+### ⚡ Smaller changes in the drives
+
+- A new drive starts at document version 1. It was 0. Both use version 1 of the model.
+- `loadFromInput` of a drive refuses a file written by a later version of the model.
+- `isStateOfType` and `isDocumentOfType` of the `reactor-drive` module refuse a state whose `name` is missing or isn't a string.
+- In the stored models of both drives, an operation without a description, reducer or template holds `null`. It held `""`.
+- `@powerhousedao/reactor-mcp` no longer exports `latestSpecification`. Use `moduleSpecification` from `@powerhousedao/shared/document-model`, which returns the specification of the module's own version.
+- An app that uses the drives, the reactor, `reactor-browser` or the design system, and doesn't use `document-model` itself, grows by 30 to 45 KB (gzip). Connect doesn't grow.
+
+---
+
 ## 🚀 **Unreleased** — `ph generate agent`, the agent scaffolder
 
 `ph generate agent --name <name>` writes the stub of one agent into a project: the files a `Cli` host needs to run a Mastra agent, with placeholders where the spec-driven generator later fills in the real content from an Agent document. The agent id is the kebab-case name (`^[a-z][a-z0-9-]*$`, refused otherwise with the pattern shown). It writes the agent's factory `agents/<name>.agent.ts` (refused when it exists), its instruction stub `agents/agent-profiles/<name>.md`, an entry in `agents/profiles.json` (merged by name; a taken name is refused) and in the manifest's new `agents` list; and, once per project, the Cli `cli/index.ts` (its `prompts.agents` come from `profiles.json`, the one profile list), the assembly `agents/agent.ts` (where hand code lives: memory, workspace, logging, extra tools) and the host `hosts/agent/host.js` (`@powerhousedao/clint/cli-runner` over the running switchboard). `--role sub` writes a sub-agent without memory or workspace of its own, and `--parent <agent>` adds it to the parent's `agents` record by key, or says what to paste when the record is not found and writes nothing. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file. The new `agent` feature adds the Mastra peers (`@mastra/core`, `@mastra/memory`, `@mastra/libsql`, `@mastra/mcp`) to package.json beside the `cli` feature's `@powerhousedao/clint`, and installs them unless `--skip-install`. `ph build` builds the Cli; `ph run agent` runs it in the terminal, `ph run agent build` compiles the profiles. The factory reads its model from `PH_AGENT_MODEL` (default `openrouter/anthropic/claude-sonnet-4.6`, an OpenRouter router id like the other hosts') and the key from `OPENROUTER_API_KEY`; `ph generate all` re-syncs the agents too.

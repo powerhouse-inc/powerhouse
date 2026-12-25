@@ -1,29 +1,29 @@
-import { createState, defaultBaseState } from "../document-model/state.js";
-import { driveDocumentFileExtension } from "./constants.js";
-import * as actions from "./gen/creators.js";
-import { driveDocumentModel } from "./gen/document-model.js";
-import { driveDocumentReducer } from "./gen/reducer.js";
+import type {
+  DocumentModelGlobalState,
+  Reducer,
+} from "../document-model/types.js";
+import { DocumentDrive } from "./definition.js";
+import type {
+  DocumentDrivePHState,
+  DriveDocumentModelModule,
+} from "./types.js";
 import {
   assertIsDocumentOfType,
   assertIsStateOfType,
-  driveCreateDocument,
-  driveCreateState,
-  driveLoadFromInput,
-  driveSaveToFileHandle,
   isDocumentOfType,
   isStateOfType,
-} from "./gen/utils.js";
-import type { DriveDocumentModelModule } from "./types.js";
+} from "./utils.js";
+
+export const driveDocumentModel: DocumentModelGlobalState =
+  DocumentDrive.documentModel.global;
+
+export const driveDocumentReducer: Reducer<DocumentDrivePHState> =
+  DocumentDrive.reducer;
+
 export const driveDocumentModelModule: DriveDocumentModelModule = {
-  actions,
-  reducer: driveDocumentReducer,
-  documentModel: createState(defaultBaseState(), driveDocumentModel),
+  ...DocumentDrive,
   utils: {
-    fileExtension: driveDocumentFileExtension,
-    createState: driveCreateState,
-    createDocument: driveCreateDocument,
-    loadFromInput: driveLoadFromInput,
-    saveToFileHandle: driveSaveToFileHandle,
+    ...DocumentDrive.utils,
     isStateOfType,
     assertIsStateOfType,
     isDocumentOfType,

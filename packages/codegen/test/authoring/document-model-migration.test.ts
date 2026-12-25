@@ -2816,9 +2816,9 @@ describe("migrateDocumentModel refusals", () => {
         }),
       file: SPEC,
       reason:
-        'The operation SET_TITLE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new SET_TITLE action to the global scope.',
+        'The operation SET_TITLE of version 1 has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new SET_TITLE action to the global scope.',
       repair:
-        "Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.",
+        "Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again. Everyone who can read a document can read its document scope.",
     },
     {
       case: "an operation with a scope that is not one",

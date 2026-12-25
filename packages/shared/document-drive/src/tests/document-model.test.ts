@@ -1,13 +1,8 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
 import {
   driveCreateDocument,
   initialGlobalState,
   initialLocalState,
-} from "../../gen/utils.js";
+} from "../../utils.js";
 import { describe, expect, it } from "vitest";
 
 describe("Document Drive Document Model", () => {

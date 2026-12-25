@@ -489,7 +489,9 @@ function operation(
   for (const key of ["name", "description", "template", "reducer"]) {
     check.nullableString(node[key], [...path, key]);
   }
-  check.oneOf(node.scope, ["global", "local"], [...path, "scope"]);
+  // Which models may declare `document` is `defineDocumentModel`'s rule. Repeated here,
+  // allowing one more model would need every host to be newer.
+  check.oneOf(node.scope, ["global", "local", "document"], [...path, "scope"]);
   if (node.input !== null) {
     const kind = (node.input as Node | null)?.kind;
     if (kind !== "input") {

@@ -1548,7 +1548,7 @@ describe("reactor tools", () => {
         module: "Node",
         scope: "global",
         schema:
-          "input AddFileInput {\n    id: ID!\n    name: String!\n    documentType: String!\n    parentFolder: ID\n}",
+          "input AddFileInput {\n  id: ID!\n  name: String!\n  documentType: String!\n  parentFolder: ID\n}\n",
       });
 
       const { state } = await call<{ state: { schema: string } }>(

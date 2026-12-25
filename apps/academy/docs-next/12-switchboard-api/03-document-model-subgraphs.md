@@ -76,6 +76,8 @@ mutation AddItem($id: String, $input: TodoList_AddItemInput!) {
 }
 ```
 
+When the input has no required field, or each required field has a default, you can leave `input` out. It then means `{}`, and the fields' defaults apply. In the schema, such an argument has a default, as in `input: TodoList_ClearItemsInput! = {}`.
+
 The input type's name is the model's name, an underscore, and the input type of the operation's definition. Read the exact names in `/explorer`, or with the `reactor-mcp` tool `getDocumentModelSchema`. See [Work with documents through `reactor-mcp`](../01-get-started/05-work-with-documents.md).
 
 Each field checks the caller as the reactor subgraph does. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).

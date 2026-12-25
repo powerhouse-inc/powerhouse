@@ -496,6 +496,25 @@ describe("filterDomainOperations", () => {
     expect(result).not.toHaveProperty("document");
     expect(result).not.toHaveProperty("auth");
   });
+
+  it("keeps the model's own document rows, and none that was refused", () => {
+    const row = (index: number, type: string, extra?: Partial<Operation>) => {
+      const op = createFakeOperation(index, "document");
+      return { ...op, ...extra, action: { ...op.action, type } };
+    };
+    const added = row(2, "ADD_FOLDER");
+
+    expect(
+      filterDomainOperations({
+        document: [
+          createCreateDocumentOperation(),
+          row(1, "ADD_RELATIONSHIP"),
+          added,
+          row(3, "ADD_FOLDER", { deniedReason: "no grant" }),
+        ],
+      }),
+    ).toEqual({ document: [added] });
+  });
 });
 
 describe("withoutUndoneOperations", () => {

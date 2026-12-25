@@ -143,7 +143,7 @@ describe("ReactorGroup reactor integration", () => {
       scopes: ["local"],
     });
     expect(local.results.map(({ error }) => error)).toEqual([
-      'Group operations apply to the global scope, not "local"',
+      'ADD_MEMBER applies to the "global" scope, but its action names "local"',
     ]);
   });
 });

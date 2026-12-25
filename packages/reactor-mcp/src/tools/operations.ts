@@ -15,6 +15,7 @@ import type {
 import {
   creationState,
   listOperationErrors,
+  moduleSpecification,
   operationOutcome,
   stateReducerOf,
   undoCapabilitiesOf,
@@ -32,7 +33,7 @@ import {
   toReactorToolError,
   type ActionFailure,
 } from "./errors.js";
-import { latestSpecification, resolveOperation } from "./schema.js";
+import { resolveOperation } from "./schema.js";
 import { unknownValueMessage } from "./suggest.js";
 import {
   actionFailuresError,
@@ -324,8 +325,8 @@ function modelErrorFinder(
   module: DocumentModelModule,
   actionType: string,
 ): (name?: string, code?: string, message?: string) => ModelError | undefined {
-  const latest = latestSpecification(module);
-  const listings = latest ? listOperationErrors(latest) : [];
+  const specification = moduleSpecification(module);
+  const listings = specification ? listOperationErrors(specification) : [];
   // The action's own operation first, as two operations may share an error name.
   const ownName = resolveOperation(module, actionType)?.operation.name;
   const candidates = [

@@ -1,4 +1,13 @@
-import { childLogger, ConsoleLogger } from "document-model";
+import { constantCase } from "change-case";
+import {
+  ActionScopeMismatchError,
+  childLogger,
+  ConsoleLogger,
+  isReservedOperationName,
+  moduleSpecification,
+  type Action,
+  type DocumentModelModule,
+} from "document-model";
 import {
   DriveCollectionId,
   parseDriveUrl,
@@ -66,6 +75,17 @@ export function asSubscriber<P, A>(
     runAsCaller(ctx?.user, () => filter(payload, args, ctx));
 }
 
+/** The scope of each action type, in the document's own model version. */
+function declaredScopes(module: DocumentModelModule): Map<string, string> {
+  return new Map(
+    moduleSpecification(module)?.modules.flatMap(({ operations }) =>
+      operations.map(
+        ({ name, scope }) => [constantCase(name ?? ""), scope] as const,
+      ),
+    ),
+  );
+}
+
 export class ReactorSubgraph extends BaseSubgraph {
   /**
    * Marks this class as the core reactor subgraph, the one registered without
@@ -118,12 +138,17 @@ export class ReactorSubgraph extends BaseSubgraph {
    * routing the reactor applies): a job on the caller's document could
    * otherwise carry a delete or a relationship write for another. A new edge
    * is also decided against its target ({@link assertCanLinkTo}), since grants
-   * inherit through it. Returns the job document's handle.
+   * inherit through it. Then each action's scope is checked, unless the job's
+   * batch also upgrades the document (`upgraded`): its operations may have
+   * other scopes by then.
+   * Returns the job document's handle.
    */
   private async assertCanApplyActions(
     documentIdOrSlug: string,
     actions: readonly unknown[],
     ctx: Context,
+    branch?: string | null,
+    upgraded: ReadonlySet<string> = new Set(),
   ): Promise<AuthorizedDocumentHandle> {
     let handle = AuthorizedDocumentHandle.skipped(documentIdOrSlug);
     for (const action of actions) {
@@ -151,7 +176,58 @@ export class ReactorSubgraph extends BaseSubgraph {
         await this.assertCanLinkTo(edge.targetId, edge.relationshipType, ctx);
       }
     }
+    await this.#assertDeclaredScopes(
+      handle.fetchIdentifier,
+      branch ?? undefined,
+      actions,
+      upgraded,
+    );
     return handle;
+  }
+
+  /**
+   * Refuses an action that names another scope than its operation, which the
+   * reactor would store with an error. Base actions, record-only operations and
+   * types the model doesn't declare pass. So does every action when the
+   * document or its model can't be read, such as one still being created or a
+   * model that loads on first use: the reactor decides those.
+   */
+  async #assertDeclaredScopes(
+    identifier: string,
+    branch: string | undefined,
+    actions: readonly unknown[],
+    upgraded: ReadonlySet<string>,
+  ): Promise<void> {
+    if (actions.length === 0) return;
+    let module: DocumentModelModule;
+    try {
+      const document = await this.readClient.get(identifier, {
+        branch: branch ?? "main",
+        scopes: ["document"],
+      });
+      const { id, slug } = document.header;
+      if (upgraded.has(id) || upgraded.has(slug)) return;
+      module =
+        await this.readClient.getDocumentModelModuleForDocument(document);
+    } catch {
+      return;
+    }
+    const scopes = declaredScopes(module);
+    for (const action of actions) {
+      const { type, scope } = (action ?? {}) as Partial<Action>;
+      // The parser refuses these with its own message.
+      if (typeof type !== "string" || typeof scope !== "string" || !scope) {
+        continue;
+      }
+      if (isReservedOperationName(type)) continue;
+      const declared = scopes.get(type);
+      if (declared && declared !== "document" && declared !== scope) {
+        throw new GraphQLError(
+          new ActionScopeMismatchError(type, declared, scope).message,
+          { extensions: { code: "BAD_USER_INPUT" } },
+        );
+      }
+    }
   }
 
   /**
@@ -1329,6 +1405,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             documentIdOrSlug,
             args.actions,
             ctx,
+            args.branch,
           );
 
           return await resolvers.execute(
@@ -1358,6 +1435,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             documentIdOrSlug,
             args.actions,
             ctx,
+            args.branch,
           );
 
           return await resolvers.executeAsync(this.clientsOf(ctx), {
@@ -1414,12 +1492,23 @@ export class ReactorSubgraph extends BaseSubgraph {
             return result;
           }
 
+          const upgraded = new Set(
+            args.jobs.flatMap(({ documentIdOrSlug, actions }) =>
+              actions
+                .filter(({ type }) => type === "UPGRADE_DOCUMENT")
+                .map(({ type, input }) =>
+                  writtenDocumentId(type, input, documentIdOrSlug),
+                ),
+            ),
+          );
           const jobs = [];
           for (const job of args.jobs) {
             const handle = await this.assertCanApplyActions(
               job.documentIdOrSlug,
               job.actions,
               ctx,
+              job.branch,
+              upgraded,
             );
             jobs.push({ ...job, documentIdOrSlug: handle.fetchIdentifier });
           }
@@ -1441,6 +1530,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             args.documentIdentifier,
             args.actions,
             ctx,
+            args.view?.branch,
           );
 
           return await resolvers.mutateDocument(
@@ -1465,6 +1555,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             args.documentIdentifier,
             args.actions,
             ctx,
+            args.view?.branch,
           );
 
           return await resolvers.mutateDocumentAsync(

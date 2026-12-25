@@ -2,7 +2,7 @@ import type {
   CopyNodeInput,
   DocumentDriveGlobalState,
   Node,
-} from "../../gen/schema/types.js";
+} from "../../schema/types.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
