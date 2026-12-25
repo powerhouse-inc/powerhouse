@@ -1,6 +1,6 @@
-import { addFolder, copyNode, moveNode } from "../../gen/node/creators.js";
-import { driveDocumentReducer } from "../../gen/reducer.js";
-import { driveCreateDocument } from "../../gen/utils.js";
+import { addFolder, copyNode, moveNode } from "../../actions.js";
+import { driveDocumentReducer } from "../../module.js";
+import { driveCreateDocument } from "../../utils.js";
 import { generateId } from "document-model";
 import { beforeEach, describe, expect, it } from "vitest";
 

@@ -2,7 +2,7 @@
 import type { Action } from "@powerhousedao/shared/document-model";
 import { withHalves } from "./utils/client-halves.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { setDriveMetadata } from "../src/actions/drive.js";
+import { setDriveMetadata, setDriveSharingType } from "../src/actions/drive.js";
 import type { PHGlobal } from "../src/types/global.js";
 
 describe("setDriveMetadata (issue #2659)", () => {
@@ -61,5 +61,34 @@ describe("setDriveMetadata (issue #2659)", () => {
   it("does nothing when neither field is provided", async () => {
     expect(await setDriveMetadata("drive-1", {})).toBeUndefined();
     expect(execute).not.toHaveBeenCalled();
+  });
+});
+
+describe("setDriveSharingType", () => {
+  afterEach(() => {
+    window.ph = {};
+  });
+
+  // The two drive models name the input field differently.
+  it.each([
+    ["powerhouse/document-drive", { type: "PUBLIC" }],
+    ["powerhouse/reactor-drive", { sharingType: "PUBLIC" }],
+  ])("sends a %s the input its model takes", async (documentType, input) => {
+    const execute = vi.fn(
+      (_driveId: string, _branch: string, _actions: Action[]) =>
+        Promise.resolve(undefined),
+    );
+    window.ph = {
+      reactorClient: withHalves({
+        execute,
+        get: () => Promise.resolve({ header: { documentType } }),
+      }),
+    } as unknown as PHGlobal;
+
+    await setDriveSharingType("drive-1", "PUBLIC");
+
+    expect(execute.mock.calls[0]![2]).toMatchObject([
+      { type: "SET_SHARING_TYPE", scope: "local", input },
+    ]);
   });
 });

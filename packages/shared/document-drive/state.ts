@@ -6,7 +6,7 @@ import {
   createBaseState,
   defaultBaseState,
   type PHBaseState,
-} from "../../document-model/state.js";
+} from "../document-model/state.js";
 import type {
   DocumentDriveGlobalState,
   DocumentDriveLocalState,

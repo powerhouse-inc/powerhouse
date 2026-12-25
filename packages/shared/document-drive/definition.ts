@@ -2,7 +2,11 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "@powerhousedao/shared/definition";
+  type MaterializedDocumentModelModule,
+} from "../definition/index.js";
+import type { DocumentDrivePHState } from "./types.js";
+import { driveReducer } from "./src/reducers/drive.js";
+import { nodeReducer } from "./src/reducers/node.js";
 
 const FolderNode = ph.object("FolderNode", {
   fields: {
@@ -30,8 +34,6 @@ const DocumentDriveState = ph.object("DocumentDriveState", {
     name: ph.String({ required: true }),
     nodes: ph.list(ph.ref(Node, { required: true }), {
       required: true,
-      deprecated:
-        "Use the reactor-drive subgraph (`reactorDrive.rootNodes`, `ReactorDriveFolderNode.children`) for paged listings.",
     }),
     icon: ph.String(),
   },
@@ -39,7 +41,7 @@ const DocumentDriveState = ph.object("DocumentDriveState", {
 
 const ListenerFilter = ph.object("ListenerFilter", {
   fields: {
-    documentType: ph.list(ph.String({ required: true })),
+    documentType: ph.list(ph.String({ required: true }), { required: true }),
     documentId: ph.list(ph.ID({ required: true })),
     scope: ph.list(ph.String({ required: true })),
     branch: ph.list(ph.String({ required: true })),
@@ -184,95 +186,74 @@ const node = context.module("Node", {
   description: "",
   operations: ({ global }) => ({
     addFile: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          id: ph.ID({ required: true }),
-          name: ph.String({ required: true }),
-          documentType: ph.String({ required: true }),
-          parentFolder: ph.ID(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        id: ph.ID({ required: true }),
+        name: ph.String({ required: true }),
+        documentType: ph.String({ required: true }),
+        parentFolder: ph.ID(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.addFileOperation(state, action, dispatch);
+      },
     }),
     addFolder: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          id: ph.ID({ required: true }),
-          name: ph.String({ required: true }),
-          parentFolder: ph.ID(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        id: ph.ID({ required: true }),
+        name: ph.String({ required: true }),
+        parentFolder: ph.ID(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.addFolderOperation(state, action, dispatch);
+      },
     }),
     deleteNode: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          id: ph.ID({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        id: ph.ID({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.deleteNodeOperation(state, action, dispatch);
+      },
     }),
     updateFile: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          id: ph.ID({ required: true }),
-          parentFolder: ph.ID(),
-          name: ph.String(),
-          documentType: ph.String(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        id: ph.ID({ required: true }),
+        parentFolder: ph.ID(),
+        name: ph.String(),
+        documentType: ph.String(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.updateFileOperation(state, action, dispatch);
+      },
     }),
     updateNode: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          id: ph.ID({ required: true }),
-          parentFolder: ph.ID(),
-          name: ph.String(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        id: ph.ID({ required: true }),
+        parentFolder: ph.ID(),
+        name: ph.String(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.updateNodeOperation(state, action, dispatch);
+      },
     }),
     copyNode: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          srcId: ph.ID({ required: true }),
-          targetId: ph.ID({ required: true }),
-          targetName: ph.String(),
-          targetParentFolder: ph.ID(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        srcId: ph.ID({ required: true }),
+        targetId: ph.ID({ required: true }),
+        targetName: ph.String(),
+        targetParentFolder: ph.ID(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.copyNodeOperation(state, action, dispatch);
+      },
     }),
     moveNode: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          srcFolder: ph.ID({ required: true }),
-          targetParentFolder: ph.ID(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        srcFolder: ph.ID({ required: true }),
+        targetParentFolder: ph.ID(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        nodeReducer.moveNodeOperation(state, action, dispatch);
+      },
     }),
   }),
 });
@@ -281,96 +262,79 @@ const drive = context.module("Drive", {
   description: "",
   operations: ({ global, local }) => ({
     setDriveName: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          name: ph.String({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        name: ph.String({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.setDriveNameOperation(state, action, dispatch);
+      },
     }),
     setDriveIcon: global({
-      description: "",
-      input: ph.input({
-        fields: {
-          icon: ph.String(),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        icon: ph.String(),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.setDriveIconOperation(state, action, dispatch);
+      },
     }),
     setSharingType: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          type: ph.String({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        type: ph.String({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.setSharingTypeOperation(state, action, dispatch);
+      },
     }),
     setAvailableOffline: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          availableOffline: ph.Boolean({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        availableOffline: ph.Boolean({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.setAvailableOfflineOperation(state, action, dispatch);
+      },
     }),
     addListener: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          listener: ph.ref(ListenerInput, { required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        listener: ph.ref(ListenerInput, { required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.addListenerOperation(state, action, dispatch);
+      },
     }),
     removeListener: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          listenerId: ph.String({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        listenerId: ph.String({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.removeListenerOperation(state, action, dispatch);
+      },
     }),
     addTrigger: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          trigger: ph.ref(TriggerInput, { required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        trigger: ph.ref(TriggerInput, { required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.addTriggerOperation(state, action, dispatch);
+      },
     }),
     removeTrigger: local({
-      description: "",
-      input: ph.input({
-        fields: {
-          triggerId: ph.String({ required: true }),
-        },
-      }),
-      template: "",
-      reducerTemplate: "",
-      reduce() {},
+      input: {
+        triggerId: ph.String({ required: true }),
+      },
+      reduce(state, _input, { action, dispatch }) {
+        driveReducer.removeTriggerOperation(state, action, dispatch);
+      },
     }),
   }),
 });
 
-export const documentDrive = materialize(
-  context.version({ modules: [node, drive] }),
-);
+const module = materialize(context.version({ modules: [node, drive] }));
+
+/**
+ * The cast bridges one published type: `ListenerFilter.documentType` may be
+ * `null` there, as the reducer stores it, but the model serves `[String!]!`.
+ */
+export const DocumentDrive = module as MaterializedDocumentModelModule<
+  DocumentDrivePHState,
+  typeof module.actions
+>;

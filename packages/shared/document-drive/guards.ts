@@ -2,8 +2,8 @@ import { z } from "zod";
 import {
   BaseDocumentHeaderSchema,
   BaseDocumentStateSchema,
-} from "../../document-model/document-schema.js";
-import { driveDocumentType } from "./document-type.js";
+} from "../document-model/document-schema.js";
+import { driveDocumentType } from "./constants.js";
 import {
   DocumentDriveLocalStateSchema,
   DocumentDriveStateSchema,

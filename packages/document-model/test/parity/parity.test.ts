@@ -62,16 +62,46 @@ function withoutErrors(
   };
 }
 
+/** The old drive stored empty texts where a definition stores `null`. */
+function withoutEmptyTexts(
+  definition: DocumentModelDefinition,
+): DocumentModelDefinition {
+  return {
+    ...definition,
+    specifications: definition.specifications.map((specification) => ({
+      ...specification,
+      modules: specification.modules.map((module) => ({
+        ...module,
+        operations: module.operations.map((operation) => ({
+          ...operation,
+          description: operation.description || null,
+          reducer: operation.reducer || null,
+          template: operation.template || null,
+        })),
+      })),
+    })),
+  };
+}
+
+/** What a twin can't repeat from its original. */
+const ACCEPTED_DIFFERENCES: Readonly<
+  Record<
+    string,
+    (definition: DocumentModelDefinition) => DocumentModelDefinition
+  >
+> = {
+  "document-drive v1": withoutEmptyTexts,
+  // ph.error refuses reactor-group's codes, such as InvalidGroupName, so its twin declares no errors.
+  "reactor-group v1": withoutErrors,
+};
+
 describe("identity-free definition parity", () => {
   it.each(VERSIONS)("$label", ({ label, version, twin, original }) => {
     const free = identityFree(twin.definition);
+    const accept =
+      label in ACCEPTED_DIFFERENCES ? ACCEPTED_DIFFERENCES[label] : undefined;
     expect(free).toStrictEqual(
-      identityFree(
-        // ph.error refuses reactor-group's codes, such as InvalidGroupName, so its twin declares no errors.
-        label === "reactor-group v1"
-          ? withoutErrors(original.definition)
-          : original.definition,
-      ),
+      identityFree(accept?.(original.definition) ?? original.definition),
     );
     const specification = free.specifications.find(
       (entry) => entry.version === version,

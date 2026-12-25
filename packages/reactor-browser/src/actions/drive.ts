@@ -1,3 +1,7 @@
+import {
+  REACTOR_DRIVE_DOCUMENT_TYPE,
+  setSharingTypeAction,
+} from "@powerhousedao/reactor-drive";
 import { getPHStore } from "../hooks/ph-store.js";
 import {
   DocumentChangeType,
@@ -356,8 +360,11 @@ export async function setDriveSharingType(
   if (!reactorClient) {
     throw new Error("ReactorClient not initialized");
   }
+  const drive = await reactorClient.read.get(driveId);
   const handle = await reactorClient.write.execute(driveId, "main", [
-    setSharingType({ type: sharingType }),
+    drive.header.documentType === REACTOR_DRIVE_DOCUMENT_TYPE
+      ? setSharingTypeAction({ sharingType })
+      : setSharingType({ type: sharingType }),
   ]);
   return await handle.document();
 }

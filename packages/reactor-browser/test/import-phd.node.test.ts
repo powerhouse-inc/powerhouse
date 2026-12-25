@@ -1,10 +1,24 @@
+import { PGlite } from "@electric-sql/pglite";
 import {
+  REACTOR_SCHEMA,
   ReactorBuilder,
   ReactorClientBuilder,
   type IReactorClient,
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
+import {
+  DriveNodeView,
+  NodeProcessor,
+  reactorDriveActions as rd,
+  reactorDriveDocumentModelModule,
+  type ReactorDriveDatabase,
+} from "@powerhousedao/reactor-drive";
+import {
+  deleteNode,
+  driveDocumentModelModule,
+  moveNode,
+  updateNode,
+} from "@powerhousedao/shared/document-drive";
 import type {
   Action,
   PHDocument,
@@ -18,6 +32,8 @@ import {
   materialize,
   ph,
 } from "document-model";
+import { Kysely } from "kysely";
+import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addFileWithProgress,
@@ -116,11 +132,28 @@ const globalOf = (document: PHDocument) =>
   (document.state as unknown as { global: unknown }).global;
 
 async function startReactor(): Promise<InProcessReactorClientModule> {
+  const database = new Kysely<ReactorDriveDatabase>({
+    dialect: new PGliteDialect(new PGlite()),
+  });
   return new ReactorClientBuilder()
+    .withDriveNodeSource(new DriveNodeView(database.withSchema(REACTOR_SCHEMA)))
     .withReactorBuilder(
       new ReactorBuilder()
+        .withKysely(database as never)
+        .withReadModelFactory(async (dependencies) => {
+          const nodes = new NodeProcessor(
+            database as never,
+            REACTOR_SCHEMA,
+            dependencies.operationIndex,
+            dependencies.writeCache,
+            dependencies.processorManagerConsistencyTracker,
+          );
+          await nodes.init();
+          return nodes;
+        })
         .withDocumentModelSources([
           driveDocumentModelModule,
+          reactorDriveDocumentModelModule,
           documentModelDocumentModelModule,
           ...listModels,
         ])
@@ -198,6 +231,58 @@ describe("importing a .phd file into another reactor", () => {
   }
 
   describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
+    it("keeps the folders of a reactor-drive", async () => {
+      const id = await create("powerhouse/reactor-drive", baseReducer);
+      const child = await create(LIST_TYPE, baseReducer);
+      const folder = (folderId: string, parentFolderId: string | null = null) =>
+        rd.addFolder({ folderId, parentFolderId, name: folderId });
+      let time = Date.now();
+      // Connect changes a folder in the `global` scope, whoever added it.
+      for (const actions of [
+        [rd.setDriveName({ name: "Drive" })],
+        ["a", "b", "c", "d", "e", "f"].map((name) => folder(name)),
+        [
+          moveNode({ srcFolder: "b", targetParentFolder: "a" }),
+          moveNode({ srcFolder: "c", targetParentFolder: "a" }),
+          updateNode({ id: "c", name: "Renamed" }),
+          { ...rd.updateFolder({ folderId: "d", name: "D" }), scope: "global" },
+          deleteNode({ id: "e" }),
+        ],
+        [
+          folder("g", "b"),
+          rd.updateFolder({ folderId: "c", parentFolderId: "g" }),
+          rd.removeFolder({ folderId: "f" }),
+        ],
+      ]) {
+        await client.execute(
+          id,
+          "main",
+          actions.map((action) => ({
+            ...action,
+            timestampUtcMs: new Date(++time).toISOString(),
+          })),
+        );
+      }
+      const folders = async ({ read }: InProcessReactorClientModule) =>
+        (await read.drives.listNodes(id)).results
+          .filter(({ kind }) => kind === "folder")
+          .map((node) => [node.id, node.name, node.parentFolder])
+          .sort();
+      const original = await folders(source);
+      expect(original).toEqual([
+        ["a", "a", null],
+        ["b", "b", "a"],
+        ["c", "Renamed", "g"],
+        ["d", "D", null],
+        ["g", "g", "b"],
+      ]);
+      await client.addRelationship(id, child, "drive/child");
+
+      await roundTrip(id);
+
+      expect(await folders(target)).toEqual(original);
+    });
+
     it("keeps the name, the edits and an undo", async () => {
       const id = await create(LIST_TYPE, baseReducer);
       await client.rename(id, "Groceries");
