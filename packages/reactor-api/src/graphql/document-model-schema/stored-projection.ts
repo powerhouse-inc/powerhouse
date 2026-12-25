@@ -1,12 +1,13 @@
 import type { DocumentModelGlobalState } from "@powerhousedao/shared/document-model";
 import { camelCase, constantCase, pascalCase } from "change-case";
 import { childLogger } from "document-model";
-import { parse } from "graphql";
+import { Kind, parse } from "graphql";
 import {
   getDocumentModelSchemaName,
   hasValidSchema,
 } from "../model-schema-templates.js";
 import {
+  acceptsEmptyInput,
   buildModelProjection,
   type DocumentModelSchemaSource,
   type ModelDocuments,
@@ -122,22 +123,37 @@ function storedDocuments(
       module.operations.flatMap((op) => extractTypeNames(op.schema ?? "")),
     ) ?? [];
   const global = parseSdl(globalStateSchema ?? "");
-  const operations =
-    specification?.modules.flatMap((module) =>
-      module.operations
-        .filter((op) => op.name && hasValidSchema(op.schema))
-        .map((op) => ({
-          camelName: camelCase(op.name!),
-          inputTypeName: `${documentName}_${pascalCase(op.name!)}Input`,
-        })),
-    ) ?? [];
-  const modules =
+  const parsed =
     specification?.modules.map((module) => ({
       name: module.name,
       operations: module.operations
         .filter((op) => hasValidSchema(op.schema))
-        .map((op) => parseSdl(op.schema ?? "")),
+        .map((op) => ({ name: op.name, document: parseSdl(op.schema ?? "") })),
     })) ?? [];
+  const operations = parsed.flatMap((module) =>
+    module.operations.flatMap(({ name, document }) => {
+      if (!name) return [];
+      const inputName = `${pascalCase(name)}Input`;
+      return [
+        {
+          camelName: camelCase(name),
+          inputTypeName: `${documentName}_${inputName}`,
+          // The operation's own input: its schema may define others first.
+          inputOptional: acceptsEmptyInput(
+            document.definitions.find(
+              (definition) =>
+                definition.kind === Kind.INPUT_OBJECT_TYPE_DEFINITION &&
+                definition.name.value === inputName,
+            ),
+          ),
+        },
+      ];
+    }),
+  );
+  const modules = parsed.map(({ name, operations }) => ({
+    name,
+    operations: operations.map(({ document }) => document),
+  }));
   const hasLocalRoot = (localStateSchema ?? "").includes(
     `type ${documentName}LocalState`,
   );

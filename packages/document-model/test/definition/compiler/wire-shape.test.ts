@@ -44,6 +44,21 @@ describe("checkDocumentModelDefinitionShape", () => {
     }
   });
 
+  it("accepts a document operation in any model", () => {
+    const scope = [
+      ...SPECIFICATION,
+      "modules",
+      0,
+      "operations",
+      0,
+      "scope",
+    ] as const;
+    expect(refusals(scope, "document")).toEqual([]);
+    expect(refusals(scope, "header")).toEqual([
+      { code: "PH-DM-DECLARATION-INVALID", path: [...scope] },
+    ]);
+  });
+
   it("refuses a member outside the closed V1 shape", () => {
     expect(refusals(["extra"], true)).toEqual([
       { code: "PH-DM-DECLARATION-INVALID", path: ["extra"] },

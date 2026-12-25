@@ -75,14 +75,15 @@ export type OperationReducer = (
 
 export type OperationDeclaration = {
   readonly key: string;
-  readonly scope: "global" | "local";
+  readonly scope: "global" | "local" | "document";
   readonly input: InputDescriptor;
   readonly description: string | null;
   readonly errors: readonly unknown[];
   readonly examples: readonly DefinitionExampleDeclaration[];
   readonly template: string | null;
   readonly reducerTemplate: string | null;
-  readonly reduce: OperationReducer;
+  /** Absent on a `document` operation, which is only recorded. */
+  readonly reduce: OperationReducer | undefined;
 };
 
 export type ModuleDeclaration = {
@@ -120,7 +121,7 @@ export type CompiledOperation = {
   readonly declaration: OperationDeclaration;
   readonly actionType: string;
   readonly creatorKey: string;
-  readonly scope: "global" | "local";
+  readonly scope: "global" | "local" | "document";
   readonly input: InputTypeDefinition;
   readonly inputSchema: string;
   readonly inputValidator: z.ZodType;
@@ -346,7 +347,7 @@ export function compileDocumentModelVersion(
         collector.add({
           code: "PH-DM-DUPLICATE-ACTION",
           path: [...operationPath, "key"],
-          message: `Operation key ${JSON.stringify(operation.key)} derives action type ${names.actionType}, which the document runtime reduces itself, so this operation's reducer would never run.`,
+          message: `Operation key ${JSON.stringify(operation.key)} derives action type ${names.actionType}, which belongs to the document runtime, so this operation's reducer may never run.`,
           expected: "an action type the document runtime does not own",
           received: names.actionType,
           repair: "Rename the operation.",

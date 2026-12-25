@@ -11,6 +11,7 @@ import type {
   DocumentSpecification,
   OperationSpecification,
 } from "@powerhousedao/shared/document-model";
+import { moduleSpecification } from "@powerhousedao/shared/document-model";
 import {
   checkProjectDefinitions,
   documentModelChecks,
@@ -65,10 +66,11 @@ function projectDiagnostic(
 }
 
 function operation(specification: OperationSpecification): ProjectOperation {
+  const { scope } = specification;
   return {
     id: specification.id,
     name: specification.name ?? "",
-    scope: specification.scope === "local" ? "local" : "global",
+    scope: scope === "local" || scope === "document" ? scope : "global",
     description: specification.description ?? "",
     schema: specification.schema ?? "",
     errors: specification.errors.map((error) => ({
@@ -226,7 +228,7 @@ export async function readProjectModels(
           specifier: latest.source.specifier,
           global: latest.documentModel.global,
           specifications: artifacts.flatMap((artifact) => {
-            const served = servedSpecification(artifact);
+            const served = moduleSpecification(artifact);
             return served === undefined ? [] : [served];
           }),
           errors: [],
@@ -347,14 +349,5 @@ export async function readProjectModels(
       };
     },
     { allowMissingConfig: true, ...(signal !== undefined && { signal }) },
-  );
-}
-
-/** The specification an artifact serves. Each artifact of a family carries the whole history. */
-function servedSpecification(artifact: NormalizedDocumentModelArtifact) {
-  const { specifications } = artifact.documentModel.global;
-  return (
-    specifications.find(({ version }) => version === artifact.version) ??
-    specifications.at(-1)
   );
 }

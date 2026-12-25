@@ -28,9 +28,9 @@ Reducers are pure and synchronous. Every peer that holds a document replays its 
 
 ## Modules group operations
 
-A module is a named group of related operations. Each operation declares three things:
+A module is a named group of related operations. Each operation declares up to three things:
 
-- its input, declared with `ph.input`;
+- its input, declared with `ph.input`, unless it takes none;
 - the errors its reducer can throw, a list of errors declared with `ph.error`;
 - its reducer, `reduce(state, input, context)`, which changes `state` in place.
 

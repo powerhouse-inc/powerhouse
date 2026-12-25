@@ -16,19 +16,6 @@ export const MAX_GROUP_NAME_LENGTH = 200;
 
 export const MAX_GROUP_DESCRIPTION_LENGTH = 2000;
 
-/**
- * The runtime reduces an operation into the scope it declares, whatever scope
- * its action names. Group state is global, so an action stored under another
- * scope is refused: it must never change the member list a replica reads.
- */
-function refuseOtherScopes({ scope }: { readonly scope: string }): void {
-  if (scope !== "global") {
-    throw new Error(
-      `Group operations apply to the global scope, not "${scope}"`,
-    );
-  }
-}
-
 /** Addresses are compared case-insensitively, matching { address } principals. */
 function sameAddress(a: string, b: string): boolean {
   return a.toLowerCase() === b.toLowerCase();
@@ -42,8 +29,7 @@ export const groupOperations = reactorGroupModel.module("group", {
         "Set the display name of the group. The name must be non-empty after trimming and at most 200 characters.",
       input: { name: ph.String({ required: true }) },
       errors: [InvalidGroupName],
-      reduce(state, input, { action }) {
-        refuseOtherScopes(action);
+      reduce(state, input) {
         const name = input.name.trim();
         if (name === "" || name.length > MAX_GROUP_NAME_LENGTH) {
           throw new InvalidGroupName(
@@ -58,8 +44,7 @@ export const groupOperations = reactorGroupModel.module("group", {
         "Set the free-text description of the group. The description is at most 2000 characters.",
       input: { description: ph.String({ required: true }) },
       errors: [InvalidGroupDescription],
-      reduce(state, input, { action }) {
-        refuseOtherScopes(action);
+      reduce(state, input) {
         const description = input.description;
         if (description.length > MAX_GROUP_DESCRIPTION_LENGTH) {
           throw new InvalidGroupDescription(
@@ -74,8 +59,7 @@ export const groupOperations = reactorGroupModel.module("group", {
         "Add a member address to the group. The address must be non-empty after trimming, must not already be a member under case-insensitive comparison, and the group must be below the member cap.",
       input: { address: ph.String({ required: true }) },
       errors: [InvalidMemberAddress, DuplicateMember, GroupMemberLimitExceeded],
-      reduce(state, input, { action }) {
-        refuseOtherScopes(action);
+      reduce(state, input) {
         const address = input.address.trim();
         if (address === "") {
           throw new InvalidMemberAddress("Member address must be non-empty");
@@ -96,8 +80,7 @@ export const groupOperations = reactorGroupModel.module("group", {
         "Remove a member address from the group, matched case-insensitively. Removing an address that is not a member is an error.",
       input: { address: ph.String({ required: true }) },
       errors: [MemberNotFound],
-      reduce(state, input, { action }) {
-        refuseOtherScopes(action);
+      reduce(state, input) {
         const address = input.address.trim();
         const index = state.members.findIndex((member) =>
           sameAddress(member, address),

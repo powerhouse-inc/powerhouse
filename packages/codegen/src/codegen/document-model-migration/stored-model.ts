@@ -453,8 +453,8 @@ export function checkOperationScopes(
         refuse(
           specFile,
           undefined,
-          `The operation ${operation.name} of version ${specification.version} has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new ${operation.name} action to the global scope.`,
-          "Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.",
+          `The operation ${operation.name} of version ${specification.version} has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new ${operation.name} action to the global scope.`,
+          "Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again. Everyone who can read a document can read its document scope.",
         );
       }
       refuse(

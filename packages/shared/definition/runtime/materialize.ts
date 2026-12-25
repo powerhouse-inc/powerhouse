@@ -23,6 +23,7 @@ import {
   baseLoadFromInputVersioned,
   baseSaveToFileHandle,
 } from "../../document-model/files.js";
+import { ActionScopeMismatchError } from "../../document-model/errors.js";
 import { isDocumentAction } from "../../document-model/operation-order.js";
 import { createReducer } from "../../document-model/reducer.js";
 import {
@@ -90,16 +91,21 @@ function createRuntimeBehavior(
     if (isDocumentAction(action)) return state;
     const operation = dispatchTable.get(action.type);
     if (operation === undefined) return state;
+    const { reduce } = operation.declaration;
+    // A `document` operation is only recorded, so its input isn't checked.
+    if (reduce === undefined) return state;
+    if (action.scope !== operation.scope) {
+      throw new ActionScopeMismatchError(
+        action.type,
+        operation.scope,
+        action.scope,
+      );
+    }
     const parsed: unknown = operation.inputValidator.parse(action.input);
     const reduced = operation.parsesInput
       ? { ...action, input: parsed }
       : action;
-    const reduce = operation.declaration.reduce as (
-      state: unknown,
-      input: unknown,
-      context: unknown,
-    ) => void;
-    reduce(
+    (reduce as (state: unknown, input: unknown, context: unknown) => void)(
       (state as unknown as Record<string, unknown>)[operation.scope],
       reduced.input,
       { errors: operation.errorClasses, action: reduced, dispatch },

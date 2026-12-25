@@ -257,6 +257,20 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
     }
   }
 
+  // The loop applies the lifecycle rows itself and hands the reducer the rest,
+  // so the reducer can't judge their indices.
+  const reducesDocumentRows = spine.some(
+    (op) =>
+      !isDenied(op) &&
+      op.action.type !== "CREATE_DOCUMENT" &&
+      op.action.type !== "UPGRADE_DOCUMENT" &&
+      op.action.type !== "DELETE_DOCUMENT" &&
+      op.action.type !== PURGE_DOCUMENT,
+  );
+  if (reducesDocumentRows && !skipIndexValidation) {
+    assertReplayIndices(spine);
+  }
+
   for (let k = 0; k <= validatedUpgrades.length; k++) {
     const reducer = requireReducer(currentVersion);
 
@@ -284,7 +298,9 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
           segOps.at(-1)!.timestampUtcMs,
         ) as PHDocument<TState>;
         document = deriver.advance(document, segOps, reducerFor);
-        segmentEndHashPerScope.set(s, hashDocumentStateForScope(document, s));
+        if (!checkHashes) {
+          segmentEndHashPerScope.set(s, hashDocumentStateForScope(document, s));
+        }
         continue;
       }
 
@@ -308,7 +324,9 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
             protocolVersion: caps.version,
           }) as PHDocument<TState>;
         }
-        segmentEndHashPerScope.set(s, hashDocumentStateForScope(document, s));
+        if (!checkHashes) {
+          segmentEndHashPerScope.set(s, hashDocumentStateForScope(document, s));
+        }
       }
     }
 
@@ -345,7 +363,7 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
         document = reducer(document, spineOp.action, dispatch, {
           ignoreSkipOperations: true,
           checkHashes,
-          skipIndexValidation,
+          skipIndexValidation: true,
           replayOptions: { operation: spineOp },
           protocolVersion: caps.version,
         }) as PHDocument<TState>;
@@ -375,7 +393,10 @@ export function replayDocumentVersioned<TState extends PHBaseState>(
   }
 
   const lastSpineOp = spine.at(-1);
-  if (lastSpineOp !== undefined && validatedUpgrades.length > 0) {
+  if (
+    lastSpineOp !== undefined &&
+    (validatedUpgrades.length > 0 || reducesDocumentRows)
+  ) {
     document = {
       ...document,
       header: {

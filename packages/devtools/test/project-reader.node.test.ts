@@ -109,7 +109,10 @@ function fingerprint(root: string, dir = ""): string[] {
 
 type Note = {
   name: string;
-  specifications: { state: { global: { schema: string } } }[];
+  specifications: {
+    state: { global: { schema: string } };
+    modules: { operations: { scope: string }[] }[];
+  }[];
 };
 
 const NOTE_GENERATED = "document-models/note/v1/gen/document-model.ts";
@@ -840,6 +843,20 @@ describe("one document model in full", () => {
       examples: ['{"title":"Hello"}'],
     });
   });
+
+  it.each(["local", "document"])(
+    "answers the scope of a %s operation",
+    async (scope) => {
+      const created = project();
+      editNote(created, (note) => {
+        note.specifications[0].modules[0].operations[0].scope = scope;
+      });
+      const detail = await readerOf(created.root).documentModel("fixture/note");
+      expect(detail!.specifications[0].modules[0].operations[0].scope).toBe(
+        scope,
+      );
+    },
+  );
 
   it("answers undefined for a type the project has no model of", async () => {
     const { root } = project();

@@ -47,10 +47,9 @@ The model is written with `defineDocumentModel` (code-first). There is no
 use the model API, such as `ReactorGroup.actions.addMember`,
 `ReactorGroup.reducer`, `ReactorGroup.utils` and `DocumentOf<typeof ReactorGroup>`.
 
-Every reducer refuses an action whose scope is not `global`. The runtime
-reduces an operation into the scope it declares, whatever scope the action
-names, so without the check a membership action stored under `local` would
-change the global member list.
+Group state is `global`. The runtime stores an action that names another scope
+with an error, so a membership action sent as `local` never changes the member
+list.
 
 Exports: `.` (`documentModels`, `upgradeManifests`, plus everything from
 `document-models/index.js`), `./document-models` and `./document-models/*`.

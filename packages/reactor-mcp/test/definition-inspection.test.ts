@@ -1,7 +1,7 @@
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
 import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
+import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addActionsTool,
@@ -21,7 +21,7 @@ beforeEach(async () => {
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
         Ledger as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
+        documentModelDocumentModelModule as unknown as DocumentModelModule,
       ]),
     )
     .withSigner(await createP256Signer())
@@ -187,7 +187,7 @@ describe("getDocumentModelSchema on a defineDocumentModel model", () => {
 });
 
 describe("getDocumentModelSchema on a schema-first model", () => {
-  const type = "powerhouse/document-drive";
+  const type = "powerhouse/document-model";
 
   it("ignores a definition request", async () => {
     const requested = await call(getDocumentModelSchemaTool, {

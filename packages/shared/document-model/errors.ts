@@ -69,6 +69,20 @@ export class SubmittedUndoRefusedError extends Error {
   }
 }
 
+/** An action whose scope is not the one its operation declares. */
+export class ActionScopeMismatchError extends Error {
+  constructor(actionType: string, expected: string, received: string) {
+    super(
+      `${actionType} applies to the "${expected}" scope, but its action names "${received}"`,
+    );
+    this.name = "ActionScopeMismatchError";
+  }
+
+  static override isError(error: unknown): error is ActionScopeMismatchError {
+    return error instanceof Error && error.name === "ActionScopeMismatchError";
+  }
+}
+
 /** A base-reducer 3 UNDO or REDO of a scope with no row to retract. */
 export class NoUndoRedoTargetError extends Error {
   public readonly actionType: "UNDO" | "REDO";

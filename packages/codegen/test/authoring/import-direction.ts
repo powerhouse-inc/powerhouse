@@ -690,6 +690,7 @@ export function importDirectionViolations(
     "packages/reactor-api/src",
     "packages/reactor-mcp/src",
     "packages/reactor-browser/src",
+    "packages/reactor-drive/src",
     "packages/reactor/src",
     "packages/reactor-workflow/src",
     "packages/workflow/pieces",

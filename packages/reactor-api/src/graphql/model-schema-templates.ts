@@ -23,7 +23,6 @@ export interface DocumentModelSchemaOptions {
    * When true, generates new API patterns:
    * - Mutations return full document objects (MutationResult type)
    * - Adds createEmptyDocument mutation
-   * - Makes docId and input parameters required
    * @default false
    */
   useNewApi?: boolean;
@@ -49,6 +48,8 @@ export type ModelProjection = {
     readonly camelName: string;
     /** The namespaced input type the mutation takes. */
     readonly inputTypeName: string;
+    /** Whether callers may leave the input out, which means `{}`. */
+    readonly inputOptional: boolean;
   }[];
   /**
    * Printed, namespaced operation input types per module, in declaration
@@ -308,12 +309,19 @@ function generateNewApiSchema(projection: ModelProjection): DocumentNode {
   const createEmptyDocumentMutation = `createEmptyDocument(parentIdOrSlug: String, parentIdentifier: String @deprecated(reason: "Use parentIdOrSlug.")): ${documentName}MutationResult!`;
 
   const operationMutations = projection.operations
-    .flatMap(({ camelName, inputTypeName }) => [
-      // Sync mutation
-      `${camelName}(documentIdOrSlug: String, docId: PHID @deprecated(reason: "Use documentIdOrSlug."), input: ${inputTypeName}!): ${documentName}MutationResult!`,
-      // Async mutation
-      `${camelName}Async(documentIdOrSlug: String, docId: PHID @deprecated(reason: "Use documentIdOrSlug."), input: ${inputTypeName}!): String!`,
-    ])
+    .flatMap(({ camelName, inputTypeName, inputOptional }) => {
+      // The default makes the argument optional and lets the fields' own
+      // defaults apply. The `!` still refuses `null`.
+      const input = inputOptional
+        ? `input: ${inputTypeName}! = {}`
+        : `input: ${inputTypeName}!`;
+      return [
+        // Sync mutation
+        `${camelName}(documentIdOrSlug: String, docId: PHID @deprecated(reason: "Use documentIdOrSlug."), ${input}): ${documentName}MutationResult!`,
+        // Async mutation
+        `${camelName}Async(documentIdOrSlug: String, docId: PHID @deprecated(reason: "Use documentIdOrSlug."), ${input}): String!`,
+      ];
+    })
     .join("\n        ");
 
   return gql`

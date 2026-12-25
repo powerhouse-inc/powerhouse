@@ -161,12 +161,16 @@ function normalizeOperation(
   if (!producesRuntimeSymbol(operation.name)) {
     return blocked(collector, "operation", operation.name, [...path, "name"]);
   }
-  if (operation.scope !== "global" && operation.scope !== "local") {
+  if (
+    operation.scope !== "global" &&
+    operation.scope !== "local" &&
+    operation.scope !== "document"
+  ) {
     collector.add({
       code: "PH-DM-SCOPE-UNSUPPORTED",
       path: [...path, "scope"],
       message: `Operation ${JSON.stringify(operation.name)} is stored in scope ${JSON.stringify(operation.scope)}, which a V1 definition cannot record.`,
-      expected: "global | local",
+      expected: "global | local | document",
       received: String(operation.scope),
       repair: "Store the operation in the global or local scope.",
     });

@@ -25,7 +25,7 @@ export type DocumentModelInspection = {
       readonly key: string;
       readonly name: string | null;
       readonly actionType: string;
-      readonly scope: "global" | "local";
+      readonly scope: "global" | "local" | "document";
       readonly input: string | null;
       readonly errors: readonly {
         readonly key: string;

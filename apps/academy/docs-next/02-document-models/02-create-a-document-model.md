@@ -15,7 +15,7 @@ Decide these before you run the command:
 - **Type id.** The document type stored in every document, written `<organization>/<type>`, such as `acme/invoice`. Pass it with `--id`. Without `--id`, the scaffold sets `<package>/<kebab-name>`, where `<package>` is the `name` in `package.json` without `@` and with `/` replaced by `-`. The package `@acme/things` gives `acme-things/invoice`. An id uses letters, digits, `.`, `_` and `-`, in segments joined by `/`. Each segment starts with a letter or digit.
 - **Extension.** The file extension of exported documents. A leading dot is optional. Pass it with `--extension`, such as `--extension .inv`. Without it, the scaffold sets `.<kebab-name>`.
 - **State.** The fields of the global state and their initial values, and whether the model needs a local scope. See [Define the state](03-define-the-state.md).
-- **Modules.** Groups of related operations. Each operation has an input and errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
+- **Modules.** Groups of related operations. Each operation has a reducer, and can have an input and errors. Name each operation for the user's intent, such as `addLineItem` or `setRecipient`.
 
 In an interactive session, a coding agent presents this plan and waits for approval before it creates files. Without a user, it states the plan and continues.
 

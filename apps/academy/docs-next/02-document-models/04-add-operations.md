@@ -1,6 +1,6 @@
 ---
 title: Add operations
-description: Declare a module and its operations, each with an input, errors and a pure reducer, and list the module in the version. Read it when a document model needs a new action or a change to what an action does.
+description: Declare a module and its operations, each with its input, errors and a pure reducer, and list the module in the version. Read it when a document model needs a new action or a change to what an action does.
 ---
 
 # Add operations
@@ -60,7 +60,7 @@ The key is the operation's name in camelCase, and every other name derives from 
 - A key that camelCase would change, such as `add_line_item` or `AddLineItem`, fails when the file loads.
 - No two operations of a version can share a key, even in different modules.
 - Give each operation its own input. A named `ph.input` must be named `<Operation>Input`, so one that two operations use as their input fails with `PH-DM-DECLARATION-INVALID`. To share fields, reference the named `ph.input` from a field of each operation's input.
-- An action type that the platform reduces itself is refused: `SET_NAME`, `SET_PREFERRED_EDITOR`, `UNDO`, `REDO`, `RETRACT`, `CREATE_DOCUMENT`, `DELETE_DOCUMENT`, `UPGRADE_DOCUMENT`, `ADD_RELATIONSHIP`, `REMOVE_RELATIONSHIP`, `UPDATE_RELATIONSHIP` and `PURGE_DOCUMENT`.
+- An action type that belongs to the platform is refused: `SET_NAME`, `SET_PREFERRED_EDITOR`, `SET_SLUG`, `NOOP`, `UNDO`, `REDO`, `RETRACT`, `CREATE_DOCUMENT`, `DELETE_DOCUMENT`, `UPGRADE_DOCUMENT`, `ADD_RELATIONSHIP`, `REMOVE_RELATIONSHIP`, `UPDATE_RELATIONSHIP` and `PURGE_DOCUMENT`.
 
 ## List the module in the version
 
@@ -94,27 +94,29 @@ Don't fall back to a generated value either. `input.id || crypto.randomUUID()` i
 
 ## Handle optional inputs
 
-An optional input field can be `null` or `undefined`.
+An optional input field can be `null` or `undefined`. An optional state field holds a value or `null`, so TypeScript refuses `undefined` in the state.
 
-- Store `null` for a missing value: `state.recipient = input.recipient ?? null;`.
+- Store `null` for a missing value: `state.recipient = input.recipient ?? null;`. Do the same with a result that can be `undefined`, such as `find()`, `pop()`, or `Map.get()`: `state.current = state.lineItems.find((item) => item.id === input.id) ?? null;`. A list whose items are optional needs it for each item: `state.tags = input.tags?.map((tag) => tag ?? null) ?? null;`.
 - Use `??`, not `||`. `||` replaces valid falsy values such as `0`, `false` and `""`.
 - To assign only a value that is present, compare with `!= null`, which excludes both `null` and `undefined`: `if (input.dueDate != null) state.dueDate = input.dueDate;`.
 
 ## Declare an operation without input
 
-Give it an input with no fields. Its action creator then takes no argument:
+Leave `input` out. The action creator then takes no argument:
 
 ```typescript
 // document-models/invoice/v1/modules/line-items.ts, inside operations
 clearLineItems: global({
-  input: ph.input({ fields: {} }),
   reduce(state) {
     state.lineItems = [];
   },
 }),
 ```
 
-`actions.clearLineItems()` creates the action.
+- `actions.clearLineItems()` creates the action, with `{}` as its input.
+- Call the creator in an event handler: `onClick={() => dispatch(actions.clearLineItems())}`. TypeScript refuses `onClick={actions.clearLineItems}`, because the click event would become the input.
+- `input: undefined` is refused when the file loads. If you did declare the input, check for a circular import.
+- A 6.3 host refuses the package. To run on 6.3 and 6.4 hosts, write `input: ph.input({ fields: {} })`, and give `document-model` a peer range that covers both.
 
 ## Shorten an input
 

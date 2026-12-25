@@ -39,13 +39,14 @@ import {
   take,
   takeArray,
 } from "./normalize.js";
+import { isRecordingModel, RECORDING_MODELS } from "./recording-models.js";
 import type {
+  ContextFor,
   DocumentModelConfig,
-  DocumentModelContext,
   DocumentModelVersionDefinition,
   ModelModuleToken,
-  ModelOperationBuilder,
   ModelOperationToken,
+  RecordingModelContext,
 } from "./types.js";
 
 const moduleDeclarations = new WeakMap<
@@ -414,8 +415,9 @@ type OperationStage = {
 };
 
 function inputRepair(value: unknown): string {
+  if (value === null) return "Leave input out if the operation takes none.";
   if (value === undefined) {
-    return "Declare input: ph.input({ fields: { ... } }); an operation with no fields uses ph.input({ fields: {} }).";
+    return "Leave input out if the operation takes none. If you did declare it, its value was undefined: check for a circular import, and forward an optional input as ...(input && { input }).";
   }
   if (isTypeDescriptor(value)) {
     const type = value.name ?? "Type";
@@ -481,9 +483,7 @@ function toInputDescriptor(value: unknown): InputDescriptor {
         ? `the ${value.kind} type ${JSON.stringify(value.name)}`
         : isFieldDescriptor(value)
           ? "one field"
-          : value === undefined
-            ? "absent"
-            : describeReceived(value),
+          : describeReceived(value),
       repair: inputRepair(value),
     });
   }
@@ -521,12 +521,12 @@ function reportInputErrors(
 
 const builtTokens = new WeakSet<object>();
 
-function operationBuilder<TState, TScope extends "global" | "local">(
+function operationBuilder(
   collector: ModelCollector,
   stage: OperationStage,
-  scope: TScope,
-): ModelOperationBuilder<TState, TScope> {
-  return ((input: unknown) => {
+  scope: OperationDeclaration["scope"],
+) {
+  return (input: unknown): ModelOperationToken => {
     const token: ModelOperationToken = {
       kind: "powerhouse.document-model-operation",
     };
@@ -544,13 +544,31 @@ function operationBuilder<TState, TScope extends "global" | "local">(
     if (config === undefined) return reject();
     let descriptor: InputDescriptor;
     try {
-      descriptor = toInputDescriptor(config.input);
+      // An own `input: undefined` is refused: a circular import makes one, and
+      // the operation would silently lose its input.
+      descriptor = Object.hasOwn(config, "input")
+        ? toInputDescriptor(config.input)
+        : ph.input({ fields: {} });
     } catch (error) {
       if (!(error instanceof DefinitionError)) throw error;
       stage.inputErrors.set(token, error);
       return reject();
     }
-    if (typeof config.reduce !== "function") {
+    if (scope === "document") {
+      if (config.reduce !== undefined) {
+        collector.add({
+          code: "PH-DM-DECLARATION-INVALID",
+          path: [...path, "reduce"],
+          message:
+            "A document operation is only recorded, so it can't declare a reducer.",
+          expected: "no reduce",
+          received: describeReceived(config.reduce),
+          repair:
+            "Remove reduce, or declare the operation with global or local.",
+        });
+        return reject();
+      }
+    } else if (typeof config.reduce !== "function") {
       collector.add({
         code: "PH-DM-DECLARATION-INVALID",
         path: [...path, "reduce"],
@@ -581,10 +599,10 @@ function operationBuilder<TState, TScope extends "global" | "local">(
       ]),
       template: text("template"),
       reducerTemplate: text("reducerTemplate"),
-      reduce: config.reduce as OperationReducer,
+      reduce: config.reduce as OperationReducer | undefined,
     });
     return token;
-  }) as ModelOperationBuilder<TState, TScope>;
+  };
 }
 
 function normalizeModuleKey(
@@ -641,6 +659,7 @@ function normalizeModule(
   collector: ModelCollector,
   key: unknown,
   config: unknown,
+  documentType: string,
 ): ModuleDeclaration | undefined {
   const moduleKey = normalizeModuleKey(collector, key);
   const declaration = take(
@@ -676,6 +695,7 @@ function normalizeModule(
   const declared = (declaration.operations as (builders: object) => unknown)({
     global: operationBuilder(collector, stage, "global"),
     local: operationBuilder(collector, stage, "local"),
+    document: operationBuilder(collector, stage, "document"),
   });
   const operationMap = take(
     collector,
@@ -717,7 +737,7 @@ function normalizeModule(
         code: "PH-DM-DECLARATION-INVALID",
         path,
         message:
-          "An operation entry must be the value this operations callback's global(...) or local(...) builder returned.",
+          "An operation entry must be the value a scope builder of this operations callback returned.",
         expected: "an operation token of this operations callback",
         received:
           token !== undefined && builtTokens.has(token)
@@ -747,6 +767,18 @@ function normalizeModule(
       continue;
     }
     seen.set(token, operationKey);
+    if (operation.scope === "document" && !isRecordingModel(documentType)) {
+      collector.add({
+        code: "PH-DM-SCOPE-UNSUPPORTED",
+        path: [...path, "scope"],
+        message: `Operation ${JSON.stringify(operationKey)} is a document operation, and only ${RECORDING_MODELS.join(", ")} may declare one.`,
+        expected: "global or local",
+        received: "document",
+        repair:
+          "Declare the operation with global or local. Everyone who can read a document can read its document scope.",
+      });
+      continue;
+    }
     operations.push({ ...operation, key: operationKey });
   }
   return {
@@ -822,9 +854,10 @@ export function defineDocumentModel<
   const TGlobal extends StateRootDescriptor,
   const TLocal extends StateRootDescriptor | null = null,
   const TVersion extends number = number,
+  const TId extends string = string,
 >(
-  config: DocumentModelConfig<TGlobal, TLocal, TVersion>,
-): DocumentModelContext<TGlobal, TLocal, TVersion> {
+  config: DocumentModelConfig<TGlobal, TLocal, TVersion, TId>,
+): ContextFor<TId, TGlobal, TLocal, TVersion> {
   const contextId = Symbol("powerhouse.document-model-context");
   const configCollector = modelCollector();
   const normalized = normalizeConfig(configCollector, config);
@@ -840,10 +873,15 @@ export function defineDocumentModel<
     version: normalized.version,
   };
 
-  return {
+  const context: RecordingModelContext<TGlobal, TLocal, TVersion> = {
     module(key, moduleConfig) {
       const collector = modelCollector(definitionRef);
-      const declaration = normalizeModule(collector, key, moduleConfig);
+      const declaration = normalizeModule(
+        collector,
+        key,
+        moduleConfig,
+        normalized.id,
+      );
       collector.throwIfFailed();
       if (declaration === undefined) {
         throw new TypeError("The module declaration could not be normalized.");
@@ -877,4 +915,6 @@ export function defineDocumentModel<
       return token;
     },
   };
+  // Record-only builders are typed only for the models that may use them.
+  return context as ContextFor<TId, TGlobal, TLocal, TVersion>;
 }

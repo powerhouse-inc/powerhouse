@@ -56,7 +56,7 @@ Each action in `actions` takes every field of `ActionInput`:
 
 - `id` is unique per action. The reactor recognizes a repeated action by it.
 - `timestampUtcMs` is an ISO 8601 date-time string.
-- `input` follows the operation's input schema, and `scope` is the operation's scope.
+- `input` follows the operation's input schema, and `scope` is the operation's scope. An action that names another scope is refused with a `BAD_USER_INPUT` error. The request then stores nothing and creates no job. The scope can't be checked while the document is still being created, before its model is loaded, or when the same `executeBatch` upgrades the document. The reactor then stores the action with an error, and it doesn't change the document.
 
 On a base-reducer 3 document, the default for new documents, the reactor runs actions in order of `timestampUtcMs`, then `id`, not in list order. Actions with the same timestamp keep their list order only when their ids sort in that order. Successive `generateActionId()` calls from `document-model` return such ids.
 

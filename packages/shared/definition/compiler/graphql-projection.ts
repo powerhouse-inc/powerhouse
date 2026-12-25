@@ -27,7 +27,7 @@ export type DocumentModelGraphQLProjection = {
       readonly name: string;
       readonly actionType: string;
       readonly creatorKey: string;
-      readonly scope: "global" | "local";
+      readonly scope: "global" | "local" | "document";
       readonly input: LocationFreeGraphQLDocumentNode | null;
     }[];
   }[];

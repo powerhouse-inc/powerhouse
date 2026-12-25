@@ -110,39 +110,6 @@ describe("a materialized module", () => {
     );
   });
 
-  it("keeps the later-spread collision behavior of the actions map", () => {
-    const model = defineDocumentModel({
-      id: "test/collision",
-      name: "Collision",
-      description: "",
-      extension: "c",
-      version: 1,
-      author: { name: "Powerhouse" },
-      scopes: {
-        global: {
-          schema: ph.object("CollisionState", {
-            fields: { title: ph.String({ required: true }) },
-          }),
-          initialValue: { title: "" },
-        },
-        local: { schema: null, initialValue: {} },
-      },
-    });
-    const module = model.module("base", {
-      operations: ({ global }) => ({
-        noop: global({
-          input: ph.input({ fields: {} }),
-          reduce(state) {
-            state.title = "";
-          },
-        }),
-      }),
-    });
-    const materialized = materialize(model.version({ modules: [module] }));
-    expect(materialized.actions.noop().type).toBe("NOOP");
-    expect(materialized.actions.noop().input).toStrictEqual({});
-  });
-
   it("produces the same action as the schema-first creator", () => {
     const input = { id: "a", title: "t", completed: false };
     expect(
@@ -190,7 +157,7 @@ describe("a materialized module", () => {
     expect(capturedSchemaFirstInputs[0]).toBe(schemaFirstAction.input);
   });
 
-  it("routes state by the declared scope even when the persisted scope differs", () => {
+  it("refuses an action that names another scope than its operation", () => {
     const misrouted = {
       ...declaredParity.actions.setNote({ note: "hello" }),
       scope: "global" as const,
@@ -203,11 +170,18 @@ describe("a materialized module", () => {
       schemaFirstParity.utils.createDocument(),
       { ...misrouted },
     );
-    expect(declaredDocument.state.global).toStrictEqual({
-      title: "",
-      todos: [],
-    });
-    expect(declaredDocument.state.local).toStrictEqual({ note: "hello" });
+    expect(declaredDocument.state).toStrictEqual(
+      declaredParity.utils.createDocument().state,
+    );
+    expect(declaredDocument.operations.global.at(-1)?.error).toBe(
+      'SET_NOTE applies to the "local" scope, but its action names "global"',
+    );
+    const unscoped = { ...misrouted, scope: undefined as never };
+    expect(
+      declaredParity.reducer(declaredParity.utils.createDocument(), unscoped)
+        .state,
+    ).toStrictEqual(declaredParity.utils.createDocument().state);
+    // A schema-first module still reduces it.
     expect(schemaFirstDocument.state.global).toStrictEqual({
       title: "",
       todos: [],

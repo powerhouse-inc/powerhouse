@@ -164,12 +164,12 @@ type DocumentDriveMutations {
   setDriveIcon(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: DocumentDrive_SetDriveIconInput!
+    input: DocumentDrive_SetDriveIconInput! = {}
   ): DocumentDriveMutationResult!
   setDriveIconAsync(
     documentIdOrSlug: String
     docId: PHID @deprecated(reason: "Use documentIdOrSlug.")
-    input: DocumentDrive_SetDriveIconInput!
+    input: DocumentDrive_SetDriveIconInput! = {}
   ): String!
   setSharingType(
     documentIdOrSlug: String
@@ -336,6 +336,9 @@ type DocumentDrive_DocumentDriveState {
   icon: String
 }
 
+"""
+Input Types for Initial State
+"""
 input DocumentDrive_DocumentDriveStateInput {
   name: String
   nodes: [JSONObject]
@@ -383,9 +386,6 @@ type DocumentDrive_FolderNode {
   parentFolder: String
 }
 
-"""
-Input Types for Initial State
-"""
 input DocumentDrive_FolderNodeInput {
   id: String
   name: String

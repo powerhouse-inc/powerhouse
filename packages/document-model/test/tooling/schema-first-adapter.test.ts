@@ -146,6 +146,33 @@ describe("adaptSchemaFirstDocumentModelModule", () => {
     ).toBe("api1foo");
   });
 
+  it("keeps an operation's document scope and refuses an unknown one", () => {
+    const inScope = (scope: string) =>
+      adaptSchemaFirstDocumentModelModule(
+        withSpecification((specification) => ({
+          ...specification,
+          modules: specification.modules.map((module) => ({
+            ...module,
+            operations: module.operations.map((operation) => ({
+              ...operation,
+              scope,
+            })),
+          })),
+        })),
+        source,
+      );
+    const { artifacts, diagnostics } = inScope("document");
+    expect(diagnostics).toEqual([]);
+    const [{ operations }] = artifacts[0].definition.specifications[0].modules;
+    expect(new Set(operations.map(({ scope }) => scope))).toEqual(
+      new Set(["document"]),
+    );
+    expect(inScope("header").diagnostics[0]).toMatchObject({
+      code: "PH-DM-SCOPE-UNSUPPORTED",
+      received: "header",
+    });
+  });
+
   it("normalizes a project scalar using the package's scalar definition", () => {
     const Iban = defineScalar({ name: "Iban", schema: z.string() });
     const model = withSpecification((specification) => ({

@@ -115,14 +115,16 @@ export function deriveDocumentModelOperationNames(
 }
 
 // Action types the base reducer or the reactor reduces before a model's own
-// reducer sees them, and RETRACT, which replay reads as a retraction. NOOP is
-// left out because the model's reducer still runs.
+// reducer sees them, and the undo markers RETRACT and NOOP, which base-reducer 3
+// never hands to a model.
 export const PLATFORM_ACTION_TYPES: ReadonlySet<string> = new Set([
   "SET_NAME",
   "SET_PREFERRED_EDITOR",
+  "SET_SLUG",
   "UNDO",
   "REDO",
   "RETRACT",
+  "NOOP",
   "CREATE_DOCUMENT",
   "DELETE_DOCUMENT",
   "UPGRADE_DOCUMENT",
