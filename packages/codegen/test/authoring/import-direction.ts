@@ -8,6 +8,10 @@ export function importDirectionViolations(
 ): string[] {
   const read = (file: string) =>
     overlay.get(file) ?? readFileSync(file, "utf8");
+  const existingParent = (file: string): string => {
+    const parent = dirname(file);
+    return existsSync(parent) ? parent : existingParent(parent);
+  };
   const walk = (dir: string): string[] => [
     ...(existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -19,7 +23,7 @@ export function importDirectionViolations(
         )
       : []),
     ...[...overlay.keys()].filter(
-      (file) => dirname(file) === dir && !existsSync(file),
+      (file) => !existsSync(file) && existingParent(file) === dir,
     ),
   ];
   const isTest = (file: string) =>
@@ -134,21 +138,25 @@ export function importDirectionViolations(
     return undefined;
   };
   const isCurrentForm = (path: string) =>
-    (/^clis\/ph-cli\/src\//.test(path) ||
-      /^packages\/codegen\/src\/.*(\/scaffold\/|definition-source)/.test(
-        path,
-      )) &&
-    !/\/model-generation\.ts$|\/schema-first\//.test(path);
-  const isFlagSwitch = (file: string) =>
-    /\/(?:(?:model|subgraph)-generation\.ts|services\/generate-(?:document-model|subgraph)\.ts)$/.test(
-      posixPath(file),
-    );
+    /^clis\/ph-cli\/src\//.test(path) ||
+    /^packages\/codegen\/src\/.*(\/scaffold\/|definition-source)/.test(path);
 
   const generation = [
     ...walk(join(root, "packages/codegen/src")),
     ...walk(join(root, "clis/ph-cli/src")),
   ].filter((file) => !isTest(file));
   const generationSet = new Set(generation);
+  // Legacy generation stays out of codegen: `ph generate` only scaffolds, and
+  // ph migrate alone reads the legacy form.
+  const isTextNode = (node: ts.Node) =>
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateExpression(node);
+  /** The ph migrate converters, and the readers that recognize legacy modules. Add a new one here. */
+  const readsLegacyForm = (file: string) =>
+    /^packages\/codegen\/src\/(?:codegen\/(?:(?:document-model|subgraph)-migration[./]|migrate-layout-floor\.ts$)|utils\/legacy-document-models\.ts$)/.test(
+      rel(file),
+    );
   const files = [
     ...walk(join(dm, "definition")),
     ...walk(join(dm, "scalars")),
@@ -389,6 +397,16 @@ export function importDirectionViolations(
         inKernel(target)
       )
         fail(file, specifier, "use public document-model entrypoints");
+      if (
+        /^(?:@graphql-codegen\/|graphql-codegen-typescript-validation-schema$)/.test(
+          specifier,
+        )
+      )
+        fail(
+          file,
+          specifier,
+          "ph generate writes no code from a specification",
+        );
       if (path.startsWith("packages/codegen/") && /ph-cli/.test(specifier))
         fail(file, specifier, "codegen cannot import CLI");
     }
@@ -555,32 +573,6 @@ export function importDirectionViolations(
     const names = importedNames(node);
     if (
       currentForm &&
-      normalized &&
-      /\/file-builders\/document-model\/(?!aggregates\.ts$|document-model-inventory\.ts$)/.test(
-        normalized,
-      )
-    )
-      fail(file, specifier, "the scaffold cannot import legacy model builders");
-    if (
-      currentForm &&
-      normalized?.endsWith("/src/codegen/generate.ts") &&
-      ts.isImportDeclaration(node)
-    ) {
-      const neutral = new Set([
-        "generateAllApps",
-        "generateAllPieces",
-        "generateAllProcessors",
-        "generateAllSubgraphs",
-      ]);
-      if (!names || names.some((name) => !neutral.has(name)))
-        fail(
-          file,
-          specifier,
-          "only neutral legacy generators may be imported by the scaffold",
-        );
-    }
-    if (
-      currentForm &&
       names?.some((name) => name.startsWith("adaptSchemaFirst"))
     )
       fail(
@@ -588,12 +580,7 @@ export function importDirectionViolations(
         specifier,
         "the scaffold cannot import legacy code through a barrel",
       );
-    if (
-      currentForm &&
-      normalized &&
-      (/\/schema-first\//.test(normalized) ||
-        /\/templates\/document-editor\/editor\.ts$/.test(normalized))
-    )
+    if (currentForm && normalized && /\/schema-first\//.test(normalized))
       fail(
         file,
         specifier,
@@ -613,39 +600,15 @@ export function importDirectionViolations(
   function checkNode(file: string, source: ts.SourceFile, node: ts.Node) {
     const specifier = specifierOf(node);
     if (specifier) checkImport(file, source, node, specifier);
-    if (generationSet.has(file) && !isFlagSwitch(file)) {
-      if (
-        ts.isBindingElement(node) &&
-        (node.propertyName?.getText(source) ?? node.name.getText(source)) ===
-          "createAs"
-      )
-        fail(
-          file,
-          "createAs",
-          "raw flag destructuring belongs to the package switch",
+    if (generationSet.has(file) && !readsLegacyForm(file) && isTextNode(node)) {
+      const text = node.getText(source);
+      if (/\bextends\s+BaseSubgraph\b/.test(text))
+        errors.push(
+          `${rel(file)}: names a class that extends BaseSubgraph; ph generate scaffolds the Subgraph class, and only readsLegacyForm files may name it`,
         );
-      if (ts.isPropertyAccessExpression(node) && node.name.text === "createAs")
-        fail(file, "createAs", "raw flag access belongs to the package switch");
-    }
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      node.moduleSpecifier.text.endsWith("/generate.js") &&
-      !posixPath(file).includes("/schema-first/")
-    ) {
-      const legacy = new Set([
-        "generateDocumentModel",
-        "generateAllDocumentModels",
-        "generateEditor",
-        "generateAllEditors",
-        "generateAll",
-        "generateFromFile",
-      ]);
-      if (importedNames(node)?.some((name) => legacy.has(name)))
-        fail(
-          file,
-          node.moduleSpecifier.text,
-          "legacy model/editor calls belong to schema-first boundary only",
+      if (/(?:^["'`]|\/)gen(?:\/|["'`]$)/.test(text) && !text.includes("*"))
+        errors.push(
+          `${rel(file)}: names a gen/ path; ph generate writes no code from a specification, and only readsLegacyForm files may name it`,
         );
     }
     ts.forEachChild(node, (child) => checkNode(file, source, child));
@@ -655,6 +618,14 @@ export function importDirectionViolations(
     if (layer(file) === "unmapped")
       errors.push(
         `${rel(file)}: unmapped definition layer; the kernel lives in packages/shared/definition and packages/shared/scalars`,
+      );
+    if (
+      /^packages\/codegen\/src\/(?:(?:codegen\/schema-first|templates\/(?:document-model|subgraphs)|ts-morph-generator)\/|templates\/document-editor\/editor\.ts$|file-builders\/(?:document-editor|document-model\/(?:gen|root|upgrades)-dir)\.ts$)/.test(
+        rel(file),
+      )
+    )
+      errors.push(
+        `${rel(file)}: the legacy generator was removed; ph generate only scaffolds`,
       );
     const source = ts.createSourceFile(
       file,

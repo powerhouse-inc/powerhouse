@@ -153,7 +153,7 @@ async function convert(
   const storedFile = `${root}/${input.dirName}.json`;
   if (specFile !== storedFile) {
     notes.push(
-      `${root} has no ${input.dirName}.json, so its specification was read from ${specFile}, which ph generate wrote from it.`,
+      `${root} has no ${input.dirName}.json, so its specification was read from ${specFile}, which an earlier ph generate wrote from it.`,
     );
   }
   const renamedTypes: { version: number; from: string; to: string }[] = [];
@@ -191,6 +191,17 @@ async function convert(
   }
   refuseAll(errorRefusals);
 
+  for (const version of versions) {
+    const path = `${root}/v${version}/gen/index.ts`;
+    if (!input.files.has(path)) {
+      refuse(
+        path,
+        1,
+        `Version ${version} has no generated code in ${root}/v${version}/gen.`,
+        "Restore the folder, for example from version control, then migrate again. For a version that was never generated, first run `ph generate document-model --all` with the Powerhouse version the project used before the upgrade.",
+      );
+    }
+  }
   for (const version of versions.slice(1)) {
     const path = `${root}/upgrades/v${version}.ts`;
     if (!input.files.has(path)) {
@@ -198,7 +209,7 @@ async function convert(
         path,
         1,
         `Version ${version} has no upgrade transition in upgrades/v${version}.ts.`,
-        "Run ph generate to scaffold the transition, implement it, then migrate again.",
+        `Write the transition in that file and export it as v${version}, then migrate again.`,
       );
     }
     if (!exportedNames(sourceFile(project, input, path)).has(`v${version}`)) {
@@ -218,14 +229,6 @@ async function convert(
       if (path.startsWith(`${dir}/src/`) && CODE_FILE.test(path)) {
         checkMovedSource(sourceFile(project, input, path), path);
       }
-    }
-    if (!input.files.has(`${dir}/gen/index.ts`)) {
-      refuse(
-        `${dir}/gen/index.ts`,
-        1,
-        `Version ${version} has no generated code in ${dir}/gen.`,
-        "Run ph generate so every version has its generated code, then migrate again.",
-      );
     }
     const { types, renamed } = declaredTypes(specification, specFile, {
       enabled: input.renameConflictingTypes,

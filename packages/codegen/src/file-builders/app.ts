@@ -121,8 +121,6 @@ export async function tsMorphGenerateApp({
       editorName,
       editorId,
       editorDirPath,
-      documentModelId: "powerhouse/document-drive",
-      writtenOnce: true,
     });
   }
 

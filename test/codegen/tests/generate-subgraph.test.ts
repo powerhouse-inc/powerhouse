@@ -1,13 +1,9 @@
 import { generateSubgraph } from "@powerhousedao/codegen";
 import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
 import { describe, expect, it } from "bun:test";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import {
-  NEW_PROJECT,
-  TEST_OUTPUT,
-  WITH_DOCUMENT_MODELS_SPEC_2,
-} from "../constants.js";
+import { NEW_PROJECT, TEST_OUTPUT, WITH_DOCUMENT_MODEL } from "../constants.js";
 import { cpForce, mkdirRecursive, rmForce, runTsc } from "../utils.js";
 
 const parentOutDir = join(TEST_OUTPUT, "generate-subgraph");
@@ -17,7 +13,7 @@ await mkdirRecursive(parentOutDir);
 describe("generateSubgraph", () => {
   it("should generate a custom subgraph with correct files", async () => {
     const outDir = join(parentOutDir, "generate-custom-subgraph");
-    await cpForce(WITH_DOCUMENT_MODELS_SPEC_2, outDir);
+    await cpForce(WITH_DOCUMENT_MODEL, outDir);
     const subgraphsDir = join(outDir, "subgraphs");
     const project = buildTsMorphProject(outDir);
 
@@ -26,43 +22,18 @@ describe("generateSubgraph", () => {
 
     await runTsc(outDir);
 
-    // index.ts — base subgraph class
+    expect((await readdir(join(subgraphsDir, "my-custom"))).sort()).toEqual([
+      "index.ts",
+      "schema.ts",
+    ]);
     const indexContent = await readFile(
       join(subgraphsDir, "my-custom", "index.ts"),
       "utf-8",
     );
+    expect(indexContent).toContain("class MyCustomSubgraph extends Subgraph");
     expect(indexContent).toContain(
-      "class MyCustomSubgraph extends BaseSubgraph",
+      'static override readonly subgraphName = "my-custom"',
     );
-    expect(indexContent).toContain('name = "my-custom"');
-    expect(indexContent).toContain("import { schema } from");
-    expect(indexContent).toContain("import { getResolvers } from");
-
-    // lib.ts — scaffold
-    const libContent = await readFile(
-      join(subgraphsDir, "my-custom", "lib.ts"),
-      "utf-8",
-    );
-    expect(libContent).toContain("scaffold file meant for customization");
-
-    // schema.ts — custom schema
-    const schemaContent = await readFile(
-      join(subgraphsDir, "my-custom", "schema.ts"),
-      "utf-8",
-    );
-    expect(schemaContent).toContain("import { gql } from");
-    expect(schemaContent).toContain("type MyCustomSubgraphQueries");
-    expect(schemaContent).toContain("myCustom: MyCustomSubgraphQueries!");
-
-    // resolvers.ts — custom resolvers
-    const resolversContent = await readFile(
-      join(subgraphsDir, "my-custom", "resolvers.ts"),
-      "utf-8",
-    );
-    expect(resolversContent).toContain("BaseSubgraph");
-    expect(resolversContent).toContain("subgraph.readClient");
-    expect(resolversContent).toContain("MyCustomSubgraphQueries");
-    expect(resolversContent).not.toContain("document-drive");
   });
 
   it("should not overwrite existing custom subgraph files", async () => {
@@ -98,7 +69,7 @@ describe("generateSubgraph", () => {
   // on disk — the case skipAddingFilesFromTsConfig regresses.
   it("should keep existing subgraphs in the index when generating one on a fresh project", async () => {
     const outDir = join(parentOutDir, "append-to-existing-subgraphs");
-    await cpForce(WITH_DOCUMENT_MODELS_SPEC_2, outDir);
+    await cpForce(WITH_DOCUMENT_MODEL, outDir);
     const subgraphsDir = join(outDir, "subgraphs");
 
     const firstProject = buildTsMorphProject(outDir);

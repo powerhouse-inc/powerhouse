@@ -113,38 +113,30 @@ async function main(): Promise<void> {
   // the local registry without depending on the fake HOME.
   writeNpmrc(PROJECT_DIR, token);
 
-  // 3. Generate the document model from its spec in document-models/todo.
-  // The fixture spec embeds reducer code in each operation, so codegen writes
-  // complete reducer implementations — no manual swap needed for the model.
-  // Written as `ph generate` keeps a spec, the model's global state: the
-  // fixture is a whole document, which the spec scan refuses with a ZodError.
-  const modelDir = path.join(PROJECT_DIR, "document-models/todo");
-  fs.mkdirSync(modelDir, { recursive: true });
-  const fixture = JSON.parse(
-    fs.readFileSync(path.join(FIXTURES, "todo.json"), "utf8"),
-  ) as { state: { global: unknown } };
-  fs.writeFileSync(
-    path.join(modelDir, "todo.json"),
-    JSON.stringify(fixture.state.global, null, 2),
-  );
-  run(`${PH_CLI} generate doc --dir todo`, PROJECT_DIR);
-
-  // 4. Generate the editor (boilerplate only) and swap in the fixture UI
-  // that actually dispatches addTodo / updateTodo / removeTodo actions —
-  // the generated editor only knows about the doc header.
+  // 3. Scaffold the document model and swap in the fixture's version 1, whose
+  // state and operations the editor and the spec use.
   run(
-    `${PH_CLI} generate editor --name todo-editor --document-type test/todo`,
+    `${PH_CLI} generate document-model --name Todo --id test/todo --extension todo`,
     PROJECT_DIR,
   );
+  const versionDir = path.join(PROJECT_DIR, "document-models/todo/v1");
+  if (!fs.existsSync(versionDir)) {
+    throw new Error(`Expected a scaffolded document model at ${versionDir}`);
+  }
+  // The scaffolded tests, through the project's own vitest config.
+  run("pnpm test", PROJECT_DIR);
+  fs.rmSync(versionDir, { recursive: true });
+  fs.cpSync(path.join(FIXTURES, "todo"), versionDir, { recursive: true });
+
+  // 4. Swap in the fixture UI that dispatches addTodo / updateTodo /
+  // removeTodo actions for the editor scaffolded with the model.
   const editorDest = path.join(PROJECT_DIR, "editors/todo-editor/editor.tsx");
-  if (!fs.existsSync(path.dirname(editorDest))) {
-    throw new Error(
-      `Expected generated editor dir at ${path.dirname(editorDest)}`,
-    );
+  if (!fs.existsSync(editorDest)) {
+    throw new Error(`Expected a scaffolded editor at ${editorDest}`);
   }
   fs.copyFileSync(path.join(FIXTURES, "editor.tsx"), editorDest);
 
-  // 6. Manifest needs the package name (codegen leaves it empty).
+  // 5. Manifest needs the package name (codegen leaves it empty).
   const manifestPath = path.join(PROJECT_DIR, "powerhouse.manifest.json");
   if (fs.existsSync(manifestPath)) {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8")) as {
@@ -154,15 +146,15 @@ async function main(): Promise<void> {
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 4));
   }
 
-  // 7. Quality gates per user spec: lint, typecheck, build.
+  // 6. Quality gates per user spec: lint, typecheck, build.
   run("pnpm lint:fix", PROJECT_DIR);
   run("pnpm tsc --noEmit", PROJECT_DIR);
   run("pnpm build", PROJECT_DIR);
 
-  // 8. Publish to local registry.
+  // 7. Publish to local registry.
   run(`${PH_CLI} publish --registry ${REGISTRY_URL}`, PROJECT_DIR);
 
-  // 9. Record the published name/registry for downstream services.
+  // 8. Record the published name/registry for downstream services.
   fs.writeFileSync(
     PUBLISHED_FILE,
     JSON.stringify(

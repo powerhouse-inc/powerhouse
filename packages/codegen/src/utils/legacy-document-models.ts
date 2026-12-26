@@ -3,14 +3,16 @@ import {
   type DocumentModelGlobalState,
   DocumentModelGlobalStateSchema,
 } from "@powerhousedao/shared/document-model";
-import type {
-  LegacyDocumentModel,
-  LegacyDocumentModelLayout,
-  ProjectDefinitions,
+import {
+  discoverDocumentModelDirectories,
+  type LegacyDocumentModel,
+  type LegacyDocumentModelLayout,
+  type ProjectDefinitions,
 } from "document-model/tooling";
-import { readdirSync, readFileSync } from "node:fs";
-import { join, posix } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix, relative } from "node:path";
 import { storedSpecification } from "../codegen/document-model-migration/stored-specification.js";
+import { documentModelsDirOf } from "./document-models-dir.js";
 
 /** One stored model a legacy directory holds, and where it was read from. */
 export type ReadLegacyModel = {
@@ -179,4 +181,54 @@ export function readLegacyDocumentModels(
       ...(reason !== undefined && { reason }),
     };
   });
+}
+
+/** Whether `path` holds files that `ph generate` used to write for a legacy model. */
+const holdsGeneratedModel = (path: string) =>
+  existsSync(join(path, "gen/document-model.ts")) ||
+  readdirSync(path).some(
+    (name) =>
+      /^v\d+$/.test(name) &&
+      ["module.ts", "gen/document-model.ts"].some((file) =>
+        existsSync(join(path, name, file)),
+      ),
+  );
+
+/**
+ * The legacy document models `ph migrate --document-models` converts, found
+ * from the files alone. A folder without a readable stored model or a generated
+ * one, such as helpers in a `gen` folder, is not one.
+ */
+export function findLegacyDocumentModels(
+  projectDir: string,
+): readonly ReadLegacyDocumentModel[] {
+  const legacyDocumentModels = discoverDocumentModelDirectories(
+    projectDir,
+    documentModelsDirOf(projectDir).path,
+  ).directories.flatMap((entry): LegacyDocumentModel[] => {
+    const directory =
+      `./${relative(projectDir, entry.path).replaceAll("\\", "/")}` as const;
+    switch (entry.kind) {
+      case "stored":
+        return [
+          {
+            directory,
+            layout: "stored",
+            specification: entry.specification,
+            documentTypes: [],
+          },
+        ];
+      case "generated":
+        return [{ directory, layout: "generated", documentTypes: [] }];
+      default:
+        return [];
+    }
+  });
+  return readLegacyDocumentModels({
+    packageRoot: projectDir,
+    legacyDocumentModels,
+  }).filter(
+    ({ directory, models }) =>
+      models.length > 0 || holdsGeneratedModel(join(projectDir, directory)),
+  );
 }

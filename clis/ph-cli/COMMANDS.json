@@ -168,13 +168,12 @@
     {
       "path": "generate",
       "aliases": [],
-      "description": "The generate command creates code for Powerhouse modules. It helps you create new code from scratch, or to re-generate existing code in your project.",
+      "description": "The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the `editor.tsx` of an editor or app has no function named `Editor`, it writes the scaffold again over that editor or app.",
       "arguments": [],
       "options": [],
       "flags": [],
       "forwardsUnknownFlags": false,
       "subcommands": [
-        "all",
         "document-model",
         "editor",
         "app",
@@ -191,24 +190,6 @@
       ]
     },
     {
-      "path": "generate all",
-      "aliases": [],
-      "description": "Re-generate all modules in the current project",
-      "arguments": [],
-      "options": [],
-      "flags": [
-        {
-          "name": "--help",
-          "short": "-h",
-          "description": "show help",
-          "defaults": [
-            "optional"
-          ]
-        }
-      ],
-      "forwardsUnknownFlags": false
-    },
-    {
       "path": "generate document-model",
       "aliases": [
         "doc"
@@ -219,7 +200,7 @@
         {
           "name": "--dir",
           "value": "<dir>",
-          "description": "Name of the directory of an existing document model to re-generate (my-document-model or document-models/my-document-model)",
+          "description": "Name of the directory of an existing document model whose exports to update, such as after you add a version (my-document-model or document-models/my-document-model)",
           "defaults": [
             "optional"
           ]
@@ -254,7 +235,7 @@
         {
           "name": "--all",
           "short": "-a",
-          "description": "Re-generate all existing document models in the current project",
+          "description": "Update the exports of all existing document models in the current project",
           "defaults": [
             "optional"
           ]
@@ -312,7 +293,7 @@
         {
           "name": "--dir",
           "value": "<dir>",
-          "description": "Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor)",
+          "description": "Name of the directory of an existing editor whose exports and codegen files to update (my-editor or editors/my-editor)",
           "defaults": [
             "optional"
           ]
@@ -322,7 +303,7 @@
         {
           "name": "--all",
           "short": "-a",
-          "description": "Re-generate all existing editors in the current project",
+          "description": "Update the exports and codegen files of all existing editors in the current project",
           "defaults": [
             "optional"
           ]
@@ -372,7 +353,7 @@
         {
           "name": "--dir",
           "value": "<dir>",
-          "description": "Name of the directory of an existing app to re-generate (my-app or editors/my-app)",
+          "description": "Name of the directory of an existing app whose exports and codegen files to update (my-app or editors/my-app)",
           "defaults": [
             "optional"
           ]
@@ -389,7 +370,7 @@
         {
           "name": "--all",
           "short": "-a",
-          "description": "Re-generate all existing apps in the current project",
+          "description": "Update the exports and codegen files of all existing apps in the current project",
           "defaults": [
             "optional"
           ]
@@ -455,7 +436,7 @@
         {
           "name": "--dir",
           "value": "<dir>",
-          "description": "Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor)",
+          "description": "Name of the directory of an existing processor whose exports and codegen files to update (my-processor or processors/my-processor)",
           "defaults": [
             "optional"
           ]
@@ -465,7 +446,7 @@
         {
           "name": "--all",
           "short": "-a",
-          "description": "Re-generate all existing processors in the current project",
+          "description": "Update the exports and codegen files of all existing processors in the current project",
           "defaults": [
             "optional"
           ]
@@ -505,7 +486,7 @@
           "name": "--name",
           "short": "-n",
           "value": "<str>",
-          "description": "Create a subgraph with this name. A subgraph directory that already exists keeps its form",
+          "description": "Create a subgraph with this name. If it already exists, only its exports are updated",
           "defaults": [
             "optional"
           ]
@@ -513,7 +494,7 @@
         {
           "name": "--dir",
           "value": "<dir>",
-          "description": "Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph)",
+          "description": "Name of the directory of an existing subgraph whose exports to update (my-subgraph or subgraphs/my-subgraph)",
           "defaults": [
             "optional"
           ]
@@ -523,7 +504,7 @@
         {
           "name": "--all",
           "short": "-a",
-          "description": "Re-generate all existing subgraphs in the current project",
+          "description": "Update the exports of all existing subgraphs in the current project",
           "defaults": [
             "optional"
           ]
@@ -1820,7 +1801,7 @@
         },
         {
           "name": "--dry-run",
-          "description": "Print the diff of every file the migration would add, change or delete, and write nothing. It installs nothing and regenerates no code; it lists those steps instead.",
+          "description": "Print the diff of every file the migration would add, change or delete, and write nothing. It lists the installs and the other steps it would run instead of running them.",
           "defaults": [
             "optional"
           ]

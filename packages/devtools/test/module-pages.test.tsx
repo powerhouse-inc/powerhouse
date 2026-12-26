@@ -170,7 +170,7 @@ describe("Build › Editors", () => {
     expect(detail().dataset.moduleId).toBe("customer-editor");
     expect(tab("checks").textContent).toBe("Checks1");
     expect(problems()).toEqual([
-      "warn:Not registered in editors/editors.tsConnect does not load it. Run ph generate editor --all.",
+      "warn:Not registered in editors/editors.tsConnect does not load it. Run ph generate editor --dir editors/customer-editor.",
     ]);
     expect(screen.getByTestId("ph-checks-more").textContent).toBe(
       "1 more check passes · See all",
@@ -180,7 +180,7 @@ describe("Build › Editors", () => {
     click(within(screen.getByTestId("ph-checks-more")).getByRole("button"));
     expect(selectedTab()).toBe("checks");
     expect(checks()).toEqual([
-      "warn:Not registered in editors/editors.tsConnect does not load it. Run ph generate editor --all.",
+      "warn:Not registered in editors/editors.tsConnect does not load it. Run ph generate editor --dir editors/customer-editor.",
       "ok:Listed in powerhouse.manifest.json",
       "idle:Not loaded in this tab",
     ]);

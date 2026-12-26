@@ -444,11 +444,6 @@
         "mode": "project-specific"
       }
     },
-    "13-legacy-and-migration/02-legacy-document-models.md": {
-      "9636ffc74f25": {
-        "mode": "partial"
-      }
-    },
     "13-legacy-and-migration/04-migrate-to-the-current-form.md": {
       "53331a2e22cc": {
         "mode": "excluded",

@@ -31,7 +31,7 @@ This runs \`ph run dev\`: a Switchboard and a Connect that load this project's c
 
 Without a global install of \`ph\`, run the project's copy through your package manager, such as \`npx ph-cli\` or \`pnpm exec ph-cli\`.
 
-A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgraph class that extends \`BaseSubgraph\` but not \`Subgraph\`, are legacy code. 6.4 removes support for them. See \`13-legacy-and-migration/01-legacy-code.md\` in the docs.
+A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgraph class that extends \`BaseSubgraph\` but not \`Subgraph\`, are legacy code. \`ph generate\` refuses them; convert them with \`ph migrate --document-models --subgraphs\`. See \`13-legacy-and-migration/01-legacy-code.md\` in the docs.
 
 ## npm scripts
 

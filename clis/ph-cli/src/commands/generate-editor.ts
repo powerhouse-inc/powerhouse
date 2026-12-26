@@ -22,12 +22,13 @@ export const generateEditorCmd = command({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor)",
+        "Name of the directory of an existing editor whose exports and codegen files to update (my-editor or editors/my-editor)",
     }),
     all: flag({
       long: "all",
       short: "a",
-      description: "Re-generate all existing editors in the current project",
+      description:
+        "Update the exports and codegen files of all existing editors in the current project",
     }),
     ...debugArgs,
   },

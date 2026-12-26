@@ -1,5 +1,4 @@
 import {
-  copyFileSync,
   existsSync,
   mkdtempSync,
   readdirSync,
@@ -15,7 +14,7 @@ import { makeSubgraphsIndexFile } from "../file-builders/subgraph-registration.j
 import { getOrCreateSourceFile } from "../utils/source-files.js";
 import { buildTsMorphProject } from "../utils/ts-morph-project.js";
 import { generateProcessor } from "./generate.js";
-import { generateFromFile, generateSubgraph } from "./project-generation.js";
+import { generateSubgraph } from "./subgraph-generation.js";
 
 const temporary: string[] = [];
 
@@ -70,20 +69,6 @@ it("writes each project's files into its own directory, whatever the process's c
   expect(existsSync(join(ledger, "subgraphs"))).toBe(false);
   expect(process.cwd()).toBe(cwd);
   expect(readdirSync(cwd).sort()).toEqual(cwdEntries);
-});
-
-it("reads a relative spec path from the project", async () => {
-  const root = makeProjectDir("@acme/modules");
-  copyFileSync(
-    join(import.meta.dirname, "../../test/fixtures/subgraph-module.json"),
-    join(root, "subgraph-module.json"),
-  );
-  const project = buildTsMorphProject(root);
-  await generateFromFile("subgraph-module.json", project);
-  await project.save();
-  expect(
-    existsSync(join(root, "document-models", "subgraph-module", "index.ts")),
-  ).toBe(true);
 });
 
 it("reads a relative directory passed to an exported builder from the project", async () => {

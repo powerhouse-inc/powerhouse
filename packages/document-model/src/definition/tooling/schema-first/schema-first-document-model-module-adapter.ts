@@ -83,7 +83,7 @@ function blocked(
     message: `The stored ${kind} name ${received} never produced a runtime symbol, so there is no generated ${kind} to describe.`,
     expected: "a name with at least one letter or digit",
     received,
-    repair: `Name the ${kind} in the document model editor and generate again.`,
+    repair: `Name the ${kind} in the model's <name>.json.`,
   });
   return undefined;
 }
@@ -411,7 +411,7 @@ function normalizeSpecification(
         message: `The stored schema is not GraphQL SDL: ${parsed.message}`,
         expected: "GraphQL SDL",
         received: segment.schema,
-        repair: "Fix the schema in the document model editor.",
+        repair: "Fix the schema in the model's <name>.json.",
       });
       return undefined;
     }

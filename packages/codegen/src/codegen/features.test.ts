@@ -28,7 +28,7 @@ import { buildTsMorphProject } from "../utils/ts-morph-project.js";
 import { detectFeatures, syncFeatureDependencies } from "./features.js";
 import { generateProcessor } from "./generate.js";
 import { migratedPackageJson, resolveManagedDependencies } from "./migrate.js";
-import { generateSubgraph } from "./project-generation.js";
+import { generateSubgraph } from "./subgraph-generation.js";
 
 const PIN = "6.2.3-dev.13";
 

@@ -2,7 +2,6 @@ export * from "./features.js";
 export * from "./generate-hosts.js";
 export * from "./generate.js";
 export * from "./get-version.js";
-export * from "./graphql.js";
 export * from "./install-added-dependencies.js";
 export * from "./kysely.js";
 export * from "./migrate.js";
@@ -30,6 +29,7 @@ export {
 } from "./document-model-migration/stored-specification.js";
 export {
   generateAllSubgraphs,
+  generateSubgraph,
   generateSubgraphDir,
 } from "./subgraph-generation.js";
 export {
@@ -57,16 +57,12 @@ export type {
   GeneratedDocumentModels,
   GeneratedEditors,
   ModelGeneration,
+  RegisteredDocumentModel,
 } from "./model-generation.js";
 export { modelGeneration } from "./document-model-generation.js";
 
 export {
-  generateDocumentModel,
   generateAllDocumentModels,
   generateEditor,
   generateAllEditors,
-  generateAll,
-  generateFromFile,
-  generateSubgraph,
-  type GenerateSubgraphOptions,
 } from "./project-generation.js";

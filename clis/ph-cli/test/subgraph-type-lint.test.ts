@@ -1,17 +1,17 @@
 // @vitest-environment node
-import { customSubgraphSchemaTemplate } from "@powerhousedao/codegen/templates";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   findModelNameConflict,
   findSubgraphNameConflict,
@@ -155,7 +155,12 @@ const schemaFile = (sdl: string) =>
   `import { gql } from "graphql-tag";\n\nexport const schema = gql\`\n${sdl}\n\`;\n`;
 
 const template = (pascalCaseName: string, camelCaseName: string) =>
-  customSubgraphSchemaTemplate({ pascalCaseName, camelCaseName });
+  readFileSync(
+    join(import.meta.dirname, "fixtures/legacy-subgraph/schema.ts.txt"),
+    "utf8",
+  )
+    .replaceAll("Stock", pascalCaseName)
+    .replaceAll("stock", camelCaseName);
 
 describe("lintSubgraphTypes", () => {
   it("is silent on the template under a name of its own", async () => {
@@ -279,6 +284,26 @@ describe("lintSubgraphTypes", () => {
     expect(await lintSubgraphTypes(root)).toEqual([
       'Document model "Revision" is refused by the server: generates reserved type names: Revision.',
     ]);
+  });
+
+  it("names a stored model that is not JSON and checks the rest", async () => {
+    const root = makeProject({
+      ledger: template("Ledger", "ledger"),
+      "ledger-copy": template("Ledger", "ledger"),
+    });
+    mkdirSync(join(root, "document-models/draft"), { recursive: true });
+    writeFileSync(join(root, "document-models/draft/draft.json"), "{oops");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await lintSubgraphTypes(root)).toHaveLength(1);
+      expect(warn.mock.calls).toEqual([
+        [
+          "⚠ document-models/draft/draft.json is not valid JSON, so the subgraph name check skips it.",
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("skips a schema built from substitutions", async () => {

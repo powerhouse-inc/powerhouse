@@ -93,7 +93,7 @@ describe("commandSections", () => {
       sections: {
         start: {
           sources: [],
-          commands: ["ph-cli generate", "ph-cli generate all"],
+          commands: ["ph-cli generate", "ph-cli generate hosts"],
         },
         editors: { sources: [], commands: ["ph-cli generate editor"] },
         both: { sources: [], commands: ["ph-cli generate editor"] },
@@ -103,7 +103,9 @@ describe("commandSections", () => {
       "editors",
       "both",
     ]);
-    expect(commandSections(fake, "ph-cli", "generate all")).toEqual(["start"]);
+    expect(commandSections(fake, "ph-cli", "generate hosts")).toEqual([
+      "start",
+    ]);
     expect(commandSections(fake, "ph-cli", "generate")).toEqual(["start"]);
     expect(commandSections(fake, "ph-cli", "connect")).toEqual([]);
   });

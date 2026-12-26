@@ -1,15 +1,10 @@
-import {
-  assertVersionedDocumentModels,
-  loadDocumentModel,
-  modelGeneration,
-} from "@powerhousedao/codegen";
+import { modelGeneration } from "@powerhousedao/codegen";
 import {
   buildTsMorphProject,
   documentModelsDirOf,
 } from "@powerhousedao/codegen/utils";
 import { handleMutuallyExclusiveOptions } from "@powerhousedao/shared/clis";
-import { existsSync } from "node:fs";
-import { join, relative } from "node:path";
+import { relative } from "node:path";
 import type { GenerateDocumentModelArgs } from "../types.js";
 import { resolveModuleDirName } from "../utils/module-dir.js";
 import { warnSubgraphTypeConflicts } from "../utils/warn-subgraph-type-conflicts.js";
@@ -72,25 +67,18 @@ export async function startGenerateDocumentModel(
     return;
   }
   if (all) {
-    const { documentModels, unreadableDirs, declaredDocumentModels } =
+    const { documentModels, unreadableDirs } =
       await modelGeneration.generateAllDocumentModels(project);
     await project.save();
-    if (
-      documentModels.length === 0 &&
-      unreadableDirs.length === 0 &&
-      declaredDocumentModels.length === 0
-    ) {
+    if (documentModels.length === 0 && unreadableDirs.length === 0) {
       console.log(`No document models found in ${modelsDirOf(projectDir)}/.`);
     }
     for (const { name } of documentModels) {
-      console.log(`Regenerated document model "${name}"`);
-    }
-    for (const { name } of declaredDocumentModels) {
       console.log(`Updated the exports of document model "${name}"`);
     }
     for (const dirName of unreadableDirs) {
       console.warn(
-        `Skipped ${modelsDirOf(projectDir)}/${dirName}: it has no readable ${dirName}.json, and no index.ts in it exports a document model with a definition. Kept the manifest's document models.`,
+        `Skipped ${modelsDirOf(projectDir)}/${dirName}: it has no index.ts that exports a document model. Kept the manifest's document models.`,
       );
     }
     await warnSubgraphTypeConflicts(projectDir);
@@ -104,17 +92,9 @@ export async function startGenerateDocumentModel(
       dir,
       "my-document-model",
     );
-    const specPath = join(projectDir, modelsDir, dirName, `${dirName}.json`);
-    if (!existsSync(specPath)) {
-      assertVersionedDocumentModels(projectDir);
-      throw new Error(`${modelsDir}/${dirName} has no ${dirName}.json.`);
-    }
-    const state = await loadDocumentModel(specPath);
-    await modelGeneration.generateDocumentModel(state, project);
+    await modelGeneration.registerDocumentModel(dirName, project);
     await project.save();
-    console.log(
-      `Regenerated document model "${state.name}" in ${modelsDir}/${dirName}`,
-    );
+    console.log(`Updated the exports of ${modelsDir}/${dirName}`);
     await warnSubgraphTypeConflicts(projectDir);
     return;
   }

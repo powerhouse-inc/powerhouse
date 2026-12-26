@@ -1,4 +1,4 @@
-import { generateAll } from "@powerhousedao/codegen";
+import { syncProjectAiToolsExport } from "@powerhousedao/codegen/file-builders";
 import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
 import { describe, expect, it } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -12,9 +12,9 @@ await mkdirRecursive(parentOutDir);
 
 const EXPORT_LINE = 'export { aiTools } from "./ai/tools.js";';
 
-async function runGenerateAll(outDir: string) {
+async function syncExport(outDir: string) {
   const project = buildTsMorphProject(outDir);
-  await generateAll(project);
+  syncProjectAiToolsExport(project);
   await project.save();
 }
 
@@ -29,12 +29,12 @@ describe("aiTools export sync in the project index.ts", () => {
       "export const aiTools = [] as const;\n",
     );
 
-    await runGenerateAll(outDir);
+    await syncExport(outDir);
     let content = await readFile(join(outDir, "index.ts"), "utf-8");
     expect(content).toContain(EXPORT_LINE);
 
     await rm(join(outDir, "ai"), { recursive: true, force: true });
-    await runGenerateAll(outDir);
+    await syncExport(outDir);
     content = await readFile(join(outDir, "index.ts"), "utf-8");
     expect(content).not.toContain(EXPORT_LINE);
   });
@@ -49,8 +49,8 @@ describe("aiTools export sync in the project index.ts", () => {
       "export const aiTools = [] as const;\n",
     );
 
-    await runGenerateAll(outDir);
-    await runGenerateAll(outDir);
+    await syncExport(outDir);
+    await syncExport(outDir);
     const content = await readFile(join(outDir, "index.ts"), "utf-8");
     const matches = content.match(
       new RegExp(String.raw`export \{ aiTools \} from "\./ai/tools\.js";`, "g"),

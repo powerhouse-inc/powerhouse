@@ -1,9 +1,14 @@
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { actions, useSelectedTodoDocument } from "document-models/todo";
+import type { ActionOf, DocumentOf, EditorProps } from "document-model";
+import { Todo } from "document-models/todo";
 import { useState } from "react";
 
-export default function Editor() {
-  const [document, dispatch] = useSelectedTodoDocument();
+const { actions } = Todo;
+
+export default function Editor({
+  document,
+  dispatch,
+}: EditorProps<DocumentOf<typeof Todo>, ActionOf<typeof Todo>>) {
   const [newTitle, setNewTitle] = useState("");
   const todos = document.state.global.todos;
 
@@ -30,7 +35,7 @@ export default function Editor() {
 
   return (
     <div className="min-h-screen bg-background p-6">
-      <DocumentToolbar />
+      <DocumentToolbar document={document} />
       <div className="mx-auto max-w-2xl">
         <h1 className="mb-4 text-2xl font-bold">{document.header.name}</h1>
 

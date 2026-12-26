@@ -11,7 +11,7 @@ own page.
 ```mermaid
 graph TD
     subgraph gen["Generation and packaging"]
-        codegen["test/codegen<br/>bun test · 18 suites"]
+        codegen["test/codegen<br/>bun test · 15 suites"]
         pkge2e["test/package-e2e<br/>playwright + docker registry"]
         consumer["test/test-consumer-project<br/>typecheck:consumers"]
         recipes["test/recipes-e2e<br/>external recipes repo"]

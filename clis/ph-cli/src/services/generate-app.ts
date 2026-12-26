@@ -35,7 +35,7 @@ export async function startGenerateApp(
       console.log("No drive apps found in editors/.");
     }
     for (const app of apps) {
-      console.log(`Regenerated app "${app.name}" in editors/${app.dirName}`);
+      console.log(`Updated app "${app.name}" in editors/${app.dirName}`);
     }
     for (const dirName of unreadableDirs) {
       console.warn(
@@ -79,7 +79,7 @@ export async function startGenerateApp(
       project,
     );
     await project.save();
-    console.log(`Regenerated app "${appName}" in editors/${appDirName}`);
+    console.log(`Updated app "${appName}" in editors/${appDirName}`);
     return;
   } else {
     console.log("Please specify one of `name`, `dir`, or `all`.");

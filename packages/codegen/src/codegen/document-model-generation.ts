@@ -1,13 +1,22 @@
-import { kebabCase } from "change-case";
-import { realPathThroughExistingParent } from "@powerhousedao/shared/clis/real-paths";
+import { kebabCase, pascalCase } from "change-case";
+import {
+  pathWithin,
+  realPathThroughExistingParent,
+} from "@powerhousedao/shared/clis/real-paths";
 import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { firstBy, isTruthy, prop, uniqueBy } from "remeda";
 import type { Project } from "ts-morph";
-import { modelDeclarationFiles } from "document-model/tooling";
 import { getEditorDirNames, getEditorMetadata, projectPath } from "utils";
+import {
+  findLegacyDocumentModels,
+  type ReadLegacyDocumentModel,
+} from "../utils/legacy-document-models.js";
 import { buildTsMorphProject } from "../utils/ts-morph-project.js";
-import { scaffoldDocumentEditor } from "../file-builders/scaffold/editor.js";
+import {
+  registerDocumentEditor,
+  scaffoldDocumentEditor,
+} from "../file-builders/scaffold/editor.js";
 import {
   assertDocumentModelAggregatesWritable,
   writeDocumentModelAggregates,
@@ -32,27 +41,27 @@ import {
   generateAllProcessors,
 } from "./generate.js";
 import { assertVersionedDocumentModels } from "./migrate-layout-floor.js";
-import { generateAllSubgraphs } from "./subgraph-generation.js";
-import type {
-  ModelGenerationSource,
-  PlannedDocumentModel,
-  PlannedModelExport,
-} from "./model-generation-source.js";
+import { documentModelsDirOf } from "../utils/document-models-dir.js";
+import { legacyInputError } from "./legacy-input.js";
+import {
+  legacySubgraphDirectories,
+  registerAllSubgraphs,
+} from "./subgraph-generation.js";
 import type {
   GenerateEditorRequest,
   GeneratedDocumentModels,
   GeneratedEditors,
   ModelGeneration,
+  RegisteredDocumentModel,
 } from "./model-generation.js";
-import { schemaFirstModelSource } from "./schema-first/model-generation.js";
 
 async function inventoryOf(
   project: Project,
   formerlySchemaFirst: ReadonlySet<string> = new Set(),
 ) {
   const projectDir = projectPath(project, ".");
-  const inventory = await loadDocumentModelInventory(projectDir);
   assertVersionedDocumentModels(projectDir);
+  const inventory = await loadDocumentModelInventory(projectDir);
   assertDocumentModelAggregatesWritable(
     project,
     projectDir,
@@ -67,13 +76,11 @@ async function finalizeModels(
   formerlySchemaFirst: ReadonlySet<string> = new Set(),
 ) {
   await writeDocumentModelAggregates(project, inventory, formerlySchemaFirst);
-  const documentModels = uniqueBy(
-    inventory.documentModels.map(({ documentType, name }) => ({
-      id: documentType,
-      name,
-    })),
-    prop("id"),
-  );
+  await registerInManifest(inventory);
+}
+
+async function registerInManifest(inventory: DocumentModelInventory) {
+  const documentModels = declaredModels(inventory.documentModels);
   if (documentModels.length > 0) {
     await createOrUpdateManifest({ documentModels }, inventory.projectDir);
   }
@@ -116,117 +123,6 @@ export async function regenerateDocumentModelBarrels(
   return changed;
 }
 
-/** What the discovered `defineDocumentModel` sources own, each mapped to one source. */
-type ModelOwnership = {
-  readonly projectDir: string;
-  readonly documentTypes: ReadonlyMap<string, string>;
-  readonly exportNames: ReadonlyMap<string, string>;
-  readonly files: ReadonlyMap<string, string>;
-};
-
-function ownershipOf(inventory: DocumentModelInventory): ModelOwnership {
-  const { projectDir, documentModels, upgradeManifests } = inventory;
-  return {
-    projectDir,
-    documentTypes: new Map(
-      [...documentModels, ...upgradeManifests].map(
-        ({ documentType, source }) => [documentType, source.specifier],
-      ),
-    ),
-    exportNames: new Map(
-      documentModels.map(({ aggregateExportName, source }) => [
-        aggregateExportName,
-        source.specifier,
-      ]),
-    ),
-    files: new Map(
-      [...inventory.sourceFiles].map(([file, specifier]) => [
-        realPathThroughExistingParent(file),
-        specifier,
-      ]),
-    ),
-  };
-}
-
-function sourceInside(directory: string, owner: ModelOwnership) {
-  const root = `${realPathThroughExistingParent(directory)}${sep}`;
-  for (const [file, specifier] of owner.files) {
-    if (file.startsWith(root))
-      return {
-        file: relative(
-          realPathThroughExistingParent(owner.projectDir),
-          file,
-        ).replaceAll("\\", "/"),
-        source: specifier,
-      };
-  }
-  return undefined;
-}
-
-function conflictsOf(
-  { label, id, directory, exportNames }: PlannedDocumentModel,
-  owner: ModelOwnership,
-): string[] {
-  const sameType = owner.documentTypes.get(id);
-  const inside = sourceInside(directory, owner);
-  const shown = relative(owner.projectDir, directory).replaceAll("\\", "/");
-  // A stored file wins discovery, so a `defineDocumentModel` model beside it is never loaded.
-  const declared =
-    inside === undefined && existsSync(directory)
-      ? modelDeclarationFiles(owner.projectDir, directory).at(0)
-      : undefined;
-  return [
-    ...(sameType === undefined
-      ? []
-      : [`${label} and ${sameType} both declare document type ${id}.`]),
-    ...(inside === undefined
-      ? []
-      : [
-          `${label} would overwrite ${inside.file}, loaded from ${inside.source}, while writing ${shown}. Move shared runtime values outside generated model directories.`,
-        ]),
-    ...(declared === undefined
-      ? []
-      : [
-          `${label} would overwrite ${declared.slice(2)}, which declares a document model with a definition, while writing ${shown}. Move the model with a definition to a directory of its own.`,
-        ]),
-    ...exportNames.flatMap((name) => {
-      const other = owner.exportNames.get(name);
-      return other === undefined
-        ? []
-        : [
-            `${label} and ${other} both export ${name} from document-models/index.ts.`,
-          ];
-    }),
-  ];
-}
-
-/** Throws before any write when a planned model overlaps one declared with `defineDocumentModel`. */
-function assertSingleOwner(
-  models: readonly PlannedDocumentModel[],
-  owner: ModelOwnership,
-  existingExports: readonly PlannedModelExport[],
-) {
-  const conflicts = [
-    ...models.flatMap((model) => conflictsOf(model, owner)),
-    ...existingExports.flatMap(({ name, file }) => {
-      const other = owner.exportNames.get(name);
-      return other === undefined
-        ? []
-        : [
-            `${file} and ${other} both export ${name} from document-models/index.ts.`,
-          ];
-    }),
-  ];
-  if (conflicts.length === 0) return;
-  throw new Error(
-    [
-      "Document model generation has conflicting sources, so nothing was generated:",
-      ...conflicts.map((conflict) => `- ${conflict}`),
-      "Rename or remove one side of each conflict, then generate again.",
-    ].join("\n"),
-  );
-}
-
 function unknownEditorDocumentType(
   documentType: string,
   inventory: DocumentModelInventory,
@@ -249,125 +145,174 @@ function unknownEditorDocumentType(
   );
 }
 
-/**
- * Generation for every model discovery finds: `source` plans
- * and writes the stored specifications, and the inventory supplies the
- * `defineDocumentModel` models. Tests pass their own source.
- */
-export function documentModelGeneration(
-  source: ModelGenerationSource = schemaFirstModelSource,
-): ModelGeneration {
-  function assertEditorModelOwnership(
-    project: Project,
-    inventory: DocumentModelInventory,
-  ) {
-    assertSingleOwner(
-      source.planAllDocumentModels(project).models,
-      ownershipOf(inventory),
-      source.planExportNames(project, []),
-    );
-  }
+const shownDirectory = ({ directory }: ReadLegacyDocumentModel) =>
+  directory.slice(2);
 
-  async function documentModels(
-    project: Project,
-    inventory: DocumentModelInventory,
-  ): Promise<GeneratedDocumentModels> {
-    const projectDir = projectPath(project, ".");
-    const owner = ownershipOf(inventory);
-    const plan = source.planAllDocumentModels(project);
-    assertSingleOwner(
-      plan.models,
-      owner,
-      source.planExportNames(project, plan.models),
-    );
-    for (const { state } of plan.models) {
-      await source.generateDocumentModel(state, project);
-    }
-    const entryPath = (specifier: `./${string}`) =>
-      realPathThroughExistingParent(join(projectDir, specifier));
-    const modelEntries = new Set(inventory.modelEntries.map(entryPath));
-    const directories = new Map(
-      inventory.directories.map((directory) => [directory.name, directory]),
-    );
-    // A directory generation did not read may still hold a model, depending
-    // on what discovery found in it.
-    const unreadableDirs = plan.unreadableDirs.filter((dirName) => {
-      const directory = directories.get(dirName);
-      switch (directory?.kind) {
+/** Throws, before any write, when `legacy` holds a model. */
+function refuseLegacyDocumentModels(
+  legacy: readonly ReadLegacyDocumentModel[],
+) {
+  if (legacy.length > 0) throw legacyInputError(legacy.map(shownDirectory));
+}
+
+/**
+ * Throws, before any write, when a legacy and a current model declare one
+ * document type. Hosts would load only one of them, and an editor of the
+ * legacy model would be rewritten for the current one.
+ */
+function assertSeparateDocumentTypes(
+  legacy: readonly ReadLegacyDocumentModel[],
+  inventory: DocumentModelInventory,
+) {
+  const conflicts = legacy.flatMap((model) =>
+    inventory.documentModels
+      .filter(({ documentType }) => model.documentTypes.includes(documentType))
+      .map(
+        ({ documentType, source }) =>
+          `- ${shownDirectory(model)} and ${source.specifier.slice(2)} both declare document type ${documentType}.`,
+      ),
+  );
+  if (conflicts.length === 0) return;
+  throw new Error(
+    [
+      "Two document models declare the same document type, so nothing was generated:",
+      ...new Set(conflicts),
+      "Remove one of the two, or change its document type, then run this command again.",
+    ].join("\n"),
+  );
+}
+
+const legacyModelsOf = (project: Project) => {
+  const projectDir = projectPath(project, ".");
+  assertVersionedDocumentModels(projectDir);
+  return findLegacyDocumentModels(projectDir);
+};
+
+const declaredModels = (
+  documentModels: DocumentModelInventory["documentModels"],
+): RegisteredDocumentModel[] =>
+  uniqueBy(
+    documentModels.map(({ documentType, name }) => ({
+      id: documentType,
+      name,
+    })),
+    prop("id"),
+  );
+
+/** Tells whether an entry module exports a model, also when it is a symlink. */
+function modelEntryTest({ projectDir, modelEntries }: DocumentModelInventory) {
+  const entryPath = (specifier: `./${string}`) =>
+    realPathThroughExistingParent(join(projectDir, specifier));
+  const entries = new Set(modelEntries.map(entryPath));
+  return (entry: `./${string}`) => entries.has(entryPath(entry));
+}
+
+/** The model directories registration cannot read, which may still hold a model. */
+function unreadableModelDirs(
+  inventory: DocumentModelInventory,
+  legacy: readonly ReadLegacyDocumentModel[],
+): string[] {
+  const exportsModel = modelEntryTest(inventory);
+  const sourceFiles = [...inventory.sourceFiles.keys()].map(
+    realPathThroughExistingParent,
+  );
+  const readLegacy = new Set(
+    legacy
+      .filter(({ models }) => models.length > 0)
+      .map(({ directory }) => join(inventory.projectDir, directory)),
+  );
+  return inventory.directories
+    .filter((directory) => {
+      switch (directory.kind) {
+        case "stored":
+        case "generated":
+          return !readLegacy.has(directory.path);
         // A model when its entry exports one. Otherwise it may hide one.
         case "module":
-          return !modelEntries.has(entryPath(directory.entry));
+          return !exportsModel(directory.entry);
         // Helpers, once a `defineDocumentModel` model imports from them.
-        case "none":
-          return sourceInside(directory.path, owner) === undefined;
-        // A stored file or generated code is a model's, whoever imports it.
-        default:
+        case "none": {
+          const root = realPathThroughExistingParent(directory.path);
+          return !sourceFiles.some((file) => pathWithin(root, file));
+        }
+        case "invalid":
           return true;
       }
-    });
-    const declaredDocumentModels = uniqueBy(
-      inventory.documentModels.map(({ documentType, name }) => ({
-        id: documentType,
-        name,
-      })),
-      prop("id"),
-    );
-    // An unreadable spec may be a document model's, so its manifest entry stays.
-    if (unreadableDirs.length === 0) {
-      await pruneManifestSection(projectDir, "documentModels", [
-        ...plan.models.map(prop("id")),
-        ...declaredDocumentModels.map(prop("id")),
-      ]);
-    }
-    if (declaredDocumentModels.length > 0) {
-      await createOrUpdateManifest(
-        { documentModels: declaredDocumentModels },
-        projectDir,
-      );
-    }
-    await writeDocumentModelAggregates(project, inventory);
-    return {
-      documentModels: plan.models.map(prop("state")),
-      unreadableDirs,
-      declaredDocumentModels,
-    };
-  }
+    })
+    .map(prop("name"));
+}
 
-  async function editor(
-    request: GenerateEditorRequest,
-    project: Project,
-    inventory: DocumentModelInventory,
-  ) {
-    const { editorName, documentTypes, editorId, editorDirName } = request;
-    if (documentTypes.length > 1) {
-      throw new Error("Multiple document types are not supported yet");
-    }
-    const model = firstBy(
-      inventory.documentModels.filter(
-        ({ documentType }) => documentType === documentTypes[0],
-      ),
-      [prop("version"), "desc"],
+/**
+ * Rewrites the barrels and the manifest's document models. The source of
+ * `legacy` models stays as it is; the barrels keep exporting them.
+ */
+async function registerDocumentModels(
+  project: Project,
+  inventory: DocumentModelInventory,
+  legacy: readonly ReadLegacyDocumentModel[],
+): Promise<GeneratedDocumentModels> {
+  assertSeparateDocumentTypes(legacy, inventory);
+  const { projectDir } = inventory;
+  const documentModels = declaredModels(inventory.documentModels);
+  const registered = [
+    ...legacy.flatMap(({ models }) =>
+      models.map(({ global: { id, name } }) => ({ id, name })),
+    ),
+    ...documentModels,
+  ];
+  const unreadableDirs = unreadableModelDirs(inventory, legacy);
+  // First, because it throws on a name two models export.
+  await writeDocumentModelAggregates(project, inventory);
+  // An unreadable directory may hold a document model, so its manifest entry stays.
+  if (unreadableDirs.length === 0) {
+    await pruneManifestSection(
+      projectDir,
+      "documentModels",
+      registered.map(prop("id")),
     );
-    if (model === undefined) {
-      const [documentType] = documentTypes;
-      const stored = source
-        .planAllDocumentModels(project)
-        .models.some(({ id }) => id === documentType);
-      if (!stored) {
-        throw unknownEditorDocumentType(
-          documentType,
-          inventory,
-          editorDirName !== undefined &&
-            existsSync(
-              projectPath(project, `editors/${editorDirName}/module.ts`),
-            )
-            ? editorDirName
-            : undefined,
-        );
-      }
-      await source.generateEditor(request, project);
-      return;
-    }
+  }
+  if (registered.length > 0) {
+    await createOrUpdateManifest({ documentModels: registered }, projectDir);
+  }
+  return { documentModels, unreadableDirs };
+}
+
+/**
+ * The legacy models that `documentTypes` name. One whose specification cannot
+ * be read may declare any type that no current model declares.
+ */
+const legacyModelsWith = (
+  legacy: readonly ReadLegacyDocumentModel[],
+  inventory: DocumentModelInventory,
+  documentTypes: readonly string[],
+) => {
+  const declared = new Set(inventory.documentModels.map(prop("documentType")));
+  return legacy.filter((model) =>
+    documentTypes.some(
+      (id) =>
+        model.documentTypes.includes(id) ||
+        (model.models.length === 0 && !declared.has(id)),
+    ),
+  );
+};
+
+async function writeEditor(
+  request: GenerateEditorRequest,
+  project: Project,
+  inventory: DocumentModelInventory,
+) {
+  const { editorName, documentTypes, editorId, editorDirName } = request;
+  if (documentTypes.length > 1) {
+    throw new Error("Multiple document types are not supported yet");
+  }
+  const [documentType] = documentTypes;
+  const model = firstBy(
+    inventory.documentModels.filter(
+      (declared) => declared.documentType === documentType,
+    ),
+    [prop("version"), "desc"],
+  );
+  if (model !== undefined) {
     await scaffoldDocumentEditor({
       project,
       model,
@@ -375,147 +320,212 @@ export function documentModelGeneration(
       editorId: editorId || kebabCase(editorName),
       editorDir: editorDirName || kebabCase(editorName),
     });
+    return;
   }
+  throw unknownEditorDocumentType(
+    documentType,
+    inventory,
+    editorDirName !== undefined &&
+      existsSync(projectPath(project, `editors/${editorDirName}/module.ts`))
+      ? editorDirName
+      : undefined,
+  );
+}
 
-  async function editors(
-    project: Project,
-    inventory: DocumentModelInventory,
-  ): Promise<GeneratedEditors> {
-    const read = getEditorDirNames(project).map((dirName) => ({
-      dirName,
-      metadata: getEditorMetadata(project, dirName),
-    }));
-    const unreadableDirs = read
-      .filter(({ metadata }) => metadata === undefined)
-      .map(prop("dirName"));
-    const found = read
+function readEditors(project: Project): GeneratedEditors {
+  const read = getEditorDirNames(project).map((dirName) => ({
+    dirName,
+    metadata: getEditorMetadata(project, dirName),
+  }));
+  return {
+    editors: read
       .map(prop("metadata"))
       .filter(isTruthy)
       .filter(
         ({ documentTypes }) =>
           !documentTypes.includes("powerhouse/document-drive"),
-      );
-    for (const { name, id, dirName, documentTypes } of found) {
-      await editor(
-        {
-          editorName: name,
-          editorId: id,
-          editorDirName: dirName,
-          documentTypes,
-        },
-        project,
-        inventory,
-      );
-    }
-    if (unreadableDirs.length === 0) {
-      await pruneManifestSection(
-        projectPath(project, "."),
-        "editors",
-        found.map(prop("id")),
-      );
-    }
-    return { editors: found, unreadableDirs };
-  }
-
-  return {
-    async scaffoldDocumentModel(args, project) {
-      const inventory = await inventoryOf(project);
-      const planned = source.planAllDocumentModels(project).models;
-      const stored = planned.find(({ id }) => id === args.documentType);
-      if (stored !== undefined) {
-        throw new Error(
-          `Document type ${args.documentType} is already registered by ${stored.label}. Choose another name or document type.`,
-        );
-      }
-      const declared = inventory.documentModels.find(
-        ({ documentType }) => documentType === args.documentType,
-      );
-      if (declared !== undefined) {
-        throw new Error(
-          `Document type ${args.documentType} is already declared by ${declared.source.specifier}. Choose another name or document type.`,
-        );
-      }
-      const names = documentModelTemplateArgs(args);
-      const spelled = join(inventory.documentModelsDir, names.kebabName);
-      const directory = realPathThroughExistingParent(spelled);
-      const exportName = `${names.pascalName}V1`;
-      const conflicts = [
-        ...planned.flatMap((model) => [
-          ...(realPathThroughExistingParent(model.directory) === directory
-            ? [
-                `${model.label} already owns the scaffold directory ${relative(inventory.projectDir, spelled).replaceAll("\\", "/")}.`,
-              ]
-            : []),
-          ...(model.exportNames.includes(exportName)
-            ? [
-                `${model.label} already exports ${exportName} from document-models/index.ts.`,
-              ]
-            : []),
-        ]),
-      ];
-      if (conflicts.length > 0) {
-        throw new Error(
-          [
-            `Cannot scaffold ${args.name}; stored specifications already own its output, so nothing was generated:`,
-            ...conflicts.map((conflict) => `- ${conflict}`),
-            "Choose another model name or remove the stored specification first.",
-          ].join("\n"),
-        );
-      }
-      return await scaffoldDocumentModelFiles(
-        args,
-        project,
-        inventory.documentModelsDir,
-      );
-    },
-    async generateDocumentModel(state, project) {
-      const inventory = await inventoryOf(project);
-      const incoming = source.planDocumentModel(state, project);
-      const others = source
-        .planAllDocumentModels(project)
-        .models.filter(
-          (model) =>
-            realPathThroughExistingParent(model.directory) !==
-            realPathThroughExistingParent(incoming.directory),
-        );
-      const models = [...others, incoming];
-      assertSingleOwner(
-        models,
-        ownershipOf(inventory),
-        source.planExportNames(project, [incoming]),
-      );
-      await source.generateDocumentModel(state, project);
-      await finalizeModels(project, inventory);
-    },
-    async generateAllDocumentModels(project) {
-      return await documentModels(project, await inventoryOf(project));
-    },
-    async generateEditor(request, project) {
-      const inventory = await inventoryOf(project);
-      assertEditorModelOwnership(project, inventory);
-      await editor(request, project, inventory);
-      await finalizeModels(project, inventory);
-    },
-    async generateAllEditors(project) {
-      const inventory = await inventoryOf(project);
-      assertEditorModelOwnership(project, inventory);
-      const result = await editors(project, inventory);
-      await finalizeModels(project, inventory);
-      return result;
-    },
-    async generateAll(project) {
-      const inventory = await inventoryOf(project);
-      await documentModels(project, inventory);
-      await editors(project, inventory);
-      await generateAllApps(project);
-      await generateAllSubgraphs(project);
-      await generateAllProcessors(project);
-      await generateAllPieces(project);
-      await generateAllAgents(project);
-      syncProjectAiToolsExport(project);
-    },
+      ),
+    unreadableDirs: read
+      .filter(({ metadata }) => metadata === undefined)
+      .map(prop("dirName")),
   };
 }
 
-/** The generation every command and Vetra's processor use. */
-export const modelGeneration: ModelGeneration = documentModelGeneration();
+async function writeEditors(
+  project: Project,
+  inventory: DocumentModelInventory,
+  legacy: readonly ReadLegacyDocumentModel[],
+): Promise<GeneratedEditors> {
+  const found = readEditors(project);
+  // One of them may be the editor of a model that cannot be read, so none is rewritten.
+  const mayBeLegacy = legacy.some(({ models }) => models.length === 0);
+  for (const { name, id, dirName, documentTypes } of found.editors) {
+    if (
+      mayBeLegacy ||
+      legacyModelsWith(legacy, inventory, documentTypes).length > 0
+    ) {
+      await registerDocumentEditor({
+        project,
+        editorName: name,
+        editorId: id,
+        documentTypes,
+      });
+      continue;
+    }
+    await writeEditor(
+      { editorName: name, editorId: id, editorDirName: dirName, documentTypes },
+      project,
+      inventory,
+    );
+  }
+  if (found.unreadableDirs.length === 0) {
+    await pruneManifestSection(
+      projectPath(project, "."),
+      "editors",
+      found.editors.map(prop("id")),
+    );
+  }
+  return found;
+}
+
+/**
+ * Refreshes the barrels, the manifest and codegen's own files for every
+ * module of the project, as `ph migrate` does after it updates the project.
+ * Legacy models, their editors and legacy subgraphs stay registered, and
+ * their source stays as it is.
+ */
+export async function registerProjectModules(project: Project) {
+  const legacy = legacyModelsOf(project);
+  const inventory = await inventoryOf(project);
+  await registerDocumentModels(project, inventory, legacy);
+  await writeEditors(project, inventory, legacy);
+  await generateAllApps(project);
+  await registerAllSubgraphs(project);
+  await generateAllProcessors(project);
+  await generateAllPieces(project);
+  await generateAllAgents(project);
+  syncProjectAiToolsExport(project);
+}
+
+/** The project-relative directories of its legacy document models and subgraphs. */
+export function legacyModuleDirectories(project: Project): string[] {
+  return [
+    ...legacyModelsOf(project).map(shownDirectory),
+    ...legacySubgraphDirectories(project),
+  ];
+}
+
+/** The generation every command uses. */
+export const modelGeneration: ModelGeneration = {
+  async scaffoldDocumentModel(args, project) {
+    const legacy = legacyModelsOf(project);
+    const inventory = await inventoryOf(project);
+    assertSeparateDocumentTypes(legacy, inventory);
+    const names = documentModelTemplateArgs(args);
+    const directory = join(inventory.documentModelsDir, names.kebabName);
+    const exportName = `${names.pascalName}V1`;
+    const stored = legacy.find(({ documentTypes }) =>
+      documentTypes.includes(args.documentType),
+    );
+    const declared = inventory.documentModels.find(
+      ({ documentType }) => documentType === args.documentType,
+    );
+    if (stored !== undefined || declared !== undefined) {
+      throw new Error(
+        `Document type ${args.documentType} is already declared by ${stored === undefined ? declared?.source.specifier : shownDirectory(stored)}. Choose another name or document type.`,
+      );
+    }
+    for (const model of legacy) {
+      const shown = shownDirectory(model);
+      if (
+        realPathThroughExistingParent(
+          join(inventory.projectDir, model.directory),
+        ) === realPathThroughExistingParent(directory)
+      ) {
+        throw new Error(
+          `${shown} already holds a legacy document model, so nothing was generated. Choose another name.`,
+        );
+      }
+      if (
+        model.models.some(({ global: { name, specifications } }) =>
+          specifications.some(
+            ({ version }) => `${pascalCase(name)}V${version}` === exportName,
+          ),
+        )
+      ) {
+        throw new Error(
+          `${shown} already exports ${exportName} from document-models/index.ts, so nothing was generated. Choose another name.`,
+        );
+      }
+    }
+    return await scaffoldDocumentModelFiles(
+      args,
+      project,
+      inventory.documentModelsDir,
+    );
+  },
+  async registerDocumentModel(dirName, project) {
+    const projectDir = projectPath(project, ".");
+    const { path: modelsDir } = documentModelsDirOf(projectDir);
+    const shown = `${relative(projectDir, modelsDir).replaceAll("\\", "/")}/${dirName}`;
+    // Real paths, so another letter case names the same directory on macOS and Windows.
+    const requested = realPathThroughExistingParent(join(modelsDir, dirName));
+    const isRequested = (path: string) =>
+      realPathThroughExistingParent(path) === requested;
+    const legacy = legacyModelsOf(project);
+    refuseLegacyDocumentModels(
+      legacy.filter((model) => isRequested(join(projectDir, model.directory))),
+    );
+    const inventory = await inventoryOf(project);
+    assertSeparateDocumentTypes(legacy, inventory);
+    const directory = inventory.directories.find(({ path }) =>
+      isRequested(path),
+    );
+    if (
+      directory?.kind !== "module" ||
+      !modelEntryTest(inventory)(directory.entry)
+    ) {
+      throw new Error(
+        `${shown} has no index.ts that exports a document model.`,
+      );
+    }
+    await finalizeModels(project, inventory);
+  },
+  async generateAllDocumentModels(project) {
+    const legacy = legacyModelsOf(project);
+    refuseLegacyDocumentModels(legacy);
+    return await registerDocumentModels(
+      project,
+      await inventoryOf(project),
+      legacy,
+    );
+  },
+  async generateEditor(request, project) {
+    const legacy = legacyModelsOf(project);
+    const inventory = await inventoryOf(project);
+    refuseLegacyDocumentModels(
+      legacyModelsWith(legacy, inventory, request.documentTypes),
+    );
+    assertSeparateDocumentTypes(legacy, inventory);
+    // First, because it throws on a name two models export.
+    await writeDocumentModelAggregates(project, inventory);
+    await writeEditor(request, project, inventory);
+    await registerInManifest(inventory);
+  },
+  async generateAllEditors(project) {
+    const legacy = legacyModelsOf(project);
+    const inventory = await inventoryOf(project);
+    refuseLegacyDocumentModels(
+      legacyModelsWith(
+        legacy,
+        inventory,
+        readEditors(project).editors.flatMap(prop("documentTypes")),
+      ),
+    );
+    assertSeparateDocumentTypes(legacy, inventory);
+    await writeDocumentModelAggregates(project, inventory);
+    const result = await writeEditors(project, inventory, legacy);
+    await registerInManifest(inventory);
+    return result;
+  },
+};

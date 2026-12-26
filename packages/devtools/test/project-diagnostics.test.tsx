@@ -35,10 +35,9 @@ const GEN_ONLY: ProjectDiagnostic = {
   severity: "warning",
   code: "PH-PKG-STORED-SPEC-MISSING",
   message:
-    "This directory holds the generated code of a legacy document model but no payment.json, so the model it generated cannot be checked or regenerated.",
+    "This directory holds the generated code of a legacy document model but no payment.json, so the model it generated cannot be checked.",
   file: "document-models/payment",
-  repair:
-    "Restore payment.json from version control or export it again from the document model editor.",
+  repair: "Restore payment.json from version control.",
 };
 const COMPUTED_EDITOR: ProjectDiagnostic = {
   kind: "editor",

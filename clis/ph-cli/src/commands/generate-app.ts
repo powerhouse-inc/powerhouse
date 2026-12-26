@@ -32,7 +32,7 @@ export const generateAppCmd = command({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing app to re-generate (my-app or editors/my-app)",
+        "Name of the directory of an existing app whose exports and codegen files to update (my-app or editors/my-app)",
     }),
     disableDragAndDrop: flag({
       type: boolean,
@@ -44,7 +44,8 @@ export const generateAppCmd = command({
     all: flag({
       long: "all",
       short: "a",
-      description: "Re-generate all existing apps in the current project",
+      description:
+        "Update the exports and codegen files of all existing apps in the current project",
     }),
     ...debugArgs,
   },

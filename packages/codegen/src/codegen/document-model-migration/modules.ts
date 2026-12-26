@@ -185,7 +185,7 @@ export function operationReducer(
       path,
       object.getStartLineNumber(),
       `${operationsName} has no ${methodName}, so this operation has no reducer to keep.`,
-      `Add ${methodName} to ${operationsName}, or run ph generate to scaffold it, then migrate again.`,
+      `Add ${methodName} to ${operationsName}, then migrate again.`,
     );
   }
   const leading = property
@@ -414,7 +414,7 @@ export function moduleFileText(
       plan.reducerFile ?? `${context.dir}/src/reducers`,
       undefined,
       `No directly exported reducer object for the ${plan.stored.name} module was found.`,
-      "Declare the operations object directly with export const, or run ph generate to restore its scaffold, then migrate again.",
+      "Declare the operations object directly with export const, then migrate again.",
     );
   }
   const taken = reducer === undefined ? new Set<string>() : usedNames(reducer);

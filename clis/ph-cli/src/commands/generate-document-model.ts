@@ -10,13 +10,13 @@ export const generateDocumentModelCmd = command({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing document model to re-generate (my-document-model or document-models/my-document-model)",
+        "Name of the directory of an existing document model whose exports to update, such as after you add a version (my-document-model or document-models/my-document-model)",
     }),
     all: flag({
       long: "all",
       short: "a",
       description:
-        "Re-generate all existing document models in the current project",
+        "Update the exports of all existing document models in the current project",
     }),
     name: option({
       type: optional(string),

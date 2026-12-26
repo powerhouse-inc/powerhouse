@@ -206,10 +206,10 @@ function classify(
         code: "PH-PKG-STORED-SPEC-MISSING",
         source: { specifier: packageSpecifier(packageRoot, path) },
         path: [],
-        message: `This directory holds the generated code of a legacy document model but no ${name}.json, so the model it generated cannot be checked or regenerated.`,
+        message: `This directory holds the generated code of a legacy document model but no ${name}.json, so the model it generated cannot be checked.`,
         expected: packageSpecifier(packageRoot, specification),
         received: "generated code only",
-        repair: `Run ph migrate --document-model ${name} to convert it, or restore ${name}.json from version control or export it again from the document model editor.`,
+        repair: `Run ph migrate --document-model ${name} to convert it, or restore ${name}.json from version control.`,
       }),
     );
     return { ...at, kind: "generated" };

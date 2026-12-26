@@ -86,7 +86,7 @@ export const migrateArgs = {
     type: optional(boolean),
     long: "dry-run",
     description:
-      "Print the diff of every file the migration would add, change or delete, and write nothing. It installs nothing and regenerates no code; it lists those steps instead.",
+      "Print the diff of every file the migration would add, change or delete, and write nothing. It lists the installs and the other steps it would run instead of running them.",
   }),
   ...debugArgs,
 };

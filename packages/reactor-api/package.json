@@ -135,6 +135,7 @@
     "cross-env": "catalog:",
     "fastify": "^5.8.5",
     "graphql": "catalog:",
+    "graphql-codegen-typescript-validation-schema": "catalog:",
     "graphql-tag": "catalog:",
     "mercurius": "^16.8.0",
     "msw": "^2.7.3",

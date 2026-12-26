@@ -1,4 +1,3 @@
-import type { DocumentModelGlobalState } from "@powerhousedao/shared/document-model";
 import type { Project } from "ts-morph";
 import type {
   ScaffoldedDocumentModel,
@@ -13,14 +12,16 @@ export type GenerateEditorRequest = {
   readonly editorDirName?: string;
 };
 
+export type RegisteredDocumentModel = {
+  /** The document type. */
+  readonly id: string;
+  readonly name: string;
+};
+
 export type GeneratedDocumentModels = {
-  readonly documentModels: DocumentModelGlobalState[];
+  readonly documentModels: readonly RegisteredDocumentModel[];
 
   readonly unreadableDirs: string[];
-  readonly declaredDocumentModels: readonly {
-    readonly id: string;
-    readonly name: string;
-  }[];
 };
 
 export type GeneratedEditors = {
@@ -34,26 +35,30 @@ export type GeneratedEditors = {
 };
 
 /**
- * Document-model and editor generation for a package's
- * discovered models, legacy and `defineDocumentModel` alike. Every method reads
- * the whole inventory before it writes, and finishes through the one barrel
- * and manifest writer. The caller saves the project afterwards.
+ * Generation for the models a package declares with `defineDocumentModel`.
+ * It scaffolds new code and keeps the barrels and the manifest current; the
+ * source of an existing model is the author's. Every method checks the whole
+ * package before it writes, and throws an error that names `ph migrate` when
+ * its input is a legacy model or subgraph. The caller saves the project
+ * afterwards.
  */
 export type ModelGeneration = {
-  generateDocumentModel(
-    state: DocumentModelGlobalState,
-    project: Project,
-  ): Promise<void>;
-  generateAllDocumentModels(project: Project): Promise<GeneratedDocumentModels>;
-  generateEditor(
-    request: GenerateEditorRequest,
-    project: Project,
-  ): Promise<void>;
-  generateAllEditors(project: Project): Promise<GeneratedEditors>;
-  generateAll(project: Project): Promise<void>;
-  /** Writes a new `defineDocumentModel` model, as `ph generate document-model --name` does. */
-  scaffoldDocumentModel(
+  /** Writes a new model, as `ph generate document-model --name` does. */
+  readonly scaffoldDocumentModel: (
     args: ScaffoldDocumentModelArgs,
     project: Project,
-  ): Promise<ScaffoldedDocumentModel>;
+  ) => Promise<ScaffoldedDocumentModel>;
+  /** Refreshes the exports after `<documentModelsDir>/<dirName>` changed. */
+  readonly registerDocumentModel: (
+    dirName: string,
+    project: Project,
+  ) => Promise<void>;
+  readonly generateAllDocumentModels: (
+    project: Project,
+  ) => Promise<GeneratedDocumentModels>;
+  readonly generateEditor: (
+    request: GenerateEditorRequest,
+    project: Project,
+  ) => Promise<void>;
+  readonly generateAllEditors: (project: Project) => Promise<GeneratedEditors>;
 };

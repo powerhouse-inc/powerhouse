@@ -116,7 +116,7 @@ The options shape the first scaffold. After that, change the code:
 
 ## Run codegen again
 
-`ph generate processor --dir todo-index` runs codegen again for one directory. `--all` does it for every directory in `processors/`. `ph generate all` and `ph migrate` do it too. Each run writes the files that are missing and registers the processor again.
+`ph generate processor --dir todo-index` runs codegen again for one directory. `--all` does it for every directory in `processors/`. `ph migrate` does it too. Each run writes the files that are missing and registers the processor again.
 
 These runs read the processor back from its files, so keep these parts intact:
 

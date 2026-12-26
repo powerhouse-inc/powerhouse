@@ -49,12 +49,17 @@ import {
 import { toYarnResolutions } from "templates";
 import {
   buildTsMorphProject,
+  documentModelsDirOf,
   fixGenerateMockImports,
   formatFileText,
 } from "utils";
 import { writePackage } from "write-package";
 import { detectFeatures, type Feature } from "./features.js";
-import { modelGeneration } from "./document-model-generation.js";
+import {
+  legacyModuleDirectories,
+  registerProjectModules,
+} from "./document-model-generation.js";
+import { LEGACY_MIGRATION_COMMAND } from "./legacy-input.js";
 import { assertDocumentModelAggregatesWritable } from "../file-builders/document-model/aggregates.js";
 import {
   HOSTS_TSC_SCRIPT,
@@ -641,7 +646,9 @@ export async function migrate(
     }
     const project = buildTsMorphProject(projectDir);
     console.log("Fixing generateMock imports...");
-    for (const sourceFile of project.getSourceFiles()) {
+    for (const sourceFile of project.addSourceFilesAtPaths(
+      join(documentModelsDirOf(projectDir).path, "**/tests/**/*.ts"),
+    )) {
       fixGenerateMockImports(sourceFile);
     }
     return { agentFiles, project };
@@ -662,7 +669,7 @@ export async function migrate(
       changes,
       notRun: [
         ...(options.skipInstall ? [] : ["install the dependencies"]),
-        "re-generate the code of the document models, editors, apps, processors and subgraphs",
+        "update the barrels and the manifest, and the files codegen owns in editors, apps and processors",
       ],
     };
   }
@@ -679,9 +686,15 @@ export async function migrate(
   for (const { notice } of agentFiles) {
     if (notice) console.warn(notice);
   }
-  console.log("Re-generating code...");
-  await modelGeneration.generateAll(project);
+  console.log("Updating the barrels and the manifest...");
+  await registerProjectModules(project);
   await project.save();
+  const legacy = legacyModuleDirectories(project);
+  if (legacy.length > 0) {
+    console.warn(
+      `This project still has legacy document models or subgraphs: ${legacy.join(", ")}. They were not converted. Convert them with \`${LEGACY_MIGRATION_COMMAND}\`; \`ph generate\` no longer supports them.`,
+    );
+  }
   return { changes: [], notRun: [] };
 }
 

@@ -136,6 +136,64 @@ describe("the switchboard plugins a project runs today", () => {
   });
 });
 
+describe("ph migrate on tests of legacy document models", () => {
+  it.each([
+    "document-model",
+    "@powerhousedao/codegen",
+    "@powerhousedao/common",
+    "@powerhousedao/common/utils",
+    "@powerhousedao/shared/document-model",
+  ])(
+    "moves a generateMock import from %s to document-model/mock",
+    async (old) => {
+      const dir = writeProject(makeTemp());
+      const test = "document-models/todo/v1/tests/items.test.ts";
+      write(
+        dir,
+        test,
+        `import { generateMock } from "${old}";\n\nexport const mock = generateMock;\n`,
+      );
+
+      const untouched = {
+        "document-models/todo/v1/tests/own.test.ts":
+          'import { generateMock } from "@anatine/zod-mock";\n\nexport const mock = generateMock;\n',
+        "document-models/todo/helpers.ts":
+          'import { generateMock } from "document-model";\n\nexport const mock = generateMock;\n',
+      };
+      for (const [path, text] of Object.entries(untouched))
+        write(dir, path, text);
+
+      const planned = await migrate(VERSION, dir, {
+        skipInstall: true,
+        dryRun: true,
+      });
+      expect(planned.changes.map(({ path }) => path)).toContain(
+        join(dir, test),
+      );
+      await migrate(VERSION, dir, { skipInstall: true });
+
+      expect(read(dir, test)).toBe(
+        'import { generateMock } from "document-model/mock";\n\nexport const mock = generateMock;\n',
+      );
+      for (const [path, text] of Object.entries(untouched))
+        expect(read(dir, path)).toBe(text);
+    },
+  );
+});
+
+describe("ph migrate on the project index.ts", () => {
+  it("exports the aiTools of ai/tools.ts", async () => {
+    const dir = writeProject(makeTemp());
+    write(dir, "ai/tools.ts", "export const aiTools = [] as const;\n");
+
+    await migrate(VERSION, dir, { skipInstall: true });
+
+    expect(read(dir, "index.ts")).toContain(
+      'export { aiTools } from "./ai/tools.js";',
+    );
+  });
+});
+
 describe("ph migrate on a project without hosts/", { timeout: 60_000 }, () => {
   it("adds hosts/ without workflows for a sparse config, and every host loads", async () => {
     const dir = writeProject(makeTemp());

@@ -12,18 +12,19 @@ export const generateSubgraphCmd = command({
       long: "name",
       short: "n",
       description:
-        "Create a subgraph with this name. A subgraph directory that already exists keeps its form",
+        "Create a subgraph with this name. If it already exists, only its exports are updated",
     }),
     dir: option({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph)",
+        "Name of the directory of an existing subgraph whose exports to update (my-subgraph or subgraphs/my-subgraph)",
     }),
     all: flag({
       long: "all",
       short: "a",
-      description: "Re-generate all existing subgraphs in the current project",
+      description:
+        "Update the exports of all existing subgraphs in the current project",
     }),
     force: flag({
       long: "force",

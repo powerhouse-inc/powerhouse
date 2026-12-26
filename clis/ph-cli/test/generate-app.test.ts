@@ -72,7 +72,7 @@ describe("ph-cli generate app", () => {
       readFileSync(join(root, "editors/stockroom-app/config.ts"), "utf8"),
     ).toContain('"acme/stock-item"');
     expect(logged).toEqual([
-      'Regenerated app "Stockroom App" in editors/stockroom-app',
+      'Updated app "Stockroom App" in editors/stockroom-app',
     ]);
   });
 
@@ -80,11 +80,11 @@ describe("ph-cli generate app", () => {
     "stockroom-app",
     "editors/stockroom-app",
     "editors/stockroom-app/module.ts",
-  ])("--dir %s regenerates the app", async (dir) => {
+  ])("--dir %s updates the app", async (dir) => {
     await startGenerateApp(args({ dir }), root);
 
     expect(logged).toEqual([
-      'Regenerated app "Stockroom App" in editors/stockroom-app',
+      'Updated app "Stockroom App" in editors/stockroom-app',
     ]);
     expect(readManifestApps().map((app) => app.id)).toEqual(["stockroom-app"]);
   });
@@ -96,7 +96,7 @@ describe("ph-cli generate app", () => {
     );
 
     expect(logged).toEqual([
-      'Regenerated app "Stockroom App" in editors/stockroom-app',
+      'Updated app "Stockroom App" in editors/stockroom-app',
     ]);
   });
 

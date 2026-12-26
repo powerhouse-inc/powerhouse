@@ -49,10 +49,7 @@ export type {
   DocumentModelFamilyInspection,
   DocumentModelInspection,
 } from "./src/definition/tooling/inspect/types.js";
-export {
-  modelDeclarationFiles,
-  findUnregisteredDefinitions,
-} from "./src/definition/tooling/project/unregistered-definitions.js";
+export { findUnregisteredDefinitions } from "./src/definition/tooling/project/unregistered-definitions.js";
 export { unregisteredDefinitionDiagnostics } from "./src/definition/tooling/check/checks/unregistered-definitions.js";
 export {
   findLegacyDocumentModels,

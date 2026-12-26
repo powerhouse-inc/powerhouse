@@ -5,12 +5,7 @@ import {
   generateSubgraphDir,
   syncFeatureDependencies,
 } from "@powerhousedao/codegen";
-import {
-  buildTsMorphProject,
-  subgraphDirStyle,
-  type SubgraphStyle,
-} from "@powerhousedao/codegen/utils";
-import { kebabCase } from "change-case";
+import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { GenerateSubgraphArgs } from "../types.js";
@@ -19,25 +14,14 @@ import { resolveModuleDirName } from "../utils/module-dir.js";
 import { findSubgraphNameConflict } from "../utils/subgraph-type-lint.js";
 import { warnSubgraphTypeConflicts } from "../utils/warn-subgraph-type-conflicts.js";
 
-const INDEX_FILE_EXPECTATION = {
-  legacy: "a class extending BaseSubgraph with a string literal `name`",
-  current:
-    "a class extending Subgraph with a string literal `static subgraphName`",
-} satisfies Record<SubgraphStyle, string>;
+const INDEX_FILE_EXPECTATION =
+  "a class extending Subgraph with a string literal `static subgraphName`";
 
 async function assertSubgraphNameFree(projectDir: string, name: string) {
   const conflict = await findSubgraphNameConflict(projectDir, name);
   if (conflict) {
     throw new Error(`${conflict} To create it anyway, pass --force.`);
   }
-}
-
-/** Codegen reads a directory's form from its index.ts. When that file is
- * gone, lib.ts or resolvers.ts still marks a legacy subgraph: only the legacy
- * subgraph generator writes them. */
-function holdsLegacySubgraphFiles(projectDir: string, name: string) {
-  const dir = join(projectDir, "subgraphs", kebabCase(name));
-  return ["lib.ts", "resolvers.ts"].some((file) => existsSync(join(dir, file)));
 }
 
 export async function startGenerateSubgraph(
@@ -62,20 +46,16 @@ export async function startGenerateSubgraph(
       report.push("No subgraphs found in subgraphs/.");
     }
     for (const subgraphName of subgraphNames) {
-      report.push(`Regenerated subgraph "${subgraphName}"`);
+      report.push(`Updated the exports of subgraph "${subgraphName}"`);
     }
     for (const dirName of unreadableDirs) {
       console.warn(
-        `Skipped subgraphs/${dirName}: expected its index.ts to export ${INDEX_FILE_EXPECTATION[subgraphDirStyle(join(projectDir, "subgraphs"), dirName)]}. Kept the manifest's subgraphs.`,
+        `Skipped subgraphs/${dirName}: expected its index.ts to export ${INDEX_FILE_EXPECTATION}. Kept the manifest's subgraphs.`,
       );
     }
   } else if (name) {
     if (!force) await assertSubgraphNameFree(projectDir, name);
-    await generateSubgraph(name, project, {
-      createAs: holdsLegacySubgraphFiles(projectDir, name)
-        ? "legacy"
-        : "current",
-    });
+    await generateSubgraph(name, project);
   } else if (dir) {
     const dirName = resolveModuleDirName(
       projectDir,
@@ -86,13 +66,13 @@ export async function startGenerateSubgraph(
     if (!existsSync(join(projectDir, "subgraphs", dirName, "index.ts"))) {
       throw new Error(`subgraphs/${dirName} has no index.ts.`);
     }
-    const { subgraphName, style } = await generateSubgraphDir(dirName, project);
+    const { subgraphName } = await generateSubgraphDir(dirName, project);
     if (!subgraphName) {
       throw new Error(
-        `Could not read subgraphs/${dirName}/index.ts: expected ${INDEX_FILE_EXPECTATION[style]}.`,
+        `Could not read subgraphs/${dirName}/index.ts: expected ${INDEX_FILE_EXPECTATION}.`,
       );
     }
-    report.push(`Regenerated subgraph "${subgraphName}"`);
+    report.push(`Updated the exports of subgraph "${subgraphName}"`);
   } else {
     console.log("Please specify one of `name`, `dir`, or `all`.");
     return;

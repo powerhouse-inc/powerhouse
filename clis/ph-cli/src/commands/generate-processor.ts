@@ -79,12 +79,13 @@ export const generateProcessorCmd = command({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor)",
+        "Name of the directory of an existing processor whose exports and codegen files to update (my-processor or processors/my-processor)",
     }),
     all: flag({
       long: "all",
       short: "a",
-      description: "Re-generate all existing processors in the current project",
+      description:
+        "Update the exports and codegen files of all existing processors in the current project",
     }),
     ...skipInstallArgs,
     ...debugArgs,

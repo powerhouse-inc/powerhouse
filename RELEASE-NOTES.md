@@ -1,5 +1,58 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — `ph generate` no longer writes legacy document models and legacy subgraphs
+
+Codegen now only scaffolds. You write a document model with `defineDocumentModel`, a subgraph as a class that extends `Subgraph`, and a new model version in code. `ph generate` creates the first files with `--name`, and keeps the exports and the manifest up to date.
+
+### ⚠️ `ph generate` refuses legacy input
+
+A legacy document model has a `<name>.json` specification or a `gen/` folder. A legacy subgraph extends `BaseSubgraph` but not `Subgraph`. When a command needs one, it changes no file, exits with 1 and names it:
+
+```
+ph generate no longer supports legacy document models and subgraphs, so nothing was written. This project has: document-models/todo, subgraphs/search.
+Convert them with `ph migrate --document-models --subgraphs`, then run this command again.
+```
+
+- `ph generate document-model` and `ph generate subgraph`, with `--dir` for a legacy directory or with `--all` in a project that has one
+- `ph generate subgraph --name`, for the name of a legacy subgraph. It used to restore the subgraph's missing files
+- `ph generate editor`, for the document type of a legacy document model
+
+You can still create a new document model, editor, subgraph, processor or app beside legacy code.
+
+✅ **What to do:** commit your work, run `ph migrate` to upgrade the project, then `ph migrate --document-models --subgraphs` (add `--dry-run` to see the changes first). The converter still reads the `<name>.json` specification, or the generated code when that file is gone. Until you convert them, installed and local legacy document models and subgraphs load and run as before.
+
+### ⚠️ `ph migrate` leaves legacy code as it is
+
+`ph migrate` without flags regenerated `gen/`. It now updates the packages, the project files, the exports and the manifest, leaves legacy document models and subgraphs unconverted, and prints a warning that names them. In their `tests/` folders it only changes old imports of `generateMock` to `document-model/mock`. The entries below that say `ph generate` or `ph migrate` regenerates a legacy document model describe 6.3.
+
+### ⚠️ `ph generate all` is removed
+
+It regenerated every module at once, and codegen now only scaffolds. `--name` registers what it creates.
+
+✅ **What to do:** after you delete, rename or copy a module's directory, run `ph generate <kind> --all` for that kind, such as `ph generate editor --all`. For the files in `hosts/`, run `ph generate hosts`. After you add `ai/tools.ts`, export it from the project's `index.ts` yourself: `export { aiTools } from "./ai/tools.js";`. `ph migrate` still does all of this in one run, except for the files of an existing `hosts/`. Remove `ph generate all` from your scripts and CI.
+
+### ⚡ `--dir` and `--all` update exports
+
+For current document models, subgraphs, editors, processors and apps, these options work as before, and their help text now says what they do. `ph generate document-model --dir <name>` now also takes a model written with `defineDocumentModel`. It refused one before.
+
+### ⚠️ Removed exports of `@powerhousedao/codegen`
+
+A tool that generated models or subgraphs from a specification has no replacement here. Scaffold with `modelGeneration.scaffoldDocumentModel` and `generateSubgraph`, and convert with `ph migrate`.
+
+- `@powerhousedao/codegen`: `CodeGeneratorOptions`, `CodegenOperation`, `CommonMakeEditorComponentArgs`, `DeclarationManager`, `DirectoryManager`, `DocumentModelDocumentTypeMetadata`, `DocumentModelFileMakerArgs`, `DocumentModelModuleFileMakerArgs`, `DocumentModelStateValidationResult`, `DocumentModelVariableNames`, `EditorVariableNames`, `GenerateDocumentModelArgs`, `GenerateSubgraphOptions`, `GenerationContext`, `ImportManager`, `ImportSpec`, `PHProjectDirectories`, `ReducerGenerator`, `TSMorphCodeGenerator`, `assertNoReservedOperationNames`, `generateAll`, `generateDocumentModel`, `generateDocumentModelZodSchemas`, `generateFromFile`, `generateTypesAndZodSchemasFromGraphql`, `getDateLikeFieldNames`, `getInputFieldNames`, `getMockOverrideFieldNames`, `loadDocumentModel`, `scalars`, `scalarsValidation`, `validateDocumentModelState`
+- `/file-builders`: `CommonMakeEditorComponentArgs`, `DocumentModelDocumentTypeMetadata`, `DocumentModelFileMakerArgs`, `DocumentModelModuleFileMakerArgs`, `DocumentModelVariableNames`, `EditorVariableNames`, `GenerateDocumentModelArgs`, `MigrationPlan`, `ScopeFill`, `buildMigrationPlan`, `fillToTsLiteral`, `operationHasEmptyInput`, `operationHasInput`, `tsMorphGenerateDocumentEditor`, `tsMorphGenerateDocumentModel`, `tsMorphGenerateSubgraph`
+- `/name-builders`: `getActionInputName`, `getActionInputTypeNames`, `getActionType`, `getActionTypeName`, `getDocumentModelDirName`, `getDocumentModelSpecByVersionNumber`, `getDocumentModelVariableNames`, `getEditorVariableNames`, `getLatestDocumentModelSpec`, `getLatestDocumentModelSpecVersionNumber`
+- `/templates`: `ModuleError`, `customSubgraphResolversTemplate`, `customSubgraphSchemaTemplate`, `documentEditorEditorFileTemplate`, `documentModelDocumentSchemaFileTemplate`, `documentModelDocumentTypeTemplate`, `documentModelGenActionsFileTemplate`, `documentModelGenControllerFileTemplate`, `documentModelGenCreatorsFileTemplate`, `documentModelGenIndexFileTemplate`, `documentModelGenReducerFileTemplate`, `documentModelGenTypesTemplate`, `documentModelGenUtilsTemplate`, `documentModelHooksFileTemplate`, `documentModelIndexTemplate`, `documentModelModuleFileTemplate`, `documentModelOperationModuleActionsFileTemplate`, `documentModelOperationsModuleCreatorsFileTemplate`, `documentModelOperationsModuleErrorFileTemplate`, `documentModelOperationsModuleOperationsFileTemplate`, `documentModelOperationsModuleTestFileTemplate`, `documentModelPhFactoriesFileTemplate`, `documentModelRootActionsFileTemplate`, `documentModelSchemaIndexTemplate`, `documentModelSrcIndexFileTemplate`, `documentModelSrcUtilsTemplate`, `documentModelTestFileTemplate`, `documentModelUtilsTemplate`, `getModuleExportType`, `makeOperationImportNames`, `makeOperationsImports`, `makeTestCaseForOperation`, `resolveModuleErrors`, `subgraphIndexFileTemplate`, `subgraphLibFileTemplate`, `upgradeManifestTemplate`, `upgradeTransitionTemplate`
+- `/utils`: `DocumentModelStateValidationResult`, `GENERATE_MOCK_MODULE_SPECIFIER`, `GENERATE_MOCK_NAME`, `assertNoReservedOperationNames`, `buildObjectLiteral`, `buildStringLiteral`, `documentModelDocumentTypeMetadata`, `getAllImportModuleSpecifiers`, `getDocumentTypeMetadata`, `getInitialStates`, `getObjectLiteral`, `getObjectProperty`, `getPreviousVersionSourceFile`, `hasGenerateMockImport`, `previousVersionPath`, `updateVersionedImports`, `validateDocumentModelState`
+
+Some exports stay but changed. `modelGeneration.generateDocumentModel` and `modelGeneration.generateAll` are gone. `modelGeneration.generateAllDocumentModels` now returns the current document models as `{ id, name }` in `documentModels`, and no longer returns `declaredDocumentModels`. `generateSubgraph` no longer takes options. `documentEditorModuleFileTemplate` and `makeEditorModuleFile` write only a drive app's `module.ts` and take no document types.
+
+`document-model/tooling` no longer exports `modelDeclarationFiles`, which only the generator used.
+
+The packages `@graphql-codegen/*`, `@graphql-tools/merge` and `graphql-codegen-typescript-validation-schema` are no longer dependencies of codegen.
+
+---
+
 ## 🚀 **Unreleased** — operations without `input`, and stricter model types
 
 ### ✨ An operation that takes no input leaves `input` out
@@ -103,7 +156,7 @@ Loading or importing the file of a drive with folders or child documents failed.
 
 ## 🚀 **Unreleased** — `ph generate agent`, the agent scaffolder
 
-`ph generate agent --name <name>` writes the stub of one agent into a project: the files a `Cli` host needs to run a Mastra agent, with placeholders where the spec-driven generator later fills in the real content from an Agent document. The agent id is the kebab-case name (`^[a-z][a-z0-9-]*$`, refused otherwise with the pattern shown). It writes the agent's factory `agents/<name>.agent.ts` (refused when it exists), its instruction stub `agents/agent-profiles/<name>.md`, an entry in `agents/profiles.json` (merged by name; a taken name is refused) and in the manifest's new `agents` list; and, once per project, the Cli `cli/index.ts` (its `prompts.agents` come from `profiles.json`, the one profile list), the assembly `agents/agent.ts` (where hand code lives: memory, workspace, logging, extra tools) and the host `hosts/agent/host.js` (`@powerhousedao/clint/cli-runner` over the running switchboard). `--role sub` writes a sub-agent without memory or workspace of its own, and `--parent <agent>` adds it to the parent's `agents` record by key, or says what to paste when the record is not found and writes nothing. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file. The new `agent` feature adds the Mastra peers (`@mastra/core`, `@mastra/memory`, `@mastra/libsql`, `@mastra/mcp`) to package.json beside the `cli` feature's `@powerhousedao/clint`, and installs them unless `--skip-install`. `ph build` builds the Cli; `ph run agent` runs it in the terminal, `ph run agent build` compiles the profiles. The factory reads its model from `PH_AGENT_MODEL` (default `openrouter/anthropic/claude-sonnet-4.6`, an OpenRouter router id like the other hosts') and the key from `OPENROUTER_API_KEY`; `ph generate all` re-syncs the agents too.
+`ph generate agent --name <name>` writes the stub of one agent into a project: the files a `Cli` host needs to run a Mastra agent, with placeholders where the spec-driven generator later fills in the real content from an Agent document. The agent id is the kebab-case name (`^[a-z][a-z0-9-]*$`, refused otherwise with the pattern shown). It writes the agent's factory `agents/<name>.agent.ts` (refused when it exists), its instruction stub `agents/agent-profiles/<name>.md`, an entry in `agents/profiles.json` (merged by name; a taken name is refused) and in the manifest's new `agents` list; and, once per project, the Cli `cli/index.ts` (its `prompts.agents` come from `profiles.json`, the one profile list), the assembly `agents/agent.ts` (where hand code lives: memory, workspace, logging, extra tools) and the host `hosts/agent/host.js` (`@powerhousedao/clint/cli-runner` over the running switchboard). `--role sub` writes a sub-agent without memory or workspace of its own, and `--parent <agent>` adds it to the parent's `agents` record by key, or says what to paste when the record is not found and writes nothing. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file. The new `agent` feature adds the Mastra peers (`@mastra/core`, `@mastra/memory`, `@mastra/libsql`, `@mastra/mcp`) to package.json beside the `cli` feature's `@powerhousedao/clint`, and installs them unless `--skip-install`. `ph build` builds the Cli; `ph run agent` runs it in the terminal, `ph run agent build` compiles the profiles. The factory reads its model from `PH_AGENT_MODEL` (default `openrouter/anthropic/claude-sonnet-4.6`, an OpenRouter router id like the other hosts') and the key from `OPENROUTER_API_KEY`; `ph migrate` re-syncs the agents too.
 
 ✨ **New:** `@powerhousedao/codegen` exports the agent templates (`agentCliTemplate`, `agentAssemblyTemplate`, `agentFactoryTemplate`, `agentProfileTemplate`, `agentHostTemplate` over `AgentTemplateArgs`, a superset of the Agent document's state) and the builders `generateAgent` and `generateAllAgents`, so the spec-driven generator writes the same files. `@powerhousedao/clint/mastra` exports `mastraModelConfig`. The manifest schema takes an optional `agents: [{ id, name }]` list.
 
@@ -247,7 +300,7 @@ removeItem: global({
 
 The dev releases declared errors as a record in each operation: `errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } }`. That form no longer compiles, and a model that uses it doesn't load. The load error names the fix.
 
-✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph generate all`. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
+✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph migrate` again. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
 
 ### ⚡ What `ph migrate --document-models` refuses
 
@@ -419,7 +472,7 @@ Connect's development server prints the same warning once per page load in the b
 
 Nothing else changes in 6.3: legacy document models and legacy subgraphs load and run as before. A production host, a production build of Connect, an installed package and the CLI commands print no such warning, and neither does a subgraph made with `defineIndexSubgraph`. A host built on `@powerhousedao/reactor-api` turns the warning on with the new `devProject` option.
 
-✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. Before you move to 6.4, convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
+✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. To move to 6.4, upgrade with `ph migrate`, then convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
 
 ---
 

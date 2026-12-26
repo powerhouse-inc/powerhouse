@@ -38,7 +38,7 @@ export async function startGenerateProcessor(
       report.push("No processors found in processors/.");
     }
     for (const { processorName } of processors) {
-      report.push(`Regenerated processor in processors/${processorName}`);
+      report.push(`Updated processor in processors/${processorName}`);
     }
   } else if (processorName) {
     await generateProcessor(
@@ -69,7 +69,7 @@ export async function startGenerateProcessor(
     }
     const processorArgs = getProcessorMetadata(project, processorDirName);
     await generateProcessor(processorArgs, project);
-    report.push(`Regenerated processor in processors/${processorDirName}`);
+    report.push(`Updated processor in processors/${processorDirName}`);
   } else {
     console.log("Please specify one of `name`, `dir`, or `all`.");
     return;

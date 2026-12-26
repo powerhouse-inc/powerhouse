@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { registerProjectModules } from "../../src/codegen/document-model-generation.js";
 import {
   detectFeatures,
   generateAgent,
@@ -344,7 +345,7 @@ describe("ph generate agent", () => {
     ]);
   });
 
-  it("ph generate all syncs the agents too", async () => {
+  it("ph migrate syncs the agents too", async () => {
     const dir = await agentPackage();
     await inProject(dir, (project) => generateAgent({ name: "main" }, project));
     await inProject(dir, (project) =>
@@ -352,7 +353,7 @@ describe("ph generate agent", () => {
     );
     rmSync(join(dir, "agents", "helper.agent.ts"));
 
-    await inProject(dir, (project) => modelGeneration.generateAll(project));
+    await inProject(dir, registerProjectModules);
 
     expect(manifestAgents(dir)).toEqual([{ id: "main", name: "Main" }]);
     expect(profiles(dir).map((profile) => profile.name)).toEqual([

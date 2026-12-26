@@ -1,29 +1,15 @@
 # Powerhouse Codegen
 
-A powerful code generation toolkit for the Powerhouse ecosystem, designed to automate and standardize code generation across different document models and types.
+Codegen writes the first version of Powerhouse modules and keeps a project's exports and `powerhouse.manifest.json` up to date. It is the library behind `ph init`, `ph generate` and `ph migrate`.
 
-## Features
-
-- **Document Model Generation**: Automatically generate TypeScript types and interfaces from document model definitions
-- **GraphQL Schema Generation**: Create GraphQL schemas from document models
-- **Type Safety**: Full TypeScript support with strict type checking
-- **Custom Templates**: Extensible template system for custom code generation
-- **CLI Integration**: Easy-to-use command-line interface
+- **Scaffolds** document models (`defineDocumentModel`), editors, drive apps, subgraphs (the `Subgraph` class), processors, pieces and whole projects. After that, the files are yours.
+- **Converts** legacy document models (a `<name>.json` specification with `gen/`) and legacy subgraphs (a class that extends `BaseSubgraph` but not `Subgraph`), for `ph migrate --document-models --subgraphs`. It doesn't generate code from a specification.
 
 ## Installation
 
 ```bash
 pnpm add @powerhousedao/codegen
 ```
-
-## Templates
-
-The package supports custom templates for different output formats:
-
-- TypeScript types
-- GraphQL schemas
-- React components
-- API clients
 
 ## Contributing
 

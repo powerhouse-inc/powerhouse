@@ -1,15 +1,13 @@
 import { migrate } from "../../src/codegen/migrate.js";
 import { SCAFFOLDED_CONNECT_INSTANCE } from "../../src/codegen/migrate-powerhouse-config.js";
-import type { DocumentModelGlobalState } from "@powerhousedao/shared/document-model";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  generateAll as generatePublicAll,
   generateAllDocumentModels as generatePublicModels,
   modelGeneration,
 } from "../../src/codegen/index.js";
-import { loadDocumentModel } from "../../src/codegen/utils.js";
+import { registerProjectModules } from "../../src/codegen/document-model-generation.js";
 import { createOrUpdateManifest } from "../../src/file-builders/manifest.js";
 import {
   documentModelsIndexTemplate,
@@ -19,7 +17,6 @@ import {
 import { buildTsMorphProject, formatSafe } from "../../src/utils/index.mjs";
 import {
   addTodoListVersion2,
-  copySchemaFirstSpec,
   createPackage,
   inProject,
   read,
@@ -29,6 +26,8 @@ import {
   tree,
   writeConfig,
   scaffoldDocumentModelFiles,
+  writeLegacyEditor,
+  writeLegacyModel,
 } from "./package.js";
 
 const AGGREGATES = [
@@ -55,28 +54,20 @@ const generation = () => modelGeneration;
 const aggregates = () => AGGREGATES.map(([path]) => read(dir, path));
 const manifest = () => readJson(dir, "powerhouse.manifest.json");
 
-describe("bulk generation in a package with both kinds of models", () => {
-  let state: DocumentModelGlobalState;
+describe("ph migrate's registration in a package with both kinds of models", () => {
   let generated: string[];
 
   beforeEach(async () => {
     dir = await newPackage();
-    state = await loadDocumentModel(copySchemaFirstSpec(dir));
-    await inProject(dir, (project) =>
-      modelGeneration.generateDocumentModel(state, project),
-    );
+    await writeLegacyModel(dir, "subgraph-module");
+    writeLegacyEditor(dir, "subgraph-editor", "powerhouse/subgraph");
     await scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir));
-    for (const [editorName, documentType] of [
-      ["Subgraph Editor", "powerhouse/subgraph"],
-      ["Todo Editor", "acme/todo-list"],
-    ]) {
-      await inProject(dir, (project) =>
-        generation().generateEditor(
-          { editorName, documentTypes: [documentType] },
-          project,
-        ),
-      );
-    }
+    await inProject(dir, (project) =>
+      generation().generateEditor(
+        { editorName: "Todo Editor", documentTypes: ["acme/todo-list"] },
+        project,
+      ),
+    );
     generated = aggregates();
   });
 
@@ -89,20 +80,8 @@ describe("bulk generation in a package with both kinds of models", () => {
       `${JSON.stringify({ ...manifest(), documentModels: [], editors: [] }, null, 2)}\n`,
     );
 
-    const result = await inProject(dir, (project) =>
-      generation().generateAllDocumentModels(project),
-    );
-    await inProject(dir, (project) => generation().generateAll(project));
+    await inProject(dir, registerProjectModules);
 
-    expect({
-      documentModels: result.documentModels.map(({ id }) => id),
-      unreadableDirs: result.unreadableDirs,
-      declaredDocumentModels: result.declaredDocumentModels,
-    }).toStrictEqual({
-      documentModels: ["powerhouse/subgraph"],
-      unreadableDirs: [],
-      declaredDocumentModels: [{ id: "acme/todo-list", name: "Todo List" }],
-    });
     expect(aggregates()).toStrictEqual(generated);
     expect(manifest().documentModels).toStrictEqual([
       { id: "powerhouse/subgraph", name: "Subgraph Module" },
@@ -110,24 +89,7 @@ describe("bulk generation in a package with both kinds of models", () => {
     ]);
     expect(
       (manifest().editors as { id: string }[]).map(({ id }) => id),
-    ).toStrictEqual(["subgraph-editor", "todo-editor"]);
-  });
-
-  it("preserves both inventories through the public bulk entry points", async () => {
-    const result = await inProject(dir, (project) =>
-      generatePublicModels(project),
-    );
-    expect(Object.keys(result).sort()).toEqual([
-      "documentModels",
-      "unreadableDirs",
-    ]);
-    expect(result.unreadableDirs).toEqual([]);
-    await inProject(dir, (project) => generatePublicAll(project));
-    expect(aggregates()).toStrictEqual(generated);
-    expect(manifest().documentModels).toStrictEqual([
-      { id: "powerhouse/subgraph", name: "Subgraph Module" },
-      { id: "acme/todo-list", name: "Todo List" },
-    ]);
+    ).toEqual(expect.arrayContaining(["subgraph-editor", "todo-editor"]));
   });
 
   it("rewrites the codeFirstSource alias of a 6.3 dev release", async () => {
@@ -140,7 +102,7 @@ describe("bulk generation in a package with both kinds of models", () => {
       );
     }
 
-    await inProject(dir, (project) => generation().generateAll(project));
+    await inProject(dir, registerProjectModules);
 
     expect(aggregates()).toStrictEqual(generated);
   });
@@ -185,25 +147,56 @@ describe("bulk generation in a package with both kinds of models", () => {
       },
       dir,
     );
-    await inProject(dir, (project) => generation().generateAll(project));
+    await inProject(dir, registerProjectModules);
     expect(manifest().documentModels).toStrictEqual([
       { id: "powerhouse/subgraph", name: "Subgraph Module" },
       { id: "acme/todo-list", name: "Todo List" },
     ]);
     expect(
       (manifest().editors as { id: string }[]).map(({ id }) => id),
-    ).toStrictEqual(["subgraph-editor", "todo-editor"]);
+    ).toEqual(["todo-editor", "subgraph-editor"]);
+  });
+
+  it("fails before writing anything when a model source cannot be loaded", async () => {
+    const before = tree(dir);
+    writeFileSync(
+      join(dir, "document-models/todo-list/v1/modules/items.ts"),
+      "export const broken = ;\n",
+    );
+    await expect(inProject(dir, registerProjectModules)).rejects.toThrow(
+      "PH-IMPORT-FAILED",
+    );
+    const after = tree(dir);
+    delete after["document-models/todo-list/v1/modules/items.ts"];
+    delete before["document-models/todo-list/v1/modules/items.ts"];
+    expect(after).toStrictEqual(before);
+  });
+});
+
+describe("bulk generation of defineDocumentModel models", () => {
+  beforeEach(async () => {
+    dir = await newPackage();
+    await scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir));
+  });
+
+  it("answers the same models through the public bulk entry point", async () => {
+    const barrels = aggregates();
+    expect(
+      await inProject(dir, (project) => generatePublicModels(project)),
+    ).toEqual({
+      documentModels: [{ id: "acme/todo-list", name: "Todo List" }],
+      unreadableDirs: [],
+    });
+    expect(aggregates()).toStrictEqual(barrels);
   });
 
   it.each([
     {
       holding: "nothing",
-      directory: "broken",
       prepare: () => mkdirSync(join(dir, "document-models/broken")),
     },
     {
       holding: "an entry that exports no model",
-      directory: "broken",
       prepare: () => {
         mkdirSync(join(dir, "document-models/broken"));
         writeFileSync(
@@ -212,23 +205,9 @@ describe("bulk generation in a package with both kinds of models", () => {
         );
       },
     },
-    {
-      holding:
-        "generated code without its specification, which a defineDocumentModel model imports",
-      directory: "subgraph-module",
-      prepare: () => {
-        rmSync(
-          join(dir, "document-models/subgraph-module/subgraph-module.json"),
-        );
-        writeFileSync(
-          join(dir, "document-models/todo-list/index.ts"),
-          `${read(dir, "document-models/todo-list/index.ts")}\nimport "../subgraph-module/v1/gen/document-type.js";\n`,
-        );
-      },
-    },
   ])(
     "keeps every model entry when a model directory holds $holding",
-    async ({ directory, prepare }) => {
+    async ({ prepare }) => {
       prepare();
       await createOrUpdateManifest(
         { documentModels: [{ id: "acme/stale", name: "Stale" }] },
@@ -238,7 +217,7 @@ describe("bulk generation in a package with both kinds of models", () => {
       const result = await inProject(dir, (project) =>
         generation().generateAllDocumentModels(project),
       );
-      expect(result.unreadableDirs).toStrictEqual([directory]);
+      expect(result.unreadableDirs).toStrictEqual(["broken"]);
       expect(manifest().documentModels).toStrictEqual(registered);
     },
   );
@@ -260,33 +239,17 @@ describe("bulk generation in a package with both kinds of models", () => {
       );
       expect(result.unreadableDirs).toStrictEqual([]);
       expect(manifest().documentModels).toStrictEqual([
-        { id: "powerhouse/subgraph", name: "Subgraph Module" },
         { id: "acme/todo-list", name: "Todo List" },
       ]);
     },
   );
-
-  it("fails before writing anything when a model source cannot be loaded", async () => {
-    const before = tree(dir);
-    writeFileSync(
-      join(dir, "document-models/todo-list/v1/modules/items.ts"),
-      "export const broken = ;\n",
-    );
-    await expect(
-      inProject(dir, (project) => generation().generateAll(project)),
-    ).rejects.toThrow("PH-IMPORT-FAILED");
-    const after = tree(dir);
-    delete after["document-models/todo-list/v1/modules/items.ts"];
-    delete before["document-models/todo-list/v1/modules/items.ts"];
-    expect(after).toStrictEqual(before);
-  });
 
   it("lists a model with two versions once and exports both versions", async () => {
     addTodoListVersion2(dir);
     const result = await inProject(dir, (project) =>
       generation().generateAllDocumentModels(project),
     );
-    expect(result.declaredDocumentModels).toStrictEqual([
+    expect(result.documentModels).toStrictEqual([
       { id: "acme/todo-list", name: "Todo List" },
     ]);
     expect(read(dir, "document-models/index.ts")).toContain(
@@ -298,61 +261,53 @@ describe("bulk generation in a package with both kinds of models", () => {
   });
 });
 
-describe("bulk generation with a model source outside document-models", () => {
-  it.each(["generateAllDocumentModels", "generateAll"] as const)(
-    "%s keeps every field of the manifest entries it keeps",
-    async (method) => {
-      dir = await newPackage();
-      const state = await loadDocumentModel(copySchemaFirstSpec(dir));
-      await inProject(dir, (project) =>
-        generation().generateDocumentModel(state, project),
-      );
-      await scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir));
-      mkdirSync(join(dir, "src"));
-      renameSync(
-        join(dir, "document-models/todo-list"),
-        join(dir, "src/todo-list"),
-      );
-      mkdirSync(join(dir, "document-models/todo-list"));
-      writeFileSync(
-        join(dir, "document-models/todo-list/index.ts"),
-        'export * from "../../src/todo-list/index.js";\n',
-      );
-      const schemaFirst = {
-        id: "powerhouse/subgraph",
-        name: "Subgraph Module",
-        description: "schema-first, kept by hand",
-      };
-      const declared = {
-        id: todo.documentType,
-        name: "Todo List",
-        description: "kept by hand",
-      };
-      writeFileSync(
-        join(dir, "powerhouse.manifest.json"),
-        JSON.stringify({
-          ...manifest(),
-          documentModels: [
-            schemaFirst,
-            { id: "acme/gone", name: "Gone" },
-            declared,
-          ],
-        }),
-      );
+describe("ph migrate's registration with a model source outside document-models", () => {
+  it("keeps every field of the manifest entries it keeps", async () => {
+    dir = await newPackage();
+    await writeLegacyModel(dir, "subgraph-module");
+    await scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir));
+    mkdirSync(join(dir, "src"));
+    renameSync(
+      join(dir, "document-models/todo-list"),
+      join(dir, "src/todo-list"),
+    );
+    mkdirSync(join(dir, "document-models/todo-list"));
+    writeFileSync(
+      join(dir, "document-models/todo-list/index.ts"),
+      'export * from "../../src/todo-list/index.js";\n',
+    );
+    const schemaFirst = {
+      id: "powerhouse/subgraph",
+      name: "Subgraph Module",
+      description: "schema-first, kept by hand",
+    };
+    const declared = {
+      id: todo.documentType,
+      name: "Todo List",
+      description: "kept by hand",
+    };
+    writeFileSync(
+      join(dir, "powerhouse.manifest.json"),
+      JSON.stringify({
+        ...manifest(),
+        documentModels: [
+          schemaFirst,
+          { id: "acme/gone", name: "Gone" },
+          declared,
+        ],
+      }),
+    );
 
-      await inProject(dir, async (project) => {
-        await generation()[method](project);
-      });
+    await inProject(dir, registerProjectModules);
 
-      expect(manifest().documentModels).toStrictEqual([schemaFirst, declared]);
-    },
-  );
+    expect(manifest().documentModels).toStrictEqual([schemaFirst, declared]);
+  });
 });
 
 describe("bulk generation in a package without models", () => {
   it("leaves the barrels without a model export", async () => {
     dir = await newPackage();
-    await inProject(dir, (project) => modelGeneration.generateAll(project));
+    await inProject(dir, registerProjectModules);
     expect(aggregates()).toStrictEqual([
       `/**
  * WARNING: DO NOT EDIT
@@ -376,7 +331,7 @@ it("generates a package with no stored model", async () => {
       project,
     ),
   );
-  await inProject(root, (project) => generation.generateAll(project));
+  await inProject(root, registerProjectModules);
   expect(read(root, "document-models/document-models.ts")).toContain(
     "modelSource",
   );

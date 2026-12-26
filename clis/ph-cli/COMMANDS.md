@@ -4,7 +4,6 @@ The Powerhouse CLI (ph-cli) is a command-line interface tool that provides essen
 ## Table of Contents
 - [Init](#init)
 - [Generate](#generate)
-- [Generate All](#generate-all)
 - [Generate Document Model](#generate-document-model)
 - [Generate Editor](#generate-editor)
 - [Generate App](#generate-app)
@@ -142,20 +141,12 @@ show help<br><br>
 
 
 ## Generate
-The generate command creates code for Powerhouse modules. It helps you create new code from scratch, or to re-generate existing code in your project.
-## Generate All
-Re-generate all modules in the current project
-### flags
-#### Help <br>
-show help<br><br>
-**usage:** `--help, -h`<br>
-
-
+The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the `editor.tsx` of an editor or app has no function named `Editor`, it writes the scaffold again over that editor or app.
 ## Generate Document Model
 Generate a document model
 ### options
 #### Dir <br>
-Name of the directory of an existing document model to re-generate (my-document-model or document-models/my-document-model)<br><br>
+Name of the directory of an existing document model whose exports to update, such as after you add a version (my-document-model or document-models/my-document-model)<br><br>
 **usage:** `--dir <dir>`<br>
 
 #### Name <br>
@@ -173,7 +164,7 @@ With --name: the file extension of the model's documents, such as tdl; a leading
 
 ### flags
 #### All <br>
-Re-generate all existing document models in the current project<br><br>
+Update the exports of all existing document models in the current project<br><br>
 **usage:** `--all, -a`<br>
 
 #### Force <br>
@@ -201,13 +192,13 @@ The document type for the new editor<br><br>
 **usage:** `--document-type, -t <str>`<br>
 
 #### Dir <br>
-Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor)<br><br>
+Name of the directory of an existing editor whose exports and codegen files to update (my-editor or editors/my-editor)<br><br>
 **usage:** `--dir <dir>`<br>
 
 
 ### flags
 #### All <br>
-Re-generate all existing editors in the current project<br><br>
+Update the exports and codegen files of all existing editors in the current project<br><br>
 **usage:** `--all, -a`<br>
 
 #### Debug <br>
@@ -231,7 +222,7 @@ The document types allowed by the new app (repeatable or comma-separated)<br><br
 **usage:** `--document-types <value>, -t=<value>`<br>
 
 #### Dir <br>
-Name of the directory of an existing app to re-generate (my-app or editors/my-app)<br><br>
+Name of the directory of an existing app whose exports and codegen files to update (my-app or editors/my-app)<br><br>
 **usage:** `--dir <dir>`<br>
 
 
@@ -241,7 +232,7 @@ Do not allow drag and drop in this drive app.<br><br>
 **usage:** `--disable-drag-and-drop`<br>
 **default**: `false`
 #### All <br>
-Re-generate all existing apps in the current project<br><br>
+Update the exports and codegen files of all existing apps in the current project<br><br>
 **usage:** `--all, -a`<br>
 
 #### Debug <br>
@@ -273,13 +264,13 @@ Whether the processor will run in switchboard (nodejs), connect (browser), or bo
 **usage:** `--apps <value>`<br>
 **default**: `switchboard,connect`
 #### Dir <br>
-Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor)<br><br>
+Name of the directory of an existing processor whose exports and codegen files to update (my-processor or processors/my-processor)<br><br>
 **usage:** `--dir <dir>`<br>
 
 
 ### flags
 #### All <br>
-Re-generate all existing processors in the current project<br><br>
+Update the exports and codegen files of all existing processors in the current project<br><br>
 **usage:** `--all, -a`<br>
 
 #### Skip Install <br>
@@ -299,17 +290,17 @@ show help<br><br>
 Generate a subgraph
 ### options
 #### Name <br>
-Create a subgraph with this name. A subgraph directory that already exists keeps its form<br><br>
+Create a subgraph with this name. If it already exists, only its exports are updated<br><br>
 **usage:** `--name, -n <str>`<br>
 
 #### Dir <br>
-Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph)<br><br>
+Name of the directory of an existing subgraph whose exports to update (my-subgraph or subgraphs/my-subgraph)<br><br>
 **usage:** `--dir <dir>`<br>
 
 
 ### flags
 #### All <br>
-Re-generate all existing subgraphs in the current project<br><br>
+Update the exports of all existing subgraphs in the current project<br><br>
 **usage:** `--all, -a`<br>
 
 #### Force <br>
@@ -1148,7 +1139,7 @@ Run only the identity step, which `ph migrate` runs first: withdraw at Renown th
 **usage:** `--identity`<br>
 
 #### Dry Run <br>
-Print the diff of every file the migration would add, change or delete, and write nothing. It installs nothing and regenerates no code; it lists those steps instead.<br><br>
+Print the diff of every file the migration would add, change or delete, and write nothing. It lists the installs and the other steps it would run instead of running them.<br><br>
 **usage:** `--dry-run`<br>
 
 #### Debug <br>
