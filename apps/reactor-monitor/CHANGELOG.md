@@ -1,3 +1,7 @@
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/reactor-monitor-app to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.35 (2026-12-25)
 
 ### 🚀 Features
