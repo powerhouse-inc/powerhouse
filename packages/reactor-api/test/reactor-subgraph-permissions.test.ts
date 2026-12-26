@@ -2506,11 +2506,12 @@ describe("ReactorSubgraph Permission Checks", () => {
           subgraph as unknown as { documentPermissionService: unknown }
         ).documentPermissionService = permissions;
         const ctx = createContext({ userAddress: "0xmember" });
-        vi.spyOn(subgraph, "clientsOf" as never).mockReturnValue({
-          write: {
-            isDocumentIdTaken: () => Promise.resolve(options.taken === true),
-          },
-        } as never);
+        (subgraph as unknown as { clientsOf: () => unknown }).clientsOf =
+          () => ({
+            write: {
+              isDocumentIdTaken: () => Promise.resolve(options.taken === true),
+            },
+          });
         return { subgraph, ctx, permissions, inboxAdd };
       };
 
