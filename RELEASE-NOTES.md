@@ -1,5 +1,20 @@
 # Release Changelog
 
+## 🚀 **v6.3.12**
+
+A patch release for the Switchboard: whoever may write to a drive can now create documents in it from a Connect that syncs the drive, also when documents are protected by default.
+
+---
+
+### 🐛 Fixes
+
+- **New documents arrive through sync under `DEFAULT_PROTECTION`** (#3547) — with `DOCUMENT_PERMISSIONS_ENABLED` and `DEFAULT_PROTECTION` on, the Switchboard refused the `CREATE_DOCUMENT` of every document that came in by sync, except from the addresses in `ADMINS`. The document stayed in the browser that made it. The Switchboard now accepts it when the sender may write to the drive the channel syncs.
+- **Whoever creates a document through sync owns it** (#3547) — as with `createDocument` over GraphQL, they get an `ADMIN` grant on it.
+
+An id that a document already holds, a deleted one included, or that belongs to somebody else is refused as before. Nothing changes on a Switchboard without document permissions or without default protection.
+
+---
+
 ## 🚀 **v6.3.11**
 
 A patch release for Connect and the Switchboard: a drive that was refused once no longer stays behind "You don't have access to this drive" until the page is reloaded.
