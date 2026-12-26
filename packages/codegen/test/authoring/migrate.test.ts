@@ -1,17 +1,17 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { generateDocumentModel } from "../../src/codegen/index.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { migrate } from "../../src/codegen/migrate.js";
-import { loadDocumentModel } from "../../src/codegen/utils.js";
 import {
-  copySchemaFirstSpec,
   createPackage,
   createUnversionedModel,
-  inProject,
   read,
+  readJson,
   removePackage,
   tree,
+  writeLegacyEditor,
+  writeLegacyModel,
+  writeLegacySubgraph,
 } from "./package.js";
 
 let dir: string;
@@ -64,8 +64,7 @@ describe("ph migrate", () => {
   });
 
   it("refuses an authored barrel before any migrate writes", async () => {
-    const state = await loadDocumentModel(copySchemaFirstSpec(dir));
-    await inProject(dir, (project) => generateDocumentModel(state, project));
+    await writeLegacyModel(dir, "subgraph-module");
     writeFileSync(
       join(dir, "document-models/index.ts"),
       `${read(dir, "document-models/index.ts")}export const authored = 1;\n`,
@@ -81,5 +80,42 @@ describe("ph migrate", () => {
     await expect(refused).rejects.toThrow("export const authored = 1");
     await expect(refused).rejects.toThrow(authoredImport);
     expect(tree(dir)).toStrictEqual(before);
+  });
+
+  it("keeps legacy modules registered, leaves their source as it is, and asks to convert them", async () => {
+    await writeLegacyModel(dir, "ledger");
+    writeLegacyEditor(dir, "ledger-editor", "acme/ledger");
+    writeLegacySubgraph(dir, "stock-ledger");
+    const legacySource = () =>
+      Object.fromEntries(
+        Object.entries(tree(dir)).filter(([path]) =>
+          /^(document-models\/ledger|editors\/ledger-editor|subgraphs\/stock-ledger)\//.test(
+            path,
+          ),
+        ),
+      );
+    const before = legacySource();
+    const barrel = read(dir, "document-models/index.ts");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await migrate("6.2.3-dev.90", dir, { skipInstall: true });
+      expect(warn.mock.calls.flat().join("\n")).toContain(
+        "This project still has legacy document models or subgraphs: document-models/ledger, subgraphs/stock-ledger.",
+      );
+      expect(warn.mock.calls.flat().join("\n")).toContain(
+        "ph migrate --document-models --subgraphs",
+      );
+    } finally {
+      warn.mockRestore();
+    }
+    expect(legacySource()).toStrictEqual(before);
+    expect(read(dir, "document-models/index.ts")).toBe(barrel);
+    expect(read(dir, "editors/editors.ts")).toContain("LedgerEditor");
+    expect(read(dir, "subgraphs/index.ts")).toContain("StockLedgerSubgraph");
+    expect(readJson(dir, "powerhouse.manifest.json")).toMatchObject({
+      documentModels: [{ id: "acme/ledger", name: "Ledger" }],
+      editors: [{ id: "ledger-editor" }],
+      subgraphs: [{ id: "stock-ledger" }],
+    });
   });
 });

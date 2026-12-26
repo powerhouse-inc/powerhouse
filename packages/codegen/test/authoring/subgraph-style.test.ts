@@ -212,8 +212,8 @@ describe("the Subgraph class scaffold against reactor-api", () => {
       "junction",
     );
     await inProject(dir, async (project) => {
-      await generateSubgraph("Stock Ledger", project, { createAs: "current" });
-      await generateSubgraph("orders", project, { createAs: "current" });
+      await generateSubgraph("Stock Ledger", project);
+      await generateSubgraph("orders", project);
     });
     expect(typeCheck(dir, { declarations: true })).toBe("");
   }, 120_000);

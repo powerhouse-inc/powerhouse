@@ -22,8 +22,8 @@ const linkType = process.platform === "win32" ? "junction" : "dir";
 
 const packages = join(import.meta.dirname, "..", "..", "..", "packages");
 
-export async function createProject(config: object = {}): Promise<string> {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "ph-cli-cf-")));
+/** Links the workspace packages that a generated project imports. */
+export function linkPackages(dir: string) {
   mkdirSync(join(dir, "node_modules", "@powerhousedao"), { recursive: true });
   symlinkSync(
     join(packages, "document-model"),
@@ -35,6 +35,11 @@ export async function createProject(config: object = {}): Promise<string> {
     join(dir, "node_modules", "@powerhousedao", "shared"),
     linkType,
   );
+}
+
+export async function createProject(config: object = {}): Promise<string> {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "ph-cli-cf-")));
+  linkPackages(dir);
   writeJson(dir, "package.json", { name: "@acme/things", type: "module" });
   writeJson(dir, "powerhouse.config.json", config);
   writeJson(dir, "tsconfig.json", {

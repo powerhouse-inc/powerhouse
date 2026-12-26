@@ -102,7 +102,8 @@ export const CUSTOMER_EDITOR: ProjectEditor = {
       id: "registered",
       state: "warn",
       label: "Not registered in editors/editors.ts",
-      detail: "Connect does not load it. Run ph generate editor --all.",
+      detail:
+        "Connect does not load it. Run ph generate editor --dir editors/customer-editor.",
     },
     {
       ...pass("manifest", "Listed in powerhouse.manifest.json"),

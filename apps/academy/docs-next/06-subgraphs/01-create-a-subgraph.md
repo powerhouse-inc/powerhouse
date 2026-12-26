@@ -80,6 +80,6 @@ query {
 - `ph generate subgraph --dir todo-search` registers the subgraph in that directory again. Run it after you write a subgraph by hand or move its directory.
 - `ph generate subgraph --all` does the same for every directory in `subgraphs/`.
 
-These commands keep a [legacy subgraph](../13-legacy-and-migration/03-legacy-subgraphs.md), a class that extends `BaseSubgraph`, in its form.
+These commands refuse a [legacy subgraph](../13-legacy-and-migration/03-legacy-subgraphs.md), a class that extends `BaseSubgraph` but not `Subgraph`. Convert it with `ph migrate --subgraphs` first.
 
 Run `ph generate subgraph --help` for every option.

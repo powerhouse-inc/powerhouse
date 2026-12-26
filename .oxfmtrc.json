@@ -13,7 +13,6 @@
     "pnpm-workspace.yaml",
     "**/document-models/*/*.json",
     "**/document-models/*/v*/schema.graphql",
-    "test/codegen/data/",
     "test/package-e2e/fixtures/project-6.2.3/",
     "**/powerhouse.config.json",
     "**/powerhouse.manifest.json",

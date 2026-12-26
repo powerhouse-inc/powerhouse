@@ -72,6 +72,42 @@ describe("codegen import direction", () => {
       'import { buildCommand } from "@powerhousedao/ph-cli/commands";',
       "packages/codegen/src/codegen/document-model-generation.ts -> @powerhousedao/ph-cli/commands: codegen cannot import CLI",
     ],
+    // Legacy generation stays removed.
+    [
+      "packages/codegen/src/codegen/document-model-generation.ts",
+      'import { codegen } from "@graphql-codegen/core";',
+      "packages/codegen/src/codegen/document-model-generation.ts -> @graphql-codegen/core: ph generate writes no code from a specification",
+    ],
+    [
+      "packages/codegen/src/codegen/schema-first/model-generation.ts",
+      "export const generate = 1;",
+      "packages/codegen/src/codegen/schema-first/model-generation.ts: the legacy generator was removed; ph generate only scaffolds",
+    ],
+    [
+      "packages/codegen/src/templates/document-model/index.ts",
+      "export const template = 1;",
+      "packages/codegen/src/templates/document-model/index.ts: the legacy generator was removed; ph generate only scaffolds",
+    ],
+    [
+      "packages/codegen/src/file-builders/scaffold/document-model.ts",
+      "export const reducerPath = (dir: string) => `${dir}/v1/gen/reducer.ts`;",
+      "packages/codegen/src/file-builders/scaffold/document-model.ts: names a gen/ path; ph generate writes no code from a specification, and only readsLegacyForm files may name it",
+    ],
+    [
+      "packages/codegen/src/templates/scaffold/subgraph.ts",
+      "export const legacyIndex = (name: string) => `export class ${name} extends BaseSubgraph {}`;",
+      "packages/codegen/src/templates/scaffold/subgraph.ts: names a class that extends BaseSubgraph; ph generate scaffolds the Subgraph class, and only readsLegacyForm files may name it",
+    ],
+    [
+      "packages/codegen/src/codegen/legacy/subgraph.ts",
+      "export const legacyIndex = (name: string) => `export class ${name} extends BaseSubgraph {}`;",
+      "packages/codegen/src/codegen/legacy/subgraph.ts: names a class that extends BaseSubgraph; ph generate scaffolds the Subgraph class, and only readsLegacyForm files may name it",
+    ],
+    [
+      "clis/ph-cli/src/services/legacy-writer.ts",
+      "export const reducerPath = (dir: string) => `${dir}/gen/reducer.ts`;",
+      "clis/ph-cli/src/services/legacy-writer.ts: names a gen/ path; ph generate writes no code from a specification, and only readsLegacyForm files may name it",
+    ],
     [
       "packages/codegen/src/codegen/document-model-generation.ts",
       'import { canonicalJson } from "@powerhousedao/shared/definition/kernel";',

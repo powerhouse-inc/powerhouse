@@ -249,7 +249,6 @@ Use your local `powerhouse` monorepo dependencies the current project.
 
 - [Init](#init)
 - [Generate](#generate)
-- [Generate All](#generate-all)
 - [Generate Document Model](#generate-document-model)
 - [Generate Editor](#generate-editor)
 - [Generate App](#generate-app)
@@ -361,16 +360,7 @@ Initialize a new project
 
 
 ## Generate
-The generate command creates code for Powerhouse modules. It helps you create new code from scratch, or to re-generate existing code in your project.
-
-## Generate All
-Re-generate all modules in the current project
-
-
-
-### Flags
-**Help** - show help - Usage: `--help, -h`
-
+The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the `editor.tsx` of an editor or app has no function named `Editor`, it writes the scaffold again over that editor or app.
 
 ## Generate Document Model
 Generate a document model
@@ -378,7 +368,7 @@ Generate a document model
 
 
 ### Options
-**Dir** - Name of the directory of an existing document model to re-generate (my-document-model or document-models/my-document-model) - Usage: `--dir <dir>`
+**Dir** - Name of the directory of an existing document model whose exports to update, such as after you add a version (my-document-model or document-models/my-document-model) - Usage: `--dir <dir>`
 
 **Name** - Create a document model with this name, with its editor - Usage: `--name, -n <str>`
 
@@ -390,7 +380,7 @@ Generate a document model
 
 
 ### Flags
-**All** - Re-generate all existing document models in the current project - Usage: `--all, -a`
+**All** - Update the exports of all existing document models in the current project - Usage: `--all, -a`
 
 **Force** - With --name: create the document model even if a subgraph of the project already uses its name - Usage: `--force, -f`
 
@@ -409,13 +399,13 @@ Generate a document editor
 
 **Document Type** - The document type for the new editor - Usage: `--document-type, -t <str>`
 
-**Dir** - Name of the directory of an existing editor to re-generate (my-editor or editors/my-editor) - Usage: `--dir <dir>`
+**Dir** - Name of the directory of an existing editor whose exports and codegen files to update (my-editor or editors/my-editor) - Usage: `--dir <dir>`
 
 
 
 
 ### Flags
-**All** - Re-generate all existing editors in the current project - Usage: `--all, -a`
+**All** - Update the exports and codegen files of all existing editors in the current project - Usage: `--all, -a`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
@@ -432,7 +422,7 @@ Generate a drive app
 
 **Document Types** - The document types allowed by the new app (repeatable or comma-separated) - Usage: `--document-types <value>, -t=<value>`
 
-**Dir** - Name of the directory of an existing app to re-generate (my-app or editors/my-app) - Usage: `--dir <dir>`
+**Dir** - Name of the directory of an existing app whose exports and codegen files to update (my-app or editors/my-app) - Usage: `--dir <dir>`
 
 
 
@@ -441,7 +431,7 @@ Generate a drive app
 **Disable Drag And Drop** - Do not allow drag and drop in this drive app. - Usage: `--disable-drag-and-drop`
 
 **Default:** `false`
-**All** - Re-generate all existing apps in the current project - Usage: `--all, -a`
+**All** - Update the exports and codegen files of all existing apps in the current project - Usage: `--all, -a`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 
@@ -465,13 +455,13 @@ Generate a processor
 **Apps** - Whether the processor will run in switchboard (nodejs), connect (browser), or both - Usage: `--apps <value>`
 
 **Default:** `switchboard,connect`
-**Dir** - Name of the directory of an existing processor to re-generate (my-processor or processors/my-processor) - Usage: `--dir <dir>`
+**Dir** - Name of the directory of an existing processor whose exports and codegen files to update (my-processor or processors/my-processor) - Usage: `--dir <dir>`
 
 
 
 
 ### Flags
-**All** - Re-generate all existing processors in the current project - Usage: `--all, -a`
+**All** - Update the exports and codegen files of all existing processors in the current project - Usage: `--all, -a`
 
 **Skip Install** - Don't install the dependencies the command adds to package.json - Usage: `--skip-install`
 
@@ -486,15 +476,15 @@ Generate a subgraph
 
 
 ### Options
-**Name** - Create a subgraph with this name. A subgraph directory that already exists keeps its form - Usage: `--name, -n <str>`
+**Name** - Create a subgraph with this name. If it already exists, only its exports are updated - Usage: `--name, -n <str>`
 
-**Dir** - Name of the directory of an existing subgraph to re-generate (my-subgraph or subgraphs/my-subgraph) - Usage: `--dir <dir>`
+**Dir** - Name of the directory of an existing subgraph whose exports to update (my-subgraph or subgraphs/my-subgraph) - Usage: `--dir <dir>`
 
 
 
 
 ### Flags
-**All** - Re-generate all existing subgraphs in the current project - Usage: `--all, -a`
+**All** - Update the exports of all existing subgraphs in the current project - Usage: `--all, -a`
 
 **Force** - With --name: create the subgraph even if Switchboard would refuse its name - Usage: `--force, -f`
 
@@ -1224,7 +1214,7 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 
 **Identity** - Run only the identity step, which `ph migrate` runs first: withdraw at Renown the logins a project and Studio's agent kept before Powerhouse 6.4 and remove them (the switchboard's own key stays), remove the owner claim, the preview's trusted keys and the dead identity settings, write .ph/.gitignore, summarise and remove a 6.3 host's record of unsigned writes, and report who administers the host. A second run has nothing to do. With --dry-run it asks nothing and writes nothing. - Usage: `--identity`
 
-**Dry Run** - Print the diff of every file the migration would add, change or delete, and write nothing. It installs nothing and regenerates no code; it lists those steps instead. - Usage: `--dry-run`
+**Dry Run** - Print the diff of every file the migration would add, change or delete, and write nothing. It lists the installs and the other steps it would run instead of running them. - Usage: `--dry-run`
 
 **Debug** - Log arguments passed to this command - Usage: `--debug`
 

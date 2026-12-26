@@ -1,5 +1,9 @@
 # Use the Document Model Generator
 
+:::warning
+This page describes the legacy workflow. `ph generate` no longer generates code from a specification: `ph generate document-model --name <name>` creates a model that you write with `defineDocumentModel`. Convert an existing model with `ph migrate --document-models`.
+:::
+
 When building document models with **Vetra Studio**, code generation happens automatically. As you add and update specification documents in your Vetra Studio Drive, Vetra monitors your changes and generates the necessary scaffolding in real-time. You'll receive updates directly in your terminal as Vetra processes your specifications.
 
 This article covers the **manual code generation method** using the `ph generate` command—an alternative approach that remains available when working with **Connect** and exported `.phd` specification files. While Vetra Studio is the recommended workflow for most developers, understanding the generator command provides useful context for how the scaffolding works under the hood.

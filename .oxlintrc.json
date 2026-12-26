@@ -313,7 +313,6 @@
         "packages/document-drive/test/**/*",
         "packages/reactor-mcp/test/**/*",
         "packages/vetra/editors/**/*.test.tsx",
-        "packages/codegen/src/ts-morph-generator/__tests__/**/*",
         "packages/document-drive/src/utils/logger.ts",
         "**/gen/*.ts",
         "apps/connect/vite.config.ts",

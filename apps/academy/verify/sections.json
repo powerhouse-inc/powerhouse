@@ -22,7 +22,6 @@
         "ph-cli init",
         "ph-cli vetra",
         "ph-cli generate",
-        "ph-cli generate all",
         "ph-cli build",
         "ph-cli publish",
         "ph-cli unpublish",
@@ -46,9 +45,7 @@
         "packages/shared/scalars/**",
         "packages/codegen/src/codegen/model-generation*.ts",
         "packages/codegen/src/codegen/document-model-generation.ts",
-        "packages/codegen/src/codegen/project-scalars.ts",
         "packages/codegen/src/templates/scaffold/**",
-        "packages/codegen/src/templates/document-model/**",
         "clis/ph-cli/src/services/generate-document-model.ts",
         "clis/ph-cli/src/services/generate-migration-file.ts",
         "clis/ph-cli/src/services/model/**",
@@ -97,7 +94,7 @@
       "sources": [
         "packages/reactor-api/src/graphql/**",
         "packages/reactor-api/src/http/**",
-        "packages/codegen/src/templates/subgraphs/**",
+        "packages/codegen/src/templates/scaffold/subgraph.ts",
         "packages/codegen/src/codegen/subgraph-generation.ts",
         "clis/ph-cli/src/services/generate-subgraph.ts",
         "clis/ph-cli/src/services/subgraph-*.ts"
@@ -207,7 +204,7 @@
         "packages/codegen/src/codegen/document-model-migration/**",
         "packages/codegen/src/codegen/subgraph-migration*",
         "packages/codegen/src/codegen/subgraph-migration/**",
-        "packages/codegen/src/codegen/schema-first/**",
+        "packages/codegen/src/codegen/legacy-input.ts",
         "clis/ph-cli/src/services/migrate*.ts"
       ],
       "commands": ["ph-cli migrate"]

@@ -79,13 +79,33 @@ export async function scaffoldDocumentEditor({
     await formatSourceFileWithPrettier(moduleFile);
   }
 
+  await registerDocumentEditor({
+    project,
+    editorName,
+    editorId,
+    documentTypes: [model.documentType],
+  });
+}
+
+/** Lists an existing editor in the `editors/` barrels and the manifest. */
+export async function registerDocumentEditor({
+  project,
+  editorName,
+  editorId,
+  documentTypes,
+}: {
+  project: Project;
+  editorName: string;
+  editorId: string;
+  documentTypes: string[];
+}) {
+  const projectDir = projectPath(project, ".");
+  const editorsDirPath = path.join(projectDir, "editors");
   await makeEditorsFile({ project, editorsDirPath });
   await makeEditorsIndexFile({ project, editorsDirPath });
   await createOrUpdateManifest(
     {
-      editors: [
-        { name: editorName, id: editorId, documentTypes: [model.documentType] },
-      ],
+      editors: [{ name: editorName, id: editorId, documentTypes }],
     },
     projectDir,
   );

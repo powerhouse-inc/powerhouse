@@ -19,13 +19,11 @@ import {
   readJson,
   writeJson,
 } from "./generated-project.js";
-import { copyLegacySubgraph } from "./subgraph-project.js";
 
 const PIN = "6.0.0";
 const OBSOLETE_DEFINITION_SOURCES = {
   definitionSources: { formatVersion: 1, mode: "code-first", entries: [] },
 };
-const SCHEMA_FIRST_FILES = ["index.ts", "lib.ts", "resolvers.ts", "schema.ts"];
 
 const args = (
   overrides: Partial<GenerateSubgraphArgs>,
@@ -130,19 +128,6 @@ describe("ph generate subgraph --name", { timeout: 60_000 }, () => {
     await startGenerateSubgraph(args({ name: "Orders" }), dir);
     expect(files(dir, "orders")).toEqual(["index.ts", "schema.ts"]);
   });
-
-  it.each(["resolvers.ts", "index.ts"])(
-    "with --name, an existing legacy subgraph gets its deleted %s back and keeps the rest",
-    async (deleted) => {
-      const dir = project();
-      copyLegacySubgraph(dir, "orders");
-      const before = snapshot(dir, "orders");
-      expect(files(dir, "orders")).toEqual(SCHEMA_FIRST_FILES);
-      rmSync(join(dir, "subgraphs/orders", deleted));
-      await startGenerateSubgraph(args({ name: "Orders" }), dir);
-      expect(snapshot(dir, "orders")).toEqual(before);
-    },
-  );
 });
 
 describe("a name a defineDocumentModel model has", { timeout: 60_000 }, () => {
@@ -218,10 +203,10 @@ export const Invoice = materialize(model.version({ modules: [base] }));
   });
 });
 
-describe("ph generate subgraph regeneration", { timeout: 60_000 }, () => {
-  it("--all regenerates both forms and warns on an unreadable Subgraph class directory", async () => {
+describe("ph generate subgraph --all", { timeout: 60_000 }, () => {
+  it("registers each Subgraph class and warns on an unreadable Subgraph class directory", async () => {
     const dir = project();
-    copyLegacySubgraph(dir, "ledger");
+    await startGenerateSubgraph(args({ name: "ledger" }), dir);
     await startGenerateSubgraph(args({ name: "orders" }), dir);
     renameSync(join(dir, "subgraphs/orders"), join(dir, "subgraphs/sales"));
     mkdirSync(join(dir, "subgraphs/broken"));
@@ -232,8 +217,8 @@ describe("ph generate subgraph regeneration", { timeout: 60_000 }, () => {
     await startGenerateSubgraph(args({ all: true }), dir);
     expect(logged).toEqual(
       expect.arrayContaining([
-        'Regenerated subgraph "ledger"',
-        'Regenerated subgraph "orders"',
+        'Updated the exports of subgraph "ledger"',
+        'Updated the exports of subgraph "orders"',
       ]),
     );
     expect(warned).toEqual([

@@ -677,7 +677,7 @@ async function convertModels(run: ModelRun): Promise<boolean> {
       }
     } catch (error) {
       out(
-        `The converted models are written, but the document-models barrels could not be regenerated: ${errorText(error)}\nFix that, then run ph generate.\n`,
+        `The converted models are written, but the document-models barrels could not be regenerated: ${errorText(error)}\nFix that, then run ph generate document-model --dir ${[...converted][0]}.\n`,
       );
       failed = true;
     }

@@ -95,7 +95,16 @@ function describe(name: string, conflict: PackageSubgraphConflicts): string {
 
 async function loadModels(projectDir: string) {
   const models = directories(join(projectDir, "document-models"))
-    .map(loadDocumentModelInDir)
+    .map((entry) => {
+      try {
+        return loadDocumentModelInDir(entry);
+      } catch {
+        console.warn(
+          `⚠ document-models/${entry.name}/${entry.name}.json is not valid JSON, so the subgraph name check skips it.`,
+        );
+        return undefined;
+      }
+    })
     .filter((model) => model !== undefined);
   const storedIds = new Set(models.map((model) => model.id));
   try {

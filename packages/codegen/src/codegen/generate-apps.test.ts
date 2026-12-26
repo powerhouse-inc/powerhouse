@@ -3,7 +3,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { documentEditorModuleFileTemplate } from "templates";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildTsMorphProject } from "../utils/ts-morph-project.js";
 import { generateAllApps, generateApp } from "./generate.js";
@@ -130,15 +129,5 @@ describe("an app's module.ts", () => {
     await regenerateAll(root);
 
     expect(readFileSync(modulePath, "utf8")).toBe(edited);
-  });
-
-  it("differs from an editor's, which codegen rewrites", () => {
-    const editorModule = documentEditorModuleFileTemplate({
-      editorName: "Stock Editor",
-      pascalCaseEditorName: "StockEditor",
-      editorId: "stock-editor",
-      documentTypes: ["acme/stock-item"],
-    });
-    expect(editorModule).toContain("WARNING: DO NOT EDIT");
   });
 });

@@ -23,8 +23,7 @@ describe("reading-list", () => {
     expect(document.state.global.books).toEqual([]);
   });
 
-  // ph generate writes the legacy form, a JSON spec with a gen/ folder, only
-  // when it migrates an old model. 6.4 removes it.
+  // The legacy form is a JSON spec with a gen/ folder.
   it("is declared with defineDocumentModel, not in the legacy form", () => {
     const legacy = readdirSync(modelDir, { recursive: true })
       .map(String)
@@ -34,7 +33,7 @@ describe("reading-list", () => {
       );
     expect(
       legacy,
-      `document-models/reading-list/ has ${legacy.join(", ")}, the legacy form that ph generate writes only to migrate an old model. Declare the model with defineDocumentModel.`,
+      `document-models/reading-list/ has ${legacy.join(", ")}, the legacy form. Declare the model with defineDocumentModel.`,
     ).toEqual([]);
   });
 

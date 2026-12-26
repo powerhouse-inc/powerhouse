@@ -277,5 +277,4 @@ Several packages carry a `CLAUDE.md` with package-specific rules: `shared`,
 | `apps/academy/static/llms.txt`, `llms-full.txt` (gitignored) | `generate:llm-docs`, run by the academy `build` |
 | `packages/reactor-api/src/graphql/reactor/gen/*` | `pnpm codegen` (graphql-codegen) |
 | `packages/reactor-browser/src/graphql/gen/*` | the same |
-| `document-models/**/gen/*` in every model package | `ph-cli generate` |
 | `tsconfig.json` `references` arrays | `update-ts-references` |

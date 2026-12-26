@@ -140,7 +140,7 @@ Without a version, `ph migrate` moves to the newest version of the project's rel
 - Updates the Powerhouse dependencies in `package.json`, and the scripts that still hold an earlier scaffold's value. A script you changed stays, and `ph migrate` names it.
 - Rewrites the files it owns, such as the Powerhouse block of `AGENTS.md`. It adds the keys and entries that `tsconfig.json`, `.oxlintrc.json` and `.oxfmtrc.json` lack, and keeps your values.
 - Adds `hosts/` when the project has none.
-- Installs the dependencies and regenerates the generated code of every module.
+- Installs the dependencies and updates the exports and the manifest entries of every module. It doesn't change the code of legacy document models and legacy subgraphs, and names them in a warning.
 
 `ph migrate` stops when it can't look the target version up in the npm registry, or when the project's `@powerhousedao/codegen` doesn't match its `ph-cli`. To migrate offline, or with mismatched versions, add `--force`. It skips both checks and runs the migration of the `ph-cli` installed in the project, instead of the target version's. A forced migration can miss changes that only the target version's migration makes, so prefer a run without `--force`.
 

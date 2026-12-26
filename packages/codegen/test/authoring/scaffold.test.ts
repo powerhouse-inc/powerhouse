@@ -522,11 +522,13 @@ it("refuses a stored schema-first spec with the same document type", async () =>
   const before = tree(dir);
   await expect(
     scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir)),
-  ).rejects.toThrow("already registered");
+  ).rejects.toThrow(
+    `Document type ${todo.documentType} is already declared by document-models/existing.`,
+  );
   expect(tree(dir)).toEqual(before);
 });
 
-it("refuses a scaffold that shares a directory and aggregate export with a stored model", async () => {
+it("refuses a scaffold that shares a directory with a stored model", async () => {
   const fixture = DocumentModelGlobalStateSchema().parse(
     JSON.parse(readFileSync(schemaFirstSpecPath, "utf8")),
   );
@@ -542,9 +544,8 @@ it("refuses a scaffold that shares a directory and aggregate export with a store
     .map((file) => file.getFullText());
   const attempt = scaffoldDocumentModelFiles(todo, project);
   await expect(attempt).rejects.toThrow(
-    "scaffold directory document-models/todo-list",
+    "document-models/todo-list already holds a legacy document model",
   );
-  await expect(attempt).rejects.toThrow("already exports TodoListV1");
   expect(tree(dir)).toEqual(before);
   expect(project.getSourceFiles().map((file) => file.getFullText())).toEqual(
     sourceFiles,

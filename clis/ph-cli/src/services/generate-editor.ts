@@ -29,7 +29,7 @@ export async function startGenerateEditor(
     }
     for (const editor of editors) {
       report.push(
-        `Regenerated editor "${editor.name}" in editors/${editor.dirName}`,
+        `Updated editor "${editor.name}" in editors/${editor.dirName}`,
       );
     }
     for (const dirName of unreadableDirs) {
@@ -83,9 +83,7 @@ export async function startGenerateEditor(
       },
       project,
     );
-    report.push(
-      `Regenerated editor "${editorName}" in editors/${editorDirName}`,
-    );
+    report.push(`Updated editor "${editorName}" in editors/${editorDirName}`);
   } else {
     console.log("Please specify one of `name`, `dir`, or `all`.");
     return;

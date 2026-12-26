@@ -16,7 +16,6 @@ import {
   castResolverTypeErrors,
   projectTypeErrors,
   resolverCallErrors,
-  generateSubgraph,
   migrateSubgraph,
   sortedSchemaText,
   type SubgraphMigration,
@@ -26,13 +25,13 @@ import {
   ViteTypeScriptSourceImportAdapter,
 } from "../../src/utils/definition-source-importer.js";
 import {
-  inProject,
   importSource,
   reactorApiDir,
   removePackage,
   subgraphPackage,
   tree,
   typeCheck,
+  writeLegacySubgraph,
 } from "./package.js";
 
 /** Writes the converted files and removes the ones the conversion folded away. */
@@ -2517,9 +2516,7 @@ describe("a scaffolded schema-first subgraph", () => {
         join(dir, "node_modules", "graphql-tag"),
         "junction",
       );
-      await inProject(dir, (project) =>
-        generateSubgraph("foo", project, { createAs: "legacy" }),
-      );
+      writeLegacySubgraph(dir, "foo");
       expect(diagnosticsOf(dir)).toBe("");
       const before = tree(join(dir, "subgraphs/foo"));
       const migration = await migrateSubgraph({

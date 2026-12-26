@@ -183,7 +183,7 @@ export function declaredTypes(
         file,
         undefined,
         `The SDL of ${where} in version ${specification.version} does not parse: ${error instanceof Error ? error.message : String(error)}`,
-        "Fix the schema in the document model editor, then run the migration again.",
+        `Fix the schema in ${file}, then migrate again.`,
       );
     }
   });
@@ -206,7 +206,7 @@ export function declaredTypes(
         file,
         undefined,
         `Version ${specification.version} declares a type named ${name}, which is also a ${BUILT_IN_SCALARS.has(name) ? "built-in GraphQL" : "Powerhouse catalog"} scalar. A document model written with defineDocumentModel cannot reuse a scalar's name, because every host declares that scalar.`,
-        `Run ph migrate with --rename-conflicting-types to rename it to ${rename.prefix}${name}, or rename it yourself in the document model editor and regenerate. Either rename changes its GraphQL name.`,
+        `Run ph migrate with --rename-conflicting-types to rename it to ${rename.prefix}${name}, or rename it yourself in the model's specification and in the code that uses it. Either rename changes its GraphQL name.`,
       );
     }
     let next = `${rename.prefix}${name}`;
@@ -429,7 +429,7 @@ export function checkOperationNames(
           specFile,
           undefined,
           `The operation ${operation.name} of version ${specification.version} declares no input ${inputName}.`,
-          `Declare input ${inputName} in the operation's schema. For an operation without input, write input ${inputName} { _empty: Boolean }. Then regenerate the model with ph generate all and migrate again.`,
+          `Declare input ${inputName} in the operation's schema. For an operation without input, write input ${inputName} { _empty: Boolean }. Then migrate again.`,
         );
       }
     }
@@ -454,14 +454,14 @@ export function checkOperationScopes(
           specFile,
           undefined,
           `The operation ${operation.name} of version ${specification.version} has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new ${operation.name} action to the global scope.`,
-          "Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again. Everyone who can read a document can read its document scope.",
+          "Set the operation's scope to global or local in the model's specification, then migrate again. Everyone who can read a document can read its document scope.",
         );
       }
       refuse(
         specFile,
         undefined,
         `The operation ${operation.name} of version ${specification.version} has the scope ${JSON.stringify(scope)}, which is not a scope. A document model defined with defineDocumentModel declares only global and local operations.`,
-        "Set the operation's scope to global or local in the model's specification, regenerate the model with ph generate, then migrate again.",
+        "Set the operation's scope to global or local in the model's specification, then migrate again.",
       );
     }
   }

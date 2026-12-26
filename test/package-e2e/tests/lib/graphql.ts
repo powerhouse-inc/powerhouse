@@ -10,7 +10,6 @@ import {
   type PHBaseState,
 } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import { readFileSync } from "node:fs";
 
 const SWITCHBOARD_URL = process.env.SWITCHBOARD_URL ?? "http://localhost:4001";
 
@@ -44,21 +43,6 @@ export const E2E_WRITER_ADDRESS = "0x00000000000000000000000000000000000000e3";
 
 export const TODO_DOCUMENT_TYPE = "test/todo";
 
-type TodoFixture = {
-  state: {
-    global: {
-      id: string;
-      specifications: {
-        version: number;
-        state: {
-          global: { initialValue: string };
-          local: { initialValue: string };
-        };
-      }[];
-    };
-  };
-};
-
 type TodoState = PHBaseState & {
   global: Record<string, unknown>;
   local: Record<string, unknown>;
@@ -66,38 +50,27 @@ type TodoState = PHBaseState & {
 
 /**
  * The published test/todo model as far as heading a new document needs: its
- * type, version and initial state, read off the fixture spec it is generated
- * from, the way codegen writes `utils.createDocument`, and a reducer built by
- * `createReducer`, as codegen builds the real one, so the client keeps the
- * base-reducer the Switchboard picks for the type. The harness never loads
- * the package and reduces nothing: it writes one action at a time, and the
- * Switchboard reduces every action with the real model.
+ * type, version and initial state, as `fixtures/todo/definition.ts` declares
+ * them, and a reducer built by `createReducer`, as the package builds the real
+ * one, so the client keeps the base-reducer the Switchboard picks for the
+ * type. The harness never loads the package and reduces nothing: it writes one
+ * action at a time, and the Switchboard reduces every action with the real
+ * model.
  */
 function todoModelForCreate(): DocumentModelModule {
-  const fixture = JSON.parse(
-    readFileSync(new URL("../../fixtures/todo.json", import.meta.url), "utf8"),
-  ) as TodoFixture;
-  const model = fixture.state.global;
-  const spec = model.specifications.at(-1)!;
-  const parse = (value: string): Record<string, unknown> =>
-    value ? (JSON.parse(value) as Record<string, unknown>) : {};
-  const initialGlobal = parse(spec.state.global.initialValue);
-  const initialLocal = parse(spec.state.local.initialValue);
+  const version = 1;
   const createState = (state?: Partial<TodoState>): TodoState => ({
-    ...createBaseState(state?.auth, {
-      version: spec.version,
-      ...state?.document,
-    }),
-    global: { ...initialGlobal, ...state?.global },
-    local: { ...initialLocal, ...state?.local },
+    ...createBaseState(state?.auth, { version, ...state?.document }),
+    global: { todos: [], ...state?.global },
+    local: { ...state?.local },
   });
   return {
-    version: spec.version,
-    documentModel: { global: { id: model.id } },
+    version,
+    documentModel: { global: { id: TODO_DOCUMENT_TYPE } },
     reducer: createReducer(() => undefined),
     utils: {
       createDocument: (state?: Partial<TodoState>) =>
-        baseCreateDocument(createState, state, model.id),
+        baseCreateDocument(createState, state, TODO_DOCUMENT_TYPE),
     },
   } as unknown as DocumentModelModule;
 }

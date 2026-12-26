@@ -139,10 +139,10 @@ function readSnapshot(
       value.models.map(({ summary, errors }) => ({
         ...summary,
         checks: [
-          registeredCheck("document-model", summary.folder, [modelsBarrel]),
+          registeredCheck("document-model", summary, [modelsBarrel]),
           manifestCheck(manifest, "document-model", {
+            ...summary,
             id: summary.documentType,
-            name: summary.name,
           }),
           definitionCheck(errors),
         ],
@@ -152,7 +152,7 @@ function readSnapshot(
       value.editors.map((editor) => ({
         ...editor,
         checks: [
-          registeredCheck("editor", editor.folder, [editorsBarrel]),
+          registeredCheck("editor", editor, [editorsBarrel]),
           manifestCheck(manifest, "editor", editor),
           ...documentTypes(editor.documentTypes),
         ],
@@ -162,7 +162,7 @@ function readSnapshot(
       value.apps.map((app) => ({
         ...app,
         checks: [
-          registeredCheck("app", app.folder, [editorsBarrel]),
+          registeredCheck("app", app, [editorsBarrel]),
           manifestCheck(manifest, "app", app),
           ...documentTypes(app.allowedDocumentTypes),
         ],
@@ -172,8 +172,10 @@ function readSnapshot(
       value.map((subgraph) => ({
         ...subgraph,
         checks: [
-          registeredCheck("subgraph", subgraph.folder, [subgraphsBarrel]),
+          registeredCheck("subgraph", subgraph, [subgraphsBarrel]),
           manifestCheck(manifest, "subgraph", {
+            folder: subgraph.folder,
+            authoring: subgraph.authoring,
             id: kebabCase(subgraph.name),
           }),
         ],
@@ -185,10 +187,13 @@ function readSnapshot(
         checks: [
           registeredCheck(
             "processor",
-            processor.folder,
+            processor,
             Object.values(processorHosts),
           ),
-          manifestCheck(manifest, "processor", { id: processor.name }),
+          manifestCheck(manifest, "processor", {
+            id: processor.name,
+            folder: processor.folder,
+          }),
           ...documentTypes(processor.documentTypes),
         ],
       })),

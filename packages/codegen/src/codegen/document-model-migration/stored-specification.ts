@@ -2,7 +2,7 @@ import { ts } from "ts-morph";
 
 /**
  * Where the stored specification of a legacy document model is read from.
- * `generated` is a model without `<name>.json`: ph generate writes the whole
+ * `generated` is a model without `<name>.json`: ph generate wrote the whole
  * stored model into each `v<N>/gen/document-model.ts` as the `documentModel`
  * literal, so the latest one is read instead. `unreadable` is such a file
  * that exports no `documentModel` of plain data.

@@ -258,7 +258,7 @@ function hasOnlyComments(filePath: string): boolean {
  * Writing the pristine template over an existing one therefore destroys
  * registrations: `ph migrate` used to reset `subgraphs/index.ts` to the bare
  * banner, which silently unregistered every subgraph until (and unless) the
- * `generateAll` later in the migration happened to rediscover them, and
+ * registration later in the migration happened to rediscover them, and
  * dropped hand-written entries outright. So the template is written only when
  * the file is missing or still contains nothing but the banner.
  */

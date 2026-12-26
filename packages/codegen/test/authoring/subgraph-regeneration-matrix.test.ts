@@ -4,12 +4,14 @@ import { join } from "node:path";
 import type { Project } from "ts-morph";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-  generateAll,
   generateAllSubgraphs,
   generateSubgraph,
   generateSubgraphDir,
   migrate,
 } from "../../src/codegen/index.js";
+import { createOrUpdateManifest } from "../../src/file-builders/manifest.js";
+import { registerProjectModules } from "../../src/codegen/document-model-generation.js";
+import { registerAllSubgraphs } from "../../src/codegen/subgraph-generation.js";
 import { subgraphDirStyle } from "../../src/utils/index.mjs";
 import {
   createPackage,
@@ -17,6 +19,7 @@ import {
   readJson,
   removePackage,
   tree,
+  writeLegacySubgraph,
 } from "./package.js";
 
 /** Every `Subgraph` class directory of the fixture; `shared` holds their base. */
@@ -37,17 +40,16 @@ function write(dir: string, path: string, text: string) {
 }
 
 /**
- * Both forms in one project: a legacy `ledger`, and `Subgraph` classes in
- * `invoices`, in `orders`, whose directory was renamed, and in `reports`,
- * whose `Subgraph` comes through a shared base file.
+ * `Subgraph` classes in `invoices`, in `orders`, whose directory was renamed,
+ * and in `reports`, whose `Subgraph` comes through a shared base file; `legacy`
+ * adds a legacy `ledger`.
  */
-async function mixedProject() {
+async function subgraphProject({ legacy = false } = {}) {
   const dir = await createPackage();
   dirs.push(dir);
   await inProject(dir, async (project) => {
-    await generateSubgraph("ledger", project);
-    await generateSubgraph("invoices", project, { createAs: "current" });
-    await generateSubgraph("orders", project, { createAs: "current" });
+    await generateSubgraph("invoices", project);
+    await generateSubgraph("orders", project);
   });
   renameSync(
     join(dir, "subgraphs/orders"),
@@ -81,6 +83,7 @@ async function mixedProject() {
       "",
     ].join("\n"),
   );
+  if (legacy) writeLegacySubgraph(dir, "ledger");
   return { dir, before: tree(dir) };
 }
 
@@ -106,11 +109,10 @@ function expectClassDirsUntouched(dir: string, before: Record<string, string>) {
   expect(existsSync(join(dir, "subgraphs/orders"))).toBe(false);
 }
 
-function expectRegistered(dir: string) {
+function expectRegistered(dir: string, legacy: readonly string[] = []) {
   const barrel = tree(dir)["subgraphs/index.ts"];
   for (const line of [
     'export * as InvoicesSubgraph from "./invoices/index.js";',
-    'export * as LedgerSubgraph from "./ledger/index.js";',
     // An existing line is never rewritten, as on main: renaming a directory
     // leaves its barrel line for the author to edit.
     'export * as OrdersSubgraph from "./orders/index.js";',
@@ -124,79 +126,112 @@ function expectRegistered(dir: string) {
   )
     .map(({ id }) => id)
     .sort();
-  expect(ids).toEqual(["invoices", "ledger", "orders", "reports"]);
+  expect(ids).toEqual(["invoices", ...legacy, "orders", "reports"]);
 }
 
 type Route = {
   route: string;
-  run: (dir: string, project: Project) => Promise<unknown>;
+  run: (project: Project) => Promise<unknown>;
 };
 
 const routes: Route[] = [
   {
     route: "ph generate subgraph --all",
-    run: async (_dir, project) =>
+    run: async (project) =>
       expect(await generateAllSubgraphs(project)).toEqual({
-        subgraphNames: ["invoices", "ledger", "orders", "reports"],
+        subgraphNames: ["invoices", "orders", "reports"],
         unreadableDirs: [],
       }),
   },
-  { route: "ph generate --all", run: (_dir, project) => generateAll(project) },
+  { route: "ph migrate", run: registerProjectModules },
   {
     route: "ph generate subgraph --dir, for every directory",
-    run: async (_dir, project) => {
+    run: async (project) => {
       const names = [];
-      for (const dirName of ["invoices", "ledger", "renamed-orders", "reports"])
+      for (const dirName of ["invoices", "renamed-orders", "reports"])
         names.push((await generateSubgraphDir(dirName, project)).subgraphName);
-      expect(names).toEqual(["invoices", "ledger", "orders", "reports"]);
+      expect(names).toEqual(["invoices", "orders", "reports"]);
     },
   },
   {
-    // --document and Vetra call generateSubgraph with the document's name.
-    route: "ph generate subgraph --name/--document on existing subgraphs",
-    run: async (_dir, project) => {
-      for (const name of ["invoices", "ledger", "orders", "reports"])
+    route: "ph generate subgraph --name on existing subgraphs",
+    run: async (project) => {
+      for (const name of ["invoices", "orders", "reports"])
         await generateSubgraph(name, project);
     },
   },
 ];
 
-async function expectEachDirInItsOwnStyle(run: Route["run"]) {
-  const { dir, before } = await mixedProject();
-  await inProject(dir, (project) => run(dir, project));
-  expectClassDirsUntouched(dir, before);
-  expect(subgraphDirStyle(join(dir, "subgraphs"), "ledger")).toBe("legacy");
-  expect(Object.keys(filesUnder(tree(dir), "ledger")).sort()).toEqual([
-    "subgraphs/ledger/index.ts",
-    "subgraphs/ledger/lib.ts",
-    "subgraphs/ledger/resolvers.ts",
-    "subgraphs/ledger/schema.ts",
-  ]);
-  expectRegistered(dir);
-}
-
-describe("a project with both styles", () => {
-  it.each(routes)("$route keeps each directory in its own style", ({ run }) =>
-    expectEachDirInItsOwnStyle(run),
+describe("a project with subgraphs", () => {
+  it.each(routes)(
+    "$route registers each directory and changes no source",
+    async ({ run }) => {
+      const { dir, before } = await subgraphProject();
+      await inProject(dir, run);
+      expectClassDirsUntouched(dir, before);
+      expectRegistered(dir);
+    },
   );
 
-  it("ph migrate's regeneration keeps each directory in its own style", async () => {
-    const { dir, before } = await mixedProject();
-    await migrate("6.2.3-dev.73", dir, { skipInstall: true });
+  it("ph migrate also registers a legacy subgraph and leaves its source as it is", async () => {
+    const { dir, before } = await subgraphProject({ legacy: true });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await migrate("6.2.3-dev.73", dir, { skipInstall: true });
+    } finally {
+      warn.mockRestore();
+    }
     expectClassDirsUntouched(dir, before);
+    expect(filesUnder(tree(dir), "ledger")).toEqual(
+      filesUnder(before, "ledger"),
+    );
+    expect(tree(dir)["subgraphs/index.ts"]).toContain(
+      'export * as LedgerSubgraph from "./ledger/index.js";',
+    );
+    expectRegistered(dir, ["ledger"]);
+  });
+
+  it("--all drops the manifest entry of a subgraph whose directory is gone", async () => {
+    const { dir } = await subgraphProject();
+    await createOrUpdateManifest(
+      { subgraphs: [{ id: "gone", name: "gone" }] },
+      dir,
+    );
+    await inProject(dir, (project) => generateAllSubgraphs(project));
     expectRegistered(dir);
   });
 
-  it("--name scaffolds a new subgraph schema first", async () => {
-    const { dir, before } = await mixedProject();
-    await inProject(dir, (project) => generateSubgraph("extra", project));
-    expect(subgraphDirStyle(join(dir, "subgraphs"), "extra")).toBe("legacy");
-    expect(existsSync(join(dir, "subgraphs/extra/resolvers.ts"))).toBe(true);
-    expectClassDirsUntouched(dir, before);
+  it.each<{ directory: string; files: Record<string, string> }>([
+    {
+      directory:
+        "a helper folder that re-exports a legacy subgraph from elsewhere",
+      files: {
+        "lib/shared.ts": `import { BaseSubgraph } from "${REACTOR_API_PACKAGE}";\nexport class SharedSubgraph extends BaseSubgraph {\n  name = "shared";\n}\n`,
+        "subgraphs/shared/index.ts":
+          'export { SharedSubgraph } from "../../lib/shared.js";\n',
+      },
+    },
+    {
+      directory: "a folder without a Subgraph class",
+      files: { "subgraphs/shared/index.ts": "export const helper = 1;\n" },
+    },
+  ])("--name and --dir do not call $directory legacy", async ({ files }) => {
+    const { dir } = await subgraphProject();
+    for (const [path, text] of Object.entries(files)) write(dir, path, text);
+    const before = tree(dir);
+    await expect(
+      inProject(dir, (project) => generateSubgraph("shared", project)),
+    ).rejects.toThrow(
+      "subgraphs/shared/index.ts exists but declares no class that extends Subgraph",
+    );
+    expect(tree(dir)).toEqual(before);
+    await expect(
+      inProject(dir, (project) => generateSubgraphDir("shared", project)),
+    ).resolves.toHaveProperty("style", "legacy");
   });
 
   it("skips a Subgraph class directory it cannot read, with nothing written", async () => {
-    const { dir } = await mixedProject();
+    const { dir } = await subgraphProject();
     const unreadable = `import { Subgraph } from "${REACTOR_API_PACKAGE}";\n\nconst name = "broken";\nexport class BrokenSubgraph extends Subgraph {\n  static override readonly subgraphName = name;\n}\n`;
     write(dir, "subgraphs/broken/index.ts", unreadable);
     const result = await inProject(dir, (project) =>
@@ -214,23 +249,6 @@ describe("a project with both styles", () => {
     expect(filesUnder(tree(dir), "broken")).toEqual({
       "subgraphs/broken/index.ts": unreadable,
     });
-  });
-
-  it("ph generate subgraph --dir regenerates a renamed directory under the name in its index.ts", async () => {
-    const dir = await createPackage();
-    dirs.push(dir);
-    await inProject(dir, (project) => generateSubgraph("foo", project));
-    renameSync(join(dir, "subgraphs/foo"), join(dir, "subgraphs/renamed"));
-    const { subgraphName } = await inProject(dir, (project) =>
-      generateSubgraphDir("renamed", project),
-    );
-    expect(subgraphName).toBe("foo");
-    expect(Object.keys(filesUnder(tree(dir), "foo")).sort()).toEqual([
-      "subgraphs/foo/index.ts",
-      "subgraphs/foo/lib.ts",
-      "subgraphs/foo/resolvers.ts",
-      "subgraphs/foo/schema.ts",
-    ]);
   });
 });
 
@@ -255,9 +273,7 @@ describe("Subgraph classes the classifier must still see", () => {
     dirs.push(dir);
     write(dir, "subgraphs/items/index.ts", index);
     write(dir, "subgraphs/items/items.ts", items);
-    await inProject(dir, (project) =>
-      generateSubgraph("items", project, { createAs: "current" }),
-    );
+    await inProject(dir, (project) => generateSubgraph("items", project));
     await inProject(dir, (project) => generateAllSubgraphs(project));
     expect(filesUnder(tree(dir), "items")).toEqual({
       "subgraphs/items/index.ts": index,
@@ -290,7 +306,7 @@ describe("Subgraph classes the classifier must still see", () => {
 describe("legacy behavior next to Subgraph classes", () => {
   const schemaFirstIndex = `import { BaseSubgraph } from "${REACTOR_API_PACKAGE}";\nimport { cents } from "../shared/money.js";\n\nexport class SdlSubgraph extends BaseSubgraph {\n  name = "sdl";\n  rate = cents(1);\n}\n`;
 
-  it("regenerates a BaseSubgraph that imports a helper from a module holding an unnamed Subgraph base", async () => {
+  it("registers a BaseSubgraph that imports a helper from a module holding an unnamed Subgraph base", async () => {
     const dir = await createPackage();
     dirs.push(dir);
     write(
@@ -300,22 +316,14 @@ describe("legacy behavior next to Subgraph classes", () => {
     );
     write(dir, "subgraphs/sdl/index.ts", schemaFirstIndex);
     expect(subgraphDirStyle(join(dir, "subgraphs"), "sdl")).toBe("legacy");
-    const result = await inProject(dir, (project) =>
-      generateAllSubgraphs(project),
-    );
+    const result = await inProject(dir, registerAllSubgraphs);
     expect(result).toEqual({ subgraphNames: ["sdl"], unreadableDirs: [] });
-    expect(Object.keys(filesUnder(tree(dir), "sdl")).sort()).toEqual([
-      "subgraphs/sdl/index.ts",
-      "subgraphs/sdl/lib.ts",
-      "subgraphs/sdl/resolvers.ts",
-      "subgraphs/sdl/schema.ts",
-    ]);
-    expect(tree(dir)["subgraphs/sdl/index.ts"]).toBe(schemaFirstIndex);
+    expect(filesUnder(tree(dir), "sdl")).toEqual({
+      "subgraphs/sdl/index.ts": schemaFirstIndex,
+    });
     expect(tree(dir)["subgraphs/index.ts"]).toBe(
       'export * as SdlSubgraph from "./sdl/index.js";\n',
     );
-    await inProject(dir, (project) => generateSubgraph("sdl", project));
-    expect(tree(dir)["subgraphs/sdl/index.ts"]).toBe(schemaFirstIndex);
   });
 
   it("keeps a hand-written barrel line byte for byte", async () => {
@@ -332,35 +340,5 @@ describe("legacy behavior next to Subgraph classes", () => {
     expect(tree(dir)["subgraphs/index.ts"]).toBe(
       `export * as BarSubgraph from "./bar/index.js";\n${handWritten}`,
     );
-  });
-});
-
-describe("powerhouse.config.json and ph generate subgraph --name", () => {
-  it("is never read: the default scaffolds a legacy subgraph and createAs a Subgraph class", async () => {
-    const dir = await createPackage();
-    dirs.push(dir);
-    await inProject(dir, (project) => generateSubgraph("foo", project));
-    for (const file of ["index.ts", "lib.ts", "schema.ts", "resolvers.ts"])
-      write(dir, `subgraphs/foo/${file}`, `// edited ${file}\n`);
-    write(dir, "subgraphs/index.ts", "// edited barrel\n");
-    const before = tree(dir);
-    writeFileSync(join(dir, "powerhouse.config.json"), "{ not json");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    try {
-      await inProject(dir, (project) => generateSubgraph("foo", project));
-      expect(tree(dir)).toEqual({
-        ...before,
-        "powerhouse.config.json": "{ not json",
-      });
-      await inProject(dir, async (project) => {
-        await generateSubgraph("bar", project, { createAs: "current" });
-        await generateSubgraph("baz", project);
-      });
-      expect(warn).not.toHaveBeenCalled();
-    } finally {
-      warn.mockRestore();
-    }
-    expect(subgraphDirStyle(join(dir, "subgraphs"), "bar")).toBe("current");
-    expect(subgraphDirStyle(join(dir, "subgraphs"), "baz")).toBe("legacy");
   });
 });

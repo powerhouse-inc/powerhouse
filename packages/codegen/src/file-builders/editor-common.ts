@@ -18,49 +18,25 @@ type MakeEditorModuleFileArgs = {
   project: Project;
   editorName: string;
   editorId: string;
-  documentModelId?: string;
   editorDirPath: string;
-  legacyMultipleDocumentTypes?: string[];
-  documentModel?: {
-    documentTypeName: string;
-    actionTypeName: string;
-    importPath: string;
-  };
-  writtenOnce?: boolean;
 };
-/** Generates the `module.ts` file for a document editor or app */
+/** Generates the `module.ts` file for a drive app */
 export async function makeEditorModuleFile({
   project,
   editorDirPath,
   editorName,
-  documentModelId,
   editorId,
-  legacyMultipleDocumentTypes,
-  documentModel,
-  writtenOnce,
 }: MakeEditorModuleFileArgs) {
-  if (documentModelId && !!legacyMultipleDocumentTypes) {
-    throw new Error(
-      "Cannot specify both documentModelId and legacyMultipleDocumentTypes",
-    );
-  }
   const filePath = path.join(editorDirPath, "module.ts");
   const { sourceFile } = getOrCreateSourceFile(project, filePath);
 
   sourceFile.replaceWithText("");
 
   const pascalCaseEditorName = pascalCase(editorName);
-  const documentTypes = documentModelId
-    ? [documentModelId]
-    : (legacyMultipleDocumentTypes ?? []);
-
   const template = documentEditorModuleFileTemplate({
     editorName,
     editorId,
     pascalCaseEditorName,
-    documentTypes,
-    documentModel,
-    writtenOnce,
   });
   sourceFile.replaceWithText(template);
   await formatSourceFileWithPrettier(sourceFile);

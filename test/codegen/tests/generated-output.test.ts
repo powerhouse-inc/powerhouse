@@ -1,7 +1,6 @@
 // Every module kind, scaffolded into one project, against the project's own
 // formatter and linter config, as `npm run format:check` and `lint` read them.
 import {
-  generateAll,
   generateApp,
   generateEditor,
   generatePiece,
@@ -19,10 +18,10 @@ import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import {
   TEST_OUTPUT,
-  WITH_DOCUMENT_MODELS_SPEC_2,
+  WITH_DOCUMENT_MODEL,
   WORKSPACE_DIR,
 } from "../constants.js";
-import { cpForce, rmForce } from "../utils.js";
+import { cpForce, rmForce, updateEveryKind } from "../utils.js";
 
 const projectDir = join(TEST_OUTPUT, "generated-output");
 const workspaceRequire = createRequire(join(WORKSPACE_DIR!, "package.json"));
@@ -53,14 +52,14 @@ function readTree(dir: string, files = new Map<string, string>()) {
 
 async function regenerateAll() {
   const project = buildTsMorphProject(projectDir);
-  await generateAll(project);
+  await updateEveryKind(project);
   await project.save();
 }
 
 beforeAll(async () => {
   await rmForce(projectDir);
   // Its own repo, so the monorepo's .gitignore does not hide it from oxfmt.
-  await cpForce(WITH_DOCUMENT_MODELS_SPEC_2, projectDir);
+  await cpForce(WITH_DOCUMENT_MODEL, projectDir);
   process.chdir(projectDir);
 
   const project = buildTsMorphProject(projectDir);
@@ -125,17 +124,11 @@ describe("generated output", () => {
 
   it("leaves the files codegen writes over out of the project's lint", () => {
     const owned = [...readTree(projectDir)]
-      .filter(
-        ([path, contents]) =>
-          path.includes("/gen/") || contents.includes("WARNING: DO NOT EDIT"),
-      )
+      .filter(([, contents]) => contents.includes("WARNING: DO NOT EDIT"))
       .map(([path]) => path)
       .filter((path) => /\.tsx?$/.test(path))
-      // An upgrade transition is written once, for the project to edit; the
-      // processor aggregates are left to their own templates.
-      .filter((path) => !/upgrades\/v\d+\.ts$/.test(path))
+      // The processor aggregates are left to their own templates.
       .filter((path) => !path.startsWith("processors/"));
-    expect(owned).toContain("document-models/test-doc/v1/gen/reducer.ts");
     expect(owned).toContain("editors/editors.ts");
     const result = run("oxlint", "bin/oxlint", owned);
     expect(result.stdout + result.stderr).toContain("No files found to lint");

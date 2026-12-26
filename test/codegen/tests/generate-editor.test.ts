@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   TEST_OUTPUT,
-  WITH_DOCUMENT_MODELS_SPEC_1,
+  WITH_DOCUMENT_MODEL,
   WITH_EDITORS,
 } from "../constants.js";
 import { cpForce, mkdirRecursive, rmForce, runTsc } from "../utils.js";
@@ -29,7 +29,7 @@ describe("generateEditor", () => {
   };
   it("should generate a Document Model editor", async () => {
     const outDir = join(parentOutDir, "generate-editor");
-    await cpForce(WITH_DOCUMENT_MODELS_SPEC_1, outDir);
+    await cpForce(WITH_DOCUMENT_MODEL, outDir);
     const project = buildTsMorphProject(outDir);
     await generateEditor(
       {
@@ -57,19 +57,19 @@ describe("generateEditor", () => {
     expect(editorContent).toContain(`DocumentStateViewer`);
     expect(editorContent).toContain(`export default function Editor({`);
     expect(editorContent).toContain(
-      `}: EditorProps<TestDocDocument, TestDocAction>)`,
+      `}: EditorProps<\n  DocumentOf<typeof documentModel>,\n  ActionOf<typeof documentModel>\n>)`,
     );
     expect(editorContent).not.toContain(`useSelectedTestDocDocument`);
     expect(editorContent).toContain(`<DocumentToolbar document={document} />`);
     expect(editorContent).toContain(
-      `dispatch(actions.setName(name), (errors) => setError(errors[0]?.message));`,
+      `dispatch(documentModel.actions.setName(name),`,
     );
 
     const modulePath = join(editorDir, "module.ts");
     expect(await fileExists(modulePath)).toBe(true);
     const moduleContent = await readFile(modulePath, "utf-8");
     expect(moduleContent).toContain(
-      `export const TestDocEditor: EditorModule<TestDocDocument, TestDocAction>`,
+      `export const TestDocEditor: documentModelTypes.EditorModule<`,
     );
     expect(moduleContent).toContain(`documentTypes: ["powerhouse/test-doc`);
     expect(moduleContent).toContain(`id: "test-document-model-editor"`);
@@ -101,7 +101,7 @@ describe("generateEditor", () => {
 
   it("keeps an editor typed with plain EditorProps compiling", async () => {
     const outDir = join(parentOutDir, "plain-editor-props");
-    await cpForce(WITH_DOCUMENT_MODELS_SPEC_1, outDir);
+    await cpForce(WITH_DOCUMENT_MODEL, outDir);
     const editorDir = join(outDir, "editors", "test-doc-editor");
     await mkdir(editorDir, { recursive: true });
     await writeFile(
@@ -119,7 +119,7 @@ export default function Editor(props: Partial<EditorProps> & { documentId?: stri
 
     const moduleContent = await readFile(join(editorDir, "module.ts"), "utf-8");
     expect(moduleContent).toContain(
-      `export const TestDocEditor: EditorModule<TestDocDocument, TestDocAction>`,
+      `export const TestDocEditor: documentModelTypes.EditorModule<`,
     );
     expect(await readFile(join(editorDir, "editor.tsx"), "utf-8")).toContain(
       "props: Partial<EditorProps>",

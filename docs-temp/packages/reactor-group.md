@@ -78,7 +78,7 @@ layer deep.
 
 ## Test infrastructure
 
-- **Runner:** Vitest, `vitest --run`. `ph-cli generate all` regenerates the
+- **Runner:** Vitest, `vitest --run`. `ph-cli generate document-model --all` updates the
   `document-models/` aggregator files.
 - **Scale:** 3 test files:
 

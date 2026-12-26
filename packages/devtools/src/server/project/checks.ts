@@ -130,13 +130,12 @@ export function packageManifest(
   return { state: "read", ...manifest.metadata, withoutCode };
 }
 
-const GENERATE = {
-  "document-model": "ph generate document-model --all",
-  editor: "ph generate editor --all",
-  app: "ph generate app --all",
-  subgraph: "ph generate subgraph --all",
-  processor: "ph generate processor --all",
-} as const satisfies Record<ProjectModuleKind, string>;
+/** The command that registers the module. `ph generate` refuses a legacy one. */
+const registerCommand = (
+  kind: ProjectModuleKind,
+  { folder, authoring }: { folder: string; authoring?: "legacy" | "current" },
+) =>
+  authoring === "legacy" ? "ph migrate" : `ph generate ${kind} --dir ${folder}`;
 
 const NOUN = {
   "document-model": "document model",
@@ -154,10 +153,12 @@ const list = (items: string[], last: "and" | "or") =>
 /** Whether one of the barrels the host reads names the module's folder. */
 export function registeredCheck(
   kind: ProjectModuleKind,
-  folder: string,
+  module: { folder: string; authoring?: "legacy" | "current" },
   barrels: Barrel[],
 ): ProjectCheck {
-  const registering = barrels.filter((barrel) => barrel.references(folder));
+  const registering = barrels.filter((barrel) =>
+    barrel.references(module.folder),
+  );
   if (registering.length > 0) {
     return {
       id: "registered",
@@ -175,7 +176,7 @@ export function registeredCheck(
       barrels.map(({ path }) => path),
       "or",
     )}`,
-    detail: `The host does not load this ${NOUN[kind]}. Run \`${GENERATE[kind]}\` to register it.`,
+    detail: `The host does not load this ${NOUN[kind]}. Run \`${registerCommand(kind, module)}\` to register it.`,
   };
 }
 
@@ -186,7 +187,12 @@ export function registeredCheck(
 export function manifestCheck(
   manifest: ProjectManifest,
   kind: ProjectModuleKind,
-  module: { id: string; name?: string },
+  module: {
+    id: string;
+    name?: string;
+    folder: string;
+    authoring?: "legacy" | "current";
+  },
 ): ProjectCheck {
   const warn = (label: string, detail: string): ProjectCheck => ({
     id: "manifest",
@@ -209,7 +215,7 @@ export function manifestCheck(
     return renamed === undefined
       ? warn(
           `Not listed in ${MANIFEST_FILE}`,
-          `Run \`${GENERATE[kind]}\` to add it.`,
+          `Run \`${registerCommand(kind, module)}\` to add it.`,
         )
       : warn(
           `Listed in ${MANIFEST_FILE} with the id ${renamed.id}`,

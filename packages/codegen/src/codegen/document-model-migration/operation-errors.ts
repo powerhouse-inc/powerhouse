@@ -182,7 +182,7 @@ export function versionErrors(
             reason: `${of}: an error of ${operation.name} has no name.`,
             repair:
               label.form === "stored"
-                ? "Name the error in the document model editor, then migrate again."
+                ? "Name the error in the model's `<name>.json`, then migrate again."
                 : "Name the error, then migrate again.",
           });
           continue;

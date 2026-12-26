@@ -11,8 +11,6 @@ projects with `ph generate`, then typechecks and builds them — so the assertio
 not "the generator produced this string" but "the generated project compiles and
 works against the actual published surface of eleven packages".
 
-This is why `packages/codegen` itself has only four colocated tests.
-
 ---
 
 ## Functionality
@@ -30,27 +28,18 @@ beforeAll(async () => { await generateTestProjects(); });
 `generate-test-projects.ts` (and its `-script.ts` CLI wrapper, exposed as
 `pnpm generate-test-projects`) scaffolds the projects every suite runs against.
 
-### Fixture data (`data/`)
+The projects are a scaffolded document model, the same project with its editor,
+and a project with a legacy model and a legacy subgraph, copied from
+`packages/codegen/test/fixtures/`.
 
-| Directory | Purpose |
-|---|---|
-| `document-models/` | Base model fixtures |
-| `spec-version-1`, `spec-version-1-with-more-operations` | v1 specs |
-| `spec-version-2`, `spec-version-2-with-required-field`, `spec-version-2-with-state-changes` | v2 variants |
-| `spec-version-3`, `spec-version-3-with-state-changes` | v3 variants |
-
-The naming shows what this harness is really for: **migration correctness**. Adding
-an operation, adding a required field, or changing state between spec versions each
-has to produce a working upgrade.
-
-### The suites (`tests/`, 18 files)
+### The suites (`tests/`)
 
 | Group | Files |
 |---|---|
-| Generation | `generate-doc-model.test.ts`, `generate-doc-model-e2e.test.ts`, `generate-editor.test.ts`, `generate-processor.test.ts`, `generate-subgraph.test.ts`, `generate-app.test.ts`, `generate-all.test.ts`, `generate-manifest.test.ts` |
-| Project scaffolding | `build-package-json.test.ts`, `build-powerhouse-config.test.ts`, `project-index.test.ts`, `source-files.test.ts`, `ci-templates.test.ts` |
-| Migration | `migrate.test.ts`, `upgrade-migration-stub.test.ts` |
-| Internals | `ReducerGenerator.test.ts`, `processor-filter.test.ts`, `datetime-mock-override.test.ts` |
+| Generation | `generate-editor.test.ts`, `generate-processor.test.ts`, `generate-subgraph.test.ts`, `generate-app.test.ts`, `bulk-generation.test.ts`, `generate-manifest.test.ts`, `generated-output.test.ts` |
+| Project scaffolding | `build-package-json.test.ts`, `build-powerhouse-config.test.ts`, `project-index.test.ts`, `source-files.test.ts`, `ci-templates.test.ts`, `project-lint.test.ts` |
+| Migration | `migrate.test.ts` |
+| Internals | `processor-filter.test.ts` |
 
 ---
 

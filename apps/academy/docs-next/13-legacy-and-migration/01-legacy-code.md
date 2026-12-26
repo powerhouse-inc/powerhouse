@@ -12,14 +12,14 @@ Powerhouse 6.3 has one way to write document models and subgraphs: document mode
 A legacy document model is a directory under `document-models/` that holds:
 
 - `<name>.json`, the model's specification;
-- `v<n>/gen/`, code that codegen writes from the specification;
+- `v<n>/gen/`, code that earlier versions of codegen wrote from the specification;
 - `v<n>/src/reducers/`, the reducers you write.
 
 A directory with `gen/` but no `<name>.json` is a legacy document model too. A document model in the current form has `v<n>/definition.ts`, which calls `defineDocumentModel`, and no `gen/` folder.
 
 Legacy document models come from three places:
 
-- models made in Vetra Studio or through `reactor-mcp`, as `powerhouse/document-model` documents in the Vetra drive, which codegen turns into code;
+- models made in Vetra Studio or through `reactor-mcp`, as `powerhouse/document-model` documents in the Vetra drive, which codegen turned into code;
 - `ph generate document-model --document <file>` in 6.3;
 - models created before 6.3.
 
@@ -43,7 +43,7 @@ No warning appears in a production host, a production build of Connect, an insta
 
 ## What 6.4 removes
 
-6.4 removes support for legacy document models and legacy subgraphs. Convert the project before you upgrade it to 6.4.
+6.4 removes support for legacy document models and legacy subgraphs. Upgrade the project with `ph migrate`, then convert it.
 
 ## Where to go next
 

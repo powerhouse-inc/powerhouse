@@ -109,23 +109,24 @@ list per subcommand.
 - `processor` — generate a reactor processor
 - `subgraph` — generate a GraphQL subgraph
 - `migration-file` — generate migrations for a relational-db processor
-- `all` — re-generate every module in the project
 
 Most subcommands share these options:
 
 - `-n, --name <name>`: Name of the module to create
-- `--dir <dir>`: Existing module directory to re-generate
-- `-a, --all`: Re-generate every existing module of this type
+- `--dir <dir>`: Existing module directory whose exports to update
+- `-a, --all`: Update the exports of every existing module of this type
 
-Generating from a specification document is done in Vetra Studio (`ph vetra`).
+`ph generate` refuses legacy document models (a `<name>.json` specification with
+`gen/`) and legacy subgraphs (a class that extends `BaseSubgraph` but not
+`Subgraph`). Convert them with `ph migrate --document-models --subgraphs`.
 
 #### Examples:
 
 ```bash
-# Create a code-first document model
-ph generate document-model --name "Todo List" --code-first
+# Create a document model, with its editor
+ph generate document-model --name "Todo List"
 
-# Re-generate all existing document models in the project
+# Update the exports of all document models, such as after you add a version
 ph generate document-model --all
 
 # Generate an editor for a given document type
@@ -142,9 +143,6 @@ ph generate subgraph --name mySubgraph
 
 # Generate migration files for a relational-db processor
 ph generate migration-file --processor myProcessor
-
-# Re-generate everything in the project
-ph generate all
 ```
 
 ### `ph install` (or `ph add`, `ph i`)

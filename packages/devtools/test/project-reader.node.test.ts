@@ -333,7 +333,7 @@ describe("the project snapshot", () => {
       state: "warn",
       label: "Not registered in editors/editors.ts",
       detail:
-        "The host does not load this editor. Run `ph generate editor --all` to register it.",
+        "The host does not load this editor. Run `ph generate editor --dir editors/draft-editor` to register it.",
     });
   });
 
@@ -351,12 +351,13 @@ describe("the project snapshot", () => {
       id: "manifest",
       state: "warn",
       label: "Not listed in powerhouse.manifest.json",
-      detail: "Run `ph generate editor --all` to add it.",
+      detail: "Run `ph generate editor --dir editors/draft-editor` to add it.",
     });
     expect(check(processor, "manifest")).toMatchObject({
       state: "warn",
       label: "Not listed in powerhouse.manifest.json",
-      detail: "Run `ph generate processor --all` to add it.",
+      detail:
+        "Run `ph generate processor --dir processors/note-counter` to add it.",
     });
     expect(check(items(snapshot.apps)[0], "manifest")?.state).toBe("pass");
     expect(check(items(snapshot.subgraphs)[0], "manifest")?.state).toBe("pass");
@@ -521,6 +522,17 @@ describe("the project snapshot", () => {
     });
   });
 
+  it("sends an unregistered legacy subgraph to ph migrate", async () => {
+    const { root } = project({ "subgraphs/index.ts": "export {};\n" });
+    const [subgraph] = items((await readerOf(root).snapshot()).subgraphs);
+
+    expect(check(subgraph, "registered")).toMatchObject({
+      state: "warn",
+      detail:
+        "The host does not load this subgraph. Run `ph migrate` to register it.",
+    });
+  });
+
   it("answers no schema for a subgraph class that extends Subgraph", async () => {
     const { root } = project({
       "subgraphs/typed/index.ts":
@@ -628,7 +640,7 @@ describe("the project snapshot", () => {
         label:
           "Not registered in processors/connect.ts or processors/switchboard.ts",
         detail:
-          "The host does not load this processor. Run `ph generate processor --all` to register it.",
+          "The host does not load this processor. Run `ph generate processor --dir processors/orphan` to register it.",
       },
       {
         id: "registered",

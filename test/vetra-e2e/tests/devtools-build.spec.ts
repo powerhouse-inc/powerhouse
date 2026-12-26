@@ -31,67 +31,11 @@ const PROJECT = process.cwd();
 const MODEL = {
   type: "dt-build/note",
   name: "Dt Build Note",
-  folder: "document-models/dt-build-note",
 };
-const EDITOR = { id: "dt-build-note-editor", name: "Dt Build Note Editor" };
+// Generating the model scaffolds an editor of its own, "Dt Build Note Editor".
+const EDITOR = { id: "dt-build-note-summary", name: "Dt Build Note Summary" };
 const APP = { id: "dt-build-app", name: "Dt Build App" };
 const EDITORS_BARREL = "editors/editors.ts";
-
-/** The spec `ph-cli generate document-model --dir` regenerates the model from,
- * kept as `<folder>/<dir>.json`. */
-const MODEL_SPECIFICATION = {
-  id: MODEL.type,
-  name: MODEL.name,
-  extension: ".dtb",
-  description: "A note the DevTools Build spec generates",
-  author: { name: "Powerhouse", website: "https://www.powerhouse.inc" },
-  specifications: [
-    {
-      version: 1,
-      changeLog: [],
-      state: {
-        global: {
-          schema:
-            "type DtBuildNoteState {\n  title: String!\n  lines: [String!]!\n}",
-          initialValue: '{"title":"","lines":[]}',
-          examples: [],
-        },
-        local: { schema: "", initialValue: "", examples: [] },
-      },
-      modules: [
-        {
-          id: "dt-build-notes",
-          name: "notes",
-          description: "",
-          operations: [
-            {
-              id: "dt-build-set-title",
-              name: "SET_TITLE",
-              description: "Renames the note",
-              schema: "input SetTitleInput {\n  title: String!\n}",
-              template: "",
-              reducer: "state.title = action.input.title;",
-              errors: [],
-              examples: [],
-              scope: "global",
-            },
-            {
-              id: "dt-build-add-line",
-              name: "ADD_LINE",
-              description: "",
-              schema: "input AddLineInput {\n  line: String!\n}",
-              template: "",
-              reducer: "state.lines.push(action.input.line);",
-              errors: [],
-              examples: [],
-              scope: "global",
-            },
-          ],
-        },
-      ],
-    },
-  ],
-};
 
 const at = (file: string) => path.join(PROJECT, file);
 const read = (file: string) => fs.readFileSync(at(file), "utf8");
@@ -166,15 +110,16 @@ test("a generated document model shows with its state and operations", async ({
   ).toBeVisible({ timeout: SHOWN_TIMEOUT });
   await expect(model(MODEL.type)).toHaveCount(0);
 
-  // The spec where `ph generate` keeps it; the model's folder is new, so the
-  // spec's end restores the project without it.
-  const dir = path.basename(MODEL.folder);
-  fs.mkdirSync(at(MODEL.folder), { recursive: true });
-  fs.writeFileSync(
-    at(`${MODEL.folder}/${dir}.json`),
-    JSON.stringify(MODEL_SPECIFICATION),
+  // The model's folder is new, so the spec's end restores the project without it.
+  await generate(
+    "document-model",
+    "--name",
+    MODEL.name,
+    "--id",
+    MODEL.type,
+    "--extension",
+    ".dtb",
   );
-  await generate("document-model", "--dir", dir);
 
   await expect(model(MODEL.type)).toBeVisible({ timeout: SHOWN_TIMEOUT });
   await expect(page.getByTestId("ph-model-name")).toHaveText(MODEL.name);
@@ -190,10 +135,10 @@ test("a generated document model shows with its state and operations", async ({
     "type DtBuildNoteState",
   );
   await expect(state.getByTestId("ph-state-schema")).toContainText(
-    "lines: [String!]!",
+    "items: [DtBuildNoteItem!]!",
   );
   await expect(state.getByTestId("ph-state-initial")).toContainText(
-    '"lines": []',
+    '"items": []',
   );
   await state
     .locator('[data-testid="ph-state-tab"][data-scope="local"]')
@@ -204,16 +149,18 @@ test("a generated document model shows with its state and operations", async ({
 
   // One section per module, below the state.
   await expect(page.getByTestId("ph-model-module")).toHaveCount(1);
-  const notes = modelModule("notes");
-  await expect(notes.getByTestId("ph-operation-link")).toHaveCount(2);
-  await expect(operationLink("ADD_LINE")).toBeVisible();
+  const items = modelModule("items");
+  await expect(items.getByTestId("ph-operation-link")).toHaveCount(2);
+  await expect(operationLink("ADD_ITEM")).toBeVisible();
 
-  await operationLink("SET_TITLE").click();
-  await expectFocus(page, modelFocus(MODEL.type, { item: "op:SET_TITLE" }));
-  const setTitle = operation("SET_TITLE");
-  await expect(setTitle.getByTestId("ph-operation-scope")).toHaveText("global");
-  await expect(setTitle.getByTestId("ph-operation-input")).toContainText(
-    "input SetTitleInput",
+  await operationLink("SET_ITEM_DONE").click();
+  await expectFocus(page, modelFocus(MODEL.type, { item: "op:SET_ITEM_DONE" }));
+  const setItemDone = operation("SET_ITEM_DONE");
+  await expect(setItemDone.getByTestId("ph-operation-scope")).toHaveText(
+    "global",
+  );
+  await expect(setItemDone.getByTestId("ph-operation-input")).toContainText(
+    "input SetItemDoneInput",
   );
 });
 
@@ -272,7 +219,7 @@ test("a generated editor passes its checks, and a lost registration warns", asyn
   await expect(check("registered")).toContainText(
     `Not registered in ${EDITORS_BARREL}`,
   );
-  await expect(check("registered")).toContainText("ph generate editor --all");
+  await expect(check("registered")).toContainText("ph generate editor --dir");
   await moduleTab("overview").click();
   await expect(problem("registered")).toContainText(
     `Not registered in ${EDITORS_BARREL}`,
