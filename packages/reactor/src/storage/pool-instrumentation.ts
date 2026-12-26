@@ -1,3 +1,4 @@
+import { ConsoleLogger } from "document-model";
 import type { Pool, PoolClient } from "pg";
 
 /**
@@ -41,6 +42,16 @@ export function instrumentPgPool(
   name: string,
 ): PoolInstrumentation {
   const listeners = new Set<(durationMs: number) => void>();
+  // Without a listener, pg emits 'error' for an idle client whose server
+  // closed the connection (a failover, switchover or restart) as an uncaught
+  // exception and the process exits. The pool drops the client and survives.
+  const logger = new ConsoleLogger([name]);
+  pool.on("error", (error: Error) => {
+    logger.warn(
+      "idle PostgreSQL client error, connection closed? @error",
+      error.message,
+    );
+  });
   const originalConnect = pool.connect.bind(pool) as () => Promise<PoolClient>;
   const wrappedConnect = async (): Promise<PoolClient> => {
     const start = performance.now();
