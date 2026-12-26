@@ -13,12 +13,14 @@ function reading(
   xid: number | null,
   snapshot: string,
   outsideWrite = true,
+  indexHead = head,
 ): ProbeReading {
   return {
     head,
     xid: xid === null ? null : BigInt(xid),
     snapshot: parseSnapshot(snapshot),
     outsideWrite,
+    indexHead,
   };
 }
 
@@ -204,6 +206,55 @@ describe("SettledWatermark", () => {
     expect(await first).toBe(4);
     expect(await second).toBe(9);
     expect(probe).toHaveBeenCalledTimes(2);
+  });
+
+  it("never settles above the highest ordinal present", async () => {
+    const { watermark } = watermarkOver([
+      reading(35, 500, "501:501:", true, 5),
+    ]);
+    expect(await watermark.refresh()).toBe(5);
+    expect(watermark.settledThrough).toBe(5);
+    expect(watermark.status()).toEqual({
+      head: 35,
+      settledThrough: 5,
+      indexHead: 5,
+      waitingOn: [],
+    });
+  });
+
+  it("settles gaps once a row lands above them", async () => {
+    const { watermark } = watermarkOver([
+      reading(10, 500, "501:501:", true, 5),
+      reading(11, 501, "502:502:", true, 11),
+    ]);
+    const advanced: number[] = [];
+    watermark.onAdvance((through) => advanced.push(through));
+
+    expect(await watermark.refresh()).toBe(5);
+    expect(await watermark.refresh()).toBe(11);
+    expect(advanced).toEqual([5, 11]);
+  });
+
+  it("settles again from scratch, at once, when the sequence moves back", async () => {
+    const { watermark, probe, warn } = watermarkOver([
+      reading(35, 500, "501:501:", true, 5),
+      reading(7, null, "502:502:", true, 7),
+      reading(7, 503, "502:504:502", true, 7),
+      reading(7, null, "504:504:", true, 7),
+    ]);
+
+    expect(await watermark.refresh()).toBe(5);
+    expect(await watermark.refresh()).toBe(0);
+    expect(watermark.status()).toMatchObject({ head: 7, waitingOn: ["502"] });
+    expect(await watermark.refresh()).toBe(7);
+    expect(probe.mock.calls.map(([probedHead]) => probedHead)).toEqual([
+      0, 35, 0, 7,
+    ]);
+    expect(
+      warn.mock.calls.filter(([message]) =>
+        String(message).includes("moved back"),
+      ),
+    ).toEqual([[expect.any(String), 35, 7]]);
   });
 
   it("uses txid functions below server version 13", () => {

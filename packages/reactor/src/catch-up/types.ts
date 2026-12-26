@@ -1,8 +1,14 @@
 import type { Unsubscribe } from "../events/types.js";
 
 export type WatermarkStatus = {
+  /** The ordinal sequence's last value: rows, open writes and aborted ones. */
   head: number;
   settledThrough: number;
+  /**
+   * The highest ordinal present in the operation index, which settledThrough
+   * never passes. Absent from a watermark that does not read the index.
+   */
+  indexHead?: number;
   waitingOn: string[];
   stalledSinceUtcMs?: number;
 };
@@ -42,6 +48,12 @@ export interface ICatchUpConsumer {
   readonly appliedThrough: number;
   /** Ordinals above the cursor this consumer holds in memory. */
   readonly trackedAbove: number;
+  /**
+   * Rewinds a cursor, in memory or stored, that stands above `indexHead`, the
+   * highest ordinal present: ordinals handed out again below it would never
+   * be applied. Called on every tick, before the tick reads its page.
+   */
+  rewindAboveHead?(indexHead: number): Promise<void>;
   sweep(
     settledThrough: number,
     present: readonly number[],
