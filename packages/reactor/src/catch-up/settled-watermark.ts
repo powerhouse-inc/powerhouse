@@ -20,6 +20,8 @@ export type ProbeReading = {
   snapshot: ParsedSnapshot;
   /** False when the probe ran inside another session's write transaction. */
   outsideWrite: boolean;
+  /** The highest ordinal present, read in the same snapshot; 0 when empty. */
+  indexHead: number;
 };
 
 /** Takes an xid only for a head above `probedHead`. */
@@ -129,6 +131,15 @@ export class ProbeSettler {
     return this.settled;
   }
 
+  /** Forgets every probe: what it settled no longer holds. */
+  reset(): void {
+    this.settled = 0;
+    this.lastHead = 0;
+    this.covered = 0;
+    this.lastXip = [];
+    this.pending = [];
+  }
+
   /** Xids an unsettled probe still waits on. */
   waitingOn(): string[] {
     if (this.pending.length === 0) return [];
@@ -163,8 +174,11 @@ function operationIndexTableName(db: Kysely<Database>): string {
 export function createKyselyWatermarkProbe(
   db: Kysely<Database>,
 ): WatermarkProbe {
-  let resolved: Promise<{ fns: SnapshotFunctions; sequence: string }> | null =
-    null;
+  let resolved: Promise<{
+    fns: SnapshotFunctions;
+    sequence: string;
+    table: string;
+  }> | null = null;
 
   const resolve = async () => {
     const fns = await readSnapshotFunctions(db);
@@ -178,7 +192,7 @@ export function createKyselyWatermarkProbe(
     if (!sequence) {
       throw new Error(`No ordinal sequence found for ${table}`);
     }
-    return { fns, sequence };
+    return { fns, sequence, table };
   };
 
   return async (probedHead) => {
@@ -186,7 +200,7 @@ export function createKyselyWatermarkProbe(
       resolved = null;
       throw error;
     });
-    const { fns, sequence } = await resolved;
+    const { fns, sequence, table } = await resolved;
 
     const headResult = await sql<{
       head: string | number;
@@ -205,10 +219,12 @@ export function createKyselyWatermarkProbe(
       xid = BigInt(xidResult.rows[0]!.xid);
     }
 
+    // One statement, so the max sees exactly the transactions the snapshot does.
     const snapshotResult = await sql<{
       snapshot: string;
       outside_write: boolean;
-    }>`select ${sql.raw(fns.snapshot)}()::text as snapshot, ${sql.raw(fns.xidIfAssigned)}() is null as outside_write`.execute(
+      index_head: string | number;
+    }>`select ${sql.raw(fns.snapshot)}()::text as snapshot, ${sql.raw(fns.xidIfAssigned)}() is null as outside_write, (select coalesce(max(ordinal), 0) from ${sql.raw(table)}) as index_head`.execute(
       db,
     );
     const row = snapshotResult.rows[0]!;
@@ -217,17 +233,26 @@ export function createKyselyWatermarkProbe(
       xid,
       snapshot: parseSnapshot(row.snapshot),
       outsideWrite: headRow.outside_write && row.outside_write,
+      indexHead: Number(row.index_head),
     };
   };
 }
 
-/** Knows when an ordinal gap is final by asking which transactions are open. */
+/**
+ * Knows when an ordinal gap is final by asking which transactions are open.
+ * Never settles above the highest ordinal present: the sequence's last value
+ * is not monotonic across instances. A standby holds the page as WAL logged
+ * it, up to 32 values ahead of what the primary handed out; promoted, it
+ * reports those, and a switchback resumes at the real value. Numbers with no
+ * row behind them, those and aborted writes, wait for a row above them.
+ */
 export class SettledWatermark implements ISettledWatermark {
   private readonly settler = new ProbeSettler();
   private readonly listeners = new Set<(settledThrough: number) => void>();
   private current: Promise<number> | undefined;
   private next: Promise<number> | undefined;
   private warnedInsideWrite = false;
+  private indexHead = 0;
 
   constructor(
     private readonly probe: WatermarkProbe,
@@ -236,7 +261,7 @@ export class SettledWatermark implements ISettledWatermark {
   ) {}
 
   get settledThrough(): number {
-    return this.settler.settledThrough;
+    return Math.min(this.settler.settledThrough, this.indexHead);
   }
 
   refresh(signal?: AbortSignal): Promise<number> {
@@ -263,12 +288,13 @@ export class SettledWatermark implements ISettledWatermark {
 
   status(): WatermarkStatus {
     const stalledSinceUtcMs =
-      this.settler.head > this.settledThrough
+      this.settler.head > this.settler.settledThrough
         ? this.settler.stalledSinceUtcMs()
         : undefined;
     return {
       head: this.settler.head,
       settledThrough: this.settledThrough,
+      indexHead: this.indexHead,
       waitingOn: this.settler.waitingOn(),
       ...(stalledSinceUtcMs !== undefined ? { stalledSinceUtcMs } : {}),
     };
@@ -294,13 +320,28 @@ export class SettledWatermark implements ISettledWatermark {
       return this.settledThrough;
     }
 
+    // A sequence only moves back through a failover, a restore or a setval:
+    // the numbers it hands out again were never covered by any probe.
+    if (reading.head < this.settler.head) {
+      this.logger.warn(
+        "ordinal sequence moved back from @previous to @head (a switchover, failover or restore?); settling again from the new head",
+        this.settler.head,
+        reading.head,
+      );
+      this.settler.reset();
+      this.indexHead = 0;
+      return this.probeOnce();
+    }
+
     const before = this.settledThrough;
-    const after = this.settler.observe(
+    this.indexHead = reading.indexHead;
+    this.settler.observe(
       reading.head,
       reading.xid,
       reading.snapshot,
       this.now(),
     );
+    const after = this.settledThrough;
     if (after > before) {
       for (const listener of this.listeners) {
         try {

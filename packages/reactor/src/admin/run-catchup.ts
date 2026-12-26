@@ -37,7 +37,7 @@ async function openDatabase(
 async function printStatus(db: Kysely<CatchUpAdminDatabase>): Promise<void> {
   const status = await readCatchUpStatus(db);
   console.log(
-    `sequence head ${status.head}, settled through ${status.settledThrough}`,
+    `sequence head ${status.head}, index head ${status.indexHead}, settled through ${status.settledThrough}`,
   );
   if (status.waitingOn.length > 0) {
     console.log(`waiting on xid ${status.waitingOn.join(", ")}`);
@@ -48,8 +48,12 @@ async function printStatus(db: Kysely<CatchUpAdminDatabase>): Promise<void> {
     );
   }
   for (const cursor of status.cursors) {
+    const above =
+      cursor.aboveIndexHead > 0
+        ? `, ${cursor.aboveIndexHead} above the index head: the reactor rewinds it at its next start or catch-up tick`
+        : "";
     console.log(
-      `${cursor.kind} ${cursor.id}: at ${cursor.lastOrdinal}, lag ${cursor.lag}`,
+      `${cursor.kind} ${cursor.id}: at ${cursor.lastOrdinal}, lag ${cursor.lag}${above}`,
     );
   }
 }

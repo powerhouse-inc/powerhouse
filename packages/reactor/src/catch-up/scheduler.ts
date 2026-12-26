@@ -167,6 +167,7 @@ export class CatchUpScheduler implements ICatchUp {
     await this.warnIfWatermarkHeld();
     const entries = this.entries();
     if (entries.length === 0) return [];
+    await this.rewindAboveHead(entries);
 
     let lowest = Number.POSITIVE_INFINITY;
     for (const entry of entries) {
@@ -204,6 +205,26 @@ export class CatchUpScheduler implements ICatchUp {
       }
     }
     return entries;
+  }
+
+  /** Before the page is read: a rewound cursor reads from where it now stands. */
+  private async rewindAboveHead(entries: ConsumerEntry[]): Promise<void> {
+    const indexHead = this.watermark.status().indexHead;
+    if (indexHead === undefined) return;
+    for (const entry of entries) {
+      if (this.stopped) return;
+      const consumer = entry.consumer;
+      if (typeof consumer.rewindAboveHead !== "function") continue;
+      try {
+        await consumer.rewindAboveHead(indexHead);
+      } catch (error) {
+        this.logger.error(
+          "@consumer could not check its cursor against the index head: @error",
+          consumer.consumerId,
+          error,
+        );
+      }
+    }
   }
 
   private async sweepOne(

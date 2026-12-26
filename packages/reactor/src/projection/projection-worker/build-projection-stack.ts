@@ -218,6 +218,9 @@ function relaySweeps(
     get trackedAbove() {
       return model.trackedAbove;
     },
+    rewindAboveHead(indexHead) {
+      return model.rewindAboveHead(indexHead);
+    },
     async sweep(settledThrough, present, signal) {
       const coordinates: ConsistencyCoordinate[] = [];
       const unsubscribe = model.onSwept((swept) => coordinates.push(...swept));
