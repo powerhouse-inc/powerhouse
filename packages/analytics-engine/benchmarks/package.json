@@ -1,7 +1,7 @@
 {
   "name": "benchmarks",
   "private": true,
-  "version": "6.3.11-staging.1",
+  "version": "6.3.11",
   "publishConfig": {
     "access": "restricted"
   },
