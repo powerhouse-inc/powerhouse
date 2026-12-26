@@ -18,18 +18,22 @@ export class GraphQLRequestError extends Error {
    * unclassified one must not be read as if only the classified one arrived.
    */
   readonly codes: readonly (string | undefined)[];
+  /** The request went out without a token although the caller can have one. */
+  readonly unsigned: boolean;
 
   constructor(
     message: string,
     category: GraphQLRequestErrorCategory,
     statusCode?: number,
     codes: readonly (string | undefined)[] = [],
+    unsigned = false,
   ) {
     super(message);
     this.name = "GraphQLRequestError";
     this.category = category;
     this.statusCode = statusCode;
     this.codes = codes;
+    this.unsigned = unsigned;
   }
 }
 
@@ -129,6 +133,23 @@ export function isDriveAuthError(error: unknown): boolean {
     );
   }
   return false;
+}
+
+/**
+ * True when the remote refused the caller for not knowing who they are, rather
+ * than for what they may do: a 401, a login demand, or any refusal of a request
+ * sent while signed out. The same request can pass with a fresh token or after
+ * a sign-in.
+ */
+export function isUnidentifiedCallerError(error: unknown): boolean {
+  if (!(error instanceof GraphQLRequestError) || !isDriveAuthError(error)) {
+    return false;
+  }
+  return (
+    error.unsigned ||
+    error.statusCode === 401 ||
+    error.message.includes(DRIVE_AUTH_ERROR_MESSAGES.authenticationRequired)
+  );
 }
 
 /** A repair lever declined a request it cannot carry out safely. */

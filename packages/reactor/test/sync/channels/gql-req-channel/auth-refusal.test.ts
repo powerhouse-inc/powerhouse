@@ -211,6 +211,124 @@ describe("GqlRequestChannel when the remote refuses the caller", () => {
     expect(channel.getConnectionState().authRefusalCount).toBe(0);
   });
 
+  describe("when it refuses a push because it does not know the caller", () => {
+    const edit = async (id = "op-1", documentId = "doc-1") => {
+      channel.outbox.add(
+        createMockSyncOperation(id, "remote-1", 1, documentId),
+      );
+      await vi.advanceTimersByTimeAsync(500);
+    };
+
+    it("keeps the change and sends it again with a fresh token", async () => {
+      let minted = 0;
+      await open(() => Promise.resolve(`token-${++minted}`));
+      remote.answers.push = "unauthorized";
+      await edit();
+
+      expect(channel.deadLetter.items).toHaveLength(0);
+      expect(channel.outbox.items.map((op) => op.id)).toEqual(["op-1"]);
+      expect(channel.getConnectionState()).toMatchObject({
+        state: "error",
+        requiresAuth: true,
+        authRefusalCount: 0,
+        pushBlocked: true,
+      });
+
+      remote.answers.push = "ok";
+      await vi.advanceTimersByTimeAsync(1000);
+
+      const pushes = remote.requests.filter(({ kind }) => kind === "push");
+      expect(pushes).toHaveLength(2);
+      expect(pushes[0].authorization).not.toBe(pushes[1].authorization);
+      expect(channel.getConnectionState()).toMatchObject({
+        state: "connected",
+        requiresAuth: false,
+        pushBlocked: false,
+      });
+    });
+
+    it("sends what was edited meanwhile along with it", async () => {
+      await open(() => Promise.resolve("token"));
+      remote.answers.push = "unauthorized";
+      await edit("op-1");
+      await edit("op-2", "doc-2");
+      expect(remote.count("push")).toBe(1);
+
+      remote.answers.push = "ok";
+      await vi.advanceTimersByTimeAsync(1000);
+
+      expect(remote.count("push")).toBe(2);
+      expect(channel.deadLetter.items).toHaveLength(0);
+    });
+
+    it("backs off while the refusals go on", async () => {
+      await open(() => Promise.resolve("token"));
+      remote.answers.push = "unauthorized";
+      await edit();
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+      expect(remote.count("push")).toBeGreaterThan(9);
+      expect(remote.count("push")).toBeLessThan(25);
+      expect(channel.outbox.items).toHaveLength(1);
+    });
+
+    it("keeps a change made while signed out, and sends it on triggerPull after the sign-in", async () => {
+      let token: string | undefined;
+      await open(() => Promise.resolve(token));
+      remote.answers.push = "forbidden";
+      await edit();
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(channel.deadLetter.items).toHaveLength(0);
+      expect(channel.outbox.items).toHaveLength(1);
+
+      token = "token";
+      remote.answers.push = "ok";
+      const before = remote.count("push");
+      channel.triggerPull();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(remote.count("push")).toBe(before + 1);
+      expect(channel.getConnectionState().pushBlocked).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+      expect(remote.count("push")).toBe(before + 1);
+    });
+
+    it("does not send a push twice when triggerPull comes during one", async () => {
+      await open(() => Promise.resolve("token"));
+      remote.answers.push = "unauthorized";
+      await edit();
+      const before = remote.count("push");
+
+      channel.triggerPull();
+      channel.triggerPull();
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(remote.count("push")).toBe(before + 1);
+    });
+  });
+
+  it("gives up a push the signed-in caller may not make", async () => {
+    await open(() => Promise.resolve("token"));
+    remote.answers.push = "forbidden";
+    channel.outbox.add(createMockSyncOperation("op-1", "remote-1", 1));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(channel.deadLetter.items.map((op) => op.id)).toEqual(["op-1"]);
+    expect(channel.outbox.items).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(remote.count("push")).toBe(1);
+  });
+
+  it("gives up a forbidden push when it has no way to sign one", async () => {
+    await open();
+    remote.answers.push = "forbidden";
+    channel.outbox.add(createMockSyncOperation("op-1", "remote-1", 1));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(channel.deadLetter.items).toHaveLength(1);
+  });
+
   it("still stops polling on a rejection that is not about the caller", async () => {
     await open();
     remote.answers.poll = "rejected";
