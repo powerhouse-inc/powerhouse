@@ -135,6 +135,7 @@ describe("inbox chunks deferred on a missing ancestor", () => {
         pushFailureCount: 0,
         receivingPages: false,
         requiresAuth: false,
+        authRefusalCount: 0,
       }),
       onConnectionStateChange: vi.fn().mockReturnValue(() => {}),
       triggerPull: vi.fn(),

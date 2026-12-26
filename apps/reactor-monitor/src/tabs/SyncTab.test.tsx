@@ -59,6 +59,7 @@ const HEALTHY_SNAPSHOT: ConnectionStateSnapshot = {
   pushFailureCount: 0,
   receivingPages: false,
   requiresAuth: false,
+  authRefusalCount: 0,
 };
 
 function inspectionFor(

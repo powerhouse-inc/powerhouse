@@ -46,6 +46,7 @@ const CONNECTED: ConnectionStateSnapshot = {
   pushFailureCount: 0,
   receivingPages: false,
   requiresAuth: false,
+  authRefusalCount: 0,
 };
 
 /** A nonkeyed sync op, so handleInboxAdded drives it through reactor.load. */

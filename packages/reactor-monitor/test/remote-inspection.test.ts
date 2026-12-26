@@ -36,6 +36,7 @@ const SNAPSHOT: ConnectionStateSnapshot = {
   pushFailureCount: 0,
   receivingPages: false,
   requiresAuth: false,
+  authRefusalCount: 0,
 };
 
 const REMOTE_META = {

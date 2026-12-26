@@ -36,16 +36,19 @@ import {
 function snap(
   state: ConnectionStateSnapshot["state"],
   requiresAuth = false,
+  authRefusalCount = requiresAuth ? 3 : 0,
+  lastSuccessUtcMs = 0,
 ): ConnectionStateSnapshot {
   return {
     state,
     failureCount: 0,
-    lastSuccessUtcMs: 0,
+    lastSuccessUtcMs,
     lastFailureUtcMs: 0,
     pushBlocked: false,
     pushFailureCount: 0,
     receivingPages: false,
     requiresAuth,
+    authRefusalCount,
   };
 }
 
@@ -93,6 +96,21 @@ describe("computeAuthGate", () => {
         remotes,
       }),
     ).toBeNull();
+  });
+
+  it.each([
+    [1, null],
+    [2, null],
+    [3, "unauthorized"],
+    [9, "unauthorized"],
+  ])("after %i refusals in a row the gate is %s", (refusals, gate) => {
+    expect(
+      computeAuthGate(
+        true,
+        new Map([[REFUSED_REMOTE, snap("error", true, refusals)]]),
+        { selectedDriveId: REFUSED_DRIVE, remotes },
+      ),
+    ).toBe(gate);
   });
 
   it("does not gate when no drive is selected", () => {
@@ -209,6 +227,56 @@ describe("useDriveAuthGate", () => {
     mocks.selectedDriveId = REFUSED_DRIVE;
     const { result } = renderHook(() => useDriveAuthGate());
     expect(result.current.gate).toBe("unauthorized");
+  });
+
+  describe("when someone signs in on a refused drive", () => {
+    const refuse = (count: number, lastSuccessUtcMs = 0) => {
+      mocks.connectionStates = new Map([
+        [REFUSED_REMOTE, snap("error", true, count, lastSuccessUtcMs)],
+      ]);
+    };
+
+    function signIn() {
+      mocks.selectedDriveId = REFUSED_DRIVE;
+      refuse(7);
+      const view = renderHook(() => useDriveAuthGate());
+      expect(view.result.current.gate).toBe("login");
+      mocks.user = { address: "0xabc" };
+      view.rerender();
+      return view;
+    }
+
+    it("does not hold the refusals from before against them", () => {
+      const { result } = signIn();
+      expect(result.current.gate).toBeNull();
+    });
+
+    it("gates once they were refused as often themselves", () => {
+      const { result, rerender } = signIn();
+      refuse(9);
+      rerender();
+      expect(result.current.gate).toBeNull();
+      refuse(10);
+      rerender();
+      expect(result.current.gate).toBe("unauthorized");
+    });
+
+    it("counts from zero after the drive was served in between", () => {
+      const { result, rerender } = signIn();
+      refuse(3, Date.now() + 1000);
+      rerender();
+      expect(result.current.gate).toBe("unauthorized");
+      refuse(8, Date.now() + 1000);
+      rerender();
+      expect(result.current.gate).toBe("unauthorized");
+    });
+
+    it("asks for a login at once when they sign out again", () => {
+      const { result, rerender } = signIn();
+      mocks.user = undefined;
+      rerender();
+      expect(result.current.gate).toBe("login");
+    });
   });
 
   it("dismiss hides the selected drive and deselects it", () => {

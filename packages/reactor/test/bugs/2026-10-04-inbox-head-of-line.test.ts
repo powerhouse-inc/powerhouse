@@ -119,6 +119,7 @@ describe("the inbox ack across documents applying out of order", () => {
         pushFailureCount: 0,
         receivingPages: false,
         requiresAuth: false,
+        authRefusalCount: 0,
       }),
       onConnectionStateChange: vi.fn().mockReturnValue(() => {}),
       triggerPull: vi.fn(),

@@ -117,6 +117,7 @@ function manager(deadLetters: ISyncDeadLetterStorage, limit: number) {
           pushFailureCount: 0,
           receivingPages: false,
           requiresAuth: false,
+          authRefusalCount: 0,
         }),
         onConnectionStateChange: vi.fn().mockReturnValue(() => {}),
         triggerPull: vi.fn(),

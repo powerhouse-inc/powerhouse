@@ -51,6 +51,7 @@ export async function createRenownCredentialVerifier(
       appDid: appId,
       ...source,
       discover: false,
+      throwOnUnavailable: true,
     });
     return credential !== undefined;
   };

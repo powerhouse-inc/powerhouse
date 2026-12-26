@@ -36,6 +36,7 @@ function wireRemote(name: string, driveId: string): WireRemote {
       pushFailureCount: 0,
       receivingPages: false,
       requiresAuth: false,
+      authRefusalCount: 0,
     },
   };
 }

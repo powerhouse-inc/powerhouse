@@ -40,6 +40,7 @@ const CONNECTED: ConnectionStateSnapshot = {
   pushFailureCount: 0,
   receivingPages: false,
   requiresAuth: false,
+  authRefusalCount: 0,
 };
 
 function served(id: string, documentId: string, ordinal: number, jobId = "") {
