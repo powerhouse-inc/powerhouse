@@ -1,3 +1,20 @@
+## 6.4.0-next.19 (2026-12-26)
+
+### 🚀 Features
+
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+
+### 🩹 Fixes
+
+- **document-model:** let an editor typed with plain EditorProps fit its generated module ([#3505](https://github.com/powerhouse-inc/powerhouse/pull/3505))
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **reactor-browser:** import .phd files of 6.3 documents and keep undos in 6.2 files ([#3495](https://github.com/powerhouse-inc/powerhouse/pull/3495))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.18 (2026-12-17)
 
 ### 🚀 Features

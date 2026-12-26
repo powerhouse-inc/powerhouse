@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/vetra",
-  "version": "6.4.0-next.18",
+  "version": "6.4.0-next.19",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,
@@ -87,7 +87,7 @@
     "vite": "catalog:",
     "vitest": "catalog:"
   },
-  "description": "Vetra \u2014 the agent-first builder platform for the Powerhouse ecosystem. Spec-driven and AI-native development of open-source, decentralized back-ends.",
+  "description": "Vetra — the agent-first builder platform for the Powerhouse ecosystem. Spec-driven and AI-native development of open-source, decentralized back-ends.",
   "keywords": [
     "powerhouse",
     "vetra",

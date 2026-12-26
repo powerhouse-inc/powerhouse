@@ -1,3 +1,21 @@
+## 6.4.0-next.19 (2026-12-26)
+
+### 🚀 Features
+
+- **document-model:** let an operation take its input's fields directly ([#3497](https://github.com/powerhouse-inc/powerhouse/pull/3497))
+
+### 🩹 Fixes
+
+- **reactor:** port of #3543 to next/6.4 ([#3545](https://github.com/powerhouse-inc/powerhouse/pull/3545), [#3543](https://github.com/powerhouse-inc/powerhouse/issues/3543))
+- **reactor:** port of #3542 to next/6.4 ([#3544](https://github.com/powerhouse-inc/powerhouse/pull/3544), [#3542](https://github.com/powerhouse-inc/powerhouse/issues/3542))
+- **codegen:** refuse to generate in a project with 5.x-layout document models ([#3499](https://github.com/powerhouse-inc/powerhouse/pull/3499))
+- **reactor-workflow:** read every page of a drive's nodes when listing its workflows ([#3496](https://github.com/powerhouse-inc/powerhouse/pull/3496))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.4.0-next.18 (2026-12-17)
 
 ### 🚀 Features
