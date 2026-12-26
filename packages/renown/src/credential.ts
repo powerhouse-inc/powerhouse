@@ -183,6 +183,17 @@ function withEip712Domain(
   };
 }
 
+/** Renown did not answer, so nothing is known about the credential. */
+export class RenownUnavailableError extends Error {
+  constructor(cause: unknown) {
+    super(
+      `Renown did not answer: ${cause instanceof Error ? cause.message : String(cause)}`,
+      { cause },
+    );
+    this.name = "RenownUnavailableError";
+  }
+}
+
 export interface FetchDelegationCredentialOptions {
   /** Ethereum address that must have issued the credential. */
   address: string;
@@ -200,6 +211,11 @@ export interface FetchDelegationCredentialOptions {
   discover?: boolean;
   /** Re-verify the EIP-712 proof signature (default true). */
   verifySignature?: boolean;
+  /**
+   * Throw {@link RenownUnavailableError} when Renown does not answer, instead
+   * of returning undefined as for a credential it does not have (default false).
+   */
+  throwOnUnavailable?: boolean;
 }
 
 // Fetch + binding/expiry-validate the credential over the Renown REST API.
@@ -215,6 +231,9 @@ async function fetchDelegationCredentialRest(params: {
     baseUrl,
   );
   const response = await fetch(url, { method: "GET" });
+  if (response.status >= 500 || response.status === 429) {
+    throw new Error(`Failed to get credential: ${response.status}`);
+  }
   if (!response.ok) return undefined;
   const { credential } = (await response.json()) as {
     credential?: PowerhouseVerifiableCredential;
@@ -265,7 +284,8 @@ async function finalizeCredential(
 }
 
 // Fetch the Renown delegation credential for (address, chainId) and validate it
-// delegates to `appDid`; returns it, or undefined if absent/invalid. No throw.
+// delegates to `appDid`; returns it, or undefined if absent/invalid. Throws only
+// with `throwOnUnavailable`.
 export async function fetchDelegationCredential(
   options: FetchDelegationCredentialOptions,
 ): Promise<PowerhouseVerifiableCredential | undefined> {
@@ -277,9 +297,11 @@ export async function fetchDelegationCredential(
     switchboardRequest,
     discover = true,
     verifySignature = true,
+    throwOnUnavailable = false,
   } = options;
   const explicitBaseUrl = options.baseUrl;
   const baseUrl = explicitBaseUrl ?? DEFAULT_RENOWN_URL;
+  let credential: PowerhouseVerifiableCredential | undefined;
   try {
     // A local reader or explicit switchboardUrl is used directly; otherwise
     // discover from the base URL unless the caller already resolved it.
@@ -291,7 +313,7 @@ export async function fetchDelegationCredential(
           ? await resolveSwitchboardEndpoint({ baseUrl })
           : undefined);
 
-    const credential = source
+    credential = source
       ? await new SwitchboardClient(source).getCredential({
           address,
           chainId,
@@ -303,8 +325,13 @@ export async function fetchDelegationCredential(
           appDid,
           baseUrl,
         });
+  } catch (error) {
+    if (throwOnUnavailable) throw new RenownUnavailableError(error);
+    return undefined;
+  }
 
-    if (!credential) return undefined;
+  if (!credential) return undefined;
+  try {
     return await finalizeCredential(credential, chainId, verifySignature);
   } catch {
     return undefined;

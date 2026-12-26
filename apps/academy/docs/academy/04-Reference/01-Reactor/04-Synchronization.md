@@ -319,10 +319,11 @@ type ConnectionStateSnapshot = {
   pushFailureCount: number;
   receivingPages: boolean;
   requiresAuth: boolean; // only meaningful while state === "error"
+  authRefusalCount?: number; // refusals in a row; 0 after a successful poll
 };
 ```
 
-`requiresAuth` is set when the remote rejected the caller as unauthenticated (HTTP 401/403 or a Forbidden GraphQL error) and is only meaningful while `state` is `"error"`. See [Error handling](/academy/Reference/Reactor/ErrorHandling) for the full error taxonomy and `isDriveAuthError`.
+`requiresAuth` is set when the remote rejected the caller as unauthenticated (HTTP 401/403 or a Forbidden GraphQL error) and is only meaningful while `state` is `"error"`. The channel keeps polling with backoff through such a refusal, and `authRefusalCount` counts them. See [Error handling](/academy/Reference/Reactor/ErrorHandling) for the full error taxonomy and `isDriveAuthError`.
 
 ### React hooks
 

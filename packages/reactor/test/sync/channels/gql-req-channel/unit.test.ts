@@ -623,7 +623,7 @@ describe("GqlRequestChannel", () => {
       await channel.shutdown();
     });
 
-    it("should handle jwtHandler errors gracefully", async () => {
+    it("sends nothing when jwtHandler fails", async () => {
       const cursorStorage = createMockCursorStorage();
       const mockFetch = createMockFetch({
         pollSyncEnvelopes: [],
@@ -644,19 +644,13 @@ describe("GqlRequestChannel", () => {
         createMockOperationIndex(),
         createPollTimer(),
       );
-      await channel.init();
 
-      await vi.advanceTimersByTimeAsync(5000);
+      await expect(channel.init()).rejects.toMatchObject({
+        category: "network",
+        message: "Could not sign the request: JWT error",
+      });
 
-      expect(jwtHandler).toHaveBeenCalled();
-      expect(mockFetch).toHaveBeenCalledWith(
-        "https://example.com/graphql",
-        expect.objectContaining({
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }),
-      );
+      expect(mockFetch).not.toHaveBeenCalled();
       await channel.shutdown();
     });
 

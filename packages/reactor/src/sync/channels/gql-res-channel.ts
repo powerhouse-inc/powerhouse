@@ -109,6 +109,7 @@ export class GqlResponseChannel implements IChannel {
       pushFailureCount: 0,
       receivingPages: false,
       requiresAuth: false,
+      authRefusalCount: 0,
     };
   }
 

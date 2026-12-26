@@ -63,7 +63,7 @@ In Connect, read it through these exports of `@powerhousedao/reactor-browser`:
 
 ## Show the connection state
 
-`useConnectionStates()` returns a map from remote name to the channel's connection state. `useConnectionState(remoteName)` returns one. A state has `state`, which is `"connecting"`, `"connected"`, `"disconnected"`, `"reconnecting"` or `"error"`, and `failureCount`, the failures since the last success. `requiresAuth` is `true` while the other reactor refuses the caller.
+`useConnectionStates()` returns a map from remote name to the channel's connection state. `useConnectionState(remoteName)` returns one. A state has `state`, which is `"connecting"`, `"connected"`, `"disconnected"`, `"reconnecting"` or `"error"`, and `failureCount`, the failures since the last success. `requiresAuth` is `true` while the other reactor refuses the caller. The channel goes on asking, at growing intervals of up to five minutes, and `authRefusalCount` is the number of refusals in a row. `syncManager.triggerPull(name)` asks at once.
 
 `ConnectionStateBadge` from `@powerhousedao/design-system/connect` renders a state as a badge. Here `remote` is an entry of `useSyncList()`:
 

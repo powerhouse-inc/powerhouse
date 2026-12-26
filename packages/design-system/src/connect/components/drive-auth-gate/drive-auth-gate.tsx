@@ -58,7 +58,8 @@ export function DriveAuthGate(props: DriveAuthGateProps) {
           </h2>
           <p className="text-sm text-muted-foreground">
             The account you&apos;re signed in with isn&apos;t authorized to view
-            or edit this drive. Only its owner has access.
+            or edit this drive. Ask its owner for access, or sign in with
+            another account.
           </p>
           <button
             type="button"

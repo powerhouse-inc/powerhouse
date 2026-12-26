@@ -245,8 +245,8 @@ describe("GqlRequestChannel Connection State", () => {
       if (polls === 2) {
         return {
           ok: false,
-          status: 401,
-          statusText: "Unauthorized",
+          status: 400,
+          statusText: "Bad Request",
           json: () => Promise.resolve({}),
         };
       }
@@ -297,7 +297,6 @@ describe("GqlRequestChannel Connection State", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(channel.getConnectionState().state).toBe("error");
-    expect(channel.getConnectionState().requiresAuth).toBe(true);
     await channel.shutdown();
   });
 
@@ -322,8 +321,8 @@ describe("GqlRequestChannel Connection State", () => {
       }
       return {
         ok: false,
-        status: 401,
-        statusText: "Unauthorized",
+        status: 400,
+        statusText: "Bad Request",
         json: () => Promise.resolve({}),
       };
     });
@@ -343,7 +342,6 @@ describe("GqlRequestChannel Connection State", () => {
     await channel.init();
     await manualTimer.tick();
     expect(channel.getConnectionState().state).toBe("error");
-    expect(channel.getConnectionState().requiresAuth).toBe(true);
 
     channel.outbox.add(createMockSyncOperation("op-1", "remote-1", 1));
     await vi.waitFor(() => {
@@ -356,7 +354,6 @@ describe("GqlRequestChannel Connection State", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(channel.getConnectionState().state).toBe("error");
-    expect(channel.getConnectionState().requiresAuth).toBe(true);
     await channel.shutdown();
   });
 
@@ -1109,7 +1106,7 @@ describe("GqlRequestChannel Connection State", () => {
     await channel.shutdown();
   });
 
-  it("401 poll error stops polling and transitions to error", async () => {
+  it("401 poll error transitions to error and keeps polling", async () => {
     const mockFetch = createMockFetch((body) => {
       if (body.query.includes("touchChannel")) {
         return {
@@ -1141,11 +1138,11 @@ describe("GqlRequestChannel Connection State", () => {
     );
 
     await channel.init();
-    await manualTimer.tick();
+    await expect(manualTimer.tick()).rejects.toThrow("401 Unauthorized");
 
     expect(channel.getConnectionState().state).toBe("error");
     expect(channel.getConnectionState().requiresAuth).toBe(true);
-    expect(manualTimer.isRunning()).toBe(false);
+    expect(manualTimer.isRunning()).toBe(true);
     await channel.shutdown();
   });
 
@@ -1258,7 +1255,7 @@ describe("GqlRequestChannel Connection State", () => {
     await channel.shutdown();
   });
 
-  it("recovery with auth error stops immediately", async () => {
+  it("recovery with auth error reports it and leaves the poll loop stopped", async () => {
     let touchCount = 0;
     const mockFetch = createMockFetch((body) => {
       if (body.query.includes("touchChannel")) {
@@ -1307,7 +1304,7 @@ describe("GqlRequestChannel Connection State", () => {
     await vi.advanceTimersByTimeAsync(100);
     expect(channel.getConnectionState().state).toBe("error");
     expect(channel.getConnectionState().requiresAuth).toBe(true);
-    // Timer should stay stopped (not restarted)
+    // The loop restarts only once the channel is registered again.
     expect(manualTimer.isRunning()).toBe(false);
     await channel.shutdown();
   });

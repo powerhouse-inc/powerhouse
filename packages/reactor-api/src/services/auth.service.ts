@@ -168,7 +168,8 @@ export type CredentialCheckResult =
   | { ok: false; reason?: string };
 
 // Confirms an authenticated signer's credential is still valid. Injected so
-// AuthService stays agnostic to how/where credentials are verified.
+// AuthService stays agnostic to how/where credentials are verified. Rejects when
+// it could not find out: the caller is then refused, but not told they are.
 export type CredentialVerifier = (params: {
   address: string;
   chainId: number;
@@ -410,7 +411,20 @@ export class AuthService implements ICredentialInvalidator {
         return bearerRefused("Missing credentials", "bad-bearer");
       }
       if (!this.config.skipCredentialVerification) {
-        const check = await this.checkCredential(user, verified);
+        let check: CredentialCheckResult;
+        try {
+          check = await this.checkCredential(user, verified);
+        } catch {
+          // Not a 401: clients read that as a verdict on the person, and a sync
+          // peer as a reason to ask for a login. A 5xx they retry.
+          return new Response(
+            JSON.stringify({ error: "Credential check unavailable" }),
+            {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
         if (!check.ok) {
           return bearerRefused(
             "Credentials no longer valid",
@@ -733,8 +747,8 @@ export class AuthService implements ICredentialInvalidator {
    * Results are cached per (address, chainId, issuer) for a short TTL so the
    * blocking external round-trip is not paid on every request. Concurrent
    * checks for the same key share a single in-flight request, and entries
-   * that resolve to false are evicted immediately so failed or revoked
-   * credentials are re-checked on the next request.
+   * that resolve to false or reject are evicted immediately so failed or
+   * revoked credentials are re-checked on the next request.
    */
   private verifyCredentialExists(
     address: string,
@@ -766,13 +780,22 @@ export class AuthService implements ICredentialInvalidator {
     }
 
     this.pruneCredentialCache(now);
+    const forget = () => {
+      if (this.credentialCache.get(key) === entry) {
+        this.credentialCache.delete(key);
+      }
+    };
     const entry: CredentialCacheEntry = {
-      result: ask().then((result) => {
-        if (!result.ok && this.credentialCache.get(key) === entry) {
-          this.credentialCache.delete(key);
-        }
-        return result;
-      }),
+      result: ask().then(
+        (result) => {
+          if (!result.ok) forget();
+          return result;
+        },
+        (error: unknown) => {
+          forget();
+          throw error;
+        },
+      ),
       expiresAt: now + ttlMs,
       address: address.toLowerCase(),
       chainId,
