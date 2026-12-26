@@ -1,3 +1,13 @@
+## 6.3.13-staging.1 (2026-12-26)
+
+### 🩹 Fixes
+
+- **reactor,connect:** keep a change the remote refused for not knowing the caller ([#3549](https://github.com/powerhouse-inc/powerhouse/pull/3549))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.12 (2026-12-26)
 
 This was a version bump only for @powerhousedao/academy to align it with other projects, there were no code changes.
