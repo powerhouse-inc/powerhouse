@@ -113,6 +113,16 @@ describe("computeAuthGate", () => {
     ).toBe(gate);
   });
 
+  it("gates on the first refusal of a channel that does not count them", () => {
+    const { authRefusalCount: _, ...uncounted } = snap("error", true);
+    expect(
+      computeAuthGate(true, new Map([[REFUSED_REMOTE, uncounted]]), {
+        selectedDriveId: REFUSED_DRIVE,
+        remotes,
+      }),
+    ).toBe("unauthorized");
+  });
+
   it("does not gate when no drive is selected", () => {
     expect(
       computeAuthGate(false, states, {

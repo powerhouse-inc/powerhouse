@@ -52,6 +52,7 @@ function isRefused(
   baseline: SignInBaseline | undefined,
 ): boolean {
   if (snapshot?.state !== "error" || !snapshot.requiresAuth) return false;
+  if (snapshot.authRefusalCount === undefined) return true;
   // A success since then started the count over, so nothing is left to deduct.
   const before =
     baseline && snapshot.lastSuccessUtcMs <= baseline.atUtcMs
@@ -163,7 +164,7 @@ function useSignInBaseline(
         refusals: new Map(
           [...connectionStates].map(([name, snapshot]) => [
             name,
-            snapshot.authRefusalCount,
+            snapshot.authRefusalCount ?? 0,
           ]),
         ),
       }

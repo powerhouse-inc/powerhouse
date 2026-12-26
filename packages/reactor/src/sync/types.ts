@@ -167,8 +167,9 @@ export type ConnectionStateSnapshot = {
    * (401/403 or Forbidden GraphQL error). Only meaningful while state="error". */
   requiresAuth: boolean;
   /** Times in a row the remote refused to serve the caller, each with a fresh
-   * token; 0 again after a successful poll. One may pass by itself. */
-  authRefusalCount: number;
+   * token; 0 again after a successful poll. One may pass by itself. Absent on a
+   * channel that does not count them. */
+  authRefusalCount?: number;
 };
 
 export type ConnectionStateChangedEvent = {
