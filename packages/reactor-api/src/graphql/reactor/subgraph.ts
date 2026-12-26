@@ -306,6 +306,82 @@ export class ReactorSubgraph extends BaseSubgraph {
     }
   }
 
+  /**
+   * Gives the caller the documents a push creates in a drive they may write
+   * to, as createDocument does for one created over GraphQL.
+   *
+   * A document that doesn't exist yet has no parent to inherit a grant from,
+   * so under `defaultProtection` its CREATE_DOCUMENT is refused whatever the
+   * caller holds on the drive, and nobody but a supreme admin could create a
+   * document through sync. The drive is the one the channel syncs, never one
+   * the operations name. Claimed before the push is checked and loaded: the
+   * edge from the drive can arrive in a later push, and a push that is sent
+   * again finds its document here.
+   *
+   * An id a document holds, a deleted one included, or that belongs to
+   * somebody else is left to the checks that follow.
+   */
+  async #claimPushedCreations(
+    envelopes: ReadonlyArray<{
+      channelMeta: { id: string };
+      operations?: ReadonlyArray<{
+        operation: { index: number; action: { type: string; input: unknown } };
+        context: { documentId: string };
+      }> | null;
+    }>,
+    ctx: Context,
+  ): Promise<void> {
+    const address = ctx.user?.address;
+    if (!address || !this.documentPermissionService) return;
+    const seen = new Set<string>();
+    for (const envelope of envelopes) {
+      for (const { operation, context } of envelope.operations ?? []) {
+        const { type, input } = operation.action;
+        if (type !== "CREATE_DOCUMENT" || operation.index !== 0) continue;
+        const documentId = writtenDocumentId(type, input, context.documentId);
+        if (documentId !== context.documentId || seen.has(documentId)) continue;
+        seen.add(documentId);
+        if (
+          await this.authorizationService.canMutate(
+            documentId as CanonicalDocumentId,
+            type,
+            address,
+          )
+        ) {
+          continue;
+        }
+        if (await this.documentPermissionService.getDocumentOwner(documentId)) {
+          continue;
+        }
+        const driveId = this.#channelDriveId(envelope.channelMeta.id);
+        if (
+          !driveId ||
+          !(await this.authorizationService.canWrite(driveId, address))
+        ) {
+          continue;
+        }
+        if (await this.clientsOf(ctx).write.isDocumentIdTaken(documentId)) {
+          continue;
+        }
+        await this.documentPermissionService.initializeDocumentProtection(
+          documentId,
+          address,
+          this.authorizationService.config.defaultProtection,
+        );
+      }
+    }
+  }
+
+  /** The drive a registered channel syncs. */
+  #channelDriveId(channelId: string): CanonicalDocumentId | undefined {
+    try {
+      return this.syncManager.getById(channelId).meta.collectionId
+        .driveId as CanonicalDocumentId;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The address a channel created by this request belongs to, if any. */
   #creatorBinding(ctx: Context): string | undefined {
     return this.syncServingGate ? ctx.user?.address : undefined;
@@ -1520,6 +1596,8 @@ export class ReactorSubgraph extends BaseSubgraph {
               action: "push to",
             });
           }
+
+          await this.#claimPushedCreations(args.envelopes, ctx);
 
           // The rules assertCanApplyActions follows: canMutate per distinct
           // (document, action type) for the operation's own document and, for a

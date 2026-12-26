@@ -2463,6 +2463,103 @@ describe("ReactorSubgraph Permission Checks", () => {
       );
     });
 
+    describe("creating a document in the channel's drive", () => {
+      const create = (documentId: string, index = 0) =>
+        operationFor(documentId, "CREATE_DOCUMENT", index, { documentId });
+
+      const setup = (options: {
+        writesDrive?: boolean;
+        owner?: string;
+        taken?: boolean;
+      }) => {
+        const owners = new Map<string, string>();
+        if (options.owner) owners.set("new-doc", options.owner);
+        vi.mocked(mockAuthorizationService.canMutate!).mockImplementation(
+          (id, _type, address) => Promise.resolve(owners.get(id) === address),
+        );
+        vi.mocked(mockAuthorizationService.canWrite!).mockImplementation(
+          (id, address) =>
+            Promise.resolve(
+              (id === "drive-1" && options.writesDrive !== false) ||
+                owners.get(id) === address,
+            ),
+        );
+        const permissions = {
+          getDocumentOwner: vi.fn((id: string) =>
+            Promise.resolve(owners.get(id) ?? null),
+          ),
+          initializeDocumentProtection: vi.fn((id: string, address: string) => {
+            owners.set(id, address);
+            return Promise.resolve();
+          }),
+        };
+        const { syncManager, inboxAdd } = makeSyncManager();
+        syncManager.getById.mockReturnValue({
+          ...syncManager.getById(),
+          meta: {
+            ...syncManager.getById().meta,
+            collectionId: { driveId: "drive-1" },
+          },
+        });
+        const subgraph = buildSubgraph(mockAuthorizationService, syncManager);
+        (
+          subgraph as unknown as { documentPermissionService: unknown }
+        ).documentPermissionService = permissions;
+        const ctx = createContext({ userAddress: "0xmember" });
+        vi.spyOn(subgraph, "clientsOf" as never).mockReturnValue({
+          write: {
+            isDocumentIdTaken: () => Promise.resolve(options.taken === true),
+          },
+        } as never);
+        return { subgraph, ctx, permissions, inboxAdd };
+      };
+
+      it("gives a new document to a caller who may write to the drive", async () => {
+        const { subgraph, ctx, permissions, inboxAdd } = setup({});
+        await expect(
+          callPushSyncEnvelopes(subgraph, ctx, [
+            create("new-doc"),
+            operationFor("new-doc", "UPGRADE_DOCUMENT", 1, {
+              documentId: "new-doc",
+            }),
+          ]),
+        ).resolves.toBe(true);
+        expect(
+          permissions.initializeDocumentProtection,
+        ).toHaveBeenCalledExactlyOnceWith(
+          "new-doc",
+          "0xmember",
+          mockAuthorizationService.config?.defaultProtection,
+        );
+        expect(inboxAdd).toHaveBeenCalled();
+      });
+
+      it.each([
+        ["may not write to the drive", { writesDrive: false }],
+        ["names an id a document holds", { taken: true }],
+        ["names somebody else's document", { owner: "0xother" }],
+      ])("refuses a caller who %s", async (_name, options) => {
+        const { subgraph, ctx, permissions, inboxAdd } = setup(options);
+        await expect(
+          callPushSyncEnvelopes(subgraph, ctx, [create("new-doc")]),
+        ).rejects.toThrow("Forbidden");
+        expect(permissions.initializeDocumentProtection).not.toHaveBeenCalled();
+        expect(inboxAdd).not.toHaveBeenCalled();
+      });
+
+      it("refuses a write to a missing document that doesn't create it", async () => {
+        const { subgraph, ctx, permissions } = setup({});
+        for (const operation of [
+          operationFor("new-doc", "SET_NAME"),
+          create("new-doc", 3),
+        ])
+          await expect(
+            callPushSyncEnvelopes(subgraph, ctx, [operation]),
+          ).rejects.toThrow("Forbidden");
+        expect(permissions.initializeDocumentProtection).not.toHaveBeenCalled();
+      });
+    });
+
     const childEdge = (relationshipType: string) =>
       operationFor("doc-123", "ADD_RELATIONSHIP", 0, {
         sourceId: "doc-123",
