@@ -207,6 +207,11 @@ export class GqlRequestChannel implements IChannel {
   private connectionState: ConnectionState = "connecting";
   /** Latest unrecoverable error was an auth rejection; cleared on connect. */
   private requiresAuth: boolean = false;
+  /** Refused polls and re-registrations in a row; only a completed poll clears it. */
+  private authRefusalCount: number = 0;
+  /** Runs the pending re-registration attempt now; set while one is waiting. */
+  private retryRecoveryNow: (() => void) | undefined;
+  private recoveryRetryTimer: ReturnType<typeof setTimeout> | null = null;
   private polling = false;
   private polledSinceStart = false;
   private readonly connectionStateCallbacks: Set<ConnectionStateChangeCallback> =
@@ -358,6 +363,7 @@ export class GqlRequestChannel implements IChannel {
       clearTimeout(this.pushRetryTimer);
       this.pushRetryTimer = null;
     }
+    this.clearRecoveryRetry();
 
     this.transitionConnectionState("disconnected");
 
@@ -374,6 +380,7 @@ export class GqlRequestChannel implements IChannel {
       pushFailureCount: this.pushFailureCount,
       receivingPages: this.receivingPages,
       requiresAuth: this.requiresAuth,
+      authRefusalCount: this.authRefusalCount,
     };
   }
 
@@ -386,6 +393,10 @@ export class GqlRequestChannel implements IChannel {
 
   triggerPull(): void {
     if (this.isShutdown) return;
+    if (this.retryRecoveryNow) {
+      this.retryRecoveryNow();
+      return;
+    }
     this.pollTimer.triggerNow();
   }
 
@@ -672,6 +683,7 @@ export class GqlRequestChannel implements IChannel {
     const wasConnected = this.connectionState === "connected";
     this.lastSuccessUtcMs = Date.now();
     this.failureCount = 0;
+    this.authRefusalCount = 0;
     this.polledSinceStart = true;
     this.transitionConnectionState("connected");
     if (
@@ -760,15 +772,44 @@ export class GqlRequestChannel implements IChannel {
       channelError,
     );
 
+    if (isDriveAuthError(err)) {
+      this.noteAuthRefusal();
+      return false;
+    }
+
     if (classification === "unrecoverable") {
       this.stopPolling();
-      this.requiresAuth = isDriveAuthError(err);
+      this.requiresAuth = false;
       this.transitionConnectionState("error");
       return true;
     }
 
     this.transitionConnectionState("error");
     return false;
+  }
+
+  /**
+   * Records that the remote refused the caller. Not final: a token can expire on
+   * its way out of a suspended tab, and a sign-in or a grant can follow, so the
+   * caller goes on trying with backoff. Reported every time, for listeners that
+   * tell a passing refusal from a lasting one.
+   */
+  private noteAuthRefusal(): void {
+    this.requiresAuth = true;
+    this.authRefusalCount++;
+    if (this.connectionState === "error") {
+      this.notifyConnectionState();
+    } else {
+      this.transitionConnectionState("error");
+    }
+  }
+
+  private clearRecoveryRetry(): void {
+    this.retryRecoveryNow = undefined;
+    if (this.recoveryRetryTimer) {
+      clearTimeout(this.recoveryRetryTimer);
+      this.recoveryRetryTimer = null;
+    }
   }
 
   /**
@@ -787,6 +828,7 @@ export class GqlRequestChannel implements IChannel {
     this.stopPolling();
 
     const attemptRecovery = (attempt: number): void => {
+      this.clearRecoveryRetry();
       if (this.isShutdown) {
         this.isRecovering = false;
         return;
@@ -808,6 +850,7 @@ export class GqlRequestChannel implements IChannel {
           this.resumePushAfterRecovery();
         })
         .catch((recoveryError: unknown) => {
+          if (this.isShutdown) return;
           const err =
             recoveryError instanceof Error
               ? recoveryError
@@ -825,21 +868,28 @@ export class GqlRequestChannel implements IChannel {
           this.failureCount++;
           this.lastFailureUtcMs = Date.now();
 
-          if (classification === "unrecoverable") {
+          if (isDriveAuthError(err)) {
+            this.noteAuthRefusal();
+          } else if (classification === "unrecoverable") {
             this.isRecovering = false;
-            this.requiresAuth = isDriveAuthError(err);
+            this.requiresAuth = false;
             this.transitionConnectionState("error");
             return;
+          } else {
+            this.transitionConnectionState("reconnecting");
           }
 
-          this.transitionConnectionState("reconnecting");
           const delay = calculateBackoffDelay(
             attempt,
             this.config.retryBaseDelayMs,
             this.config.retryMaxDelayMs,
             Math.random(),
           );
-          setTimeout(() => attemptRecovery(attempt + 1), delay);
+          this.retryRecoveryNow = () => attemptRecovery(1);
+          this.recoveryRetryTimer = setTimeout(
+            () => attemptRecovery(attempt + 1),
+            delay,
+          );
         });
     };
 
@@ -1193,9 +1243,11 @@ export class GqlRequestChannel implements IChannel {
         this.isPushing = false;
         this.pushBlocked = false;
         this.pushFailureCount = 0;
-        // A stopped poll loop keeps its error; a push says nothing about it.
+        // A stopped or refused poll loop keeps its error; a push says nothing
+        // about it.
         if (
           this.polling &&
+          this.authRefusalCount === 0 &&
           (this.connectionState === "reconnecting" ||
             this.connectionState === "error")
         ) {
@@ -1227,7 +1279,7 @@ export class GqlRequestChannel implements IChannel {
             this.pushFailureCount,
             err,
           );
-          if (this.polling) {
+          if (this.polling && this.authRefusalCount === 0) {
             this.transitionConnectionState("reconnecting");
           }
           this.schedulePushRetry();
@@ -1333,6 +1385,7 @@ export class GqlRequestChannel implements IChannel {
    * Classifies an error as recoverable or unrecoverable based on its type.
    * Recoverable errors are transient and worth retrying (network, 5xx, parse).
    * Unrecoverable errors will not self-heal (auth, client errors, GraphQL rejections).
+   * A poll goes on through an auth error all the same; see noteAuthRefusal.
    */
   private classifyError(error: Error): "recoverable" | "unrecoverable" {
     if (!(error instanceof GraphQLRequestError)) {
@@ -1492,7 +1545,9 @@ export class GqlRequestChannel implements IChannel {
   }
 
   /**
-   * Gets the authorization header value using jwtHandler.
+   * Gets the authorization header value using jwtHandler. A failing handler
+   * fails the request, recoverably: sent unsigned, it would be answered as an
+   * anonymous caller's and read as a refusal of the signed-in one.
    */
   private async getAuthorizationHeader(): Promise<string | undefined> {
     if (!this.config.jwtHandler) {
@@ -1505,7 +1560,10 @@ export class GqlRequestChannel implements IChannel {
         return `Bearer ${token}`;
       }
     } catch (error) {
-      this.logger.error("JWT handler failed: @Error", error);
+      throw new GraphQLRequestError(
+        `Could not sign the request: ${error instanceof Error ? error.message : String(error)}`,
+        "network",
+      );
     }
     return undefined;
   }

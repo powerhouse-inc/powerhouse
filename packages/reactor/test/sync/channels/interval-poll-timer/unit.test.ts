@@ -351,6 +351,27 @@ describe("IntervalPollTimer", () => {
     timer.stop();
   });
 
+  it("starts the backoff over on triggerNow()", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const timer = new IntervalPollTimer(createMockQueue(), {
+      intervalMs: 1000,
+      retryBaseDelayMs: 1000,
+      retryMaxDelayMs: 300_000,
+    });
+    const delegate = vi.fn().mockRejectedValue(new Error("refused"));
+    timer.setDelegate(delegate);
+    timer.start();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+    timer.triggerNow();
+    await vi.advanceTimersByTimeAsync(0);
+    const calls = delegate.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(delegate).toHaveBeenCalledTimes(calls + 1);
+
+    timer.stop();
+  });
+
   it("should not trigger poll when not running", async () => {
     const mockQueue = createMockQueue();
     const timer = new IntervalPollTimer(mockQueue, { intervalMs: 1000 });

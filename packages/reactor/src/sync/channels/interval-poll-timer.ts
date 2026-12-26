@@ -112,10 +112,12 @@ export class IntervalPollTimer implements IPollTimer {
     }
   }
 
+  /** Also starts the backoff over: the caller has a reason to expect better. */
   triggerNow(): void {
     if (!this.running || !this.delegate) {
       return;
     }
+    this.consecutiveFailures = 0;
     this.tick();
   }
 

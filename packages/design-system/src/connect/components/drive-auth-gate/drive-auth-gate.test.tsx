@@ -29,6 +29,9 @@ describe("DriveAuthGate", () => {
         /the account you're signed in with isn't authorized to view or edit this drive/i,
       ),
     ).toBeDefined();
+    expect(
+      screen.getByText(/ask its owner for access, or sign in with another/i),
+    ).toBeDefined();
     expect(screen.getByRole("button", { name: /log out/i })).toBeDefined();
   });
 
