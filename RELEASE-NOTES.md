@@ -1,5 +1,27 @@
 # Release Changelog
 
+## 🚀 **v6.3.11**
+
+A patch release for Connect and the Switchboard: a drive that was refused once no longer stays behind "You don't have access to this drive" until the page is reloaded.
+
+---
+
+### 🐛 Fixes
+
+- **A refused drive recovers by itself** (#3546) — one 401, 403 or `Forbidden` answer stopped a drive's sync for good, and Connect covered the drive until a reload. The channel now asks again with a fresh token, after about a second at first and then at growing intervals of up to five minutes. Connect shows the gate only after three refusals in a row.
+- **Signing in or coming back to the tab retries at once** (#3546) — Connect pulls every refused drive when someone signs in and when the tab becomes visible. Refusals from before the sign-in no longer count against the person who signed in.
+- **A Renown outage no longer looks like a revoked login** (#3546) — a Switchboard that gets no answer from Renown while checking a credential now replies 503 "Credential check unavailable" instead of 401. The request is still refused, and clients retry it.
+- **A request that could not be signed is no longer sent anonymously** (#3546) — sync retries it instead.
+- **The gate says what to do** (#3546) — it no longer claims that only the owner has access, but suggests asking the owner or signing in with another account.
+
+### For developers
+
+- `ConnectionStateSnapshot` has a new optional field, `authRefusalCount`: the refusals in a row, 0 after a successful poll. `requiresAuth` can now turn `false` again without a reload.
+- `syncManager.triggerPull(name)` starts the retry interval over.
+- `fetchDelegationCredential` in `@renown/sdk` takes `throwOnUnavailable`, which throws `RenownUnavailableError` when Renown does not answer. The default is unchanged.
+
+---
+
 ## 🚀 **v6.3.10**
 
 A patch release for the reactor and the switchboard after the 2026-12-26 incident on renown.id: a Postgres switchover left read-model and processor cursors ahead of the operations present, new sign-ins were stored but never projected, and the switchboard process exited when an idle database connection dropped.
