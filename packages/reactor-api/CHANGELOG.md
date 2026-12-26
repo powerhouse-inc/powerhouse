@@ -1,3 +1,13 @@
+## 6.3.12-staging.1 (2026-12-26)
+
+### 🩹 Fixes
+
+- **reactor-api:** let a drive's writers create documents in it through sync ([#3547](https://github.com/powerhouse-inc/powerhouse/pull/3547))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.11 (2026-12-26)
 
 This was a version bump only for @powerhousedao/reactor-api to align it with other projects, there were no code changes.
