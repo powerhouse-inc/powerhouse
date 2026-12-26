@@ -36,8 +36,6 @@ async function main() {
     return;
   }
 
-  console.log(`Database: ${dbPath}`);
-
   const pool = new Pool({ connectionString: dbPath });
 
   const db = new Kysely<any>({
