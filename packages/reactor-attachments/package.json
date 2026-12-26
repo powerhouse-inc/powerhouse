@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/reactor-attachments",
-  "version": "6.3.10-staging.1",
+  "version": "6.3.10",
   "license": "AGPL-3.0-only",
   "type": "module",
   "repository": {

@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/devtools",
-  "version": "6.3.10-staging.1",
+  "version": "6.3.10",
   "publishConfig": {
     "access": "public"
   },

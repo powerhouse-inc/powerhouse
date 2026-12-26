@@ -1,3 +1,7 @@
+## 6.3.10 (2026-12-26)
+
+This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
+
 ## 6.3.10-staging.1 (2026-12-26)
 
 This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
