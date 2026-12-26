@@ -83,6 +83,8 @@ return connection ? (
 
 An operation that the other reactor refuses, or that this reactor cannot apply, moves to the channel's dead letter. Its document's status becomes `ERROR`. For most failures, the sync manager also holds back the document's further received operations until the dead letter is retried or cleared, so the operations after the failed one don't apply out of order.
 
+An operation the other reactor refuses because it doesn't know the caller, for example with a 401 for an expired token, or while nobody is signed in, isn't a failed operation. It stays in the channel's outbox, `pushBlocked` is `true`, and the channel sends it again with a fresh token at growing intervals of up to five minutes. `syncManager.triggerPull(name)` sends it at once. Connect does that when someone signs in and when its tab becomes visible.
+
 To see the failed operations in Connect, open **Settings**, then **About**, and select **Open Inspector**. On the **Remotes** tab, each remote's channel lists them under **Dead Letter**. The Inspector shows them but doesn't retry or clear them.
 
 To retry or clear one in code, use the sync manager's admin methods:

@@ -393,6 +393,8 @@ type ConnectionStateChangedEvent = {
 
 A dead letter is a sync operation that failed and cannot be retried — a bad signature, a hash mismatch, or an unrecoverable transport error. When a channel routes an operation to its dead-letter mailbox, the sync manager logs it, quarantines the document, persists a record to dead-letter storage, and emits `DEAD_LETTER_ADDED`.
 
+A push refused because the remote does not know the caller (a 401, or any refusal while signed out) is not dead-lettered. It stays in the outbox and is retried with a fresh token, with the same backoff as a transient failure; `triggerPull` retries it at once. A signed-in caller who may not write is refused for good.
+
 ```typescript
 type DeadLetterAddedEvent = {
   id: string;

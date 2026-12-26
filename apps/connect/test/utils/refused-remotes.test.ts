@@ -4,11 +4,12 @@ import type { IRenown, User } from "@renown/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { retryRefusedRemotes } from "../../src/utils/refused-remotes.js";
 
-type State = { state: string; requiresAuth: boolean };
+type State = { state: string; requiresAuth: boolean; pushBlocked?: boolean };
 
 const REFUSED: State = { state: "error", requiresAuth: true };
 const FAILED: State = { state: "error", requiresAuth: false };
 const HEALTHY: State = { state: "connected", requiresAuth: false };
+const HOLDING_EDITS: State = { ...HEALTHY, pushBlocked: true };
 
 const person = (address: string) => ({ address }) as User;
 
@@ -89,6 +90,13 @@ describe("retryRefusedRemotes", () => {
     expect(triggerPull).not.toHaveBeenCalled();
     show("visible");
     expect(triggerPull.mock.calls).toEqual([["refused"]]);
+  });
+
+  it("also retries a remote that still reads but could not send edits", () => {
+    start({ holding: HOLDING_EDITS, healthy: HEALTHY });
+    emitUser(person("0xabc"));
+    show("visible");
+    expect(triggerPull.mock.calls).toEqual([["holding"], ["holding"]]);
   });
 
   it("stops listening when told to", () => {

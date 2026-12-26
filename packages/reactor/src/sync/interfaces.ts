@@ -79,7 +79,8 @@ export interface IChannel {
 
   /**
    * Fires a single pull cycle on demand. For Manual poll-behavior remotes this is the
-   * mechanism for syncing without enabling background polling. Implementations that do
+   * mechanism for syncing without enabling background polling. A push waiting for its
+   * retry is sent at once too. Implementations that do
    * not poll (e.g. push-only response channels) should treat this as a no-op.
    */
   triggerPull(): void;
