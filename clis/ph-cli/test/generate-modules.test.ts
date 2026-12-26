@@ -28,7 +28,7 @@ import { startGeneratePiece } from "../src/services/generate-piece.js";
 import { startGenerateProcessor } from "../src/services/generate-processor.js";
 import { startGenerateSubgraph } from "../src/services/generate-subgraph.js";
 import type { GeneratePieceArgs } from "../src/types.js";
-import { createProject, writeJson } from "./generated-project.js";
+import { createProject, linkPackages, writeJson } from "./generated-project.js";
 import { writeLegacyModel } from "./legacy-model.js";
 import { copyLegacySubgraph } from "./subgraph-project.js";
 
@@ -131,7 +131,10 @@ afterAll(() => {
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "ph-generate-modules-")));
-  cpSync(base, root, { recursive: true });
+  // On Windows cpSync copies a junction's target, which then misses its dependencies.
+  const linked = join(base, "node_modules");
+  cpSync(base, root, { recursive: true, filter: (path) => path !== linked });
+  linkPackages(root);
   logged = [];
   warned = [];
   vi.spyOn(console, "log").mockImplementation((line: string) => {
