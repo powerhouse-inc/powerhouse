@@ -4,6 +4,7 @@ import {
   buildAndSignCredential,
   fetchDelegationCredential,
   recoverCredentialSigner,
+  RenownUnavailableError,
   verifyCredentialSignature,
   type SignCredentialTypedData,
 } from "../src/credential.js";
@@ -154,6 +155,58 @@ describe("fetchDelegationCredential", () => {
       baseUrl: BASE,
     });
     expect(result).toBeUndefined();
+  });
+
+  describe("with throwOnUnavailable", () => {
+    const ask = (extra: { switchboardUrl?: string } = {}) =>
+      fetchDelegationCredential({
+        address: account.address,
+        chainId: 1,
+        appDid: APP_DID,
+        baseUrl: BASE,
+        throwOnUnavailable: true,
+        ...extra,
+      });
+
+    it.each([429, 500, 503])("throws on a %i", async (status) => {
+      mockFetch({}, status);
+      await expect(ask()).rejects.toThrow(RenownUnavailableError);
+    });
+
+    it("throws when the request fails", async () => {
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(
+        new TypeError("fetch failed"),
+      );
+      await expect(ask()).rejects.toThrow(RenownUnavailableError);
+    });
+
+    it("throws when the switchboard does not answer", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response("Bad gateway", { status: 502 }),
+      );
+      await expect(
+        ask({ switchboardUrl: "https://switchboard.test/graphql" }),
+      ).rejects.toThrow(RenownUnavailableError);
+    });
+
+    it("still answers undefined for a credential Renown does not have", async () => {
+      mockFetch({ error: "Not found" }, 404);
+      await expect(ask()).resolves.toBeUndefined();
+    });
+
+    it("still answers undefined for a credential that is not the caller's", async () => {
+      const credential = await validCredential();
+      mockFetch({
+        credential: {
+          ...credential,
+          credentialSubject: {
+            ...credential.credentialSubject,
+            id: "did:key:other-app",
+          },
+        },
+      });
+      await expect(ask()).resolves.toBeUndefined();
+    });
   });
 
   it("returns undefined for an expired credential", async () => {

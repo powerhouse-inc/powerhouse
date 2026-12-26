@@ -41,6 +41,15 @@ describe("createRenownCredentialVerifier", () => {
     expect(result).toBe(false);
   });
 
+  it("passes on that Renown did not answer, rather than call it a no", async () => {
+    mockResolveSwitchboardEndpoint.mockResolvedValue(undefined);
+    mockFetchDelegationCredential.mockRejectedValue(new Error("unavailable"));
+    const verify = await createRenownCredentialVerifier();
+    await expect(
+      verify({ address: "0xabc", chainId: 1, appId: "did:key:app" }),
+    ).rejects.toThrow("unavailable");
+  });
+
   it("resolves discovery once at creation, not per verify", async () => {
     mockResolveSwitchboardEndpoint.mockResolvedValue("http://sb.test/graphql");
     mockFetchDelegationCredential.mockResolvedValue(undefined);
@@ -60,6 +69,7 @@ describe("createRenownCredentialVerifier", () => {
       switchboardUrl: "http://sb.test/graphql",
       baseUrl: undefined,
       discover: false,
+      throwOnUnavailable: true,
     });
   });
 
@@ -77,6 +87,7 @@ describe("createRenownCredentialVerifier", () => {
       switchboardUrl: undefined,
       baseUrl: "http://renown.test",
       discover: false,
+      throwOnUnavailable: true,
     });
   });
 });

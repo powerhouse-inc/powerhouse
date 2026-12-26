@@ -189,6 +189,7 @@ export class LocalChannel implements IChannel {
       pushFailureCount: this.pushFailureCount,
       receivingPages: false,
       requiresAuth: false,
+      authRefusalCount: 0,
     };
   }
 

@@ -77,6 +77,7 @@ const DEFAULT_SNAPSHOT: ConnectionStateSnapshot = {
   pushFailureCount: 0,
   receivingPages: false,
   requiresAuth: false,
+  authRefusalCount: 0,
 };
 
 // Inert mailbox: a proxy remote carries no live sync operations tab-side.

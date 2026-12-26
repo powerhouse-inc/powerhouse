@@ -175,20 +175,32 @@ describe("Fault-Injection Sync", () => {
   });
 
   // -----------------------------------------------------------------------
-  // Test 1: Poll 401 -> stops polling (unrecoverable)
+  // Test 1: Poll 401 -> reported as a refusal, recovers on next tick
   // -----------------------------------------------------------------------
-  it("poll 401 stops polling (unrecoverable)", async () => {
+  it("poll 401 reports a refusal and recovers on next tick", async () => {
     faultInjector.injectFault("pollSyncEnvelopes", {
       type: "http",
       statusCode: 401,
       statusText: "Unauthorized",
     });
 
+    await manualTimer.tick().catch(() => {});
+
+    expect(channel.getConnectionState()).toMatchObject({
+      state: "error",
+      failureCount: 1,
+      requiresAuth: true,
+      authRefusalCount: 1,
+    });
+    expect(manualTimer.isRunning()).toBe(true);
+
     await manualTimer.tick();
 
-    expect(channel.getConnectionState().state).toBe("error");
-    expect(manualTimer.isRunning()).toBe(false);
-    expect(channel.getConnectionState().failureCount).toBe(1);
+    expect(channel.getConnectionState()).toMatchObject({
+      state: "connected",
+      requiresAuth: false,
+      authRefusalCount: 0,
+    });
   });
 
   // -----------------------------------------------------------------------
@@ -241,9 +253,9 @@ describe("Fault-Injection Sync", () => {
   });
 
   // -----------------------------------------------------------------------
-  // Test 4: Channel deleted + auth error on recovery -> stops
+  // Test 4: Channel deleted + auth error on recovery -> retries
   // -----------------------------------------------------------------------
-  it("channel deleted with auth error on recovery stops", async () => {
+  it("channel deleted with auth error on recovery retries and succeeds", async () => {
     await serverSyncManager.remove(CHANNEL_ID);
 
     // Queue a 403 for the recovery touchChannel
@@ -257,11 +269,27 @@ describe("Fault-Injection Sync", () => {
     await manualTimer.tick();
     expect(channel.getConnectionState().state).toBe("reconnecting");
 
-    // Recovery touchChannel -> 403 (unrecoverable)
-    await vi.advanceTimersByTimeAsync(500);
-
-    expect(channel.getConnectionState().state).toBe("error");
+    // Recovery touchChannel -> 403, reported and tried again with backoff
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(10);
+        expect(channel.getConnectionState()).toMatchObject({
+          state: "error",
+          requiresAuth: true,
+        });
+      },
+      { timeout: 2000, interval: 0 },
+    );
     expect(manualTimer.isRunning()).toBe(false);
+
+    await vi.waitFor(
+      async () => {
+        await vi.advanceTimersByTimeAsync(50);
+        expect(channel.getConnectionState().state).toBe("connecting");
+      },
+      { timeout: 2000, interval: 0 },
+    );
+    expect(manualTimer.isRunning()).toBe(true);
   });
 
   // -----------------------------------------------------------------------

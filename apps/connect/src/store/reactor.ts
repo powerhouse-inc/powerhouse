@@ -73,6 +73,7 @@ import { createWorkerReactorClientModule } from "../reactor-worker-client.js";
 import { closeDeletedSelection } from "../utils/deleted-selection.js";
 import { closeWithin } from "../utils/close-within.js";
 import { reloadForWorker } from "../utils/poisoned-store-budget.js";
+import { retryRefusedRemotes } from "../utils/refused-remotes.js";
 import { startupOwningStores } from "../utils/worker-startup.js";
 import {
   createAppReactorClient,
@@ -676,6 +677,10 @@ export async function createReactor(
 
   setDocumentCache(documentCache);
   setRenown(renown);
+  retryRefusedRemotes(
+    renown,
+    () => reactorClientModule?.reactorModule?.syncModule?.syncManager,
+  );
   setFeatures(features);
 
   // Add default/remote drives in the background so the app renders immediately.
