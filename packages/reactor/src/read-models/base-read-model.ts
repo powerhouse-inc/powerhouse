@@ -52,6 +52,13 @@ export const DEFAULT_COMMIT_CHUNK_SIZE = 50;
 /** Matches the executor's own default, so both paths yield on the same cadence. */
 export const DEFAULT_READ_MODEL_YIELD_DEADLINE_MS = 50;
 
+/**
+ * Rows written up to this long before a stored cursor count as written after
+ * it when a cursor above the index head is rewound: the cursor's timestamp is
+ * the host's clock and a row's is the database's.
+ */
+const CURSOR_CLOCK_MARGIN_MS = 60_000;
+
 export const defaultReadModelIndexingConfig: ReadModelIndexingConfig = {
   commitChunkSize: DEFAULT_COMMIT_CHUNK_SIZE,
   yieldDeadlineMs: DEFAULT_READ_MODEL_YIELD_DEADLINE_MS,
@@ -294,8 +301,13 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
       if (this.config.startFrom === "head") {
         const watermark = this.settledWatermark();
         const settled = await watermark.refresh();
+        const status = watermark.status();
         // The head, not settledThrough: any open write elsewhere holds that at 0.
-        const head = Math.max(settled, watermark.status().head);
+        // Never past the last row, though: the sequence can run ahead of it.
+        const head = Math.min(
+          Math.max(settled, status.head),
+          status.indexHead ?? status.head,
+        );
         await this.initializeState(head);
         this.resetCursor(head);
         this.initialized = true;
@@ -307,6 +319,10 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
 
     this.resetCursor(stored);
     this.initialized = true;
+    const indexHead = await this.indexHeadAtBoot();
+    if (indexHead !== undefined) {
+      await this.rewindIfAboveHead(indexHead);
+    }
     if (this.config.applySkippedWhenSupported) {
       await this.applySkippedDocuments();
     }
@@ -347,6 +363,11 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
         unmark();
       },
     };
+  }
+
+  async rewindAboveHead(indexHead: number): Promise<void> {
+    if (!this.initialized) return;
+    await this.rewindIfAboveHead(indexHead);
   }
 
   async sweep(
@@ -437,6 +458,14 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
   /** Called after the cursor advances. */
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   protected onCursorAdvanced(appliedThrough: number): void {}
+
+  /** Called after a cursor above the index head went back to `appliedThrough`. */
+  protected onCursorRewound(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    appliedThrough: number,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    indexHead: number,
+  ): void {}
 
   /** Writes through `trx` when given: the purge fence's transaction. */
   protected async commitOperations(
@@ -711,6 +740,108 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
     } finally {
       heartbeat.stop(`through ordinal ${seen}`);
     }
+  }
+
+  /** Undefined without a probe; settledAtBoot reports that failure next. */
+  private async indexHeadAtBoot(): Promise<number | undefined> {
+    const watermark = this.settledWatermark();
+    try {
+      await watermark.refresh();
+    } catch {
+      return undefined;
+    }
+    return watermark.status().indexHead;
+  }
+
+  /**
+   * A cursor above the highest ordinal present skips every ordinal handed out
+   * again below it. A stored one goes back, by compare-and-set, to the highest
+   * ordinal whose row it was written after: rows that landed below it later
+   * were never applied. One only this process holds goes back to the stored
+   * value, as after a failover that lost the latest writes. A concurrent
+   * writer wins the compare-and-set; the next tick looks again.
+   */
+  private async rewindIfAboveHead(indexHead: number): Promise<void> {
+    const applied = this.cursor.appliedThrough;
+    if (applied <= indexHead && this.persisted <= indexHead) return;
+
+    const row = await this.db
+      .selectFrom("ViewState")
+      .select(["lastOrdinal", "lastOperationTimestamp"])
+      .where("readModelId", "=", this.config.readModelId)
+      .executeTakeFirst();
+    if (row === undefined) {
+      await this.initializeState(0);
+      this.lowered(0);
+      this.onCursorRewound(0, indexHead);
+      return;
+    }
+
+    let to = row.lastOrdinal;
+    if (row.lastOrdinal > indexHead) {
+      to = await this.highestWrittenBefore(
+        indexHead,
+        row.lastOperationTimestamp,
+      );
+      if (to === 0 && indexHead === 0) {
+        to = row.lastOrdinal;
+      }
+      if (to === row.lastOrdinal) return;
+      const result = await this.db
+        .updateTable("ViewState")
+        .set({ lastOrdinal: to, lastOperationTimestamp: new Date() })
+        .where("readModelId", "=", this.config.readModelId)
+        .where("lastOrdinal", "=", row.lastOrdinal)
+        .executeTakeFirst();
+      if (Number(result.numUpdatedRows) === 0) return;
+      this.catchUpLogger.warn(
+        "@consumer cursor @stored is above the highest ordinal in the operation index, @head; rewound to @to",
+        this.consumerId,
+        row.lastOrdinal,
+        indexHead,
+        to,
+      );
+    }
+
+    if (to >= applied) {
+      this.persisted = to;
+      return;
+    }
+    if (row.lastOrdinal > indexHead) {
+      this.resetCursor(to);
+    } else if (applied > indexHead) {
+      this.catchUpLogger.warn(
+        "@consumer cursor @applied is above the highest ordinal in the operation index, @head; back to its stored @to",
+        this.consumerId,
+        applied,
+        indexHead,
+        to,
+      );
+      this.resetCursor(to);
+    } else {
+      this.lowered(to);
+    }
+    this.onCursorRewound(to, indexHead);
+  }
+
+  /** The highest ordinal at or below `through` whose row is older than `writtenAt`, by the margin. */
+  private async highestWrittenBefore(
+    through: number,
+    writtenAt: Date,
+  ): Promise<number> {
+    const cutoff = new Date(
+      new Date(writtenAt).getTime() - CURSOR_CLOCK_MARGIN_MS,
+    );
+    if (Number.isNaN(cutoff.getTime())) return 0;
+    const row = await (this.db as unknown as Kysely<StorageDatabase>)
+      .selectFrom("operation_index_operations")
+      .select("ordinal")
+      .where("ordinal", "<=", through)
+      .where("writeTimestampUtcMs", "<", cutoff)
+      .orderBy("ordinal", "desc")
+      .limit(1)
+      .executeTakeFirst();
+    return row === undefined ? 0 : Number(row.ordinal);
   }
 
   /** Without a probe, boot replay applies but leaves the cursor to sweeps. */

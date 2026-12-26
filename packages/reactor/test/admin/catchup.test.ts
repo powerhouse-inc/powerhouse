@@ -4,7 +4,7 @@ import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { Kysely } from "kysely";
+import { Kysely, sql } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -161,11 +161,72 @@ describe("catchup on a store", () => {
 
   it("reports the head, the settled value and every cursor with its lag", async () => {
     const status = await readCatchUpStatus(db);
-    expect(status).toMatchObject({ head: 6, settledThrough: 6, waitingOn: [] });
+    expect(status).toMatchObject({
+      head: 6,
+      indexHead: 6,
+      settledThrough: 6,
+      waitingOn: [],
+    });
     expect(status.cursors).toEqual([
-      { kind: "read-model", id: "document-indexer", lastOrdinal: 2, lag: 4 },
-      { kind: "read-model", id: "document-view", lastOrdinal: 6, lag: 0 },
-      { kind: "processor", id: "pkg:drive:0", lastOrdinal: 5, lag: 1 },
+      {
+        kind: "read-model",
+        id: "document-indexer",
+        lastOrdinal: 2,
+        lag: 4,
+        aboveIndexHead: 0,
+      },
+      {
+        kind: "read-model",
+        id: "document-view",
+        lastOrdinal: 6,
+        lag: 0,
+        aboveIndexHead: 0,
+      },
+      {
+        kind: "processor",
+        id: "pkg:drive:0",
+        lastOrdinal: 5,
+        lag: 1,
+        aboveIndexHead: 0,
+      },
+    ]);
+  });
+
+  it("measures lag from the highest row, and flags a cursor above it", async () => {
+    await sql`select setval(pg_get_serial_sequence('reactor.operation_index_operations', 'ordinal'), 36)`.execute(
+      db,
+    );
+    await db
+      .updateTable("ViewState")
+      .set({ lastOrdinal: 36 })
+      .where("readModelId", "=", "document-view")
+      .execute();
+
+    const status = await readCatchUpStatus(db);
+
+    expect(status).toMatchObject({ head: 36, indexHead: 6, settledThrough: 6 });
+    expect(status.cursors).toEqual([
+      {
+        kind: "read-model",
+        id: "document-indexer",
+        lastOrdinal: 2,
+        lag: 4,
+        aboveIndexHead: 0,
+      },
+      {
+        kind: "read-model",
+        id: "document-view",
+        lastOrdinal: 36,
+        lag: 0,
+        aboveIndexHead: 30,
+      },
+      {
+        kind: "processor",
+        id: "pkg:drive:0",
+        lastOrdinal: 5,
+        lag: 1,
+        aboveIndexHead: 0,
+      },
     ]);
   });
 

@@ -334,6 +334,14 @@ export class ProcessorQueue {
     });
   }
 
+  /** Lowers the cursor now; the manager routes what lies above it again. */
+  lowerCursor(through: number): Promise<void> {
+    const { cursor } = this.options;
+    if (cursor.lastOrdinal <= through) return Promise.resolve();
+    cursor.lastOrdinal = through;
+    return this.persist();
+  }
+
   /** Stops cursor writes now; queued tasks still run before the disconnect. */
   close(): Promise<void> {
     if (this.closed) return Promise.resolve();

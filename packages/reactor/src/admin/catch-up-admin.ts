@@ -24,11 +24,18 @@ export type CatchUpCursorRow = {
 };
 
 export type CatchUpStoreStatus = {
+  /** The ordinal sequence's last value, which can run ahead of every row. */
   head: number;
+  /** The highest ordinal present in the operation index. */
+  indexHead: number;
   settledThrough: number;
   waitingOn: string[];
   sessions: WatermarkSession[];
-  cursors: Array<CatchUpCursorRow & { lag: number }>;
+  /**
+   * `lag` counts from the index head. A cursor `aboveIndexHead` would skip the
+   * ordinals a failover or restore hands out again; the reactor rewinds it.
+   */
+  cursors: Array<CatchUpCursorRow & { lag: number; aboveIndexHead: number }>;
 };
 
 export type RescanChange = CatchUpCursorRow & { lowered: number };
@@ -84,17 +91,24 @@ export async function readCatchUpStatus(
     new ConsoleLogger(["catchup"]),
   );
   await watermark.refresh();
-  const { head, settledThrough, waitingOn } = watermark.status();
+  const {
+    head,
+    settledThrough,
+    waitingOn,
+    indexHead = head,
+  } = watermark.status();
   const sessions = await describeWaitingSessions(db, waitingOn);
   const cursors = await readCursors(db);
   return {
     head,
+    indexHead,
     settledThrough,
     waitingOn,
     sessions,
     cursors: cursors.map((cursor) => ({
       ...cursor,
-      lag: Math.max(0, head - cursor.lastOrdinal),
+      lag: Math.max(0, indexHead - cursor.lastOrdinal),
+      aboveIndexHead: Math.max(0, cursor.lastOrdinal - indexHead),
     })),
   };
 }
