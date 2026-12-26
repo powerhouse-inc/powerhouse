@@ -1213,6 +1213,50 @@ export class ProcessorManager
     return this.advancing;
   }
 
+  /**
+   * A processor's cursor never passes the manager's, so each one above it goes
+   * back with it: the manager routes everything above it again, and a
+   * processor bound later backfills from there.
+   */
+  protected override onCursorRewound(
+    appliedThrough: number,
+    indexHead: number,
+  ): void {
+    this.highestRoutedOrdinal = Math.min(
+      this.highestRoutedOrdinal,
+      appliedThrough,
+    );
+    const bound = new Set<string>();
+    for (const { tracked, queue } of this.allBound()) {
+      bound.add(tracked.processorId);
+      if (tracked.lastOrdinal <= appliedThrough) continue;
+      this.warnRewound(
+        tracked.processorId,
+        tracked.lastOrdinal,
+        appliedThrough,
+        indexHead,
+      );
+      void queue.lowerCursor(appliedThrough);
+    }
+    for (const row of [...this.cursorCache.values()]) {
+      if (bound.has(row.processorId)) continue;
+      if (row.status === RELEASED_CURSOR_STATUS) continue;
+      if (row.lastOrdinal <= appliedThrough) continue;
+      this.warnRewound(
+        row.processorId,
+        row.lastOrdinal,
+        appliedThrough,
+        indexHead,
+      );
+      void this.writeCursor(row, {
+        lastOrdinal: appliedThrough,
+        status: row.status as ProcessorCursorState["status"],
+        lastError: row.lastError ?? undefined,
+        lastErrorTimestamp: row.lastErrorTimestamp ?? undefined,
+      });
+    }
+  }
+
   /** Every bound processor may now move up to the manager's cursor. */
   protected override onCursorAdvanced(appliedThrough: number): void {
     const advances: Promise<void>[] = [];
@@ -1236,6 +1280,21 @@ export class ProcessorManager
         error,
       );
     }
+  }
+
+  private warnRewound(
+    processorId: string,
+    from: number,
+    to: number,
+    indexHead: number,
+  ): void {
+    this.logger.warn(
+      "Processor '@ProcessorId' cursor @From rewound to @To with the processor manager's; the highest ordinal in the operation index is @Head",
+      processorId,
+      from,
+      to,
+      indexHead,
+    );
   }
 
   private highWater(): number {
