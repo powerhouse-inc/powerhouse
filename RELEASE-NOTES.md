@@ -1,5 +1,19 @@
 # Release Changelog
 
+## 🚀 **v6.3.10**
+
+A patch release for the reactor and the switchboard after the 2026-12-26 incident on renown.id: a Postgres switchover left read-model and processor cursors ahead of the operations present, new sign-ins were stored but never projected, and the switchboard process exited when an idle database connection dropped.
+
+---
+
+### 🐛 Fixes
+
+- **Read-model and processor cursors can no longer sit ahead of the operation index** (#3542) — after a CloudNativePG switchover the ordinal sequence reported values ahead of the rows present; the settled watermark settled past the last real row and cursors skipped every new operation silently. The watermark now stops at the highest ordinal present, and a cursor above it is rewound at start-up and on every catch-up tick. `catchup status` reports the index head and `aboveIndexHead` per cursor.
+- **An idle database connection drop no longer kills the switchboard** (#3543) — `instrumentPgPool` attaches an `'error'` listener to each pool, so a switchover, failover or restart logs the error and the pool recovers on the next query.
+- **The switchboard migrate script no longer logs the database URL** (#3540) — the Postgres password was printed at every start.
+
+---
+
 ## 🚀 **v6.3.9**
 
 A release for Switchboard and Connect: the supergraph runs in-process, and wallet sign-in ships only open-source code. Both changes are breaking for a few setups; the migration guide below lists them.
