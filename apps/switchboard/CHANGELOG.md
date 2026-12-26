@@ -1,3 +1,13 @@
+## 6.3.10-staging.1 (2026-12-26)
+
+### 🩹 Fixes
+
+- **switchboard:** stop logging the database url in the migrate script ([#3540](https://github.com/powerhouse-inc/powerhouse/pull/3540))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.9 (2026-12-23)
 
 This was a version bump only for @powerhousedao/switchboard to align it with other projects, there were no code changes.

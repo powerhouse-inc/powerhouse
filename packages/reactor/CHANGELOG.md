@@ -1,3 +1,14 @@
+## 6.3.10-staging.1 (2026-12-26)
+
+### 🩹 Fixes
+
+- **reactor:** handle idle PostgreSQL client errors on instrumented pools ([#3543](https://github.com/powerhouse-inc/powerhouse/pull/3543))
+- **reactor:** never settle or hold cursors above the operation index head ([#3542](https://github.com/powerhouse-inc/powerhouse/pull/3542))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.9 (2026-12-23)
 
 This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.

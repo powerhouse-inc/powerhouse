@@ -1,3 +1,15 @@
+## 6.3.10-staging.1 (2026-12-26)
+
+### 🩹 Fixes
+
+- **reactor:** never settle or hold cursors above the operation index head ([#3542](https://github.com/powerhouse-inc/powerhouse/pull/3542))
+- **reactor:** handle idle PostgreSQL client errors on instrumented pools ([#3543](https://github.com/powerhouse-inc/powerhouse/pull/3543))
+- **switchboard:** stop logging the database url in the migrate script ([#3540](https://github.com/powerhouse-inc/powerhouse/pull/3540))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.9 (2026-12-23)
 
 This was a version bump only, there were no code changes.
