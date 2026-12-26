@@ -690,7 +690,11 @@ app.post("/admin/users", requireAdmin, (req, res) => {
    - User's Renown credentials may have been revoked
    - Re-authenticate through the wallet connection
 
-4. **"Forbidden"**
+4. **"Credential check unavailable"** (HTTP 503)
+   - The Switchboard could not reach Renown to check the credential
+   - Nothing is wrong with the session: clients retry, and Connect keeps syncing on its own
+
+5. **"Forbidden"**
    - User's wallet address not in allowed roles
    - Check role configuration and user permissions
 

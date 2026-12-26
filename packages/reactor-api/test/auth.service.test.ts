@@ -414,6 +414,29 @@ describe("AuthService.authenticateRequest()", () => {
       expect(mockVerifyCredential).toHaveBeenCalledTimes(1);
     });
 
+    it("answers 503, not 401, when the credential could not be checked", async () => {
+      mockVerifyCredential.mockRejectedValue(new Error("Renown is down"));
+
+      const result = await authenticate(makeService());
+
+      expect(result).toBeInstanceOf(Response);
+      expect((result as Response).status).toBe(503);
+      expect(await (result as Response).json()).toEqual({
+        error: "Credential check unavailable",
+      });
+    });
+
+    it("checks again on the next request after a check that failed", async () => {
+      const service = makeService();
+      mockVerifyCredential.mockRejectedValueOnce(new Error("Renown is down"));
+
+      await authenticate(service);
+      const second = await authenticate(service);
+
+      expect(second).not.toBeInstanceOf(Response);
+      expect(mockVerifyCredential).toHaveBeenCalledTimes(2);
+    });
+
     it("shares a single in-flight fetch across concurrent requests", async () => {
       const service = makeService();
 

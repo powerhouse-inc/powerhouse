@@ -8,7 +8,8 @@ type VerifiedCredential =
     : never;
 
 // Confirms an authenticated signer's credential is still valid. Injected so
-// AuthService stays agnostic to how/where credentials are verified.
+// AuthService stays agnostic to how/where credentials are verified. Rejects when
+// it could not find out: the caller is then refused, but not told they are.
 export type CredentialVerifier = (params: {
   address: string;
   chainId: number;
@@ -206,11 +207,24 @@ export class AuthService implements ICredentialInvalidator {
         });
       }
       if (!this.config.skipCredentialVerification) {
-        const credentialExists = await this.verifyCredentialExists(
-          user.address,
-          user.chainId,
-          verified.issuer,
-        );
+        let credentialExists: boolean;
+        try {
+          credentialExists = await this.verifyCredentialExists(
+            user.address,
+            user.chainId,
+            verified.issuer,
+          );
+        } catch {
+          // Not a 401: clients read that as a verdict on the person, and a sync
+          // peer as a reason to ask for a login. A 5xx they retry.
+          return new Response(
+            JSON.stringify({ error: "Credential check unavailable" }),
+            {
+              status: 503,
+              headers: { "content-type": "application/json" },
+            },
+          );
+        }
         if (!credentialExists) {
           return new Response(
             JSON.stringify({ error: "Credentials no longer valid" }),
@@ -407,8 +421,8 @@ export class AuthService implements ICredentialInvalidator {
    * Results are cached per (address, chainId, issuer) for a short TTL so the
    * blocking external round-trip is not paid on every request. Concurrent
    * checks for the same key share a single in-flight request, and entries
-   * that resolve to false are evicted immediately so failed or revoked
-   * credentials are re-checked on the next request.
+   * that resolve to false or reject are evicted immediately so failed or
+   * revoked credentials are re-checked on the next request.
    */
   private verifyCredentialExists(
     address: string,
@@ -430,13 +444,20 @@ export class AuthService implements ICredentialInvalidator {
     }
 
     this.pruneCredentialCache(now);
+    const forget = () => {
+      if (this.credentialCache.get(key) === entry) {
+        this.credentialCache.delete(key);
+      }
+    };
     const entry: CredentialCacheEntry = {
       exists: this.fetchCredentialExists(address, chainId, appId).then(
         (exists) => {
-          if (!exists && this.credentialCache.get(key) === entry) {
-            this.credentialCache.delete(key);
-          }
+          if (!exists) forget();
           return exists;
+        },
+        (error: unknown) => {
+          forget();
+          throw error;
         },
       ),
       expiresAt: now + ttlMs,
