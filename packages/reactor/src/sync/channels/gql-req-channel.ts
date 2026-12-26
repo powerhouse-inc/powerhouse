@@ -16,6 +16,7 @@ import {
   ChannelError,
   GraphQLRequestError,
   isDriveAuthError,
+  isUnidentifiedCallerError,
   isRecoverableGraphQLError,
 } from "../errors.js";
 import type {
@@ -389,6 +390,7 @@ export class GqlRequestChannel implements IChannel {
 
   triggerPull(): void {
     if (this.isShutdown) return;
+    this.retryPushNow();
     if (this.retryRecoveryNow) {
       this.retryRecoveryNow();
       return;
@@ -1230,7 +1232,8 @@ export class GqlRequestChannel implements IChannel {
    * Fire-and-forget push with retry on recoverable errors.
    * On success, clears push blocked state. On recoverable error, blocks
    * further pushes and schedules a retry. On unrecoverable error, moves
-   * ops to deadLetter.
+   * ops to deadLetter. A caller the remote does not know is recoverable: the
+   * token expired on its way, or a sign-in follows.
    */
   private attemptPush(syncOps: SyncOperation[]): void {
     this.isPushing = true;
@@ -1265,9 +1268,9 @@ export class GqlRequestChannel implements IChannel {
           return;
         }
 
-        const classification = this.classifyError(err);
+        const unidentified = isUnidentifiedCallerError(err);
 
-        if (classification === "recoverable") {
+        if (unidentified || this.classifyError(err) === "recoverable") {
           this.pushFailureCount++;
           this.pushBlocked = true;
           this.logger.error(
@@ -1276,7 +1279,10 @@ export class GqlRequestChannel implements IChannel {
             err,
           );
           if (this.polling && this.authRefusalCount === 0) {
-            this.transitionConnectionState("reconnecting");
+            this.requiresAuth = unidentified;
+            this.transitionConnectionState(
+              unidentified ? "error" : "reconnecting",
+            );
           }
           this.schedulePushRetry();
         } else {
@@ -1348,20 +1354,30 @@ export class GqlRequestChannel implements IChannel {
       Math.random(),
     );
 
-    this.pushRetryTimer = setTimeout(() => {
-      this.pushRetryTimer = null;
+    this.pushRetryTimer = setTimeout(() => this.retryPush(), delay);
+  }
 
-      if (this.isShutdown) return;
+  private retryPush(): void {
+    this.pushRetryTimer = null;
 
-      const allItems = this.outbox.items;
-      if (allItems.length === 0) {
-        this.pushBlocked = false;
-        this.pushFailureCount = 0;
-        return;
-      }
+    if (this.isShutdown) return;
 
-      this.attemptPush([...allItems]);
-    }, delay);
+    const allItems = this.outbox.items;
+    if (allItems.length === 0) {
+      this.pushBlocked = false;
+      this.pushFailureCount = 0;
+      return;
+    }
+
+    this.attemptPush([...allItems]);
+  }
+
+  /** Makes a waiting push retry now, and starts its backoff over. */
+  private retryPushNow(): void {
+    if (!this.pushRetryTimer) return;
+    clearTimeout(this.pushRetryTimer);
+    this.pushFailureCount = 0;
+    this.retryPush();
   }
 
   /**
@@ -1381,7 +1397,8 @@ export class GqlRequestChannel implements IChannel {
    * Classifies an error as recoverable or unrecoverable based on its type.
    * Recoverable errors are transient and worth retrying (network, 5xx, parse).
    * Unrecoverable errors will not self-heal (auth, client errors, GraphQL rejections).
-   * A poll goes on through an auth error all the same; see noteAuthRefusal.
+   * A poll goes on through an auth error all the same; see noteAuthRefusal. So
+   * does a push whose caller the remote does not know; see attemptPush.
    */
   private classifyError(error: Error): "recoverable" | "unrecoverable" {
     if (!(error instanceof GraphQLRequestError)) {
@@ -1648,6 +1665,7 @@ export class GqlRequestChannel implements IChannel {
     if (authHeader) {
       headers["Authorization"] = authHeader;
     }
+    const unsigned = this.config.jwtHandler !== undefined && !authHeader;
 
     this.logger.verbose(
       "GQL request @channelId @operation @url vars=@variables",
@@ -1690,6 +1708,8 @@ export class GqlRequestChannel implements IChannel {
         `GraphQL request failed: ${response.status} ${response.statusText}`,
         "http",
         response.status,
+        [],
+        unsigned,
       );
     }
 
@@ -1730,6 +1750,7 @@ export class GqlRequestChannel implements IChannel {
         "graphql",
         undefined,
         result.errors.map((error) => error.extensions?.code),
+        unsigned,
       );
     }
 
