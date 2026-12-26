@@ -1,5 +1,6 @@
 import { InfiniteQueryObserver, MutationObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as GraphQLClientModule from "@powerhousedao/reactor-browser/graphql-client";
 import type * as RuntimeClientModule from "./runtime-client.js";
 import {
   catalogQuery,
@@ -13,9 +14,13 @@ import { schemaFetch } from "../../test/runtime-schema.js";
 
 const ambientRenownTokenProvider = vi.fn();
 
-vi.mock("@powerhousedao/reactor-browser/graphql-client", () => ({
-  ambientRenownTokenProvider,
-}));
+vi.mock(
+  "@powerhousedao/reactor-browser/graphql-client",
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof GraphQLClientModule>()),
+    ambientRenownTokenProvider,
+  }),
+);
 
 function jsonResponse(data: unknown): Response {
   return new Response(JSON.stringify({ data }), {
@@ -58,6 +63,21 @@ describe("gql (via fetchConnections)", () => {
     const [, init] = fetchMock.mock.calls[0];
     expect(init.headers).toMatchObject({
       authorization: "Bearer token-123",
+    });
+  });
+
+  // A 6.4 switchboard refuses a bearer that names no host.
+  it("asks for a bearer that names the switchboard", async () => {
+    ambientRenownTokenProvider.mockResolvedValue("token-123");
+    stubFetch();
+
+    await runtimeClient
+      .createRuntimeClient("http://a:4001/graphql")
+      .fetchConnections();
+
+    expect(ambientRenownTokenProvider).toHaveBeenCalledWith({
+      url: "http://a:4001/graphql",
+      aud: "a:4001",
     });
   });
 
