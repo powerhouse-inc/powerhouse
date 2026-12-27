@@ -63,7 +63,7 @@ function Layout() {
 ```
 
 - The sidebar shows icons only. `title` is the item's tooltip and accessible name. `description` shows in the tooltip under it. An item without an `icon` shows the first letter of its title.
-- On a phone, `AppLayout` shows `ConnectSidebar` as a bar at the bottom of every page: the logo, the items and the account menu. An app that needs the room can hide `[data-connect-sidebar]` for as long as it has another way back to it. A person can choose a row at the top instead, in **Settings > Appearance**. A sidebar of your own keeps the place its markup gives it.
+- On a phone, `AppLayout` shows `ConnectSidebar` as a bar at the bottom of every page: the logo, the items, and the account menu. An app that needs the room can hide `[data-connect-sidebar]` for as long as it has another way back to it. A person can choose a row at the top instead, in **Settings > Appearance**. A sidebar of your own keeps the place its markup gives it.
 - A plain `href` loads all of Connect again, so use it for external links only. For a link inside Connect, navigate through the router, as the **Focus** item does, or render the router's `Link`. `isPlainClick` leaves modified clicks, such as a new tab, to the browser.
 
 ## Build your own layout
