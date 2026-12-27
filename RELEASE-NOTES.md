@@ -1,5 +1,34 @@
 # Release Changelog
 
+## 🚀 **v6.3.16**
+
+A patch release for Connect: a drive you remove and add again comes back, and is no longer deleted on the server. Settings have a new page.
+
+---
+
+### 🐛 Fixes
+
+- **Removing a drive and adding it again no longer deletes it for everyone** (#3560) — Connect recorded the removal as a deletion and sent it to the server when the drive was added again, which also happens on a reload for drives the environment provides. The drive is now loaded fresh from the server instead. This also covers drives removed with an earlier version, as long as the server still has them.
+- **"Shared deps out of date" checks the installed version** (#3561) — it looked at the newest one in the registry, and kept a warning after an update.
+- **The theme switch works after the loading screen** (#3561) — on some pages, choosing light or dark did nothing.
+
+### ✨ New settings page (#3561)
+
+- **Account** — your Renown name and picture, sign out, and the analytics choice, which could not be changed after the cookie banner.
+- **Drives** — every drive with its sync state. Removing one now asks first and says what is lost.
+- **Packages** — one line per package, with visible Install and Update buttons, Update all, and details on click.
+- **Diagnostics, Storage and About** — the inspector, the connected servers, clearing local data, and the versions, ready to copy for a bug report.
+- On a phone, settings open as a list. Default Editors is gone: it had no effect.
+
+### ⚠️ For package and project authors
+
+- `genericSettingsTabs` has no `danger-zone` and `default-editors` any more. A project file that spreads one of them has to use another tab, such as `drives` or `storage`. Links to `/settings/danger-zone` lead to Drives.
+- A settings tab can name its `group`: `you`, `workspace` or `developer`. Without one it is listed under Workspace.
+
+✅ **What to try:** open the settings, and remove a test drive and add it again.
+
+---
+
 ## 🚀 **v6.3.15**
 
 A patch release for Connect: people are shown with their Renown name and picture instead of an ENS lookup, and the account menu links to Renown.
