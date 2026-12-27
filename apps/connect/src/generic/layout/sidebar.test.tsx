@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const account = vi.hoisted(() => ({
+  user: undefined as { address: string; profile?: object } | undefined,
+  loaded: undefined as object | undefined,
+}));
 
 const drive = {
   header: { id: "d1", name: "Team chat", meta: { preferredEditor: "chat" } },
@@ -15,7 +20,9 @@ vi.mock(
   () => import("../../utils/drive-badge-total.js"),
 );
 vi.mock("@powerhousedao/design-system/connect", () => ({
-  ConnectSidebar: () => null,
+  ConnectSidebar: (props: { profileUrl?: string }) => (
+    <div data-testid="sidebar" data-profile-url={props.profileUrl} />
+  ),
   ConnectTooltipProvider: (props: { children?: React.ReactNode }) =>
     props.children,
   SidebarAddDriveItem: () => null,
@@ -43,10 +50,11 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
         }
       : undefined,
   useIsAddDriveEnabled: () => false,
-  useRenownProfile: () => undefined,
+  useRenown: () => ({ baseUrl: "https://renown.example/" }),
+  useRenownProfile: () => account.loaded,
   useLinkProps: () => ({ href: "/d/team-chat", onClick: vi.fn() }),
   useSelectedDriveSafe: () => [undefined],
-  useUser: () => undefined,
+  useUser: () => account.user,
 }));
 vi.mock("@powerhousedao/connect-core/router", () => ({
   useNavRoutes: () => [],
@@ -62,6 +70,8 @@ vi.mock("../pages/use-drive-auth-gate.js", () => ({
   useVisibleDrives: () => [drive],
 }));
 
+afterEach(cleanup);
+
 describe("Connect's sidebar drives", () => {
   it("marks a drive with the badge its app gives it", async () => {
     const { SidebarDriveItems } = await import("./sidebar.js");
@@ -69,5 +79,28 @@ describe("Connect's sidebar drives", () => {
     expect(JSON.parse(screen.getByTestId("item").dataset.badge!)).toEqual({
       unread: true,
     });
+  });
+});
+
+describe("Connect's account menu", () => {
+  const address = "0xaaa1";
+
+  it.each([
+    ["the profile stored at sign-in", { avatarUrl: "a" }, undefined],
+    ["the profile Renown sends now", undefined, { name: "Ann" }],
+  ])("links to Renown with %s", async (_, profile, loaded) => {
+    Object.assign(account, { user: { address, profile }, loaded });
+    const { Sidebar } = await import("./sidebar.js");
+    render(<Sidebar />);
+    expect(screen.getByTestId("sidebar").dataset.profileUrl).toBe(
+      "https://renown.example/profile/0xaaa1",
+    );
+  });
+
+  it("has no link for an address without a profile", async () => {
+    Object.assign(account, { user: { address }, loaded: undefined });
+    const { Sidebar } = await import("./sidebar.js");
+    render(<Sidebar />);
+    expect(screen.getByTestId("sidebar").dataset.profileUrl).toBe("");
   });
 });
