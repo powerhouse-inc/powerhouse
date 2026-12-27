@@ -1,3 +1,13 @@
+## 6.3.15-staging.1 (2026-12-27)
+
+### 🚀 Features
+
+- **connect,design-system,reactor-browser:** names and pictures come from Renown, no more ENS lookup ([#3557](https://github.com/powerhouse-inc/powerhouse/pull/3557))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.14 (2026-12-27)
 
 This was a version bump only for @renown/sdk to align it with other projects, there were no code changes.
