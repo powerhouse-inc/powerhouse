@@ -1,14 +1,19 @@
 import type { HomeScreenItemSize } from "@powerhousedao/design-system/connect";
 import { useTheme } from "@powerhousedao/reactor-browser";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, PanelBottom, PanelTop, Sun } from "lucide-react";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
 import { setDriveOrder, useDriveOrder } from "../launcher/drive-order.js";
-import { setPhoneDock, usePhoneDock } from "../layout/phone-dock.js";
+import { setPhoneMenu, usePhoneMenu } from "../layout/phone-menu.js";
 
 const THEMES = [
   { value: "light", label: "Light", Icon: Sun },
   { value: "dark", label: "Dark", Icon: Moon },
   { value: "system", label: "System", Icon: Monitor },
+] as const;
+
+const MENUS = [
+  { value: "bottom", label: "Bottom", Icon: PanelBottom },
+  { value: "top", label: "Top", Icon: PanelTop },
 ] as const;
 
 const SIZES: Array<{
@@ -31,7 +36,7 @@ export const Appearance: React.FC = () => {
   const [preferences, setPreferences] = useHomeTilesPreferences();
   const { theme, isSystem, setTheme } = useTheme();
   const order = useDriveOrder();
-  const phoneDock = usePhoneDock();
+  const phoneMenu = usePhoneMenu();
   return (
     <div className="max-w-2xl space-y-6">
       <h2 className="hidden text-lg font-semibold text-foreground md:block">
@@ -68,22 +73,38 @@ export const Appearance: React.FC = () => {
         </div>
       </fieldset>
       {/* Only where it changes something: this is a choice per device. */}
-      <label className="flex items-start gap-3 text-sm sm:hidden">
-        <input
-          type="checkbox"
-          role="switch"
-          className="mt-0.5"
-          checked={phoneDock}
-          onChange={(event) => setPhoneDock(event.target.checked)}
-        />
-        <span>
-          <span className="block text-foreground">Dock</span>
-          <span className="block text-muted-foreground">
-            Connect's menu stays at the bottom, with your drives in a row,
-            instead of the row at the top.
-          </span>
-        </span>
-      </label>
+      <fieldset className="sm:hidden">
+        <legend className="mb-2 text-sm font-semibold text-foreground">
+          Menu
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {MENUS.map(({ value, label, Icon }) => (
+            <label
+              key={value}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm text-foreground transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring ${
+                phoneMenu === value
+                  ? "border-foreground bg-muted"
+                  : "border-border hover:bg-muted/50"
+              }`}
+            >
+              <input
+                type="radio"
+                name="phone-menu"
+                value={value}
+                checked={phoneMenu === value}
+                onChange={() => setPhoneMenu(value)}
+                className="sr-only"
+              />
+              <Icon size={16} aria-hidden /> {label}
+            </label>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {phoneMenu === "bottom"
+            ? "Your drives in a bar at the bottom of every page."
+            : "A row at the top. Tap the drive's name to switch."}
+        </p>
+      </fieldset>
       <div>
         <h3 className="text-sm font-semibold text-foreground">Home page</h3>
         <p className="mt-1 text-xs text-muted-foreground">

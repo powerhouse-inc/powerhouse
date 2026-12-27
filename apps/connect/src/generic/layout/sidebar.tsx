@@ -35,7 +35,7 @@ import { ErrorBoundary } from "@powerhousedao/connect/components/shared";
 import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
 import { DriveLauncher } from "../launcher/drive-launcher.js";
 import { useAppDriveBadge } from "../drive-badge.js";
-import { usePhoneDock } from "./phone-dock.js";
+import { usePhoneMenu } from "./phone-menu.js";
 
 function DriveSidebarItem(props: {
   drive: DocumentDriveDocument;
@@ -161,12 +161,12 @@ function useShownPage() {
 }
 
 /** Connect's sidebar: home, drives, nav routes, and the person's menu. On a
- * phone it is a row above the page, or a dock under it for who chose that. */
+ * phone it is a bar under the page, or a row above it for who chose that. */
 export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
   const { drive, isSettings, isHome, title, hasPages } = useShownPage();
-  const wantsDock = usePhoneDock();
-  // The dock is always there. The row leaves settings the one they have.
-  const phone = wantsDock && !collapsed ? "dock" : isSettings ? "none" : "top";
+  const phoneMenu = usePhoneMenu();
+  // The bar is on every page. The row leaves settings the one they have.
+  const phone = phoneMenu === "bottom" ? "dock" : isSettings ? "none" : "top";
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&

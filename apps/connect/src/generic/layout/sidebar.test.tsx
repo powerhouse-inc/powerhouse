@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const account = vi.hoisted(() => ({
@@ -98,14 +98,19 @@ describe("Connect's sidebar drives", () => {
 });
 
 describe("Connect's sidebar on a phone", () => {
-  it("leaves the whole screen to settings, which have a row of their own", async () => {
+  it("keeps the bar in settings, whose own row a row at the top makes way for", async () => {
     const { Sidebar } = await import("./sidebar.js");
-    const { rerender } = render(<Sidebar />);
-    expect(screen.getByTestId("sidebar").dataset.phone).toBe("top");
+    const { setPhoneMenu } = await import("./phone-menu.js");
+    const phone = () => screen.getByTestId("sidebar").dataset.phone;
     account.matches = [{ routeId: "/settings" }];
-    rerender(<Sidebar />);
-    expect(screen.getByTestId("sidebar").dataset.phone).toBe("none");
+    const { rerender } = render(<Sidebar />);
+    expect(phone()).toBe("dock");
+    act(() => setPhoneMenu("top"));
+    expect(phone()).toBe("none");
     account.matches = [];
+    rerender(<Sidebar />);
+    expect(phone()).toBe("top");
+    act(() => setPhoneMenu("bottom"));
   });
 });
 

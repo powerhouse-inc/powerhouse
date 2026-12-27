@@ -9,8 +9,8 @@ import { ConnectSidebarHeader } from "./sidebar-header.js";
 import { SidebarHome } from "./sidebar-home.js";
 
 /**
- * What the sidebar is on a phone. "top": a row above the page, whose title
- * opens the items. "dock": the items in a row under the page. "none": nothing.
+ * What the sidebar is on a phone. "dock": a bar under the page with the items.
+ * "top": a row above the page, whose title opens them. "none": nothing.
  */
 export type SidebarPhoneForm = "top" | "dock" | "none";
 
@@ -56,7 +56,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
   showDebug,
   onDebugClick,
   loadingUser: _loadingUser,
-  phone = "top",
+  phone = "dock",
   phoneTitle,
   phoneIcon,
   phoneItems = true,
@@ -101,11 +101,11 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
       maxWidth={maxWidth}
       minWidth={minWidth}
       className={
-        "group/connect relative items-stretch border-r border-sidebar-border max-sm:border-r-0 max-sm:data-[phone=dock]:border-t max-sm:data-[phone=none]:hidden max-sm:data-[phone=top]:z-30 max-sm:data-[phone=top]:items-center max-sm:data-[phone=top]:border-b max-sm:data-[phone=top]:pt-[env(safe-area-inset-top)] max-sm:data-[phone=top]:pb-0 " +
+        "group/connect relative items-stretch border-r border-sidebar-border max-sm:border-r-0 max-sm:data-open:z-70! max-sm:data-[phone=dock]:border-t max-sm:data-[phone=none]:hidden max-sm:data-[phone=top]:z-30 max-sm:data-[phone=top]:items-center max-sm:data-[phone=top]:border-b max-sm:data-[phone=top]:pt-[env(safe-area-inset-top)] max-sm:data-[phone=top]:pb-0 " +
         (props.className ?? "")
       }
     >
-      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:pt-0">
+      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:min-h-14 max-sm:justify-center max-sm:pt-0">
         <SidebarHome
           onClick={
             onClick &&
