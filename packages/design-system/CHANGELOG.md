@@ -1,3 +1,7 @@
+## 6.3.14 (2026-12-27)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
 ## 6.3.14-staging.1 (2026-12-27)
 
 ### 🩹 Fixes
