@@ -1,3 +1,7 @@
+## 6.3.16 (2026-12-27)
+
+This was a version bump only, there were no code changes.
+
 ## 6.3.16-staging.1 (2026-12-27)
 
 ### 🚀 Features
