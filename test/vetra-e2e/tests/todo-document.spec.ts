@@ -426,6 +426,10 @@ test("Install Package in Consumer Project", async ({ browser }) => {
       .waitFor({ state: "hidden", timeout: 60_000 });
 
     // Step 6: Open the settings page
+    // Settings are in the account menu.
+    await page
+      .getByRole("button", { name: "Open Account" })
+      .click({ timeout: 30_000 });
     const settingsLink = page.getByRole("link", {
       name: "Settings",
       exact: true,
@@ -579,6 +583,10 @@ test("Change registry URL at runtime and install from new registry", async () =>
   // -------------------------------------------------------------------
   console.log("Uninstalling test-package-vetra via the Package Manager UI...");
 
+  // Settings are in the account menu.
+  await page
+    .getByRole("button", { name: "Open Account" })
+    .click({ timeout: 30_000 });
   const settingsLink = page.getByRole("link", {
     name: "Settings",
     exact: true,

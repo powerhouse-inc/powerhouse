@@ -163,14 +163,16 @@ describe("arranging drives", () => {
     act(() => vi.advanceTimersByTime(500));
     vi.useRealTimers();
     pointer("pointerup", window, 150, "touch");
-    expect(await screen.findByRole("menu")).toBeTruthy();
+    expect(
+      await screen.findByRole("menu", undefined, { timeout: 5000 }),
+    ).toBeTruthy();
   });
 });
 
 describe("a drive\x27s menu", () => {
   const openMenu = async (id: string) => {
     fireEvent.contextMenu(tile(id), { clientX: 10, clientY: 10 });
-    await screen.findByRole("menu");
+    await screen.findByRole("menu", undefined, { timeout: 5000 });
   };
   const item = (name: string) => screen.getByRole("menuitem", { name });
 

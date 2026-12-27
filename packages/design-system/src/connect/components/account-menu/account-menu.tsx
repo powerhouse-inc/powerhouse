@@ -46,7 +46,7 @@ const THEMES = [
 ] as const;
 
 const ROW =
-  "flex h-9 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-left text-sm font-medium text-foreground outline-none hover:bg-accent focus-visible:bg-accent aria-[current=page]:bg-accent max-sm:h-13 max-sm:rounded-xl max-sm:bg-accent max-sm:px-4 max-sm:text-base";
+  "flex h-9 w-full cursor-pointer items-center gap-3 rounded-md px-2 text-left text-sm font-medium text-foreground outline-none hover:bg-foreground/8 focus-visible:bg-foreground/8 aria-[current=page]:bg-foreground/8 max-sm:h-13 max-sm:rounded-xl max-sm:bg-foreground/6 max-sm:px-4 max-sm:text-base";
 
 function Row(props: {
   icon: ComponentType<{ size?: number }>;
@@ -69,7 +69,7 @@ function ThemeChoice() {
   const { theme, isSystem, setTheme } = useTheme();
   const chosen = isSystem ? "system" : theme;
   return (
-    <fieldset className="flex gap-0.5 rounded-lg bg-muted p-0.5 max-sm:rounded-xl max-sm:p-1">
+    <fieldset className="flex gap-0.5 rounded-lg bg-foreground/6 p-0.5 max-sm:rounded-xl max-sm:p-1">
       <legend className="sr-only">Theme</legend>
       {THEMES.map(({ value, label, Icon }) => (
         <label
@@ -109,7 +109,7 @@ function Person(props: AccountMenuProps & { address: `0x${string}` }) {
     );
   };
   return (
-    <div className="flex items-center gap-3 p-2  max-sm:px-1 max-sm:pb-4">
+    <div className="flex items-center gap-3 p-2 max-sm:px-1 max-sm:pb-4">
       <span className="flex max-sm:hidden">
         <ENSAvatar address={address} avatarUrl={avatarUrl} size="40px" />
       </span>
@@ -137,7 +137,7 @@ function Person(props: AccountMenuProps & { address: `0x${string}` }) {
           target="_blank"
           rel="noopener noreferrer"
           aria-label="View on Renown"
-          className="flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium sm:hidden"
+          className="flex h-11 items-center gap-2 rounded-full bg-foreground/6 px-4 text-sm font-medium sm:hidden"
         >
           Renown <ExternalLink size={14} />
         </a>
@@ -170,7 +170,7 @@ function MenuContent(props: AccountMenuProps & { close: () => void }) {
       {address ? (
         <Person {...props} address={address} />
       ) : (
-        <div className="p-2   max-sm:px-1">
+        <div className="p-2 max-sm:px-1">
           <p className="text-sm font-semibold max-sm:text-xl">
             You are not signed in
           </p>

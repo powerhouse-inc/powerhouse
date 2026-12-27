@@ -60,8 +60,9 @@ export const HomeScreenItem = function HomeScreenItem(
       aria-current={href ? props["aria-current"] : undefined}
       className={twMerge(
         grown
-          ? "relative flex w-28 cursor-pointer flex-col items-center justify-start overflow-hidden rounded-xl p-3 text-center text-sm text-foreground hover:hover-effect sm:w-36 lg:w-44"
-          : "relative flex h-24 w-40 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-md p-2 text-center text-sm text-foreground hover:hover-effect",
+          ? "relative flex w-28 cursor-pointer flex-col items-center justify-start overflow-hidden rounded-xl p-3 text-center text-sm text-foreground hover:hover-effect max-sm:w-full max-sm:px-1 sm:w-36 lg:w-44"
+          : // On a phone an app icon in a grid; elsewhere the compact tile.
+            "relative flex h-24 w-40 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-md p-2 text-center text-sm text-foreground hover:hover-effect max-sm:h-auto max-sm:w-full max-sm:justify-start max-sm:rounded-2xl max-sm:px-0.5",
         containerClassName,
         onClick && "cursor-pointer",
       )}
@@ -90,7 +91,7 @@ export const HomeScreenItem = function HomeScreenItem(
         </div>
       ) : (
         <div className="mx-auto pb-2">
-          <div className="relative">
+          <div className="relative max-sm:[&>*:first-child]:size-14! max-sm:[&>*:first-child]:object-contain">
             {icon || (
               <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
                 <span className="w-6 text-primary-foreground">
@@ -107,7 +108,7 @@ export const HomeScreenItem = function HomeScreenItem(
           className={
             grown
               ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground"
-              : "w-full max-w-full truncate px-2 text-foreground"
+              : "w-full max-w-full truncate px-2 text-foreground max-sm:line-clamp-2 max-sm:px-0 max-sm:text-xs/tight  max-sm:font-medium max-sm:wrap-break-word max-sm:whitespace-normal"
           }
         >
           {title}
@@ -117,7 +118,17 @@ export const HomeScreenItem = function HomeScreenItem(
             </span>
           )}
         </h3>
-        {description && <p className="text-muted-foreground">{description}</p>}
+        {description && (
+          <p
+            className={twMerge(
+              "text-muted-foreground",
+              // Four in a row leave no room for it.
+              !grown && "max-sm:hidden",
+            )}
+          >
+            {description}
+          </p>
+        )}
       </div>
       {shareable && (
         <div className="absolute top-0 left-2 mb-2">
