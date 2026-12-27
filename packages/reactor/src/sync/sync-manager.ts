@@ -64,6 +64,7 @@ import {
 } from "./delivery-tracking.js";
 import {
   ChannelError,
+  DriveRemovedHereError,
   GraphQLRequestError,
   InvalidDeadLetterCursorError,
   isDriveAuthError,
@@ -1306,12 +1307,20 @@ export class SyncManager
     collectionId: DriveCollectionId,
     channelConfig: ChannelConfig,
     filter: RemoteFilter = { documentId: [], scope: [], branch: "" },
-    options: RemoteOptions = { sinceTimestampUtcMs: "0" },
+    requested: RemoteOptions = { sinceTimestampUtcMs: "0" },
     id?: string,
     peer?: PeerManifest | null,
   ): Promise<Remote> {
     if (this.isShutdown) {
       throw new Error("SyncManager is shutdown and cannot add remotes");
+    }
+
+    const { refuseRemovedDrive, ...options } = requested;
+    if (
+      refuseRemovedDrive &&
+      (await this.wasDeletedHere(collectionId.driveId, filter.branch))
+    ) {
+      throw new DriveRemovedHereError(collectionId.driveId);
     }
 
     if (this.remotes.has(name)) {
@@ -1383,6 +1392,20 @@ export class SyncManager
 
     await this.activateRemote(remote, unheard, 0);
     return remote;
+  }
+
+  private async wasDeletedHere(
+    documentId: string,
+    branch: string,
+  ): Promise<boolean> {
+    const operations = await this.reactor.getOperations(
+      documentId,
+      { branch: branch || "main", scopes: ["document"] },
+      { actionTypes: ["DELETE_DOCUMENT"] },
+    );
+    return Object.values(operations).some(({ results }) =>
+      results.some(({ error, deniedReason }) => !error && !deniedReason),
+    );
   }
 
   triggerPull(name: string): void {

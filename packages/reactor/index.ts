@@ -620,6 +620,7 @@ export {
   DRIVE_AUTH_ERROR_MESSAGES,
   DriveRequestError,
   isDriveAuthError,
+  isDriveRemovedHereError,
   isRecoverableGraphQLError,
   RECOVERABLE_GRAPHQL_ERROR_CODES,
   Mailbox,

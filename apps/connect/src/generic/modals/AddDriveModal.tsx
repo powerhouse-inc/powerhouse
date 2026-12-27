@@ -1,3 +1,4 @@
+import { isDriveRemovedHereError } from "@powerhousedao/reactor";
 import { toast } from "@powerhousedao/connect/services";
 import {
   newDriveError,
@@ -127,6 +128,11 @@ export function AddDriveModal() {
         }
       })();
     } catch (e) {
+      if (isDriveRemovedHereError(e))
+        toast(
+          "You removed this drive from this browser. To add it again, first clear this browser's data in the settings.",
+          { type: "connect-warning" },
+        );
       console.error(e);
     }
   };

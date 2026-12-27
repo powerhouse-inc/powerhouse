@@ -66,6 +66,12 @@ export type RemoteOptions = {
    * claimed the channel.
    */
   boundAddress?: string;
+  /**
+   * Makes `add` refuse, with a `DriveRemovedHereError`, a drive that was deleted
+   * in this reactor. For a client whose deletion of a drive means "not here any
+   * more"; a server hands its deletions on, so it leaves this out. Not stored.
+   */
+  refuseRemovedDrive?: boolean;
 };
 
 export type RemoteFilter = {

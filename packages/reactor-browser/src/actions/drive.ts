@@ -246,9 +246,14 @@ export async function addRemoteDrive(
               },
             },
             undefined,
-            options?.pollBehavior
-              ? { pollBehavior: options.pollBehavior }
-              : undefined,
+            {
+              // Removing a drive here must not delete it for everyone when
+              // it is added again.
+              refuseRemovedDrive: true,
+              ...(options?.pollBehavior && {
+                pollBehavior: options.pollBehavior,
+              }),
+            },
           )
           .finally(() => inFlightRemoteRegistrations.delete(collectionId.key));
         inFlightRemoteRegistrations.set(collectionId.key, registration);
