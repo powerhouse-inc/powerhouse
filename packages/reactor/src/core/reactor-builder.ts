@@ -455,6 +455,7 @@ export class ReactorBuilder {
   private instrumentedPools: PoolInstrumentation[] = [];
   private catchUpConfig: CatchUpConfig = defaultCatchUpConfig;
   private catchUpPriority: CatchUpPriority = new CatchUpPriority();
+  private unusedRemoteRetentionMs = 0;
   private processorTiming: ProcessorTimingSettings =
     new ProcessorTimingSettings();
   private memoryTelemetry: MemoryTelemetry | undefined;
@@ -618,6 +619,16 @@ export class ReactorBuilder {
    */
   withCatchUpPriority(priority: CatchUpPriority): this {
     this.catchUpPriority = priority;
+    return this;
+  }
+
+  /**
+   * Removes a sync remote this reactor serves once its client has not polled
+   * for this long. Only with a channel scheme; `withSync` sets it on its own
+   * builder. 0, the default, keeps every remote.
+   */
+  withUnusedRemoteRetentionMs(retentionMs: number): this {
+    this.unusedRemoteRetentionMs = retentionMs;
     return this;
   }
 
@@ -1564,6 +1575,7 @@ export class ReactorBuilder {
       const syncBuilder = new SyncBuilder().withChannelFactory(
         this.buildSchemeChannelFactory(this.channelScheme, this.logger, queue),
       );
+      syncBuilder.withUnusedRemoteRetentionMs(this.unusedRemoteRetentionMs);
       if (groupCommit) syncBuilder.withStorageFlusher(groupCommit.flusher);
       syncModule = syncBuilder.buildModule(
         reactor,

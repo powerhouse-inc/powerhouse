@@ -14,7 +14,10 @@ import type {
 } from "../storage/interfaces.js";
 import { FlushGuardedSyncCursorStorage } from "../storage/flush-guarded-sync-cursor-storage.js";
 import { deliveryAt } from "../storage/kysely/delivery-lookup.js";
-import { listPurged } from "../storage/kysely/document-purges.js";
+import {
+  listPurged,
+  remoteOwesPurge,
+} from "../storage/kysely/document-purges.js";
 import { KyselySyncCursorStorage } from "../storage/kysely/sync-cursor-storage.js";
 import { KyselySyncDeadLetterStorage } from "../storage/kysely/sync-dead-letter-storage.js";
 import { KyselySyncHoldStorage } from "../storage/kysely/sync-hold-storage.js";
@@ -106,6 +109,12 @@ export class SyncBuilder {
     return this;
   }
 
+  /** Removes served remotes unpolled for this long; 0, the default, keeps them. */
+  withUnusedRemoteRetentionMs(retentionMs: number): this {
+    this.config.unusedRemoteRetentionMs = retentionMs;
+    return this;
+  }
+
   withStaleRemotePollWindowMs(windowMs: number): this {
     this.config.staleRemotePollWindowMs = windowMs;
     return this;
@@ -175,7 +184,11 @@ export class SyncBuilder {
       this.config,
       localPeer,
       holdStorage,
-      { listPurged: () => listPurged(db) },
+      {
+        listPurged: () => listPurged(db),
+        owedBy: (remoteName, collectionId, cursorOrdinal) =>
+          remoteOwesPurge(db, remoteName, collectionId, cursorOrdinal),
+      },
       receivedMarkerStorage,
       { at: (documentId, ordinal) => deliveryAt(db, documentId, ordinal) },
       purgeRefusalStorage,

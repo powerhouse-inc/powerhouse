@@ -169,6 +169,12 @@ export type SyncManagerConfig = {
    * above that. 0 keeps every outbox up.
    */
   idleRemoteWindowMs: number;
+  /**
+   * How long a served remote may go unpolled before it is removed; 0 keeps
+   * every one. A client that returns later registers again under its own id and
+   * sends what it still holds, so this costs it a full catch-up, not data.
+   */
+  unusedRemoteRetentionMs: number;
   /** Backoff for reloading a received marker whose load failed transiently. */
   markerRetryBaseDelayMs: number;
   markerRetryMaxDelayMs: number;
@@ -203,6 +209,7 @@ const defaultSyncManagerConfig: SyncManagerConfig = {
   maxHeldOperationsPerRemote: 10000,
   staleRemotePollWindowMs: 5 * 60_000,
   idleRemoteWindowMs: 10 * 60_000,
+  unusedRemoteRetentionMs: 0,
   markerRetryBaseDelayMs: 1_000,
   markerRetryMaxDelayMs: 60_000,
   maxConcurrentInboxChunks: 8,
@@ -212,6 +219,12 @@ const PLAN_KEY_TO_JOB_UUID_CAP = 10000;
 
 /** A served remote's poll time is stored at most this often, not per poll. */
 const HOLDER_POLL_WRITE_INTERVAL_MS = 60_000;
+
+/**
+ * Also the wait before the first sweep: after a long outage every holder looks
+ * gone until it has had time to poll.
+ */
+const UNUSED_REMOTE_SWEEP_INTERVAL_MS = 60 * 60_000;
 
 /**
  * Whether a channel failure says the caller could not authenticate or could not
@@ -375,6 +388,7 @@ export class SyncManager
   private readonly holderPollStoredAt = new Map<string, number>();
   // remotes whose last poll was heard by an earlier process, until the next one
   private readonly restoredPolls = new Map<string, number>();
+  private unusedSweepTimer?: ReturnType<typeof setInterval>;
   private readonly resets = new Map<string, Promise<void>>();
   // remote name -> the rebuild queued behind its running reset
   private readonly queuedResets = new Map<string, Promise<void>>();
@@ -636,10 +650,19 @@ export class SyncManager
       ReactorEventTypes.JOB_FAILED,
       async (_type, event) => this.batchAggregator.handleJobFailed(event),
     );
+
+    if (this.config.unusedRemoteRetentionMs > 0) {
+      const timer = setInterval(() => {
+        void this.removeUnusedRemotes();
+      }, UNUSED_REMOTE_SWEEP_INTERVAL_MS);
+      if (typeof timer === "object" && "unref" in timer) timer.unref();
+      this.unusedSweepTimer = timer;
+    }
   }
 
   shutdown(): ShutdownStatus {
     this.isShutdown = true;
+    clearInterval(this.unusedSweepTimer);
     this.abortController.abort();
     for (const controller of this.backfillAbortControllers.values()) {
       controller.abort();
@@ -3607,6 +3630,81 @@ export class SyncManager
     });
     this.pruneChain = next.catch(() => {});
     return next;
+  }
+
+  /**
+   * Removes the served remotes whose holder has been gone past the retention.
+   * Returns their names.
+   */
+  async removeUnusedRemotes(): Promise<string[]> {
+    const removed: string[] = [];
+    if (this.config.unusedRemoteRetentionMs <= 0) return removed;
+    for (const remote of [...this.remotes.values()]) {
+      if (this.isShutdown) break;
+      if (!this.isUnused(remote)) continue;
+      const { name, collectionId } = remote.meta;
+      try {
+        if (await this.owesPurge(remote)) {
+          this.logger.info(
+            "Keeping unused remote @name: it has not confirmed a purge",
+            name,
+          );
+          continue;
+        }
+        // Its holder may have polled, or work begun, during the read. From here
+        // to the `removing` mark inside remove() nothing yields.
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- changes during the await
+        if (this.isShutdown || !this.isUnused(remote)) continue;
+        await this.remove(name);
+        removed.push(name);
+        this.logger.info(
+          "Removed remote @name (@Collection): its holder has not polled within the retention",
+          name,
+          collectionId.key,
+        );
+      } catch (error) {
+        this.logger.warn(
+          "Failed to remove unused remote @name; the next sweep tries again: @error",
+          name,
+          error instanceof Error ? error.message : String(error),
+        );
+      }
+    }
+    return removed;
+  }
+
+  /** Unpolled past the retention, with nothing received that is still in work. */
+  private isUnused(remote: Remote): boolean {
+    const { channel } = remote;
+    const name = remote.meta.name;
+    if (!channel.onHolderPoll) return false;
+    const last = channel.lastHolderPollUtcMs();
+    if (last === undefined || last <= 0) return false;
+    if (Date.now() - last < this.config.unusedRemoteRetentionMs) return false;
+    return (
+      this.remotes.get(name) === remote &&
+      !this.removing.has(name) &&
+      !this.waking.has(name) &&
+      !this.backfillAbortControllers.has(name) &&
+      this.derivingOutboxes === 0 &&
+      channel.inbox.items.length === 0 &&
+      // A dead letter holds the only copy here of what its client sent.
+      channel.deadLetter.items.length === 0 &&
+      (this.receivedMarkers.get(name)?.size ?? 0) === 0 &&
+      this.markerWritesOf([name]).length === 0
+    );
+  }
+
+  /**
+   * Whether removing this remote would hide a purge it never confirmed: without
+   * its row, whoever asks {@link pendingDelivery} sees nobody left to wait for.
+   * Without a way to tell, it counts as owed.
+   */
+  private async owesPurge(remote: Remote): Promise<boolean> {
+    if (!this.purges?.owedBy) return true;
+    const { name, collectionId } = remote.meta;
+    const cursor = await this.cursorStorage.get(name, "outbox");
+    return this.purges.owedBy(name, collectionId.key, cursor.cursorOrdinal);
   }
 
   private outboxOperationCount(remote: Remote): number {

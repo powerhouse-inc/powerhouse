@@ -215,6 +215,15 @@ export type LocalPeer = {
 /** The tombstone index, as the sync manager reads it at startup. */
 export type PurgeLookup = {
   listPurged(): Promise<string[]>;
+  /**
+   * Whether a remote was sent, or is still owed, a purge it did not confirm:
+   * one past its outbox cursor, one of a held document, or one it refused.
+   */
+  owedBy?(
+    remoteName: string,
+    collectionId: string,
+    cursorOrdinal: number,
+  ): Promise<boolean>;
 };
 
 /** What the peer announced, and when; a null manifest is a silent peer. */

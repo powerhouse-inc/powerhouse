@@ -149,6 +149,12 @@ The next poll wakes it. Its outbox is derived from `latestOrdinal`, which is the
 
 An idle remote stays owed what it has not acknowledged: `pendingDelivery` reads the stored cursor, so a purge marker never looks delivered because its remote is idle.
 
+#### Unused remotes
+
+With `unusedRemoteRetentionMs` set, an hourly sweep removes served remotes not polled for that long. The first sweep runs an hour after startup, so clients can poll after a long outage. A client whose remote is gone gets "Channel not found", registers again under its own id and sends its outbox again.
+
+A remote is kept while an inbox item, a dead letter or a received marker of it exists, while its outbox is derived, and while it owes a purge confirmation. `pendingDelivery` lists the remotes there are, so removing one that never confirmed would make the purge look delivered.
+
 ### Inbox
 
 #### Add
