@@ -1,3 +1,13 @@
+## 6.3.16-staging.1 (2026-12-27)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.15 (2026-12-27)
 
 This was a version bump only for @powerhousedao/ph-run to align it with other projects, there were no code changes.
