@@ -1,5 +1,28 @@
 # Release Changelog
 
+## 🚀 **v6.3.15**
+
+A patch release for Connect: people are shown with their Renown name and picture instead of an ENS lookup, and the account menu links to Renown.
+
+---
+
+### ✨ Improvements
+
+- **Names and pictures come from Renown** (#3557) — the account menu and the revision history show the name and picture of the person's Renown profile. Connect no longer sends anyone's address to `api.ensdata.net`. Editors can use the new `useRenownProfile(address)` hook from `@powerhousedao/reactor-browser`.
+- **"View on Renown"** (#3559) — replaces "View on Etherscan" in the account menu. It is shown only for people who have a Renown profile.
+- **`tailwind-merge` 3.6.0** (#3558) — Connect shares this version with packages, up from 3.4.0, so packages that ask for `^3.6.0` are no longer reported as out of date.
+
+### ⚠️ For package authors
+
+- **`useEns` is removed** from `@powerhousedao/design-system/connect` (#3557). Use `useRenownProfile` instead. A package that still imports it does not load in Connect 6.3.15. `ENSAvatar` stays.
+- **Update `@powerhousedao/knowledge-note` to 1.0.68 or later before Connect.** Versions up to 1.0.66 import `useEns`. Update `@powerhousedao/billing` to 0.0.22 or later: it keeps the history of private drafts from looking up signers on Renown.
+- The design system's sidebar and account popover take `profileUrl` instead of `etherscanUrl` (#3559).
+- `tailwind-merge` 3.6.0 reads `scrollbar-thumb-rounded-*` as a scrollbar colour. Together with `scrollbar-thumb-<colour>` in one `twMerge` call, only the last one is kept (#3558). Set the rounding with `[--scrollbar-thumb-radius:var(--radius-md)]`.
+
+✅ **What to try:** sign in, open the account menu, and look at the revision history of a document.
+
+---
+
 ## 🚀 **v6.3.14**
 
 A patch release for Connect: settings and the cookie banner fit a phone, grey text is readable in light mode, and "Shared deps out of date" appears only when something really is.
