@@ -9,7 +9,6 @@ import {
   PackageSubSection,
 } from "./package-manager-list.js";
 import { PackageRegistryError } from "./package-registry-error.js";
-import { PackageSearchInput } from "./package-search-input.js";
 import { parsePackageSpec } from "./parse-package-spec.js";
 
 export type AvailablePackagesPanelProps = {
@@ -24,7 +23,6 @@ export type AvailablePackagesPanelProps = {
    */
   installedNames: string[];
   query: string;
-  onQueryChange: (query: string) => void;
   /**
    * When true, `packages` is already server-filtered for `query` — skip the
    * client-side `filterPackages`. Set by the connect layer once the paginated
@@ -73,7 +71,6 @@ export const AvailablePackagesPanel: React.FC<AvailablePackagesPanelProps> = (
     packages,
     installedNames,
     query,
-    onQueryChange,
     serverSearch,
     isLoading,
     isLoadingMore,
@@ -162,22 +159,16 @@ export const AvailablePackagesPanel: React.FC<AvailablePackagesPanelProps> = (
 
   return (
     <div className="flex h-full flex-col gap-3">
-      <div className="pr-3">
-        <PackageSearchInput
-          value={query}
-          onChange={onQueryChange}
-          placeholder="Search available packages"
-          disabled={disabled}
-        />
+      <div className="pr-4 empty:hidden md:pr-6">
         {/* Non-empty background refresh: keep the list, show a slim indicator. */}
         {!isEmpty && isLoading && (
-          <div className="mt-3">
+          <div>
             <LoadingRow label="Refreshing packages…" />
           </div>
         )}
         {/* Non-empty error: keep the list, show a friendly refresh banner. */}
         {!isEmpty && error && (
-          <div className="mt-3">
+          <div>
             <PackageRegistryError variant="refresh" onRetry={onRetry} />
           </div>
         )}

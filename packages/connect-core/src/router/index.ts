@@ -98,9 +98,12 @@ export type {
   SidebarMode,
 } from "./sidebar.js";
 export {
+  isSettingsPhone,
   keepOpenedFrom,
   redirectToSettingsTab,
   setSettingsRoute,
+  SETTINGS_GROUPS,
+  SETTINGS_PHONE_QUERY,
   SETTINGS_ROUTE_ID,
   settingsTabs,
   settingsTabsOf,
@@ -109,5 +112,9 @@ export {
   useForgetSettingsOpenedFrom,
   useSettingsTabs,
 } from "./settings.js";
-export type { ConnectSettingsTab, SettingsTabEntry } from "./settings.js";
+export type {
+  ConnectSettingsTab,
+  SettingsGroupId,
+  SettingsTabEntry,
+} from "./settings.js";
 export { appTitle, driveTitle, notFoundTitle } from "./titles.js";

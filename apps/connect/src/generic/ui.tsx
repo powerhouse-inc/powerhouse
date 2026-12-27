@@ -24,12 +24,17 @@ const genericUi: ConnectPluginUi = {
       pendingComponent: DrivePending,
     },
     "/_app/settings": { component: SettingsPage },
-    // Core's tabs. The theme moves to the sidebar's toggle, so Appearance
-    // holds the home page's tiles instead; the package manager replaces core's.
+    // Core's tabs. Appearance adds the home page's tiles to the theme; the
+    // package manager replaces core's.
     "/_app/settings/appearance": {
       component: settingsTab("Appearance"),
       staticData: {
-        settings: { label: "Appearance", order: 30, icon: LayoutGrid },
+        settings: {
+          label: "Appearance",
+          group: "you",
+          order: 30,
+          icon: LayoutGrid,
+        },
       },
     },
     "/_app/settings/packages": { staticData: { settings: undefined } },

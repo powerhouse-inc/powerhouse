@@ -160,10 +160,12 @@ describe("Connect with and without the generic plugin", () => {
   it("lists Connect's settings tabs with the generic plugin, core's without", async () => {
     await mount("/settings", [{ module: GENERIC_PLUGIN }]);
     expect(await settingsTabLabels()).toEqual([
-      "Package Manager",
-      "Default Editors",
+      "Account",
       "Appearance",
-      "Danger Zone",
+      "Drives",
+      "Packages",
+      "Diagnostics",
+      "Storage",
       "About",
     ]);
     cleanup();
@@ -189,10 +191,12 @@ describe("Connect with and without the generic plugin", () => {
       await mount("/settings/about", [{ module: GENERIC_PLUGIN }]);
       expect(await screen.findByText("project about")).toBeTruthy();
       expect(await settingsTabLabels()).toEqual([
-        "Package Manager",
-        "Default Editors",
+        "Account",
         "Appearance",
-        "Danger Zone",
+        "Drives",
+        "Packages",
+        "Diagnostics",
+        "Storage",
         "About",
       ]);
     } finally {

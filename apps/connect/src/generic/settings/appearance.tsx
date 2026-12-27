@@ -1,6 +1,13 @@
 import type { HomeScreenItemSize } from "@powerhousedao/design-system/connect";
-import { LayoutGrid } from "lucide-react";
+import { useTheme } from "@powerhousedao/reactor-browser";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
+
+const THEMES = [
+  { value: "light", label: "Light", Icon: Sun },
+  { value: "dark", label: "Dark", Icon: Moon },
+  { value: "system", label: "System", Icon: Monitor },
+] as const;
 
 const SIZES: Array<{
   value: HomeScreenItemSize;
@@ -14,18 +21,50 @@ const SIZES: Array<{
 ];
 
 /**
- * Settings section for how one person sees the home page: the drive tiles'
+ * Settings section for how one person sees Connect: the theme, the drive tiles'
  * icon size, and whether each tile names the drive's app. Saved in this
  * browser; changes apply at once.
  */
 export const Appearance: React.FC = () => {
   const [preferences, setPreferences] = useHomeTilesPreferences();
+  const { theme, isSystem, setTheme } = useTheme();
   return (
-    <div className="space-y-5 p-1">
+    <div className="max-w-2xl space-y-6">
+      <h2 className="hidden text-lg font-semibold text-foreground md:block">
+        Appearance
+      </h2>
+      <fieldset>
+        <legend className="mb-2 text-sm font-semibold text-foreground">
+          Theme
+        </legend>
+        <div className="flex flex-wrap gap-2">
+          {THEMES.map(({ value, label, Icon }) => {
+            const checked = isSystem ? value === "system" : value === theme;
+            return (
+              <label
+                key={value}
+                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm text-foreground transition-colors has-focus-visible:ring-2 has-focus-visible:ring-ring ${
+                  checked
+                    ? "border-foreground bg-muted"
+                    : "border-border hover:bg-muted/50"
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="theme"
+                  value={value}
+                  checked={checked}
+                  onChange={() => setTheme(value)}
+                  className="sr-only"
+                />
+                <Icon size={16} aria-hidden /> {label}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
       <div>
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          <LayoutGrid size={16} /> Home page
-        </h3>
+        <h3 className="text-sm font-semibold text-foreground">Home page</h3>
         <p className="mt-1 text-xs text-muted-foreground">
           How your drives show on the home page. Saved in this browser.
         </p>
