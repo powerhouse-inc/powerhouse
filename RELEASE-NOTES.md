@@ -1,5 +1,34 @@
 # Release Changelog
 
+## 🚀 **v6.3.17**
+
+A patch release for Connect: a new navigation, on the desktop and on a phone, and drives you can arrange like apps.
+
+---
+
+### ✨ Arrange your drives (#3562)
+
+- **Drag a drive to where you want it**, on the home page or in the sidebar. On a phone, hold it first. The order is saved in your browser.
+- **A menu on each drive**: right-click, or hold on a phone. Open, copy the link, move, settings, remove.
+
+### ✨ New navigation (#3563)
+
+- **The logo is at the top and leads home.**
+- **One button for you**, at the bottom: your Renown profile, settings, the theme, sign in and out. The gear is gone; settings are in this menu.
+- **On a phone, a row at the top** replaces the bar at the bottom. Tap the name of the open drive to switch. A dot on the logo says something is new in another drive.
+- **The home page on a phone is a grid**, four drives in a row.
+- **Prefer a bar at the bottom?** Turn on "Dock" in Settings > Appearance, on your phone. It gets smaller while you read.
+
+### ⚠️ For package and project authors
+
+- A project's own links in the sidebar (`extraItems`, `staticData.nav`) work as before. On a phone they are in the list that opens from the top row.
+- `SidebarUser` and `SidebarLogin` in the design system are deprecated. Use `AccountMenu`.
+- Tests that click the settings gear have to open the account menu first ("Open Account").
+
+✅ **What to try:** open Connect on your phone, install it to the home screen, and switch between drives.
+
+---
+
 ## 🚀 **v6.3.16**
 
 A patch release for Connect: a drive you remove and add again comes back, and is no longer deleted on the server. Settings have a new page.
