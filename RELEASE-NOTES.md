@@ -1,5 +1,27 @@
 # Release Changelog
 
+## 🚀 **v6.3.18**
+
+A patch release for Connect on a phone. 6.3.17 moved the menu to the top, which did not fit the apps: they are built around a bar at the bottom.
+
+---
+
+### 🐛 On a phone (#3564)
+
+- **The menu is a bar at the bottom again**, on every page: the logo, your drives, and your picture. It keeps the new icons and the order you gave your drives.
+- **It stays put.** The dock of 6.3.17 got smaller while scrolling, so it jumped in apps such as Calendar, and in Power Chat only a slim strip came with the channel list.
+- **The row at the top is a choice**: Settings > Appearance > Menu. Its list of drives now opens over what an app has open, not behind it.
+- **The icon sizes work.** Small was bigger than medium. Until you choose, the home page looks as before.
+
+### ⚠️ For package and project authors
+
+- An app can hide `[data-connect-sidebar]` on a phone while it needs the room, as long as it has another way back to it.
+- The `slim` and `onGrow` props of `ConnectSidebar`, new in 6.3.17, are gone.
+
+✅ **What to try:** open an app on your phone, scroll, and switch drives from the bar.
+
+---
+
 ## 🚀 **v6.3.17**
 
 A patch release for Connect: a new navigation, on the desktop and on a phone, and drives you can arrange like apps.
