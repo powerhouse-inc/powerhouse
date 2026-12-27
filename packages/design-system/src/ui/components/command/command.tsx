@@ -71,7 +71,8 @@ const CommandList = React.forwardRef<
       "scrollbar-thin",
       "scrollbar-track-transparent",
       "scrollbar-thumb-border hover:scrollbar-thumb-border",
-      "scrollbar-thumb-rounded-md",
+      // Not `scrollbar-thumb-rounded-md`: tailwind-merge takes it for a colour.
+      "[--scrollbar-thumb-radius:var(--radius-md)]",
       className,
     )}
     {...props}
