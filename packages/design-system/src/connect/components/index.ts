@@ -1,3 +1,4 @@
+export * from "./account-menu/account-menu.js";
 export * from "./account-popover/account-popover.js";
 export * from "./account-popover/account-popover-login.js";
 export * from "./renown-login/renown-login-methods.js";
@@ -55,6 +56,7 @@ export * from "./select/select.js";
 export * from "./sidebar/sidebar-add-drive-item.js";
 export * from "./sidebar/sidebar-footer.js";
 export * from "./sidebar/sidebar-header.js";
+export * from "./sidebar/sidebar-home.js";
 export * from "./sidebar/sidebar-item.js";
 export * from "./sidebar/sidebar-login.js";
 export * from "./sidebar/sidebar-user.js";

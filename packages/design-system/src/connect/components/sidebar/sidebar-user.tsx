@@ -10,6 +10,7 @@ export interface SidebarUserProps {
   onDisconnect: (() => void) | undefined;
 }
 
+/** @deprecated Connect shows `AccountMenu`. */
 export const SidebarUser: React.FC<SidebarUserProps> = ({
   address,
   ensName,

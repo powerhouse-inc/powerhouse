@@ -7,7 +7,7 @@ exports[`Sidebar Component > should match snapshot 1`] = `
     style="--sidebar-width: 100px;"
   >
     <div
-      class="scrollbar-none flex-1 overflow-auto text-foreground transition-shadow"
+      class="flex-1 overflow-auto text-foreground transition-shadow [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <div
         class="shrink-0"

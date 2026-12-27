@@ -3,6 +3,7 @@ import {
   ConnectTooltipProvider,
   SidebarAddDriveItem,
   SidebarItem,
+  useConnectBranding,
 } from "@powerhousedao/design-system/connect";
 
 import {
@@ -25,12 +26,17 @@ import type { ReactNode } from "react";
 import { usePerson } from "../hooks/use-person.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
 import type { NavRouteEntry } from "@powerhousedao/connect-core/router";
-import { useNavRoutes } from "@powerhousedao/connect-core/router";
+import {
+  SETTINGS_ROUTE_ID,
+  useNavRoutes,
+} from "@powerhousedao/connect-core/router";
 import { DriveIcon } from "@powerhousedao/connect/components/shared";
 import { ErrorBoundary } from "@powerhousedao/connect/components/shared";
 import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
 import { DriveLauncher } from "../launcher/drive-launcher.js";
 import { useAppDriveBadge } from "../drive-badge.js";
+import { usePhoneDock } from "./phone-dock.js";
+import { useSlimDock } from "./use-slim-dock.js";
 
 function DriveSidebarItem(props: {
   drive: DocumentDriveDocument;
@@ -128,8 +134,46 @@ export type SidebarProps = {
   collapsed?: boolean;
 };
 
-/** Connect's sidebar: drives, nav routes, settings and the user. */
+/** What shows, as the row on a phone names it. */
+function useShownPage() {
+  const [drive] = useSelectedDriveSafe();
+  const { appName } = useConnectBranding();
+  const router = useRouter() as unknown as AnyRouter;
+  const navRoutes = useNavRoutes();
+  // The nav route's id or a flag, not the matches: those change as pages load.
+  const shown = useRouterState({
+    select: ({ matches }) => {
+      if (matches.some(({ routeId }) => routeId === SETTINGS_ROUTE_ID))
+        return "settings";
+      return navRoutes.find(
+        ({ to }) => !!router.matchRoute({ to }, { fuzzy: true }),
+      )?.routeId;
+    },
+  });
+  const isSettings = shown === "settings";
+  const nav = navRoutes.find(({ routeId }) => routeId === shown);
+  return {
+    drive,
+    isSettings,
+    isHome: !drive && !isSettings && !nav,
+    title: drive ? getDriveName(drive) : (nav?.label ?? appName ?? "Connect"),
+    hasPages: navRoutes.length > 0,
+  };
+}
+
+/** Connect's sidebar: home, drives, nav routes, and the person's menu. On a
+ * phone it is a row above the page, or a dock under it for who chose that. */
 export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
+  const { drive, isSettings, isHome, title, hasPages } = useShownPage();
+  const wantsDock = usePhoneDock();
+  // Home shows the drives itself, and needs the row for the person's menu.
+  // Settings have a row of their own.
+  const phone = isSettings
+    ? "none"
+    : wantsDock && !isHome && !collapsed
+      ? "dock"
+      : "top";
+  const [slim, grow] = useSlimDock(phone === "dock", drive?.header.id);
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&
@@ -144,6 +188,13 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         id="sidebar"
         data-collapsed={collapsed ? "" : undefined}
         onClick={() => setSelectedDrive(undefined)}
+        homeCurrent={isHome}
+        phone={phone}
+        phoneTitle={title}
+        phoneIcon={drive && <DriveIcon drive={drive} />}
+        phoneItems={!collapsed && (!isHome || hasPages || !!extraItems)}
+        slim={slim}
+        onGrow={grow}
         onClickSettings={settingsLink.onClick}
         settingsHref={settingsLink.href}
         settingsCurrent={settingsLink["aria-current"]}

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const account = vi.hoisted(() => ({
   user: undefined as { address: string; profile?: object } | undefined,
   loaded: undefined as object | undefined,
+  matches: [] as { routeId: string }[],
 }));
 
 const drive = {
@@ -20,11 +21,16 @@ vi.mock(
   () => import("../../utils/drive-badge-total.js"),
 );
 vi.mock("@powerhousedao/design-system/connect", () => ({
-  ConnectSidebar: (props: { profileUrl?: string }) => (
-    <div data-testid="sidebar" data-profile-url={props.profileUrl} />
+  ConnectSidebar: (props: { profileUrl?: string; phone?: string }) => (
+    <div
+      data-testid="sidebar"
+      data-profile-url={props.profileUrl}
+      data-phone={props.phone}
+    />
   ),
   ConnectTooltipProvider: (props: { children?: React.ReactNode }) =>
     props.children,
+  useConnectBranding: () => ({}),
   SidebarAddDriveItem: () => null,
   SidebarItem: (props: { title: string; badge?: unknown }) => (
     <div data-testid="item" data-badge={JSON.stringify(props.badge ?? null)}>
@@ -57,7 +63,16 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   useUser: () => account.user,
 }));
 vi.mock("@powerhousedao/connect-core/router", () => ({
+  SETTINGS_ROUTE_ID: "/settings",
   useNavRoutes: () => [],
+}));
+vi.mock("@powerhousedao/connect-core/runtime-config", () => ({
+  getRuntimeConfig: () => ({ connect: {} }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ matchRoute: () => false }),
+  useRouterState: (options: { select: (state: object) => unknown }) =>
+    options.select({ matches: account.matches }),
 }));
 vi.mock("@powerhousedao/connect/components/shared", () => ({
   DriveIcon: () => null,
@@ -79,6 +94,18 @@ describe("Connect's sidebar drives", () => {
     expect(JSON.parse(screen.getByTestId("item").dataset.badge!)).toEqual({
       unread: true,
     });
+  });
+});
+
+describe("Connect's sidebar on a phone", () => {
+  it("leaves the whole screen to settings, which have a row of their own", async () => {
+    const { Sidebar } = await import("./sidebar.js");
+    const { rerender } = render(<Sidebar />);
+    expect(screen.getByTestId("sidebar").dataset.phone).toBe("top");
+    account.matches = [{ routeId: "/settings" }];
+    rerender(<Sidebar />);
+    expect(screen.getByTestId("sidebar").dataset.phone).toBe("none");
+    account.matches = [];
   });
 });
 
