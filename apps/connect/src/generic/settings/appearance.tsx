@@ -1,4 +1,5 @@
 import type { HomeScreenItemSize } from "@powerhousedao/design-system/connect";
+import { ThemeSwitch } from "@powerhousedao/design-system/connect";
 import { LayoutGrid } from "lucide-react";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
 
@@ -14,14 +15,20 @@ const SIZES: Array<{
 ];
 
 /**
- * Settings section for how one person sees the home page: the drive tiles'
+ * Settings section for how one person sees Connect: the theme, the drive tiles'
  * icon size, and whether each tile names the drive's app. Saved in this
  * browser; changes apply at once.
  */
 export const Appearance: React.FC = () => {
   const [preferences, setPreferences] = useHomeTilesPreferences();
   return (
-    <div className="space-y-5 p-1">
+    <div className="space-y-5">
+      <div>
+        <h3 className="mb-1 text-sm font-semibold text-foreground">Theme</h3>
+        <div className="-ml-3">
+          <ThemeSwitch horizontal />
+        </div>
+      </div>
       <div>
         <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <LayoutGrid size={16} /> Home page

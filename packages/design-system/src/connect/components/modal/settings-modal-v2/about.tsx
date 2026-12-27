@@ -7,7 +7,7 @@ type Props = {
 export function About(props: Props) {
   const { packageJson, phCliVersion } = props;
   return (
-    <div className="bg-background p-3">
+    <div className="bg-background">
       <h2 className="font-semibold text-foreground">About</h2>
       <p className="text-sm font-normal text-foreground">
         Connect is the hub for your most important documents and processes

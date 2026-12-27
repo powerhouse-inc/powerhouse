@@ -14,12 +14,12 @@ const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
 export const genericSettingsTabs = {
   "ai-assistant": tab({
     label: "AI Assistant",
-    order: 0,
+    order: 60,
     icon: Bot,
     enabled: aiAssistantEnabled,
   }),
   "package-manager": tab({
-    label: "Package Manager",
+    label: "Packages",
     order: 10,
     icon: Package,
   }),
@@ -29,7 +29,12 @@ export const genericSettingsTabs = {
     icon: TriangleAlert,
     destructive: true,
   }),
-  about: tab({ label: "About", order: 90, icon: CircleHelp }),
+  about: tab({
+    label: "About",
+    group: "developer",
+    order: 90,
+    icon: CircleHelp,
+  }),
 };
 
 type GenericSettingsTab = keyof typeof genericSettingsTabs;

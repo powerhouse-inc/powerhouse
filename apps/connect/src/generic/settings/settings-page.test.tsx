@@ -194,8 +194,8 @@ const tabLink = (name: string) => screen.getByRole("link", { name });
 describe("Connect settings page", () => {
   it("redirects bare /settings to the first tab, in place", async () => {
     const { history } = mount("/settings");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
+    expect(history.location.pathname).toBe("/settings/appearance");
     expect(history.length).toBe(1);
   });
 
@@ -208,8 +208,8 @@ describe("Connect settings page", () => {
     );
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
-      "Package Manager",
       "Appearance",
+      "Packages",
       "Reports",
       "Danger Zone",
       "About",
@@ -217,14 +217,33 @@ describe("Connect settings page", () => {
     expect(tabLink("Reports").getAttribute("href")).toBe("/settings/reports");
   });
 
-  it("lists the ai assistant first when the shell provides it, and redirects from it when not", async () => {
+  it("lists a tab under its group, and a project's own under Workspace", async () => {
+    mount("/settings/about");
+    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    const groups = screen
+      .getAllByRole("group")
+      .map((group) => [
+        group.getAttribute("aria-label"),
+        Array.from(group.querySelectorAll("a")).map((a) => a.textContent),
+      ]);
+    expect(groups).toEqual([
+      ["You", ["Appearance"]],
+      ["Workspace", ["Packages", "Reports", "Danger Zone"]],
+      ["Developer", ["About"]],
+    ]);
+  });
+
+  it("lists the ai assistant when the shell provides it, and redirects from it when not", async () => {
     const { history } = mount("/settings/ai-assistant");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
+    expect(history.location.pathname).toBe("/settings/appearance");
     cleanup();
     unbind?.();
 
-    mount("/settings", { "ai-assistant": tab("ai"), about: tab("about") });
+    mount("/settings/ai-assistant", {
+      "ai-assistant": tab("ai"),
+      about: tab("about"),
+    });
     await vi.waitFor(() => expect(shownTab()).toBe("ai"));
     expect(tabLink("AI Assistant").getAttribute("aria-current")).toBe("page");
   });
@@ -232,16 +251,14 @@ describe("Connect settings page", () => {
   it("switches tabs through links that mark the current one", async () => {
     const { history } = mount("/settings/package-manager");
     await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBe(
-      "page",
-    );
+    expect(tabLink("Packages").getAttribute("aria-current")).toBe("page");
     expect(tabLink("About").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("About"));
     await vi.waitFor(() => expect(shownTab()).toBe("about"));
     expect(history.location.pathname).toBe("/settings/about");
     expect(tabLink("About").getAttribute("aria-current")).toBe("page");
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBeNull();
+    expect(tabLink("Packages").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("Reports"));
     await vi.waitFor(() => expect(shownTab()).toBe("reports"));
@@ -250,7 +267,7 @@ describe("Connect settings page", () => {
   it("titles each tab", async () => {
     mount("/settings/package-manager");
     await vi.waitFor(() =>
-      expect(document.title).toBe("Settings · Package Manager · Connect"),
+      expect(document.title).toBe("Settings · Packages · Connect"),
     );
     click(tabLink("Danger Zone"));
     await vi.waitFor(() =>
@@ -266,13 +283,11 @@ describe("Connect settings page", () => {
     const { history } = mount("/?theme=dark");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     const link = screen.getByTestId("settings-link");
-    expect(link.getAttribute("href")).toBe(
-      "/settings/package-manager?theme=dark",
-    );
+    expect(link.getAttribute("href")).toBe("/settings/appearance?theme=dark");
     expect(link.getAttribute("aria-current")).toBeNull();
 
     click(link);
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
     expect(
       screen.getByTestId("settings-link").getAttribute("aria-current"),
     ).toBe("page");
@@ -337,8 +352,8 @@ describe("Connect settings page", () => {
     const { history } = mount("/");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     act(() => showPHModal({ type: "settings" }));
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
+    expect(history.location.pathname).toBe("/settings/appearance");
     expect(store.modal).toBeUndefined();
   });
 });

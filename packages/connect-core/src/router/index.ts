@@ -101,6 +101,7 @@ export {
   keepOpenedFrom,
   redirectToSettingsTab,
   setSettingsRoute,
+  SETTINGS_GROUPS,
   SETTINGS_ROUTE_ID,
   settingsTabs,
   settingsTabsOf,
@@ -109,5 +110,9 @@ export {
   useForgetSettingsOpenedFrom,
   useSettingsTabs,
 } from "./settings.js";
-export type { ConnectSettingsTab, SettingsTabEntry } from "./settings.js";
+export type {
+  ConnectSettingsTab,
+  SettingsGroupId,
+  SettingsTabEntry,
+} from "./settings.js";
 export { appTitle, driveTitle, notFoundTitle } from "./titles.js";

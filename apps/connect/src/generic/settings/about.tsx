@@ -37,7 +37,7 @@ export const About: React.FC = () => {
       />
       <AppGitHash />
       <ConnectedDrives />
-      <div className="bg-background p-3">
+      <div className="mt-6">
         <h2 className="mb-2 font-semibold text-foreground">Inspector</h2>
         <p className="mb-3 text-sm font-normal text-foreground">
           Explore the local database and sync state for debugging.
@@ -60,7 +60,7 @@ function AppGitHash() {
   const url = getGitUrl();
   const label = shortGitSha(sha);
   return (
-    <div className="bg-background p-3 text-sm">
+    <div className="text-sm">
       <span className="font-semibold">Git hash: </span>
       {url ? (
         <a
@@ -96,7 +96,7 @@ function ConnectedDrives() {
   );
 
   return (
-    <div className="my-4 bg-background p-3">
+    <div className="mt-6">
       <h2 className="mb-2 font-semibold text-foreground">Connected drives</h2>
       {remoteDrives.length === 0 ? (
         <p className="text-sm font-normal text-foreground">

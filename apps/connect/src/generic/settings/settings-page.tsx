@@ -1,12 +1,14 @@
 import { Icon } from "@powerhousedao/design-system";
-import { ThemeSwitch } from "@powerhousedao/design-system/connect";
 import { useLinkProps, usePHNavigation } from "@powerhousedao/reactor-browser";
 import { Outlet } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { twMerge } from "tailwind-merge";
 import type { SettingsTabEntry } from "@powerhousedao/connect-core/router";
-import { useSettingsTabs } from "@powerhousedao/connect-core/router";
+import {
+  SETTINGS_GROUPS,
+  useSettingsTabs,
+} from "@powerhousedao/connect-core/router";
 
 function SettingsTabLink({ tab }: { tab: SettingsTabEntry }) {
   const link = useLinkProps({ settings: tab.id });
@@ -69,16 +71,32 @@ export function SettingsPage() {
           aria-label="Settings"
           className="flex shrink-0 flex-col gap-2 p-3 pb-0 md:pt-6 md:pb-3"
         >
-          <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col">
-            {tabs.map((tab) => (
-              <SettingsTabLink key={tab.id} tab={tab} />
-            ))}
-          </div>
-          <div className="md:mt-auto md:border-t md:border-border md:pt-2">
-            <ThemeSwitch horizontal />
+          <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col md:gap-5">
+            {SETTINGS_GROUPS.map((group) => {
+              const listed = tabs.filter((tab) => tab.group === group.id);
+              if (listed.length === 0) return null;
+              return (
+                <div
+                  key={group.id}
+                  role="group"
+                  aria-label={group.label}
+                  className="flex gap-1 md:flex-col"
+                >
+                  <p
+                    aria-hidden
+                    className="hidden px-3 pb-1 text-xs font-medium text-muted-foreground md:block"
+                  >
+                    {group.label}
+                  </p>
+                  {listed.map((tab) => (
+                    <SettingsTabLink key={tab.id} tab={tab} />
+                  ))}
+                </div>
+              );
+            })}
           </div>
         </nav>
-        <main className="m-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background md:m-6">
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto bg-background p-4 md:border-l md:border-border md:p-6">
           <Suspense name="SettingsTab">
             <Outlet />
           </Suspense>
