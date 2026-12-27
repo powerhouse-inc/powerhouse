@@ -1,5 +1,25 @@
 # Release Changelog
 
+## 🚀 **v6.3.13**
+
+A patch release for Connect: a change the switchboard refused because it did not recognise the caller, such as with an expired token, is kept and sent again. Before, its document stopped syncing.
+
+---
+
+### 🐛 Fixes
+
+- **A change refused with a 401 is no longer given up** (#3549) — when a push went out with an expired token, for example from a tab that had been suspended, the change went to the dead letter and its document was quarantined. The document then synced in neither direction, also after a reload, and nothing in Connect said so. The change now stays in the outbox and is sent again with a fresh token, after about a second at first and then at growing intervals of up to five minutes.
+- **Changes made while signed out are kept until you sign in** (#3549) — a protected drive refuses them as `Forbidden`, and they were given up in the same way.
+- **Signing in or coming back to the tab sends waiting changes at once** (#3549).
+
+A signed-in person who may not write to a drive is still refused for good. Documents that were quarantined before this release stay quarantined.
+
+### For developers
+
+- `syncManager.triggerPull(name)` also sends a push that is waiting for its retry.
+
+---
+
 ## 🚀 **v6.3.12**
 
 A patch release for the Switchboard: whoever may write to a drive can now create documents in it from a Connect that syncs the drive, also when documents are protected by default.
