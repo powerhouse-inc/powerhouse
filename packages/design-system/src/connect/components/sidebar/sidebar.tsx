@@ -115,7 +115,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
             })
           }
           current={homeCurrent}
-          className="max-sm:size-14"
+          className="max-sm:group-data-[phone=dock]/connect:mx-1 max-sm:group-data-[phone=top]/connect:size-14"
         />
         <span
           aria-hidden
@@ -177,7 +177,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
         </nav>
       </SidebarPanel>
       <ConnectSidebarFooter
-        className="max-sm:py-0 max-sm:pr-3 max-sm:pl-2 max-sm:group-data-[phone=dock]/connect:hidden"
+        className="max-sm:py-0 max-sm:pr-3 max-sm:pl-2 max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:items-center max-sm:group-data-[phone=dock]/connect:border-l max-sm:group-data-[phone=dock]/connect:border-sidebar-border"
         address={address}
         ensName={ensName}
         avatarUrl={avatarUrl}

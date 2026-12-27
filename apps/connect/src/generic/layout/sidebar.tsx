@@ -165,13 +165,8 @@ function useShownPage() {
 export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
   const { drive, isSettings, isHome, title, hasPages } = useShownPage();
   const wantsDock = usePhoneDock();
-  // Home shows the drives itself, and needs the row for the person's menu.
-  // Settings have a row of their own.
-  const phone = isSettings
-    ? "none"
-    : wantsDock && !isHome && !collapsed
-      ? "dock"
-      : "top";
+  // The dock is always there. The row leaves settings the one they have.
+  const phone = wantsDock && !collapsed ? "dock" : isSettings ? "none" : "top";
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&

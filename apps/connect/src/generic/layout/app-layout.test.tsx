@@ -252,7 +252,7 @@ describe("Connect's _app layout", () => {
     ).toBeTruthy();
   });
 
-  it("shows the dock to who chose it, but not on home, which has the drives", async () => {
+  it("keeps the dock on every page for who chose it, home too", async () => {
     act(() => setPhoneDock(true));
     try {
       mount("/reports");
@@ -263,7 +263,7 @@ describe("Connect's _app layout", () => {
 
       mount("/");
       await vi.waitFor(() => expect(shownPage()).toBe("home"));
-      expect(sidebar()!.dataset.phone).toBe("top");
+      expect(sidebar()!.dataset.phone).toBe("dock");
     } finally {
       act(() => setPhoneDock(false));
     }

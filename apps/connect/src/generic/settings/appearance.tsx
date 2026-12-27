@@ -79,8 +79,8 @@ export const Appearance: React.FC = () => {
         <span>
           <span className="block text-foreground">Dock</span>
           <span className="block text-muted-foreground">
-            Your drives in a row under the page, instead of behind the name at
-            the top.
+            Connect's menu stays at the bottom, with your drives in a row,
+            instead of the row at the top.
           </span>
         </span>
       </label>
