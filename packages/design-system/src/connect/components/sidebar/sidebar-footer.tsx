@@ -17,7 +17,7 @@ export interface ConnectSidebarFooterProps extends ComponentProps<
   /** Marks the settings link while settings show. */
   settingsCurrent?: "page";
   onLogin: (() => void) | undefined;
-  etherscanUrl?: string;
+  profileUrl?: string;
   onDisconnect: (() => void) | undefined;
   onHomeClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   showDebug?: boolean;
@@ -37,7 +37,7 @@ export const ConnectSidebarFooter: React.FC<ConnectSidebarFooterProps> = ({
   onHomeClick,
   showDebug,
   onDebugClick,
-  etherscanUrl = "",
+  profileUrl = "",
   ...props
 }) => {
   // The branding's app icon (its 64 px variant); the Connect mark otherwise.
@@ -100,7 +100,7 @@ export const ConnectSidebarFooter: React.FC<ConnectSidebarFooterProps> = ({
             ensName={ensName}
             avatarUrl={avatarUrl}
             onDisconnect={onDisconnect}
-            etherscanUrl={etherscanUrl}
+            profileUrl={profileUrl}
           />
         ) : (
           <SidebarLogin onLogin={onLogin} />
