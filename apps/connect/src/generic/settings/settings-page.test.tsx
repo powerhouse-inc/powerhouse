@@ -56,7 +56,6 @@ let tabViews: Record<string, ComponentType> = {};
 const CONNECT_TABS = [
   "ai-assistant",
   "package-manager",
-  "default-editors",
   // Core's route, which the generic plugin fills with its own view.
   "appearance",
   "danger-zone",
@@ -146,7 +145,6 @@ function mount(
   path: string,
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
-    "default-editors": tab("editors"),
     appearance: tab("appearance"),
     "danger-zone": tab("danger"),
     about: tab("about"),
@@ -211,7 +209,6 @@ describe("Connect settings page", () => {
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
       "Package Manager",
-      "Default Editors",
       "Appearance",
       "Reports",
       "Danger Zone",
@@ -251,9 +248,9 @@ describe("Connect settings page", () => {
   });
 
   it("titles each tab", async () => {
-    mount("/settings/default-editors");
+    mount("/settings/package-manager");
     await vi.waitFor(() =>
-      expect(document.title).toBe("Settings · Default Editors · Connect"),
+      expect(document.title).toBe("Settings · Package Manager · Connect"),
     );
     click(tabLink("Danger Zone"));
     await vi.waitFor(() =>

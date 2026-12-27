@@ -121,7 +121,7 @@ export const Route = createFileRoute("/_app/settings/inventory")({
 
 ## Replace one of Connect's settings tabs
 
-The generic plugin adds the tabs **AI Assistant**, **Package Manager**, **Default Editors**, **Danger Zone**, and **About**, at the paths `ai-assistant`, `package-manager`, `default-editors`, `danger-zone`, and `about`. It fills core's **Appearance** tab, at `appearance`, with the home page's tiles: each person picks the drive icon size and whether a drive's app shows under its name, kept in their browser. It hides core's **Packages** tab. Without the generic plugin, Connect lists core's tabs.
+The generic plugin adds the tabs **AI Assistant**, **Package Manager**, **Danger Zone**, and **About**, at the paths `ai-assistant`, `package-manager`, `danger-zone`, and `about`. It fills core's **Appearance** tab, at `appearance`, with the home page's tiles: each person picks the drive icon size and whether a drive's app shows under its name, kept in their browser. It hides core's **Packages** tab. Without the generic plugin, Connect lists core's tabs.
 
 To replace a generic tab, create a file at its path and spread the tab's options from `genericSettingsTabs`, so the tab keeps its label, icon and order:
 
