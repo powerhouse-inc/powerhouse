@@ -1,3 +1,13 @@
+## 6.3.14-staging.1 (2026-12-27)
+
+### 🩹 Fixes
+
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.13 (2026-12-27)
 
 This was a version bump only, there were no code changes.
