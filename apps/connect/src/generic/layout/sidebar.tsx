@@ -15,16 +15,14 @@ import {
   useAppModuleById,
   useIsAddDriveEnabled,
   useLinkProps,
-  useRenown,
-  useRenownProfile,
   useSelectedDriveSafe,
-  useUser,
   getDriveName,
 } from "@powerhousedao/reactor-browser";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import type { AnyRouter } from "@tanstack/react-router";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { usePerson } from "../hooks/use-person.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
 import type { NavRouteEntry } from "@powerhousedao/connect-core/router";
 import { useNavRoutes } from "@powerhousedao/connect-core/router";
@@ -130,38 +128,13 @@ export type SidebarProps = {
 
 /** Connect's sidebar: drives, nav routes, settings and the user. */
 export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
-  const user = useUser();
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&
     localStorage.getItem("CONNECT_DEBUG") === "true";
 
-  // A stored sign-in can predate what Renown sends now, so ask when it does.
-  const loaded = useRenownProfile(
-    user?.profile?.avatarUrl ? undefined : user?.address,
-  );
-  const profile = user?.profile?.avatarUrl ? user.profile : loaded;
-  const userName =
-    profile?.name ||
-    user?.ens?.name ||
-    profile?.username ||
-    user?.profile?.username ||
-    undefined;
-  const avatarUrl =
-    profile?.avatarUrl ||
-    profile?.userImage ||
-    user?.profile?.userImage ||
-    user?.ens?.avatarUrl ||
-    undefined;
-
+  const person = usePerson();
   const settingsLink = useLinkProps({ settings: true });
-
-  // Renown has no page for an address without a profile.
-  const renownUrl = useRenown()?.baseUrl.replace(/\/+$/, "");
-  const profileUrl =
-    renownUrl && user?.address && profile
-      ? `${renownUrl}/profile/${user.address}`
-      : "";
 
   return (
     <ConnectTooltipProvider>
@@ -172,14 +145,14 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         onClickSettings={settingsLink.onClick}
         settingsHref={settingsLink.href}
         settingsCurrent={settingsLink["aria-current"]}
-        address={user?.address}
+        address={person?.address}
         onLogin={openLogin}
         onDisconnect={() => {
           void logout();
         }}
-        ensName={userName}
-        avatarUrl={avatarUrl}
-        profileUrl={profileUrl}
+        ensName={person?.name}
+        avatarUrl={person?.avatarUrl}
+        profileUrl={person?.profileUrl ?? ""}
         showDebug={connectDebug}
         onDebugClick={() => showPHModal({ type: "debugSettings" })}
       >

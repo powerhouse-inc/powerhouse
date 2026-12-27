@@ -39,7 +39,7 @@ type Props = ModifyDrivesProps & LocalStorageProps;
 export function DangerZone(props: Props) {
   const { className, ...rest } = props;
   return (
-    <div className={twMerge("h-full rounded-lg bg-background p-3", className)}>
+    <div className={twMerge("h-full bg-background", className)}>
       <h2 className="mb-4 font-semibold text-foreground">Modify Drives</h2>
       <ModifyDrives {...rest} />
       <h2 className="my-4 font-semibold text-foreground">Local Storage</h2>

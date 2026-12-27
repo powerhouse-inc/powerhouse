@@ -54,12 +54,14 @@ let routeTree: typeof RouteTreeModule.routeTree;
 // Each mount picks the views of the generic plugin's tab routes; a tab without one is hidden.
 let tabViews: Record<string, ComponentType> = {};
 const CONNECT_TABS = [
+  "account",
+  "diagnostics",
   "ai-assistant",
   "package-manager",
-  "default-editors",
   // Core's route, which the generic plugin fills with its own view.
   "appearance",
-  "danger-zone",
+  "drives",
+  "storage",
   "about",
 ];
 
@@ -146,9 +148,9 @@ function mount(
   path: string,
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
-    "default-editors": tab("editors"),
+    account: tab("account"),
     appearance: tab("appearance"),
-    "danger-zone": tab("danger"),
+    drives: tab("drives"),
     about: tab("about"),
   },
 ) {
@@ -196,8 +198,8 @@ const tabLink = (name: string) => screen.getByRole("link", { name });
 describe("Connect settings page", () => {
   it("redirects bare /settings to the first tab, in place", async () => {
     const { history } = mount("/settings");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     expect(history.length).toBe(1);
   });
 
@@ -210,54 +212,105 @@ describe("Connect settings page", () => {
     );
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
-      "Package Manager",
-      "Default Editors",
+      "Account",
       "Appearance",
+      "Drives",
+      "Packages",
       "Reports",
-      "Danger Zone",
       "About",
     ]);
     expect(tabLink("Reports").getAttribute("href")).toBe("/settings/reports");
   });
 
-  it("lists the ai assistant first when the shell provides it, and redirects from it when not", async () => {
+  it("lists a tab under its group, and a project's own under Workspace", async () => {
+    mount("/settings/about");
+    await vi.waitFor(() => expect(shownTab()).toBe("about"));
+    const groups = screen
+      .getAllByRole("group")
+      .map((group) => [
+        group.getAttribute("aria-label"),
+        Array.from(group.querySelectorAll("a")).map((a) => a.textContent),
+      ]);
+    expect(groups).toEqual([
+      ["You", ["Account", "Appearance"]],
+      ["Workspace", ["Drives", "Packages", "Reports"]],
+      ["Developer", ["About"]],
+    ]);
+  });
+
+  it("lists the ai assistant when the shell provides it, and redirects from it when not", async () => {
     const { history } = mount("/settings/ai-assistant");
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     cleanup();
     unbind?.();
 
-    mount("/settings", { "ai-assistant": tab("ai"), about: tab("about") });
+    mount("/settings/ai-assistant", {
+      "ai-assistant": tab("ai"),
+      about: tab("about"),
+    });
     await vi.waitFor(() => expect(shownTab()).toBe("ai"));
     expect(tabLink("AI Assistant").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("sends old Danger Zone links to Drives", async () => {
+    const { history } = mount("/settings/danger-zone");
+    await vi.waitFor(() => expect(shownTab()).toBe("drives"));
+    expect(history.location.pathname).toBe("/settings/drives");
+  });
+
+  it("opens on a phone as the list of tabs, with a way back to it", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query === "(max-width: 767px)",
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const { history } = mount("/");
+      await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
+      click(screen.getByTestId("settings-link"));
+      await vi.waitFor(() => expect(tabLink("Drives")).toBeTruthy());
+      expect(history.location.pathname).toBe("/settings");
+      expect(screen.queryByTestId("tab")).toBeNull();
+
+      click(tabLink("Drives"));
+      await vi.waitFor(() => expect(shownTab()).toBe("drives"));
+      click(tabLink("All settings"));
+      await vi.waitFor(() =>
+        expect(history.location.pathname).toBe("/settings"),
+      );
+    } finally {
+      matchMedia.mockRestore();
+    }
   });
 
   it("switches tabs through links that mark the current one", async () => {
     const { history } = mount("/settings/package-manager");
     await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBe(
-      "page",
-    );
+    expect(tabLink("Packages").getAttribute("aria-current")).toBe("page");
     expect(tabLink("About").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("About"));
     await vi.waitFor(() => expect(shownTab()).toBe("about"));
     expect(history.location.pathname).toBe("/settings/about");
     expect(tabLink("About").getAttribute("aria-current")).toBe("page");
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBeNull();
+    expect(tabLink("Packages").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("Reports"));
     await vi.waitFor(() => expect(shownTab()).toBe("reports"));
   });
 
   it("titles each tab", async () => {
-    mount("/settings/default-editors");
+    mount("/settings/package-manager");
     await vi.waitFor(() =>
-      expect(document.title).toBe("Settings · Default Editors · Connect"),
+      expect(document.title).toBe("Settings · Packages · Connect"),
     );
-    click(tabLink("Danger Zone"));
+    click(tabLink("Drives"));
     await vi.waitFor(() =>
-      expect(document.title).toBe("Settings · Danger Zone · Connect"),
+      expect(document.title).toBe("Settings · Drives · Connect"),
     );
     click(tabLink("Reports"));
     await vi.waitFor(() =>
@@ -269,22 +322,20 @@ describe("Connect settings page", () => {
     const { history } = mount("/?theme=dark");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     const link = screen.getByTestId("settings-link");
-    expect(link.getAttribute("href")).toBe(
-      "/settings/package-manager?theme=dark",
-    );
+    expect(link.getAttribute("href")).toBe("/settings/account?theme=dark");
     expect(link.getAttribute("aria-current")).toBeNull();
 
     click(link);
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
     expect(
       screen.getByTestId("settings-link").getAttribute("aria-current"),
     ).toBe("page");
     click(tabLink("About"));
-    click(tabLink("Danger Zone"));
-    await vi.waitFor(() => expect(shownTab()).toBe("danger"));
+    click(tabLink("Drives"));
+    await vi.waitFor(() => expect(shownTab()).toBe("drives"));
     // Already on settings: the sidebar link keeps the open tab.
     click(screen.getByTestId("settings-link"));
-    expect(history.location.pathname).toBe("/settings/danger-zone");
+    expect(history.location.pathname).toBe("/settings/drives");
 
     click(screen.getByRole("button", { name: "Close" }));
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
@@ -293,7 +344,7 @@ describe("Connect settings page", () => {
     expect(history.location.state.__TSR_index).toBe(0);
   });
 
-  it("closes to home, not to a drive deleted from the danger zone", async () => {
+  it("closes to home, not to a drive removed in settings", async () => {
     const drive = driveDocumentModelModule.utils.createDocument();
     drive.header.slug = "doomed";
     drive.header.name = "Doomed";
@@ -312,11 +363,11 @@ describe("Connect settings page", () => {
     }
     const { history } = mount("/d/doomed", {
       "package-manager": tab("packages"),
-      "danger-zone": DeletingTab,
+      drives: DeletingTab,
     });
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     click(screen.getByTestId("settings-link"));
-    click(await screen.findByRole("link", { name: "Danger Zone" }));
+    click(await screen.findByRole("link", { name: "Drives" }));
     click(await screen.findByRole("button", { name: "Delete" }));
     await vi.waitFor(() =>
       expect(
@@ -340,8 +391,8 @@ describe("Connect settings page", () => {
     const { history } = mount("/");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     act(() => showPHModal({ type: "settings" }));
-    await vi.waitFor(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     expect(store.modal).toBeUndefined();
   });
 });
