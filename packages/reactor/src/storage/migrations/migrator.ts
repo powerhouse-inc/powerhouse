@@ -41,6 +41,7 @@ import * as migration029 from "./029_create_permission_tables.js";
 import * as migration030 from "./030_index_operation_retracts.js";
 import * as migration031 from "./031_index_created_model_protocol_versions.js";
 import * as migration032 from "./032_create_migration_release.js";
+import * as migration033 from "./033_add_sync_remote_last_polled_at.js";
 
 const migrations = {
   "001_create_operation_table": migration001,
@@ -75,6 +76,7 @@ const migrations = {
   "030_index_operation_retracts": migration030,
   "031_index_created_model_protocol_versions": migration031,
   "032_create_migration_release": migration032,
+  "033_add_sync_remote_last_polled_at": migration033,
 };
 
 class ProgrammaticMigrationProvider implements MigrationProvider {

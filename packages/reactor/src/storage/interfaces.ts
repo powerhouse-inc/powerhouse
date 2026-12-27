@@ -1019,6 +1019,12 @@ export interface ISyncRemoteStorage {
   upsert(remote: RemoteRecord, signal?: AbortSignal): Promise<void>;
 
   /**
+   * Records when a served remote's holder last polled. `upsert` leaves that
+   * time alone. A storage without it forgets the time over a restart.
+   */
+  recordPoll?(name: string, polledAtUtcMs: number): Promise<void>;
+
+  /**
    * Removes a remote by name.
    *
    * @param name - The name of the remote

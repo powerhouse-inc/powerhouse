@@ -610,5 +610,43 @@ describe.each(testSyncStorageBackends)(
         expect(stored.options.persistence).toBeUndefined();
       });
     });
+
+    describe("the holder's last poll", () => {
+      const record: RemoteRecord = {
+        id: "poll-id",
+        name: "poll-remote",
+        collectionId: DriveCollectionId.forDrive("collection-poll"),
+        channelConfig: { type: "polling", parameters: {} },
+        filter: { documentId: [], scope: [], branch: "main" },
+        options: { sinceTimestampUtcMs: "0" },
+        status: {
+          push: { state: "idle", failureCount: 0 },
+          pull: { state: "idle", failureCount: 0 },
+        },
+      };
+
+      it("starts at the time the remote is stored", async () => {
+        const before = Date.now();
+        await storage.upsert(record);
+
+        const { lastPolledAtUtcMs } = await storage.get("poll-remote");
+        expect(Math.abs(lastPolledAtUtcMs! - before)).toBeLessThan(60_000);
+      });
+
+      it("keeps a recorded poll when the remote is stored again", async () => {
+        await storage.upsert(record);
+        const polledAt = Date.parse("2026-01-02T03:04:05.678Z");
+        await storage.recordPoll("poll-remote", polledAt);
+        await storage.upsert({ ...record, filter: { ...record.filter } });
+
+        const [stored] = await storage.list();
+        expect(stored.lastPolledAtUtcMs).toBe(polledAt);
+      });
+
+      it("ignores a poll of a remote that is gone", async () => {
+        await storage.recordPoll("poll-remote", Date.now());
+        expect(await storage.list()).toEqual([]);
+      });
+    });
   },
 );

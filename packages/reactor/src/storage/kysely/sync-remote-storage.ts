@@ -32,6 +32,7 @@ function rowToRemoteRecord(row: SyncRemoteRow): RemoteRecord {
   const peer = rowToPeer(row);
   return {
     ...(peer ? { peer } : {}),
+    lastPolledAtUtcMs: new Date(row.last_polled_at).getTime(),
     id: row.channel_id,
     name: row.name,
     collectionId: DriveCollectionId.fromKey(row.collection_id),
@@ -185,6 +186,14 @@ export class KyselySyncRemoteStorage implements ISyncRemoteStorage {
     if (signal?.aborted) {
       throw new Error("Operation aborted");
     }
+  }
+
+  async recordPoll(name: string, polledAtUtcMs: number): Promise<void> {
+    await this.db
+      .updateTable("sync_remotes")
+      .set({ last_polled_at: new Date(polledAtUtcMs).toISOString() })
+      .where("name", "=", name)
+      .execute();
   }
 
   async remove(name: string, signal?: AbortSignal): Promise<void> {

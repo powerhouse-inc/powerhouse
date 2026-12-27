@@ -233,6 +233,8 @@ export type RemoteRecord = {
   status: RemoteStatus;
   /** Undefined: the peer has not been heard from. */
   peer?: RemotePeer;
+  /** When a served remote's holder last polled; absent when not recorded. */
+  lastPolledAtUtcMs?: number;
 };
 
 /**

@@ -80,6 +80,7 @@ export interface SyncRemoteTable {
   pull_failure_count: number;
   bound_address: string | null;
   persistence: Generated<string>;
+  last_polled_at: Generated<Date | string>;
   peer_manifest: string | null;
   // bigint: pg returns a string, PGlite may return a number.
   peer_manifest_at_utc_ms: ColumnType<
