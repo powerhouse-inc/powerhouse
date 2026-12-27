@@ -31,7 +31,7 @@ import {
 } from "@powerhousedao/connect-core/router";
 import { useConnectChrome } from "@powerhousedao/connect/layout";
 import { AppLayout } from "./app-layout.js";
-import { setPhoneDock } from "./phone-dock.js";
+import { setPhoneMenu } from "./phone-menu.js";
 import { Sidebar } from "./sidebar.js";
 
 // A declared plugin composition, as `ph run connect` serves it; undefined is classic Connect.
@@ -238,34 +238,37 @@ describe("Connect's _app layout", () => {
     }
   });
 
-  it("names the open page on a phone", async () => {
-    mount("/");
-    await vi.waitFor(() => expect(shownPage()).toBe("home"));
-    expect(sidebar()!.dataset.phone).toBe("top");
-    cleanup();
-    unbind?.();
-
-    mount("/reports");
-    await vi.waitFor(() => expect(shownPage()).toBe("reports"));
-    expect(
-      screen.getByRole("button", { name: "Reports, switch" }),
-    ).toBeTruthy();
-  });
-
-  it("shows the dock to who chose it, but not on home, which has the drives", async () => {
-    act(() => setPhoneDock(true));
-    try {
-      mount("/reports");
-      await vi.waitFor(() => expect(shownPage()).toBe("reports"));
+  // Apps make room for a bar at the bottom, and bring it back themselves.
+  it("has its menu at the bottom of every page on a phone", async () => {
+    for (const [path, name] of [
+      ["/", "home"],
+      ["/reports", "reports"],
+    ]) {
+      mount(path);
+      await vi.waitFor(() => expect(shownPage()).toBe(name));
       expect(sidebar()!.dataset.phone).toBe("dock");
+      expect(screen.getByRole("button", { name: "Open Account" })).toBeTruthy();
       cleanup();
       unbind?.();
+    }
+  });
 
+  it("names the open page in a row at the top for who chose that", async () => {
+    act(() => setPhoneMenu("top"));
+    try {
       mount("/");
       await vi.waitFor(() => expect(shownPage()).toBe("home"));
       expect(sidebar()!.dataset.phone).toBe("top");
+      cleanup();
+      unbind?.();
+
+      mount("/reports");
+      await vi.waitFor(() => expect(shownPage()).toBe("reports"));
+      expect(
+        screen.getByRole("button", { name: "Reports, switch" }),
+      ).toBeTruthy();
     } finally {
-      act(() => setPhoneDock(false));
+      act(() => setPhoneMenu("bottom"));
     }
   });
 

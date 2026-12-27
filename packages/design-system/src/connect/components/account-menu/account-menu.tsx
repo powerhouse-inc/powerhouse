@@ -304,10 +304,11 @@ function TriggerFace({
     return <ENSAvatar address={address} avatarUrl={avatarUrl} size="34px" />;
   return (
     <>
-      <span className="flex size-8.5 items-center justify-center rounded-full bg-foreground/12 text-foreground max-sm:hidden">
+      {/* Words where there is room for them: in a phone's row. */}
+      <span className="flex size-8.5 items-center justify-center rounded-full bg-foreground/12 text-foreground max-sm:group-data-[phone=top]/connect:hidden">
         <User size={18} />
       </span>
-      <span className="flex h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground sm:hidden">
+      <span className="hidden h-9 items-center rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground max-sm:group-data-[phone=top]/connect:flex">
         Sign in
       </span>
     </>

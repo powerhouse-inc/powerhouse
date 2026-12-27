@@ -19,15 +19,32 @@ describe("HomeScreenItem", () => {
   it("sizes the icon box for medium", () => {
     render(<HomeScreenItem title="Finance" icon={glyph} size="medium" />);
     expect(iconBox().className.split(" ")).toEqual(
-      expect.arrayContaining(["size-12", "sm:size-16"]),
+      expect.arrayContaining(["size-14", "sm:size-16"]),
     );
   });
 
   it("sizes the icon box for large, by screen width", () => {
     render(<HomeScreenItem title="Finance" icon={glyph} size="large" />);
     expect(iconBox().className.split(" ")).toEqual(
-      expect.arrayContaining(["size-16", "sm:size-24", "lg:size-32"]),
+      expect.arrayContaining(["size-20", "sm:size-24", "lg:size-32"]),
     );
+  });
+
+  // On a phone "small" had the biggest icon of the three.
+  it("grows from small to medium to large on a phone too", () => {
+    const onPhone = (size: "small" | "medium" | "large") => {
+      const { unmount } = render(
+        <HomeScreenItem title="Finance" icon={glyph} size={size} />,
+      );
+      const [, step] =
+        /(?:^|\s)(?:max-sm:\[&>\*:first-child\]:)?size-(\d+)!?(?=\s|$)/.exec(
+          iconBox().className,
+        )!;
+      unmount();
+      return Number(step);
+    };
+    expect(onPhone("small")).toBeLessThan(onPhone("medium"));
+    expect(onPhone("medium")).toBeLessThan(onPhone("large"));
   });
 
   // Built-in glyphs (the design system's Icon) size themselves with inline

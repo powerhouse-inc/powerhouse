@@ -30,9 +30,9 @@ export const HomeScreen = function HomeScreen(props: HomeScreenProps) {
       <div
         className={twMerge(
           props.tileSize && props.tileSize !== "small"
-            ? "relative z-10 m-4 flex flex-wrap justify-center gap-2 pt-6 max-sm:grid max-sm:grid-cols-3 sm:m-8 sm:gap-4 sm:pt-12 lg:gap-6"
+            ? "relative z-10 m-4 flex flex-wrap justify-center gap-2 pt-6 max-sm:mx-3 max-sm:my-2 max-sm:grid max-sm:grid-cols-4 max-sm:gap-x-1 max-sm:gap-y-3 max-sm:pt-3 sm:m-8 sm:gap-4 sm:pt-12 lg:gap-6"
             : "relative z-10 m-8 flex flex-wrap justify-center gap-4 pt-12 max-sm:mx-3 max-sm:my-2 max-sm:grid max-sm:grid-cols-4 max-sm:gap-x-1 max-sm:gap-y-3 max-sm:pt-3",
-          props.tileSize === "large" && "max-sm:grid-cols-2",
+          props.tileSize === "large" && "max-sm:grid-cols-3",
           // tiles sit on the default gradient; over project art they get a
           // translucent panel so their labels stay readable
           background &&
