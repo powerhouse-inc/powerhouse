@@ -2,7 +2,7 @@ import { Icon } from "@powerhousedao/design-system";
 import { ThemeSwitch } from "@powerhousedao/design-system/connect";
 import { useLinkProps, usePHNavigation } from "@powerhousedao/reactor-browser";
 import { Outlet } from "@tanstack/react-router";
-import { Suspense } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { twMerge } from "tailwind-merge";
 import type { SettingsTabEntry } from "@powerhousedao/connect-core/router";
@@ -12,11 +12,17 @@ function SettingsTabLink({ tab }: { tab: SettingsTabEntry }) {
   const link = useLinkProps({ settings: tab.id });
   const TabIcon = tab.icon;
   const current = link["aria-current"] === "page";
+  const ref = useRef<HTMLSpanElement>(null);
+  // On a phone the open tab can lie outside the row.
+  useEffect(() => {
+    if (current)
+      ref.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [current]);
   return (
     <a
       {...link}
       className={twMerge(
-        "flex h-9 w-48 items-center gap-x-2 rounded-md pl-3 text-left text-foreground",
+        "flex h-9 shrink-0 items-center gap-x-2 rounded-md px-3 text-left whitespace-nowrap text-foreground md:w-48 md:pr-0",
         current ? "cursor-default bg-accent" : "hover:bg-accent",
         tab.destructive && "text-destructive",
       )}
@@ -27,7 +33,7 @@ function SettingsTabLink({ tab }: { tab: SettingsTabEntry }) {
           className={tab.destructive ? "text-destructive" : undefined}
         />
       )}
-      <span>{tab.label}</span>
+      <span ref={ref}>{tab.label}</span>
     </a>
   );
 }
@@ -57,18 +63,22 @@ export function SettingsPage() {
           <Icon name="XmarkLight" size={24} />
         </button>
       </div>
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Settings" className="flex flex-col p-3 pt-6">
-          <div className="flex flex-col gap-y-1">
+      {/* On a phone the tabs are a row to scroll above the open one. */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <nav
+          aria-label="Settings"
+          className="flex shrink-0 flex-col gap-2 p-3 pb-0 md:pt-6 md:pb-3"
+        >
+          <div className="flex gap-1 overflow-x-auto [scrollbar-width:none] md:flex-col">
             {tabs.map((tab) => (
               <SettingsTabLink key={tab.id} tab={tab} />
             ))}
           </div>
-          <div className="mt-auto border-t border-border pt-2">
+          <div className="md:mt-auto md:border-t md:border-border md:pt-2">
             <ThemeSwitch horizontal />
           </div>
         </nav>
-        <main className="m-6 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background">
+        <main className="m-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background md:m-6">
           <Suspense name="SettingsTab">
             <Outlet />
           </Suspense>
