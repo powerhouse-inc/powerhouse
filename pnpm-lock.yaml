@@ -298,8 +298,8 @@ catalogs:
       specifier: 7.7.4
       version: 7.7.4
     tailwind-merge:
-      specifier: 3.4.0
-      version: 3.4.0
+      specifier: 3.6.0
+      version: 3.6.0
     tailwindcss:
       specifier: 4.2.2
       version: 4.2.2
@@ -641,7 +641,7 @@ importers:
         version: 16.5.4(i18next@25.8.13(typescript@7.0.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)
       tailwind-merge:
         specifier: 'catalog:'
-        version: 3.4.0
+        version: 3.6.0
       usehooks-ts:
         specifier: ^3.1.1
         version: 3.1.1(react@19.2.6)
@@ -1926,7 +1926,7 @@ importers:
         version: 2.33.7
       tailwind-merge:
         specifier: 'catalog:'
-        version: 3.4.0
+        version: 3.6.0
       tailwind-scrollbar:
         specifier: ^4.0.1
         version: 4.0.2(react@19.2.6)(tailwindcss@4.2.2)
@@ -2184,7 +2184,7 @@ importers:
         version: 19.2.6(react@19.2.6)
       tailwind-merge:
         specifier: 'catalog:'
-        version: 3.4.0
+        version: 3.6.0
       tailwindcss:
         specifier: 'catalog:'
         version: 4.2.2
@@ -2414,7 +2414,7 @@ importers:
         version: 16.5.4(i18next@25.8.13(typescript@7.0.2))(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@7.0.2)
       tailwind-merge:
         specifier: 'catalog:'
-        version: 3.4.0
+        version: 3.6.0
       thememirror:
         specifier: ^2.0.1
         version: 2.0.1(@codemirror/language@6.11.0)(@codemirror/state@6.5.2)(@codemirror/view@6.36.7)
@@ -3613,7 +3613,7 @@ importers:
         version: 19.2.6
       tailwind-merge:
         specifier: 'catalog:'
-        version: 3.4.0
+        version: 3.6.0
       zod:
         specifier: 'catalog:'
         version: 4.6.5
@@ -19945,8 +19945,8 @@ packages:
       '@eslint/css':
         optional: true
 
-  tailwind-merge@3.4.0:
-    resolution: {integrity: sha512-uSaO4gnW+b3Y2aWoWfFpX62vn2sR3skfhbjsEnaBI81WD1wBLlHZe5sWf0AqjksNdYTbGBEd0UasQMT3SNV15g==}
+  tailwind-merge@3.6.0:
+    resolution: {integrity: sha512-uxL7qAVQriqRQPAyK3pj66VqskWqoZ37PW94jwOTwNfq/z9oyu1V+eqrZqtR2+fCiXdYOZe/Modt8GtvqNzu+w==}
 
   tailwind-scrollbar@4.0.2:
     resolution: {integrity: sha512-wAQiIxAPqk0MNTPptVe/xoyWi27y+NRGnTwvn4PQnbvB9kp8QUBiGl/wsfoVBHnQxTmhXJSNt9NHTmcz9EivFA==}
@@ -27649,7 +27649,7 @@ snapshots:
       react-portal: 4.3.0(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       react-virtualized: 9.22.6(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       remark-gfm: 4.0.1(supports-color@8.1.1)
-      tailwind-merge: 3.4.0
+      tailwind-merge: 3.6.0
       usehooks-ts: 3.1.1(react@19.2.6)
       zod: 4.6.5
     transitivePeerDependencies:
@@ -43507,7 +43507,7 @@ snapshots:
 
   tailwind-csstree@0.3.1: {}
 
-  tailwind-merge@3.4.0: {}
+  tailwind-merge@3.6.0: {}
 
   tailwind-scrollbar@4.0.2(react@19.2.6)(tailwindcss@4.2.2):
     dependencies:

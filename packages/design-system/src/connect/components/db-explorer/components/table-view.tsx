@@ -314,7 +314,7 @@ export function TableView({
       <div
         className={twMerge(
           "max-h-full overflow-auto rounded-lg border border-border transition-opacity",
-          "scrollbar-thin scrollbar-thumb-rounded-md scrollbar-track-transparent",
+          "scrollbar-thin [--scrollbar-thumb-radius:var(--radius-md)] scrollbar-track-transparent",
           "scrollbar-thumb-border",
           loading && "pointer-events-none opacity-50",
         )}
