@@ -763,14 +763,15 @@ test("Change registry URL at runtime and install from new registry", async () =>
     .waitFor({ state: "hidden", timeout: 60_000 });
 
   // -------------------------------------------------------------------
-  // Step 6: Install test-package-vetra from the new registry via the
-  //          "Available" tab row dropdown menu (same pattern as uninstall).
+  // Step 6: Install test-package-vetra from the new registry, on the
+  //          "Available" tab.
   // -------------------------------------------------------------------
   console.log(
-    "Installing test-package-vetra from new registry via the Available tab dropdown...",
+    "Installing test-package-vetra from new registry on the Available tab...",
   );
   await expect(settingsLink).toBeVisible({ timeout: 30_000 });
   await settingsLink.click();
+  await page.getByRole("link", { name: "Packages", exact: true }).click();
   await expect(settingsPage).toBeVisible({ timeout: 10_000 });
 
   // Switch to the Available tab — triggers the lazy GET /packages fetch
@@ -779,19 +780,11 @@ test("Change registry URL at runtime and install from new registry", async () =>
   await expect(availableTab).toBeVisible({ timeout: 30_000 });
   await availableTab.click();
 
-  const availableRow = settingsPage
-    .locator("li")
-    .filter({ has: page.locator('h3:has-text("test-package-vetra")') });
-  await expect(availableRow).toBeVisible({ timeout: 30_000 });
-
-  // The row has TWO buttons: a "latest" version picker (first) and the
-  // 3-dot dropdown menu (last, top-right). We need the latter — first()
-  // would open the version picker instead of the menu.
-  const availableDotsButton = availableRow.locator("button").last();
-  await availableDotsButton.click();
-  const installMenuItem = page.getByText("Install", { exact: true });
-  await expect(installMenuItem).toBeVisible({ timeout: 10_000 });
-  await installMenuItem.click();
+  const installButton = settingsPage.getByRole("button", {
+    name: /^Install: .*test-package-vetra/,
+  });
+  await expect(installButton).toBeVisible({ timeout: 30_000 });
+  await installButton.click();
 
   // -------------------------------------------------------------------
   // Step 7: Verify the install succeeded against the new registry
