@@ -10,3 +10,4 @@ export * from "./useUndoRedoShortcuts.js";
 export * from "./useWindowSize.js";
 export * from "./utils.js";
 export { useDrivePlacement } from "../store/drive-placements.js";
+export { useAcceptedCookies } from "./preferences-store.js";

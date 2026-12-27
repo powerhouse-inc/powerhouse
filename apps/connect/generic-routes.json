@@ -1,8 +1,10 @@
 {
   "appRoutes": [
+    "settings/account",
     "settings/ai-assistant",
     "settings/package-manager",
     "settings/drives",
+    "settings/diagnostics",
     "settings/storage",
     "settings/about"
   ]

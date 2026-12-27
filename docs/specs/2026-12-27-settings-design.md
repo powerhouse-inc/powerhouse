@@ -39,8 +39,7 @@ It is for people who use Connect, and also for developers. Everyday things come 
 
 - Existing addresses stay, because projects replace tabs by path and links exist. `/settings/danger-zone` redirects to `/settings/drives`. `/settings/default-editors` is gone (it had no effect).
 - A tab names its group with an optional `group` in `ConnectSettingsTab` (`you`, `workspace`, `developer`). A tab without one, such as a project's own, is listed under Workspace. `order` sorts within the group. A group without tabs has no heading.
-- `/settings` opens the first tab that applies: Account when a sign-in is possible, as today otherwise. The package links elsewhere in Connect keep opening Packages.
-- `genericSettingsTabs["danger-zone"]` stays exported for one minor version, deprecated, so a project that spreads it still builds; its tab then shows as the project defines it.
+- `/settings` opens the first tab, Account. The package links elsewhere in Connect keep opening Packages.
 
 ## Layout
 
@@ -52,17 +51,17 @@ It is for people who use Connect, and also for developers. Everyday things come 
 
 ## Tabs
 
-**Account.** Signed in: picture and name from Renown, short address with copy, "View on Renown", Sign out. Signed out: one line on what signing in gives you, and Sign in. Below: **Privacy**, a switch for analytics cookies, the same choice as the banner; today it cannot be changed after the banner. Hidden when the deployment has no analytics.
+**Account.** Signed in: picture and name from Renown, short address with copy, "View on Renown", Sign out. Signed out: one line on what signing in gives you, and Sign in. Below: **Privacy**, a switch for analytics cookies, the same choice as the banner; today it cannot be changed after the banner. Shown only where the banner would ask.
 
 **Appearance.** Theme (light, dark, system), then the home page options as today.
 
-**Drives.** One row per drive: icon, name, "In sync" / "Syncing" / "Offline" / "Needs attention" / "Only on this device", Remove. Details: server address, server version, drive id with copy. Remove opens the existing delete dialog, with text by kind:
+**Drives.** One row per drive: icon, name, "Connected" / "Syncing" / "Offline" / "Sign in to sync" / "Needs attention" / "Only in this browser" / "Opened on the server", Remove. Details: server address, server version, drive id with copy. Remove asks first, with text by kind:
 
-- Synced drive: removed from this browser; the server and other people keep it; you can add it again. Changes not sent yet are lost, and the dialog says how many when that is known.
-- Only on this device: deleted for good.
-- Where Connect works directly on a server's reactor instead of its own copy, removing would delete the drive on the server: the dialog says so.
+- Synced drive: removed from this browser, the server keeps it, changes not sent yet are lost. It can be added here again only after clearing this browser's data: Connect records the removal as a deletion, and refuses to connect the drive again so that the deletion never reaches the server.
+- Only in this browser: deleted for good.
+- Opened directly on a server: Remove is not offered, because it would delete the drive for everyone.
 
-Remove is not offered without the permission to delete drives.
+Remove is not offered without the permission to create and delete documents either.
 
 **Packages.** One row per package.
 
@@ -85,15 +84,6 @@ Remove is not offered without the permission to delete drives.
 **Storage.** How much this browser uses, when it can tell, and Clear local data with the existing dialog. Its text names what is lost: drives that are only on this device and changes not sent yet.
 
 **About.** Connect version, git hash and CLI version, each with copy, and "Copy all" for a bug report. The dependency list is folded.
-
-## Steps
-
-Each step ships on its own and leaves settings working.
-
-1. Shell: groups, layout, phone list, shared parts; existing tabs moved into it.
-2. Packages.
-3. Drives, Storage, Diagnostics; Danger Zone goes.
-4. Account, Appearance, About.
 
 ## Testing
 

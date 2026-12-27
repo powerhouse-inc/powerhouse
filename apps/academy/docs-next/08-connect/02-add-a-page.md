@@ -122,7 +122,7 @@ export const Route = createFileRoute("/_app/settings/inventory")({
 
 ## Replace one of Connect's settings tabs
 
-The generic plugin adds the tabs **Drives**, **Packages**, **AI Assistant**, **Storage**, and **About**, at the paths `drives`, `package-manager`, `ai-assistant`, `storage`, and `about`. It fills core's **Appearance** tab, at `appearance`, with the theme and the home page's tiles: each person picks the drive icon size and whether a drive's app shows under its name, kept in their browser. It hides core's **Packages** tab. Without the generic plugin, Connect lists core's tabs.
+The generic plugin adds the tabs **Account**, **Drives**, **Packages**, **AI Assistant**, **Diagnostics**, **Storage**, and **About**, at the paths `account`, `drives`, `package-manager`, `ai-assistant`, `diagnostics`, `storage`, and `about`. It fills core's **Appearance** tab, at `appearance`, with the theme and the home page's tiles: each person picks the drive icon size and whether a drive's app shows under its name, kept in their browser. It hides core's **Packages** tab. Without the generic plugin, Connect lists core's tabs.
 
 To replace a generic tab, create a file at its path and spread the tab's options from `genericSettingsTabs`, so the tab keeps its label, icon and order:
 

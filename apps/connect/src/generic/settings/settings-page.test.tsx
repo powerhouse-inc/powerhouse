@@ -54,6 +54,8 @@ let routeTree: typeof RouteTreeModule.routeTree;
 // Each mount picks the views of the generic plugin's tab routes; a tab without one is hidden.
 let tabViews: Record<string, ComponentType> = {};
 const CONNECT_TABS = [
+  "account",
+  "diagnostics",
   "ai-assistant",
   "package-manager",
   // Core's route, which the generic plugin fills with its own view.
@@ -146,6 +148,7 @@ function mount(
   path: string,
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
+    account: tab("account"),
     appearance: tab("appearance"),
     drives: tab("drives"),
     about: tab("about"),
@@ -195,8 +198,8 @@ const tabLink = (name: string) => screen.getByRole("link", { name });
 describe("Connect settings page", () => {
   it("redirects bare /settings to the first tab, in place", async () => {
     const { history } = mount("/settings");
-    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
-    expect(history.location.pathname).toBe("/settings/appearance");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     expect(history.length).toBe(1);
   });
 
@@ -209,6 +212,7 @@ describe("Connect settings page", () => {
     );
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
+      "Account",
       "Appearance",
       "Drives",
       "Packages",
@@ -228,7 +232,7 @@ describe("Connect settings page", () => {
         Array.from(group.querySelectorAll("a")).map((a) => a.textContent),
       ]);
     expect(groups).toEqual([
-      ["You", ["Appearance"]],
+      ["You", ["Account", "Appearance"]],
       ["Workspace", ["Drives", "Packages", "Reports"]],
       ["Developer", ["About"]],
     ]);
@@ -236,8 +240,8 @@ describe("Connect settings page", () => {
 
   it("lists the ai assistant when the shell provides it, and redirects from it when not", async () => {
     const { history } = mount("/settings/ai-assistant");
-    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
-    expect(history.location.pathname).toBe("/settings/appearance");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     cleanup();
     unbind?.();
 
@@ -318,11 +322,11 @@ describe("Connect settings page", () => {
     const { history } = mount("/?theme=dark");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     const link = screen.getByTestId("settings-link");
-    expect(link.getAttribute("href")).toBe("/settings/appearance?theme=dark");
+    expect(link.getAttribute("href")).toBe("/settings/account?theme=dark");
     expect(link.getAttribute("aria-current")).toBeNull();
 
     click(link);
-    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
     expect(
       screen.getByTestId("settings-link").getAttribute("aria-current"),
     ).toBe("page");
@@ -387,8 +391,8 @@ describe("Connect settings page", () => {
     const { history } = mount("/");
     await vi.waitFor(() => expect(screen.getByTestId("home")).toBeTruthy());
     act(() => showPHModal({ type: "settings" }));
-    await vi.waitFor(() => expect(shownTab()).toBe("appearance"));
-    expect(history.location.pathname).toBe("/settings/appearance");
+    await vi.waitFor(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     expect(store.modal).toBeUndefined();
   });
 });

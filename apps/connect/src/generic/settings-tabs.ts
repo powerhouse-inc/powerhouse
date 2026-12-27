@@ -4,7 +4,15 @@ import type {
 } from "@powerhousedao/connect-core/router";
 import type { AnyRoute, AnyRouter } from "@tanstack/react-router";
 import { createRoute, redirect } from "@tanstack/react-router";
-import { Bot, CircleHelp, Database, HardDrive, Package } from "lucide-react";
+import {
+  Activity,
+  Bot,
+  CircleHelp,
+  CircleUser,
+  Database,
+  HardDrive,
+  Package,
+} from "lucide-react";
 import { aiAssistantEnabled, settingsTab } from "./settings/tabs.js";
 
 const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
@@ -12,6 +20,12 @@ const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
 /** The generic plugin's settings tabs by path: each tab's route options, which a
  * project file at that path spreads to replace the tab's view. */
 export const genericSettingsTabs = {
+  account: tab({
+    label: "Account",
+    group: "you",
+    order: 10,
+    icon: CircleUser,
+  }),
   "ai-assistant": tab({
     label: "AI Assistant",
     order: 60,
@@ -24,6 +38,12 @@ export const genericSettingsTabs = {
     icon: Package,
   }),
   drives: tab({ label: "Drives", order: 5, icon: HardDrive }),
+  diagnostics: tab({
+    label: "Diagnostics",
+    group: "developer",
+    order: 70,
+    icon: Activity,
+  }),
   storage: tab({
     label: "Storage",
     group: "developer",
@@ -41,9 +61,11 @@ export const genericSettingsTabs = {
 type GenericSettingsTab = keyof typeof genericSettingsTabs;
 
 const VIEWS: Record<GenericSettingsTab, Parameters<typeof settingsTab>[0]> = {
+  account: "Account",
   "ai-assistant": "AiAssistant",
   "package-manager": "ConnectPackageManager",
   drives: "Drives",
+  diagnostics: "Diagnostics",
   storage: "Storage",
   about: "About",
 };
