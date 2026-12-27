@@ -124,6 +124,13 @@ describe("arranging drives", () => {
     expect(followed).not.toHaveBeenCalled();
   });
 
+  it("sorts in a flick that ends before the next frame", () => {
+    pointer("pointerdown", tile("a"), 50, "mouse");
+    pointer("pointermove", window, 270, "mouse");
+    pointer("pointerup", window, 270, "mouse");
+    expect(mocks.setDriveOrder.mock.calls).toEqual([[["b", "c", "a"]]]);
+  });
+
   it("goes back on Escape", async () => {
     pointer("pointerdown", tile("c"), 250, "mouse");
     pointer("pointermove", window, 40, "mouse");

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { moveId } from "./drive-order.js";
 
 const MOUSE_DRAG_PX = 5;
@@ -238,12 +239,17 @@ export function useLauncherDrag(options: {
         window.removeEventListener("blur", onCancel);
         window.removeEventListener("touchmove", onTouchMove);
         window.removeEventListener("keydown", onKey, true);
-        follow.current = undefined;
         if (!lifted) {
           setActive((now) => (now?.phase === "pressed" ? undefined : now));
           return;
         }
         root.style.cursor = "";
+        // A quick flick can end before a frame has sorted it in.
+        if (keep && moved) {
+          place();
+          flushSync(rearrange);
+        }
+        follow.current = undefined;
         const reordered = draftRef.current;
         draftRef.current = undefined;
         if (!keep && reordered) captureTiles();
@@ -275,7 +281,9 @@ export function useLauncherDrag(options: {
         }
       };
       const onUp = (up: PointerEvent) => {
-        if (up.pointerId === down.pointerId) finish(true);
+        if (up.pointerId !== down.pointerId) return;
+        at = { x: up.clientX, y: up.clientY };
+        finish(true);
       };
       const onCancel = () => finish(false);
       // Once a tile is lifted, the finger moves it and no longer scrolls.
