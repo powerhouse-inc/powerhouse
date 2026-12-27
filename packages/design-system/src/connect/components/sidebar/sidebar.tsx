@@ -16,7 +16,7 @@ export interface ConnectSidebarProps
   loadingUser?: boolean;
   onLogin: (() => void) | undefined;
   onDisconnect: (() => void) | undefined;
-  etherscanUrl?: string;
+  profileUrl?: string;
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
@@ -33,7 +33,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
   minWidth = "58px",
   onLogin,
   onDisconnect,
-  etherscanUrl,
+  profileUrl,
   showDebug,
   onDebugClick,
   ...props
@@ -66,7 +66,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
         settingsCurrent={settingsCurrent}
         onLogin={onLogin}
         onDisconnect={onDisconnect}
-        etherscanUrl={etherscanUrl}
+        profileUrl={profileUrl}
         onHomeClick={onClick}
         showDebug={showDebug}
         onDebugClick={onDebugClick}

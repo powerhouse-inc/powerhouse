@@ -6,7 +6,7 @@ import { twMerge } from "tailwind-merge";
 export interface AccountPopoverUserProps {
   address: `0x${string}`;
   onDisconnect: (() => void) | undefined;
-  etherscanUrl?: string;
+  profileUrl?: string;
   username?: string;
 }
 
@@ -17,7 +17,7 @@ const shortAddress = (address: `0x${string}`) =>
 export const AccountPopoverUser: FC<AccountPopoverUserProps> = ({
   address,
   onDisconnect,
-  etherscanUrl,
+  profileUrl,
   username = "",
 }: AccountPopoverUserProps) => {
   const [isCopied, setIsCopied] = useState(false);
@@ -66,16 +66,16 @@ export const AccountPopoverUser: FC<AccountPopoverUserProps> = ({
           </PowerhouseButton>
         </div>
       </div>
-      {etherscanUrl && (
+      {profileUrl && (
         <div className="px-3 py-2">
           <a
-            href={etherscanUrl}
+            href={profileUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 text-sm text-foreground hover:hover-effect"
           >
-            <Icon name="Ethscan" size={14} />
-            View on Etherscan
+            <Icon name="Person" size={14} />
+            View on Renown
           </a>
         </div>
       )}

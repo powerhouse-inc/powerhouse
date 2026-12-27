@@ -15,6 +15,7 @@ import {
   useAppModuleById,
   useIsAddDriveEnabled,
   useLinkProps,
+  useRenown,
   useRenownProfile,
   useSelectedDriveSafe,
   useUser,
@@ -155,9 +156,12 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
 
   const settingsLink = useLinkProps({ settings: true });
 
-  const etherscanUrl = user?.address
-    ? `https://etherscan.io/address/${user.address}`
-    : "";
+  // Renown has no page for an address without a profile.
+  const renownUrl = useRenown()?.baseUrl.replace(/\/+$/, "");
+  const profileUrl =
+    renownUrl && user?.address && profile
+      ? `${renownUrl}/profile/${user.address}`
+      : "";
 
   return (
     <ConnectTooltipProvider>
@@ -175,7 +179,7 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         }}
         ensName={userName}
         avatarUrl={avatarUrl}
-        etherscanUrl={etherscanUrl}
+        profileUrl={profileUrl}
         showDebug={connectDebug}
         onDebugClick={() => showPHModal({ type: "debugSettings" })}
       >
