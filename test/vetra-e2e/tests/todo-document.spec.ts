@@ -433,15 +433,16 @@ test("Install Package in Consumer Project", async ({ browser }) => {
     await expect(settingsLink).toBeVisible({ timeout: 30_000 });
     await settingsLink.click();
 
-    // It opens on its first tab, the package manager.
+    // It opens on its first tab, the account; the packages have their own.
+    await expect(page).toHaveURL(/\/settings\/account/, { timeout: 10_000 });
+    await page.getByRole("link", { name: "Packages", exact: true }).click();
     await expect(page).toHaveURL(/\/settings\/package-manager/, {
       timeout: 10_000,
     });
     const settingsPage = page.getByRole("main");
     await expect(settingsPage).toBeVisible({ timeout: 10_000 });
 
-    // Package Manager tab is selected by default — the "Installed" tab of
-    // the two-tab layout is showing.
+    // The "Installed" tab of the two-tab layout is showing.
     await expect(
       settingsPage.getByRole("tab", { name: /^Installed/ }),
     ).toBeVisible({ timeout: 10_000 });
@@ -459,20 +460,12 @@ test("Install Package in Consumer Project", async ({ browser }) => {
     await searchInput.click();
     await searchInput.fill("test-package");
 
-    // The row appears once the registry fetch resolves. Install via the row's
-    // 3-dot dropdown (more reliable than button-in-card selectors).
-    const availablePackageRow = settingsPage
-      .locator("li")
-      .filter({ has: page.locator('h3:has-text("test-package-vetra")') });
-    await expect(availablePackageRow).toBeVisible({ timeout: 30_000 });
-
-    // The row has two buttons: a version picker (first) and the 3-dot menu
-    // (last, top-right). We need the latter.
-    const availableRowDotsButton = availablePackageRow.locator("button").last();
-    await availableRowDotsButton.click();
-    const installMenuItem = page.getByText("Install", { exact: true });
-    await expect(installMenuItem).toBeVisible({ timeout: 10_000 });
-    await installMenuItem.click();
+    // The row appears once the registry fetch resolves.
+    const installButton = settingsPage.getByRole("button", {
+      name: /^Install: .*test-package-vetra/,
+    });
+    await expect(installButton).toBeVisible({ timeout: 30_000 });
+    await installButton.click();
 
     // Wait for installation to complete
     await page.waitForTimeout(5000);
@@ -592,6 +585,7 @@ test("Change registry URL at runtime and install from new registry", async () =>
   });
   await expect(settingsLink).toBeVisible({ timeout: 30_000 });
   await settingsLink.click();
+  await page.getByRole("link", { name: "Packages", exact: true }).click();
 
   await expect(page).toHaveURL(/\/settings\/package-manager/, {
     timeout: 10_000,
@@ -599,29 +593,23 @@ test("Change registry URL at runtime and install from new registry", async () =>
   const settingsPage = page.getByRole("main");
   await expect(settingsPage).toBeVisible({ timeout: 10_000 });
 
-  // The Package Manager opens on the "Installed" tab by default and its rows
+  // The packages open on the "Installed" tab by default and its rows
   // are always in the DOM. Click the tab to make the precondition explicit.
   const installedTab = settingsPage.getByRole("tab", { name: /^Installed/ });
   await expect(installedTab).toBeVisible({ timeout: 10_000 });
   await installedTab.click();
 
-  // Find the installed package row by its <h3>name and open its dropdown.
-  const installedRow = settingsPage
-    .locator("li")
-    .filter({ has: page.locator('h3:has-text("test-package-vetra")') });
-  await expect(installedRow).toBeVisible({ timeout: 30_000 });
-
-  // The row's 3-dot menu button opens the dropdown that carries the
-  // "Uninstall" menu item. Target it by accessible name: the row also
-  // carries a version-picker button once its registry metadata has loaded,
-  // so "first button" is no longer unambiguous.
-  const rowDotsButton = installedRow.getByRole("button", {
-    name: "Package actions",
+  // The row's menu carries "Uninstall", which asks before it does it.
+  const rowMenuButton = settingsPage.getByRole("button", {
+    name: /^More actions: .*test-package-vetra/,
   });
-  await rowDotsButton.click();
-  const uninstallMenuItem = page.getByText("Uninstall", { exact: true });
-  await expect(uninstallMenuItem).toBeVisible({ timeout: 10_000 });
-  await uninstallMenuItem.click();
+  await expect(rowMenuButton).toBeVisible({ timeout: 30_000 });
+  await rowMenuButton.click();
+  await page.getByText("Uninstall", { exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Uninstall" })
+    .click();
 
   // Toast confirms the BrowserPackageManager.removePackage() cleared the
   // localStorage entry — without this clean state, a subsequent boot under a
