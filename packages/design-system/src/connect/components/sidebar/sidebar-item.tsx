@@ -77,7 +77,7 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
         aria-current={current}
         className={twMerge(
           // On a phone the items share one row, which scrolls: they keep their size.
-          "group/sidebar-item relative flex cursor-pointer flex-col items-center justify-center text-center text-sm text-foreground max-sm:shrink-0",
+          "group/sidebar-item relative flex cursor-pointer flex-col items-center justify-center rounded-xl text-center text-sm text-foreground outline-none hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-ring max-sm:shrink-0",
           containerClassName,
           "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground",
           active && "bg-sidebar-accent text-sidebar-accent-foreground",
@@ -90,13 +90,13 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
       >
         <div
           className={twMerge(
-            "absolute top-1/2 left-0 hidden h-10 w-1 -translate-y-1/2 rounded-r-sm bg-info group-aria-[current=page]/sidebar-item:block max-sm:hidden!",
+            "absolute top-1/2 -left-2 hidden h-10 w-1 -translate-y-1/2 rounded-r-sm bg-info group-aria-[current=page]/sidebar-item:block max-sm:hidden!",
             active && "block",
           )}
         />
         <div
           className={twMerge(
-            "absolute top-1/2 left-0 h-6 w-1 -translate-y-1/2 rounded-r-sm bg-secondary opacity-0 transition-opacity group-hover/sidebar-item:opacity-100 group-aria-[current=page]/sidebar-item:hidden max-sm:hidden",
+            "absolute top-1/2 -left-2 h-6 w-1 -translate-y-1/2 rounded-r-sm bg-secondary opacity-0 transition-opacity group-hover/sidebar-item:opacity-100 group-aria-[current=page]/sidebar-item:hidden max-sm:hidden",
             active && "hidden",
           )}
         />
@@ -104,10 +104,10 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
           // Discord's unread bar: it grows on hover and gives way to the open item's.
           <div
             data-slot="unread-mark"
-            className="absolute top-1/2 left-0 h-2 w-1 -translate-y-1/2 rounded-r-sm bg-foreground transition-all group-hover/sidebar-item:h-6 group-aria-[current=page]/sidebar-item:hidden max-sm:hidden"
+            className="absolute top-1/2 -left-2 h-2 w-1 -translate-y-1/2 rounded-r-sm bg-foreground transition-all group-hover/sidebar-item:h-6 group-aria-[current=page]/sidebar-item:hidden max-sm:hidden"
           />
         )}
-        <div className="mx-auto py-4 max-sm:px-3 max-sm:py-2">
+        <div className="mx-auto p-2 max-sm:px-2.5 max-sm:group-data-[phone=top]/connect:pt-3 max-sm:group-data-[phone=top]/connect:[&_img]:size-12 max-sm:group-data-[phone=top]/connect:[&_svg]:size-12">
           <div className="relative">
             {icon || (
               <div
@@ -131,6 +131,12 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
             )}
           </div>
         </div>
+        <span
+          aria-hidden
+          className="line-clamp-2 hidden w-full px-1 pb-2 text-xs/tight  font-medium wrap-anywhere max-sm:group-data-[phone=top]/connect:block"
+        >
+          {title}
+        </span>
       </Element>
     </ConnectTooltip>
   );
