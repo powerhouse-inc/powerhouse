@@ -3,7 +3,6 @@ import {
   ConnectTooltipProvider,
   SidebarAddDriveItem,
   SidebarItem,
-  useEns,
 } from "@powerhousedao/design-system/connect";
 
 import {
@@ -16,6 +15,7 @@ import {
   useAppModuleById,
   useIsAddDriveEnabled,
   useLinkProps,
+  useRenownProfile,
   useSelectedDriveSafe,
   useUser,
   getDriveName,
@@ -135,11 +135,23 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
     typeof localStorage !== "undefined" &&
     localStorage.getItem("CONNECT_DEBUG") === "true";
 
-  const ensName = user?.ens?.name || user?.profile?.username || undefined;
+  // A stored sign-in can predate what Renown sends now, so ask when it does.
+  const loaded = useRenownProfile(
+    user?.profile?.avatarUrl ? undefined : user?.address,
+  );
+  const profile = user?.profile?.avatarUrl ? user.profile : loaded;
+  const userName =
+    profile?.name ||
+    user?.ens?.name ||
+    profile?.username ||
+    user?.profile?.username ||
+    undefined;
   const avatarUrl =
-    user?.ens?.avatarUrl || user?.profile?.userImage || undefined;
-
-  const ensInfo = useEns(!avatarUrl ? user?.address : undefined);
+    profile?.avatarUrl ||
+    profile?.userImage ||
+    user?.profile?.userImage ||
+    user?.ens?.avatarUrl ||
+    undefined;
 
   const settingsLink = useLinkProps({ settings: true });
 
@@ -161,13 +173,8 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         onDisconnect={() => {
           void logout();
         }}
-        ensName={ensName || ensInfo.data?.ens}
-        avatarUrl={
-          avatarUrl ||
-          ensInfo.data?.avatar_small ||
-          ensInfo.data?.avatar_url ||
-          undefined
-        }
+        ensName={userName}
+        avatarUrl={avatarUrl}
         etherscanUrl={etherscanUrl}
         showDebug={connectDebug}
         onDebugClick={() => showPHModal({ type: "debugSettings" })}

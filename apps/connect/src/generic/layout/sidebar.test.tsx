@@ -24,7 +24,6 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
       {props.title}
     </div>
   ),
-  useEns: () => undefined,
 }));
 vi.mock("@powerhousedao/reactor-browser", () => ({
   getDriveName: (d: typeof drive) => d.header.name,
@@ -44,6 +43,7 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
         }
       : undefined,
   useIsAddDriveEnabled: () => false,
+  useRenownProfile: () => undefined,
   useLinkProps: () => ({ href: "/d/team-chat", onClick: vi.fn() }),
   useSelectedDriveSafe: () => [undefined],
   useUser: () => undefined,
