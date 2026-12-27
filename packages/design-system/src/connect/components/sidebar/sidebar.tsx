@@ -152,14 +152,16 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
           type="button"
           aria-label="Close"
           tabIndex={-1}
-          className="absolute inset-x-0 top-full h-dvh bg-black/50 transition-opacity duration-200 motion-reduce:transition-none sm:hidden starting:opacity-0"
+          // Fixed, or the page behind could scroll to its end. Without a `top` it
+          // starts where it stands, which the margin moves below the row.
+          className="fixed inset-x-0 mt-[calc(3.5rem+1px)] h-dvh touch-none self-start bg-black/50 transition-opacity duration-200 motion-reduce:transition-none sm:hidden starting:opacity-0"
           onClick={() => setOpen(false)}
         />
       )}
       <SidebarPanel
         // An item opens something, which is what to see next.
         onClick={() => setOpen(false)}
-        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-slim/connect:hidden! max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
+        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-slim/connect:hidden! max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:overscroll-contain max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
       >
         <ConnectSidebarHeader className="max-sm:hidden">
           {headerContent}

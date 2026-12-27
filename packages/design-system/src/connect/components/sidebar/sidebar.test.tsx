@@ -48,6 +48,14 @@ describe("ConnectSidebar on a phone", () => {
     expect(sidebar.dataset.open).toBeUndefined();
   });
 
+  // Placed in the page, the layer behind the items made it scroll.
+  it("covers the page without making it longer", () => {
+    mount();
+    fireEvent.click(switcher()!);
+    const behind = screen.getByRole("button", { name: "Close" });
+    expect(behind.className.split(" ")).toContain("fixed");
+  });
+
   it("only names the page where its items show already", () => {
     mount({ phoneItems: false });
     expect(switcher()).toBeNull();
