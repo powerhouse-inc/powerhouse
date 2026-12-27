@@ -347,6 +347,7 @@ export class SyncManager
   private readonly purges?: PurgeLookup;
   private readonly delivery?: DeliveryLookup;
   private readonly forgetDocument?: (documentId: string) => void;
+  private readonly forgetDrive?: LocalPeer["forgetDrive"];
   private readonly backfillAbortControllers = new Map<
     string,
     AbortController
@@ -441,6 +442,7 @@ export class SyncManager
     this.purges = purges;
     this.delivery = delivery;
     this.forgetDocument = localPeer.forgetDocument;
+    this.forgetDrive = localPeer.forgetDrive;
     this.capabilities = localPeer.capabilities;
     // A restart always moves the start time forward, which is all ordering needs.
     this.manifest = localPeerManifest(
@@ -1315,12 +1317,17 @@ export class SyncManager
       throw new Error("SyncManager is shutdown and cannot add remotes");
     }
 
-    const { refuseRemovedDrive, ...options } = requested;
+    const { forgetRemovedDrive, ...options } = requested;
+    const branch = filter.branch || "main";
     if (
-      refuseRemovedDrive &&
-      (await this.wasDeletedHere(collectionId.driveId, filter.branch))
+      forgetRemovedDrive &&
+      (await this.wasDeletedHere(collectionId.driveId, branch))
     ) {
-      throw new DriveRemovedHereError(collectionId.driveId);
+      // Never connect it as it is: the first backfill would send the deletion.
+      if (!this.forgetDrive) {
+        throw new DriveRemovedHereError(collectionId.driveId);
+      }
+      await this.forgetDrive(collectionId.driveId, branch);
     }
 
     if (this.remotes.has(name)) {
@@ -1400,7 +1407,7 @@ export class SyncManager
   ): Promise<boolean> {
     const operations = await this.reactor.getOperations(
       documentId,
-      { branch: branch || "main", scopes: ["document"] },
+      { branch, scopes: ["document"] },
       { actionTypes: ["DELETE_DOCUMENT"] },
     );
     return Object.values(operations).some(({ results }) =>

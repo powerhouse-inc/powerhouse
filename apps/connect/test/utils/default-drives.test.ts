@@ -36,8 +36,6 @@ vi.mock("@powerhousedao/reactor", () => ({
   HardenedPGliteDialect: class {},
   ReactorEventTypes: {},
   SyncEventTypes: {},
-  isDriveRemovedHereError: (error: Error) =>
-    error.name === "DriveRemovedHereError",
 }));
 vi.mock("../../src/pglite.db.js", () => ({
   getReactorPGlite: vi.fn(),
@@ -334,21 +332,6 @@ describe("addDefaultDrivesThroughSignIn", () => {
       addDefaultDrivesThroughSignIn(renown as never, [{ url }]),
     );
 
-    expect(renown.on).not.toHaveBeenCalled();
-  });
-
-  it("leaves a drive removed in this browser alone: no retry, now or at sign-in", async () => {
-    const add = addRemoteDrive as Mock;
-    add.mockRejectedValue(
-      Object.assign(new Error("removed"), { name: "DriveRemovedHereError" }),
-    );
-    const renown = fakeRenown();
-
-    await refuseThenWait(
-      addDefaultDrivesThroughSignIn(renown as never, [{ url }]),
-    );
-
-    expect(add).toHaveBeenCalledTimes(1);
     expect(renown.on).not.toHaveBeenCalled();
   });
 

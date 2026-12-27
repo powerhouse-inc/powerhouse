@@ -247,9 +247,8 @@ export async function addRemoteDrive(
             },
             undefined,
             {
-              // Removing a drive here must not delete it for everyone when
-              // it is added again.
-              refuseRemovedDrive: true,
+              // A drive removed here before comes back from the server.
+              forgetRemovedDrive: true,
               ...(options?.pollBehavior && {
                 pollBehavior: options.pollBehavior,
               }),

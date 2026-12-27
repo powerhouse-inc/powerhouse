@@ -20,7 +20,6 @@ import {
   LocalChannelFactory,
   LocalChannelPortRegistry,
   type UnsupportedStoredDocuments,
-  isDriveRemovedHereError,
 } from "@powerhousedao/reactor";
 import {
   actionIdsFrom,
@@ -209,7 +208,7 @@ export async function addDefaultDrivesThroughSignIn(
   });
 }
 
-/** @returns Whether the drive is settled: added, or removed in this browser. */
+/** @returns Whether the drive was added. */
 async function addRemoteDefaultDrive(
   drive: PHConnectDefaultDriveRemote,
 ): Promise<boolean> {
@@ -226,11 +225,6 @@ async function addRemoteDefaultDrive(
         // addRemoteDrive already surfaces the login modal; auth failures
         // don't self-heal, so don't burn the remaining retries.
         break;
-      }
-      if (isDriveRemovedHereError(error)) {
-        // Removed by the person using this browser: it stays removed.
-        console.info(`Default drive ${drive.url} was removed here.`);
-        return true;
       }
       if (attempt === MAX_ATTEMPTS) {
         console.error(

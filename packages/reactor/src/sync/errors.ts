@@ -153,23 +153,15 @@ export function isUnidentifiedCallerError(error: unknown): boolean {
 }
 
 /**
- * A drive that was deleted in this reactor before. Connecting it to its remote
- * again would send that deletion, and the remote would delete the drive too.
+ * A drive that was deleted in this reactor and cannot be forgotten by it.
+ * Connecting it again would send the deletion, and the remote would delete the
+ * drive too.
  */
 export class DriveRemovedHereError extends Error {
   constructor(readonly driveId: string) {
     super(`Drive ${driveId} was removed here and cannot be added again`);
     this.name = "DriveRemovedHereError";
   }
-}
-
-/** By name, and by message where only that crossed from a worker. */
-export function isDriveRemovedHereError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "DriveRemovedHereError" ||
-      error.message.includes("was removed here and cannot be added again"))
-  );
 }
 
 /** A repair lever declined a request it cannot carry out safely. */

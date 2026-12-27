@@ -71,13 +71,11 @@ export {
 
 export {
   ChannelError,
-  DriveRemovedHereError,
   DriveRequestError,
   PollingChannelError,
   InvalidDeadLetterCursorError,
   SyncRepairRefusedError,
   isDriveAuthError,
-  isDriveRemovedHereError,
   isRecoverableGraphQLError,
   DRIVE_AUTH_ERROR_MESSAGES,
   RECOVERABLE_GRAPHQL_ERROR_CODES,
