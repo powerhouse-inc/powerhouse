@@ -145,10 +145,16 @@ describe("a client the server has not heard from for a while", () => {
       const scopes = await module.reactor.getOperations(driveId, {
         branch: "main",
       });
-      return Object.values(scopes)
-        .flatMap((scope) => scope.results)
-        .filter((op) => op.action.type === "SET_DRIVE_NAME" && !op.error)
-        .map((op) => (op.action.input as { name: string }).name);
+      // A merge stores reordered operations again; their skip retires the rows
+      // before them. What is left is what counts, so a repeat would show.
+      const effective: string[] = [];
+      for (const op of [...(scopes.global?.results ?? [])].sort(
+        (x, y) => x.index - y.index,
+      )) {
+        effective.length = Math.min(effective.length, op.index - op.skip);
+        effective[op.index] = (op.action.input as { name: string }).name;
+      }
+      return effective.filter((name) => name !== undefined);
     };
     const reads = await vi.waitFor(
       async () => {
@@ -184,19 +190,18 @@ describe("a client the server has not heard from for a while", () => {
           await t.names(server),
           await t.names(client),
         ];
-        expect([...new Set(onServer)].sort()).toEqual([
+        expect([...onServer].sort()).toEqual([
           "before",
           "client-1",
           "server-1",
           "server-2",
         ]);
-        expect([...new Set(onClient)].sort()).toEqual(
-          [...new Set(onServer)].sort(),
-        );
-        const state = async (module: InProcessReactorModule) =>
-          (await module.reactor.get(t.driveId)).state.global as {
-            name: string;
-          };
+        expect(onClient).toEqual(onServer);
+        const state = async (module: InProcessReactorModule) => {
+          const drive = await module.reactor.get(t.driveId);
+          return (drive.state as unknown as { global: { name: string } })
+            .global;
+        };
         expect((await state(client)).name).toBe((await state(server)).name);
       },
       { timeout: 15_000, interval: 100 },
