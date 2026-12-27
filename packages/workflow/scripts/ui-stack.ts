@@ -10,6 +10,18 @@ import {
 } from "@playwright/test";
 import { blockKey } from "@powerhousedao/pieces-framework/block-type";
 import { CORE_PIECE_NAME } from "@powerhousedao/pieces-framework/workflow";
+import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
+import {
+  LOCAL_SIGN_IN_SECRET_ENV,
+  newSignInSecret,
+  signInLink,
+} from "@powerhousedao/shared/clis/local-sign-in";
+import {
+  driveDocumentModelModule,
+  driveDocumentType,
+  type DocumentDriveDocument,
+} from "@powerhousedao/shared/document-drive";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { spawn, type ChildProcess, execSync } from "node:child_process";
 import {
   existsSync,
@@ -46,6 +58,20 @@ export function connectDev(): boolean {
 const CONSUMER = join(ROOT, "test/test-consumer-project");
 const CONNECT_BUILD = join(CONSUMER, ".ph/connect-build/dist");
 const PH_CLI = join(ROOT, "clis/ph-cli/dist/cli.mjs");
+
+// The workers mint sign-in links from the secret the server was started with.
+const SECRET_ENV = "UI_SHOTS_SIGN_IN_SECRET";
+const signInSecret = (process.env[SECRET_ENV] ??= newSignInSecret());
+
+// Both servers share it, as a project's hosts do: Connect records the
+// credentials it issues there, and the switchboard reads them. The identity is
+// the stack's own, since a link signs nobody in on a computer whose user is
+// logged in with Renown.
+const STACK_DATA = join(PKG, ".ui-shots/stack");
+const STACK_ENV = {
+  PH_USER_DATA_DIR: STACK_DATA,
+  PH_IDENTITY_HOME: join(STACK_DATA, "identity"),
+};
 
 // ─── servers ────────────────────────────────────────────────────────────────
 
@@ -118,6 +144,7 @@ export async function ensureServers(): Promise<ChildProcess[]> {
         ["dist/index.mjs"],
         join(ROOT, "apps/switchboard"),
         {
+          ...STACK_ENV,
           PORT: String(SWITCHBOARD_PORT),
           // Switchboard's .env sets this, and it wins over PORT.
           PH_SWITCHBOARD_PORT: String(SWITCHBOARD_PORT),
@@ -169,6 +196,10 @@ export async function ensureServers(): Promise<ChildProcess[]> {
             "--strictPort",
           ],
           CONSUMER,
+          {
+            ...STACK_ENV,
+            [LOCAL_SIGN_IN_SECRET_ENV]: signInSecret,
+          },
         ),
       );
     }
@@ -572,13 +603,54 @@ export async function gql<T>(path: string, query: string, variables = {}) {
   return body.data as T;
 }
 
-async function createRemoteDrive(slug: string): Promise<string> {
-  const data = await gql<{ DocumentDrive: { createDocument: { id: string } } }>(
-    "/graphql/document-drive",
-    `mutation($slug: String!) { DocumentDrive { createDocument(name: "Workflows", slug: $slug, preferredEditor: "workflow-studio") { id } } }`,
-    { slug },
+let writer: Promise<GraphQLReactorClient> | undefined;
+
+/** Writes to the switchboard as the tests' own signer: a switchboard signs no
+ * write for its callers. */
+export function switchboardWriter(): Promise<GraphQLReactorClient> {
+  writer ??= testSigner("0x00000000000000000000000000000000000000e5", {
+    app: "workflow-ui-tests",
+  }).then(
+    (signer) =>
+      new GraphQLReactorClient({
+        url: `${SWITCHBOARD}/graphql`,
+        signer,
+        documentModels: [driveDocumentModelModule],
+        realtime: false,
+      }),
   );
-  return data.DocumentDrive.createDocument.id;
+  return writer;
+}
+
+export async function createRemoteDrive(options: {
+  name: string;
+  slug?: string;
+  preferredEditor?: string;
+}): Promise<string> {
+  const client = await switchboardWriter();
+  const drive = await client.newDocument<DocumentDriveDocument>(
+    driveDocumentType,
+    {
+      initialState: {
+        global: { name: options.name, icon: null, nodes: [] },
+      } as Partial<DocumentDriveDocument["state"]>,
+    },
+  );
+  drive.header.name = options.name;
+  if (options.slug) drive.header.slug = options.slug;
+  if (options.preferredEditor) {
+    drive.header.meta = { preferredEditor: options.preferredEditor };
+  }
+  return (await client.create(drive)).header.id;
+}
+
+/** Waits until the switchboard has a document the browser created: the runtime
+ * refuses a caller one it doesn't hold yet. */
+async function waitSynced(documentId: string): Promise<void> {
+  const client = await switchboardWriter();
+  await expect(async () => {
+    await client.get(documentId);
+  }).toPass({ timeout: 60_000, intervals: [250, 500, 1000] });
 }
 
 // Mints a secret for an existing connection or workflow; only it resolves it.
@@ -604,6 +676,7 @@ async function addConnectionSecrets(
   label: string,
   values: Record<string, string>,
 ): Promise<void> {
+  await waitSynced(connectionId);
   const refs: Record<string, string> = {};
   for (const [name, value] of Object.entries(values)) {
     refs[name] = await createSecret(connectionId, value, `${label} · ${name}`);
@@ -1118,7 +1191,7 @@ export async function openConnect(
   });
 
   const page = await context.newPage();
-  await page.goto(CONNECT);
+  await page.goto(connectDev() ? CONNECT : signInLink(CONNECT, signInSecret));
   const accept = page.getByRole("button", {
     name: "Accept configured cookies",
   });
@@ -1222,7 +1295,11 @@ export async function addSeededDrive(
   } = {},
 ): Promise<{ drive: string; seeded: Seeded }> {
   const driveSlug = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const drive = await createRemoteDrive(driveSlug);
+  const drive = await createRemoteDrive({
+    name: "Workflows",
+    slug: driveSlug,
+    preferredEditor: "workflow-studio",
+  });
   await attachDrive(page, driveSlug, drive);
   if (options.seed === false) return { drive, seeded: unseeded() };
 

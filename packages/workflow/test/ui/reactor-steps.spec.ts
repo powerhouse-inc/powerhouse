@@ -1,18 +1,20 @@
 import type { Page, Route } from "@playwright/test";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   canvasNode,
   coreAction,
   coreTrigger,
   createConnectionInBrowser,
+  createRemoteDrive,
   createWorkflowInBrowser,
   fireAndWait,
-  gql,
   openDrive,
   openWorkflowEditor,
   pieceAction,
   REACTOR_CONNECTOR_ID,
   selectInSidebar,
   shot,
+  switchboardWriter,
   type PhWindow,
 } from "../../scripts/ui-stack.js";
 import { expect, test } from "./fixtures.js";
@@ -187,29 +189,19 @@ test.describe("Reactor steps", () => {
     // with a folder inside a folder.
     // Unique across parallel workers starting in the same millisecond.
     driveName = `Invoices ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const created = await gql<{
-      DocumentDrive: { createDocument: { id: string } };
-    }>(
-      "/graphql/document-drive",
-      `mutation($name: String!) { DocumentDrive { createDocument(name: $name) { id } } }`,
-      { name: driveName },
-    );
-    const drive = created.DocumentDrive.createDocument.id;
+    const drive = await createRemoteDrive({ name: driveName });
     driveId = drive;
-    const addFolder = `mutation($doc: String!, $input: DocumentDrive_AddFolderInput!) {
-      DocumentDrive { addFolder(documentIdOrSlug: $doc, input: $input) { id } } }`;
-    await gql("/graphql/document-drive", addFolder, {
-      doc: drive,
-      input: { id: `${drive}-invoices`, name: "Invoices" },
-    });
-    await gql("/graphql/document-drive", addFolder, {
-      doc: drive,
-      input: {
+    const { addFolder } = driveDocumentModelModule.actions;
+    await (
+      await switchboardWriter()
+    ).execute(drive, "main", [
+      addFolder({ id: `${drive}-invoices`, name: "Invoices" }),
+      addFolder({
         id: `${drive}-2026`,
         name: "2026",
         parentFolder: `${drive}-invoices`,
-      },
-    });
+      }),
+    ]);
     await openWorkflowEditor(stack.page, WORKFLOW);
     await canvasNode(stack.page, STEP).click();
   });
