@@ -29,6 +29,7 @@ import { useNavRoutes } from "@powerhousedao/connect-core/router";
 import { DriveIcon } from "@powerhousedao/connect/components/shared";
 import { ErrorBoundary } from "@powerhousedao/connect/components/shared";
 import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
+import { DriveLauncher } from "../launcher/drive-launcher.js";
 import { useAppDriveBadge } from "../drive-badge.js";
 
 function DriveSidebarItem(props: {
@@ -65,13 +66,14 @@ export function SidebarDriveItems() {
   const [selectedDrive] = useSelectedDriveSafe();
   return (
     <>
-      {drives?.map((drive) => (
-        <DriveSidebarItem
-          key={drive.header.id}
-          drive={drive}
-          active={selectedDrive?.header.id === drive.header.id}
-        />
-      ))}
+      <DriveLauncher drives={drives ?? []} contained>
+        {(drive) => (
+          <DriveSidebarItem
+            drive={drive}
+            active={selectedDrive?.header.id === drive.header.id}
+          />
+        )}
+      </DriveLauncher>
       {isAddDriveEnabled && (
         <SidebarAddDriveItem
           onClick={() => showPHModal({ type: "addDrive" })}

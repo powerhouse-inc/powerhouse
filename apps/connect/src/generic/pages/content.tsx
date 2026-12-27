@@ -26,6 +26,7 @@ import { useDriveAuthGate, useVisibleDrives } from "./use-drive-auth-gate.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
 import { useAppDriveBadge } from "../drive-badge.js";
+import { DriveLauncher } from "../launcher/drive-launcher.js";
 
 /** Connect's home: the drives, and adding one. A custom home builds on its
  * parts: ConnectHomeScreen, HomeDriveItem, HomeAddDriveItem, useVisibleDrives. */
@@ -33,9 +34,9 @@ export function Home() {
   const drives = useVisibleDrives();
   return (
     <ConnectHomeScreen>
-      {drives?.map((drive) => (
-        <HomeDriveItem key={drive.header.id} drive={drive} />
-      ))}
+      <DriveLauncher drives={drives ?? []}>
+        {(drive) => <HomeDriveItem drive={drive} />}
+      </DriveLauncher>
       <HomeAddDriveItem />
     </ConnectHomeScreen>
   );
