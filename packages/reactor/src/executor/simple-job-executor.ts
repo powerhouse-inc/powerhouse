@@ -851,6 +851,10 @@ export class SimpleJobExecutor implements IJobExecutor {
       return this.executePurge(params);
     }
 
+    if (job.kind === "forget") {
+      return this.executeForget(params);
+    }
+
     const lockedIds = jobWriteIds(job);
     const lockFailure = (error: unknown) => ({
       result: buildErrorResult(
@@ -1280,6 +1284,83 @@ export class SimpleJobExecutor implements IJobExecutor {
     } catch (error) {
       return fail(error);
     }
+  }
+
+  /**
+   * Erases a deleted drive, and the deleted documents only it held, from this
+   * reactor. No marker and no tombstone: nothing is left to send to a remote,
+   * and a load may bring the same documents again.
+   */
+  private async executeForget(
+    params: ExecuteInScopeParams,
+  ): Promise<ScopeOutcome> {
+    const { job, startTime, stores, touchedStreams } = params;
+    const { purger } = stores;
+    const { documentId: driveId, branch } = job;
+    const fail = (error: Error): ScopeOutcome => ({
+      result: buildErrorResult(job, error, startTime),
+    });
+    if (!purger) {
+      return fail(
+        new Error(`Forgetting ${driveId} needs a transactional scope`),
+      );
+    }
+    try {
+      await stores.documentLocks.exclusive(driveId);
+      if (!(await purger.isDeleted(driveId, branch))) {
+        return fail(new DocumentNotDeletedError(driveId));
+      }
+      const keyOf = (id: string) => DriveCollectionId.forDrive(id, branch).key;
+      // Grows by the deleted members of each drive in it, nested ones too.
+      const forgotten = new Set([driveId]);
+      const members = new Set<string>();
+      for (const documentId of forgotten) {
+        const { all, deleted } = await purger.deletedMembers(
+          keyOf(documentId),
+          branch,
+        );
+        for (const id of all) members.add(id);
+        for (const id of deleted) {
+          const collections = await purger.openCollections(id);
+          // A drive that stays holds it too; its remote is still owed the delete.
+          const staysElsewhere = collections.some(
+            (key) =>
+              key !== keyOf(id) &&
+              ![...forgotten].some((other) => key === keyOf(other)),
+          );
+          if (!staysElsewhere) forgotten.add(id);
+        }
+      }
+      for (const documentId of forgotten) {
+        await stores.documentLocks.exclusive(documentId);
+        for (const stream of await purger.streams(documentId)) {
+          touchedStreams.add(documentId, stream.scope, stream.branch);
+          params.postCommitInvalidations.push({ documentId, ...stream });
+        }
+        params.postCommitMetaInvalidations.push(documentId);
+        await purger.deleteRows(documentId);
+      }
+      await purger.deleteMemberships([...forgotten], [...forgotten].map(keyOf));
+      params.postCommitMembershipInvalidations.push(...forgotten, ...members);
+    } catch (error) {
+      return fail(error instanceof Error ? error : new Error(String(error)));
+    }
+    // The empty event is what moves the job to READ_READY.
+    return {
+      result: {
+        job,
+        success: true,
+        operations: [],
+        operationsWithContext: [],
+        duration: Date.now() - startTime,
+      },
+      pendingEvent: {
+        jobId: job.id,
+        operations: [],
+        jobMeta: job.meta,
+        collectionMemberships: {},
+      },
+    };
   }
 
   /** Preconditions 1-5, then the marker this host signs. */

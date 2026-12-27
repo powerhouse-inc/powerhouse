@@ -64,6 +64,7 @@ import {
 } from "./delivery-tracking.js";
 import {
   ChannelError,
+  DriveRemovedHereError,
   GraphQLRequestError,
   InvalidDeadLetterCursorError,
   isDriveAuthError,
@@ -346,6 +347,7 @@ export class SyncManager
   private readonly purges?: PurgeLookup;
   private readonly delivery?: DeliveryLookup;
   private readonly forgetDocument?: (documentId: string) => void;
+  private readonly forgetDrive?: LocalPeer["forgetDrive"];
   private readonly backfillAbortControllers = new Map<
     string,
     AbortController
@@ -440,6 +442,7 @@ export class SyncManager
     this.purges = purges;
     this.delivery = delivery;
     this.forgetDocument = localPeer.forgetDocument;
+    this.forgetDrive = localPeer.forgetDrive;
     this.capabilities = localPeer.capabilities;
     // A restart always moves the start time forward, which is all ordering needs.
     this.manifest = localPeerManifest(
@@ -1306,12 +1309,25 @@ export class SyncManager
     collectionId: DriveCollectionId,
     channelConfig: ChannelConfig,
     filter: RemoteFilter = { documentId: [], scope: [], branch: "" },
-    options: RemoteOptions = { sinceTimestampUtcMs: "0" },
+    requested: RemoteOptions = { sinceTimestampUtcMs: "0" },
     id?: string,
     peer?: PeerManifest | null,
   ): Promise<Remote> {
     if (this.isShutdown) {
       throw new Error("SyncManager is shutdown and cannot add remotes");
+    }
+
+    const { forgetRemovedDrive, ...options } = requested;
+    const branch = filter.branch || "main";
+    if (
+      forgetRemovedDrive &&
+      (await this.wasDeletedHere(collectionId.driveId, branch))
+    ) {
+      // Never connect it as it is: the first backfill would send the deletion.
+      if (!this.forgetDrive) {
+        throw new DriveRemovedHereError(collectionId.driveId);
+      }
+      await this.forgetDrive(collectionId.driveId, branch);
     }
 
     if (this.remotes.has(name)) {
@@ -1383,6 +1399,20 @@ export class SyncManager
 
     await this.activateRemote(remote, unheard, 0);
     return remote;
+  }
+
+  private async wasDeletedHere(
+    documentId: string,
+    branch: string,
+  ): Promise<boolean> {
+    const operations = await this.reactor.getOperations(
+      documentId,
+      { branch, scopes: ["document"] },
+      { actionTypes: ["DELETE_DOCUMENT"] },
+    );
+    return Object.values(operations).some(({ results }) =>
+      results.some(({ error, deniedReason }) => !error && !deniedReason),
+    );
   }
 
   triggerPull(name: string): void {

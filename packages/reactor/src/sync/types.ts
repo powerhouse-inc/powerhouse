@@ -66,6 +66,13 @@ export type RemoteOptions = {
    * claimed the channel.
    */
   boundAddress?: string;
+  /**
+   * Makes `add` forget a drive that was deleted in this reactor, so that it
+   * arrives again from the remote and its deletion is not sent there. For a
+   * client whose deletion of a drive means "not here any more"; a server hands
+   * its deletions on, so it leaves this out. Not stored.
+   */
+  forgetRemovedDrive?: boolean;
 };
 
 export type RemoteFilter = {
@@ -205,6 +212,8 @@ export type LocalPeer = {
   ) => Promise<{ [protocol: string]: number } | undefined>;
   /** Drops a purged document from the host cache behind protocolVersionsOf. */
   forgetDocument?: (documentId: string) => void;
+  /** Erases a deleted drive from this reactor alone. Absent where it cannot. */
+  forgetDrive?: (driveId: string, branch: string) => Promise<void>;
   /** Why this reactor cannot run `documentType` at `versions` (refusalFor with its models). */
   modelRefusal?: (
     documentType: string,

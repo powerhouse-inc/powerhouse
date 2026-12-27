@@ -20,6 +20,7 @@ import type {
 } from "../executor/worker/protocol.js";
 import { WorkerPoolJobExecutorManager } from "../executor/worker-pool-job-executor-manager.js";
 import { DocumentPurgeService } from "../admin/document-purge-service.js";
+import { DriveForgetService } from "../admin/drive-forget-service.js";
 import type { WorkerFactory } from "../executor/worker-pool-job-executor-manager.js";
 import { CollectionMembershipCache } from "../cache/collection-membership-cache.js";
 import { DocumentMetaCache } from "../cache/document-meta-cache.js";
@@ -1556,6 +1557,14 @@ export class ReactorBuilder {
       forgetDocument: (documentId) => {
         documentMetaCache.invalidate(documentId);
       },
+      // Pool workers keep caches of their own, which a forget job does not reach.
+      forgetDrive: this.workerPool
+        ? undefined
+        : (driveId, branch) =>
+            new DriveForgetService(queue, jobTracker, eventBus).forget(
+              driveId,
+              branch,
+            ),
       modelRefusal: (documentType, versions) =>
         protocolGate.refusalOf(versions, documentType),
     };
