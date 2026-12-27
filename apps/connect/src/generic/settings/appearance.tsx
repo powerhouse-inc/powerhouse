@@ -2,6 +2,7 @@ import type { HomeScreenItemSize } from "@powerhousedao/design-system/connect";
 import { useTheme } from "@powerhousedao/reactor-browser";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
+import { setDriveOrder, useDriveOrder } from "../launcher/drive-order.js";
 
 const THEMES = [
   { value: "light", label: "Light", Icon: Sun },
@@ -28,6 +29,7 @@ const SIZES: Array<{
 export const Appearance: React.FC = () => {
   const [preferences, setPreferences] = useHomeTilesPreferences();
   const { theme, isSystem, setTheme } = useTheme();
+  const order = useDriveOrder();
   return (
     <div className="max-w-2xl space-y-6">
       <h2 className="hidden text-lg font-semibold text-foreground md:block">
@@ -113,6 +115,23 @@ export const Appearance: React.FC = () => {
         />
         Show the app under the drive name
       </label>
+      <div>
+        <p className="mb-2 text-sm text-foreground">
+          Drive order
+          <span className="block text-muted-foreground">
+            Drag the drives on the home page, or in the sidebar, to arrange
+            them.
+          </span>
+        </p>
+        <button
+          type="button"
+          disabled={order.length === 0}
+          onClick={() => setDriveOrder([])}
+          className="rounded-md border border-border px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:hover-effect disabled:disabled-effect"
+        >
+          Reset order
+        </button>
+      </div>
     </div>
   );
 };
