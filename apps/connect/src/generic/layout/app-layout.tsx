@@ -24,7 +24,7 @@ export function AppLayout({ sidebar, header, footer }: AppLayoutProps = {}) {
   return (
     <div
       // On a phone Connect's sidebar is a row above the page, or a dock under it; a project's keeps its place.
-      className="flex h-full items-stretch overflow-auto pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:has-[>[data-connect-sidebar]]:flex-col max-sm:has-[>[data-phone=dock]]:flex-col-reverse max-sm:has-[>[data-phone=dock]]:pb-0"
+      className="group/connect-layout flex h-full items-stretch overflow-auto pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] max-sm:has-[>[data-connect-sidebar]]:flex-col max-sm:has-[>[data-phone=dock]]:flex-col-reverse max-sm:has-[>[data-phone=dock]]:pb-0"
       role="presentation"
       tabIndex={0}
     >
