@@ -193,6 +193,16 @@ exits non-zero instead of waiting out the init timeout.
 
 Programmatically: `startSwitchboard({ workers: { projection: { enabled, poolSize } } })`.
 
+### Unused Sync Clients
+
+A client that syncs a drive has one connection per drive here. Ten minutes after its last poll, this server stops preparing changes for it, and the next poll catches it up.
+
+| Variable                        | Description                                                                 | Default |
+| ------------------------------- | --------------------------------------------------------------------------- | ------- |
+| `PH_SYNC_REMOTE_RETENTION_DAYS` | Days without a poll after which the connection is removed; `0` keeps all    | `30`    |
+
+A client that returns after that registers again by itself, sends the changes it still holds and receives the drive's history again. A connection stays while something it sent is unfinished or failed, or while it has not confirmed a purge. With `PH_PRIVACY_ENABLED` none is removed, because an erasure has to know every client a deletion did not reach.
+
 ### Creation Signature Policy
 
 | Variable                  | Description                                                  | Default       |

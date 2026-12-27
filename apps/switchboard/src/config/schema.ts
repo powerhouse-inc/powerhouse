@@ -103,6 +103,11 @@ const protocolSchema = z.object({
   catchUpPriority: z
     .union([z.literal("dynamic"), z.number().int().min(0).max(7)])
     .default("dynamic"),
+  /**
+   * Days without a poll after which a sync client's connection is removed; 0
+   * keeps all. Off while the privacy add-on runs.
+   */
+  syncRemoteRetentionDays: z.number().min(0).default(30),
   /** What processors record about their time. */
   processorTiming: z.enum(["off", "basic", "detailed"]).default("basic"),
   processorTimingWindowMs: positiveInt.default(60_000),

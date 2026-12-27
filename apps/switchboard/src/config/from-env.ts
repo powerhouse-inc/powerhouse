@@ -122,6 +122,11 @@ export function switchboardConfigFromEnv(
           : env.REACTOR_LEGACY_PROCESSOR_IDS !== "false",
       maxSkipThreshold: maxSkipThresholdFromEnv(env.MAX_SKIP_THRESHOLD),
       catchUpPriority: catchUpPriorityFromEnv(env.PH_CATCH_UP_PRIORITY, logger),
+      syncRemoteRetentionDays: nonNegativeFromEnv(
+        env,
+        "PH_SYNC_REMOTE_RETENTION_DAYS",
+        logger,
+      ),
       processorTiming: telemetryOff
         ? "off"
         : processorTimingFromEnv(env.PH_PROCESSOR_TIMING, logger),
@@ -415,6 +420,19 @@ function positiveIntFromEnv(
   const value = Number(raw.trim() || Number.NaN);
   if (Number.isInteger(value) && value > 0) return value;
   logger.warn(`${name}=${JSON.stringify(raw)} is not a positive integer`);
+  return undefined;
+}
+
+function nonNegativeFromEnv(
+  env: Env,
+  name: string,
+  logger: Logger,
+): number | undefined {
+  const raw = env[name];
+  if (raw === undefined) return undefined;
+  const value = Number(raw.trim() || Number.NaN);
+  if (Number.isFinite(value) && value >= 0) return value;
+  logger.warn(`${name}=${JSON.stringify(raw)} is not a number of 0 or more`);
   return undefined;
 }
 

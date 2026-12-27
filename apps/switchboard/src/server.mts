@@ -884,6 +884,13 @@ async function initServer(
       .withUnsupportedStoredDocuments(unsupportedStoredDocuments)
       .withCatchUpPriority(catchUpPriority)
       .withProcessorTiming(processorTiming)
+      // An erasure waits for deletions to reach every remote it finds; one
+      // removed here would read as reached. The add-on settles those itself.
+      .withUnusedRemoteRetentionMs(
+        config.features.privacy.enabled
+          ? 0
+          : config.protocol.syncRemoteRetentionDays * 24 * 60 * 60_000,
+      )
       .withMemoryTelemetry(memoryTelemetry)
       // The permission tables backfill below runs after the build.
       .withHostMigrations();

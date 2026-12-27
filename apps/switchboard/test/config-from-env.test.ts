@@ -86,6 +86,7 @@ const KEYS = [
   "REACTOR_LEGACY_PROCESSOR_IDS",
   "MAX_SKIP_THRESHOLD",
   "PH_CATCH_UP_PRIORITY",
+  "PH_SYNC_REMOTE_RETENTION_DAYS",
   "PH_TELEMETRY",
   "PH_TELEMETRY_DIR",
   "PH_PROCESSOR_TIMING",
@@ -178,6 +179,7 @@ const ROWS: Record<string, Env> = {
     PH_REGISTRY_PACKAGES: "@acme/a, @acme/b",
     FEATURE_PLUGIN_HOST_ENABLED: "1",
     PH_CATCH_UP_PRIORITY: "3",
+    PH_SYNC_REMOTE_RETENTION_DAYS: "0",
   },
   "Postgres with workers": {
     PH_REACTOR_DATABASE_URL: "postgres://u:p@db:5432/reactor",
@@ -365,6 +367,9 @@ describe("switchboardConfigFromEnv matches today's env reads", () => {
       };
       expect(protocol.catchUpPriority).toBe(
         priority.mode === "fixed" ? priority.level : "dynamic",
+      );
+      expect(protocol.syncRemoteRetentionDays).toBe(
+        Number(row.PH_SYNC_REMOTE_RETENTION_DAYS ?? 30),
       );
     });
 
@@ -738,6 +743,11 @@ describe("switchboardConfigFromEnv warnings", () => {
       (layer: ReturnType<typeof switchboardConfigFromEnv>) => unknown,
     ]
   >([
+    [
+      "PH_SYNC_REMOTE_RETENTION_DAYS",
+      { PH_SYNC_REMOTE_RETENTION_DAYS: "-1" },
+      (l) => l.protocol,
+    ],
     [
       "PH_CATCH_UP_PRIORITY",
       { PH_CATCH_UP_PRIORITY: "fast" },

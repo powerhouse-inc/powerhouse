@@ -35,6 +35,7 @@ describe("switchboardConfigSchema", () => {
       unsupportedStoredDocuments: "refuse",
       legacyProcessorIds: true,
       catchUpPriority: "dynamic",
+      syncRemoteRetentionDays: 30,
       processorTiming: "basic",
       processorTimingWindowMs: 60_000,
       processorSlowBatchMs: 1_000,
