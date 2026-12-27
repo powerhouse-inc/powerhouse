@@ -107,7 +107,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
         (props.className ?? "")
       }
     >
-      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:pt-0 max-sm:group-data-slim/connect:hidden">
+      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:pt-0 max-sm:group-data-slim/connect:hidden!">
         <SidebarHome
           onClick={
             onClick &&
@@ -159,7 +159,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
       <SidebarPanel
         // An item opens something, which is what to see next.
         onClick={() => setOpen(false)}
-        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-slim/connect:hidden max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
+        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-slim/connect:hidden! max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
       >
         <ConnectSidebarHeader className="max-sm:hidden">
           {headerContent}
