@@ -85,6 +85,8 @@ An operation that the other reactor refuses, or that this reactor cannot apply, 
 
 An operation the other reactor refuses because it doesn't know the caller, for example with a 401 for an expired token, or while nobody is signed in, isn't a failed operation. It stays in the channel's outbox, `pushBlocked` is `true`, and the channel sends it again with a fresh token at growing intervals of up to five minutes. `syncManager.triggerPull(name)` sends it at once. Connect does that when someone signs in and when its tab becomes visible.
 
+Versions up to 6.3.12 gave such an operation up. When the reactor starts, it sends each document this happened to again, with everything edited since, and removes the dead letter once the other reactor has it.
+
 To see the failed operations in Connect, open **Settings**, then **About**, and select **Open Inspector**. On the **Remotes** tab, each remote's channel lists them under **Dead Letter**. The Inspector shows them but doesn't retry or clear them.
 
 To retry or clear one in code, use the sync manager's admin methods:

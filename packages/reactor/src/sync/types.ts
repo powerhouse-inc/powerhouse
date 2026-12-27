@@ -138,6 +138,8 @@ export type SyncOperationErrorType =
   | "RESERVED_ACTION"
   /** A peer's purge marker was refused; the document keeps syncing. */
   | "MARKER_REFUSED"
+  /** The remote refused a push from a caller it knows: they may not write. */
+  | "WRITE_REFUSED"
   /** No classification applies, including rows written before the field. */
   | "UNCLASSIFIED";
 

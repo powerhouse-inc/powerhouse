@@ -152,6 +152,17 @@ export function isUnidentifiedCallerError(error: unknown): boolean {
   );
 }
 
+/**
+ * Whether a stored failure reads as an auth refusal ({@link isDriveAuthError}).
+ * A dead letter keeps only the message of its error.
+ */
+export function isAuthRefusalMessage(message: string): boolean {
+  return (
+    /^GraphQL request failed: 40[13]\b/.test(message) ||
+    Object.values(DRIVE_AUTH_ERROR_MESSAGES).some((m) => message.includes(m))
+  );
+}
+
 /** A repair lever declined a request it cannot carry out safely. */
 export class SyncRepairRefusedError extends Error {
   constructor(message: string) {

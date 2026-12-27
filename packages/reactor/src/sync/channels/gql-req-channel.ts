@@ -1286,7 +1286,11 @@ export class GqlRequestChannel implements IChannel {
           }
           this.schedulePushRetry();
         } else {
-          const channelError = new ChannelError(ChannelErrorSource.Outbox, err);
+          const channelError = new ChannelError(
+            ChannelErrorSource.Outbox,
+            err,
+            isDriveAuthError(err) ? "WRITE_REFUSED" : undefined,
+          );
           for (const syncOp of syncOps) {
             syncOp.failed(channelError);
           }
