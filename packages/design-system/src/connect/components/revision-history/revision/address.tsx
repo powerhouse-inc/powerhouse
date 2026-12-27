@@ -1,4 +1,4 @@
-import { useEns } from "../../../hooks/use-ens.js";
+import { useRenownProfile } from "@powerhousedao/reactor-browser";
 import { formatEthAddress } from "../../../utils/address.js";
 import { CodePopover } from "../../code-popover.js";
 import { ENSAvatar } from "../../ens-avatar/ens-avatar.js";
@@ -11,7 +11,7 @@ export type AddressProps = {
 
 export function Address(props: AddressProps) {
   const { address, chainId } = props;
-  const { data: ensData } = useEns(address);
+  const profile = useRenownProfile(address);
 
   if (!address) return null;
 
@@ -21,11 +21,14 @@ export function Address(props: AddressProps) {
     <CodePopover
       content={<FormattedJsonViewer value={{ address }} />}
       trigger={
-        <span className="flex w-fit cursor-pointer items-center gap-1 rounded-lg bg-muted p-1 text-xs text-muted-foreground">
+        <span
+          title={profile?.name}
+          className="flex w-fit cursor-pointer items-center gap-1 rounded-lg bg-muted p-1 text-xs text-muted-foreground"
+        >
           <ENSAvatar
             address={address}
             chainId={chainId}
-            avatarUrl={ensData?.avatar_url ?? undefined}
+            avatarUrl={profile?.avatarUrl ?? profile?.userImage ?? undefined}
           />
           {shortenedAddress}
         </span>

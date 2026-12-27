@@ -214,6 +214,13 @@ export type RenownProfile = {
   username: string | null;
   ethAddress: string | null;
   userImage: string | null;
+  /** The name renown.id shows. Absent from a Renown that does not send it yet. */
+  name?: string;
+  /**
+   * The picture renown.id shows: uploaded, external or generated. Absent from a
+   * Renown that does not send it yet.
+   */
+  avatarUrl?: string;
   /** Absent on a profile seeded from the session cookie (see RenownSessionProfile). */
   createdAt?: string;
   updatedAt?: string;
@@ -238,7 +245,7 @@ export type User = InternalUser;
  * Must not throw — return undefined on failure.
  */
 export type ProfileFetcher = (
-  user: User,
+  user: Pick<User, "address">,
   baseUrl: string,
 ) => Promise<RenownProfile | undefined>;
 
