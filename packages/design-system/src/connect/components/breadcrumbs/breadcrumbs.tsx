@@ -21,6 +21,10 @@ import { Fragment, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import { NodeInput } from "../node-input/node-input.js";
 
+/** On a phone Connect's row above the page has the drive's name and home. */
+const IN_PHONE_ROW =
+  "max-sm:group-has-[>[data-phone=top]]/connect-layout:hidden";
+
 export function Breadcrumbs() {
   const { isAllowedToCreateDocuments } = useUserPermissions();
   const [selectedDrive] = useSelectedDriveSafe();
@@ -68,7 +72,10 @@ export function Breadcrumbs() {
             type="button"
             aria-label="Back to home"
             title="Back to home"
-            className="flex items-center justify-center rounded-md p-1 text-foreground transition-colors hover:hover-effect"
+            className={twMerge(
+              "flex items-center justify-center rounded-md p-1 text-foreground transition-colors hover:hover-effect",
+              IN_PHONE_ROW,
+            )}
             onClick={() => setSelectedDrive(undefined)}
           >
             <Icon name="ArrowLeft" size={14} />
@@ -79,8 +86,10 @@ export function Breadcrumbs() {
             name={selectedDrive.state.global.name || selectedDrive.header.name}
             target={driveTarget}
             onClick={() => setSelectedDrive(selectedDrive)}
+            // In a folder it is the way back up.
+            className={hasNodePath ? undefined : IN_PHONE_ROW}
           />
-          <span>/</span>
+          <span className={hasNodePath ? undefined : IN_PHONE_ROW}>/</span>
         </>
       )}
       {hasNodePath &&
@@ -128,6 +137,7 @@ export type BreadcrumbProps = {
   /** What the crumb opens; gives it the navigation's href and current mark. */
   target?: PHNavigationTarget;
   onClick: () => void;
+  className?: string;
 };
 
 export function Breadcrumb(props: BreadcrumbProps) {
@@ -145,6 +155,7 @@ export function Breadcrumb(props: BreadcrumbProps) {
   const containerStyles = twMerge(
     "cursor-pointer transition-colors last-of-type:text-foreground hover:hover-effect",
     isDragging ? "opacity-60" : isDropTarget ? "bg-info/10" : "",
+    props.className,
   );
 
   if (href) {

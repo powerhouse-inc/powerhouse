@@ -31,6 +31,7 @@ import {
 } from "@powerhousedao/connect-core/router";
 import { useConnectChrome } from "@powerhousedao/connect/layout";
 import { AppLayout } from "./app-layout.js";
+import { setPhoneDock } from "./phone-dock.js";
 import { Sidebar } from "./sidebar.js";
 
 // A declared plugin composition, as `ph run connect` serves it; undefined is classic Connect.
@@ -222,14 +223,49 @@ describe("Connect's _app layout", () => {
       mount("/", layout);
       await vi.waitFor(() => expect(shownPage()).toBe("home"));
       expect(!!marked(), name).toBe(name !== "own");
-      expect(sidebar()!.closest("[role=presentation]")!.className).toContain(
-        "max-sm:has-[>[data-connect-sidebar]]:flex-col-reverse",
+      const { className } = sidebar()!.closest("[role=presentation]")!;
+      expect(className).toContain(
+        "max-sm:has-[>[data-connect-sidebar]]:flex-col ",
+      );
+      expect(className).toContain(
+        "max-sm:has-[>[data-phone=dock]]:flex-col-reverse",
       );
       cleanup();
       unbind?.();
       unbind = undefined;
       restore?.();
       restore = undefined;
+    }
+  });
+
+  it("names the open page on a phone", async () => {
+    mount("/");
+    await vi.waitFor(() => expect(shownPage()).toBe("home"));
+    expect(sidebar()!.dataset.phone).toBe("top");
+    cleanup();
+    unbind?.();
+
+    mount("/reports");
+    await vi.waitFor(() => expect(shownPage()).toBe("reports"));
+    expect(
+      screen.getByRole("button", { name: "Reports, switch" }),
+    ).toBeTruthy();
+  });
+
+  it("shows the dock to who chose it, but not on home, which has the drives", async () => {
+    act(() => setPhoneDock(true));
+    try {
+      mount("/reports");
+      await vi.waitFor(() => expect(shownPage()).toBe("reports"));
+      expect(sidebar()!.dataset.phone).toBe("dock");
+      cleanup();
+      unbind?.();
+
+      mount("/");
+      await vi.waitFor(() => expect(shownPage()).toBe("home"));
+      expect(sidebar()!.dataset.phone).toBe("top");
+    } finally {
+      act(() => setPhoneDock(false));
     }
   });
 

@@ -3,6 +3,7 @@ import { useTheme } from "@powerhousedao/reactor-browser";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
 import { setDriveOrder, useDriveOrder } from "../launcher/drive-order.js";
+import { setPhoneDock, usePhoneDock } from "../layout/phone-dock.js";
 
 const THEMES = [
   { value: "light", label: "Light", Icon: Sun },
@@ -30,6 +31,7 @@ export const Appearance: React.FC = () => {
   const [preferences, setPreferences] = useHomeTilesPreferences();
   const { theme, isSystem, setTheme } = useTheme();
   const order = useDriveOrder();
+  const phoneDock = usePhoneDock();
   return (
     <div className="max-w-2xl space-y-6">
       <h2 className="hidden text-lg font-semibold text-foreground md:block">
@@ -65,6 +67,23 @@ export const Appearance: React.FC = () => {
           })}
         </div>
       </fieldset>
+      {/* Only where it changes something: this is a choice per device. */}
+      <label className="flex items-start gap-3 text-sm sm:hidden">
+        <input
+          type="checkbox"
+          role="switch"
+          className="mt-0.5"
+          checked={phoneDock}
+          onChange={(event) => setPhoneDock(event.target.checked)}
+        />
+        <span>
+          <span className="block text-foreground">Dock</span>
+          <span className="block text-muted-foreground">
+            Your drives in a row under the page, instead of behind the name at
+            the top.
+          </span>
+        </span>
+      </label>
       <div>
         <h3 className="text-sm font-semibold text-foreground">Home page</h3>
         <p className="mt-1 text-xs text-muted-foreground">

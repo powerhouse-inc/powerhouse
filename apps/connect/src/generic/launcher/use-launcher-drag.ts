@@ -140,7 +140,6 @@ export function useLauncherDrag(options: {
       if (!down.isPrimary || down.button !== 0 || activeId.current) return;
       const item = items.current.get(id);
       if (!item) return;
-      const { contained } = latest.current;
       const touch = down.pointerType !== "mouse";
       const start = { x: down.clientX, y: down.clientY };
       const rect = item.slot.getBoundingClientRect();
@@ -151,6 +150,7 @@ export function useLauncherDrag(options: {
       let moved = false;
       let frame = 0;
       let scroller: HTMLElement | undefined;
+      let contained = false;
       let row = false;
 
       const place = () => {
@@ -206,10 +206,15 @@ export function useLauncherDrag(options: {
         activeId.current = id;
         animations.current.get(id)?.cancel();
         scroller = scrollerOf(item.slot);
-        const [first, second] = latest.current.ids.map((other) =>
-          items.current.get(other)?.slot.getBoundingClientRect(),
-        );
-        row = !!first && !!second && Math.abs(first.top - second.top) < 1;
+        const slots = latest.current.ids.flatMap((other) => {
+          const slot = items.current.get(other)?.slot;
+          return slot ? [slot.getBoundingClientRect()] : [];
+        });
+        const aligned = (edge: "top" | "left") =>
+          slots.every((slot) => Math.abs(slot[edge] - slots[0][edge]) < 1);
+        row = aligned("top");
+        // Tiles in several rows have no line to stay on.
+        contained = latest.current.contained && (row || aligned("left"));
         root.style.cursor = "grabbing";
         setActive({ id, phase: "lifted" });
         if (touch) navigator.vibrate?.(12);
