@@ -1,3 +1,7 @@
+## 6.3.13 (2026-12-27)
+
+This was a version bump only for document-model to align it with other projects, there were no code changes.
+
 ## 6.3.13-staging.1 (2026-12-26)
 
 This was a version bump only for document-model to align it with other projects, there were no code changes.
