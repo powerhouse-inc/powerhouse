@@ -1,5 +1,23 @@
 # Release Changelog
 
+## 🚀 **v6.3.14**
+
+A patch release for Connect: settings and the cookie banner fit a phone, grey text is readable in light mode, and "Shared deps out of date" appears only when something really is.
+
+---
+
+### 🐛 Fixes
+
+- **Settings fit a phone** (#3556) — the tab list kept half the width, so names, links and buttons beside it were cut off. On a narrow screen the tabs are now a row to scroll above the content, and long links wrap.
+- **The cookie banner fits a phone** (#3556) — it was wider than the screen. Its buttons are now stacked there.
+- **Readable grey text in light mode** (#3556) — `--muted-foreground` had a contrast of 2.5:1 on the background and has 4.8:1 now. The same grey changes in every app that uses this token.
+- **No false "Shared deps out of date"** (#3556) — a dependency whose version Connect does not know, such as `kysely` or `@powerhousedao/reactor-attachments`, was reported as a mismatch. Real mismatches are still shown.
+- **Analytics no longer count history as new** (#3556) — with OpenPanel on, opening a drive in a new browser, or adding it again, reported its old changes and those of other people as new events. Connect now reports only what is changed in this browser since it was opened, and no longer waits for each event to be sent. Expect lower event counts.
+
+✅ **What to try:** open Settings on a phone, and look at the package list in light mode.
+
+---
+
 ## 🚀 **v6.3.13**
 
 A patch release for Connect: a change the switchboard refused because it did not recognise the caller, such as with an expired token, is kept and sent again. Before, its document stopped syncing.
