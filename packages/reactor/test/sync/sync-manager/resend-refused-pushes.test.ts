@@ -1,7 +1,8 @@
 /**
  * Before 6.3.13 a push refused for an expired token, or for being signed out,
- * was dead-lettered and its document quarantined for good. startup() sends such
- * a document again, whole, and drops the row once the remote has it.
+ * was dead-lettered and its document quarantined for good. After startup() such a
+ * document goes out again from the first refused operation on, and the row goes
+ * once the remote has it.
  */
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
 import { deriveOperationId } from "@powerhousedao/shared/document-model";
@@ -43,9 +44,12 @@ const FORBIDDEN =
 class Switchboard {
   pushAnswer: "ok" | "unauthorized" | "forbidden" = "ok";
   readonly taken: string[] = [];
+  readonly pushSizes: number[] = [];
   pushes = 0;
+  /** Runs as a push is taken, before it is answered. */
+  onPush: () => Promise<void> = () => Promise.resolve();
 
-  readonly fetch = (_url: string, init: RequestInit) => {
+  readonly fetch = async (_url: string, init: RequestInit) => {
     const { query, variables } = JSON.parse(String(init.body)) as {
       query: string;
       variables: { envelopes?: { operations: OperationWithContext[] }[] };
@@ -57,7 +61,7 @@ class Switchboard {
       return this.answer({
         pollSyncEnvelopes: {
           envelopes: [],
-          ackOrdinal: this.taken.length > 0 ? 1000 : 0,
+          ackOrdinal: this.taken.length > 0 ? 1_000_000 : 0,
           deadLetters: [],
           hasMore: false,
         },
@@ -85,11 +89,12 @@ class Switchboard {
           }),
       });
     }
-    for (const envelope of variables.envelopes ?? []) {
-      for (const { operation } of envelope.operations) {
-        this.taken.push(operation.action.id);
-      }
-    }
+    const operations = (variables.envelopes ?? []).flatMap(
+      (envelope) => envelope.operations,
+    );
+    this.pushSizes.push(operations.length);
+    this.taken.push(...operations.map(({ operation }) => operation.action.id));
+    await this.onPush();
     return this.answer({ pushSyncEnvelopes: true });
   };
 
@@ -168,7 +173,7 @@ describe.each(testSyncStorageBackends)(
     const entry = (documentId: string, index: number) => {
       const id = `${documentId}-action-${index}`;
       const scope = index === 0 ? "document" : "global";
-      const at = `2026-12-01T00:00:0${index}.000Z`;
+      const at = new Date(Date.UTC(2026, 11, 1) + index * 1000).toISOString();
       return {
         id: deriveOperationId(documentId, scope, "main", id),
         index: index === 0 ? 0 : index - 1,
@@ -191,17 +196,22 @@ describe.each(testSyncStorageBackends)(
       };
     };
 
-    /** A document of three operations: its creation and two edits. */
-    async function indexDocument(documentId: string): Promise<void> {
+    const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
+
+    /** A document's operations: its creation, at 0, and edits. */
+    async function indexDocument(
+      documentId: string,
+      indexes: number[] = upTo(4),
+    ): Promise<void> {
       const index = new KyselyOperationIndex(storage.db);
       const txn = index.start();
-      txn.write([0, 1, 2].map((i) => entry(documentId, i)));
+      txn.write(indexes.map((i) => entry(documentId, i)));
       txn.createCollection(COLLECTION.key);
       txn.addToCollection(COLLECTION.key, documentId);
       await index.commit(txn);
     }
 
-    /** The row an older version left: it gave up on the first edit. */
+    /** The row an older version left: it gave up on the second edit. */
     async function givenUp(
       id: string,
       overrides: Partial<DeadLetterRecord> = {},
@@ -214,7 +224,13 @@ describe.each(testSyncStorageBackends)(
         hash,
         timestampUtcMs,
         action,
-      } = entry(documentId, 1);
+      } = entry(documentId, 2);
+      const indexed = await new KyselyOperationIndex(storage.db).get(
+        documentId,
+        undefined,
+        { cursor: "0", limit: 1000 },
+      );
+      const ordinal = indexed.results.find((row) => row.id === opId)!.ordinal;
       await storage.syncDeadLetterStorage.add({
         id,
         jobId: `job-${id}`,
@@ -231,7 +247,7 @@ describe.each(testSyncStorageBackends)(
               documentType: "test/doc",
               scope: "global",
               branch: "main",
-              ordinal: 2,
+              ordinal,
             },
           },
         ] as unknown as OperationWithContext[],
@@ -245,11 +261,16 @@ describe.each(testSyncStorageBackends)(
     const rows = async () =>
       (await storage.syncDeadLetterStorage.list(REMOTE)).results;
 
-    const history = (documentId: string) =>
-      [0, 1, 2].map((i) => `${documentId}-action-${i}`);
+    /** The refused edit and the one made after it, not what came before. */
+    const refusedOn = (documentId: string) =>
+      [2, 3].map((i) => `${documentId}-action-${i}`);
+
+    /** Each part waits in the outbox buffer, for up to half a second. */
+    const untilRepaired = () =>
+      vi.waitFor(async () => expect(await rows()).toEqual([]), 20_000);
 
     /** Several polls, for what must not happen. */
-    const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 800));
 
     beforeEach(async () => {
       storage = await create();
@@ -274,20 +295,65 @@ describe.each(testSyncStorageBackends)(
       await storage.cleanup();
     });
 
-    it("sends the document whole, and drops the row once the remote has it", async () => {
+    it("sends the refused operation and what followed, and drops the row once the remote has it", async () => {
       await givenUp("dl-1");
       const manager = await start();
 
-      await vi.waitFor(async () => expect(await rows()).toEqual([]));
+      await untilRepaired();
 
-      expect(switchboard.taken).toEqual(history(DOC));
+      expect(switchboard.taken).toEqual(refusedOn(DOC));
       expect(manager.getByName(REMOTE).channel.deadLetter.items).toEqual([]);
+    });
+
+    it("sends a long history a part at a time, in order", async () => {
+      await indexDocument("long", upTo(1203));
+      await givenUp("dl-1", { documentId: "long" });
+      await start();
+
+      await untilRepaired();
+
+      expect(switchboard.pushSizes).toEqual([500, 500, 201]);
+      expect(switchboard.taken).toEqual(
+        upTo(1203)
+          .slice(2)
+          .map((i) => `long-action-${i}`),
+      );
+    });
+
+    it("sends an edit made meanwhile too", async () => {
+      await givenUp("dl-1");
+      let edited = false;
+      switchboard.onPush = async () => {
+        if (edited) return;
+        edited = true;
+        await indexDocument(DOC, [4]);
+      };
+      await start();
+
+      await untilRepaired();
+
+      expect(switchboard.taken).toEqual([...refusedOn(DOC), `${DOC}-action-4`]);
+    });
+
+    it("sends the whole document when the refused operation is not where the row says", async () => {
+      await givenUp("dl-1");
+      const [row] = await rows();
+      await storage.syncDeadLetterStorage.remove("dl-1");
+      row.operations[0].context.ordinal += 1;
+      await storage.syncDeadLetterStorage.add(row);
+      await start();
+
+      await untilRepaired();
+
+      expect(switchboard.taken).toEqual(
+        upTo(4).map((i) => `${DOC}-action-${i}`),
+      );
     });
 
     it("does so once", async () => {
       await givenUp("dl-1");
       await start();
-      await vi.waitFor(async () => expect(await rows()).toEqual([]));
+      await untilRepaired();
       await stop();
       const { pushes } = switchboard;
 
@@ -307,15 +373,15 @@ describe.each(testSyncStorageBackends)(
 
       switchboard.pushAnswer = "ok";
       await start();
-      await vi.waitFor(async () => expect(await rows()).toEqual([]));
-      expect(switchboard.taken).toEqual(history(DOC));
+      await untilRepaired();
+      expect(switchboard.taken).toEqual(refusedOn(DOC));
     });
 
     it("sends one refused as Forbidden, which may only have been signed out", async () => {
       await givenUp("dl-1", { errorMessage: FORBIDDEN });
       await start();
-      await vi.waitFor(async () => expect(await rows()).toEqual([]));
-      expect(switchboard.taken).toEqual(history(DOC));
+      await untilRepaired();
+      expect(switchboard.taken).toEqual(refusedOn(DOC));
     });
 
     it("gives up for good when a signed-in caller is refused again", async () => {
@@ -346,10 +412,10 @@ describe.each(testSyncStorageBackends)(
       await givenUp("dl-3", { documentId: "doc-2" });
       await start();
 
-      await vi.waitFor(async () => expect(await rows()).toEqual([]));
+      await untilRepaired();
 
       expect([...switchboard.taken].sort()).toEqual(
-        [...history(DOC), ...history("doc-2")].sort(),
+        [...refusedOn(DOC), ...refusedOn("doc-2")].sort(),
       );
     });
 

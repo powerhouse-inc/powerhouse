@@ -232,6 +232,17 @@ type RehydratedRemote = {
   unheard: SyncOperation[];
 };
 
+/** Operations of one document that a resend queues before it waits. */
+const RESEND_PART_OPERATIONS = 500;
+
+/** A document on its way to a remote again, sent up to ordinal `through`. */
+type ResendTarget = {
+  remoteName: string;
+  documentId: string;
+  branch: string;
+  through: number;
+};
+
 const holdKey = (documentId: string, branch: string): string =>
   `${documentId}\u0000${branch}`;
 
@@ -603,8 +614,6 @@ export class SyncManager
       }
     }
 
-    await this.resendRefusedPushes();
-
     this.settledUnsubscribe = this.watermark.onAdvance(
       () => void this.batchAggregator.enqueueSettled(),
     );
@@ -618,6 +627,8 @@ export class SyncManager
       ReactorEventTypes.JOB_FAILED,
       async (_type, event) => this.batchAggregator.handleJobFailed(event),
     );
+
+    void this.resendRefusedPushes();
   }
 
   shutdown(): ShutdownStatus {
@@ -1103,12 +1114,12 @@ export class SyncManager
   /**
    * Sends again what a push gave up on because the remote refused its caller.
    * Up to 6.3.12 that included an expired token and being signed out, which are
-   * retried since; the quarantine it left stopped the document for good. The
-   * edits made under it were never queued, so the document goes out whole.
+   * retried since; the quarantine it left stopped the document for good.
    *
-   * A row goes only once the remote took the document, so a restart before that
-   * tries again. A push refused from a caller the remote knows comes back as
-   * WRITE_REFUSED, which is not resent.
+   * The edits made under the quarantine were never queued, so a document goes
+   * out from its first refused operation on. Its rows go only once the remote
+   * took all of it, so a restart before that tries again. A push refused from a
+   * caller the remote knows comes back as WRITE_REFUSED, which is not resent.
    */
   private async resendRefusedPushes(): Promise<void> {
     const refused: DeadLetterRecord[] = [];
@@ -1129,26 +1140,150 @@ export class SyncManager
       this.requeuedDeadLetterIds.set(id, { remoteName, documentId });
     }
 
-    const byDocument = Map.groupBy(refused, (record) => record.documentId);
-    for (const [documentId, records] of byDocument) {
-      try {
-        if (!(await this.mayLiftQuarantine(documentId))) {
-          for (const { id } of records) this.requeuedDeadLetterIds.delete(id);
-          continue;
+    // One document at a time, but a remote that takes none holds up no other.
+    const lanes = Map.groupBy(
+      Map.groupBy(refused, (record) => record.documentId).values(),
+      ([record]) => record.remoteName,
+    );
+    await Promise.all(
+      [...lanes.values()].map(async (documents) => {
+        for (const rows of documents) {
+          if (this.isShutdown) return;
+          try {
+            await this.resendDocument(rows);
+          } catch (error) {
+            if (this.abortController.signal.aborted) return;
+            this.logger.error(
+              "Failed to resend a refused document (@documentId, @error)",
+              rows[0].documentId,
+              error instanceof Error ? error.message : String(error),
+            );
+          }
         }
-        this.liftQuarantine(documentId);
-        const targets = Map.groupBy(records, (record) =>
-          JSON.stringify([record.remoteName, record.branch]),
-        );
-        for (const rows of targets.values()) await this.resend(rows);
-      } catch (error) {
-        this.logger.error(
-          "Failed to resend a refused document (@documentId, @error)",
-          documentId,
-          error instanceof Error ? error.message : String(error),
-        );
-      }
+      }),
+    );
+  }
+
+  /**
+   * Resends the one document `rows` are about, to each remote that refused it.
+   * It stays quarantined until they caught up, so no edit overtakes the ones
+   * before it.
+   */
+  private async resendDocument(rows: DeadLetterRecord[]): Promise<void> {
+    const [{ documentId }] = rows;
+    if (!(await this.mayLiftQuarantine(documentId))) {
+      for (const { id } of rows) this.requeuedDeadLetterIds.delete(id);
+      return;
     }
+    const targets = Map.groupBy(rows, (row) =>
+      JSON.stringify([row.remoteName, row.branch]),
+    );
+    const sent: ResendTarget[] = [];
+    let taken = true;
+    for (const refused of targets.values()) {
+      const [{ remoteName, branch }] = refused;
+      this.logger.info(
+        "Resending @documentId to @remote, which had refused its caller",
+        documentId,
+        remoteName,
+      );
+      const target: ResendTarget = {
+        remoteName,
+        documentId,
+        branch,
+        through: await this.beforeFirstRefused(refused),
+      };
+      taken = (await this.resendFrom(target)) && taken;
+      sent.push(target);
+    }
+    if (taken) {
+      await this.liftQuarantineIfClear(documentId);
+      // What was edited while the last part was on its way.
+      for (const target of sent) await this.resendFrom(target);
+    }
+    for (const { id, remoteName } of rows) {
+      await this.dropRequeuedDeadLetter(id, remoteName);
+    }
+  }
+
+  /**
+   * The ordinal the resend starts after. 0, the whole document, when the index
+   * does not hold the operation where the row says: it was rebuilt since.
+   */
+  private async beforeFirstRefused(rows: DeadLetterRecord[]): Promise<number> {
+    const [first] = rows
+      .flatMap((row) => row.operations)
+      .sort((a, b) => a.context.ordinal - b.context.ordinal);
+    const before = first.context.ordinal - 1;
+    const [entry] = (
+      await this.operationIndex.get(
+        first.context.documentId,
+        { branch: first.context.branch },
+        { cursor: String(before), limit: 1 },
+        this.abortController.signal,
+      )
+    ).results;
+    return entry?.id === first.operation.id ? before : 0;
+  }
+
+  /**
+   * Sends the document from `target.through` on, a part at a time: a push
+   * carries all that is queued, and a remote refuses one that is too large.
+   * Advances `through`; false when a part was refused.
+   */
+  private async resendFrom(target: ResendTarget): Promise<boolean> {
+    for (;;) {
+      const remote = this.remotes.get(target.remoteName);
+      if (!remote) throw new Error(`Remote '${target.remoteName}' is gone`);
+      const page = await this.operationIndex.get(
+        target.documentId,
+        { branch: target.branch },
+        { cursor: String(target.through), limit: RESEND_PART_OPERATIONS },
+        this.abortController.signal,
+      );
+      const last = page.results.at(-1)?.ordinal;
+      if (last === undefined) return true;
+      let operations = filterForRemote(
+        page.results
+          .filter((entry) => entry.sourceRemote !== target.remoteName)
+          .map((entry) => toOperationWithContext(entry)),
+        remote.meta.filter,
+      );
+      if (this.gates(remote)) {
+        operations = await this.gateOutbound(remote, operations);
+      }
+      const queued = this.emitBatches(remote, operations, OutboxMode.Release, {
+        lastJobByDoc: new Map(),
+      });
+      if (!(await this.untilTaken(queued))) return false;
+      target.through = last;
+      if (!page.nextCursor) return true;
+    }
+  }
+
+  /** Whether the remote took them all; rejects at shutdown. */
+  private untilTaken(syncOps: readonly SyncOperation[]): Promise<boolean> {
+    const { signal } = this.abortController;
+    return new Promise((resolve, reject) => {
+      const open = new Set(syncOps);
+      let taken = true;
+      const onAbort = () => reject(new Error("SyncManager shut down"));
+      const finish = () => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(taken);
+      };
+      if (signal.aborted) return onAbort();
+      if (open.size === 0) return finish();
+      signal.addEventListener("abort", onAbort, { once: true });
+      for (const syncOp of syncOps) {
+        syncOp.on((settled, _prev, next) => {
+          if (next < SyncOperationStatus.Applied) return;
+          if (next === SyncOperationStatus.Error) taken = false;
+          open.delete(settled);
+          if (open.size === 0) finish();
+        });
+      }
+    });
   }
 
   /** From storage: the mailbox is capped. */
@@ -1175,49 +1310,16 @@ export class SyncManager
     return refused;
   }
 
-  /** Queues the one document `rows` are about for their one remote. */
-  private async resend(rows: DeadLetterRecord[]): Promise<void> {
-    const [{ remoteName, documentId, branch }] = rows;
-    const remote = this.remotes.get(remoteName);
-    if (!remote) return;
-    this.logger.info(
-      "Resending @documentId to @remote, which had refused its caller",
-      documentId,
-      remoteName,
-    );
-    for (const { id } of rows) {
-      const item = remote.channel.deadLetter.get(id);
-      if (item) remote.channel.deadLetter.remove(item);
-    }
-
-    const dropRows = () => {
-      for (const { id } of rows) {
-        void this.dropRequeuedDeadLetter(id, remoteName);
-      }
-    };
-    const queued = await this.backfillDocument(remote, documentId, branch);
-    const unsettled = new Set(queued);
-    if (unsettled.size === 0) dropRows();
-    for (const syncOp of queued) {
-      syncOp.on((settled, _prev, next) => {
-        if (next < SyncOperationStatus.Applied) return;
-        unsettled.delete(settled);
-        // Deferred: a failed push stores its new row right after this.
-        if (unsettled.size === 0) queueMicrotask(dropRows);
-      });
-    }
-  }
-
   /**
    * Queues a released document's whole history. The peer never received it
    * from this remote, so sinceTimestampUtcMs does not apply; the receiver
-   * dedups by action id. Returns what it queued.
+   * dedups by action id.
    */
   private async backfillDocument(
     remote: Remote,
     documentId: string,
     branch: string,
-  ): Promise<SyncOperation[]> {
+  ): Promise<void> {
     const entries = [];
     let page = await this.operationIndex.get(
       documentId,
@@ -1234,7 +1336,7 @@ export class SyncManager
       .filter((entry) => entry.sourceRemote !== remote.meta.name)
       .map((entry) => toOperationWithContext(entry));
     operations = filterForRemote(operations, remote.meta.filter);
-    if (operations.length === 0) return [];
+    if (operations.length === 0) return;
     operations.sort((a, b) => {
       if (a.context.scope !== b.context.scope) {
         if (a.context.scope === "document") return -1;
@@ -1243,7 +1345,7 @@ export class SyncManager
       }
       return a.context.ordinal - b.context.ordinal;
     });
-    return this.emitBatches(remote, operations, OutboxMode.Release, {
+    this.emitBatches(remote, operations, OutboxMode.Release, {
       lastJobByDoc: new Map(),
     });
   }
