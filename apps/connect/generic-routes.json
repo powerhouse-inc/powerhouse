@@ -2,7 +2,8 @@
   "appRoutes": [
     "settings/ai-assistant",
     "settings/package-manager",
-    "settings/danger-zone",
+    "settings/drives",
+    "settings/storage",
     "settings/about"
   ]
 }

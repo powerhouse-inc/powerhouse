@@ -9,3 +9,4 @@ export * from "./useRegistryPackages.js";
 export * from "./useUndoRedoShortcuts.js";
 export * from "./useWindowSize.js";
 export * from "./utils.js";
+export { useDrivePlacement } from "../store/drive-placements.js";

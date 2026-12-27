@@ -2,9 +2,9 @@ import type {
   ConnectRoutes,
   ConnectSettingsTab,
 } from "@powerhousedao/connect-core/router";
-import type { AnyRoute } from "@tanstack/react-router";
-import { createRoute } from "@tanstack/react-router";
-import { Bot, CircleHelp, Package, TriangleAlert } from "lucide-react";
+import type { AnyRoute, AnyRouter } from "@tanstack/react-router";
+import { createRoute, redirect } from "@tanstack/react-router";
+import { Bot, CircleHelp, Database, HardDrive, Package } from "lucide-react";
 import { aiAssistantEnabled, settingsTab } from "./settings/tabs.js";
 
 const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
@@ -23,11 +23,12 @@ export const genericSettingsTabs = {
     order: 10,
     icon: Package,
   }),
-  "danger-zone": tab({
-    label: "Danger Zone",
+  drives: tab({ label: "Drives", order: 5, icon: HardDrive }),
+  storage: tab({
+    label: "Storage",
+    group: "developer",
     order: 80,
-    icon: TriangleAlert,
-    destructive: true,
+    icon: Database,
   }),
   about: tab({
     label: "About",
@@ -42,13 +43,17 @@ type GenericSettingsTab = keyof typeof genericSettingsTabs;
 const VIEWS: Record<GenericSettingsTab, Parameters<typeof settingsTab>[0]> = {
   "ai-assistant": "AiAssistant",
   "package-manager": "ConnectPackageManager",
-  "danger-zone": "DangerZone",
+  drives: "Drives",
+  storage: "Storage",
   about: "About",
 };
 
+/** Danger Zone became Drives and Storage; links to it still work. */
+const DANGER_ZONE = "danger-zone";
+
 /** The generic settings tabs, under the settings route. */
 export function settingsTabRoutes({ settingsRoute }: ConnectRoutes) {
-  return Object.entries(genericSettingsTabs).map(([path, options]) =>
+  const tabs = Object.entries(genericSettingsTabs).map(([path, options]) =>
     createRoute({
       getParentRoute: () => settingsRoute,
       path,
@@ -56,4 +61,17 @@ export function settingsTabRoutes({ settingsRoute }: ConnectRoutes) {
       component: settingsTab(VIEWS[path as GenericSettingsTab]),
     }),
   ) as AnyRoute[];
+  const dangerZone = createRoute({
+    getParentRoute: () => settingsRoute,
+    path: DANGER_ZONE,
+    beforeLoad: () => {
+      // oxlint-disable-next-line typescript/only-throw-error -- router control flow
+      throw redirect<AnyRouter>({
+        to: `${settingsRoute.fullPath}/drives`,
+        replace: true,
+        state: true,
+      });
+    },
+  }) as unknown as AnyRoute;
+  return [...tabs, dangerZone];
 }

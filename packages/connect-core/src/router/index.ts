@@ -98,10 +98,12 @@ export type {
   SidebarMode,
 } from "./sidebar.js";
 export {
+  isSettingsPhone,
   keepOpenedFrom,
   redirectToSettingsTab,
   setSettingsRoute,
   SETTINGS_GROUPS,
+  SETTINGS_PHONE_QUERY,
   SETTINGS_ROUTE_ID,
   settingsTabs,
   settingsTabsOf,

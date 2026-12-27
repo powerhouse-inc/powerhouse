@@ -126,7 +126,15 @@ export function setSettingsRoute(route?: AnyRoute) {
   routerSettingsRoute = route;
 }
 
-/** Sends bare /settings and a disabled tab to the first tab. */
+/** Whether the settings page shows its tab list or a tab, not both. */
+export const SETTINGS_PHONE_QUERY = "(max-width: 767px)";
+
+export const isSettingsPhone = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia(SETTINGS_PHONE_QUERY).matches;
+
+/** Sends bare /settings and a disabled tab to the first tab. On a phone bare
+ * /settings is the list of tabs, so it stays. */
 export function redirectToSettingsTab({
   matches,
   context,
@@ -135,6 +143,8 @@ export function redirectToSettingsTab({
   context: ConnectRouterContext;
 }): void {
   if (showsSettingsTab(matches, context)) return;
+  if (matches.at(-1)?.routeId === SETTINGS_ROUTE_ID && isSettingsPhone())
+    return;
   const first =
     routerSettingsRoute && settingsTabsOf(routerSettingsRoute, context).at(0);
   // oxlint-disable-next-line typescript/only-throw-error -- router control flow
