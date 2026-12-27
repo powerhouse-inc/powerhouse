@@ -1,3 +1,13 @@
+## 6.3.18 (2026-12-27)
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.17 (2026-12-27)
 
 ### 🚀 Features
