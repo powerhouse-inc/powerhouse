@@ -105,6 +105,15 @@ export interface IChannel {
   lastHolderPollUtcMs(): number | undefined;
 
   /**
+   * Fires on every {@link notePoll}, after the time is recorded. A channel that
+   * omits this is never taken for idle: nothing would say its holder is back.
+   */
+  onHolderPoll?(callback: (polledAtUtcMs: number) => void): () => void;
+
+  /** Sets the last poll of an earlier process, before the channel is served. */
+  restoreHolderPoll?(polledAtUtcMs: number): void;
+
+  /**
    * Read on every handshake, so the peer always hears the current manifest.
    * A channel without it never announces, and its peer sees a silent peer.
    */

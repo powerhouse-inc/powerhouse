@@ -560,6 +560,8 @@ describe("bounding the entries one remote's outbox holds", () => {
     await rebuildManager(
       {
         maxHeldOperationsPerRemote: 3,
+        // Its hour of silence would otherwise leave the outbox underived.
+        idleRemoteWindowMs: 0,
         staleRemotePollWindowMs: 300_000,
       },
       index,

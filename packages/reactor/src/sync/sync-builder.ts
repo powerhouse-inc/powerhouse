@@ -100,6 +100,12 @@ export class SyncBuilder {
     return this;
   }
 
+  /** How long a served remote may go unpolled before no outbox is kept up for it; 0 is never. */
+  withIdleRemoteWindowMs(windowMs: number): this {
+    this.config.idleRemoteWindowMs = windowMs;
+    return this;
+  }
+
   withStaleRemotePollWindowMs(windowMs: number): this {
     this.config.staleRemotePollWindowMs = windowMs;
     return this;

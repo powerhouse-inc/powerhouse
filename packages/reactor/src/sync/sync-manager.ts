@@ -162,6 +162,13 @@ export type SyncManagerConfig = {
    * holder has stopped asking.
    */
   staleRemotePollWindowMs: number;
+  /**
+   * How long a served remote may go unpolled before its outbox is no longer
+   * kept up. Its row and cursor stay, and its next poll derives what it missed.
+   * Browsers slow a hidden tab to one timer a minute, so this has to be well
+   * above that. 0 keeps every outbox up.
+   */
+  idleRemoteWindowMs: number;
   /** Backoff for reloading a received marker whose load failed transiently. */
   markerRetryBaseDelayMs: number;
   markerRetryMaxDelayMs: number;
@@ -195,12 +202,16 @@ const defaultSyncManagerConfig: SyncManagerConfig = {
   maxInboxBatchSize: 32,
   maxHeldOperationsPerRemote: 10000,
   staleRemotePollWindowMs: 5 * 60_000,
+  idleRemoteWindowMs: 10 * 60_000,
   markerRetryBaseDelayMs: 1_000,
   markerRetryMaxDelayMs: 60_000,
   maxConcurrentInboxChunks: 8,
 };
 
 const PLAN_KEY_TO_JOB_UUID_CAP = 10000;
+
+/** A served remote's poll time is stored at most this often, not per poll. */
+const HOLDER_POLL_WRITE_INTERVAL_MS = 60_000;
 
 /**
  * Whether a channel failure says the caller could not authenticate or could not
@@ -357,6 +368,13 @@ export class SyncManager
   private derivingOutboxes = 0;
   private pruneDrainDeferred = false;
   private readonly removing = new Set<string>();
+  // served remotes nobody polls: no outbox is derived until the holder is back
+  private readonly idle = new Set<string>();
+  // idle remotes whose holder is back, while what they missed is derived
+  private readonly waking = new Set<string>();
+  private readonly holderPollStoredAt = new Map<string, number>();
+  // remotes whose last poll was heard by an earlier process, until the next one
+  private readonly restoredPolls = new Map<string, number>();
   private readonly resets = new Map<string, Promise<void>>();
   // remote name -> the rebuild queued behind its running reset
   private readonly queuedResets = new Map<string, Promise<void>>();
@@ -578,7 +596,10 @@ export class SyncManager
 
       // backfill channels asynchronously -- don't block startup
       const outboxAckOrdinal = remote.channel.outbox.ackOrdinal;
-      if (outboxAckOrdinal > 0) {
+      if (this.isIdle(remote)) {
+        this.idle.add(record.name);
+        this.owed.delete(record.name);
+      } else if (outboxAckOrdinal > 0) {
         const backfillController = new AbortController();
         this.backfillAbortControllers.set(record.name, backfillController);
         void this.updateOutbox(
@@ -1461,6 +1482,12 @@ export class SyncManager
       channel,
     };
 
+    if (record.lastPolledAtUtcMs !== undefined) {
+      channel.restoreHolderPoll?.(record.lastPolledAtUtcMs);
+      this.holderPollStoredAt.set(record.name, record.lastPolledAtUtcMs);
+      this.restoredPolls.set(record.name, Date.now());
+    }
+
     this.remotes.set(record.name, remote);
     this.owe(record.name, head);
     this.records.set(record.name, remote.meta);
@@ -1597,6 +1624,10 @@ export class SyncManager
       }
       this.evictedOutboxFloors.delete(name);
       this.derivedThrough.delete(name);
+      this.idle.delete(name);
+      this.waking.delete(name);
+      this.holderPollStoredAt.delete(name);
+      this.restoredPolls.delete(name);
       this.prunePending.delete(name);
       this.receivedMarkers.delete(name);
       this.appliedMarkers.delete(name);
@@ -2164,6 +2195,10 @@ export class SyncManager
       this.handleInboxRemoved(remote, syncOps),
     );
 
+    remote.channel.onHolderPoll?.((polledAtUtcMs) =>
+      this.handleHolderPoll(remote, polledAtUtcMs),
+    );
+
     remote.channel.setLocalManifest?.(() => this.manifest);
     const unsubscribePeer = remote.channel.onPeerManifest?.(
       (manifest, undelivered) =>
@@ -2474,6 +2509,7 @@ export class SyncManager
         continue;
       }
 
+      if (this.defersOutbox(remote)) continue;
       await this.updateOutbox(
         remote,
         remote.channel.outbox.latestOrdinal,
@@ -2498,6 +2534,11 @@ export class SyncManager
         this.owed.delete(name);
         continue;
       }
+      if (this.defersOutbox(remote)) {
+        // Waking derives through a later watermark, and owes the rest then.
+        this.owed.delete(name);
+        continue;
+      }
       await this.updateOutbox(
         remote,
         remote.channel.outbox.latestOrdinal,
@@ -2517,6 +2558,7 @@ export class SyncManager
           .filter(
             (remote) =>
               !this.removing.has(remote.meta.name) &&
+              !this.defersOutbox(remote) &&
               (this.derivedThrough.get(remote.meta.name) ?? -1) < through,
           )
           .map((remote) => remote.meta.collectionId.key),
@@ -2552,6 +2594,107 @@ export class SyncManager
       }
     }
     this.sweptThrough = through;
+  }
+
+  /** Whether a served remote's holder has been silent past the idle window. */
+  private isIdle(remote: Remote): boolean {
+    const windowMs = this.config.idleRemoteWindowMs;
+    if (windowMs <= 0 || !remote.channel.onHolderPoll) return false;
+    const last = remote.channel.lastHolderPollUtcMs();
+    if (last === undefined || last <= 0) return false;
+    return Date.now() - last >= windowMs;
+  }
+
+  /**
+   * Whether this remote's outbox is left as it is for now: nobody polls it, or
+   * its holder just came back and {@link wake} derives what it missed.
+   *
+   * An idle remote is marked, because the poll that ends its silence also makes
+   * it look live: the mark is what says its outbox stops at `latestOrdinal`.
+   */
+  private defersOutbox(remote: Remote): boolean {
+    const name = remote.meta.name;
+    if (this.idle.has(name) || this.waking.has(name)) return true;
+    if (!this.isIdle(remote)) return false;
+    this.idle.add(name);
+    return true;
+  }
+
+  private handleHolderPoll(remote: Remote, polledAtUtcMs: number): void {
+    const name = remote.meta.name;
+    if (
+      this.isShutdown ||
+      this.remotes.get(name) !== remote ||
+      this.removing.has(name)
+    ) {
+      return;
+    }
+    this.restoredPolls.delete(name);
+    this.storeHolderPoll(name, polledAtUtcMs);
+    if (this.idle.has(name)) void this.wake(remote);
+  }
+
+  /** At most once per interval: polls come every two seconds from every holder. */
+  private storeHolderPoll(name: string, polledAtUtcMs: number): void {
+    const stored = this.holderPollStoredAt.get(name);
+    if (
+      stored !== undefined &&
+      polledAtUtcMs - stored < HOLDER_POLL_WRITE_INTERVAL_MS
+    ) {
+      return;
+    }
+    this.holderPollStoredAt.set(name, polledAtUtcMs);
+    this.remoteStorage
+      .recordPoll?.(name, polledAtUtcMs)
+      .catch((error: unknown) => {
+        this.logger.warn(
+          "Failed to store the last poll of remote @name; the next interval tries again: @error",
+          name,
+          error instanceof Error ? error.message : String(error),
+        );
+      });
+  }
+
+  /**
+   * Derives what an idle remote missed, now that its holder polls again.
+   *
+   * It starts at `latestOrdinal`, where the outbox was left: the stored cursor
+   * after a restart, the last derived ordinal otherwise. Other derivations of
+   * this remote wait until it ends, since one beside it would read the same
+   * range and queue it twice; the settled pass after it covers what they left.
+   */
+  private async wake(remote: Remote): Promise<void> {
+    const name = remote.meta.name;
+    this.idle.delete(name);
+    this.waking.add(name);
+    const controller = new AbortController();
+    this.backfillAbortControllers.set(name, controller);
+    try {
+      await this.updateOutbox(
+        remote,
+        remote.channel.outbox.latestOrdinal,
+        OutboxMode.Backfill,
+        controller.signal,
+      );
+    } catch (error) {
+      if (!controller.signal.aborted && !this.isShutdown) {
+        this.logger.error(
+          "Deriving the outbox of returned remote @RemoteName failed; the next settled pass retries it: @Error",
+          name,
+          error instanceof Error ? error : new Error(String(error)),
+        );
+      }
+    } finally {
+      if (this.backfillAbortControllers.get(name) === controller) {
+        this.backfillAbortControllers.delete(name);
+      }
+      this.waking.delete(name);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- changes during the await
+    if (this.isShutdown || this.remotes.get(name) !== remote) return;
+    this.owe(name, await this.watermarkHead());
+    await this.batchAggregator.enqueueSettled();
+    await this.drainPrunes();
   }
 
   private owe(name: string, upTo: number): void {
@@ -3395,6 +3538,9 @@ export class SyncManager
    * client whose switchboard is merely unreachable. Only a channel that claims
    * a holder by reporting when it last heard from one can be removed for that
    * holder's silence; a channel that reports nothing (or 0) is never pruned.
+   *
+   * For a last poll heard by an earlier process, silence counts from this
+   * process's start: no holder could poll while it was down.
    */
   private stalePollAgeMs(remote: Remote): number | undefined {
     const last = remote.channel.lastHolderPollUtcMs();
@@ -3402,7 +3548,8 @@ export class SyncManager
       return undefined;
     }
 
-    const age = Date.now() - last;
+    const since = this.restoredPolls.get(remote.meta.name) ?? last;
+    const age = Date.now() - since;
     return age >= this.config.staleRemotePollWindowMs ? age : undefined;
   }
 

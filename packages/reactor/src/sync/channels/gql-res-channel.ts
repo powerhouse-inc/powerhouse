@@ -34,6 +34,9 @@ export class GqlResponseChannel implements IChannel {
   private evictedOutboxFloor: number = Number.POSITIVE_INFINITY;
   private appliedOutboxOrdinal: number = 0;
   private lastPollUtcMs: number = Date.now();
+  private readonly holderPollCallbacks = new Set<
+    (polledAtUtcMs: number) => void
+  >();
   private connectionState: ConnectionState = "connecting";
   private readonly connectionStateCallbacks: Set<ConnectionStateChangeCallback> =
     new Set();
@@ -125,6 +128,20 @@ export class GqlResponseChannel implements IChannel {
 
   notePoll(): void {
     this.lastPollUtcMs = Date.now();
+    for (const callback of this.holderPollCallbacks) {
+      callback(this.lastPollUtcMs);
+    }
+  }
+
+  onHolderPoll(callback: (polledAtUtcMs: number) => void): () => void {
+    this.holderPollCallbacks.add(callback);
+    return () => {
+      this.holderPollCallbacks.delete(callback);
+    };
+  }
+
+  restoreHolderPoll(polledAtUtcMs: number): void {
+    this.lastPollUtcMs = polledAtUtcMs;
   }
 
   /** This channel is served: its holder's polls are the liveness it reports. */

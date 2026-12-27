@@ -139,6 +139,16 @@ sequenceDiagram
     GqlResponseChannel->>GqlResponseChannel: Trim outbox using ackOrdinal
 ```
 
+#### Idle holders
+
+Every poll is the holder's sign of life. `SyncManager` stores its time in `sync_remotes.last_polled_at`, at most once a minute, so a restart still knows it. A row stored before that column counts as polled at the migration.
+
+After `idleRemoteWindowMs` without a poll (10 minutes by default, 0 turns this off) a served remote is idle: startup, new writes and settled passes no longer read the operation index for it. Its row, cursor, holds and queued entries stay. The window has to be well above a minute, because a browser runs a hidden tab's timers about once a minute.
+
+The next poll wakes it. Its outbox is derived from `latestOrdinal`, which is the stored cursor after a restart and the last derived ordinal otherwise. Other derivations of that remote wait until this one ends, so no entry is queued twice, and a settled pass then covers what they left.
+
+An idle remote stays owed what it has not acknowledged: `pendingDelivery` reads the stored cursor, so a purge marker never looks delivered because its remote is idle.
+
 ### Inbox
 
 #### Add
