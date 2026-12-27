@@ -1,3 +1,15 @@
+## 6.3.17 (2026-12-27)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** arrange drives by dragging, with a menu on right-click or hold ([#3562](https://github.com/powerhouse-inc/powerhouse/pull/3562))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Frank Pfeift
+
 ## 6.3.16 (2026-12-27)
 
 This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.
