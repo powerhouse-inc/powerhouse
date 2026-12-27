@@ -248,7 +248,7 @@
   --secondary: var(--color-gray-200);
   --secondary-foreground: var(--color-gray-700);
   --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
+  --muted-foreground: var(--color-gray-600);
   --accent: var(--color-gray-100);
   --accent-foreground: var(--color-gray-800);
   --border: var(--color-gray-200);

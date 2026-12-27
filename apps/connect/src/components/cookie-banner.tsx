@@ -55,7 +55,7 @@ export const CookieBanner = () => {
   return (
     <div className="absolute inset-0 z-10000 backdrop-blur-sm">
       <div className="absolute inset-0 bg-primary opacity-15" />
-      <div className="absolute inset-x-0 bottom-0 flex justify-center bg-background px-10 pt-10 pb-16 shadow-lg">
+      <div className="absolute inset-x-0 bottom-0 flex justify-center bg-background px-5 pt-6 pb-8 shadow-lg sm:px-10 sm:pt-10 sm:pb-16">
         <PHCookieBanner
           className="max-w-[1024px]"
           cookies={cookiesInput}

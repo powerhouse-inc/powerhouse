@@ -25,8 +25,8 @@ const PackageDetail: React.FC<{ label: string; value: ReactNode }> = ({
 }) => {
   return (
     <div className="flex items-start gap-2 text-sm">
-      <p className="text-foreground">{label}:</p>
-      <p className="text-foreground">{value}</p>
+      <p className="shrink-0 text-foreground">{label}:</p>
+      <p className="min-w-0 wrap-anywhere text-foreground">{value}</p>
     </div>
   );
 };
