@@ -62,12 +62,10 @@ describe("ConnectSidebar on a phone", () => {
     expect(screen.getByRole("heading", { name: "Power Chat" })).toBeTruthy();
   });
 
-  it("has no title in the dock, but one to bring it back when it is slim", () => {
-    const onGrow = vi.fn();
-    mount({ phone: "dock", slim: true, onGrow });
+  it("has no title in the dock, whose items show already", () => {
+    mount({ phone: "dock" });
     expect(switcher()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show drives" }));
-    expect(onGrow).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Billing" })).toBeTruthy();
   });
 });
 

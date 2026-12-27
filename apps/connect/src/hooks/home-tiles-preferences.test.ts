@@ -34,6 +34,15 @@ describe("home tiles preference", () => {
     });
   });
 
+  it("starts with bigger icons on a phone, until another size is chosen", async () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) => ({ matches: query === "(width < 40rem)" }) as MediaQueryList,
+    );
+    const { DEFAULT_HOME_TILES, readHomeTiles } = await load();
+    expect(DEFAULT_HOME_TILES.iconSize).toBe("medium");
+    expect(readHomeTiles('{"iconSize":"small"}').iconSize).toBe("small");
+  });
+
   it("reads the default from corrupt or foreign data", async () => {
     const { readHomeTiles, DEFAULT_HOME_TILES } = await load();
     for (const raw of ["{", "null", "42", '"large"']) {

@@ -36,7 +36,6 @@ import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
 import { DriveLauncher } from "../launcher/drive-launcher.js";
 import { useAppDriveBadge } from "../drive-badge.js";
 import { usePhoneDock } from "./phone-dock.js";
-import { useSlimDock } from "./use-slim-dock.js";
 
 function DriveSidebarItem(props: {
   drive: DocumentDriveDocument;
@@ -173,7 +172,6 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
     : wantsDock && !isHome && !collapsed
       ? "dock"
       : "top";
-  const [slim, grow] = useSlimDock(phone === "dock", drive?.header.id);
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&
@@ -193,8 +191,6 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         phoneTitle={title}
         phoneIcon={drive && <DriveIcon drive={drive} />}
         phoneItems={!collapsed && (!isHome || hasPages || !!extraItems)}
-        slim={slim}
-        onGrow={grow}
         onClickSettings={settingsLink.onClick}
         settingsHref={settingsLink.href}
         settingsCurrent={settingsLink["aria-current"]}

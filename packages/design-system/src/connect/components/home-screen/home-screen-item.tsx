@@ -14,8 +14,8 @@ export type HomeScreenItemSize = "small" | "medium" | "large";
 // The icon box per size. The icon passed in is scaled to fill it, so a drive's
 // 32px icon image and a built-in glyph both show at the tile's size.
 const ICON_BOX: Record<Exclude<HomeScreenItemSize, "small">, string> = {
-  medium: "size-12 sm:size-16",
-  large: "size-16 sm:size-24 lg:size-32",
+  medium: "size-14 sm:size-16",
+  large: "size-20 sm:size-24 lg:size-32",
 };
 
 type HomeScreenItemProps = {
@@ -91,7 +91,7 @@ export const HomeScreenItem = function HomeScreenItem(
         </div>
       ) : (
         <div className="mx-auto pb-2">
-          <div className="relative max-sm:[&>*:first-child]:size-14! max-sm:[&>*:first-child]:object-contain">
+          <div className="relative max-sm:[&>*:first-child]:size-10! max-sm:[&>*:first-child]:object-contain">
             {icon || (
               <div className="size-8 items-center justify-center rounded-lg bg-primary pt-1">
                 <span className="w-6 text-primary-foreground">
@@ -107,7 +107,7 @@ export const HomeScreenItem = function HomeScreenItem(
         <h3
           className={
             grown
-              ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground"
+              ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground max-sm:px-0 max-sm:text-xs/tight max-sm:font-medium"
               : "w-full max-w-full truncate px-2 text-foreground max-sm:line-clamp-2 max-sm:px-0 max-sm:text-xs/tight max-sm:font-medium max-sm:wrap-break-word max-sm:whitespace-normal"
           }
         >
@@ -121,9 +121,9 @@ export const HomeScreenItem = function HomeScreenItem(
         {description && (
           <p
             className={twMerge(
-              "text-muted-foreground",
+              "text-muted-foreground max-sm:text-xs/tight",
               // Four in a row leave no room for it.
-              !grown && "max-sm:hidden",
+              size !== "large" && "max-sm:hidden",
             )}
           >
             {description}
