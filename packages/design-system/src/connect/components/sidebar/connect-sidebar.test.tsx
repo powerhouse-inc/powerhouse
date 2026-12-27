@@ -16,6 +16,7 @@ function mount(props: Partial<ConnectSidebarProps> = {}) {
         onLogin={vi.fn()}
         onDisconnect={vi.fn()}
         onClickSettings={vi.fn()}
+        phone="top"
         phoneTitle="Power Chat"
         {...props}
       >
@@ -56,18 +57,22 @@ describe("ConnectSidebar on a phone", () => {
     expect(behind.className.split(" ")).toContain("fixed");
   });
 
+  // An app's own drawer covered them: apps stack up to 60.
+  it("opens the items over whatever the app has open", () => {
+    const sidebar = mount();
+    expect(sidebar.className.split(" ")).toContain("max-sm:data-open:z-70!");
+  });
+
   it("only names the page where its items show already", () => {
     mount({ phoneItems: false });
     expect(switcher()).toBeNull();
     expect(screen.getByRole("heading", { name: "Power Chat" })).toBeTruthy();
   });
 
-  it("has no title in the dock, but one to bring it back when it is slim", () => {
-    const onGrow = vi.fn();
-    mount({ phone: "dock", slim: true, onGrow });
+  it("has no title in the dock, whose items show already", () => {
+    mount({ phone: "dock" });
     expect(switcher()).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Show drives" }));
-    expect(onGrow).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Billing" })).toBeTruthy();
   });
 });
 

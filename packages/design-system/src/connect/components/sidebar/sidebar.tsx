@@ -1,5 +1,5 @@
 import { Sidebar, SidebarPanel } from "#design-system";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import type { ConnectSidebarFooterProps } from "./sidebar-footer.js";
@@ -9,8 +9,8 @@ import { ConnectSidebarHeader } from "./sidebar-header.js";
 import { SidebarHome } from "./sidebar-home.js";
 
 /**
- * What the sidebar is on a phone. "top": a row above the page, whose title
- * opens the items. "dock": the items in a row under the page. "none": nothing.
+ * What the sidebar is on a phone. "dock": a bar under the page with the items.
+ * "top": a row above the page, whose title opens them. "none": nothing.
  */
 export type SidebarPhoneForm = "top" | "dock" | "none";
 
@@ -36,9 +36,6 @@ export interface ConnectSidebarProps
   phoneIcon?: ReactNode;
   /** Off, the title is only a title: its items are on the page already. */
   phoneItems?: boolean;
-  /** The dock gives its room to what is being read. */
-  slim?: boolean;
-  onGrow?: () => void;
 }
 
 export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
@@ -59,12 +56,10 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
   showDebug,
   onDebugClick,
   loadingUser: _loadingUser,
-  phone = "top",
+  phone = "dock",
   phoneTitle,
   phoneIcon,
   phoneItems = true,
-  slim = false,
-  onGrow,
   children,
   ...props
 }) => {
@@ -103,15 +98,14 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
       data-connect-sidebar=""
       data-phone={phone}
       data-open={isOpen ? "" : undefined}
-      data-slim={slim ? "" : undefined}
       maxWidth={maxWidth}
       minWidth={minWidth}
       className={
-        "group/connect relative items-stretch border-r border-sidebar-border max-sm:border-r-0 max-sm:data-[phone=dock]:border-t max-sm:data-[phone=none]:hidden max-sm:data-[phone=top]:z-30 max-sm:data-[phone=top]:items-center max-sm:data-[phone=top]:border-b max-sm:data-[phone=top]:pt-[env(safe-area-inset-top)] max-sm:data-[phone=top]:pb-0 " +
+        "group/connect relative items-stretch border-r border-sidebar-border max-sm:border-r-0 max-sm:data-open:z-70! max-sm:data-[phone=dock]:border-t max-sm:data-[phone=none]:hidden max-sm:data-[phone=top]:z-30 max-sm:data-[phone=top]:items-center max-sm:data-[phone=top]:border-b max-sm:data-[phone=top]:pt-[env(safe-area-inset-top)] max-sm:data-[phone=top]:pb-0 " +
         (props.className ?? "")
       }
     >
-      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:pt-0 max-sm:group-data-slim/connect:hidden!">
+      <div className="flex shrink-0 flex-col items-center pt-2 max-sm:min-h-14 max-sm:justify-center max-sm:pt-0">
         <SidebarHome
           onClick={
             onClick &&
@@ -121,7 +115,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
             })
           }
           current={homeCurrent}
-          className="max-sm:size-14"
+          className="max-sm:group-data-[phone=dock]/connect:mx-1 max-sm:group-data-[phone=top]/connect:size-14"
         />
         <span
           aria-hidden
@@ -170,7 +164,7 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
       <SidebarPanel
         // An item opens something, which is what to see next.
         onClick={() => setOpen(false)}
-        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-slim/connect:hidden! max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:overscroll-contain max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
+        className="motion-reduce:transition-none max-sm:group-data-open/connect:block! max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:overflow-x-auto max-sm:group-data-[phone=dock]/connect:overflow-y-hidden max-sm:group-data-[phone=top]/connect:absolute max-sm:group-data-[phone=top]/connect:inset-x-0 max-sm:group-data-[phone=top]/connect:top-full max-sm:group-data-[phone=top]/connect:hidden max-sm:group-data-[phone=top]/connect:max-h-[70dvh] max-sm:group-data-[phone=top]/connect:overscroll-contain max-sm:group-data-[phone=top]/connect:rounded-b-3xl max-sm:group-data-[phone=top]/connect:bg-sidebar max-sm:group-data-[phone=top]/connect:p-3 max-sm:group-data-[phone=top]/connect:shadow-2xl max-sm:group-data-[phone=top]/connect:transition-[opacity,translate] max-sm:group-data-[phone=top]/connect:duration-200 max-sm:starting:group-data-[phone=top]/connect:-translate-y-3 max-sm:starting:group-data-[phone=top]/connect:opacity-0"
       >
         <ConnectSidebarHeader className="max-sm:hidden">
           {headerContent}
@@ -182,19 +176,8 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
           {children}
         </nav>
       </SidebarPanel>
-      {phone === "dock" && slim && (
-        <button
-          type="button"
-          aria-label="Show drives"
-          className="flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 text-xs font-medium text-muted-foreground sm:hidden"
-          onClick={onGrow}
-        >
-          <span className="truncate">{phoneTitle}</span>
-          <ChevronUp size={14} />
-        </button>
-      )}
       <ConnectSidebarFooter
-        className="max-sm:py-0 max-sm:pr-3 max-sm:pl-2 max-sm:group-data-[phone=dock]/connect:hidden"
+        className="max-sm:py-0 max-sm:pr-3 max-sm:pl-2 max-sm:group-data-[phone=dock]/connect:flex max-sm:group-data-[phone=dock]/connect:items-center max-sm:group-data-[phone=dock]/connect:border-l max-sm:group-data-[phone=dock]/connect:border-sidebar-border"
         address={address}
         ensName={ensName}
         avatarUrl={avatarUrl}

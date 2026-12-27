@@ -27,7 +27,7 @@ export function SidebarHome(props: {
           aria-current={current ? "page" : undefined}
           type="button"
           className={twMerge(
-            "relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl text-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-sidebar-accent max-sm:bg-transparent!",
+            "relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl text-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-sidebar-accent max-sm:group-data-[phone=top]/connect:bg-transparent! max-sm:group-data-[phone=dock]/connect:aria-[current=page]:bg-foreground/10",
             !onClick && "cursor-wait",
             className,
           )}

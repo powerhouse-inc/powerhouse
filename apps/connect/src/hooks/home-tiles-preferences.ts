@@ -13,9 +13,13 @@ export type HomeTilesPreferences = {
   showDriveApp: boolean;
 };
 
-/** Today's home page: compact tiles, app name shown. */
+/** A phone's home page is a grid of apps, elsewhere the tiles are compact. */
+const isPhone =
+  typeof window !== "undefined" && window.matchMedia("(width < 40rem)").matches;
+
+/** Before anyone chose: the app's name is shown where there is room. */
 export const DEFAULT_HOME_TILES: HomeTilesPreferences = {
-  iconSize: "small",
+  iconSize: isPhone ? "medium" : "small",
   showDriveApp: true,
 };
 
