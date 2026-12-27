@@ -377,3 +377,30 @@ describe("createOpenPanelProcessorFactory", () => {
     expect(onError).toHaveBeenCalledWith(thrownError, expect.any(Object));
   });
 });
+
+describe("OpenPanelProcessor — delivery", () => {
+  it("does not wait for a request that never answers", async () => {
+    const client = makeFakeClient();
+    client.track.mockReturnValue(new Promise(() => {}));
+    const processor = new OpenPanelProcessor(client, realLookupMap);
+    await processor.onOperations([
+      makeOp("powerhouse/document-drive", "ADD_FOLDER"),
+      makeOp("powerhouse/document-drive", "ADD_FILE"),
+    ]);
+    expect(client.track).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips what shouldTrack refuses", async () => {
+    const client = makeFakeClient();
+    const processor = new OpenPanelProcessor(
+      client,
+      realLookupMap,
+      undefined,
+      () => false,
+    );
+    await processor.onOperations([
+      makeOp("powerhouse/document-drive", "ADD_FOLDER"),
+    ]);
+    expect(client.track).not.toHaveBeenCalled();
+  });
+});

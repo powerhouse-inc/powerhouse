@@ -48,6 +48,7 @@ vi.mock("@powerhousedao/connect/services", () => ({
   getOpenPanelClient: mockGetOpenPanelClient,
   resetOpenPanelClient: mockResetOpenPanelClient,
   createOpenPanelProcessorFactory: mockCreateOpenPanelProcessorFactory,
+  createOwnChangeFilter: () => () => true,
   eventMappings: [],
   eventLookupMap: new Map(),
 }));
