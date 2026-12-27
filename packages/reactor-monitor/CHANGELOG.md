@@ -1,3 +1,13 @@
+## 6.3.0-dev.37 (2026-12-27)
+
+### 🩹 Fixes
+
+- **connect,reactor,reactor-api:** a refused sync channel recovers by itself ([#3546](https://github.com/powerhouse-inc/powerhouse/pull/3546))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.36 (2026-12-26)
 
 This was a version bump only for @powerhousedao/reactor-monitor to align it with other projects, there were no code changes.
