@@ -12,6 +12,7 @@ import {
   type IChannel,
   type IChannelFactory,
   type InProcessReactorModule,
+  type ISyncManager,
 } from "@powerhousedao/reactor";
 import {
   driveDocumentModelModule,
@@ -212,5 +213,46 @@ describe("a client the server has not heard from for a while", () => {
     await vi.waitFor(async () =>
       expect((await t.names(client)).at(-1)).toBe("after"),
     );
+  });
+
+  it("registers again after its connection was removed, and loses nothing", async () => {
+    const t = await setup(
+      new SyncBuilder()
+        .withIdleRemoteWindowMs(IDLE_MS)
+        .withUnusedRemoteRetentionMs(IDLE_MS * 2),
+    );
+    const { server, client } = t;
+    const syncManager = server.syncModule!.syncManager as ISyncManager & {
+      removeUnusedRemotes(): Promise<string[]>;
+    };
+    await t.rename(server, "before");
+    await vi.waitFor(async () =>
+      expect(await t.names(client)).toEqual(["before"]),
+    );
+
+    t.tab.freeze();
+    await t.rename(client, "client-1");
+    await new Promise((resolve) => setTimeout(resolve, IDLE_MS * 3));
+    expect(await syncManager.removeUnusedRemotes()).toHaveLength(1);
+    expect(syncManager.list()).toEqual([]);
+    await t.rename(server, "server-1");
+
+    t.tab.thaw();
+    await vi.waitFor(
+      async () => {
+        const wanted = ["before", "client-1", "server-1"];
+        const onServer = await t.names(server);
+        expect([...onServer].sort()).toEqual(wanted);
+        expect(await t.names(client)).toEqual(onServer);
+      },
+      { timeout: 15_000, interval: 100 },
+    );
+    expect(syncManager.list().map((remote) => remote.meta.id)).toEqual([
+      t.remote.meta.id,
+    ]);
+    expect(
+      client.syncModule!.syncManager.getByName("switchboard").channel.deadLetter
+        .items,
+    ).toEqual([]);
   });
 });
