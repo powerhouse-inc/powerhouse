@@ -132,12 +132,13 @@ export const SidebarItem = function SidebarItem(props: SidebarItemProps) {
             )}
           </div>
         </div>
+        {/* Drawn, not written: the item is named already, and hidden text is
+            still found by a search for the name. */}
         <span
           aria-hidden
-          className="line-clamp-2 hidden w-full px-1 pb-2 text-xs/tight font-medium wrap-anywhere max-sm:group-data-[phone=top]/connect:block"
-        >
-          {title}
-        </span>
+          data-label={title}
+          className="line-clamp-2 hidden w-full px-1 pb-2 text-xs/tight font-medium wrap-anywhere before:content-[attr(data-label)] max-sm:group-data-[phone=top]/connect:block"
+        />
       </Element>
     </ConnectTooltip>
   );

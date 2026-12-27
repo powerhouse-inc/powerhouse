@@ -71,6 +71,13 @@ describe("ConnectSidebar on a phone", () => {
   });
 });
 
+// People and tests find things by their text: a hidden copy is one too many.
+it("writes no name that only a phone shows", () => {
+  const sidebar = mount();
+  expect(sidebar.textContent).not.toContain("Power Chat");
+  expect(sidebar.textContent).not.toContain("Billing");
+});
+
 describe("ConnectSidebar's logo", () => {
   it("leads home and says when home shows", () => {
     const onClick = vi.fn();

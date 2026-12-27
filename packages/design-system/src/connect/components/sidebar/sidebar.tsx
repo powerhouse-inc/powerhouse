@@ -86,9 +86,13 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
           {phoneIcon}
         </span>
       )}
-      <span className="truncate text-lg font-bold tracking-tight">
-        {phoneTitle}
-      </span>
+      {/* Drawn, not written: beside a page it would be hidden text, which a
+          search for the drive's name finds. */}
+      <span
+        aria-hidden
+        data-label={phoneTitle}
+        className="truncate text-lg font-bold tracking-tight before:content-[attr(data-label)]"
+      />
     </>
   );
 
@@ -142,7 +146,12 @@ export const ConnectSidebar: React.FC<ConnectSidebarProps> = ({
               />
             </button>
           ) : (
-            <h1 className="flex min-w-0 items-center gap-2">{title}</h1>
+            <h1
+              aria-label={phoneTitle}
+              className="flex min-w-0 items-center gap-2"
+            >
+              {title}
+            </h1>
           )}
         </div>
       )}
