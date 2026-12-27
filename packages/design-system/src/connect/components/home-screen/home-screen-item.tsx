@@ -108,7 +108,7 @@ export const HomeScreenItem = function HomeScreenItem(
           className={
             grown
               ? "line-clamp-2 w-full max-w-full px-1 wrap-break-word text-foreground"
-              : "w-full max-w-full truncate px-2 text-foreground max-sm:line-clamp-2 max-sm:px-0 max-sm:text-xs/tight  max-sm:font-medium max-sm:wrap-break-word max-sm:whitespace-normal"
+              : "w-full max-w-full truncate px-2 text-foreground max-sm:line-clamp-2 max-sm:px-0 max-sm:text-xs/tight max-sm:font-medium max-sm:wrap-break-word max-sm:whitespace-normal"
           }
         >
           {title}
