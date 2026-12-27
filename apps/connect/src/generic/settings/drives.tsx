@@ -40,7 +40,7 @@ function syncStatus(connection: ConnectionStateSnapshot | undefined): Status {
 
 const REMOVE_TEXT: Record<Exclude<DriveKind, "server">, string> = {
   synced:
-    "The drive and its documents are removed from this browser. The server keeps them. Changes that are not sent yet are lost. To add the drive here again, you first have to clear this browser's data in Storage.",
+    "The drive and its documents are removed from this browser. The server keeps them, and you can add the drive again. Changes that are not sent yet are lost.",
   local:
     "This drive is only in this browser. It and its documents are deleted for good.",
 };
