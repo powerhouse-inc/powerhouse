@@ -1,0 +1,3 @@
+Every new client gets a copy of the same launch checklist and weekly update folders. Finish the “Start from template” command. Copy the entire template into the client’s folder, including nested files. Rename the kickoff brief for the client, for example “Beacon kickoff.” Edits to that brief must leave the template and other clients’ copies alone.
+
+Implement `startFromTemplate(client, driveId, templateId, destinationId, clientName)` in `scripts/template.ts`. The two folder IDs belong to the same drive. Add the template folder itself under the destination, keep its name and contents, and rename its direct child `Kickoff brief` to `<clientName> kickoff` in both the drive and the document. Callers reopen the files as soon as the command resolves.

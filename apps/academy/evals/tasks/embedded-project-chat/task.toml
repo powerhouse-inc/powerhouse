@@ -1,0 +1,20 @@
+[metadata]
+id = "E02"
+tier = "advanced"
+goal = "Embed a persistent conversation without leaking styles into the host app."
+scope = "docs-next"
+primary = "editors/add-shadcn-and-ai-elements"
+pages = [
+  "editors/add-shadcn-and-ai-elements",
+  "editors/components-and-styling",
+  "connect/styles-and-branding",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

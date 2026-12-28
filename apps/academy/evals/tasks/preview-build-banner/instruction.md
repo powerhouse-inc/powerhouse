@@ -1,0 +1,5 @@
+QA keeps filing bugs against the wrong preview build. Our existing Vite plugin exposes the build label as `virtual:build-info`. Add the label to the project overview when we start the custom Connect dev server. Make it easy for a teammate to run, and keep our normal sidebar, project editor, styles and deep links working.
+
+Provide `pnpm run preview:connect` and document it in `README.md`. It must accept Vite’s `--host`, `--port` and `--strictPort` flags. The matching `@powerhousedao/builder-tools` is already available.
+
+Use the supplied `buildInfo()` plugin from `preview/build-info.ts`. It reads `PREVIEW_LABEL` on each launch and exports the value as `buildLabel` from `virtual:build-info`. Show it in a **Build** output on the existing `/projects/<id>` overview in `hosts/connect/routes/_app/projects/$id.tsx`. Keep the existing **Projects** sidebar and its styling, **Project editor**, **Settings** link and bookmarked URLs. The loading shell should open without a Vite error overlay. This request only covers development.

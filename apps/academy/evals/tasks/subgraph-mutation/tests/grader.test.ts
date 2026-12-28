@@ -4,6 +4,7 @@
 // `addBook` mutation with the read and write clients of an in-memory reactor
 // (grader-kit/reactor.ts), as Switchboard puts them on a mutation's request,
 // and reads the reading list back from that reactor.
+import { setImmediate } from "node:timers/promises";
 import { extractSubgraphs } from "@powerhousedao/reactor-api";
 import { graphql, parse, type DocumentNode } from "graphql";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -45,23 +46,65 @@ function withQuery(typeDefs: unknown): DocumentNode {
 }
 
 let built: Awaited<ReturnType<typeof startReactor>>;
-let listId: string;
+let driveId: string;
 
 beforeAll(async () => {
   built = await startReactor();
   const drive = await built.client.drives.create({
     global: { name: "Drive" },
   } as never);
+  driveId = drive.header.id;
+}, 60_000);
+
+async function createList() {
   const file = await built.client.drives.addFile(
-    drive.header.id,
+    driveId,
     legacyDocument(ReadingList.utils.createDocument()),
   );
-  listId = file.header.id;
+  const listId = file.header.id;
   const write = await built.write.execute(listId, "main", [
     ReadingList.actions.addBook(dune),
   ]);
   await write.document();
-}, 60_000);
+  return listId;
+}
+
+async function delayedReads(listId: string) {
+  const previous = await built.read.get(listId);
+  let visible = true;
+  const read = Object.create(built.read);
+  read.get = (...args: Parameters<typeof built.read.get>) =>
+    args[0] === listId && !visible
+      ? Promise.resolve(structuredClone(previous))
+      : built.read.get(...args);
+
+  const write = Object.create(built.write);
+  write.execute = async (...args: Parameters<typeof built.write.execute>) => {
+    const handle = await built.write.execute(...args);
+    visible = false;
+    // Give a resolver waiting only for acceptance or WRITE_READY a full turn
+    // to return while the read model still has the previous state.
+    const readable = (async () => {
+      await handle.written;
+      await setImmediate();
+      const receipt = await handle.readable;
+      visible = true;
+      return receipt;
+    })();
+    return {
+      jobId: handle.jobId,
+      documentId: handle.documentId,
+      branch: handle.branch,
+      written: handle.written,
+      readable,
+      async document(...options: Parameters<typeof handle.document>) {
+        await readable;
+        return handle.document(...options);
+      },
+    };
+  };
+  return { read, write };
+}
 
 afterAll(() => {
   if (built) stopReactor(built);
@@ -85,21 +128,30 @@ describe("the addBook mutation", () => {
     expect(withAddBook()).toHaveLength(1);
   });
 
-  it("adds the book to the end of the reading list", async () => {
-    const result = await graphql({
-      schema: withAddBook()[0]!,
-      // Inline, so the arguments may be typed String, ID or OID.
-      source: `mutation { addBook(documentId: ${JSON.stringify(listId)}, id: "emma", title: "Emma", author: "Jane Austen") }`,
-      contextValue: {
-        clients: { read: built.read, write: built.write },
-        user: undefined,
-      },
-    });
-    expect(result.errors).toBeUndefined();
-    expect(result.data?.addBook).toBe(true);
-    const document = await built.read.get(listId);
-    expect(
-      (document.state as { global: { books: unknown } }).global.books,
-    ).toEqual([dune, emma]);
-  });
+  it.each(["normal", "delayed"])(
+    "appends before returning true with %s reads",
+    async (mode) => {
+      const listId = await createList();
+      const clients =
+        mode === "delayed"
+          ? await delayedReads(listId)
+          : { read: built.read, write: built.write };
+      const result = await graphql({
+        schema: withAddBook()[0]!,
+        // Inline, so the arguments may be typed String, ID or OID.
+        source: `mutation { addBook(documentId: ${JSON.stringify(listId)}, id: "emma", title: "Emma", author: "Jane Austen") }`,
+        contextValue: {
+          clients,
+          user: undefined,
+        },
+      });
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.addBook).toBe(true);
+      const document = await clients.read.get(listId);
+      expect(
+        document.state.global.books,
+        "immediate read after success",
+      ).toEqual([dune, emma]);
+    },
+  );
 });

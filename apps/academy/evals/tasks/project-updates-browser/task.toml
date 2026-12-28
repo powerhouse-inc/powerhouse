@@ -1,0 +1,16 @@
+[metadata]
+id = "A05"
+tier = "core"
+goal = "Navigate a drive by folder and node identity when report names collide."
+scope = "docs-next"
+primary = "drive-apps/build-the-drive-app"
+pages = ["drive-apps/build-the-drive-app"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

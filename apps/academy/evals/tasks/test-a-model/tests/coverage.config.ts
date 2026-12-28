@@ -1,12 +1,12 @@
 // The project's Vitest config, with the coverage settings that `ph init`
 // writes in vitest.config.ts, so lowering them there doesn't pass the grader.
 import { defineConfig } from "vitest/config";
-import project from "../vitest.config.ts";
 
 export default defineConfig({
-  ...project,
+  resolve: { tsconfigPaths: true },
   test: {
-    ...project.test,
+    globals: true,
+    allowOnly: false,
     coverage: {
       provider: "v8",
       include: [

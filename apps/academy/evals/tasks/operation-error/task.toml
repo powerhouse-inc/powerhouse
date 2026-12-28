@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "operation-error"
+goal = "Record EmptyTitle and EMPTY_TITLE without changing the saved books."
+scope = "docs-next"
+primary = "document-models/operation-errors"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["document-models/operation-errors"]

@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "graphql-client"
+goal = "Return ordered books for two different lists through a live GraphQL client."
+scope = "docs-next"
+primary = "switchboard-api/read-documents-over-graphql"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [

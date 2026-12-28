@@ -1,0 +1,22 @@
+[metadata]
+id = "E03"
+tier = "advanced"
+goal = "Migrate selected billing modules while preserving unselected legacy consumers."
+scope = "docs-next"
+primary = "legacy-and-migration/migrate-to-the-current-form"
+pages = [
+  "legacy-and-migration/legacy-code",
+  "legacy-and-migration/legacy-document-models",
+  "legacy-and-migration/legacy-subgraphs",
+  "legacy-and-migration/migrate-to-the-current-form",
+  "editors/create-an-editor",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

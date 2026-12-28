@@ -1,0 +1,20 @@
+[metadata]
+id = "A02"
+tier = "core"
+goal = "Bind a live booking to the correct route in a published workflow."
+scope = "docs-next"
+primary = "workflows/author-a-workflow"
+pages = [
+  "workflows/author-a-workflow",
+  "workflows/use-the-reactor-piece",
+  "workflows/workflow-runtime-api",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

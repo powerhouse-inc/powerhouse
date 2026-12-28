@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "migrate-project"
+goal = "Upgrade a 6.3 model and subgraph while preserving the reducer and query."
+scope = "docs-next"
+primary = "legacy-and-migration/migrate-to-the-current-form"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["legacy-and-migration/migrate-to-the-current-form"]

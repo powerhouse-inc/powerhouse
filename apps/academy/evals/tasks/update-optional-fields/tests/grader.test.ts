@@ -8,7 +8,7 @@ import { apply, operationErrors } from "./grader-kit/model.js";
 const ReadingList = (model as Record<string, any>).ReadingList;
 
 const dune = { id: "dune", title: "Dnue", author: "Frank Herbert" };
-const emma = { id: "emma", title: "Emma", author: "Jane Austen" };
+const emma = { id: "book-82", title: "Emma", author: "Jane Austen" };
 
 function update(input: Record<string, unknown>) {
   const { actions } = ReadingList;
@@ -33,6 +33,15 @@ describe("UPDATE_BOOK", () => {
       { ...dune, author: "F. Herbert" },
       emma,
     ]);
+  });
+
+  it("updates both fields of the selected second book only", () => {
+    const replacement = {
+      id: emma.id,
+      title: "Persuasion",
+      author: "J. Austen",
+    };
+    expect(update(replacement)).toStrictEqual([dune, replacement]);
   });
 
   it("keeps a field sent as null", () => {

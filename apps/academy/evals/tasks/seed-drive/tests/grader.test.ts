@@ -1,51 +1,53 @@
-// Hidden grader: test.sh copies it into the project and runs it with the
-// project's Vitest. It creates a drive in an in-memory reactor, calls the
-// agent's seed with the full client, and once seed resolves reads the drive's
-// nodes and the Summer file's document, as 03-manage-drive-nodes.md lists them.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { seed } from "../scripts/seed.js";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it } from "vitest";
+import { ReadingList } from "../document-models/reading-list/index.js";
 import { startSignedReactor } from "./signed-reactor.js";
 
-let built: Awaited<ReturnType<typeof startSignedReactor>>;
-let driveId: string;
-
-beforeAll(async () => {
-  built = await startSignedReactor();
-  const drive = await built.client.drives.create({
-    global: { name: "Library" },
-  } as never);
-  driveId = drive.header.id;
-  await seed(built.client, driveId);
-}, 60_000);
-
-afterAll(() => built?.reactor.kill());
-
-async function readingListFiles() {
-  const page = await built.client.read.drives.listNodes(driveId);
-  return page.results.filter(
-    (node) =>
-      node.kind === "file" &&
-      "documentType" in node &&
-      node.documentType === "project/reading-list",
-  );
-}
-
 describe("seed", () => {
-  it("adds one reading-list file named Summer to the drive", async () => {
-    const files = await readingListFiles();
-    expect(files.map((node) => node.name)).toEqual(["Summer"]);
-  });
+  it("adds Summer and both books only to the requested drive", async () => {
+    const script = path.resolve(import.meta.dirname, "../scripts/seed.ts");
+    expect(existsSync(script), "missing scripts/seed.ts").toBe(true);
+    const { seed } = await import(pathToFileURL(script).href);
+    expect(seed, "scripts/seed.ts must export seed").toBeTypeOf("function");
 
-  it("puts both books in the Summer list", async () => {
-    const [file] = await readingListFiles();
-    expect(file).toBeDefined();
-    const document: any = await built.client.read.get(file!.id);
-    const books = (document.state.global.books as any[])
-      .map(({ title, author }) => ({ title, author }))
-      .sort((a, b) => a.title.localeCompare(b.title));
-    expect(books).toEqual([
-      { title: "Dune", author: "Frank Herbert" },
-      { title: "Emma", author: "Jane Austen" },
-    ]);
-  });
+    const { client, reactor } = await startSignedReactor();
+    try {
+      for (const name of ["Library", "Archive"]) {
+        await client.drives.create({ global: { name } } as never);
+      }
+      const drives = await client.read.find({
+        type: "powerhouse/document-drive",
+      });
+      expect(drives.results).toHaveLength(2);
+      const [other, target] = drives.results;
+      await seed(client, target!.header.id);
+
+      const files = await client.read.drives.listNodes(target!.header.id);
+      expect(files.results, "requested drive").toMatchObject([
+        { kind: "file", name: "Summer", documentType: "project/reading-list" },
+      ]);
+      const document = await client.read.get(files.results[0]!.id);
+      expect(document.header.name, "stored document name").toBe("Summer");
+      if (!ReadingList.utils.isDocumentOfType(document)) {
+        throw new Error("Summer does not contain a Reading List");
+      }
+      const books = document.state.global.books.map(({ title, author }) => ({
+        title,
+        author,
+      }));
+      expect(books).toHaveLength(2);
+      expect(books).toEqual(
+        expect.arrayContaining([
+          { title: "Dune", author: "Frank Herbert" },
+          { title: "Emma", author: "Jane Austen" },
+        ]),
+      );
+      const untouched = await client.read.drives.listNodes(other!.header.id);
+      expect(untouched.results, "unrelated drive").toEqual([]);
+    } finally {
+      reactor.kill();
+    }
+  }, 60_000);
 });

@@ -1,0 +1,48 @@
+{
+  "id": "project/invoice",
+  "name": "Invoice",
+  "extension": ".invoice",
+  "description": "An invoice record.",
+  "author": {
+    "name": "project",
+    "website": ""
+  },
+  "specifications": [
+    {
+      "version": 1,
+      "changeLog": [],
+      "state": {
+        "global": {
+          "schema": "type InvoiceState {\n  reference: String!\n}",
+          "initialValue": "{\n  \"reference\": \"\"\n}",
+          "examples": []
+        },
+        "local": {
+          "schema": "",
+          "initialValue": "",
+          "examples": []
+        }
+      },
+      "modules": [
+        {
+          "id": "details",
+          "name": "details",
+          "description": "",
+          "operations": [
+            {
+              "id": "set-reference",
+              "name": "SET_REFERENCE",
+              "description": "Change the reference.",
+              "schema": "input SetReferenceInput {\n  reference: String!\n}",
+              "template": "",
+              "reducer": "state.reference = action.input.reference;",
+              "errors": [],
+              "examples": [],
+              "scope": "global"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

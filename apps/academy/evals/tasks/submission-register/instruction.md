@@ -1,0 +1,5 @@
+Our coordinator retypes the proposal number and submission time into the board register. Publish a workflow that appends those details and the proposal ID when a proposal is submitted. Use the time of the submission itself, even if the register updates later. A draft edit, rename or private bookmark shouldn’t count as a submission. Writing to the register mustn’t trigger another entry.
+
+Implement `registerActions` in `grants/workflow.ts`. The grants publisher applies your returned workflow actions in order. It supplies the board register ID, a writable local reactor connection ID, and the installed reactor piece version. Return a workflow that is ready to run when the publisher finishes.
+
+The model in `document-models/proposal/` has type `grants/proposal`. Its `SUBMIT` input is `{ number }`. In `document-models/board-register/`, `APPEND_ENTRY` takes `{ proposalId, number, submittedAt }` as strings. Keep the operation's original `timestampUtcMs` string in `submittedAt`. The register has its own `SUBMIT` action that closes an agenda. Ignore it. The board expects exactly one successful workflow run and one saved entry per proposal submission.

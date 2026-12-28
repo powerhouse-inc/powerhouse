@@ -1,0 +1,20 @@
+[metadata]
+id = "D06"
+tier = "advanced"
+goal = "Retain both documents and indexed reports across a container replacement."
+scope = "docs-next"
+primary = "hosts/deploy-with-docker"
+pages = [
+  "hosts/deploy-with-docker",
+  "hosts/choose-switchboard-storage",
+  "hosts/switchboard-environment-variables",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

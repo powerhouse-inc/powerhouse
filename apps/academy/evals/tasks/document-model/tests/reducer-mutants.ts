@@ -8,7 +8,13 @@
 import type * as DocumentModel from "document-model";
 import { vi } from "vitest";
 
-vi.mock("document-model", async (importOriginal) => {
+// All three entry points export the same builder. Instrument the one the
+// project uses so a valid test suite is not rejected for its import path.
+vi.mock("document-model", instrument);
+vi.mock("document-model/core", instrument);
+vi.mock("@powerhousedao/shared/definition", instrument);
+
+async function instrument(importOriginal: <T>() => Promise<T>) {
   const { appendFileSync } = await import("node:fs");
   const original = await importOriginal<typeof DocumentModel>();
   const mutant = process.env.REDUCER_MUTANT ?? "none";
@@ -73,4 +79,4 @@ vi.mock("document-model", async (importOriginal) => {
   };
 
   return { ...original, defineDocumentModel };
-});
+}

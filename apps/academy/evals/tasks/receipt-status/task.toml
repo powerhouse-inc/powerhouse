@@ -1,0 +1,19 @@
+[metadata]
+id = "B11"
+tier = "advanced"
+goal = "Tell a pending server upload from a readable file without disclosing private metadata."
+scope = "docs-next"
+primary = "attachments/read-attachments-on-the-server"
+pages = [
+  "attachments/read-attachments-on-the-server",
+  "subgraphs/authorization",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

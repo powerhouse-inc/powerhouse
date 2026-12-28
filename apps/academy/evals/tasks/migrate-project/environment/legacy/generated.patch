@@ -1,0 +1,1184 @@
+diff --git a/document-models/document-models.ts b/document-models/document-models.ts
+new file mode 100644
+index 0000000..7f1f32e
+--- /dev/null
++++ b/document-models/document-models.ts
+@@ -0,0 +1,8 @@
++import { ReadingList as ReadingListV1 } from "document-models/reading-list/v1";
++
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++
++export const documentModels = [ReadingListV1] as const;
+diff --git a/document-models/index.ts b/document-models/index.ts
+new file mode 100644
+index 0000000..6f9c80d
+--- /dev/null
++++ b/document-models/index.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export { ReadingList as ReadingListV1 } from "./reading-list/v1/module.js";
++export { upgradeManifests } from "./upgrade-manifests.js";
+diff --git a/document-models/reading-list/index.ts b/document-models/reading-list/index.ts
+new file mode 100644
+index 0000000..61f88b5
+--- /dev/null
++++ b/document-models/reading-list/index.ts
+@@ -0,0 +1,2 @@
++export * from "./upgrades/index.js";
++export * from "./v1/index.js";
+diff --git a/document-models/reading-list/upgrades/index.ts b/document-models/reading-list/upgrades/index.ts
+new file mode 100644
+index 0000000..9f3adc6
+--- /dev/null
++++ b/document-models/reading-list/upgrades/index.ts
+@@ -0,0 +1,2 @@
++export { readingListUpgradeManifest } from "./upgrade-manifest.js";
++export { latestVersion, supportedVersions } from "./versions.js";
+diff --git a/document-models/reading-list/upgrades/upgrade-manifest.ts b/document-models/reading-list/upgrades/upgrade-manifest.ts
+new file mode 100644
+index 0000000..b32f144
+--- /dev/null
++++ b/document-models/reading-list/upgrades/upgrade-manifest.ts
+@@ -0,0 +1,15 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { UpgradeManifest } from "document-model";
++import { latestVersion, supportedVersions } from "./versions.js";
++
++export const readingListUpgradeManifest: UpgradeManifest<
++  typeof supportedVersions
++> = {
++  documentType: "project/reading-list",
++  latestVersion,
++  supportedVersions,
++  upgrades: {},
++};
+diff --git a/document-models/reading-list/upgrades/versions.ts b/document-models/reading-list/upgrades/versions.ts
+new file mode 100644
+index 0000000..52ac63e
+--- /dev/null
++++ b/document-models/reading-list/upgrades/versions.ts
+@@ -0,0 +1,3 @@
++export const supportedVersions = [1] as const;
++
++export const latestVersion = supportedVersions[0];
+diff --git a/document-models/reading-list/v1/actions.ts b/document-models/reading-list/v1/actions.ts
+new file mode 100644
+index 0000000..e116595
+--- /dev/null
++++ b/document-models/reading-list/v1/actions.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { baseActions } from "document-model";
++import { readingListBooksActions } from "./gen/creators.js";
++
++/** Actions for the ReadingList document model */
++
++export const actions = { ...baseActions, ...readingListBooksActions };
+diff --git a/document-models/reading-list/v1/gen/actions.ts b/document-models/reading-list/v1/gen/actions.ts
+new file mode 100644
+index 0000000..de9ba38
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/actions.ts
+@@ -0,0 +1,9 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { ReadingListBooksAction } from "./books/actions.js";
++
++export * from "./books/actions.js";
++
++export type ReadingListAction = ReadingListBooksAction;
+diff --git a/document-models/reading-list/v1/gen/books/actions.ts b/document-models/reading-list/v1/gen/books/actions.ts
+new file mode 100644
+index 0000000..7ef2928
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/books/actions.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { Action } from "document-model";
++import type { AddBookInput } from "../types.js";
++
++export type AddBookAction = Action & { type: "ADD_BOOK"; input: AddBookInput };
++
++export type ReadingListBooksAction = AddBookAction;
+diff --git a/document-models/reading-list/v1/gen/books/creators.ts b/document-models/reading-list/v1/gen/books/creators.ts
+new file mode 100644
+index 0000000..53f75a5
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/books/creators.ts
+@@ -0,0 +1,17 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { createAction } from "document-model";
++import { AddBookInputSchema } from "../schema/zod.js";
++import type { AddBookInput } from "../types.js";
++import type { AddBookAction } from "./actions.js";
++
++export const addBook = (input: AddBookInput) =>
++  createAction<AddBookAction>(
++    "ADD_BOOK",
++    { ...input },
++    undefined,
++    AddBookInputSchema,
++    "global",
++  );
+diff --git a/document-models/reading-list/v1/gen/books/error.ts b/document-models/reading-list/v1/gen/books/error.ts
+new file mode 100644
+index 0000000..739250d
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/books/error.ts
+@@ -0,0 +1 @@
++export const errors = {};
+diff --git a/document-models/reading-list/v1/gen/books/operations.ts b/document-models/reading-list/v1/gen/books/operations.ts
+new file mode 100644
+index 0000000..24c7f4e
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/books/operations.ts
+@@ -0,0 +1,15 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { type SignalDispatch } from "document-model";
++import type { ReadingListGlobalState } from "../types.js";
++import type { AddBookAction } from "./actions.js";
++
++export interface ReadingListBooksOperations {
++  addBookOperation: (
++    state: ReadingListGlobalState,
++    action: AddBookAction,
++    dispatch?: SignalDispatch,
++  ) => void;
++}
+diff --git a/document-models/reading-list/v1/gen/controller.ts b/document-models/reading-list/v1/gen/controller.ts
+new file mode 100644
+index 0000000..46d681a
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/controller.ts
+@@ -0,0 +1,12 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { PHDocumentController } from "document-model";
++import { ReadingList } from "../module.js";
++import type { ReadingListAction, ReadingListPHState } from "./types.js";
++
++export const ReadingListController = PHDocumentController.forDocumentModel<
++  ReadingListPHState,
++  ReadingListAction
++>(ReadingList);
+diff --git a/document-models/reading-list/v1/gen/creators.ts b/document-models/reading-list/v1/gen/creators.ts
+new file mode 100644
+index 0000000..afb983d
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/creators.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./books/creators.js";
++export * as readingListBooksActions from "./books/creators.js";
+diff --git a/document-models/reading-list/v1/gen/document-model.ts b/document-models/reading-list/v1/gen/document-model.ts
+new file mode 100644
+index 0000000..8c47047
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/document-model.ts
+@@ -0,0 +1,53 @@
++import type { DocumentModelGlobalState } from "document-model";
++
++export const documentModel: DocumentModelGlobalState = {
++  id: "project/reading-list",
++  name: "ReadingList",
++  extension: ".reading-list",
++  description: "Books to read.",
++  author: {
++    name: "project",
++    website: "",
++  },
++  specifications: [
++    {
++      version: 1,
++      changeLog: [],
++      state: {
++        global: {
++          schema:
++            "type ReadingListState {\n  books: [ReadingListBook!]!\n}\n\ntype ReadingListBook {\n  id: OID!\n  title: String!\n  author: String!\n}",
++          initialValue: '{\n  "books": []\n}',
++          examples: [],
++        },
++        local: {
++          schema: "",
++          initialValue: "",
++          examples: [],
++        },
++      },
++      modules: [
++        {
++          id: "books",
++          name: "books",
++          description: "",
++          operations: [
++            {
++              id: "add-book",
++              name: "ADD_BOOK",
++              description: "Adds a book to the end of the list.",
++              schema:
++                "input AddBookInput {\n  id: OID!\n  title: String!\n  author: String!\n}",
++              template: "",
++              reducer:
++                "state.books.push({\n  id: action.input.id,\n  title: action.input.title,\n  author: action.input.author,\n});",
++              errors: [],
++              examples: [],
++              scope: "global",
++            },
++          ],
++        },
++      ],
++    },
++  ],
++};
+diff --git a/document-models/reading-list/v1/gen/document-schema.ts b/document-models/reading-list/v1/gen/document-schema.ts
+new file mode 100644
+index 0000000..216db3a
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/document-schema.ts
+@@ -0,0 +1,56 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import {
++  BaseDocumentHeaderSchema,
++  BaseDocumentStateSchema,
++} from "document-model";
++import { z } from "zod";
++import { readingListDocumentType } from "./document-type.js";
++import { ReadingListStateSchema } from "./schema/zod.js";
++import type { ReadingListDocument, ReadingListPHState } from "./types.js";
++
++/** Schema for validating the header object of a ReadingList document */
++export const ReadingListDocumentHeaderSchema = BaseDocumentHeaderSchema.extend({
++  documentType: z.literal(readingListDocumentType),
++});
++
++/** Schema for validating the state object of a ReadingList document */
++export const ReadingListPHStateSchema = BaseDocumentStateSchema.extend({
++  global: ReadingListStateSchema(),
++});
++
++export const ReadingListDocumentSchema = z.object({
++  header: ReadingListDocumentHeaderSchema,
++  state: ReadingListPHStateSchema,
++  initialState: ReadingListPHStateSchema,
++});
++
++/** Simple helper function to check if a state object is a ReadingList document state object */
++export function isReadingListState(
++  state: unknown,
++): state is ReadingListPHState {
++  return ReadingListPHStateSchema.safeParse(state).success;
++}
++
++/** Simple helper function to assert that a document state object is a ReadingList document state object */
++export function assertIsReadingListState(
++  state: unknown,
++): asserts state is ReadingListPHState {
++  ReadingListPHStateSchema.parse(state);
++}
++
++/** Simple helper function to check if a document is a ReadingList document */
++export function isReadingListDocument(
++  document: unknown,
++): document is ReadingListDocument {
++  return ReadingListDocumentSchema.safeParse(document).success;
++}
++
++/** Simple helper function to assert that a document is a ReadingList document */
++export function assertIsReadingListDocument(
++  document: unknown,
++): asserts document is ReadingListDocument {
++  ReadingListDocumentSchema.parse(document);
++}
+diff --git a/document-models/reading-list/v1/gen/document-type.ts b/document-models/reading-list/v1/gen/document-type.ts
+new file mode 100644
+index 0000000..ccae768
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/document-type.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export const readingListDocumentType = "project/reading-list";
+diff --git a/document-models/reading-list/v1/gen/index.ts b/document-models/reading-list/v1/gen/index.ts
+new file mode 100644
+index 0000000..8db2d1f
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/index.ts
+@@ -0,0 +1,22 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./actions.js";
++export * from "./books/operations.js";
++export * from "./controller.js";
++export * from "./creators.js";
++export * from "./document-model.js";
++export * from "./document-schema.js";
++export * from "./document-type.js";
++export {
++  createReadingListDocument,
++  createState,
++  defaultGlobalState,
++  defaultLocalState,
++  defaultPHState,
++} from "./ph-factories.js";
++export * from "./reducer.js";
++export * from "./schema/index.js";
++export * from "./types.js";
++export * from "./utils.js";
+diff --git a/document-models/reading-list/v1/gen/ph-factories.ts b/document-models/reading-list/v1/gen/ph-factories.ts
+new file mode 100644
+index 0000000..63f918c
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/ph-factories.ts
+@@ -0,0 +1,86 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ * Factory methods for creating ReadingListDocument instances
++ */
++import type { PHAuthState, PHBaseState, PHDocumentState } from "document-model";
++import { createBaseState, defaultBaseState } from "document-model";
++import type {
++  ReadingListDocument,
++  ReadingListGlobalState,
++  ReadingListLocalState,
++  ReadingListPHState,
++} from "./types.js";
++import { utils } from "./utils.js";
++
++export function defaultGlobalState(): ReadingListGlobalState {
++  return {
++    books: [],
++  };
++}
++
++export function defaultLocalState(): ReadingListLocalState {
++  return {};
++}
++
++export function defaultPHState(): ReadingListPHState {
++  return {
++    ...defaultBaseState(),
++    global: defaultGlobalState(),
++    local: defaultLocalState(),
++  };
++}
++
++export function createGlobalState(
++  state?: Partial<ReadingListGlobalState>,
++): ReadingListGlobalState {
++  return {
++    ...defaultGlobalState(),
++    ...(state || {}),
++  };
++}
++
++export function createLocalState(
++  state?: Partial<ReadingListLocalState>,
++): ReadingListLocalState {
++  return {
++    ...defaultLocalState(),
++    ...(state || {}),
++  } as ReadingListLocalState;
++}
++
++export function createState(
++  baseState?: Partial<PHBaseState>,
++  globalState?: Partial<ReadingListGlobalState>,
++  localState?: Partial<ReadingListLocalState>,
++): ReadingListPHState {
++  return {
++    ...createBaseState(baseState?.auth, baseState?.document),
++    global: createGlobalState(globalState),
++    local: createLocalState(localState),
++  };
++}
++
++/**
++ * Creates a ReadingListDocument with custom global and local state
++ * This properly handles the PHBaseState requirements while allowing
++ * document-specific state to be set.
++ */
++export function createReadingListDocument(
++  state?: Partial<{
++    auth?: Partial<PHAuthState>;
++    document?: Partial<PHDocumentState>;
++    global?: Partial<ReadingListGlobalState>;
++    local?: Partial<ReadingListLocalState>;
++  }>,
++): ReadingListDocument {
++  const document = utils.createDocument(
++    createState(
++      createBaseState(state?.auth, { version: 1, ...state?.document }),
++      state?.global,
++      state?.local,
++    ),
++  );
++
++  return document;
++}
+diff --git a/document-models/reading-list/v1/gen/reducer.ts b/document-models/reading-list/v1/gen/reducer.ts
+new file mode 100644
+index 0000000..440861e
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/reducer.ts
+@@ -0,0 +1,47 @@
++import type { Reducer, StateReducer } from "document-model";
++import { createReducer, isDocumentAction } from "document-model";
++import type { ReadingListPHState } from "document-models/reading-list/v1";
++import type { AddBookAction } from "./books/actions.js";
++
++import { readingListBooksOperations } from "../src/reducers/books.js";
++
++import { AddBookInputSchema } from "./schema/zod.js";
++
++const schemaMemo = new Map<() => unknown, unknown>();
++
++function memoizedSchema<T>(makeSchema: () => T): T {
++  let schema = schemaMemo.get(makeSchema) as T | undefined;
++  if (schema === undefined) {
++    schema = makeSchema();
++    schemaMemo.set(makeSchema, schema);
++  }
++  return schema;
++}
++
++const stateReducer: StateReducer<ReadingListPHState> = (
++  state,
++  action,
++  dispatch,
++) => {
++  if (isDocumentAction(action)) {
++    return state;
++  }
++  switch (action.type) {
++    case "ADD_BOOK": {
++      memoizedSchema(AddBookInputSchema).parse(action.input);
++
++      readingListBooksOperations.addBookOperation(
++        state.global,
++        action as AddBookAction,
++        dispatch,
++      );
++
++      break;
++    }
++
++    default:
++      return state;
++  }
++};
++
++export const reducer: Reducer<ReadingListPHState> = createReducer(stateReducer);
+diff --git a/document-models/reading-list/v1/gen/schema/index.ts b/document-models/reading-list/v1/gen/schema/index.ts
+new file mode 100644
+index 0000000..ac62ce6
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/schema/index.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./types.js";
++export * from "./zod.js";
+diff --git a/document-models/reading-list/v1/gen/schema/types.ts b/document-models/reading-list/v1/gen/schema/types.ts
+new file mode 100644
+index 0000000..503b8a7
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/schema/types.ts
+@@ -0,0 +1,79 @@
++export type Maybe<T> = T | null | undefined;
++export type InputMaybe<T> = T | null | undefined;
++export type Exact<T extends { [key: string]: unknown }> = {
++  [K in keyof T]: T[K];
++};
++export type MakeOptional<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]?: Maybe<T[SubKey]>;
++};
++export type MakeMaybe<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]: Maybe<T[SubKey]>;
++};
++export type MakeEmpty<
++  T extends { [key: string]: unknown },
++  K extends keyof T,
++> = { [_ in K]?: never };
++export type Incremental<T> =
++  | T
++  | {
++      [P in keyof T]?: P extends " $fragmentName" | "__typename" ? T[P] : never;
++    };
++/** All built-in and custom scalars, mapped to their actual values */
++export type Scalars = {
++  ID: { input: string; output: string };
++  String: { input: string; output: string };
++  Boolean: { input: boolean; output: boolean };
++  Int: { input: number; output: number };
++  Float: { input: number; output: number };
++  Address: { input: `${string}:0x${string}`; output: `${string}:0x${string}` };
++  Amount: {
++    input: { unit?: string; value?: number };
++    output: { unit?: string; value?: number };
++  };
++  Amount_Crypto: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Currency: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Fiat: {
++    input: { unit: string; value: number };
++    output: { unit: string; value: number };
++  };
++  Amount_Money: { input: number; output: number };
++  Amount_Percentage: { input: number; output: number };
++  Amount_Tokens: { input: number; output: number };
++  AttachmentRef: {
++    input: `attachment://v${number}:${string}`;
++    output: `attachment://v${number}:${string}`;
++  };
++  Currency: { input: string; output: string };
++  Date: { input: string; output: string };
++  DateTime: { input: string; output: string };
++  EmailAddress: { input: string; output: string };
++  EthereumAddress: { input: string; output: string };
++  OID: { input: string; output: string };
++  OLabel: { input: string; output: string };
++  PHID: { input: string; output: string };
++  URL: { input: string; output: string };
++  Unknown: { input: unknown; output: unknown };
++  Upload: { input: File; output: File };
++};
++
++export type AddBookInput = {
++  author: Scalars["String"]["input"];
++  id: Scalars["OID"]["input"];
++  title: Scalars["String"]["input"];
++};
++
++export type ReadingListBook = {
++  author: Scalars["String"]["output"];
++  id: Scalars["OID"]["output"];
++  title: Scalars["String"]["output"];
++};
++
++export type ReadingListState = {
++  books: Array<ReadingListBook>;
++};
+diff --git a/document-models/reading-list/v1/gen/schema/zod.ts b/document-models/reading-list/v1/gen/schema/zod.ts
+new file mode 100644
+index 0000000..d6fa3f0
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/schema/zod.ts
+@@ -0,0 +1,49 @@
++/* eslint-disable @typescript-eslint/no-empty-object-type */
++/* eslint-disable @typescript-eslint/no-unused-vars */
++import * as z from "zod";
++import type {
++  AddBookInput,
++  ReadingListBook,
++  ReadingListState,
++} from "./types.js";
++
++type Properties<T> = Required<{
++  [K in keyof T]: z.ZodType<T[K]>;
++}>;
++
++type definedNonNullAny = {};
++
++export const isDefinedNonNullAny = (v: any): v is definedNonNullAny =>
++  v !== undefined && v !== null;
++
++export const definedNonNullAnySchema = z
++  .any()
++  .refine((v) => isDefinedNonNullAny(v));
++
++export function AddBookInputSchema(): z.ZodObject<Properties<AddBookInput>> {
++  return z.object({
++    author: z.string(),
++    id: z.string(),
++    title: z.string(),
++  });
++}
++
++export function ReadingListBookSchema(): z.ZodObject<
++  Properties<ReadingListBook>
++> {
++  return z.object({
++    __typename: z.literal("ReadingListBook").optional(),
++    author: z.string(),
++    id: z.string(),
++    title: z.string(),
++  });
++}
++
++export function ReadingListStateSchema(): z.ZodObject<
++  Properties<ReadingListState>
++> {
++  return z.object({
++    __typename: z.literal("ReadingListState").optional(),
++    books: z.array(z.lazy(() => ReadingListBookSchema())),
++  });
++}
+diff --git a/document-models/reading-list/v1/gen/types.ts b/document-models/reading-list/v1/gen/types.ts
+new file mode 100644
+index 0000000..23009f4
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/types.ts
+@@ -0,0 +1,25 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { PHBaseState, PHDocument } from "document-model";
++import type { ReadingListAction } from "./actions.js";
++import type { ReadingListState as ReadingListGlobalState } from "./schema/types.js";
++
++type ReadingListLocalState = Record<PropertyKey, never>;
++
++type ReadingListPHState = PHBaseState & {
++  global: ReadingListGlobalState;
++  local: ReadingListLocalState;
++};
++type ReadingListDocument = PHDocument<ReadingListPHState>;
++
++export * from "./schema/types.js";
++
++export type {
++  ReadingListAction,
++  ReadingListDocument,
++  ReadingListGlobalState,
++  ReadingListLocalState,
++  ReadingListPHState,
++};
+diff --git a/document-models/reading-list/v1/gen/utils.ts b/document-models/reading-list/v1/gen/utils.ts
+new file mode 100644
+index 0000000..889b9b9
+--- /dev/null
++++ b/document-models/reading-list/v1/gen/utils.ts
+@@ -0,0 +1,69 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils, PHBaseState, Reducer } from "document-model";
++import {
++  baseCreateDocument,
++  baseLoadFromInputVersioned,
++  baseSaveToFileHandle,
++  createBaseState,
++} from "document-model";
++import { readingListUpgradeManifest } from "../../upgrades/upgrade-manifest.js";
++import {
++  assertIsReadingListDocument,
++  assertIsReadingListState,
++  isReadingListDocument,
++  isReadingListState,
++} from "./document-schema.js";
++import { readingListDocumentType } from "./document-type.js";
++import { reducer } from "./reducer.js";
++import type {
++  ReadingListGlobalState,
++  ReadingListLocalState,
++  ReadingListPHState,
++} from "./types.js";
++
++export const initialGlobalState: ReadingListGlobalState = {
++  books: [],
++};
++export const initialLocalState: ReadingListLocalState = {};
++
++export const utils: DocumentModelUtils<ReadingListPHState> = {
++  fileExtension: ".reading-list",
++  createState(state) {
++    return {
++      ...createBaseState(state?.auth, { version: 1, ...state?.document }),
++      global: { ...initialGlobalState, ...state?.global },
++      local: { ...initialLocalState, ...state?.local },
++    };
++  },
++  createDocument(state) {
++    return baseCreateDocument(
++      utils.createState,
++      state,
++      readingListDocumentType,
++    );
++  },
++  saveToFileHandle(document, input) {
++    return baseSaveToFileHandle(document, input);
++  },
++  loadFromInput(input) {
++    return baseLoadFromInputVersioned(input, {
++      reducers: { 1: reducer as unknown as Reducer<PHBaseState> },
++      upgradeManifest: readingListUpgradeManifest,
++    });
++  },
++  isStateOfType(state) {
++    return isReadingListState(state);
++  },
++  assertIsStateOfType(state) {
++    return assertIsReadingListState(state);
++  },
++  isDocumentOfType(document) {
++    return isReadingListDocument(document);
++  },
++  assertIsDocumentOfType(document) {
++    return assertIsReadingListDocument(document);
++  },
++};
+diff --git a/document-models/reading-list/v1/hooks.ts b/document-models/reading-list/v1/hooks.ts
+new file mode 100644
+index 0000000..83d3fc4
+--- /dev/null
++++ b/document-models/reading-list/v1/hooks.ts
+@@ -0,0 +1,53 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
++import {
++  useDocumentById,
++  useDocumentsInSelectedDrive,
++  useDocumentsInSelectedFolder,
++  useSelectedDocument,
++} from "@powerhousedao/reactor-browser";
++import type {
++  ReadingListAction,
++  ReadingListDocument,
++} from "document-models/reading-list/v1";
++import {
++  assertIsReadingListDocument,
++  isReadingListDocument,
++} from "./gen/document-schema.js";
++
++/** Hook to get a ReadingList document by its id */
++export function useReadingListDocumentById(
++  documentId: string | null | undefined,
++):
++  | [ReadingListDocument, DocumentDispatch<ReadingListAction>]
++  | [undefined, undefined] {
++  const [document, dispatch] = useDocumentById(documentId);
++  if (!isReadingListDocument(document)) return [undefined, undefined];
++  return [document, dispatch];
++}
++
++/** Hook to get the selected ReadingList document */
++export function useSelectedReadingListDocument(): [
++  ReadingListDocument,
++  DocumentDispatch<ReadingListAction>,
++] {
++  const [document, dispatch] = useSelectedDocument();
++
++  assertIsReadingListDocument(document);
++  return [document, dispatch] as const;
++}
++
++/** Hook to get all ReadingList documents in the selected drive */
++export function useReadingListDocumentsInSelectedDrive() {
++  const documentsInSelectedDrive = useDocumentsInSelectedDrive();
++  return documentsInSelectedDrive?.filter(isReadingListDocument);
++}
++
++/** Hook to get all ReadingList documents in the selected folder */
++export function useReadingListDocumentsInSelectedFolder() {
++  const documentsInSelectedFolder = useDocumentsInSelectedFolder();
++  return documentsInSelectedFolder?.filter(isReadingListDocument);
++}
+diff --git a/document-models/reading-list/v1/index.ts b/document-models/reading-list/v1/index.ts
+new file mode 100644
+index 0000000..e68ad52
+--- /dev/null
++++ b/document-models/reading-list/v1/index.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export { actions } from "./actions.js";
++export * from "./gen/index.js";
++export * from "./hooks.js";
++export * from "./module.js";
++export * from "./src/index.js";
++export { utils } from "./utils.js";
+diff --git a/document-models/reading-list/v1/module.ts b/document-models/reading-list/v1/module.ts
+new file mode 100644
+index 0000000..8b16278
+--- /dev/null
++++ b/document-models/reading-list/v1/module.ts
+@@ -0,0 +1,20 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelModule } from "document-model";
++import { createState, defaultBaseState } from "document-model";
++import { actions } from "./actions.js";
++import { documentModel } from "./gen/document-model.js";
++import { reducer } from "./gen/reducer.js";
++import type { ReadingListPHState } from "./gen/types.js";
++import { utils } from "./utils.js";
++
++/** Document model module for the ReadingList document type */
++export const ReadingList = {
++  version: 1,
++  reducer,
++  actions,
++  utils,
++  documentModel: createState(defaultBaseState(), documentModel),
++} as const satisfies DocumentModelModule<ReadingListPHState>;
+diff --git a/document-models/reading-list/v1/schema.graphql b/document-models/reading-list/v1/schema.graphql
+new file mode 100644
+index 0000000..c27cc2e
+--- /dev/null
++++ b/document-models/reading-list/v1/schema.graphql
+@@ -0,0 +1,38 @@
++scalar Unknown
++scalar DateTime
++scalar Address
++scalar AttachmentRef
++scalar Amount_Tokens
++scalar EthereumAddress
++scalar EmailAddress
++scalar Amount_Percentage
++scalar Date
++scalar URL
++scalar Amount_Money
++scalar OLabel
++scalar Currency
++scalar PHID
++scalar OID
++scalar Amount_Fiat
++scalar Amount_Currency
++scalar Amount_Crypto
++scalar Amount
++scalar Upload
++
++type ReadingListState {
++  books: [ReadingListBook!]!
++}
++
++type ReadingListBook {
++  id: OID!
++  title: String!
++  author: String!
++}
++
++# books
++
++input AddBookInput {
++  id: OID!
++  title: String!
++  author: String!
++}
+diff --git a/document-models/reading-list/v1/src/index.ts b/document-models/reading-list/v1/src/index.ts
+new file mode 100644
+index 0000000..cd19c3f
+--- /dev/null
++++ b/document-models/reading-list/v1/src/index.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./utils.js";
+diff --git a/document-models/reading-list/v1/src/reducers/books.ts b/document-models/reading-list/v1/src/reducers/books.ts
+new file mode 100644
+index 0000000..df7caf1
+--- /dev/null
++++ b/document-models/reading-list/v1/src/reducers/books.ts
+@@ -0,0 +1,11 @@
++import type { ReadingListBooksOperations } from "document-models/reading-list/v1";
++
++export const readingListBooksOperations: ReadingListBooksOperations = {
++  addBookOperation(state, action) {
++    state.books.push({
++      id: action.input.id,
++      title: action.input.title,
++      author: action.input.author,
++    });
++  },
++};
+diff --git a/document-models/reading-list/v1/src/utils.ts b/document-models/reading-list/v1/src/utils.ts
+new file mode 100644
+index 0000000..cb0ff5c
+--- /dev/null
++++ b/document-models/reading-list/v1/src/utils.ts
+@@ -0,0 +1 @@
++export {};
+diff --git a/document-models/reading-list/v1/tests/document-model.test.ts b/document-models/reading-list/v1/tests/document-model.test.ts
+new file mode 100644
+index 0000000..0609456
+--- /dev/null
++++ b/document-models/reading-list/v1/tests/document-model.test.ts
+@@ -0,0 +1,121 @@
++/**
++ * This is a scaffold file meant for customization:
++ * - change it by adding new tests or modifying the existing ones
++ */
++/**
++ * This is a scaffold file meant for customization:
++ * - change it by adding new tests or modifying the existing ones
++ */
++
++import {
++  assertIsReadingListDocument,
++  assertIsReadingListState,
++  initialGlobalState,
++  initialLocalState,
++  isReadingListDocument,
++  isReadingListState,
++  readingListDocumentType,
++  utils,
++} from "document-models/reading-list/v1";
++import { describe, expect, it } from "vitest";
++import { ZodError } from "zod";
++
++describe("ReadingList Document Model", () => {
++  it("should create a new ReadingList document", () => {
++    const document = utils.createDocument();
++
++    expect(document).toBeDefined();
++    expect(document.header.documentType).toBe(readingListDocumentType);
++  });
++
++  it("should create a new ReadingList document with a valid initial state", () => {
++    const document = utils.createDocument();
++    expect(document.state.global).toStrictEqual(initialGlobalState);
++    expect(document.state.local).toStrictEqual(initialLocalState);
++    expect(isReadingListDocument(document)).toBe(true);
++    expect(isReadingListState(document.state)).toBe(true);
++  });
++  it("should reject a document that is not a ReadingList document", () => {
++    const wrongDocumentType = utils.createDocument();
++    wrongDocumentType.header.documentType = "the-wrong-thing-1234";
++    try {
++      expect(assertIsReadingListDocument(wrongDocumentType)).toThrow();
++      expect(isReadingListDocument(wrongDocumentType)).toBe(false);
++    } catch (error) {
++      expect(error).toBeInstanceOf(ZodError);
++    }
++  });
++  const wrongState = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  wrongState.state.global = {
++    ...{ notWhat: "you want" },
++  };
++  try {
++    expect(isReadingListState(wrongState.state)).toBe(false);
++    expect(assertIsReadingListState(wrongState.state)).toThrow();
++    expect(isReadingListDocument(wrongState)).toBe(false);
++    expect(assertIsReadingListDocument(wrongState)).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++
++  const wrongInitialState = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  wrongInitialState.initialState.global = {
++    ...{ notWhat: "you want" },
++  };
++  try {
++    expect(isReadingListState(wrongInitialState.state)).toBe(false);
++    expect(assertIsReadingListState(wrongInitialState.state)).toThrow();
++    expect(isReadingListDocument(wrongInitialState)).toBe(false);
++    expect(assertIsReadingListDocument(wrongInitialState)).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++
++  const missingIdInHeader = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  delete missingIdInHeader.header.id;
++  try {
++    expect(isReadingListDocument(missingIdInHeader)).toBe(false);
++    expect(assertIsReadingListDocument(missingIdInHeader)).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++
++  const missingNameInHeader = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  delete missingNameInHeader.header.name;
++  try {
++    expect(isReadingListDocument(missingNameInHeader)).toBe(false);
++    expect(assertIsReadingListDocument(missingNameInHeader)).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++
++  const missingCreatedAtUtcIsoInHeader = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  delete missingCreatedAtUtcIsoInHeader.header.createdAtUtcIso;
++  try {
++    expect(isReadingListDocument(missingCreatedAtUtcIsoInHeader)).toBe(false);
++    expect(
++      assertIsReadingListDocument(missingCreatedAtUtcIsoInHeader),
++    ).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++
++  const missingLastModifiedAtUtcIsoInHeader = utils.createDocument();
++  // @ts-expect-error - we are testing the error case
++  delete missingLastModifiedAtUtcIsoInHeader.header.lastModifiedAtUtcIso;
++  try {
++    expect(isReadingListDocument(missingLastModifiedAtUtcIsoInHeader)).toBe(
++      false,
++    );
++    expect(
++      assertIsReadingListDocument(missingLastModifiedAtUtcIsoInHeader),
++    ).toThrow();
++  } catch (error) {
++    expect(error).toBeInstanceOf(ZodError);
++  }
++});
+diff --git a/document-models/reading-list/v1/utils.ts b/document-models/reading-list/v1/utils.ts
+new file mode 100644
+index 0000000..3a65438
+--- /dev/null
++++ b/document-models/reading-list/v1/utils.ts
+@@ -0,0 +1,14 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils } from "document-model";
++import type { ReadingListPHState } from "./gen/types.js";
++import { utils as genUtils } from "./gen/utils.js";
++import * as customUtils from "./src/utils.js";
++
++/** Utils for the ReadingList document model */
++export const utils: DocumentModelUtils<ReadingListPHState> = {
++  ...genUtils,
++  ...customUtils,
++};
+diff --git a/document-models/upgrade-manifests.ts b/document-models/upgrade-manifests.ts
+new file mode 100644
+index 0000000..6f97ff1
+--- /dev/null
++++ b/document-models/upgrade-manifests.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { UpgradeManifest } from "document-model";
++import { readingListUpgradeManifest } from "document-models/reading-list/upgrades";
++
++export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
++  readingListUpgradeManifest,
++];
+diff --git a/index.ts b/index.ts
+new file mode 100644
+index 0000000..cca0b41
+--- /dev/null
++++ b/index.ts
+@@ -0,0 +1,11 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { Manifest } from "document-model";
++import manifestJson from "./powerhouse.manifest.json" with { type: "json" };
++export { documentModels } from "./document-models/document-models.js";
++export { upgradeManifests } from "./document-models/upgrade-manifests.js";
++export { editors } from "./editors/editors.js";
++export { processorFactory } from "./processors/factory.js";
++export const manifest = manifestJson as Manifest;
+diff --git a/powerhouse.manifest.json b/powerhouse.manifest.json
+new file mode 100644
+index 0000000..c9206c7
+--- /dev/null
++++ b/powerhouse.manifest.json
+@@ -0,0 +1,25 @@
++{
++  "name": "project",
++  "description": "",
++  "category": "",
++  "publisher": {
++    "name": "",
++    "url": ""
++  },
++  "documentModels": [
++    {
++      "id": "project/reading-list",
++      "name": "ReadingList"
++    }
++  ],
++  "apps": [],
++  "editors": [],
++  "processors": [],
++  "subgraphs": [
++    {
++      "id": "library",
++      "name": "Library"
++    }
++  ],
++  "config": []
++}
+diff --git a/subgraphs/index.ts b/subgraphs/index.ts
+new file mode 100644
+index 0000000..8221986
+--- /dev/null
++++ b/subgraphs/index.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * as LibrarySubgraph from "./library/index.js";
+diff --git a/subgraphs/library/index.ts b/subgraphs/library/index.ts
+new file mode 100644
+index 0000000..271e6de
+--- /dev/null
++++ b/subgraphs/library/index.ts
+@@ -0,0 +1,13 @@
++import { BaseSubgraph } from "@powerhousedao/reactor-api";
++import type { DocumentNode } from "graphql";
++import { getResolvers } from "./resolvers.js";
++import { schema } from "./schema.js";
++
++export class LibrarySubgraph extends BaseSubgraph {
++  name = "library";
++  typeDefs: DocumentNode = schema;
++  resolvers = getResolvers(this);
++  additionalContextFields = {};
++  async onSetup() {}
++  async onDisconnect() {}
++}

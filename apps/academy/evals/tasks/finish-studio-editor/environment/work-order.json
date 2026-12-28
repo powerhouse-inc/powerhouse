@@ -1,0 +1,48 @@
+{
+  "id": "project/work-order",
+  "name": "WorkOrder",
+  "extension": ".work-order",
+  "description": "A repair requested by a customer.",
+  "author": {
+    "name": "project",
+    "website": ""
+  },
+  "specifications": [
+    {
+      "version": 1,
+      "changeLog": [],
+      "state": {
+        "global": {
+          "schema": "type WorkOrderState {\n  summary: String!\n}",
+          "initialValue": "{\"summary\":\"\"}",
+          "examples": []
+        },
+        "local": {
+          "schema": "",
+          "initialValue": "",
+          "examples": []
+        }
+      },
+      "modules": [
+        {
+          "id": "repairs",
+          "name": "repairs",
+          "description": "",
+          "operations": [
+            {
+              "id": "set-summary",
+              "name": "SET_SUMMARY",
+              "description": "Describe the requested repair.",
+              "schema": "input SetSummaryInput {\n  summary: String!\n}",
+              "template": "",
+              "reducer": "state.summary = action.input.summary;",
+              "errors": [],
+              "examples": [],
+              "scope": "global"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

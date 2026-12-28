@@ -1,0 +1,3 @@
+After upgrading Powerhouse, the invoice package fails to load because of how it declares operation errors. Update those declarations. Our importer already recognizes `DUPLICATE_LINE` and the existing error IDs, so keep that contract intact. A valid invoice line should still save, and the same duplicate should still be rejected. A second upgrade pass should have nothing left to change.
+
+Use the project's installed Powerhouse migration CLI on `document-models/invoice/`. The old declarations have compatibility casts, so TypeScript passes even though loading `Invoice` fails. Preserve `addLine({ id, cents })`, `removeLine({ id })`, the list in `state.global.lines`, and the error IDs and codes in `scripts/importer.ts`. Keep the importer unchanged.

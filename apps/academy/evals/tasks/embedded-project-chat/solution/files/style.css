@@ -1,0 +1,3 @@
+@layer properties, theme, base, components, external-packages, utilities;
+@import "tailwindcss";
+@import "@powerhousedao/connect/tailwind.css";

@@ -36,3 +36,13 @@ export function metadataTier(toml: string): Tier | undefined {
   const tier = value === undefined ? undefined : quoted(value)[0];
   return TIERS.find((known) => known === tier);
 }
+
+export function metadataField(
+  toml: string,
+  field: "id" | "scope" | "goal" | "primary" | "requires_version",
+) {
+  const line = metadataTable(toml)
+    ?.split("\n")
+    .find((row) => row.split("=")[0]?.trim() === field);
+  return line ? quoted(line)[0] : undefined;
+}

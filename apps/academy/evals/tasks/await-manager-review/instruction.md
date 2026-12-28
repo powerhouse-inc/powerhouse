@@ -1,0 +1,5 @@
+Our email preview service opens every review link. It mustn’t approve an expense. Have the expense workflow accept a review request from the portal, send back a link and wait. Opening the link should only show a confirmation. When the portal submits Approve or Reject, finish the original request with that decision and its report ID.
+
+Complete `reviewActions` in `review/workflow.ts`. The publisher in `review/portal.ts` supplies a synchronous POST webhook with trigger ID `request`, a policy for parallel reviews and the installed core piece version. Return workflow document actions to finish the graph, publish it and turn it on.
+
+The local portal posts `{ reportId }` to start a review. Reply with HTTP 200 and a JSON object containing the run's `resumeUrl`. The portal opens that URL with GET and sends `{ decision: "Approve" }` or `{ decision: "Reject" }` to its `/sync` path. Answer with HTTP 200 and exactly `{ reportId, decision }`. Two reports can wait at once, and their managers may reply in any order.

@@ -1,0 +1,21 @@
+[metadata]
+id = "E01"
+tier = "core"
+goal = "Finish an existing Studio draft and load the editor it generated."
+scope = "studio"
+requires_version = "6.4.0-next.18"
+primary = "get-started/vetra-studio"
+pages = [
+  "get-started/vetra-studio",
+  "get-started/work-with-documents",
+  "editors/create-an-editor",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -1,0 +1,20 @@
+[metadata]
+id = "B01"
+tier = "core"
+goal = "Keep each reviewer’s bookmark in local state and out of shared history."
+scope = "docs-next"
+primary = "document-models/define-the-state"
+pages = [
+  "document-models/how-document-models-work",
+  "document-models/define-the-state",
+  "document-models/add-operations",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

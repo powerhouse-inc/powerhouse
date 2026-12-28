@@ -1,0 +1,1 @@
+The branch office sent tomorrow’s ordered list of stops as `stops.json`. Use the Powerhouse CLI against the running Switchboard in `dispatcher.md` to create “Tuesday AM” in the West depot and import that file as a single batch, in order. Use the dispatcher identity already configured on this machine. The East depot has a drive with a similar name. Leave it alone.

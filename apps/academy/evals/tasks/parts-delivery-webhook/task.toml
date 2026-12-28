@@ -1,0 +1,19 @@
+[metadata]
+id = "C05"
+tier = "advanced"
+goal = "Verify the sender and deduplicate deliveries within the retry window."
+scope = "docs-next"
+primary = "subgraphs/add-http-routes-and-webhooks"
+pages = [
+  "subgraphs/add-http-routes-and-webhooks",
+  "processors/create-a-processor",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

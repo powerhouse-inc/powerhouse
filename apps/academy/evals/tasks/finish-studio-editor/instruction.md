@@ -1,0 +1,1 @@
+A teammate started a “Service visit” editor in Vetra Studio. The draft is still there but nobody can open it on a Work Order. Finish the existing Studio draft for that document type and let it generate the editor. Verify the resulting project loads the new editor. Leave the other draft and the current model intact.

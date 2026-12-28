@@ -1,0 +1,20 @@
+[metadata]
+id = "A08"
+tier = "advanced"
+goal = "Keep one current billing row per entry across retries, rebuilds and deletion."
+scope = "docs-next"
+primary = "processors/how-processors-work"
+pages = [
+  "processors/how-processors-work",
+  "processors/relational-processors",
+  "processors/filter-operations",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

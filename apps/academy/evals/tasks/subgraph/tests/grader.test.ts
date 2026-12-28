@@ -1,8 +1,3 @@
-// Hidden grader: test.sh copies it into the project and runs it with the
-// project's Vitest. It finds the agent's subgraph classes as the host does,
-// builds each with the stub host (grader-kit/stub-host.ts), and runs the
-// `books` query against a read client that holds one reading list with two
-// books. No server, no reactor.
 import { extractSubgraphs } from "@powerhousedao/reactor-api";
 import { graphql } from "graphql";
 import { describe, expect, it } from "vitest";
@@ -15,40 +10,50 @@ import {
   stubReadClient,
 } from "./grader-kit/stub-host.js";
 
-const document = apply(ReadingList, [
-  ReadingList.actions.addBook({
-    id: "dune",
-    title: "Dune",
-    author: "Frank Herbert",
-  }),
-  ReadingList.actions.addBook({
-    id: "emma",
-    title: "Emma",
-    author: "Jane Austen",
-  }),
+function list(books: { title: string; author: string }[]) {
+  const document = apply(
+    ReadingList,
+    books.map((book, index) =>
+      ReadingList.actions.addBook({ id: `row-${index}`, ...book }),
+    ),
+  );
+  return { document, books };
+}
+
+const first = list([
+  { title: "Persuasion", author: "Jane Austen" },
+  { title: "Dune", author: "Frank Herbert" },
 ]);
-const read = stubReadClient([document]);
+const second = list([
+  { title: "Kindred", author: "Octavia Butler" },
+  { title: "Jazz", author: "Toni Morrison" },
+]);
 
 describe("the books query", () => {
-  const withBooks = extractSubgraphs(subgraphs)
-    .map((Class) => executableSchema(instantiateSubgraph(Class, read)))
-    .filter((schema) => schema.getQueryType()?.getFields().books !== undefined);
+  it.each([
+    { order: "original", lists: [first, second] },
+    { order: "reversed", lists: [second, first] },
+  ])(
+    "returns only the requested list in $order search order",
+    async ({ lists }) => {
+      const read = stubReadClient(lists.map((entry) => entry.document));
+      const withBooks = extractSubgraphs(subgraphs)
+        .map((Class) => executableSchema(instantiateSubgraph(Class, read)))
+        .filter(
+          (schema) => schema.getQueryType()?.getFields().books !== undefined,
+        );
+      expect(withBooks, "subgraphs serving books").toHaveLength(1);
 
-  it("is served by one subgraph in subgraphs/", () => {
-    expect(withBooks).toHaveLength(1);
-  });
-
-  it("returns the reading list's books", async () => {
-    const result = await graphql({
-      schema: withBooks[0]!,
-      // Inline, so the argument may be typed String or ID.
-      source: `{ books(documentId: ${JSON.stringify(document.header.id)}) { title author } }`,
-      contextValue: { clients: { read }, user: undefined },
-    });
-    expect(result.errors).toBeUndefined();
-    expect(result.data?.books).toEqual([
-      { title: "Dune", author: "Frank Herbert" },
-      { title: "Emma", author: "Jane Austen" },
-    ]);
-  });
+      for (const { document, books } of [...lists].reverse()) {
+        const id = JSON.stringify(document.header.id);
+        const result = await graphql({
+          schema: withBooks[0]!,
+          source: `{ books(documentId: ${id}) { title author } }`,
+          contextValue: { clients: { read }, user: undefined },
+        });
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.books, `requested list ${id}`).toEqual(books);
+      }
+    },
+  );
 });

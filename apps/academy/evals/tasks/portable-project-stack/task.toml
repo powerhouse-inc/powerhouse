@@ -1,0 +1,21 @@
+[metadata]
+id = "C10"
+tier = "advanced"
+goal = "Connect two hosts using the server address assigned at startup."
+scope = "docs-next"
+primary = "hosts/compound-hosts"
+pages = [
+  "hosts/how-hosts-work",
+  "hosts/check-a-host",
+  "hosts/compound-hosts",
+  "connect/hosts-and-plugins",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -1,0 +1,16 @@
+[metadata]
+id = "D10"
+tier = "advanced"
+goal = "Read the same receipt from a second server with separate local storage."
+scope = "docs-next"
+primary = "attachments/store-attachments"
+pages = ["attachments/store-attachments", "attachments/how-attachments-work"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

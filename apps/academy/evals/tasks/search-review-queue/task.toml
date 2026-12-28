@@ -1,0 +1,20 @@
+[metadata]
+id = "B13"
+tier = "advanced"
+goal = "Apply drive and caller permissions to search results from an index."
+scope = "docs-next"
+primary = "subgraphs/serve-processor-data"
+pages = [
+  "subgraphs/serve-processor-data",
+  "subgraphs/authorization",
+  "processors/relational-processors",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

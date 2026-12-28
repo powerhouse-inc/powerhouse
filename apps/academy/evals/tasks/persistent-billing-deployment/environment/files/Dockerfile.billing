@@ -1,0 +1,7 @@
+FROM ph-evals-project AS switchboard
+WORKDIR /app/billing
+COPY depot-billing-1.0.0.tgz /tmp/billing.tgz
+RUN tar -xzf /tmp/billing.tgz --strip-components=1 \
+    && ln -s /app/project/node_modules node_modules
+ENV NODE_ENV=production
+ENTRYPOINT ["sh", "docker/billing-entrypoint.sh"]

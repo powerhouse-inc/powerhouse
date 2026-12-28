@@ -1,0 +1,5 @@
+Three teams maintain different formulas for billing partial hours. Give them one reusable action called “Bill time” in a Billing workflow piece. Our import sends `description`, `minutes` and `hourlyRateCents`. Return the description and `amountCents`, rounded to the nearest cent with halves up. For example, 75 minutes at 8,000 cents per hour costs 10,000 cents. Include a test that catches at least one rounding mistake, such as always rounding up or dropping part of a cent.
+
+Use piece ID `@ledger/piece-billing` and action name `bill-time`. Build the piece under `pieces/billing/` so a host that installs this package can discover it through the package's `./pieces` export. The action takes a text description and two nonnegative whole numbers. It needs no credentials or network access. Return exactly `{ description, amountCents }`.
+
+The import team supplied `imports/sample.ts` with a sample and an offline context. Put a Vitest test under `pieces/billing/` that calls the action's `run` method and would fail if it truncated the result or rounded every fraction up. Run `pnpm build` to check the package.

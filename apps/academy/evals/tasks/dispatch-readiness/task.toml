@@ -1,0 +1,20 @@
+[metadata]
+id = "D07"
+tier = "core"
+goal = "Keep traffic off an unready drive and identify its writes in telemetry."
+scope = "docs-next"
+primary = "hosts/monitor-switchboard"
+pages = [
+  "hosts/monitor-switchboard",
+  "switchboard-api/switchboard-endpoints",
+  "hosts/switchboard-environment-variables",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

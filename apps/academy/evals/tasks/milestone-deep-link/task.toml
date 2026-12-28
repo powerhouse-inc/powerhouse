@@ -1,0 +1,20 @@
+[metadata]
+id = "B12"
+tier = "advanced"
+goal = "Bind an embedded editor’s reads and writes to the document in the URL."
+scope = "docs-next"
+primary = "connect/render-an-editor-in-a-route"
+pages = [
+  "connect/load-data-and-navigate",
+  "connect/render-an-editor-in-a-route",
+  "editors/read-and-change-the-document",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -2,6 +2,10 @@
 // run.ts writes to summary.json and evals/results.jsonl.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import {
+  matchesWrite,
+  trajectoryEvents,
+} from "./base/grader-kit/tool-evidence.ts";
 import { metadataPages } from "./task-metadata.ts";
 
 // Text in an agent's logs that shows it reached the docs: the installed pages,
@@ -75,13 +79,20 @@ export type TaskStats = {
   medianSeconds: number | null;
 };
 
-// The docs-next pages, as paths under dist/docs, to expand an agent's globs.
+// Expand globs against the recorded bundle for subscription runs.
+// Harbor only has the checkout's docs-next tree.
 const DOCS_NEXT = path.join(import.meta.dirname, "../docs-next");
-let docsFiles: string[] | undefined;
-const listDocsFiles = () =>
-  (docsFiles ??= readdirSync(DOCS_NEXT, { recursive: true })
-    .map((file) => String(file).split(path.sep).join("/"))
-    .filter((file) => file.endsWith(".md") && !/(^|\/)_/.test(file)));
+const docsFiles = new Map<string, string[]>();
+function listDocsFiles(root: string) {
+  let files = docsFiles.get(root);
+  if (!files) {
+    files = readdirSync(root, { recursive: true })
+      .map((file) => String(file).split(path.sep).join("/"))
+      .filter((file) => file.endsWith(".md") && !/(^|\/)_/.test(file));
+    docsFiles.set(root, files);
+  }
+  return files;
+}
 
 const globPattern = (glob: string) =>
   new RegExp(
@@ -103,11 +114,25 @@ const pageId = (file: string) =>
  * The docs pages that Read paths or Bash commands open, in order. A `cd` into
  * dist/docs carries over to later words and commands, as the agent's shell
  * keeps its directory, and a glob expands to the docs-next pages it matches.
+ * Recognize literal docs path assignments, never evaluate shell expressions.
  */
 export function docsPageIds(...texts: string[]): string[] {
+  return docsPageIdsFrom(DOCS_NEXT, ...texts);
+}
+
+export function docsPageIdsFrom(root: string, ...texts: string[]): string[] {
   const ids: string[] = [];
   // The directory under dist/docs, or null outside it.
   let cwd: string | null = null;
+  const directories = new Map<string, string>();
+  const expand = (token: string) => {
+    const word = token.replace(/^['"]|['"]$/g, "");
+    if (token.startsWith("'")) return word;
+    return word.replace(
+      /^\$(?:\{(\w+)\}|(\w+))(?=\/|$)/,
+      (match, braced, plain) => directories.get(braced ?? plain) ?? match,
+    );
+  };
   const underDocs = (word: string): string | null => {
     const at = word.indexOf("dist/docs");
     if (at >= 0) return word.slice(at + "dist/docs".length).replace(/^\/+/, "");
@@ -117,10 +142,15 @@ export function docsPageIds(...texts: string[]): string[] {
   };
   for (const text of texts) {
     for (const segment of text.split(/&&|\|\||[;\n|]/)) {
-      const words = segment
-        .trim()
-        .split(/\s+/)
-        .map((word) => word.replace(/^['"]|['"]$/g, ""));
+      const assignment = /^(?:export\s+)?(\w+)=(\S*)$/.exec(segment.trim());
+      if (assignment) {
+        const value = expand(assignment[2]!);
+        if (/(^|\/)dist\/docs(\/|$)/.test(value))
+          directories.set(assignment[1]!, value);
+        else directories.delete(assignment[1]!);
+        continue;
+      }
+      const words = segment.trim().split(/\s+/).map(expand);
       if (words[0] === "cd") {
         const target = words[1] ?? "";
         const inside = underDocs(target);
@@ -140,7 +170,7 @@ export function docsPageIds(...texts: string[]): string[] {
         const file = underDocs(word);
         if (file === null || !file.endsWith(".md")) continue;
         const pages = /[*?]/.test(file)
-          ? listDocsFiles().filter((page) => globPattern(file).test(page))
+          ? listDocsFiles(root).filter((page) => globPattern(file).test(page))
           : [file];
         ids.push(...pages.map(pageId));
       }
@@ -212,7 +242,7 @@ export function readTrial(trialDir: string): Trial {
   const rewards = result.verifier_result?.rewards ?? {};
   const verifier = path.join(trialDir, "verifier");
   const stdout = path.join(verifier, "test-stdout.txt");
-  const reason = existsSync(stdout)
+  let reason = existsSync(stdout)
     ? ([...readFileSync(stdout, "utf8").matchAll(/^reward \d+: (.*)$/gm)].at(
         -1,
       )?.[1] ?? null)
@@ -232,6 +262,17 @@ export function readTrial(trialDir: string): Trial {
   const trajectory = readTrajectory(
     path.join(trialDir, "agent/trajectory.json"),
   );
+  let reward = typeof rewards.reward === "number" ? rewards.reward : null;
+  const pending = path.join(verifier, "pending-tool.json");
+  if (reward === 1 && existsSync(pending)) {
+    if (!trajectory) {
+      reason = "invalid grader: required tool trajectory missing";
+      reward = null;
+    } else if (!matchesWrite(trajectoryEvents(trajectory), readJson(pending))) {
+      reason = "no matching reactor-mcp write";
+      reward = 0;
+    }
+  }
   const calls = toolCalls(trajectory);
   const commands = calls
     .filter((call) => call.name === "Bash")
@@ -260,8 +301,9 @@ export function readTrial(trialDir: string): Trial {
   return {
     trial: path.basename(trialDir),
     task: result.task_name ?? path.basename(trialDir).replace(/__.*$/, ""),
-    reward: typeof rewards.reward === "number" ? rewards.reward : null,
-    rewardValid: result.reward_valid !== false,
+    reward,
+    rewardValid:
+      result.reward_valid !== false && !reason?.startsWith("invalid grader:"),
     reason,
     docsLeft: reason?.startsWith("no-docs condition, but") ?? false,
     error: result.exception_info?.exception_type ?? null,
