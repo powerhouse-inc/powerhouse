@@ -23,26 +23,26 @@ function projects() {
     return drives.find((d) => d.header.id === id)!.state.global.nodes;
   }
 
-  async function open(path: string) {
+  function open(path: string) {
     const store = createPHStore({ drives: [...drives] });
     const client = {
       read: {
-        newDocument: async (type: string) => {
+        newDocument: (type: string) => {
           if (type !== "project/project-update")
-            throw new Error("Unknown update type");
-          return ProjectUpdate.utils.createDocument();
+            return Promise.reject(new Error("Unknown update type"));
+          return Promise.resolve(ProjectUpdate.utils.createDocument());
         },
         drives: {
-          listNodes: async (id: string) => ({ results: nodes(id) }),
-          getNode: async (id: string, nodeId: string) =>
-            nodes(id).find((n) => n.id === nodeId),
+          listNodes: (id: string) => Promise.resolve({ results: nodes(id) }),
+          getNode: (id: string, nodeId: string) =>
+            Promise.resolve(nodes(id).find((n) => n.id === nodeId)),
         },
       },
       write: {
         drives: {
-          addFile: async (id: string, doc: PHDocument) => {
+          addFile: (id: string, doc: PHDocument) => {
             const at = drives.findIndex((d) => d.header.id === id);
-            if (at < 0) throw new Error("Unknown drive " + id);
+            if (at < 0) return Promise.reject(new Error("Unknown drive " + id));
             drives[at] = driveDocumentModelModule.reducer(
               drives[at]!,
               addFile({
@@ -53,7 +53,7 @@ function projects() {
             );
             saved.push(doc);
             store.drives = [...drives];
-            return { document: async () => doc };
+            return Promise.resolve({ document: () => Promise.resolve(doc) });
           },
         },
       },

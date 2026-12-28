@@ -14,14 +14,16 @@ type Claim = Awaited<ReturnType<Office["claim"]>>;
 type Line = Claim["line"];
 const window = new Window();
 let office: Office;
+let closeOffice: Office["close"] | undefined;
 const wait = { timeout: 15_000, interval: 200 };
 
 prepareFixture(async () => {
   office = await financeOffice();
+  closeOffice = office.close;
 }, 180_000);
 afterAll(async () => {
   await window.happyDOM.close();
-  await office?.close();
+  await closeOffice?.();
 }, 60_000);
 
 async function expectReport(drive: string, team: Team, lines: Line[]) {

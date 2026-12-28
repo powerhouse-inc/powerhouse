@@ -1,3 +1,3 @@
-export async function offlineReply(prompt: string) {
-  return "Added to the project discussion: " + prompt;
+export function offlineReply(prompt: string) {
+  return Promise.resolve("Added to the project discussion: " + prompt);
 }

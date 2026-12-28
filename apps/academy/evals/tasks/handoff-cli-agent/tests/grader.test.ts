@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createFixtureServer } from "./grader-kit/http.js";
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadCli } from "@powerhousedao/clint/cli-runner";
@@ -42,7 +42,7 @@ it("boots the installed CLI and forwards a model-requested handoff to milestones
   const visit = randomUUID();
   const request = `Inspect milestones for project ${visit}`;
   const reply = `Lead Mei, review overdue for ${visit}`;
-  const model = createServer(async (req, res) => {
+  const model = createFixtureServer(async (req, res) => {
     const data: Buffer[] = [];
     for await (const part of req) data.push(part);
     try {

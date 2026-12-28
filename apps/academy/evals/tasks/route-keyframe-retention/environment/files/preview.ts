@@ -1,6 +1,6 @@
-export async function previewKeyframes(
+export function previewKeyframes(
   _endpoint: string,
   _token: string,
 ): Promise<number> {
-  return 0;
+  return Promise.resolve(0);
 }

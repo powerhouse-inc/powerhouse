@@ -1,5 +1,5 @@
 import { existsSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createFixtureServer } from "./grader-kit/http.js";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { deployment } from "../deploy/dispatch.js";
@@ -24,7 +24,7 @@ type Resource = {
 
 async function collector() {
   const completed = new Map<string, number>();
-  const server = createServer(async (request, response) => {
+  const server = createFixtureServer(async (request, response) => {
     if (request.method !== "POST" || request.url !== "/v1/metrics") {
       response.writeHead(404).end();
       return;

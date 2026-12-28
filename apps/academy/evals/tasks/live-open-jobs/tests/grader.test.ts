@@ -102,7 +102,7 @@ it("tracks open work orders and switches the live query between depots", async (
           ),
         ),
       );
-    const ui = await act(async () => render(view(north)));
+    const ui = await act(() => Promise.resolve(render(view(north))));
     const count = async (expected: number) => {
       await waitFor(
         () =>
@@ -114,22 +114,22 @@ it("tracks open work orders and switches the live query between depots", async (
       settledAt = subscriptions.mock.calls.length;
     };
     await count(1);
-    await act(async () => north.index.record("pump", false));
+    await act(() => north.index.record("pump", false));
     await count(2);
-    await act(async () => ui.rerender(view(south)));
+    await act(() => Promise.resolve(ui.rerender(view(south))));
     await count(0);
-    await act(async () => north.index.record("pump", true));
+    await act(() => north.index.record("pump", true));
     await count(0);
-    await act(async () => south.index.record("brakes", false));
+    await act(() => south.index.record("brakes", false));
     await count(1);
-    await act(async () => north.index.record("survey", true));
-    await act(async () => south.index.record("plugs", false));
+    await act(() => north.index.record("survey", true));
+    await act(() => south.index.record("plugs", false));
     await count(2);
-    await act(async () => ui.rerender(view(north)));
+    await act(() => Promise.resolve(ui.rerender(view(north))));
     await count(0);
-    await act(async () => north.index.record("oil", false));
+    await act(() => north.index.record("oil", false));
     await count(1);
-    await act(async () => north.index.record("oil", true));
+    await act(() => north.index.record("oil", true));
     await count(0);
   } finally {
     cleanup();

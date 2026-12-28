@@ -32,13 +32,14 @@ export function editorSession<D extends PHDocument>(
     return doc;
   }
 
-  async function get<T extends PHDocument = D>(id: string) {
-    const doc = saved(id);
+  function get<T extends PHDocument = D>(id: string) {
+    const doc = documents.get(id);
+    if (!doc) return Promise.reject(new Error("Unknown document " + id));
     const operations = Object.fromEntries(
       Object.keys(doc.operations).map((scope) => [scope, []]),
     );
     const loaded: PHDocument = { ...doc, operations };
-    return loaded as T;
+    return Promise.resolve(loaded as T);
   }
 
   const getOperations: IDocumentCacheReader["getOperations"] = async (
@@ -62,9 +63,7 @@ export function editorSession<D extends PHDocument>(
     get,
     getOperations,
     subscribe: () => () => {},
-    find: async () => {
-      throw new Error("Unexpected document search");
-    },
+    find: () => Promise.reject(new Error("Unexpected document search")),
   };
   const documentCache = new DocumentCache(read);
   async function execute(id: string, _branch: string, actions: Action[]) {
@@ -116,12 +115,12 @@ export function editorSession<D extends PHDocument>(
     }
     const view = (documentId: string) =>
       h(PHStoreProvider, { store, children: h(Host, { documentId }) });
-    const ui = await act(async () => render(view(id)));
+    const ui = await act(() => Promise.resolve(render(view(id))));
     return {
       ...ui,
       user: userEvent.setup(),
       open: (documentId: string) =>
-        act(async () => ui.rerender(view(documentId))),
+        act(() => Promise.resolve(ui.rerender(view(documentId)))),
     };
   }
   return { store, saved, writes, mount };

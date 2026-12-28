@@ -57,7 +57,10 @@ it("counts all operations before the first response, then appends pages includin
   const { user } = await session.mount(Editor);
   expect(screen.getByRole("heading", { name: "5 changes" })).toBeTruthy();
   expectTimeline([]);
-  await act(async () => firstPage.resolve());
+  await act(() => {
+    firstPage.resolve();
+    return firstPage.promise;
+  });
   await waitFor(() => expectTimeline(updates.slice(0, 2)));
   const more = () =>
     screen.queryByRole<HTMLButtonElement>("button", { name: "Load more" });
@@ -90,7 +93,10 @@ it("keeps a slow page from the first proposal out of the next timeline", async (
   await waitFor(() => expect(requested).toBe(true));
   await ui.open(b.header.id);
   await waitFor(() => expectTimeline(other));
-  await act(async () => pending.resolve());
+  await act(() => {
+    pending.resolve();
+    return pending.promise;
+  });
   expectTimeline(other);
   expectCurrentScore(b.state.global.score);
   expect(screen.getByRole("heading", { name: /1 changes?$/ })).toBeTruthy();

@@ -17,7 +17,7 @@ export const lookup = createAction({
       required: true,
     }),
   },
-  async run({ propsValue }) {
-    return { invoiceId: propsValue.invoiceId, amountCents: 0 };
+  run({ propsValue }) {
+    return Promise.resolve({ invoiceId: propsValue.invoiceId, amountCents: 0 });
   },
 });

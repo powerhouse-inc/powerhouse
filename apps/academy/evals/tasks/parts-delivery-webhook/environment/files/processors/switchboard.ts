@@ -16,7 +16,7 @@ const setupDepot: ProcessorFactoryBuilder = async ({ http, dispatch }) => {
       return Response.json(await endpoints.endpointFor(params.orderId!));
     });
   }
-  return async () => [];
+  return () => Promise.resolve([]);
 };
 
 export const processorFactoryBuilders: ProcessorFactoryBuilder[] = [setupDepot];

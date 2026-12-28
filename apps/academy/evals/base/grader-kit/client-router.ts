@@ -41,9 +41,11 @@ export async function openConnect(
   });
   const unbind = bindConnectRouter(bundle, store);
   const { router } = bundle;
-  const ui = await act(async () =>
-    render(
-      h(PHStoreProvider, { store, children: h(RouterProvider, { router }) }),
+  const ui = await act(() =>
+    Promise.resolve(
+      render(
+        h(PHStoreProvider, { store, children: h(RouterProvider, { router }) }),
+      ),
     ),
   );
   return {

@@ -61,7 +61,7 @@ async function openDevice(
       renown: {
         signer,
         user: { address: "0x1111111111111111111111111111111111111111" },
-        getBearerToken: async () => undefined,
+        getBearerToken: () => Promise.resolve(undefined),
       },
     });
     bindPHStoreToWindow(store);

@@ -39,7 +39,7 @@ export const lookup = createAction({
       required: true,
     }),
   },
-  async run({ auth, propsValue }) {
+  run({ auth, propsValue }) {
     return invoice(auth.props, propsValue.invoiceId);
   },
 });

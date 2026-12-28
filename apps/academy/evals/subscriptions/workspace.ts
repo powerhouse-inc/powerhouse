@@ -113,7 +113,7 @@ if (server === "reactor-mcp") {
     fs.writeFileSync(path, body);
     console.log("Wrote " + path);`;
 
-  async function call(name: string, params: Record<string, string>) {
+  async function call(name: string, params?: Record<string, string>) {
     const tool = tools.find((entry) => entry.name === name);
     if (
       !tool ||
@@ -179,8 +179,18 @@ if (server === "reactor-mcp") {
     return textResult(`exit ${code}\n${body}`, !ok);
   }
 
-  input.on("line", async (line) => {
-    const { id, method, params } = JSON.parse(line);
+  async function respond(line: string) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return send({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32700, message: "Parse error" },
+      });
+    }
+    const { id, method, params } = message;
     if (id === undefined) return;
     try {
       let result;
@@ -222,5 +232,6 @@ if (server === "reactor-mcp") {
         error: { code: -32603, message: String(error) },
       });
     }
-  });
+  }
+  input.on("line", (line) => void respond(line));
 }

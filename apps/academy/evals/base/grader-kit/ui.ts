@@ -6,6 +6,7 @@
 // and its own dependencies stay as the agent left them.
 import {
   createPHStore,
+  type DispatchFn,
   EditorDocumentProvider,
   PHStoreProvider,
 } from "@powerhousedao/reactor-browser";
@@ -50,7 +51,7 @@ export async function renderEditor<D extends PHDocument>(
     const ref = useRef(document);
     const dispatch = useCallback(
       (
-        actionOrActions: Action | Action[] | undefined,
+        actionOrActions: Parameters<DispatchFn<Action>>[0],
         onErrors?: OnErrors,
         onSuccess?: OnSuccess<D>,
       ) => {

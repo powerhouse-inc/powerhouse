@@ -18,17 +18,18 @@ export function pollingContext(feedUrl: string, file?: string) {
     }),
     files: createMockActionContext({ propsValue: {} }).files,
     store: {
-      async put<T>(key: string, value: T) {
+      put<T>(key: string, value: T) {
         saved.set(key, value);
         save();
-        return value;
+        return Promise.resolve(value);
       },
-      async get<T>(key: string) {
-        return (saved.get(key) as T | undefined) ?? null;
+      get<T>(key: string) {
+        return Promise.resolve((saved.get(key) as T | undefined) ?? null);
       },
-      async delete(key: string) {
+      delete(key: string) {
         saved.delete(key);
         save();
+        return Promise.resolve();
       },
     },
   };

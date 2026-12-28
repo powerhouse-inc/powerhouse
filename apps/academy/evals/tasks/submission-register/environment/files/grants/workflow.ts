@@ -6,6 +6,6 @@ export type RegisterSetup = {
   pieceVersion: string;
 };
 
-export function registerActions(setup: RegisterSetup): Action[] {
+export function registerActions(_setup: RegisterSetup): Action[] {
   return [];
 }

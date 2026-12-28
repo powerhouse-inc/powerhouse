@@ -10,15 +10,15 @@ export type ClaimSession = {
   read: () => Promise<GlobalStateOf<typeof Expense>>;
 };
 
-export async function saveReceipt(
-  session: ClaimSession,
-  file: File,
+export function saveReceipt(
+  _session: ClaimSession,
+  _file: File,
 ): Promise<void> {
-  throw new Error("Receipt storage has not been connected");
+  return Promise.reject(new Error("Receipt storage has not been connected"));
 }
 
-export async function openReceipt(session: ClaimSession): Promise<Blob> {
-  throw new Error("No receipt preview");
+export function openReceipt(_session: ClaimSession): Promise<Blob> {
+  return Promise.reject(new Error("No receipt preview"));
 }
 
 export async function submitExpense(

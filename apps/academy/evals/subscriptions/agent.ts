@@ -166,8 +166,7 @@ export async function agent(
         prompt,
       ];
   let out = "",
-    err = "",
-    timedOut = false;
+    err = "";
   try {
     const child = spawn(codex ? "codex" : "claude", args, {
       cwd,
@@ -189,11 +188,10 @@ export async function agent(
         if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
       }
     };
-    let kill: NodeJS.Timeout | undefined;
+    const deadline: { forceKill?: NodeJS.Timeout } = {};
     const timer = setTimeout(() => {
-      timedOut = true;
       stop("SIGTERM");
-      kill = setTimeout(() => stop("SIGKILL"), 5000);
+      deadline.forceKill = setTimeout(() => stop("SIGKILL"), 5000);
     }, timeout * 1000);
     let code;
     try {
@@ -203,7 +201,7 @@ export async function agent(
       });
     } finally {
       clearTimeout(timer);
-      clearTimeout(kill);
+      clearTimeout(deadline.forceKill);
     }
     const records = out
       .trim()
@@ -220,7 +218,7 @@ export async function agent(
       ? records.findLast((e) => e.item?.type === "agent_message")?.item.text
       : last?.result;
     const calls = events(dir);
-    const error = timedOut
+    const error = deadline.forceKill
       ? "time limit"
       : code !== 0 ||
           (codex

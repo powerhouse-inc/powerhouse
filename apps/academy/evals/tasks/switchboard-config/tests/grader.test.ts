@@ -45,6 +45,14 @@ async function resolvedSwitchboard(env: Record<string, string>) {
   return { port: parsed.runner.port ?? DEFAULT_PORT, stores };
 }
 
+function stopProcessGroup(pid: number) {
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+  }
+}
+
 describe("the switchboard host", () => {
   it.each(databases)(
     "opens both stores on %s and serves on 4100",
@@ -119,13 +127,7 @@ describe("the switchboard host", () => {
         );
       expect(diagnostic, output).toBeDefined();
     } finally {
-      if (child.pid) {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-        }
-      }
+      if (child.pid) stopProcessGroup(child.pid);
     }
   }, 90_000);
 });

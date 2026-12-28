@@ -1,9 +1,9 @@
 import type { IReactorClient } from "@powerhousedao/reactor";
 
-export function toolbar(client: IReactorClient, timesheetId: string) {
+export function toolbar(_client: IReactorClient, _timesheetId: string) {
   return {
-    async availability() {
-      return { canUndo: false, canRedo: false };
+    availability() {
+      return Promise.resolve({ canUndo: false, canRedo: false });
     },
     async undo() {},
     async redo() {},

@@ -14,7 +14,7 @@ export function openWorkOrder(workOrderId: string) {
 
 export async function prepareRoute(
   driveUrl: string,
-  workOrderId: string,
+  _workOrderId: string,
 ): Promise<void> {
   const response = await fetch(driveUrl);
   if (!response.ok) throw new Error("The depot is not available");

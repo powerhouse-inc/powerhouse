@@ -1,5 +1,5 @@
 import { getOperationAST, parse, valueFromASTUntyped, visit } from "graphql";
-import { createServer } from "node:http";
+import { createFixtureServer } from "./http.js";
 import type { AddressInfo } from "node:net";
 
 type Payload = {
@@ -53,7 +53,7 @@ export async function observeGraphQL(
 ) {
   const blocked: string[] = [];
   const requests: string[][] = [];
-  const proxy = createServer(async (req, res) => {
+  const proxy = createFixtureServer(async (req, res) => {
     try {
       const url = new URL(req.url!, "http://localhost");
       const chunks: Buffer[] = [];

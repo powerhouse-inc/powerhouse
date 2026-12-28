@@ -9,7 +9,7 @@ export type ImportSummary =
 
 type Job = {
   status: JobStatus;
-  result: JobResultSummary | null;
+  result: Pick<JobResultSummary, "actions"> | null;
   error: string | null;
 };
 

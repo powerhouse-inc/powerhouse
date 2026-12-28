@@ -5,7 +5,7 @@ export async function startFromTemplate(
   driveId: string,
   templateId: string,
   destinationId: string,
-  clientName: string,
+  _clientName: string,
 ): Promise<void> {
   const template = await client.read.drives.getNode(driveId, templateId);
   const folder = await client.write.drives.addFolder(

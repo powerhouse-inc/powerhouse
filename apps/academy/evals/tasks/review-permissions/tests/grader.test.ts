@@ -19,14 +19,15 @@ async function panel(check: "allow" | "deny" | "unsupported") {
   let permitted = check !== "deny";
   const gate = Promise.withResolvers<void>();
   const session = editorSession(Proposal, [doc], {
-    beforeWrite: async (target, actions) => {
+    beforeWrite: (target, actions) => {
       if (
         target !== id ||
         !permitted ||
         actions.some((a) => a.type !== "APPROVE")
       ) {
-        throw new Error(revoked);
+        return Promise.reject(new Error(revoked));
       }
+      return Promise.resolve();
     },
   });
   const evaluateActions = vi.fn(
@@ -63,7 +64,10 @@ async function panel(check: "allow" | "deny" | "unsupported") {
     expect(button().disabled).toBe(true);
     await user.click(button());
     expect(session.writes).toHaveLength(0);
-    await act(async () => gate.resolve());
+    await act(() => {
+      gate.resolve();
+      return gate.promise;
+    });
   }
   return {
     user,

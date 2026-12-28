@@ -31,7 +31,7 @@ const postcss = createRequire(require.resolve("vite"))("postcss");
 
 const routes = "/.ph/connect-routes.gen.ts";
 const modulePath = "/@id/__x00__virtual:build-info";
-let project: string;
+let project: string | undefined;
 
 function modulesBeforeConnect(html: DocumentFragment, page: URL) {
   const modules = new Set<string>();
@@ -116,7 +116,7 @@ function expectBuild(label: string) {
       const named = screen.queryAllByLabelText(/^Build$/i);
       const adjacent = [...document.querySelectorAll("output")].filter(
         (output) => {
-          const row = output.parentElement?.textContent?.trim() ?? "";
+          const row = output.parentElement?.textContent.trim() ?? "";
           return row.match(/^Build\s*:?\s*(.*)$/i)?.[1] === label;
         },
       );
@@ -256,7 +256,7 @@ it.each(["rc", "stable"])(
           within(sidebar).getByRole("link", { name: "Settings" }),
         );
         await screen.findByRole("navigation", { name: "Settings" });
-        await act(async () => app.history.back());
+        await act(() => Promise.resolve(app.history.back()));
         await screen.findByRole("heading", { name: doc.header.name });
         expect(app.history.location.pathname).toBe(path);
         await expectBuild(label);

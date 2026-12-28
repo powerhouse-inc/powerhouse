@@ -10,10 +10,10 @@ export type ApplicantReport = {
   notCovered: string[];
 };
 
-export async function applicantReport(
+export function applicantReport(
   _endpoint: string,
   _token: string,
   _identifier: string,
 ): Promise<ApplicantReport> {
-  return { documentIds: [], preview: [], notCovered: [] };
+  return Promise.resolve({ documentIds: [], preview: [], notCovered: [] });
 }

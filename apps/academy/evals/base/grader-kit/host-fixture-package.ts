@@ -34,17 +34,28 @@ export function runIn(
       },
     });
   } catch (error) {
-    const failure = error as Error & { stdout?: string; stderr?: string };
-    const detail = [failure.stdout, failure.stderr]
-      .filter(Boolean)
-      .join("\n")
-      .slice(-3500);
-    throw Error(
-      [failure.message, detail]
-        .join("\n")
-        .replace(/#ph-sign-in=\S+/g, "#ph-sign-in=[redacted]"),
-    );
+    throw commandError(error);
   }
+}
+
+// Only include safe diagnostics. The original error carries unredacted output.
+function commandError(error: unknown) {
+  const failure = error as Error & {
+    stdout?: string;
+    stderr?: string;
+    status?: number;
+    signal?: string;
+  };
+  const detail = [failure.stdout, failure.stderr]
+    .filter(Boolean)
+    .join("\n")
+    .slice(-3500);
+  return new Error(
+    [failure.message, detail]
+      .join("\n")
+      .replace(/#ph-sign-in=\S+/g, "#ph-sign-in=[redacted]"),
+    { cause: { status: failure.status, signal: failure.signal } },
+  );
 }
 
 export function cleanProject(source = PROJECT_ROOT, hoist = false) {

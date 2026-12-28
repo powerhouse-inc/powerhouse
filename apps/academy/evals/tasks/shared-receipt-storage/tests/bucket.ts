@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
+import { createFixtureServer } from "./grader-kit/http.js";
 import { freePort } from "./grader-kit/host-fixture-process.js";
 
 export async function receiptBucket() {
@@ -14,7 +14,7 @@ export async function receiptBucket() {
   };
   const objects = new Map<string, Buffer>();
   const downloads: string[] = [];
-  const server = createServer(async (request, response) => {
+  const server = createFixtureServer(async (request, response) => {
     const url = new URL(request.url!, config.endpoint);
     const path = url.pathname;
     if (request.method === "HEAD") {

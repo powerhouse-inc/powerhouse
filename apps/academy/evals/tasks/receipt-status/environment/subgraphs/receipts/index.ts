@@ -21,7 +21,7 @@ export class ReceiptsSubgraph extends Subgraph {
           expenseId: ph.String({ required: true }),
         },
         type: ph.ref(status),
-        resolve: async () => ({ status: "MISSING", sizeBytes: null }),
+        resolve: () => ({ status: "MISSING", sizeBytes: null }),
       }),
     ];
   }

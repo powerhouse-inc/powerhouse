@@ -62,13 +62,15 @@ export async function checkLinks(route: AnyRoute) {
   ];
   const documents = [other, spring, autumn, winter];
   const reader = {
-    get: async (id: string) => documents.find((doc) => doc.header.id === id),
-    find: async ({ type }: { type?: string }) => ({
-      results: documents.filter(
-        (doc) => !type || doc.header.documentType === type,
-      ),
-      options: {},
-    }),
+    get: (id: string) =>
+      Promise.resolve(documents.find((doc) => doc.header.id === id)),
+    find: ({ type }: { type?: string }) =>
+      Promise.resolve({
+        results: documents.filter(
+          (doc) => !type || doc.header.documentType === type,
+        ),
+        options: {},
+      }),
     subscribe: () => () => {},
   } as IDocumentCacheReader;
   const documentCache = new DocumentCache(reader);

@@ -19,9 +19,7 @@ const metadataTable = (toml: string) =>
   )?.[1];
 
 const quoted = (text: string) =>
-  [...text.matchAll(/"([^"]*)"|'([^']*)'/g)].map(
-    ([, double, single]) => double ?? single,
-  );
+  [...text.matchAll(/"[^"]*"|'[^']*'/g)].map(([quoted]) => quoted.slice(1, -1));
 
 /** The `pages` array of the `[metadata]` table. */
 export function metadataPages(toml: string): string[] | undefined {

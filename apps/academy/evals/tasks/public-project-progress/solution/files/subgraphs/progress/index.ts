@@ -23,7 +23,7 @@ export class ProgressSubgraph extends Subgraph {
 
   private route?: ScopedRouteHandle;
 
-  override async onSetup() {
+  override onSetup() {
     this.route = this.http.get(
       "progress/:projectId",
       { auth: "public" },
@@ -37,9 +37,11 @@ export class ProgressSubgraph extends Subgraph {
         });
       },
     );
+    return Promise.resolve();
   }
 
-  override async onDisconnect() {
+  override onDisconnect() {
     this.route?.dispose();
+    return Promise.resolve();
   }
 }

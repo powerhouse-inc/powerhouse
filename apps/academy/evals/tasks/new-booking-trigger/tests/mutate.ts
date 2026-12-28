@@ -14,7 +14,7 @@ vi.mock("@powerhousedao/pieces-framework", async (load) => {
         return real.createTrigger(input);
       return real.createTrigger({
         ...input,
-        async run(context) {
+        run(context) {
           const store = {
             ...context.store,
             async get(key: string) {

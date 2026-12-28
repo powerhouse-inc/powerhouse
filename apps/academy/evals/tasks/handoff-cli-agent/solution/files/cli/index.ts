@@ -17,11 +17,13 @@ export const cli = defineCli({
   },
 });
 
-cli.configureAgent(async (ctx) => {
+cli.configureAgent((ctx) => {
   const { getAgentInstructions } = createMastraHelpers(ctx);
   const milestones = localAgent(
     "milestones",
     getAgentInstructions("milestones"),
   );
-  return localAgent("handoff", getAgentInstructions("handoff"), { milestones });
+  const instructions = getAgentInstructions("handoff");
+  const agent = localAgent("handoff", instructions, { milestones });
+  return Promise.resolve(agent);
 });

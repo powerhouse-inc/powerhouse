@@ -65,7 +65,7 @@ it.each(["link", "bookmark"])("edits Beacon from a %s", async (mode) => {
     );
     expect(session.writes.map(({ id }) => id)).toEqual([beacon.header.id]);
     if (mode === "link") {
-      await act(async () => app.history.back());
+      await act(() => Promise.resolve(app.history.back()));
       expect(
         await screen.findByRole("heading", { name: "Project Atlas" }),
       ).toBeTruthy();

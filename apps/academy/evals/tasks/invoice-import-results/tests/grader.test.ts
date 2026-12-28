@@ -28,18 +28,16 @@ it("shows pending, ordered outcomes and job failure without inventing saves", as
     const written = await job.written;
     const check = read.getJobStatus.bind(read);
     let status = JobStatus.PENDING;
-    const held = vi
-      .spyOn(read, "getJobStatus")
-      .mockImplementation(async (key) => {
-        if (key !== job.jobId) return check(key);
-        return {
-          ...written.job,
-          status,
-          completedAtUtcIso: undefined,
-          result:
-            status === JobStatus.WRITE_READY ? written.job.result : undefined,
-        };
+    const held = vi.spyOn(read, "getJobStatus").mockImplementation((key) => {
+      if (key !== job.jobId) return check(key);
+      return Promise.resolve({
+        ...written.job,
+        status,
+        completedAtUtcIso: undefined,
+        result:
+          status === JobStatus.WRITE_READY ? written.job.result : undefined,
       });
+    });
     for (status of [
       JobStatus.PENDING,
       JobStatus.RUNNING,

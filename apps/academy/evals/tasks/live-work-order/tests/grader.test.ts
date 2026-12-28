@@ -37,17 +37,18 @@ it("updates only the displayed job and unsubscribes before the next screen", asy
     const subscribe = read.subscribe.bind(read);
     let listening = 0;
     let combine = false;
-    let previous: typeof a | undefined;
+    let lastBatch: (typeof a)[] = [];
     vi.spyOn(read, "subscribe").mockImplementation(
       (search, callback, ...args) => {
         const stop = subscribe(
           search,
           (event) => {
             const documents = event.documents;
+            const previous = lastBatch.at(-1);
             if (combine && previous)
               callback({ ...event, documents: [previous, ...documents] });
             else callback(event);
-            previous = documents.at(-1);
+            lastBatch = documents;
           },
           ...args,
         );
@@ -70,7 +71,10 @@ it("updates only the displayed job and unsubscribes before the next screen", asy
       wait,
     );
     await move(b.header.id, "2027-01-19T08:25Z");
-    await vi.waitFor(() => expect(previous?.header.id).toBe(b.header.id), wait);
+    await vi.waitFor(
+      () => expect(lastBatch.at(-1)?.header.id).toBe(b.header.id),
+      wait,
+    );
     combine = true;
     await move(a.header.id, "2027-01-19T10:40Z");
     await vi.waitFor(() => expect(render).toHaveBeenCalled(), wait);

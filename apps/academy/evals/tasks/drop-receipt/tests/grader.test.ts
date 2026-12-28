@@ -35,11 +35,11 @@ function fileService(documentId: string) {
   let stored: Uint8Array | undefined;
   let attempts = 0;
   const service = {
-    async reserve(options: { clientHash: string; documentId: string }) {
+    reserve(options: { clientHash: string; documentId: string }) {
       if (options.clientHash !== hash || options.documentId !== documentId) {
-        throw new Error("Wrong receipt or report");
+        return Promise.reject(new Error("Wrong receipt or report"));
       }
-      return {
+      return Promise.resolve({
         ref,
         async send(file: Blob) {
           const attempt = attempts++;
@@ -48,13 +48,13 @@ function fileService(documentId: string) {
           stored = new Uint8Array(await file.arrayBuffer());
           return { header, hash, ref };
         },
-      };
+      });
     },
-    async get(reference: string, options: { documentId: string }) {
+    get(reference: string, options: { documentId: string }) {
       if (!stored || reference !== ref || options.documentId !== documentId) {
-        throw new Error("Photo unavailable");
+        return Promise.reject(new Error("Photo unavailable"));
       }
-      return { header, body: new Blob([stored]).stream() };
+      return Promise.resolve({ header, body: new Blob([stored]).stream() });
     },
   };
   return { service, gates, attempts: () => attempts, stored: () => stored };
@@ -128,7 +128,10 @@ it("retries on the original row, previews the saved receipt and downloads its by
       within(row(bus!.label)).queryByText(/Uploading|Uploaded|Retry/i),
     ).toBeNull();
     expect(files.stored()).toBeUndefined();
-    await act(async () => files.gates[attempt]!.resolve());
+    await act(() => {
+      files.gates[attempt]!.resolve();
+      return files.gates[attempt]!.promise;
+    });
     if (attempt === 0) {
       expect(await target().findByText(/Connection interrupted/)).toBeTruthy();
       expect(target().queryByText(/Uploaded/i)).toBeNull();

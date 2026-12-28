@@ -22,11 +22,11 @@ export const billTime = createAction({
       required: true,
     }),
   },
-  async run({ propsValue: { description, minutes, hourlyRateCents } }) {
-    return {
+  run({ propsValue: { description, minutes, hourlyRateCents } }) {
+    return Promise.resolve({
       description,
       amountCents: Math.round((minutes * hourlyRateCents) / 60),
-    };
+    });
   },
 });
 

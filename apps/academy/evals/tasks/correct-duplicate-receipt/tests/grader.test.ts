@@ -61,7 +61,10 @@ it("retains a rejected draft and clears it only when the corrected expense lands
   await waitFor(() => expect(session.writes).toHaveLength(2));
   expect(values()).toEqual({ ...draft, receipt });
   expect(screen.getByRole("alert").textContent).toContain(warning);
-  await act(async () => retry.resolve());
+  await act(() => {
+    retry.resolve();
+    return retry.promise;
+  });
   await waitFor(() =>
     expect(values()).toEqual({ receipt: "", fare: "", date: "", note: "" }),
   );

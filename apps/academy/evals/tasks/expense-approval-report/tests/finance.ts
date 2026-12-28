@@ -46,7 +46,7 @@ export async function financeOffice() {
   const attachments = createAttachmentClient(
     createRemoteAttachmentService({
       remoteUrl: origin,
-      jwtHandler: async () => operator.token,
+      jwtHandler: () => Promise.resolve(operator.token),
     }),
   );
 

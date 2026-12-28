@@ -31,8 +31,9 @@ it("keeps one total per drive, even for empty drives and repeated batches", asyn
             {
               filter: { documentId: ["*"] },
               processor: {
-                async onOperations(batch) {
+                onOperations(batch) {
                   batches.push(structuredClone(batch));
+                  return Promise.resolve();
                 },
                 async onDisconnect() {},
               },

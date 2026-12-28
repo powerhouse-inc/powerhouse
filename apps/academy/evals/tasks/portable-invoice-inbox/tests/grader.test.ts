@@ -35,8 +35,10 @@ it("installs and removes the inbox and settings while preserving the partner's o
   bindPHStoreToWindow(store);
   const history = createMemoryHistory({ initialEntries: ["/"] });
   const { router } = getConnectAppRouter(store, () => ({ history, routeTree }));
-  const ui = await act(async () =>
-    render(h(PHStoreProvider, { store }, h(RouterProvider, { router }))),
+  const ui = await act(() =>
+    Promise.resolve(
+      render(h(PHStoreProvider, { store }, h(RouterProvider, { router }))),
+    ),
   );
   const user = userEvent.setup();
   const go = (to: string) =>
@@ -65,9 +67,7 @@ it("installs and removes the inbox and settings while preserving the partner's o
     const { connectRoutes: offered } = await import(
       partner.exported("/connect-routes")
     );
-    await act(async () => {
-      remove = registerPackageRoutes(offered);
-    });
+    remove = await act(() => Promise.resolve(registerPackageRoutes(offered)));
     await home();
     await user.click(await screen.findByRole("link", { name: "Inbox" }));
     await inbox();
@@ -88,9 +88,7 @@ it("installs and removes the inbox and settings while preserving the partner's o
     await user.click(email);
     expect(email).toHaveProperty("checked", true);
 
-    await act(async () => {
-      remove!();
-    });
+    await act(() => Promise.resolve(remove!()));
     remove = undefined;
     await home();
     await waitFor(() => expect(link()).toBeNull());

@@ -148,7 +148,7 @@ const pending = names.flatMap((task) => {
 const paused = new Set<string>();
 const busy = new Set<string>();
 async function worker() {
-  while (true) {
+  while (pending.length) {
     const i = pending.findIndex(
       (r) =>
         !paused.has(r.actor) &&

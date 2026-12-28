@@ -11,10 +11,10 @@ export type Notice = {
   arrivedAt: string;
 };
 
-export async function registerCourier(
-  webhooks: IWebhookScope,
-  dispatch: IProcessorDispatch,
-  verify: WebhookVerification,
-): Promise<IWebhookEndpoints | undefined> {
-  return undefined;
+export function registerCourier(
+  _webhooks: IWebhookScope,
+  _dispatch: IProcessorDispatch,
+  _verify: WebhookVerification,
+): Promise<Pick<IWebhookEndpoints, "endpointFor"> | undefined> {
+  return Promise.resolve(undefined);
 }

@@ -82,15 +82,21 @@ export function attempts(out: string, cell: Cell) {
   const results = numbers.flatMap((attempt) => {
     const file = join(dir, String(attempt), "result.json");
     if (!existsSync(file)) return [];
-    const result: Attempt = JSON.parse(readFileSync(file, "utf8"));
+    const record: Omit<Attempt, "runtime" | "memoryMiB"> &
+      Partial<Pick<Attempt, "runtime" | "memoryMiB">> = JSON.parse(
+      readFileSync(file, "utf8"),
+    );
     // Early exports kept the launch settings outside the trial. Import only
     // missing environment metadata. The original verdict is immutable.
     const context = join(dir, String(attempt), "context.json");
-    if (existsSync(context)) {
-      const provenance = JSON.parse(readFileSync(context, "utf8"));
-      result.runtime ??= provenance.runtime;
-      result.memoryMiB ??= provenance.memoryMiB;
-    }
+    const provenance = existsSync(context)
+      ? JSON.parse(readFileSync(context, "utf8"))
+      : {};
+    const result: Attempt = {
+      ...record,
+      runtime: record.runtime ?? provenance.runtime,
+      memoryMiB: record.memoryMiB ?? provenance.memoryMiB,
+    };
     if (
       result.task !== cell.task ||
       result.actor !== cell.actor ||
@@ -113,7 +119,8 @@ export function firstValid(results: Attempt[], hash: string, docsHash: string) {
         r.error === null &&
         (r.reward === 0 || r.reward === 1),
     )
-    .sort((a, b) => a.attempt - b.attempt)[0];
+    .sort((a, b) => a.attempt - b.attempt)
+    .at(0);
 }
 
 export function compatible(r: Attempt, hash: string, docsHash: string) {

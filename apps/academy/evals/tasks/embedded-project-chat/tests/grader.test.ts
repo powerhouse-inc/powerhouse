@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { primeRuntimeConfig } from "@powerhousedao/connect-core/runtime-config";
 import { createPHStore } from "@powerhousedao/reactor-browser";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import type { AtRule } from "postcss";
 import { afterEach, expect, it } from "vitest";
 import { editorSession } from "./grader-kit/client-editor.js";
 import { installInPartner } from "./grader-kit/client-package.js";
@@ -111,7 +112,7 @@ function packageStyles(css: string) {
   const require = createRequire(import.meta.url);
   const postcss = createRequire(require.resolve("vite"))("postcss");
   const sheet = postcss.parse(css);
-  sheet.walkAtRules("layer", (layer: import("postcss").AtRule) => {
+  sheet.walkAtRules("layer", (layer: AtRule) => {
     if (layer.nodes?.length) layer.replaceWith(...layer.nodes);
     else layer.remove();
   });

@@ -26,7 +26,7 @@ export class SearchSubgraph extends Subgraph {
           text: ph.String({ required: true }),
         },
         type: ph.list(ph.ref(result, { required: true }), { required: true }),
-        resolve: async ({ args, subgraph }) => {
+        resolve: ({ args, subgraph }) => {
           const query = ProposalIndex.query(args.roundId, subgraph.relationalDb)
             .selectFrom("proposals")
             .select(["document_id as id", "title"])

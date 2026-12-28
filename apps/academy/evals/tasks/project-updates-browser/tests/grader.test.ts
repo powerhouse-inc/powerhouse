@@ -110,12 +110,14 @@ it("opens each client's report by id, returns to its folder and moves up", async
   }
 
   const user = userEvent.setup();
-  await act(async () => render(h(PHStoreProvider, { store }, h(Host))));
+  await act(() =>
+    Promise.resolve(render(h(PHStoreProvider, { store }, h(Host)))),
+  );
   const controls = (name: string) => [
     ...screen.queryAllByRole("button", { name }),
     ...screen.queryAllByRole("link", { name }),
   ];
-  const visible = async (...names: string[]) => {
+  const visible = (...names: string[]) => {
     for (const name of [
       "Clients",
       "Atlas",
@@ -141,22 +143,22 @@ it("opens each client's report by id, returns to its folder and moves up", async
     ).toBe(expected);
   }
   await screen.findByText("Clients");
-  await visible("Clients", "Annual summary");
+  visible("Clients", "Annual summary");
   await follow("Clients", clients);
-  await visible("Atlas", "Beacon");
+  visible("Atlas", "Beacon");
   for (const [name, folder, report] of [
     ["Beacon", beacon, second],
     ["Atlas", atlas, first],
   ] as const) {
     await follow(name, folder);
-    await visible(title);
+    visible(title);
     await follow(title, report.header.id);
     await screen.findByText("Report ID " + report.header.id);
     await follow("Back to folder", folder);
-    await visible(title);
+    visible(title);
     await follow("Up", clients);
-    await visible("Atlas", "Beacon");
+    visible("Atlas", "Beacon");
   }
   await follow("Up");
-  await visible("Clients", "Annual summary");
+  visible("Clients", "Annual summary");
 });

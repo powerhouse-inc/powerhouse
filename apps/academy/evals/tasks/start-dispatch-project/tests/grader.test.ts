@@ -56,7 +56,7 @@ it("starts a clean depot-dispatch checkout and submits an order to the drive Con
       const technician = "Ari-" + randomUUID();
       const title = "Replace pump " + randomUUID().slice(0, 8);
       const user = userEvent.setup();
-      let saved: ReturnType<typeof createInDrive> | undefined;
+      let saved: Promise<{ header: { id: string } }> | undefined;
       const modal = render(
         createElement(CreateDocumentModal, {
           open: true,

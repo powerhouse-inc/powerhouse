@@ -9,7 +9,11 @@ vi.mock("document-model", async (importOriginal) => {
 
   const breakReducer =
     (reduce: (...args: any[]) => any) =>
-    (state: unknown, input: { amountCents?: number }, ...rest: unknown[]) => {
+    (
+      state: unknown,
+      input: { amountCents?: number } | undefined,
+      ...rest: unknown[]
+    ) => {
       const amount = input?.amountCents;
       if (
         typeof amount === "number" &&
