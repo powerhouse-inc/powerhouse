@@ -230,21 +230,22 @@ Tests for the React hooks:
 - `useGetDocuments`: Batch imperative fetching, updates, cache consistency with `useDocuments`
 - `useGetDocumentAsync`: Non-suspense loading states, reload functionality, error handling
 
-Test utilities use `ReactorBuilder` to create real reactor instances for integration testing:
+Use an in-process reactor to test the cache with your document model.
 
 ```typescript
-async function createDocumentCache(documents: PHDocument[] = []) {
-  const legacyReactor = new ReactorBuilder([
-    driveDocumentModelModule,
-    documentModelDocumentModelModule,
-  ]).build();
+import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
+import { DocumentCache } from "@powerhousedao/reactor-browser";
+import { Invoice } from "./document-models/invoice/index.js";
 
-  for (const document of documents) {
-    await legacyReactor.addDocument(document);
-  }
-  return {
-    reactor: legacyReactor,
-    cache: new DocumentCache(legacyReactor),
-  };
+const module = await new ReactorClientBuilder()
+  .withReactorBuilder(new ReactorBuilder().withDocumentModelSources([Invoice]))
+  .buildModule();
+const cache = new DocumentCache(module.client);
+
+try {
+  await module.client.create(Invoice.utils.createDocument());
+} finally {
+  cache.dispose();
+  await module.reactor.kill().completed;
 }
 ```

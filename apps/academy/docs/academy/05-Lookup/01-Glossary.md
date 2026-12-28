@@ -82,7 +82,7 @@
 - **Drive-app** – A UI application, often custom, providing tailored views and interactions with documents in a drive.
 - **Environments (Powerhouse Environments)** – Pre-defined configurations for a project's Powerhouse dependencies, such as `dev` (development), `prod` (production/latest), and `local`. The Powerhouse CLI (`ph use` command) allows developers to easily switch between these environments to use different versions of packages (e.g., bleeding-edge, stable, or from a local monorepo).
 - **Host Applications** – Applications that use the Powerhouse framework to create and manage documents and data.
-- **Modules (in Document Model Editor)** – An organizational feature in Connect Studio's model editor for grouping related operations.
+- **Module (in a document model)** – A group of related operations declared together with `model.module()`.
 - **Powerhouse Package** – A collection of document models, document model editors, and other resources that are published as a package and can be used in any of the host applications.
 - **Powerhouse Project** – A collection of document models, document model editors, and other resources being build in Connect Studio.
 - **Scalars (Design System Components)** – Reusable UI building blocks (e.g., `Checkbox`, `InputField`) from `@powerhousedao/document-engineering/scalars`, used in editors (distinct from GraphQL scalars).

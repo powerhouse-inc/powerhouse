@@ -8,7 +8,7 @@ toc_max_heading_level: 3
 
 Vetra Studio is the builder environment where you create, manage, and collaborate on Powerhouse packages. It consists of two main components:
 
-- **Vetra Studio Drive**: Serves as a hub for developers to access, manage & share specifications through a remote Vetra drive. It functions as the orchestration hub where you as a builder assemble all the necessary specifications for your intended use-case, software solution, or package. Each specification document corresponds to a **module** — a distinct building block of your package (such as a document model, editor, or data integration).
+- **Vetra Studio Drive**: Serves as a hub for developers to access, manage & share specifications through a remote Vetra drive. It functions as the orchestration hub where you as a builder assemble all the necessary specifications for your intended use-case, software solution, or package. Each specification document corresponds to a **module** — a distinct building block of your package (such as an editor, drive app, or processor).
 - **Vetra Package Library**: Store, publish, and fork git repositories of packages in the Vetra Package Library.  
   Visit the [Vetra Package Library here](https://vetra.io/packages)
 
@@ -34,7 +34,7 @@ For now, the specification documents offer you a template for code generation.
 
 A **document model** is a structured data type that defines what information your application can store and how it can be modified. Unlike traditional databases, document models use **operations** (actions like "add item" or "update title") rather than direct data manipulation, making them ideal for collaborative and auditable applications.
 
-- **Document model specification**: Defines the structure and operations of a document model using [GraphQL SDL](https://graphql.org/learn/schema/) (Schema Definition Language), ensuring consistent data management and processing.
+In 6.4, run `ph generate document-model --name Invoice` and edit the model in TypeScript. Vetra Studio lists installed document types in its editor and drive app forms. The drive no longer needs a folder for document model specifications.
 
 → [Learn more about Document Models](/academy/Build/DocumentModelCreation/WhatIsADocumentModel)
 
@@ -49,7 +49,6 @@ A **document model** is a structured data type that defines what information you
 ### 3. Data Integrations
 
 - **Subgraph specification**: Details the connections and relationships within a subgraph (a subset of your data exposed via a GraphQL API), facilitating efficient data querying and manipulation.
-- **Codegen Processor Specification**: Describes the process for automatically generating code from document model specifications, ensuring alignment with intended architecture.
 - **RelationalDb Processor Specification**: Defines how relational databases are structured and queried, supporting efficient data management and retrieval.
 
 → [Learn more about Using Subgraphs](/academy/Build/WorkWithData/UsingSubgraphs)

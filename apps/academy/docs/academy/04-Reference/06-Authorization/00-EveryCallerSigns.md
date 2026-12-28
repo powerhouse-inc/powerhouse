@@ -233,7 +233,7 @@ ph mutate <document> SET_STATUS --input-file status.json --scope local --branch 
 ph mutate <document> --actions actions.json
 
 # create, filed in a drive, and delete
-ph mutate --create powerhouse/document-model --parent my-drive --name "Invoice"
+ph mutate --create powerhouse/reactor-group --parent my-drive --name "Reviewers"
 ph mutate --delete <document> --cascade
 ```
 

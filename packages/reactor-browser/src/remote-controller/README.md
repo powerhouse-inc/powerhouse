@@ -42,18 +42,29 @@ import {
   createClient,
   RemoteDocumentController,
 } from "@powerhousedao/reactor-browser";
-import { DocumentModelController } from "document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
+import {
+  PHDocumentController,
+  setName,
+  type ActionOf,
+  type DocumentOf,
+} from "document-model";
+
+const ReactorGroupController = PHDocumentController.forDocumentModel<
+  DocumentOf<typeof ReactorGroupV1>["state"],
+  ActionOf<typeof ReactorGroupV1>
+>(ReactorGroupV1);
 
 const client = createClient("https://switchboard.example.com/graphql");
 ```
 
 ### Create a new document
 
-Omit `documentId` and pass a `parentIdentifier` (the drive to create in). `pull` heads the new document with the host's signature policy and protocol versions for its type, read from `createDefaults`, as `GraphQLReactorClient.newDocument` does. The first push creates the remote from that header, so the document runs the same versions before and after it. A Switchboard without `createDefaults` (6.2.3 and earlier) creates it with `CreateEmptyDocument` instead, at the versions it chooses:
+Set `documentId` to an empty string and pass a `parentIdentifier` (the drive to create in). `pull` heads the new document with the host's signature policy and protocol versions for its type, read from `createDefaults`, as `GraphQLReactorClient.newDocument` does. The first push creates the remote from that header, so the document runs the same versions before and after it. A Switchboard without `createDefaults` (6.2.3 and earlier) creates it with `CreateEmptyDocument` instead, at the versions it chooses:
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "",
@@ -62,13 +73,12 @@ const controller = await RemoteDocumentController.pull(
   },
 );
 
-// Type-safe, chainable actions (types inferred from DocumentModelController)
 controller
-  .setName({ name: "My Document Model" })
-  .setModelName({ name: "MyModel" })
-  .setModelDescription({ description: "A sample model" });
+  .setName({ name: "Reviewers" })
+  .setGroupName({ name: "Reviewers" })
+  .setGroupDescription({ description: "Reviews new proposals" });
 
-console.log(controller.header.name); // "My Document Model"
+console.log(controller.header.name); // "Reviewers"
 console.log(controller.status.pendingActionCount); // 3
 
 // Push all pending actions to the remote
@@ -81,7 +91,7 @@ console.log(controller.status.documentId); // the id of the local header
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -89,11 +99,11 @@ const controller = await RemoteDocumentController.pull(
   },
 );
 
-console.log(controller.header.name); // "My Document Model"
+console.log(controller.header.name); // "Reviewers"
 console.log(controller.status.connected); // true
 
 // Modify and push
-controller.setModelName({ name: "UpdatedModel" });
+controller.setGroupName({ name: "Editors" });
 await controller.push();
 ```
 
@@ -102,7 +112,7 @@ await controller.push();
 Use `RemoteDocumentController.from` to add remote capabilities to an existing controller instance. Pre-existing actions on the local controller are not tracked (only new actions through the remote controller are tracked).
 
 ```typescript
-const local = new DocumentModelController();
+const local = new ReactorGroupController();
 local.setName({ name: "Draft" });
 
 const remote = RemoteDocumentController.from(local, {
@@ -115,8 +125,8 @@ const remote = RemoteDocumentController.from(local, {
 console.log(remote.header.name); // "Draft"
 
 // New actions are tracked
-remote.setModelName({ name: "MyModel" });
-await remote.push(); // creates on remote + pushes the SET_MODEL_NAME action
+remote.setGroupName({ name: "Reviewers" });
+await remote.push(); // creates on remote + pushes the SET_GROUP_NAME action
 ```
 
 Without a `documentId`, the first push creates the remote from the wrapped document's header and initial state under the host's create signature policy (read from `createDefaults`), so the remote runs the versions that header names. A legacy policy keeps the header's id; a Switchboard without `createDefaults` creates it with `CreateEmptyDocument` instead.
@@ -129,7 +139,7 @@ In batch mode, actions accumulate locally until you call `push()`:
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -151,7 +161,7 @@ In streaming mode, actions are automatically pushed after each synchronous chain
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -160,7 +170,7 @@ const controller = await RemoteDocumentController.pull(
 );
 
 // These are coalesced into a single push (same microtask)
-controller.setName({ name: "Updated" }).setModelName({ name: "NewName" });
+controller.setName({ name: "Updated" }).setGroupName({ name: "NewName" });
 // push happens automatically after the current microtask
 ```
 
@@ -168,7 +178,7 @@ If push fails in streaming mode, actions remain in the tracker for retry on the 
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -184,7 +194,7 @@ Pass an `ISigner` to sign actions before they are pushed. If you have a Renown i
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -226,7 +236,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -253,7 +263,7 @@ Automatically pulls the latest remote state, then re-applies local actions on to
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
@@ -273,7 +283,7 @@ Provide a function that receives conflict details and returns the actions to pus
 
 ```typescript
 const controller = await RemoteDocumentController.pull(
-  DocumentModelController,
+  ReactorGroupController,
   {
     client,
     documentId: "abc-123",
