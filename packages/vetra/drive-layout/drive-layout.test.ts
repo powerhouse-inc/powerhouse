@@ -79,6 +79,10 @@ describe("missingLayoutFolders", () => {
   it("adds the whole layout to an empty drive, each under its parent", () => {
     const folders = missingLayoutFolders(DRIVE, []);
     expect(folders).toHaveLength(PACKAGE_DRIVE_FOLDERS.length);
+    const specify = layoutFolderId(DRIVE, "specify");
+    expect(
+      folders.filter((f) => f.parentFolder === specify).map((f) => f.name),
+    ).toEqual(["editors", "apps", "processors", "subgraphs", "agents"]);
     const nodes = asNodes(folders);
     for (const path of PACKAGE_DRIVE_FOLDERS) {
       expect(findLayoutFolder(nodes, path)?.id).toBe(
@@ -122,11 +126,7 @@ describe("checkPackageDrive", () => {
     const nodes = laidOut();
     nodes.push(
       file("pkg", "powerhouse/package"),
-      file(
-        "dm",
-        "powerhouse/document-model",
-        layoutFolderId(DRIVE, "specify/document-models"),
-      ),
+      file("app", "powerhouse/app", layoutFolderId(DRIVE, "specify/apps")),
       file("chat", "powerhouse/chat-session"),
     );
     expect(checkPackageDrive(nodes)).toEqual({
@@ -143,7 +143,7 @@ describe("checkPackageDrive", () => {
     const nodes = laidOut();
     nodes.push(
       file("pkg", "powerhouse/package", layoutFolderId(DRIVE, "ideate")),
-      file("dm", "powerhouse/document-model"),
+      file("app", "powerhouse/app"),
       file(
         "wbs",
         "powerhouse/work-breakdown-structure",
@@ -161,10 +161,10 @@ describe("checkPackageDrive", () => {
         actual: "ideate",
       },
       {
-        id: "dm",
-        name: "dm",
-        documentType: "powerhouse/document-model",
-        expected: "specify/document-models",
+        id: "app",
+        name: "app",
+        documentType: "powerhouse/app",
+        expected: "specify/apps",
         actual: null,
       },
       {
@@ -293,9 +293,9 @@ describe("ensurePackageDrive", () => {
   });
 
   it("moves nothing: a misplaced document stays reported", async () => {
-    const h = host([file("dm", "powerhouse/document-model")]);
+    const h = host([file("app", "powerhouse/app")]);
     const report = await ensurePackageDrive(DRIVE, h);
-    expect(report.misplaced.map((m) => m.id)).toEqual(["dm"]);
+    expect(report.misplaced.map((m) => m.id)).toEqual(["app"]);
     expect(folderIdForDocumentType(await h.nodes(), "powerhouse/feature")).toBe(
       layoutFolderId(DRIVE, "ideate/features"),
     );

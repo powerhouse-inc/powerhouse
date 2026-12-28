@@ -76,7 +76,7 @@ const drive = (nodes: Node[]) =>
 const model = (id: string) =>
   ({ documentModel: { global: { id } } }) as DocumentModelModule;
 
-const order = file("dm", "Order", "powerhouse/document-model");
+const order = file("app", "Order", "powerhouse/app");
 const pkg = file("p", "pizza-plaza", "powerhouse/package");
 const select = vi.fn();
 const modalProps = () => modal.props as ModalProps;
@@ -492,23 +492,10 @@ describe("vetra explorer", () => {
   });
 
   it("limits + to the folder's types and opens what it creates", async () => {
-    const created = file("new", "Recipe", "powerhouse/document-model");
+    const created = file("new", "Recipe", "powerhouse/document-editor");
     vi.mocked(addDocument).mockResolvedValue(created as never);
     render(<VetraExplorer document={drive([order])} />);
     expect(modalProps().open).toBe(false);
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "New Specify document" }),
-    );
-    expect(modalProps().open).toBe(true);
-    expect(modalProps().documentTypes.map((t) => t.documentType)).toEqual([
-      "powerhouse/document-model",
-      "powerhouse/document-editor",
-      "powerhouse/app",
-      "powerhouse/subgraph",
-      "powerhouse/processor",
-      "powerhouse/agent",
-    ]);
 
     fireEvent.click(
       screen.getByRole("button", { name: "New Ideate document" }),
@@ -519,9 +506,21 @@ describe("vetra explorer", () => {
       name: "Problem",
     });
 
+    fireEvent.click(
+      screen.getByRole("button", { name: "New Specify document" }),
+    );
+    expect(modalProps().open).toBe(true);
+    expect(modalProps().documentTypes.map((t) => t.documentType)).toEqual([
+      "powerhouse/document-editor",
+      "powerhouse/app",
+      "powerhouse/subgraph",
+      "powerhouse/processor",
+      "powerhouse/agent",
+    ]);
+
     modalProps().onCreate({
       name: "Recipe",
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/document-editor",
     });
     await vi.waitFor(() => expect(select).toHaveBeenLastCalledWith(created));
     // The drive had no layout folders: both are made, the document goes in.
@@ -534,13 +533,13 @@ describe("vetra explorer", () => {
       ]),
     ).toEqual([
       ["ADD_FOLDER", "specify"],
-      ["ADD_FOLDER", "document-models"],
+      ["ADD_FOLDER", "editors"],
     ]);
     expect(vi.mocked(addDocument).mock.calls[0].slice(0, 4)).toEqual([
       "drive-1",
       "Recipe",
-      "powerhouse/document-model",
-      layoutFolderId("drive-1", "specify/document-models"),
+      "powerhouse/document-editor",
+      layoutFolderId("drive-1", "specify/editors"),
     ]);
   });
 

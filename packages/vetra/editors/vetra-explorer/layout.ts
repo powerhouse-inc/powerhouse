@@ -58,7 +58,6 @@ export const STAGES: readonly Stage[] = [
     id: "specify",
     label: "Specify",
     documentTypes: [
-      { documentType: DOCUMENT_TYPES.documentModel, label: "Document model" },
       { documentType: DOCUMENT_TYPES.documentEditor, label: "Document editor" },
       { documentType: DOCUMENT_TYPES.documentApp, label: "App" },
       { documentType: DOCUMENT_TYPES.documentSubgraph, label: "Subgraph" },
