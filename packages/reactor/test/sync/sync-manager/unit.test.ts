@@ -2159,7 +2159,7 @@ describe("SyncManager - Unit Tests", () => {
           },
           context: {
             documentId: targetDocId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             scope: "document",
             branch: "main",
             ordinal: 1,
@@ -2803,7 +2803,7 @@ describe("SyncManager - Unit Tests", () => {
           },
           context: {
             documentId: targetDocId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             scope: "document",
             branch: "main",
             ordinal: 1,

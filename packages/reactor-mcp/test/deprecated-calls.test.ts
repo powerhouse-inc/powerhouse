@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type {
@@ -6,8 +7,6 @@ import type {
 } from "@powerhousedao/reactor";
 import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer } from "../src/index.js";
 import { createP256Signer } from "./utils/p256-signer.js";
@@ -52,8 +51,8 @@ describe("reactor-mcp's writes", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-          driveDocumentModelModule as unknown as DocumentModelModule,
+          Sample,
+          driveDocumentModelModule,
         ]),
       )
       .withSigner(await createP256Signer())
@@ -84,17 +83,17 @@ describe("reactor-mcp's writes", () => {
         preferredEditor: "powerhouse/generic-drive-explorer",
       }));
       const { documentId } = await call("createDocument", {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         name: "Loose",
       });
       const filed = await call("createDocument", {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         driveId,
         name: "Filed",
       });
       await call("addActions", {
         documentId,
-        actions: [{ type: "SET_MODEL_NAME", input: { name: "Books" } }],
+        actions: [{ type: "SET_SAMPLE_NAME", input: { name: "Books" } }],
       });
       await call("deleteDocument", { documentId: filed.documentId });
       await call("deleteDocument", { documentId });

@@ -196,12 +196,10 @@ describe("BrowserPackageManager.init — the generic chrome's editors", () => {
     return { pm, ...result.current };
   }
 
-  it("registers common's drive explorer and editors with the generic chrome", async () => {
+  it("registers common's drive explorer with the generic chrome", async () => {
     const { app, editors, pm } = await modulesFor(true);
     expect(app?.config.id).toBe("GenericDriveExplorer");
-    expect(editors?.map((e) => e.config.id)).toContain(
-      "document-model-editor-v2",
-    );
+    expect(editors).toEqual([]);
     expect(pm.getPackageSource(COMMON)).toBe("common");
   });
 

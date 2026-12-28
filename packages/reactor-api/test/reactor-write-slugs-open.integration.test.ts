@@ -19,7 +19,6 @@ import {
   type DocumentDriveDocument,
 } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDocumentWithInitialState } from "../src/graphql/reactor/resolvers.js";
 import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
@@ -30,6 +29,7 @@ import {
 } from "../src/services/authorization.service.js";
 import { mutationContextFor } from "./utils/read-gate-fixture.js";
 import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 type Resolver = (p: unknown, a: unknown, c: Context) => Promise<unknown>;
 
@@ -44,8 +44,8 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
       .withSigner(await testSigner())
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
           reactorDriveDocumentModelModule as unknown as DocumentModelModule,
         ]),
       )
@@ -83,7 +83,7 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
   });
 
   async function createWithSlug(slug: string): Promise<string> {
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     document.header.slug = slug;
     await module.client.create(document);
     return document.header.id;
@@ -120,7 +120,7 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
 
   it("createDocument under a slug parent", async () => {
     const parentId = await createWithSlug("parent-slug");
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
 
     await mutation("createDocument")(
       undefined,
@@ -133,7 +133,7 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
 
   it("createDocument under a slug drive", async () => {
     const driveId = await createDriveWithSlug("drive-slug");
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
 
     await mutation("createDocument")(
       undefined,
@@ -147,9 +147,8 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
 
   it("every create path under a slug reactor-drive", async () => {
     const driveId = await createReactorDriveWithSlug("reactor-drive-slug");
-    const document = documentModelDocumentModelModule.utils.createDocument();
-    const documentType =
-      documentModelDocumentModelModule.documentModel.global.id;
+    const document = Sample.utils.createDocument();
+    const documentType = Sample.documentModel.global.id;
 
     await mutation("createDocument")(
       undefined,
@@ -175,8 +174,7 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
   it("createEmptyDocument under a slug parent and a slug drive", async () => {
     const parentId = await createWithSlug("parent-slug");
     const driveId = await createDriveWithSlug("drive-slug");
-    const documentType =
-      documentModelDocumentModelModule.documentModel.global.id;
+    const documentType = Sample.documentModel.global.id;
 
     const underParent = (await mutation("createEmptyDocument")(
       undefined,
@@ -259,7 +257,7 @@ describe("reactor subgraph writes resolve slugs under OPEN", () => {
 
   it("deleteDocument on a slug inside a drive removes the node by id", async () => {
     const driveId = await createDriveWithSlug("drive-slug");
-    const file = documentModelDocumentModelModule.utils.createDocument();
+    const file = Sample.utils.createDocument();
     file.header.slug = "file-slug";
     await module.client.drives.addFile(driveId, file);
     const removeNode = vi.spyOn(module.write.drives, "removeNode");

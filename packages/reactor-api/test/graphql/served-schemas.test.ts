@@ -26,7 +26,6 @@ const SUBGRAPHS = [
   "analytics",
   "auth",
   "document-drive",
-  "document-model",
   "inspection",
   "inspection-admin",
   "r",

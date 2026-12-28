@@ -4,14 +4,14 @@ import type {
   PHDocument,
   Signature,
 } from "@powerhousedao/shared/document-model";
+import { hashDocumentStateForScope } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
-  hashDocumentStateForScope,
-  setModelDescription,
-  setModelName,
-  setModuleName,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+  Sample,
+  setSampleName,
+  setSampleDescription,
+  addItem,
+  setItemName,
+} from "document-model/test/sample";
 import { describe, expect, it, vi } from "vitest";
 import {
   prepareSignedActions,
@@ -168,12 +168,12 @@ describe("signStampedAction", () => {
   });
 });
 
-// A batch is predicted with the REAL built-in document-model reducer: a fake one
+// A batch is predicted with the sample reducer: a fake one
 // would hide exactly what this helper exists to get right - the state the server
 // will hash, and the fact that the reducer's own indices count from an empty
 // history rather than from the document's head.
 function createSnapshot(revision: Record<string, number>): PHDocument {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   const snapshot = {
     header: { ...document.header, revision },
     state: document.state,
@@ -198,20 +198,17 @@ function foldScopeHashes(
   const hashes: string[] = [];
   for (const action of batch) {
     hashes.push(hashDocumentStateForScope(document, "global"));
-    document = documentModelDocumentModelModule.reducer(
-      document as never,
-      action,
-      undefined,
-      { protocolVersion: 2 },
-    ) as unknown as PHDocument;
+    document = Sample.reducer(document as never, action, undefined, {
+      protocolVersion: 2,
+    }) as unknown as PHDocument;
   }
   return hashes;
 }
 
 const batch: Action[] = [
-  setModelName({ name: "Invoice" }),
-  setModelDescription({ description: "An invoice" }),
-  addModule({ id: "module-1", name: "core" }),
+  setSampleName({ name: "Invoice" }),
+  setSampleDescription({ description: "An invoice" }),
+  addItem({ id: "item-1", name: "core" }),
 ];
 
 describe("prepareSignedActions", () => {
@@ -254,7 +251,7 @@ describe("prepareSignedActions", () => {
       batch,
       snapshot,
       createSigner(),
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     expect(signed.map((a) => a.context?.prevOpHash)).toEqual(
@@ -269,7 +266,7 @@ describe("prepareSignedActions", () => {
       batch,
       snapshot,
       createSigner(),
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     // The simulated operations are indexed 0, 1, 2 because the snapshot has no
@@ -282,7 +279,7 @@ describe("prepareSignedActions", () => {
       batch,
       createSnapshot({ global: 0 }),
       createSigner(),
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     expect(signed.map((a) => a.context?.prevOpIndex)).toEqual([-1, 0, 1]);
@@ -295,7 +292,7 @@ describe("prepareSignedActions", () => {
       batch,
       createSnapshot({ global: 5 }),
       signer,
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     expect(signer.signAction).toHaveBeenCalledTimes(3);
@@ -309,12 +306,7 @@ describe("prepareSignedActions", () => {
     const signer = createSigner();
     const snapshot = createSnapshot({ global: 5 });
 
-    const signed = await prepareSignedActions(
-      batch,
-      snapshot,
-      signer,
-      documentModelDocumentModelModule,
-    );
+    const signed = await prepareSignedActions(batch, snapshot, signer, Sample);
 
     const signedArguments = vi
       .mocked(signer.signAction)
@@ -332,12 +324,7 @@ describe("prepareSignedActions", () => {
     const before = JSON.stringify(snapshot);
     const actionsBefore = JSON.stringify(batch);
 
-    await prepareSignedActions(
-      batch,
-      snapshot,
-      createSigner(),
-      documentModelDocumentModelModule,
-    );
+    await prepareSignedActions(batch, snapshot, createSigner(), Sample);
 
     expect(JSON.stringify(snapshot)).toBe(before);
     expect(JSON.stringify(batch)).toBe(actionsBefore);
@@ -351,7 +338,7 @@ describe("prepareSignedActions", () => {
       batch,
       createSnapshot({ global: 5 }),
       signer,
-      documentModelDocumentModelModule,
+      Sample,
       controller.signal,
     );
 
@@ -370,7 +357,7 @@ describe("prepareSignedActions", () => {
         batch,
         createSnapshot({ global: 5 }),
         signer,
-        documentModelDocumentModelModule,
+        Sample,
         controller.signal,
       ),
     ).rejects.toThrow("signing aborted before action 0");
@@ -384,7 +371,7 @@ describe("prepareSignedActions", () => {
         createSnapshot({ global: 5 }),
         createSigner(),
       ),
-    ).rejects.toThrow("no document model module for powerhouse/document-model");
+    ).rejects.toThrow("no document model module for test/sample");
   });
 
   it("rejects a batch spanning more than one scope", async () => {
@@ -395,7 +382,7 @@ describe("prepareSignedActions", () => {
         mixed,
         createSnapshot({ global: 5 }),
         createSigner(),
-        documentModelDocumentModelModule,
+        Sample,
       ),
     ).rejects.toThrow('spanning scopes "global" and "local"');
   });
@@ -419,7 +406,7 @@ describe("prepareSignedActions", () => {
         withUnsupported,
         createSnapshot({ global: 5 }),
         createSigner(),
-        documentModelDocumentModelModule,
+        Sample,
       ),
     ).rejects.toThrow(`cannot sign a batch containing ${type}`);
   });
@@ -437,11 +424,11 @@ describe("prepareSignedActions", () => {
       if (headerVersion !== undefined) {
         snapshot.header.protocolVersions = { "base-reducer": headerVersion };
       }
-      const reducer = vi.fn(documentModelDocumentModelModule.reducer);
+      const reducer = vi.fn(Sample.reducer);
       const spied = {
-        ...documentModelDocumentModelModule,
+        ...Sample,
         reducer,
-      } as unknown as typeof documentModelDocumentModelModule;
+      } as unknown as typeof Sample;
 
       const signed = await prepareSignedActions(
         batch,
@@ -463,11 +450,11 @@ describe("prepareSignedActions", () => {
     // only ever the escape hatch: a reducer that cannot run at all leaves the
     // rest of the batch unpredictable.
     const throwing = {
-      ...documentModelDocumentModelModule,
+      ...Sample,
       reducer: () => {
         throw new Error("boom");
       },
-    } as unknown as typeof documentModelDocumentModelModule;
+    } as unknown as typeof Sample;
 
     await expect(
       prepareSignedActions(
@@ -477,7 +464,7 @@ describe("prepareSignedActions", () => {
         throwing,
       ),
     ).rejects.toThrow(
-      "cannot sign action 0 (SET_MODEL_NAME): the powerhouse/document-model reducer rejected it",
+      "cannot sign action 0 (SET_SAMPLE_NAME): the test/sample reducer rejected it",
     );
   });
 
@@ -485,9 +472,9 @@ describe("prepareSignedActions", () => {
     // The revision chain is only sound while one action means one operation, so
     // a reducer that quietly swallows an action must not be signed around.
     const swallowing = {
-      ...documentModelDocumentModelModule,
+      ...Sample,
       reducer: (document: PHDocument) => document,
-    } as unknown as typeof documentModelDocumentModelModule;
+    } as unknown as typeof Sample;
 
     await expect(
       prepareSignedActions(
@@ -500,7 +487,7 @@ describe("prepareSignedActions", () => {
   });
 
   it("records a schema-invalid action as a failed operation, not a throw", async () => {
-    // ADD_MODULE validates its input inside the state reducer, which baseReducer
+    // ADD_ITEM validates its input inside the state reducer, which baseReducer
     // catches - so this is the recorded-failure path, and the chain survives it.
     const malformed: Action = { ...batch[2], input: { id: undefined } };
     const snapshot = createSnapshot({ global: 5 });
@@ -509,7 +496,7 @@ describe("prepareSignedActions", () => {
       [batch[0], malformed, batch[1]],
       snapshot,
       createSigner(),
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     expect(signed.map((a) => a.context?.prevOpIndex)).toEqual([4, 5, 6]);
@@ -519,13 +506,13 @@ describe("prepareSignedActions", () => {
   });
 
   it("keeps chaining when the reducer records a failed operation", async () => {
-    // `setModuleName` for a module that does not exist leaves the state alone
+    // `setItemName` for an item that does not exist leaves the state alone
     // but still appends one operation carrying the error, and the server does
     // the same - so the next action hashes the unchanged state at the next
     // revision, and the batch is still signable.
     const withFailure = [
       batch[0],
-      setModuleName({ id: "missing", name: "nope" }),
+      setItemName({ id: "missing", name: "nope" }),
       batch[1],
     ];
     const snapshot = createSnapshot({ global: 5 });
@@ -534,7 +521,7 @@ describe("prepareSignedActions", () => {
       withFailure,
       snapshot,
       createSigner(),
-      documentModelDocumentModelModule,
+      Sample,
     );
 
     expect(signed.map((a) => a.context?.prevOpIndex)).toEqual([4, 5, 6]);

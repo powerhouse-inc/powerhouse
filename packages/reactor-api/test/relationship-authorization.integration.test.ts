@@ -6,11 +6,8 @@ import {
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import {
-  withSignaturePolicy,
-  type DocumentModelModule,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import {
   afterAll,
@@ -200,7 +197,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
       n += 1;
       const victim = `victim-${n}`;
       const victimDocument = withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         "legacy",
         { id: victim },
       );
@@ -526,7 +523,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
   it("createDocument does not link an existing document whose id the caller reuses", async () => {
     const { victim, secret, own } = await fixture();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: victim },
     );
@@ -540,7 +537,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
   it("createDocument refuses an id that already exists", async () => {
     const { victim, own } = await fixture();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: victim },
     );
@@ -558,7 +555,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
   it("createDocument creates under the caller's own parent", async () => {
     const { own, n } = await fixture();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: `fresh-${n}` },
     );
@@ -586,7 +583,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
           actions: [
             action("CREATE_DOCUMENT", {
               documentId: victim,
-              model: "powerhouse/document-model",
+              model: "test/sample",
               version: 0,
             }),
             link(own, victim, "child"),
@@ -614,7 +611,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
         id: victim,
         actions: [
           action(
-            "SET_MODEL_NAME",
+            "SET_SAMPLE_NAME",
             { name: "pwned", documentId: own },
             "global",
           ),
@@ -622,7 +619,7 @@ describe("relationship writes under DOCUMENT_PERMISSIONS", () => {
       });
 
       expect(response.errors?.[0]?.message).toMatch(/Forbidden/);
-      expect(await operationTypes(victim)).not.toContain("SET_MODEL_NAME");
+      expect(await operationTypes(victim)).not.toContain("SET_SAMPLE_NAME");
     },
   );
 
@@ -731,10 +728,7 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
       .withReactorBuilder(
         new ReactorBuilder()
           .withChannelScheme(ChannelScheme.SWITCHBOARD)
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ]),
+          .withDocumentModelSources([driveDocumentModelModule, Sample]),
       )
       .withCreateSignaturePolicy("legacy")
       .buildModule();
@@ -806,7 +800,7 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
       },
       context: {
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "document",
         branch: "main",
         ordinal: index + 1,
@@ -824,7 +818,7 @@ describe("sync pushes under DOCUMENT_PERMISSIONS", () => {
   const createAction = (documentId: string) =>
     action("CREATE_DOCUMENT", {
       documentId,
-      model: "powerhouse/document-model",
+      model: "test/sample",
       version: 0,
     });
 

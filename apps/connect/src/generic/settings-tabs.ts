@@ -9,7 +9,6 @@ import {
   CircleHelp,
   KeyRound,
   Package,
-  PenLine,
   TriangleAlert,
 } from "lucide-react";
 import {
@@ -34,11 +33,6 @@ export const genericSettingsTabs = {
     order: 10,
     icon: Package,
   }),
-  "default-editors": tab({
-    label: "Default Editors",
-    order: 20,
-    icon: PenLine,
-  }),
   "access-tokens": tab({
     label: "Access Tokens",
     order: 30,
@@ -59,7 +53,6 @@ type GenericSettingsTab = keyof typeof genericSettingsTabs;
 const VIEWS: Record<GenericSettingsTab, Parameters<typeof settingsTab>[0]> = {
   "ai-assistant": "AiAssistant",
   "package-manager": "ConnectPackageManager",
-  "default-editors": "DefaultEditor",
   "access-tokens": "AccessTokens",
   "danger-zone": "DangerZone",
   about: "About",

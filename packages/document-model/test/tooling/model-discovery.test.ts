@@ -101,6 +101,7 @@ describe("document model discovery", () => {
       ["PH-PKG-DEFINITION-UNREGISTERED", LEDGER],
       ["PH-DM-DECLARATION-INVALID", "./document-models/ledger/ledger.json"],
     ]);
+    expect(report.diagnostics[1].repair).toContain("Fix the JSON syntax");
   });
 
   it("fails a directory with several entry modules and imports nothing", async () => {

@@ -35,7 +35,7 @@ export function documentModelPrompt({
     ...BEFORE,
     `3. Run \`${command}\`.`,
     `   - Success is exit 0 with \`converted ... every version keeps its definition\`. Read each \`Note:\` line. Changed stored names of modules and operations are expected, since action types stay the same. An input field that can now be undefined needs a reducer change that keeps behaviour.`,
-    `   - \`not converted\`, with a repair line under each reason: apply the repair and run the command again only if it edits this model's code, or a file in this project that imports it, in a way nothing else can observe. Otherwise stop and tell me, for example for a rename, \`--rename-conflicting-types\`, \`ph generate\`, the document model editor, rewriting the model, or leaving it as it is. Stop too if the same refusal returns.`,
+    `   - \`not converted\`, with a repair line under each reason: apply the repair and run the command again only if it edits this model's code, or a file in this project that imports it, in a way nothing else can observe. Otherwise stop and tell me, for example for a rename, \`--rename-conflicting-types\`, \`ph generate\`, rewriting the model, or leaving it as it is. Stop too if the same refusal returns.`,
     UNEXPECTED,
     `4. Run \`ph model check\` and the checks from step 2 again. ${FIX_WHAT_BROKE}`,
     "",

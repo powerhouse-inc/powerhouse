@@ -32,7 +32,6 @@ import {
   updateNode,
 } from "@powerhousedao/shared/document-drive";
 import type {
-  DocumentModelModule,
   DocumentOperations,
   Operation,
   PHBaseState,
@@ -51,7 +50,6 @@ import {
   createPresignedHeader,
   createZip,
   creationState,
-  documentModelDocumentType,
   garbageCollectV2,
   generateId,
   hasDerivedDocumentId,
@@ -146,8 +144,6 @@ function getDocumentTypeIcon(
   const documentType = document.header.documentType;
 
   switch (documentType) {
-    case "powerhouse/document-model":
-      return "document-model";
     case "powerhouse/app":
       return "app";
     case "powerhouse/document-editor":
@@ -195,25 +191,13 @@ export async function getDocumentExtension(
 ): Promise<string> {
   const documentType = document.header.documentType;
 
-  let rawExtension: string | undefined;
-
-  if (documentType === documentModelDocumentType) {
-    const globalState = (document.state as { global?: { extension?: string } })
-      .global;
-    rawExtension = globalState?.extension;
-  } else {
-    // document model modules are only available on the full reactor client
-    const reactorClient = getFullReactorClient();
-    if (reactorClient) {
-      const { results: documentModelModules } =
-        await reactorClient.read.getDocumentModelModules();
-      const module = documentModelModules.find(
-        (m: DocumentModelModule) => m.documentModel.global.id === documentType,
-      );
-      rawExtension = module?.utils.fileExtension;
-    }
-  }
-
+  const reactorClient = getFullReactorClient();
+  if (!reactorClient) return "";
+  const { results } = await reactorClient.read.getDocumentModelModules();
+  const module = results.find(
+    (model) => model.documentModel.global.id === documentType,
+  );
+  const rawExtension = module?.utils.fileExtension;
   return (rawExtension ?? "").replace(/^\.+|\.+$/g, "");
 }
 

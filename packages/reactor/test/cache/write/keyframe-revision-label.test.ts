@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { generateId } from "@powerhousedao/shared/document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../../src/actions/index.js";
@@ -14,7 +14,7 @@ import {
   createTestOperationStore,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 /**
@@ -22,16 +22,13 @@ const BRANCH = "main";
  * `header.revision[scope] === R + 1`. A keyframe's label is also where a replay
  * resumes, so a label one too high silently drops an operation.
  *
- * ADD_MODULE accumulates; an overwriting action would hide a dropped operation.
+ * ADD_ITEM accumulates; an overwriting action would hide a dropped operation.
  */
 function moduleIds(document: PHDocument): string[] {
   const global = (
-    document.state as Record<
-      string,
-      { specifications?: { modules?: { id: string }[] }[] }
-    >
+    document.state as Record<string, { items?: { id: string }[] }>
   ).global;
-  return (global.specifications?.[0]?.modules ?? []).map((m) => m.id);
+  return (global.items ?? []).map((m) => m.id);
 }
 
 describe("write cache snapshot revision labels", () => {
@@ -50,7 +47,7 @@ describe("write cache snapshot revision labels", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 30,
@@ -88,7 +85,7 @@ describe("write cache snapshot revision labels", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -105,7 +102,7 @@ describe("write cache snapshot revision labels", () => {
           ).toISOString(),
           hash: `h${i}`,
           skip: 0,
-          action: addModule({ id: `mod-${i}`, name: `m${i}` }) as never,
+          action: addItem({ id: `mod-${i}`, name: `m${i}` }) as never,
         });
       });
     }
@@ -216,7 +213,7 @@ describe("write cache snapshot revision labels", () => {
     /** A cache with nothing in memory over the same stores, as after a restart. */
     async function restarted(): Promise<KyselyWriteCache> {
       const registry = new DocumentModelRegistry();
-      registry.registerModules(documentModelDocumentModelModule);
+      registry.registerModules(Sample);
       const fresh = new KyselyWriteCache(keyframeStore, store, registry, {
         maxDocuments: 10,
         ringBufferSize: 30,

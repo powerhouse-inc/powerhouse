@@ -4,7 +4,7 @@ import { PackagesTab } from "@powerhousedao/connect-core/views";
 import { createPHStore, PHStoreProvider } from "@powerhousedao/reactor-browser";
 import type { DocumentModelLib } from "@powerhousedao/shared/document-model";
 import { act, cleanup, render, screen, within } from "@testing-library/react";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BrowserPackageManager } from "../package-manager.js";
 
@@ -36,6 +36,7 @@ describe("core's Packages tab over Connect's package manager", () => {
       name: "Common document models",
     });
     expect(within(models).getByText("powerhouse/document-drive")).toBeTruthy();
+    expect(within(models).queryByText("powerhouse/document-model")).toBeNull();
     expect(
       within(common).queryByRole("table", { name: "Common editors" }),
     ).toBeNull();
@@ -44,7 +45,7 @@ describe("core's Packages tab over Connect's package manager", () => {
     ).toBeNull();
   });
 
-  it("lists common's editors and drive app with the generic chrome", async () => {
+  it("lists only common's drive app with the generic chrome", async () => {
     await mountTab(true);
     const common = screen.getByRole("listitem", { name: "Common" });
     const apps = within(common).getByRole("table", {
@@ -52,8 +53,8 @@ describe("core's Packages tab over Connect's package manager", () => {
     });
     expect(within(apps).getByText("GenericDriveExplorer")).toBeTruthy();
     expect(
-      within(common).getByRole("table", { name: "Common editors" }),
-    ).toBeTruthy();
+      within(common).queryByRole("table", { name: "Common editors" }),
+    ).toBeNull();
   });
 
   it("shows a package added at runtime", async () => {
@@ -61,12 +62,12 @@ describe("core's Packages tab over Connect's package manager", () => {
     expect(screen.queryByRole("listitem", { name: "@acme/models" })).toBeNull();
     const pkg = {
       manifest: { name: "@acme/models" },
-      documentModels: [documentModelDocumentModelModule],
+      documentModels: [Sample],
       editors: [],
     } as unknown as DocumentModelLib;
     act(() => pm.addLocalPackage("@acme/models", pkg, "0.4.0"));
     const entry = await screen.findByRole("listitem", { name: "@acme/models" });
     expect(within(entry).getByText("0.4.0")).toBeTruthy();
-    expect(within(entry).getByText("powerhouse/document-model")).toBeTruthy();
+    expect(within(entry).getByText("test/sample")).toBeTruthy();
   });
 });

@@ -1,11 +1,10 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { setModelName } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * With the flag off the executor reads the deleted flag from the document meta
@@ -25,10 +24,7 @@ describe("document decisions", () => {
 
   async function build(documentDecisions: boolean): Promise<IReactor> {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions } });
     return builder.build();
   }
@@ -52,7 +48,7 @@ describe("document decisions", () => {
   }
 
   async function createDocument(target: IReactor) {
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: `doc-${Math.floor(performance.now() * 1000)}`,
     });
     const info = await target.create(document);
@@ -67,7 +63,7 @@ describe("document decisions", () => {
       const docId = await createDocument(reactor);
 
       const job = await reactor.execute(docId, "main", [
-        setModelName({ name: "ok" }),
+        setSampleName({ name: "ok" }),
       ]);
       await settle(reactor, job.id);
 
@@ -88,7 +84,7 @@ describe("document decisions", () => {
       await settle(reactor, deleteJob.id);
 
       const job = await reactor.execute(docId, "main", [
-        setModelName({ name: "after delete" }),
+        setSampleName({ name: "after delete" }),
       ]);
 
       await expect(settle(reactor, job.id)).rejects.toThrow(/deleted/i);

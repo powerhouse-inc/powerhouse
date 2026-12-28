@@ -17,7 +17,7 @@ import type {
   RemoteOperation,
 } from "./types.js";
 
-/** Convert SCREAMING_SNAKE_CASE to camelCase (e.g. "SET_MODEL_NAME" → "setModelName"). */
+/** Convert SCREAMING_SNAKE_CASE to camelCase (e.g. "ADD_ITEM" → "addItem"). */
 export function screamingSnakeToCamel(s: string): string {
   return s
     .toLowerCase()

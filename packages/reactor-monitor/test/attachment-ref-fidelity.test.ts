@@ -12,8 +12,7 @@ import type { AttachmentRef } from "@powerhousedao/reactor";
  * byte-identical. No byte transfer: `local-attachment-sync.test.ts` covers
  * the bytes.
  *
- * `baseDocumentModels` (DocumentModel, DocumentDrive, ReactorDrive -- the
- * monitor's in-process default set) has no document model with a field
+ * The monitor's default models have no field
  * dedicated to attachment references, so this rides the ref through
  * `DocumentDriveDocument`'s `FolderNode.name`: a plain string field carried
  * inside an action's input (`ADD_FOLDER`'s `name`), exactly how a real

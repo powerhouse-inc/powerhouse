@@ -282,11 +282,11 @@ import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
 // v2-required, under a derived id
 const document = module.utils.createDocument();
 await client.write.create(document);
-await client.write.createEmpty("powerhouse/document-model");
+await client.write.createEmpty(module.documentModel.global.id);
 await client.write.drives.create({ global: { name: "Drive" } });
 
 // legacy, for one document
-await client.write.createEmpty("powerhouse/document-model", {
+await client.write.createEmpty(module.documentModel.global.id, {
   signaturePolicy: "legacy",
 });
 await client.write.drives.create({

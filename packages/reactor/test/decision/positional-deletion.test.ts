@@ -1,19 +1,18 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   garbageCollect,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
 import { evaluateByPosition } from "../../src/decision/evaluation.js";
 import { documentDecisionModel } from "../../src/decision/document-decision-model.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * The stage's exit condition: a delete that arrives by sync timestamped in the
@@ -27,10 +26,7 @@ describe("positional deletion", () => {
 
   async function build(documentDecisions: boolean): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions } })
       .build();
   }
@@ -68,9 +64,9 @@ describe("positional deletion", () => {
   function moduleIds(document: { state: unknown }): string[] {
     const scopes = document.state as Record<
       string,
-      { specifications?: { modules?: { id: string }[] }[] }
+      { items?: { id: string }[] }
     >;
-    return (scopes.global.specifications?.[0]?.modules ?? []).map((m) => m.id);
+    return (scopes.global.items ?? []).map((m) => m.id);
   }
 
   it.each([false, true])(
@@ -79,7 +75,7 @@ describe("positional deletion", () => {
       source = await build(documentDecisions);
       target = await build(documentDecisions);
 
-      const document = createDocModelDocument({ id: "positional-doc" });
+      const document = createSampleDocument({ id: "positional-doc" });
       const created = await source.create(document);
       const createToken = await settle(source, created.id);
       const docId = document.header.id;
@@ -100,12 +96,12 @@ describe("positional deletion", () => {
 
       // The source writes one operation early and one late.
       const early = await source.execute(docId, "main", [
-        addModule({ id: "early", name: "early" }),
+        addItem({ id: "early", name: "early" }),
       ]);
       const earlyToken = await settle(source, early.id);
       vi.advanceTimersByTime(10_000);
       const late = await source.execute(docId, "main", [
-        addModule({ id: "late", name: "late" }),
+        addItem({ id: "late", name: "late" }),
       ]);
       const lateToken = await settle(source, late.id);
 
@@ -203,7 +199,7 @@ describe("positional deletion", () => {
             timestampUtcMs: "2026-01-01T00:00:00.000Z",
             action: {
               id: "a-1",
-              type: "ADD_MODULE",
+              type: "ADD_ITEM",
               scope: "global",
               timestampUtcMs: "2026-01-01T00:00:00.000Z",
               input: {},
@@ -283,7 +279,7 @@ describe("positional deletion", () => {
       source = await build(documentDecisions);
       target = await build(documentDecisions);
 
-      const document = createDocModelDocument({ id: "late-delete-doc" });
+      const document = createSampleDocument({ id: "late-delete-doc" });
       const created = await source.create(document);
       const createToken = await settle(source, created.id);
       const docId = document.header.id;
@@ -310,13 +306,13 @@ describe("positional deletion", () => {
       // The target writes one operation before that timestamp and one after.
       vi.setSystemTime(new Date("2026-01-01T00:00:00.500Z"));
       const beforeJob = await target.execute(docId, "main", [
-        addModule({ id: "before", name: "before" }),
+        addItem({ id: "before", name: "before" }),
       ]);
       await settle(target, beforeJob.id);
 
       vi.setSystemTime(new Date("2026-01-01T00:00:20.000Z"));
       const afterJob = await target.execute(docId, "main", [
-        addModule({ id: "after", name: "after" }),
+        addItem({ id: "after", name: "after" }),
       ]);
       await settle(target, afterJob.id);
 
@@ -378,7 +374,7 @@ describe("positional deletion", () => {
     earlierSource = await build(true);
     target = await build(true);
 
-    const document = createDocModelDocument({ id: "gap-retraction-doc" });
+    const document = createSampleDocument({ id: "gap-retraction-doc" });
     const created = await source.create(document);
     const createToken = await settle(source, created.id);
     const docId = document.header.id;
@@ -430,13 +426,13 @@ describe("positional deletion", () => {
     // The target writes on either side of the later delete.
     vi.setSystemTime(new Date("2026-01-01T00:00:00.500Z"));
     const beforeJob = await target.execute(docId, "main", [
-      addModule({ id: "before", name: "before" }),
+      addItem({ id: "before", name: "before" }),
     ]);
     await settle(target, beforeJob.id);
 
     vi.setSystemTime(new Date("2026-01-01T00:00:20.000Z"));
     const afterJob = await target.execute(docId, "main", [
-      addModule({ id: "after", name: "after" }),
+      addItem({ id: "after", name: "after" }),
     ]);
     await settle(target, afterJob.id);
 
@@ -503,19 +499,19 @@ describe("positional deletion", () => {
 
   it("keeps retracted what the first re-evaluated operation retracted", async () => {
     target = await build(true);
-    const document = createDocModelDocument({ id: "reach-retraction-doc" });
+    const document = createSampleDocument({ id: "reach-retraction-doc" });
     await settle(target, (await target.create(document)).id);
     const docId = document.header.id;
 
     vi.setSystemTime(new Date("2026-01-01T00:00:00.500Z"));
     const local = await target.execute(docId, "main", [
-      addModule({ id: "local", name: "local" }),
+      addItem({ id: "local", name: "local" }),
     ]);
     await settle(target, local.id);
 
     // Sorts before "local", so it heads a reshuffle that retracts index 0.
     const action = {
-      ...addModule({ id: "peer", name: "peer" }),
+      ...addItem({ id: "peer", name: "peer" }),
       timestampUtcMs: "2026-01-01T00:00:00.300Z",
     };
     const peer = await target.load(docId, "main", [
@@ -558,20 +554,20 @@ describe("positional deletion", () => {
     async (documentDecisions) => {
       target = await build(documentDecisions);
 
-      const document = createDocModelDocument({ id: "local-backdate-doc" });
+      const document = createSampleDocument({ id: "local-backdate-doc" });
       const created = await target.create(document);
       await settle(target, created.id);
       const docId = document.header.id;
 
       vi.setSystemTime(new Date("2026-01-01T00:00:00.500Z"));
       const beforeJob = await target.execute(docId, "main", [
-        addModule({ id: "before", name: "before" }),
+        addItem({ id: "before", name: "before" }),
       ]);
       await settle(target, beforeJob.id);
 
       vi.setSystemTime(new Date("2026-01-01T00:00:20.000Z"));
       const afterJob = await target.execute(docId, "main", [
-        addModule({ id: "after", name: "after" }),
+        addItem({ id: "after", name: "after" }),
       ]);
       await settle(target, afterJob.id);
 

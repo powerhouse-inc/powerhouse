@@ -3,8 +3,8 @@ import {
   ReactorBuilder,
   type InProcessReactorModule,
 } from "@powerhousedao/reactor";
-import { documentModelDocumentModelModule } from "document-model";
 import type { ILogger } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ function stubLogger(): ILogger {
 }
 
 function emptyDocument() {
-  return documentModelDocumentModelModule.utils.createDocument();
+  return Sample.utils.createDocument();
 }
 
 describe("resolveKeyframes", () => {

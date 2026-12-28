@@ -69,7 +69,7 @@ function item(
     },
     context: {
       documentId,
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       scope,
       branch: BRANCH,
       ordinal,
@@ -83,7 +83,7 @@ function relationship(type: string, index: number): OperationIndexEntry {
   return {
     id: generateId(),
     documentId: "parent",
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     scope: "document",
     branch: BRANCH,
     sourceRemote: "",
@@ -216,7 +216,7 @@ describe("catch-up duplicate guards", () => {
 
   const header = (documentId: string) => ({
     id: documentId,
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     slug: documentId,
     name: "doc",
   });
@@ -397,7 +397,7 @@ describe("catch-up duplicate guards", () => {
       {
         id: generateId(),
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "global",
         branch: BRANCH,
         sourceRemote: "",

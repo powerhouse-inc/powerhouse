@@ -4,7 +4,7 @@ import type {
   ISyncManager,
 } from "@powerhousedao/reactor";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type {
   GraphQLField,
   GraphQLNamedType,
@@ -75,8 +75,7 @@ const WRITE_HALF_QUERIES = Object.entries(WRITE_SIDE_QUERIES)
   .filter(([, binding]) => binding === "write")
   .map(([field]) => `Query.${field}`);
 
-const MODEL =
-  documentModelDocumentModelModule as unknown as DocumentModelModule;
+const MODEL = Sample as unknown as DocumentModelModule;
 const MODEL_TYPE = MODEL.documentModel.global.id;
 
 const stubDocument = {

@@ -10,9 +10,9 @@ export const FIND_DRIVES_QUERY = `
   }
 `;
 
-export const FIND_DOCUMENT_MODELS_QUERY = `
-  query FindDocumentModels {
-    findDocuments(search: { type: "powerhouse/document-model", parentId: "powerhouse" }) {
+export const FIND_GROUPS_QUERY = `
+  query FindGroups($type: String!) {
+    findDocuments(search: { type: $type, parentId: "powerhouse" }) {
       items {
         id
         name

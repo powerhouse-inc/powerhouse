@@ -1,19 +1,18 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Grant, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   AUTH_NO_GRANT_REASON,
   garbageCollect,
   initializeAuth,
   removeGrant,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 type AppliedOperation = {
   action: string;
@@ -33,10 +32,7 @@ describe("convergence", () => {
 
   async function build(authEnforcement = false): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { documentDecisions: true, authEnforcement },
       })
@@ -113,7 +109,7 @@ describe("convergence", () => {
       deleter = await build(authEnforcement);
       writer = await build(authEnforcement);
 
-      const document = createDocModelDocument({ id: "convergence-doc" });
+      const document = createSampleDocument({ id: "convergence-doc" });
       const created = await deleter.create(document);
       const createToken = await settle(deleter, created.id);
       const docId = document.header.id;
@@ -129,13 +125,13 @@ describe("convergence", () => {
       // The writer builds history either side of a delete it does not have yet.
       vi.setSystemTime(new Date("2026-01-01T00:00:00.500Z"));
       const beforeJob = await writer.execute(docId, "main", [
-        addModule({ id: "before", name: "before" }),
+        addItem({ id: "before", name: "before" }),
       ]);
       await settle(writer, beforeJob.id);
 
       vi.setSystemTime(new Date("2026-01-01T00:00:20.000Z"));
       const afterJob = await writer.execute(docId, "main", [
-        addModule({ id: "after", name: "after" }),
+        addItem({ id: "after", name: "after" }),
       ]);
       await settle(writer, afterJob.id);
 
@@ -207,7 +203,7 @@ describe("convergence", () => {
     writer = await build(true);
     const revoker = deleter;
 
-    const document = createDocModelDocument({ id: "revocation-race-doc" });
+    const document = createSampleDocument({ id: "revocation-race-doc" });
     const created = await revoker.create(document);
     const createToken = await settle(revoker, created.id);
     const docId = document.header.id;
@@ -225,7 +221,7 @@ describe("convergence", () => {
     // Offline, under the grant it still holds.
     vi.setSystemTime(new Date("2026-01-01T00:10:05.000Z"));
     const write = await writer.execute(docId, "main", [
-      addModule({ id: "assistant-write", name: "assistant-write" }),
+      addItem({ id: "assistant-write", name: "assistant-write" }),
     ]);
     await settle(writer, write.id);
 

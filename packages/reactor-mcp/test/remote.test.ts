@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -12,7 +13,6 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,8 +36,8 @@ beforeEach(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
+        Sample,
+        driveDocumentModelModule,
       ]),
     )
     .withSigner(await createP256Signer())
@@ -81,13 +81,16 @@ describe("createRemoteServer", () => {
   it("creates a document filed in a drive, each write through the client", async () => {
     let writes = 0;
     const client = await connect({
-      documentModels: () => baseDocumentModels,
+      documentModels: () => [
+        ...baseDocumentModels,
+        Sample as unknown as DocumentModelModule,
+      ],
       onWrite: () => {
         writes++;
       },
     });
     const created = await call(client, "createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       name: "Filed",
       driveId: DRIVE,
     });
@@ -110,8 +113,8 @@ describe("createRemoteServer", () => {
     const added = await call(client, "addActions", {
       documentId,
       actions: [
-        { type: "SET_MODEL_NAME", input: { name: "One" } },
-        { type: "SET_MODEL_ID", input: { id: "test/one" } },
+        { type: "SET_SAMPLE_NAME", input: { name: "One" } },
+        { type: "SET_SAMPLE_DESCRIPTION", input: { description: "test/one" } },
       ],
     });
     expect(added.isError).toBeFalsy();
@@ -158,10 +161,10 @@ describe("createRemoteServer", () => {
       },
     });
     const result = await call(client, "createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
     });
     expect(result.isError).toBe(true);
-    expect(missing).toEqual(["powerhouse/document-model"]);
+    expect(missing).toEqual(["test/sample"]);
     expect(writes).toBe(0);
   });
 });

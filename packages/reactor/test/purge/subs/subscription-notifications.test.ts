@@ -1,9 +1,9 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   generateId,
   type ISigner,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import { setModelName } from "document-model";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
@@ -13,7 +13,7 @@ import {
   type PurgeMarkerContext,
   type ReadModelIndexedEvent,
 } from "../../../src/events/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { TRUST_ANY_SIGNER } from "../../utils/signed-as.js";
 import { signedPurgeMarker } from "../helpers.js";
@@ -89,7 +89,7 @@ describe("subscription notifications for a purge marker [Postgres]", () => {
   });
 
   async function createDocument(): Promise<string> {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     await succeeded(
       receiver.reactor,
       (await receiver.reactor.create(document)).id,
@@ -98,7 +98,7 @@ describe("subscription notifications for a purge marker [Postgres]", () => {
       receiver.reactor,
       (
         await receiver.reactor.execute(document.header.id, "main", [
-          setModelName({ name: "held" }),
+          setSampleName({ name: "held" }),
         ])
       ).id,
     );

@@ -23,7 +23,7 @@ Returns package names that contain the specified document type.
 
 ```ts
 const names = await client.getPackagesByDocumentType(
-  "powerhouse/document-model",
+  "powerhouse/reactor-group",
 );
 ```
 

@@ -195,7 +195,7 @@ The parse returns the branded type that the state field expects.
 
 ## Use the scalar in a document model
 
-Declare `scalar Iban` once, in the state schema. The Vetra document-model editor merges the state and operation schemas, so a second declaration is a duplicate type there. Then use `Iban` like any other type, in state types and in operation inputs:
+Declare `scalar Iban` once, in the state schema. Then use `Iban` like any other type, in state types and in operation inputs:
 
 ```graphql title="State schema"
 scalar Iban

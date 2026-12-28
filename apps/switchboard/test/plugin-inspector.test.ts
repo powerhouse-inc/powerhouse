@@ -4,11 +4,8 @@
  * file, gone at shutdown).
  */
 import type { HostPlugin, ResolvedPlugin } from "@powerhousedao/host-core";
-import {
-  documentModelDocumentModelModule,
-  type DocumentModelModule,
-  type ILogger,
-} from "document-model";
+import type { DocumentModelModule, ILogger } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,11 +40,10 @@ function moduleOf(
   name: string,
   version?: number,
 ): DocumentModelModule {
-  const base =
-    documentModelDocumentModelModule as unknown as DocumentModelModule;
+  const base = Sample as unknown as DocumentModelModule;
   return {
     ...base,
-    ...(version === undefined ? {} : { version }),
+    version,
     documentModel: {
       ...base.documentModel,
       global: { ...base.documentModel.global, id, name },

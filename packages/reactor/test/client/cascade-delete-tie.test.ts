@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
@@ -23,10 +23,7 @@ describe("cascade delete in one millisecond", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            documentModelDocumentModelModule as never,
-            driveDocumentModelModule as never,
-          ])
+          .withDocumentModelSources([Sample, driveDocumentModelModule])
           .withExecutorConfig({
             maxConcurrency: 2,
             featureFlags: CASCADE_TIE_FLAGS,

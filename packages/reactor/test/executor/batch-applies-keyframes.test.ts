@@ -1,9 +1,9 @@
-import type { Action, PHDocument } from "@powerhousedao/shared/document-model";
 import {
-  setModelName,
-  setModelDescription,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+  setSampleName,
+  setSampleDescription,
+  Sample,
+} from "document-model/test/sample";
+import type { Action, PHDocument } from "@powerhousedao/shared/document-model";
 import { describe, expect, it, vi } from "vitest";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
 import { SnapshotPosition } from "../../src/cache/write-cache-types.js";
@@ -21,7 +21,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "doc-1";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const KEYFRAME_INTERVAL = 10;
 
 /**
@@ -58,8 +58,8 @@ describe("batched applies: keyframes", () => {
     for (let i = 0; i < count; i++) {
       out.push(
         i % 2 === 0
-          ? setModelName({ name: `n-${i}` })
-          : setModelDescription({ description: `d-${i}` }),
+          ? setSampleName({ name: `n-${i}` })
+          : setSampleDescription({ description: `d-${i}` }),
       );
     }
     return out;
@@ -81,7 +81,7 @@ describe("batched applies: keyframes", () => {
     const writeCache = new KyselyWriteCache(
       keyframeStore,
       operationStore,
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       {
         maxDocuments: 100,
         ringBufferSize: 10,
@@ -114,7 +114,7 @@ describe("batched applies: keyframes", () => {
 
     const executor = new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       operationStore,
       createTestEventBus(),
       writeCache,

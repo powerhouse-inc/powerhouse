@@ -64,7 +64,7 @@ export const REMOTE_INFO = {
   syncChannels: ["gql"],
 };
 
-export const REMOTE_DOCUMENT_TYPES = [DRIVE_TYPE, "powerhouse/document-model"];
+export const REMOTE_DOCUMENT_TYPES = [DRIVE_TYPE, "test/sample"];
 
 /**
  * The `SwitchboardFacts` answer; `over` replaces parts of it. `onDemand`

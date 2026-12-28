@@ -1,3 +1,4 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type {
   Action,
   DocumentModelModule,
@@ -5,20 +6,18 @@ import type {
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   createPresignedHeader,
   v2RequiredProtocolVersions,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../src/actions/index.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule, IReactor } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /** Drops the signature protocol from whatever document it is handed. */
 function downgrading(document: PHDocument): PHDocument {
@@ -29,16 +28,16 @@ function downgrading(document: PHDocument): PHDocument {
 }
 
 const v1 = {
-  ...documentModelDocumentModelModule,
+  ...Sample,
   version: 1,
 } as unknown as DocumentModelModule;
 
 const v2 = {
-  ...documentModelDocumentModelModule,
+  ...Sample,
   version: 2,
   reducer: ((...args: Parameters<DocumentModelModule["reducer"]>) =>
     downgrading(
-      documentModelDocumentModelModule.reducer(...(args as [never, never])),
+      Sample.reducer(...(args as [never, never])),
     )) as DocumentModelModule["reducer"],
 } as unknown as DocumentModelModule;
 
@@ -100,7 +99,7 @@ describe("protocolVersions are fixed at creation", () => {
       .withUpgradeManifests([manifest])
       .withExecutorConfig({ signatureVerification: "enforce" })
       .buildModule();
-    const base = createDocModelDocument();
+    const base = createSampleDocument();
     const document: PHDocument = {
       ...base,
       header: createPresignedHeader(
@@ -147,7 +146,7 @@ describe("protocolVersions are fixed at creation", () => {
     );
 
     const unsigned = await execute(documentId, [
-      { ...addModule({ id: "u", name: "u" }) },
+      { ...addItem({ id: "u", name: "u" }) },
     ]);
     expect(unsigned.status).toBe(JobStatus.FAILED);
     expect(unsigned.error?.message).toContain("[UNSIGNED_REQUIRED]");
@@ -178,7 +177,7 @@ describe("protocolVersions are fixed at creation", () => {
 
   it("survives a model reducer that rewrites the header", async () => {
     const documentId = await upgradedV2Document();
-    const action = addModule({ id: "m", name: "m" });
+    const action = addItem({ id: "m", name: "m" });
 
     const job = await execute(documentId, [await signed(action, documentId)]);
 

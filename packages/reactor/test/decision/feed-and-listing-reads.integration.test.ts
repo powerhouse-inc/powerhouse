@@ -1,3 +1,4 @@
+import { Sample, setSampleName } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
@@ -5,7 +6,6 @@ import {
   normalizeDocumentModelVersion,
   setGrant,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, setModelName } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createDocumentAction,
@@ -18,7 +18,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import type { IDocumentView } from "../../src/storage/interfaces.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const READER = "0xReader";
 const OUTSIDER = "0xOutsider";
@@ -41,10 +41,7 @@ describe("feed and listing reads", () => {
     const module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            documentModelDocumentModelModule as never,
-            driveDocumentModelModule as never,
-          ])
+          .withDocumentModelSources([Sample, driveDocumentModelModule])
           .withExecutorConfig({
             featureFlags: {
               documentDecisions: true,
@@ -64,7 +61,7 @@ describe("feed and listing reads", () => {
     client: ReactorClient,
     id: string,
   ): Promise<string> {
-    await client.create(createDocModelDocument({ id }));
+    await client.create(createSampleDocument({ id }));
     await client.execute(id, "main", [
       initializeAuth({
         version: 1,
@@ -97,7 +94,7 @@ describe("feed and listing reads", () => {
   }
 
   async function createOpen(client: ReactorClient, id: string) {
-    await client.create(createDocModelDocument({ id }));
+    await client.create(createSampleDocument({ id }));
     return id;
   }
 
@@ -106,7 +103,7 @@ describe("feed and listing reads", () => {
     client: ReactorClient,
     id: string,
   ): Promise<string> {
-    const { header, state } = createDocModelDocument({ id });
+    const { header, state } = createSampleDocument({ id });
     await client.execute(id, "main", [
       createDocumentAction({
         model: header.documentType,
@@ -176,7 +173,7 @@ describe("feed and listing reads", () => {
   }
 
   function touchOpen(client: ReactorClient, id: string) {
-    return client.execute(id, "main", [setModelName({ name: `n-${id}` })]);
+    return client.execute(id, "main", [setSampleName({ name: `n-${id}` })]);
   }
 
   /** Every document id an event names, in its documents or its context. */
@@ -420,7 +417,7 @@ describe("feed and listing reads", () => {
           ],
         }),
       ]);
-      await client.execute(id, "main", [setModelName({ name: "secret" })]);
+      await client.execute(id, "main", [setSampleName({ name: "secret" })]);
 
       const narrowed = await client.find(
         { ids: [id] },
@@ -443,7 +440,7 @@ describe("feed and listing reads", () => {
       const served: PHDocument[] = [];
       let pages = 1;
       let page = await client.find(
-        { type: documentModelDocumentModelModule.documentModel.global.id },
+        { type: Sample.documentModel.global.id },
         { subject: { address: OUTSIDER } },
         { cursor: "0", limit: 1 },
       );

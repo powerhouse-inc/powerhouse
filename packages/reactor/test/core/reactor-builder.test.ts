@@ -1,4 +1,4 @@
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { ILogger } from "document-model";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
@@ -128,14 +128,12 @@ describe("ReactorBuilder", () => {
     });
 
     it("registers live-module sources on the registry without a manifest", async () => {
-      const builder = new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule,
-      ]);
+      const builder = new ReactorBuilder().withDocumentModelSources([Sample]);
 
       const module = await builder.buildModule();
       try {
         const registered = module.documentModelRegistry.getModule(
-          documentModelDocumentModelModule.documentModel.global.id,
+          Sample.documentModel.global.id,
         );
         expect(registered).toBeDefined();
         expect(builder.getResolvedModelManifest()).toBeUndefined();
@@ -196,8 +194,8 @@ describe("ReactorBuilder", () => {
     it("resolves a package source by specifier", async () => {
       const builder = new ReactorBuilder().withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
       ]);
 
@@ -206,8 +204,8 @@ describe("ReactorBuilder", () => {
         const manifest = builder.getResolvedModelManifest();
         expect(manifest).toHaveLength(1);
         expect(manifest![0].spec.module).toEqual({
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         });
         expect(
           module.documentModelRegistry.getModule(manifest![0].documentType),
@@ -219,11 +217,11 @@ describe("ReactorBuilder", () => {
 
     it("dedupes by documentType@version: importable source backfills a live module", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule])
+        .withDocumentModelSources([Sample])
         .withDocumentModelSources([
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
         ]);
 
@@ -267,27 +265,24 @@ describe("ReactorBuilder", () => {
 
     it("rejects models registered only as live modules", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([
-          ...FIXTURE_SOURCES,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([...FIXTURE_SOURCES, Sample])
         .withWorkerPool({
           numWorkers: 1,
           factory: (index) => new FakeWorker(index),
         });
 
       await expect(builder.buildModule()).rejects.toThrow(
-        /only as live modules.*powerhouse\/document-model/,
+        /only as live modules.*test\/sample/,
       );
     });
 
     it("accepts a live module when an importable source covers the same model", async () => {
       const builder = new ReactorBuilder()
         .withDocumentModelSources([
-          documentModelDocumentModelModule,
+          Sample,
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
         ])
         .withWorkerPool({
@@ -304,9 +299,7 @@ describe("ReactorBuilder", () => {
     });
 
     it("does not restrict live modules when no pool is configured", async () => {
-      const builder = new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule,
-      ]);
+      const builder = new ReactorBuilder().withDocumentModelSources([Sample]);
 
       const module = await builder.buildModule();
       module.reactor.kill();
@@ -753,7 +746,7 @@ describe("ReactorBuilder", () => {
 
     // A type the boot sources leave out, so creating one runs the loader.
     async function loadBeta(reactor: IReactor): Promise<void> {
-      const document = documentModelDocumentModelModule.utils.createDocument();
+      const document = Sample.utils.createDocument();
       document.header.documentType = "test/beta";
       await reactor.create(document);
     }
@@ -793,7 +786,7 @@ describe("ReactorBuilder", () => {
 
     it("lists run-time loads without a pool", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule])
+        .withDocumentModelSources([Sample])
         .withDocumentModelLoader(betaLoader);
       const module = await builder.buildModule();
       try {

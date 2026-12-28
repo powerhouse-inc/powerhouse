@@ -1,14 +1,14 @@
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  setModelName,
-  type DocumentModelDocument,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+  setSampleName,
+  type SampleDocument,
+  Sample,
+} from "document-model/test/sample";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { BatchLoadRequest, IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * Regression test for the orphan reshuffle bug. Two `loadBatch` calls land on
@@ -28,13 +28,13 @@ describe("cross-batch FIFO regression", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
     const builderA = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
     reactorA = await builderA.build();
 
     const builderB = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
     reactorB = await builderB.build();
@@ -47,7 +47,7 @@ describe("cross-batch FIFO regression", () => {
   });
 
   it("serializes two load batches for the same (doc, scope, branch) via externalDeps and prevents orphan reshuffle", async () => {
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "fifo-regression-doc",
       slug: "fifo-regression-doc",
     });
@@ -66,7 +66,7 @@ describe("cross-batch FIFO regression", () => {
     for (let i = 0; i < 11; i++) {
       vi.advanceTimersByTime(1000);
       const job = await reactorA.execute(document.header.id, "main", [
-        setModelName({ name: `A${i}` }),
+        setSampleName({ name: `A${i}` }),
       ]);
       await waitForJobCompletion(reactorA, job.id);
     }
@@ -147,17 +147,16 @@ describe("cross-batch FIFO regression", () => {
     const sinkIds = bGlobalOps.global.results.map((op) => op.id);
     expect(sinkIds).toEqual(sourceIds);
 
-    const resultB = await reactorB.get<DocumentModelDocument>(
-      document.header.id,
-      { branch: "main" },
-    );
+    const resultB = await reactorB.get<SampleDocument>(document.header.id, {
+      branch: "main",
+    });
     expect(resultB.state.global.name).toBe("A10");
 
     expect(tokenB1.coordinates.length).toBeGreaterThan(0);
   });
 
   it("head-of-line blocks the second batch on the same sub-queue even without externalDeps", async () => {
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "fifo-hol-doc",
       slug: "fifo-hol-doc",
     });
@@ -176,7 +175,7 @@ describe("cross-batch FIFO regression", () => {
     for (let i = 0; i < 8; i++) {
       vi.advanceTimersByTime(1000);
       const job = await reactorA.execute(document.header.id, "main", [
-        setModelName({ name: `A${i}` }),
+        setSampleName({ name: `A${i}` }),
       ]);
       await waitForJobCompletion(reactorA, job.id);
     }

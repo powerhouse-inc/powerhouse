@@ -1,11 +1,10 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   initializeAuth,
   positionalOperations,
   undo,
@@ -41,7 +40,7 @@ const grants: Grant[] = [
     capability: {
       can: "execute",
       scope: "global",
-      operation: ["ADD_MODULE", "RETRACT"],
+      operation: ["ADD_ITEM", "RETRACT"],
     },
   },
 ];
@@ -112,10 +111,8 @@ describe("base-reducer 3 undo signed by its author", () => {
     module: InProcessReactorModule,
     docId: string,
   ): Promise<string[]> {
-    const served = await module.reactor.get<DocumentModelDocument>(docId);
-    return served.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const served = await module.reactor.get<SampleDocument>(docId);
+    return served.state.global.items.map((entry) => entry.id);
   }
 
   async function verdicts(module: InProcessReactorModule, docId: string) {
@@ -156,7 +153,7 @@ describe("base-reducer 3 undo signed by its author", () => {
       timestampUtcMs: stamp(1),
     });
     expect(auth.error?.message ?? auth.status).toBe(JobStatus.READ_READY);
-    const added = await writer(docId, addModule({ id: "m1", name: "m1" }), 2);
+    const added = await writer(docId, addItem({ id: "m1", name: "m1" }), 2);
     expect(added.error?.message ?? added.status).toBe(JobStatus.READ_READY);
 
     const retraction = await authorRetraction(host.reactor, docId);
@@ -169,7 +166,7 @@ describe("base-reducer 3 undo signed by its author", () => {
     const docId = await undoneByWriter();
 
     expect(await verdicts(host, docId)).toEqual([
-      { type: "ADD_MODULE", signer: WRITER, denied: false },
+      { type: "ADD_ITEM", signer: WRITER, denied: false },
       { type: "RETRACT", signer: WRITER, denied: false },
     ]);
     expect(await modules(host, docId)).toEqual([]);
@@ -190,11 +187,7 @@ describe("base-reducer 3 undo signed by its author", () => {
   it("keeps the undo applied when a later backdated write re-decides it", async () => {
     const docId = await undoneByWriter();
 
-    const backdated = await writer(
-      docId,
-      addModule({ id: "m2", name: "m2" }),
-      2,
-    );
+    const backdated = await writer(docId, addItem({ id: "m2", name: "m2" }), 2);
     expect(backdated.error?.message ?? backdated.status).toBe(
       JobStatus.READ_READY,
     );

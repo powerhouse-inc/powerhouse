@@ -1,5 +1,4 @@
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { sql, type Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { InProcessReactorClientModule } from "../../src/core/types.js";
@@ -7,7 +6,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { ReactorWriteClient } from "../../src/client/write-client.js";
 import { REACTOR_SCHEMA } from "../../src/storage/migrations/migrator.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
 /**
@@ -23,9 +22,7 @@ describe("the write path without the document view", () => {
   beforeEach(async () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
       .buildModule();
@@ -45,7 +42,7 @@ describe("the write path without the document view", () => {
   }
 
   it("resolves a slug, commits and describes, while a read fails", async () => {
-    const document = createDocModelDocument({ slug: "kept-slug" });
+    const document = createSampleDocument({ slug: "kept-slug" });
     await (
       await module.write.create(document)
     ).readable;
@@ -55,7 +52,7 @@ describe("the write path without the document view", () => {
     await renameViewTables();
 
     const handle = await module.write.execute("kept-slug", "main", [
-      documentModelDocumentModelModule.actions.setModelName({
+      Sample.actions.setSampleName({
         name: "written without the view",
       }),
     ]);

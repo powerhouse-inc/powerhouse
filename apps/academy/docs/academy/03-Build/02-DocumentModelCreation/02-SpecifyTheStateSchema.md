@@ -1,5 +1,9 @@
 # Specify the state schema
 
+:::warning[Powerhouse 6.4]
+The editor walkthrough uses an earlier version of Vetra Studio. In 6.4, run `ph generate document-model --name TodoList`. Declare the state in `document-models/todo-list/v1/definition.ts` and the operations under `v1/modules/`. Use the GraphQL examples here to identify the fields and inputs.
+:::
+
 :::note[Builds on the Manual Todo tutorial]
 This is the same step from the [Manual Todo tutorial](/academy/Build/ManualTodoTutorial/DefineToDoListDocumentModel), covered here in depth. The Mastery Track's only addition is the computed `stats` field — if you've done the basic build, skim to the stats parts.
 :::

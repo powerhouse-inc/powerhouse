@@ -21,7 +21,6 @@ import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import fs from "node:fs";
 import path from "node:path";
 import { ReactorMcpInstructions } from "./server.js";
@@ -62,9 +61,8 @@ export interface RemoteToolClientOptions {
   onWrite?: () => void;
 }
 
-/** The models every host has: document models, drives, reactor drives, groups. */
+/** The models every host has: drives, reactor drives, groups. */
 export const baseDocumentModels: readonly DocumentModelModule[] = [
-  documentModelDocumentModelModule as unknown as DocumentModelModule,
   driveDocumentModelModule as unknown as DocumentModelModule,
   reactorDriveDocumentModelModule as unknown as DocumentModelModule,
   ReactorGroupV1 as unknown as DocumentModelModule,

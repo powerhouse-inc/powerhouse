@@ -11,8 +11,8 @@ import {
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { DocumentModelController } from "document-model";
 import { afterAll, describe, expect, it } from "vitest";
+import { ReactorGroupController } from "./reactor-group-controller.js";
 
 const SWITCHBOARD_URL =
   process.env.SWITCHBOARD_URL ?? "http://localhost:4001/graphql";
@@ -36,8 +36,12 @@ const createdDocumentIds: string[] = [];
 /** A document the test's signer created under the drive and named `name`. */
 async function createNamed(name: string): Promise<string> {
   const controller = await RemoteDocumentController.pull(
-    DocumentModelController,
-    { ...signing, mode: "batch", parentIdentifier: DRIVE_ID },
+    ReactorGroupController,
+    {
+      ...signing,
+      mode: "batch",
+      parentIdentifier: DRIVE_ID,
+    },
   );
   controller.setName({ name });
   await controller.push();
@@ -60,7 +64,7 @@ describe("RemoteDocumentController e2e", () => {
   it("creates a new document, pushes actions, and verifies state", async () => {
     // Create a controller for a new document (no documentId)
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -99,7 +103,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Pull via RemoteDocumentController
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -114,7 +118,7 @@ describe("RemoteDocumentController e2e", () => {
 
   it("chains multiple actions and pushes them in a single batch", async () => {
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -126,8 +130,8 @@ describe("RemoteDocumentController e2e", () => {
     // Chain multiple actions
     controller
       .setName({ name: "Batch Test" })
-      .setModelName({ name: "BatchModel" })
-      .setModelDescription({ description: "A batch-created model" });
+      .setGroupName({ name: "BatchModel" })
+      .setGroupDescription({ description: "A batch-created model" });
 
     expect(controller.status.pendingActionCount).toBe(3);
 
@@ -144,7 +148,7 @@ describe("RemoteDocumentController e2e", () => {
 
   it("wraps an existing local controller with RemoteDocumentController.from", async () => {
     // Create and configure a local controller
-    const local = new DocumentModelController();
+    const local = new ReactorGroupController();
     local.setName({ name: "From Local" });
 
     // Wrap with remote capabilities
@@ -160,7 +164,7 @@ describe("RemoteDocumentController e2e", () => {
     expect(remote.header.name).toBe("From Local");
 
     // Add a new action through the remote controller
-    remote.setModelName({ name: "RemoteModel" });
+    remote.setGroupName({ name: "RemoteModel" });
     expect(remote.status.pendingActionCount).toBe(1);
 
     // Push creates document on remote + pushes action
@@ -174,7 +178,7 @@ describe("RemoteDocumentController e2e", () => {
   it("push then pull roundtrip preserves state", async () => {
     // Create and push a document
     const controller1 = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -185,7 +189,7 @@ describe("RemoteDocumentController e2e", () => {
 
     controller1
       .setName({ name: "Roundtrip Test" })
-      .setModelDescription({ description: "Initial description" });
+      .setGroupDescription({ description: "Initial description" });
     await controller1.push();
     const docId = controller1.status.documentId;
     createdDocumentIds.push(docId);
@@ -194,7 +198,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Pull the same document with a new controller instance
     const controller2 = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -207,7 +211,7 @@ describe("RemoteDocumentController e2e", () => {
     expect(controller2.state.global.description).toBe("Initial description");
 
     // Push state changes from the second controller
-    controller2.setModelDescription({
+    controller2.setGroupDescription({
       description: "Updated via Controller 2",
     });
     await controller2.push();
@@ -221,7 +225,7 @@ describe("RemoteDocumentController e2e", () => {
 
   it("second SET_NAME after push correctly sends SET_NAME (not UPGRADE_DOCUMENT)", async () => {
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -259,7 +263,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Create a controller with a signer
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -282,14 +286,11 @@ describe("RemoteDocumentController e2e", () => {
     const pushedSignature = pushedSigner!.signatures[0];
 
     // Pull the same document with a fresh controller
-    const pulled = await RemoteDocumentController.pull(
-      DocumentModelController,
-      {
-        ...signing,
-        documentId: docId,
-        mode: "batch",
-      },
-    );
+    const pulled = await RemoteDocumentController.pull(ReactorGroupController, {
+      ...signing,
+      documentId: docId,
+      mode: "batch",
+    });
 
     // Find the SET_NAME operation in global scope
     const globalOps = pulled.operations["global"];
@@ -312,7 +313,7 @@ describe("RemoteDocumentController e2e", () => {
 
   it("reports correct remote revision after push", async () => {
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
 
@@ -336,7 +337,7 @@ describe("RemoteDocumentController e2e", () => {
   it("reject strategy: throws ConflictError when remote has new operations", async () => {
     // Controller A creates a document and pushes
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -351,7 +352,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Controller B pulls the same document with reject strategy
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -361,11 +362,11 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     // Controller A pushes a change
-    controllerA.setModelDescription({ description: "A's change" });
+    controllerA.setGroupDescription({ description: "A's change" });
     await controllerA.push();
 
     // Controller B makes a local change and tries to push — should fail
-    controllerB.setModelDescription({ description: "B's change" });
+    controllerB.setGroupDescription({ description: "B's change" });
 
     let caughtError: ConflictError | undefined;
     try {
@@ -385,7 +386,7 @@ describe("RemoteDocumentController e2e", () => {
   it("rebase strategy: rebases local actions on top of remote changes", async () => {
     // Controller A creates a document and pushes
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -400,7 +401,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Controller B pulls the same document with rebase strategy
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -410,7 +411,7 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     // Controller A pushes a change (description)
-    controllerA.setModelDescription({ description: "A's description" });
+    controllerA.setGroupDescription({ description: "A's description" });
     await controllerA.push();
 
     // Controller B makes a different change (name) and pushes — should rebase
@@ -427,7 +428,7 @@ describe("RemoteDocumentController e2e", () => {
   it("merge callback: custom handler receives conflict info and resolves", async () => {
     // Controller A creates a document and pushes
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -444,7 +445,7 @@ describe("RemoteDocumentController e2e", () => {
 
     // Controller B pulls with a custom merge handler
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -466,7 +467,7 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     // Controller A pushes a change
-    controllerA.setModelDescription({ description: "A's description" });
+    controllerA.setGroupDescription({ description: "A's description" });
     await controllerA.push();
 
     // Controller B makes a local change and pushes with merge
@@ -486,7 +487,7 @@ describe("RemoteDocumentController e2e", () => {
   it("reject strategy: conflict info contains only operations since last pull for conflicting scope", async () => {
     // Controller A creates a document and pushes two actions
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -495,14 +496,14 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     controllerA.setName({ name: "Scope Test" });
-    controllerA.setModelDescription({ description: "Initial" });
+    controllerA.setGroupDescription({ description: "Initial" });
     await controllerA.push();
     const docId = controllerA.status.documentId;
     createdDocumentIds.push(docId);
 
     // Controller B pulls — knows the current revision
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -515,8 +516,8 @@ describe("RemoteDocumentController e2e", () => {
     expect(knownRevision).toBeGreaterThan(0);
 
     // Controller A pushes more actions (advances remote past B's known revision)
-    controllerA.setModelDescription({ description: "A's update 1" });
-    controllerA.setModelDescription({ description: "A's update 2" });
+    controllerA.setGroupDescription({ description: "A's update 1" });
+    controllerA.setGroupDescription({ description: "A's update 2" });
     await controllerA.push();
 
     // Controller B makes a local change and tries to push — should fail with conflict
@@ -546,7 +547,7 @@ describe("RemoteDocumentController e2e", () => {
   it("incremental pull fetches only new operations via cursor", async () => {
     // Create a document and push initial actions
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -555,14 +556,14 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     controllerA.setName({ name: "Cursor Test" });
-    controllerA.setModelDescription({ description: "Initial" });
+    controllerA.setGroupDescription({ description: "Initial" });
     await controllerA.push();
     const docId = controllerA.status.documentId;
     createdDocumentIds.push(docId);
 
     // Pull the document — establishes cursor
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -574,8 +575,8 @@ describe("RemoteDocumentController e2e", () => {
     expect(opsAfterFirstPull).toBeGreaterThan(0);
 
     // Controller A pushes more actions
-    controllerA.setModelDescription({ description: "Update 1" });
-    controllerA.setModelDescription({ description: "Update 2" });
+    controllerA.setGroupDescription({ description: "Update 1" });
+    controllerA.setGroupDescription({ description: "Update 2" });
     await controllerA.push();
 
     // Controller B pulls again — should use cursor for incremental fetch
@@ -589,7 +590,7 @@ describe("RemoteDocumentController e2e", () => {
 
   it("multiple push-pull cycles accumulate operations correctly", async () => {
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -599,22 +600,22 @@ describe("RemoteDocumentController e2e", () => {
 
     // Cycle 1: push initial actions
     controller.setName({ name: "Multi-cycle Test" });
-    controller.setModelDescription({ description: "Cycle 1" });
+    controller.setGroupDescription({ description: "Cycle 1" });
     await controller.push();
     createdDocumentIds.push(controller.status.documentId);
 
     const opsAfterCycle1 = controller.operations["global"]?.length ?? 0;
 
     // Cycle 2: push more actions (pull happens inside push)
-    controller.setModelDescription({ description: "Cycle 2" });
-    controller.setModelName({ name: "CycleModel" });
+    controller.setGroupDescription({ description: "Cycle 2" });
+    controller.setGroupName({ name: "CycleModel" });
     await controller.push();
 
     const opsAfterCycle2 = controller.operations["global"]?.length ?? 0;
     expect(opsAfterCycle2).toBe(opsAfterCycle1 + 2);
 
     // Cycle 3: one more push
-    controller.setModelDescription({ description: "Cycle 3" });
+    controller.setGroupDescription({ description: "Cycle 3" });
     await controller.push();
 
     const opsAfterCycle3 = controller.operations["global"]?.length ?? 0;
@@ -626,7 +627,7 @@ describe("RemoteDocumentController e2e", () => {
     expect(controller.state.global.name).toBe("CycleModel");
 
     // Fresh pull should have the same operation count
-    const fresh = await RemoteDocumentController.pull(DocumentModelController, {
+    const fresh = await RemoteDocumentController.pull(ReactorGroupController, {
       ...signing,
       documentId: controller.status.documentId,
       mode: "batch",
@@ -637,7 +638,7 @@ describe("RemoteDocumentController e2e", () => {
   it("paginates through multiple pages of operations with small page size", async () => {
     // Use a page size of 2 so that 5 operations require multiple pages
     const controller = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -648,10 +649,10 @@ describe("RemoteDocumentController e2e", () => {
 
     // Push 5 actions — with pageSize=2, this requires 3 pages to fetch
     controller.setName({ name: "Pagination Test" });
-    controller.setModelName({ name: "PageModel" });
-    controller.setModelDescription({ description: "Desc 1" });
-    controller.setModelDescription({ description: "Desc 2" });
-    controller.setModelDescription({ description: "Desc 3" });
+    controller.setGroupName({ name: "PageModel" });
+    controller.setGroupDescription({ description: "Desc 1" });
+    controller.setGroupDescription({ description: "Desc 2" });
+    controller.setGroupDescription({ description: "Desc 3" });
     await controller.push();
     const docId = controller.status.documentId;
     createdDocumentIds.push(docId);
@@ -669,7 +670,7 @@ describe("RemoteDocumentController e2e", () => {
     expect(controller.state.global.description).toBe("Desc 3");
 
     // Fresh pull with small page size should produce the same result
-    const fresh = await RemoteDocumentController.pull(DocumentModelController, {
+    const fresh = await RemoteDocumentController.pull(ReactorGroupController, {
       ...signing,
       documentId: docId,
       mode: "batch",
@@ -683,7 +684,7 @@ describe("RemoteDocumentController e2e", () => {
   it("incremental pull with small page size fetches and merges correctly", async () => {
     // Create a document with a small page size
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -693,14 +694,14 @@ describe("RemoteDocumentController e2e", () => {
     );
 
     controllerA.setName({ name: "Incremental Page Test" });
-    controllerA.setModelDescription({ description: "Initial" });
+    controllerA.setGroupDescription({ description: "Initial" });
     await controllerA.push();
     const docId = controllerA.status.documentId;
     createdDocumentIds.push(docId);
 
     // Pull with small page size — establishes cursor
     const controllerB = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         documentId: docId,
@@ -713,9 +714,9 @@ describe("RemoteDocumentController e2e", () => {
     expect(opsAfterFirstPull).toBeGreaterThan(0);
 
     // Push 3 more actions from A (requires 2 pages with pageSize=2)
-    controllerA.setModelDescription({ description: "Update 1" });
-    controllerA.setModelDescription({ description: "Update 2" });
-    controllerA.setModelDescription({ description: "Update 3" });
+    controllerA.setGroupDescription({ description: "Update 1" });
+    controllerA.setGroupDescription({ description: "Update 2" });
+    controllerA.setGroupDescription({ description: "Update 3" });
     await controllerA.push();
 
     // Incremental pull from B — fetches new ops (possibly multi-page) and merges
@@ -729,7 +730,7 @@ describe("RemoteDocumentController e2e", () => {
   it("no conflict when onConflict is set but remote has not changed", async () => {
     // Controller A creates a document and pushes
     const controllerA = await RemoteDocumentController.pull(
-      DocumentModelController,
+      ReactorGroupController,
       {
         ...signing,
         mode: "batch",
@@ -745,7 +746,7 @@ describe("RemoteDocumentController e2e", () => {
     await controllerA.pull();
 
     // Push another action — no one else has changed the doc, so no conflict
-    controllerA.setModelDescription({ description: "Second push" });
+    controllerA.setGroupDescription({ description: "Second push" });
     const result = await controllerA.push();
 
     expect(result.actionCount).toBe(1);

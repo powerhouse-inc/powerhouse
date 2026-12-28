@@ -1,4 +1,5 @@
 import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   toTransportAction,
@@ -9,9 +10,13 @@ import {
   type TransportAction,
 } from "@powerhousedao/shared/document-model";
 import { signFor, testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
-import type { DriveInfo, PhDocument } from "../types.js";
-import { FIND_DOCUMENT_MODELS_QUERY, FIND_DRIVES_QUERY } from "./queries.js";
+import {
+  DOCUMENT_MODEL_TYPE,
+  TEST_GROUP_PREFIX,
+  type DriveInfo,
+  type PhDocument,
+} from "../types.js";
+import { FIND_GROUPS_QUERY, FIND_DRIVES_QUERY } from "./queries.js";
 
 interface GraphQLResponse<T> {
   data?: T;
@@ -49,7 +54,7 @@ export async function signedActions(
 export interface GraphQLClientOptions {
   /** Signs every write; a fresh {@link loadTestSigner} by default. */
   signer?: ISigner;
-  /** Models beyond drives and document models the client creates or batches for. */
+  /** Models beyond drives and reactor groups the client creates or batches for. */
   documentModels?: readonly DocumentModelModule[];
   /** The `fetch` every request goes through; the global one by default. */
   fetch?: typeof globalThis.fetch;
@@ -89,7 +94,7 @@ export class GraphQLClient {
       signer: () => signer,
       documentModels: [
         driveDocumentModelModule,
-        documentModelDocumentModelModule,
+        ReactorGroupV1,
         ...(options.documentModels ?? []),
       ] as DocumentModelModule[],
       realtime: false,
@@ -141,12 +146,16 @@ export class GraphQLClient {
     return data.findDocuments.items;
   }
 
-  async findDocumentModels(): Promise<{ items: PhDocument[] }> {
+  async findTestGroups() {
     const data = await this.request<{
-      findDocuments: { items: PhDocument[] };
-    }>(FIND_DOCUMENT_MODELS_QUERY);
+      findDocuments: {
+        items: Pick<PhDocument, "id" | "name" | "documentType">[];
+      };
+    }>(FIND_GROUPS_QUERY, { type: DOCUMENT_MODEL_TYPE });
 
-    return data.findDocuments;
+    return data.findDocuments.items.filter((group) =>
+      group.name.startsWith(TEST_GROUP_PREFIX),
+    );
   }
 
   /**

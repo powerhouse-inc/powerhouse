@@ -1,6 +1,6 @@
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
+import { addItem, Sample } from "document-model/test/sample";
+import { generateId } from "@powerhousedao/shared/document-model";
 import { applyDeleteDocumentAction } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -19,7 +19,7 @@ import {
 } from "../../factories.js";
 import { SnapshotPosition } from "../../../src/cache/write-cache-types.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 /**
@@ -42,7 +42,7 @@ describe("write cache snapshot isolation", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 30,
@@ -66,7 +66,7 @@ describe("write cache snapshot isolation", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -93,7 +93,7 @@ describe("write cache snapshot isolation", () => {
           ).toISOString(),
           hash: `h${i}`,
           skip: 0,
-          action: addModule({ id: `mod-${i}`, name: `m${i}` }) as never,
+          action: addItem({ id: `mod-${i}`, name: `m${i}` }) as never,
         });
       });
     }
@@ -108,11 +108,8 @@ describe("write cache snapshot isolation", () => {
   }
 
   function moduleCount(document: { state: unknown }): number {
-    const scopes = document.state as Record<
-      string,
-      { specifications?: { modules?: unknown[] }[] }
-    >;
-    return (scopes.global.specifications?.[0]?.modules ?? []).length;
+    const scopes = document.state as Record<string, { items?: unknown[] }>;
+    return (scopes.global.items ?? []).length;
   }
 
   it("keeps a snapshot unchanged when its reader mutates the document", async () => {

@@ -1,7 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Kysely, sql } from "kysely";
@@ -27,7 +26,7 @@ import {
   runMigrations,
 } from "../../src/storage/migrations/migrator.js";
 import { indexEntry } from "../catch-up/helpers.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const CLI = fileURLToPath(
   new URL("../../src/admin/run-catchup.ts", import.meta.url),
@@ -332,10 +331,7 @@ describe("catchup rescan on a running reactor", () => {
     module = await new ReactorBuilder()
       .withKysely(database)
       .withCatchUp({ intervalMs: 3_600_000 })
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .buildModule();
   });
 
@@ -345,7 +341,7 @@ describe("catchup rescan on a running reactor", () => {
   });
 
   async function create(id: string): Promise<void> {
-    const job = await module.reactor.create(createDocModelDocument({ id }));
+    const job = await module.reactor.create(createSampleDocument({ id }));
     await vi.waitUntil(async () => {
       const status = await module.reactor.getJobStatus(job.id);
       return status.status === JobStatus.READ_READY;

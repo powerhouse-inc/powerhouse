@@ -4,9 +4,8 @@ import {
   type InProcessReactorClientModule,
   type ISyncManager,
 } from "@powerhousedao/reactor";
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorSubgraph } from "../../src/graphql/reactor/subgraph.js";
 import type { Context, SubgraphArgs } from "../../src/graphql/types.js";
@@ -24,7 +23,7 @@ type Resolver = (parent: unknown, args: unknown, ctx: Context) => unknown;
 type OperationsPage = { items: { action: { type: string } }[] };
 
 const renamed = () => {
-  const action = documentModelDocumentModelModule.actions.setModelName({
+  const action = Sample.actions.setSampleName({
     name: "kept",
   });
   return {
@@ -60,13 +59,11 @@ describe("the operations of a document a write returns", () => {
     module = await new ReactorClientBuilder()
       .withSigner(await testSigner())
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     const created = await (
-      await module.write.createEmpty("powerhouse/document-model")
+      await module.write.createEmpty("test/sample")
     ).readable;
     const subgraph = subgraphOf(module);
     const ctx = mutationContextFor(module);
@@ -95,7 +92,7 @@ describe("the operations of a document a write returns", () => {
     )) as OperationsPage;
 
     expect(page.items.map((operation) => operation.action.type)).toEqual([
-      "SET_MODEL_NAME",
+      "SET_SAMPLE_NAME",
     ]);
   });
 
@@ -105,7 +102,7 @@ describe("the operations of a document a write returns", () => {
     await police(module.client, id);
     const receipt = await (
       await module.write.execute(id, "main", [
-        documentModelDocumentModelModule.actions.setModelName({ name: "kept" }),
+        Sample.actions.setSampleName({ name: "kept" }),
       ])
     ).readable;
     await (
@@ -124,7 +121,7 @@ describe("the operations of a document a write returns", () => {
 
     expect(
       (await readAs(READER)).results.map((operation) => operation.action.type),
-    ).toContain("SET_MODEL_NAME");
+    ).toContain("SET_SAMPLE_NAME");
     expect((await readAs(OUTSIDER)).results).toEqual([]);
   });
 });

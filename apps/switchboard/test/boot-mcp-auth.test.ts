@@ -419,7 +419,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         `
           mutation ($parent: String!) {
             createEmptyDocument(
-              documentType: "powerhouse/document-model"
+              documentType: "powerhouse/reactor-group"
               parentIdOrSlug: $parent
             ) {
               id
@@ -432,7 +432,7 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         caller,
         `
           mutation {
-            createEmptyDocument(documentType: "powerhouse/document-model") {
+            createEmptyDocument(documentType: "powerhouse/reactor-group") {
               id
             }
           }
@@ -443,8 +443,8 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
         expect(inDrive.errors?.length ?? 0).toBeGreaterThan(0);
         expect(loose.errors?.length ?? 0).toBeGreaterThan(0);
         for (const args of [
-          { documentType: "powerhouse/document-model", driveId: shared },
-          { documentType: "powerhouse/document-model" },
+          { documentType: "powerhouse/reactor-group", driveId: shared },
+          { documentType: "powerhouse/reactor-group" },
         ]) {
           expect(await challengedWrite("createDocument", args)).toBe(true);
         }
@@ -452,11 +452,11 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
       }
       const viaMcp = await withClient(caller, async (call) => ({
         inDrive: await call("createDocument", {
-          documentType: "powerhouse/document-model",
+          documentType: "powerhouse/reactor-group",
           driveId: shared,
         }),
         loose: await call("createDocument", {
-          documentType: "powerhouse/document-model",
+          documentType: "powerhouse/reactor-group",
         }),
       }));
 
@@ -477,14 +477,14 @@ describe("Switchboard's /mcp authorizes as its GraphQL API does", () => {
 
   it("creates nothing for an MCP caller over HTTP, and says to use ph mcp", async () => {
     const before = await switchboard!.reactor.read.find({
-      type: "powerhouse/document-model",
+      type: "powerhouse/reactor-group",
     });
     const created = await withClient(OUTSIDER, (call) =>
-      call("createDocument", { documentType: "powerhouse/document-model" }),
+      call("createDocument", { documentType: "powerhouse/reactor-group" }),
     );
     expect(unsignedTool(created)).toBe(true);
     const after = await switchboard!.reactor.read.find({
-      type: "powerhouse/document-model",
+      type: "powerhouse/reactor-group",
     });
     expect(after.results.length).toBe(before.results.length);
   });

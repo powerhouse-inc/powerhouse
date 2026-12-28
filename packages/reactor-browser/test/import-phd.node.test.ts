@@ -24,14 +24,14 @@ import type {
   PHDocument,
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
-import { actions, createZip } from "@powerhousedao/shared/document-model";
+import { createZip } from "@powerhousedao/shared/document-model";
 import {
   defineDocumentModel,
   defineDocumentModelFamily,
-  documentModelDocumentModelModule,
   materialize,
   ph,
 } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -131,6 +131,8 @@ function install(state: Record<string, unknown>) {
 const globalOf = (document: PHDocument) =>
   (document.state as unknown as { global: unknown }).global;
 
+const storedSample = { ...Sample, definition: undefined };
+
 async function startReactor(): Promise<InProcessReactorClientModule> {
   const database = new Kysely<ReactorDriveDatabase>({
     dialect: new PGliteDialect(new PGlite()),
@@ -154,7 +156,7 @@ async function startReactor(): Promise<InProcessReactorClientModule> {
         .withDocumentModelSources([
           driveDocumentModelModule,
           reactorDriveDocumentModelModule,
-          documentModelDocumentModelModule,
+          storedSample,
           ...listModels,
         ])
         .withUpgradeManifests([upgradeManifest]),
@@ -355,11 +357,11 @@ describe("importing a .phd file into another reactor", () => {
     });
 
     it("imports a document of a model without defineDocumentModel", async () => {
-      const id = await create("powerhouse/document-model", baseReducer);
+      const id = await create("test/sample", baseReducer);
       await client.execute(id, "main", [
-        actions.setModelName({ name: "Invoice" }),
-        actions.setModelDescription({ description: "first" }),
-        actions.setModelDescription({ description: "second" }),
+        Sample.actions.setSampleName({ name: "Invoice" }),
+        Sample.actions.setSampleDescription({ description: "first" }),
+        Sample.actions.setSampleDescription({ description: "second" }),
       ]);
       await client.undo(id);
 

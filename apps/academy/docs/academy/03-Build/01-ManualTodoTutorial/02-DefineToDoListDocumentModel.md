@@ -1,5 +1,9 @@
 # Write the document specification
 
+:::warning[This example uses an earlier version of Vetra Studio]
+The tutorial repository uses the old document model editor. In 6.4, run `ph generate document-model --name TodoList` and define the state and operations in TypeScript. Use `ph migrate --document-models` to convert a project that already has a JSON specification.
+:::
+
 :::tip[Tutorial Repository]
 📦 **Reference Code**: [step-2-generate-todo-list-document-model](https://github.com/powerhouse-inc/todo-tutorial/tree/step-2-generate-todo-list-document-model)
 

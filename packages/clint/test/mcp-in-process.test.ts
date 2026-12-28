@@ -102,7 +102,7 @@ describe("in-process MCP discovery", () => {
     );
 
     const created = (await tools["preview-mcp__createDocument"].execute(
-      { documentType: "powerhouse/document-model", name: "Agent's" },
+      { documentType: "powerhouse/reactor-group", name: "Agent's" },
       {},
     )) as { isError?: boolean; structuredContent?: { documentId: string } };
     expect(created.isError).toBeFalsy();

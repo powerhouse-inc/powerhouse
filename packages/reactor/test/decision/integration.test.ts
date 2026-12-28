@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type {
   Operation,
   PHAuthState,
@@ -7,7 +8,6 @@ import {
   generateId,
   initializeAuth,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
@@ -28,7 +28,7 @@ import {
   createTestOperationStore,
 } from "../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 type AuthDocumentModel = {
@@ -82,7 +82,7 @@ describe("buildDecisionModel + IOperationStore.apply integration", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
 
     const config: WriteCacheConfig = {
       maxDocuments: 10,

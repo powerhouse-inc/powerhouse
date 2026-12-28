@@ -17,11 +17,8 @@ import {
   type JobInfo,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import {
-  setModelName,
-  withSignaturePolicy,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import { Sample, setSampleName } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchRemoteDriveInfo } from "../src/graphql/reactor/resolvers.js";
@@ -46,10 +43,7 @@ import {
 const OPERATOR = "0x00000000000000000000000000000000000000aa";
 const STRANGER = "0x00000000000000000000000000000000000000bb";
 const PEER = "http://peer";
-const MODELS = [
-  driveDocumentModelModule as never,
-  documentModelDocumentModelModule as never,
-];
+const MODELS = [driveDocumentModelModule as never, Sample];
 
 type Field = (
   parent: unknown,
@@ -76,11 +70,7 @@ function drive(id: string) {
 }
 
 function model(id: string) {
-  return withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id },
-  );
+  return withSignaturePolicy(Sample.utils.createDocument(), "legacy", { id });
 }
 
 async function settled(reactor: IReactor, info: JobInfo): Promise<void> {
@@ -298,7 +288,7 @@ describe("remote drives on a switchboard reactor", () => {
     await settled(
       peer.reactor,
       await peer.reactor.execute("pub-child", "main", [
-        setModelName({ name: "renamed on the peer" }),
+        setSampleName({ name: "renamed on the peer" }),
       ]),
     );
     await vi.waitFor(

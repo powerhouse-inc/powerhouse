@@ -139,27 +139,21 @@ async function readRemoteInfo(
 }
 
 /**
- * The Cli's models plus the ones every switchboard holds (document models,
- * drives): a signed write to a drive needs the drive's model to compute the
- * state it signs against. A model the Cli lists wins over a base one of the
- * same type and version.
+ * A signed write to a drive needs the drive model. Prefer the CLI's own
+ * copy when it already provides the same type and version.
  */
 export async function withBaseModels(
   models: readonly DocumentModelModule<any>[],
 ): Promise<DocumentModelModule<any>[]> {
-  const [{ driveDocumentModelModule }, { documentModelDocumentModelModule }] =
-    await Promise.all([
-      import("@powerhousedao/shared/document-drive"),
-      import("document-model"),
-    ]);
-  const key = (module: DocumentModelModule<any>) =>
-    `${module.documentModel.global.id}@${module.version ?? 1}`;
-  const listed = new Set(models.map(key));
-  const base = [
-    documentModelDocumentModelModule,
-    driveDocumentModelModule,
-  ] as unknown as DocumentModelModule<any>[];
-  return [...models, ...base.filter((module) => !listed.has(key(module)))];
+  const { driveDocumentModelModule } =
+    await import("@powerhousedao/shared/document-drive");
+  const drive = driveDocumentModelModule;
+  const listed = models.some(
+    (model) =>
+      model.documentModel.global.id === drive.documentModel.global.id &&
+      (model.version ?? 1) === (drive.version ?? 1),
+  );
+  return listed ? [...models] : [...models, drive];
 }
 
 export async function attachRemoteReactor(

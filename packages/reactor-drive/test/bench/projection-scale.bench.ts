@@ -59,7 +59,7 @@ async function setupFixture(siblings: number): Promise<BenchFixture> {
     name: `file-${i}.md`,
     requestedName: `file-${i}.md`,
     parentFolder: null,
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
   }));
 
   const batchSize = 500;

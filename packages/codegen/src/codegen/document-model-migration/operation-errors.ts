@@ -83,10 +83,6 @@ export function reportedErrorCode(
 export const operationKey = (module: string, operation: string) =>
   `${module}\0${operation}`;
 
-/**
- * Who reads a refusal: the author of a stored model edits it in the document
- * model editor; the author of a record form edits the record.
- */
 export type ErrorsForm = "stored" | "record";
 
 export type ErrorsLabel = {

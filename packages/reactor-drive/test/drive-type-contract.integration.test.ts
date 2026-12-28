@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { MemoryFS, PGlite } from "@electric-sql/pglite";
 import {
   ConsistencyTracker,
@@ -19,10 +20,7 @@ import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -103,7 +101,7 @@ describe("write.drives: one node sequence on both drive types", () => {
       .withDocumentModelSources([
         reactorDriveDocumentModelModule as unknown as DocumentModelModule,
         driveDocumentModelModule as unknown as DocumentModelModule,
-        documentModelDocumentModelModule,
+        Sample,
       ])
       .withReadModel(nodeProcessor)
       .withKysely(baseDb as never)
@@ -129,7 +127,7 @@ describe("write.drives: one node sequence on both drive types", () => {
   });
 
   function makeDocument(name: string): PHDocument {
-    const doc = documentModelDocumentModelModule.utils.createDocument();
+    const doc = Sample.utils.createDocument();
     doc.header.name = name;
     return doc;
   }
@@ -180,7 +178,7 @@ describe("write.drives: one node sequence on both drive types", () => {
         kind: "file",
         name: "File A renamed",
         parent: "Folder",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
       {
         kind: "folder",

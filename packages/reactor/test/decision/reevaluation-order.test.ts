@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { setGrant } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
 import type { AuthDecisionModel } from "../../src/decision/auth-decision-model.js";
@@ -21,7 +21,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "order-doc";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /**
  * The revisions map comes from a query with no ORDER BY. A pass reads the auth
@@ -78,7 +78,7 @@ describe("re-evaluation scope order", () => {
 
     return new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       mockOperationStore,
       createTestEventBus(),
       writeCache,

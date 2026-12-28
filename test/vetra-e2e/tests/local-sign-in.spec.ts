@@ -51,7 +51,7 @@ test("a sign-in link signs the tab in as this computer's identity, and its write
     const ph = (window as unknown as { ph: TabPh }).ph;
     const client = ph.reactorClient!;
     const handle = await client.write.create(
-      await client.newDocument("powerhouse/document-model"),
+      await client.newDocument("powerhouse/app"),
     );
     await handle.written;
     const operations = await client.getOperations(handle.documentId);

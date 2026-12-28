@@ -1,7 +1,6 @@
+import { Sample, setSampleName } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, setModelName } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +10,7 @@ import type {
   InProcessReactorModule,
 } from "../../../src/core/types.js";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 
 describe("write identity written by the executor", () => {
   let database: Kysely<Database>;
@@ -36,9 +35,7 @@ describe("write identity written by the executor", () => {
   }
 
   async function create(id: string, slug?: string): Promise<void> {
-    const job = await module.reactor.create(
-      createDocModelDocument({ id, slug }),
-    );
+    const job = await module.reactor.create(createSampleDocument({ id, slug }));
     await succeeded(job.id);
   }
 
@@ -48,10 +45,7 @@ describe("write identity written by the executor", () => {
     });
     module = await new ReactorBuilder()
       .withKysely(database)
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .buildModule();
   });
 
@@ -71,7 +65,7 @@ describe("write identity written by the executor", () => {
       documentId: "doc-alpha",
       branch: "main",
       slug: "alpha",
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       isDeleted: false,
     });
     expect(
@@ -98,7 +92,7 @@ describe("write identity written by the executor", () => {
     );
 
     const job = await module.reactor.execute("doc-alpha", "main", [
-      setModelName({ name: "Renamed" }),
+      setSampleName({ name: "Renamed" }),
     ]);
     await succeeded(job.id);
 

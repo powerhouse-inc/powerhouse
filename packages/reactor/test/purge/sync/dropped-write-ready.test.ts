@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   generateId,
   isPurgeMarker,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { addRelationshipAction } from "../../../src/actions/index.js";
 import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
@@ -14,7 +14,7 @@ import type { SyncEnvelope } from "../../../src/sync/types.js";
 import type { TestChannel } from "../../sync/channels/test-channel.js";
 import { DroppingEventBus } from "../../catch-up/helpers.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createTestChannelFactory,
   undoV3Flags,
 } from "../../factories.js";
@@ -45,10 +45,7 @@ describe.each([2, 3])("base-reducer %i", (version) => {
         .withEventBus(eventBus)
         .withCatchUp({ intervalMs: 100 })
         .withExecutorConfig({ featureFlags })
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-          driveDocumentModelModule as never,
-        ])
+        .withDocumentModelSources([Sample, driveDocumentModelModule])
         .withSync(
           new SyncBuilder().withChannelFactory(
             createTestChannelFactory(channels, sent),
@@ -79,7 +76,7 @@ describe.each([2, 3])("base-reducer %i", (version) => {
       const drive = legacyDrive();
       const driveId = drive.header.id;
       await succeeded(reactor, (await reactor.create(drive)).id);
-      const child = createDocModelDocument({
+      const child = createSampleDocument({
         id: generateId(),
         protocolVersions: { "base-reducer": version },
       });

@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type {
   Operation,
   PHDocument,
@@ -6,7 +7,6 @@ import {
   deriveOperationId,
   generateId,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import type { WriteCacheConfig } from "../../../src/cache/write-cache-types.js";
@@ -178,7 +178,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should propagate ModuleNotFoundError during warm miss", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       cache.putState("doc1", "global", "main", 1, doc, SnapshotPosition.Head);
 
       const mockRegistry = createMockRegistry();
@@ -299,7 +299,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           timestampUtcMs: new Date().toISOString(),
           input: {
             documentId: "doc1",
-            model: "powerhouse/document-model",
+            model: "test/sample",
             version: 0,
             protocolVersions: { "base-reducer": 2 },
           },
@@ -333,7 +333,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           reducer: vi.fn().mockImplementation(() => {
             throw reducerError;
           }),
-          utils: documentModelDocumentModelModule.utils,
+          utils: Sample.utils,
         }),
       };
 
@@ -350,7 +350,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should propagate reducer errors during warm miss rebuild", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
 
       // Scope-aware: a document-scope operation since the base sends the
       // rebuild down the cold path instead of the warm one under test.
@@ -377,7 +377,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           reducer: vi.fn().mockImplementation(() => {
             throw reducerError;
           }),
-          utils: documentModelDocumentModelModule.utils,
+          utils: Sample.utils,
         }),
       };
 
@@ -403,7 +403,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should not corrupt cache state when reducer throws", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       cache.putState("doc1", "global", "main", 1, doc, SnapshotPosition.Head);
 
       const mockGetSince = vi.fn().mockResolvedValue({
@@ -423,7 +423,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           reducer: vi.fn().mockImplementation(() => {
             throw new Error("Reducer error");
           }),
-          utils: documentModelDocumentModelModule.utils,
+          utils: Sample.utils,
         }),
       };
 
@@ -467,7 +467,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           timestampUtcMs: new Date().toISOString(),
           input: {
             documentId: "doc1",
-            model: "powerhouse/document-model",
+            model: "test/sample",
             version: 0,
             protocolVersions: { "base-reducer": 2 },
           },
@@ -503,7 +503,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           reducer: vi.fn().mockImplementation(() => {
             throw customError;
           }),
-          utils: documentModelDocumentModelModule.utils,
+          utils: Sample.utils,
         }),
       };
 
@@ -566,8 +566,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -598,7 +598,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           timestampUtcMs: new Date().toISOString(),
           input: {
             documentId: "doc1",
-            model: "powerhouse/document-model",
+            model: "test/sample",
             version: 0,
             protocolVersions: { "base-reducer": 2 },
           },
@@ -634,8 +634,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -665,8 +665,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -683,7 +683,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should propagate operation store errors during warm miss", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
 
       const storeError = new Error("Network timeout");
       const mockGetSince = vi.fn().mockRejectedValue(storeError);
@@ -696,8 +696,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -734,8 +734,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -765,8 +765,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -805,8 +805,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -839,7 +839,7 @@ describe("KyselyWriteCache - Error Handling", () => {
         config,
       );
 
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
 
       expect(() => {
         testCache.putState(
@@ -875,7 +875,7 @@ describe("KyselyWriteCache - Error Handling", () => {
         config,
       );
 
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       testCache.putState(
         "doc1",
         "global",
@@ -907,8 +907,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -939,8 +939,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -986,8 +986,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1016,8 +1016,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1048,8 +1048,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1071,7 +1071,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should not modify cache on warm miss failure", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
 
       cache.putState("doc1", "global", "main", 1, doc, SnapshotPosition.Head);
 
@@ -1090,8 +1090,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1122,7 +1122,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should not update LRU tracker on error", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
 
       const mockGetSince = vi
         .fn()
@@ -1136,8 +1136,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1205,7 +1205,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           timestampUtcMs: new Date().toISOString(),
           input: {
             documentId: "doc1",
-            model: "powerhouse/document-model",
+            model: "test/sample",
             version: 0,
             protocolVersions: { "base-reducer": 2 },
           },
@@ -1245,8 +1245,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1276,7 +1276,7 @@ describe("KyselyWriteCache - Error Handling", () => {
           timestampUtcMs: new Date().toISOString(),
           input: {
             documentId: "doc1",
-            model: "powerhouse/document-model",
+            model: "test/sample",
             version: 0,
             protocolVersions: { "base-reducer": 2 },
           },
@@ -1319,8 +1319,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1344,7 +1344,7 @@ describe("KyselyWriteCache - Error Handling", () => {
     });
 
     it("should maintain cache consistency across error types", async () => {
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       cache.putState("doc1", "global", "main", 1, doc, SnapshotPosition.Head);
       cache.putState("doc2", "global", "main", 1, doc, SnapshotPosition.Head);
 
@@ -1397,8 +1397,8 @@ describe("KyselyWriteCache - Error Handling", () => {
       const mockRegistry2 = {
         ...createMockRegistry(),
         getModule: vi.fn().mockReturnValue({
-          reducer: documentModelDocumentModelModule.reducer,
-          utils: documentModelDocumentModelModule.utils,
+          reducer: Sample.reducer,
+          utils: Sample.utils,
         }),
       };
 
@@ -1459,8 +1459,8 @@ describe("KyselyWriteCache - Error Handling (Integration)", () => {
       registerModules: vi.fn(),
       unregisterModules: vi.fn(),
       getModule: vi.fn().mockReturnValue({
-        reducer: documentModelDocumentModelModule.reducer,
-        utils: documentModelDocumentModelModule.utils,
+        reducer: Sample.reducer,
+        utils: Sample.utils,
       }),
       getAllModules: vi.fn(),
       clear: vi.fn(),
@@ -1509,7 +1509,7 @@ describe("KyselyWriteCache - Error Handling (Integration)", () => {
 
   it("should recover from transient errors with retry", async () => {
     const docId = "test-retry-doc";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       const createActionId = generateId();

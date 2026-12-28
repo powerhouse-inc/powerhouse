@@ -1,5 +1,5 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it } from "vitest";
 import { AnalyticsSubgraph } from "../src/graphql/analytics-subgraph.js";
 import { AuthSubgraph } from "../src/graphql/auth/subgraph.js";
@@ -85,10 +85,9 @@ const EXEMPT: Record<string, Record<string, string>> = {
     "ReactorInspection.loadsModelsOnDemand":
       "Whether a model loader is wired; a host fact, not document content.",
   },
-  "document-model": {
-    "Query.DocumentModel": "Namespace stub resolver; returns an empty object.",
-    "Mutation.DocumentModel":
-      "Namespace stub resolver; returns an empty object.",
+  sample: {
+    "Query.Sample": "Namespace stub resolver; returns an empty object.",
+    "Mutation.Sample": "Namespace stub resolver; returns an empty object.",
   },
 };
 
@@ -113,7 +112,7 @@ const NOT_A_READ: Record<string, Record<string, string>> = {
  */
 const NOT_A_READ_PATTERNS: Record<string, { field: RegExp; reason: string }[]> =
   {
-    "document-model": [
+    sample: [
       {
         field: /^\w+Mutations\.\w+Async$/,
         reason:
@@ -242,9 +241,9 @@ const SUBGRAPHS: Record<string, () => BaseSubgraph> = {
       inspection: { admin: {} },
     } as unknown as SubgraphArgs),
   analytics: () => new AnalyticsSubgraph(mockArgs),
-  "document-model": () =>
+  sample: () =>
     new DocumentModelSubgraph(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
       mockArgs,
     ),
 };

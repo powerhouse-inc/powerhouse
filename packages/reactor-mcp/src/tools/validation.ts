@@ -21,7 +21,7 @@ export const actionInputSchema = z.object({
   type: z
     .string()
     .describe(
-      "Exact action type from the model's operations, e.g. SET_MODEL_NAME; see getDocumentModelSchema",
+      "Exact action type from the model's operations, e.g. SET_DRIVE_NAME; see getDocumentModelSchema",
     ),
   input: z
     .unknown()

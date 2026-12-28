@@ -20,10 +20,7 @@ import {
 } from "@tanstack/react-router";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
-import {
-  documentModelDocumentModelModule,
-  type PHDocument,
-} from "document-model";
+import type { PHDocument } from "document-model";
 import { createElement } from "react";
 import { expect } from "vitest";
 import { ReadingList } from "../document-models/reading-list/index.js";
@@ -52,10 +49,7 @@ export async function checkLinks(route: AnyRoute) {
   const spring = named(ReadingList.utils.createDocument(), "Spring picks");
   const autumn = named(ReadingList.utils.createDocument(), "Autumn club");
   const winter = named(ReadingList.utils.createDocument(), "Winter books");
-  const other = named(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "Meeting notes",
-  );
+  const other = named(driveCreateDocument(), "Meeting notes");
   const drives = [
     drive("north", [other, spring]),
     drive("south", [autumn, winter]),

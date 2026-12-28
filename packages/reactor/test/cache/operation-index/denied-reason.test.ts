@@ -11,7 +11,7 @@ import type { Database } from "../../../src/storage/kysely/types.js";
 import { toOperationWithContext } from "../../../src/sync/utils.js";
 import { createTestSyncStorage } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 /**
@@ -55,7 +55,7 @@ describe("operation index denied reason", () => {
       ...(deniedReason === undefined ? {} : { deniedReason }),
       action: {
         id: actionId,
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         scope: "global",
         timestampUtcMs: String(1704067200000 + index),
         input: { name: `n${index}` },

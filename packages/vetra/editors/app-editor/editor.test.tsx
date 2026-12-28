@@ -9,12 +9,10 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
 }));
 
 vi.mock("@powerhousedao/reactor-browser", () => ({
-  useDocumentTypesInSelectedDrive: () => [
-    "powerhouse/document-model",
+  useSupportedDocumentTypesInReactor: () => [
+    "test/sample",
     "powerhouse/budget-statement",
     "powerhouse/project-tracker",
-  ],
-  useSupportedDocumentTypesInReactor: () => [
     "powerhouse/package",
     "powerhouse/package",
   ],
@@ -62,10 +60,7 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "DRAFT",
-          allowedDocumentTypes: [
-            "powerhouse/document-model",
-            "powerhouse/budget-statement",
-          ],
+          allowedDocumentTypes: ["test/sample", "powerhouse/budget-statement"],
           isDragAndDropEnabled: true,
         },
       });
@@ -73,7 +68,7 @@ describe("AppModule Editor", () => {
       render(<Editor {...props()} />);
 
       expect(screen.getByDisplayValue("test-app")).toBeInTheDocument();
-      expect(screen.getByText("powerhouse/document-model")).toBeInTheDocument();
+      expect(screen.getByText("test/sample")).toBeInTheDocument();
       expect(
         screen.getByText("powerhouse/budget-statement"),
       ).toBeInTheDocument();
@@ -182,33 +177,34 @@ describe("AppModule Editor", () => {
       render(<Editor {...props()} />);
 
       const select = screen.getByRole("combobox");
-      await user.selectOptions(select, "powerhouse/document-model");
+      await user.selectOptions(select, "test/sample");
 
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "ADD_DOCUMENT_TYPE",
           input: {
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
           },
         }),
       );
     });
 
-    it("should add all document types when selecting 'all-in-drive'", async () => {
+    it("should add all document types when selecting 'all-in-reactor'", async () => {
       const user = userEvent.setup();
       render(<Editor {...props()} />);
 
       const select = screen.getByRole("combobox");
-      await user.selectOptions(select, "all-in-drive");
+      await user.selectOptions(select, "all-in-reactor");
 
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "SET_DOCUMENT_TYPES",
           input: {
             documentTypes: [
-              "powerhouse/document-model",
+              "test/sample",
               "powerhouse/budget-statement",
               "powerhouse/project-tracker",
+              "powerhouse/package",
             ],
           },
         }),
@@ -220,10 +216,7 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "DRAFT",
-          allowedDocumentTypes: [
-            "powerhouse/document-model",
-            "powerhouse/budget-statement",
-          ],
+          allowedDocumentTypes: ["test/sample", "powerhouse/budget-statement"],
           isDragAndDropEnabled: true,
         },
       });
@@ -232,7 +225,7 @@ describe("AppModule Editor", () => {
       render(<Editor {...props()} />);
 
       // Find the remove button for the first document type
-      const documentModelText = screen.getByText("powerhouse/document-model");
+      const documentModelText = screen.getByText("test/sample");
       const removeButton =
         documentModelText.parentElement?.querySelector("button");
 
@@ -243,7 +236,7 @@ describe("AppModule Editor", () => {
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "REMOVE_DOCUMENT_TYPE",
-          input: { documentType: "powerhouse/document-model" },
+          input: { documentType: "test/sample" },
         }),
       );
     });
@@ -253,7 +246,7 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "DRAFT",
-          allowedDocumentTypes: ["powerhouse/document-model"],
+          allowedDocumentTypes: ["test/sample"],
           isDragAndDropEnabled: true,
         },
       });
@@ -266,7 +259,7 @@ describe("AppModule Editor", () => {
         (opt) => opt.value,
       );
 
-      expect(options).not.toContain("powerhouse/document-model");
+      expect(options).not.toContain("test/sample");
       // But other document types should still be available
       expect(options).toContain("powerhouse/budget-statement");
       expect(options).toContain("powerhouse/project-tracker");
@@ -277,17 +270,14 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "DRAFT",
-          allowedDocumentTypes: [
-            "powerhouse/document-model",
-            "powerhouse/budget-statement",
-          ],
+          allowedDocumentTypes: ["test/sample", "powerhouse/budget-statement"],
           isDragAndDropEnabled: true,
         },
       });
 
       render(<Editor {...props()} />);
 
-      expect(screen.getByText("powerhouse/document-model")).toBeInTheDocument();
+      expect(screen.getByText("test/sample")).toBeInTheDocument();
       expect(
         screen.getByText("powerhouse/budget-statement"),
       ).toBeInTheDocument();
@@ -422,7 +412,7 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "CONFIRMED",
-          allowedDocumentTypes: ["powerhouse/document-model"],
+          allowedDocumentTypes: ["test/sample"],
           isDragAndDropEnabled: true,
         },
       });
@@ -449,7 +439,7 @@ describe("AppModule Editor", () => {
         global: {
           name: "test-app",
           status: "DRAFT",
-          allowedDocumentTypes: ["powerhouse/document-model"],
+          allowedDocumentTypes: ["test/sample"],
           isDragAndDropEnabled: false,
         },
       });

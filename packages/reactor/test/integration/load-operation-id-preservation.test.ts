@@ -1,11 +1,10 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { setModelName } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * This suite verifies that operation IDs are preserved during load operations.
@@ -25,13 +24,13 @@ describe("Load Operation ID Preservation", () => {
     vi.useFakeTimers();
 
     const builderA = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
     reactorA = await builderA.build();
 
     const builderB = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
 
@@ -48,7 +47,7 @@ describe("Load Operation ID Preservation", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
     // Create document on reactor A
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "id-preservation-doc",
       slug: "id-preservation-doc",
     });
@@ -58,13 +57,13 @@ describe("Load Operation ID Preservation", () => {
     // Execute some operations on A
     vi.advanceTimersByTime(1000);
     const mutateJob1 = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "Name1" }),
+      setSampleName({ name: "Name1" }),
     ]);
     await waitForJobCompletion(reactorA, mutateJob1.id);
 
     vi.advanceTimersByTime(1000);
     const mutateJob2 = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "Name2" }),
+      setSampleName({ name: "Name2" }),
     ]);
     const finalTokenA = await waitForJobCompletion(reactorA, mutateJob2.id);
 
@@ -126,7 +125,7 @@ describe("Load Operation ID Preservation", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
     // Create document on reactor A
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "duplicate-load-doc",
       slug: "duplicate-load-doc",
     });
@@ -136,7 +135,7 @@ describe("Load Operation ID Preservation", () => {
     // Execute operation on A
     vi.advanceTimersByTime(1000);
     const mutateJob = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "TestName" }),
+      setSampleName({ name: "TestName" }),
     ]);
     const tokenA = await waitForJobCompletion(reactorA, mutateJob.id);
 
@@ -199,7 +198,7 @@ describe("Load Operation ID Preservation", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
     // Create document on both reactors
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "advanced-local-doc",
       slug: "advanced-local-doc",
     });
@@ -227,7 +226,7 @@ describe("Load Operation ID Preservation", () => {
     // Now both have the document. Execute on A with timestamp T1
     vi.advanceTimersByTime(1000);
     const mutateJobA = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "FromA" }),
+      setSampleName({ name: "FromA" }),
     ]);
     const tokenA = await waitForJobCompletion(reactorA, mutateJobA.id);
 
@@ -247,7 +246,7 @@ describe("Load Operation ID Preservation", () => {
     // Execute on B with later timestamp T2 (B is now "ahead")
     vi.advanceTimersByTime(1000);
     const mutateJobB = await reactorB.execute(document.header.id, "main", [
-      setModelName({ name: "FromB" }),
+      setSampleName({ name: "FromB" }),
     ]);
     await waitForJobCompletion(reactorB, mutateJobB.id);
 

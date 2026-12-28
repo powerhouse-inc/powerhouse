@@ -319,7 +319,7 @@ function seedInBrowser(page: Page): Promise<Seeded> {
       "Core team",
       "powerhouse/reactor-group",
     );
-    await rb.addDocument(drive, "Release schema", "powerhouse/document-model");
+    await rb.addDocument(drive, "Release checklist", "test/todo");
     await rb.addDocument(drive, "Q3 todos", "test/todo", reports.id);
     await rb.addDocument(
       drive,

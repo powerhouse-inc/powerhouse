@@ -8,13 +8,13 @@
   "exclude": ["dist", "node_modules"],
   "references": [
     {
-      "path": "../../packages/document-model"
-    },
-    {
       "path": "../../packages/reactor"
     },
     {
       "path": "../../packages/reactor-api"
+    },
+    {
+      "path": "../../packages/reactor-group"
     },
     {
       "path": "../../packages/shared"

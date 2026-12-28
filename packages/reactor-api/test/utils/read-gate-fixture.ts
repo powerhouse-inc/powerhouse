@@ -14,7 +14,6 @@ import {
   type ISigner,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { createRequestClients } from "../../src/graphql/request-clients.js";
 import type { Context } from "../../src/graphql/types.js";
 import {
@@ -22,6 +21,7 @@ import {
   type IAuthorizationService,
 } from "../../src/services/authorization.service.js";
 import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 export const READER = "0xreader";
 export const OUTSIDER = "0xoutsider";
@@ -77,8 +77,8 @@ export async function buildReadGateReactor(
     .withReactorBuilder(
       new ReactorBuilder()
         .withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
           ...modules,
         ])
         .withExecutorConfig({
@@ -97,7 +97,7 @@ export async function createFixture(
     parent?: string;
   } = {},
 ): Promise<string> {
-  const source = options.source ?? documentModelDocumentModelModule;
+  const source = options.source ?? Sample;
   const document = withSignaturePolicy(
     source.utils.createDocument(),
     "legacy",

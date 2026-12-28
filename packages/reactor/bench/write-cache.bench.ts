@@ -26,7 +26,6 @@ import {
   createReducer,
   defaultPHState as defaultDocumentModelPHState,
   deriveOperationId,
-  documentModelReducer,
   generateId,
   isDocumentAction,
   type Action,
@@ -272,7 +271,7 @@ function syntheticAction(
       input: {
         id: `${documentId}-file-${index}`,
         name: `file-${index}.txt`,
-        documentType: "powerhouse/document-model",
+        documentType: "test/specification",
         parentFolder: null,
       },
     };
@@ -2052,10 +2051,6 @@ for (const scan of NODE_SCANS) {
 const SURVEY_SITES: string[] = [
   "document-drive/src/reducers/drive.ts:51 state.listeners = state.listeners.filter",
   "document-drive/src/reducers/drive.ts:69 state.triggers = state.triggers.filter",
-  "document-model/reducers.ts:194 latestSpec.modules = latestSpec.modules.filter",
-  "document-model/reducers.ts:386 mod.operations = mod.operations.filter",
-  "document-model/reducers.ts:397 mod.operations = mod.operations.filter",
-  "document-model/reducers.ts:472 scopeState.examples = scopeState.examples.filter",
 ];
 
 type SurveyAssignLeg =
@@ -2197,13 +2192,13 @@ function surveyDriveDocument(
 }
 
 /** A document model whose latest specification holds the modules, unfrozen. */
-function surveyDocumentModelDocument(
+function surveySpecification(
   modules: ModuleSpecification[],
 ): PHDocument<DocumentModelPHState> {
   const document = baseCreateDocument<DocumentModelPHState>(
     (state) => ({ ...defaultDocumentModelPHState(), ...state }),
     undefined,
-    "powerhouse/document-model",
+    "test/specification",
   );
 
   document.state.global.specifications = [
@@ -2342,7 +2337,7 @@ describe("Reducer Draft Assign Survey: document-model spec modules", () => {
   for (const count of SURVEY_SIZES) {
     const base = buildSurveyModules(count);
     const removedId = surveyModuleId(count - 1);
-    const document = surveyDocumentModelDocument(base);
+    const document = surveySpecification(base);
     const operation = surveyOperation(SCOPE, "DELETE_MODULE", {
       id: removedId,
     });
@@ -2544,19 +2539,6 @@ function buildSurveyTriggers(count: number): Trigger[] {
   return triggers;
 }
 
-function buildSurveyExamples(count: number): { id: string; value: string }[] {
-  const examples: { id: string; value: string }[] = [];
-
-  for (let index = 0; index < count; index += 1) {
-    examples.push({
-      id: `example-${String(index).padStart(6, "0")}`,
-      value: "{}",
-    });
-  }
-
-  return examples;
-}
-
 type RealReducerCase = {
   type: string;
   unit: string;
@@ -2601,50 +2583,6 @@ function realDriveCase(
   };
 }
 
-function realDocumentModelCase(
-  type: string,
-  unit: string,
-  measure: (state: DocumentModelPHState) => number,
-  input: (count: number) => object,
-  expected: (count: number) => number,
-): RealReducerCase {
-  return {
-    type,
-    unit,
-    setup: (count) => {
-      const document = surveyDocumentModelDocument(buildSurveyModules(count));
-      document.state.global.specifications[0].state.global.examples =
-        buildSurveyExamples(count);
-      const operation = surveyOperation(SCOPE, type, input(count));
-      return {
-        run: () =>
-          measure(
-            documentModelReducer(
-              document,
-              operation.action,
-              undefined,
-              replayArgs(operation),
-            ).state,
-          ),
-        expected: expected(count),
-      };
-    },
-  };
-}
-
-function latestModules(state: DocumentModelPHState): ModuleSpecification[] {
-  const specifications = state.global.specifications;
-  return specifications[specifications.length - 1].modules;
-}
-
-function operationCount(state: DocumentModelPHState): number {
-  return latestModules(state).reduce(
-    (total, specModule) => total + specModule.operations.length,
-    0,
-  );
-}
-
-/** The six T-043 sites, dispatched through the reducers that ship them. */
 const REAL_REDUCER_CASES: RealReducerCase[] = [
   realDriveCase(
     "REMOVE_LISTENER",
@@ -2657,40 +2595,6 @@ const REAL_REDUCER_CASES: RealReducerCase[] = [
     "trigger ops",
     (state) => state.local.triggers.length,
     (count) => ({ triggerId: `trigger-${String(count - 1).padStart(6, "0")}` }),
-  ),
-  realDocumentModelCase(
-    "DELETE_MODULE",
-    "module ops",
-    (state) => latestModules(state).length,
-    (count) => ({ id: surveyModuleId(count - 1) }),
-    (count) => count - 1,
-  ),
-  realDocumentModelCase(
-    "DELETE_OPERATION",
-    "module ops",
-    operationCount,
-    (count) => ({ id: surveyOperationId(count - 1) }),
-    (count) => count - 1,
-  ),
-  realDocumentModelCase(
-    "MOVE_OPERATION",
-    "module ops",
-    (state) => latestModules(state)[0].operations.length,
-    (count) => ({
-      operationId: surveyOperationId(count - 1),
-      newModuleId: surveyModuleId(0),
-    }),
-    () => 2,
-  ),
-  realDocumentModelCase(
-    "DELETE_STATE_EXAMPLE",
-    "example ops",
-    (state) => state.global.specifications[0].state.global.examples.length,
-    (count) => ({
-      scope: SCOPE,
-      id: `example-${String(count - 1).padStart(6, "0")}`,
-    }),
-    (count) => count - 1,
   ),
 ];
 

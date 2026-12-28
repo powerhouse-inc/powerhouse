@@ -1,14 +1,14 @@
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  setModelName,
-  type DocumentModelDocument,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+  setSampleName,
+  type SampleDocument,
+  Sample,
+} from "document-model/test/sample";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * This suite verifies that when loading operations into a reactor, the operations
@@ -22,13 +22,13 @@ describe("Load Reshuffles", () => {
     vi.useFakeTimers();
 
     const builderA = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
     reactorA = await builderA.build();
 
     const builderB = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as any,
+      Sample as any,
       driveDocumentModelModule as any,
     ]);
 
@@ -45,7 +45,7 @@ describe("Load Reshuffles", () => {
   it("appends reshuffled operations with skip to the log", async () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "reshuffle-doc",
       slug: "reshuffle-doc",
     });
@@ -90,7 +90,7 @@ describe("Load Reshuffles", () => {
 
     // First, execute operation on A, but don't pass it to B.
     const mutateJobA = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "A1" }),
+      setSampleName({ name: "A1" }),
     ]);
     const tokenA = await waitForJobCompletion(reactorA, mutateJobA.id);
 
@@ -110,7 +110,7 @@ describe("Load Reshuffles", () => {
     // Next, execute an operation on B, ensure it is later.
     vi.advanceTimersByTime(1000);
     const mutateJobB = await reactorB.execute(document.header.id, "main", [
-      setModelName({ name: "B1" }),
+      setSampleName({ name: "B1" }),
     ]);
     await waitForJobCompletion(reactorB, mutateJobB.id);
 
@@ -136,12 +136,9 @@ describe("Load Reshuffles", () => {
 
     expect(bOperationsAfterLoad.global.results).toHaveLength(3);
 
-    const result = await reactorB.get<DocumentModelDocument>(
-      document.header.id,
-      {
-        branch: "main",
-      },
-    );
+    const result = await reactorB.get<SampleDocument>(document.header.id, {
+      branch: "main",
+    });
     expect(result.state.global.name).toBe("B1");
   });
 
@@ -165,7 +162,7 @@ describe("Load Reshuffles", () => {
   it("executes a reshuffle scenario", async () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "reshuffle-scenario-doc",
       slug: "reshuffle-scenario-doc",
     });
@@ -189,25 +186,25 @@ describe("Load Reshuffles", () => {
     await waitForJobCompletion(reactorB, info.id);
 
     const b0Job = await reactorB.execute(document.header.id, "main", [
-      setModelName({ name: "B0" }),
+      setSampleName({ name: "B0" }),
     ]);
     await waitForJobCompletion(reactorB, b0Job.id);
 
     vi.advanceTimersByTime(1000);
     const a0Job = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "A0" }),
+      setSampleName({ name: "A0" }),
     ]);
     await waitForJobCompletion(reactorA, a0Job.id);
 
     vi.advanceTimersByTime(1000);
     const a1Job = await reactorA.execute(document.header.id, "main", [
-      setModelName({ name: "A1" }),
+      setSampleName({ name: "A1" }),
     ]);
     const tokenA = await waitForJobCompletion(reactorA, a1Job.id);
 
     vi.advanceTimersByTime(1000);
     const b1Job = await reactorB.execute(document.header.id, "main", [
-      setModelName({ name: "B1" }),
+      setSampleName({ name: "B1" }),
     ]);
     await waitForJobCompletion(reactorB, b1Job.id);
 
@@ -261,14 +258,12 @@ describe("Load Reshuffles", () => {
 
     expect(aOpsAfterLoad.global.results).toHaveLength(6);
 
-    const resultA = await reactorA.get<DocumentModelDocument>(
-      document.header.id,
-      { branch: "main" },
-    );
-    const resultB = await reactorB.get<DocumentModelDocument>(
-      document.header.id,
-      { branch: "main" },
-    );
+    const resultA = await reactorA.get<SampleDocument>(document.header.id, {
+      branch: "main",
+    });
+    const resultB = await reactorB.get<SampleDocument>(document.header.id, {
+      branch: "main",
+    });
 
     expect(resultA.state.global.name).toBe("B1");
     expect(resultB.state.global.name).toBe("B1");

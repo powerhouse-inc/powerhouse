@@ -52,7 +52,7 @@ describe("booting Switchboard", () => {
       );
 
       const created = await switchboard.reactor.createEmpty(
-        "powerhouse/document-model",
+        "powerhouse/reactor-group",
       );
       expect(created.header.id).toBeTruthy();
 

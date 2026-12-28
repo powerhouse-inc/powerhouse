@@ -196,7 +196,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
       timestampUtcMs,
       action: {
         id: generateId(),
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         scope: "global",
         timestampUtcMs,
         input: { name },
@@ -219,7 +219,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
             operation,
             context: {
               documentId,
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               scope: "global",
               branch: BRANCH,
               ordinal: 7,
@@ -240,7 +240,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
       branch: BRANCH,
     });
     const delivered = request.jobs[0]!.operations[0]!;
-    expect(delivered.action.type).toBe("SET_MODEL_NAME");
+    expect(delivered.action.type).toBe("SET_SAMPLE_NAME");
     expect(delivered.action.input).toEqual({ name: "from-remote" });
     expect(delivered.index).toBe(0);
 
@@ -262,7 +262,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
       {
         id: operation.id,
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "global",
         branch: BRANCH,
         sourceRemote: "",
@@ -282,7 +282,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
         operation,
         context: {
           documentId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           scope: "global",
           branch: BRANCH,
           ordinal: ordinal!,
@@ -317,7 +317,7 @@ describe("SyncManager with a real GqlRequestChannel", () => {
     expect(envelopes).toHaveLength(1);
     expect(envelopes[0]!.type).toBe("OPERATIONS");
     const wire = envelopes[0]!.operations[0]!;
-    expect(wire.operation.action.type).toBe("SET_MODEL_NAME");
+    expect(wire.operation.action.type).toBe("SET_SAMPLE_NAME");
     expect(wire.operation.action.input).toEqual({ name: "pushed-name" });
     expect(wire.context).toMatchObject({
       documentId,

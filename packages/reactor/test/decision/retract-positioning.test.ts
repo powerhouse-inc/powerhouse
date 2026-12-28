@@ -1,11 +1,10 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   positionalOperations,
   retract,
   retractionTarget,
@@ -125,16 +124,14 @@ describe("positionByTimestamp on base-reducer 3", () => {
   }
 
   async function add(id: string, second: number): Promise<Action> {
-    const action = at(addModule({ id, name: id }), second);
+    const action = at(addItem({ id, name: id }), second);
     await execute(action);
     return action;
   }
 
   async function served(): Promise<string[]> {
-    const current = await module.reactor.get<DocumentModelDocument>(docId);
-    return current.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const current = await module.reactor.get<SampleDocument>(docId);
+    return current.state.global.items.map((entry) => entry.id);
   }
 
   async function check(expected: {
@@ -261,8 +258,8 @@ describe("positionByTimestamp on base-reducer 3", () => {
 
   it("admits every RETRACT of a job tied with targets that sort after it", async () => {
     await add("a", 1);
-    const b = at({ ...addModule({ id: "b", name: "b" }), id: "~b" }, 3);
-    const c = at({ ...addModule({ id: "c", name: "c" }), id: "~c" }, 3);
+    const b = at({ ...addItem({ id: "b", name: "b" }), id: "~b" }, 3);
+    const c = at({ ...addItem({ id: "c", name: "c" }), id: "~c" }, 3);
     await execute(b);
     await execute(c);
 

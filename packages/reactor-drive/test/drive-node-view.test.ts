@@ -134,7 +134,7 @@ describe("DriveNodeView.getDescendants (PGlite)", () => {
       `file-leaf`,
       `folder-${depth - 1}`,
       "leaf",
-      "powerhouse/document-model",
+      "test/sample",
     );
 
     const result = await view.getDescendants(driveId, "folder-0");
@@ -156,19 +156,13 @@ describe("DriveNodeView.getDescendants (PGlite)", () => {
     await insertFolder(driveId, "a", "root", "A");
     await insertFolder(driveId, "b", "root", "B");
     await insertFolder(driveId, "a1", "a", "A1");
-    await insertFile(
-      driveId,
-      "a1-file",
-      "a1",
-      "report",
-      "powerhouse/document-model",
-    );
+    await insertFile(driveId, "a1-file", "a1", "report", "test/sample");
     await insertFile(
       driveId,
       "sibling-file",
       "sibling",
       "other",
-      "powerhouse/document-model",
+      "test/sample",
     );
 
     const result = await view.getDescendants(driveId, "root");
@@ -397,7 +391,7 @@ describe("DriveNodeView.listChildren keyset cursor (PGlite)", () => {
             name: `F${i}`,
             requestedName: `F${i}`,
             parentFolder: null,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             createdAt,
             updatedAt: createdAt,
           })
@@ -483,7 +477,7 @@ describe("DriveNodeView.listChildren query plans (PGlite)", () => {
         name: id,
         requestedName: id,
         parentFolder,
-        documentType: kind === "file" ? "powerhouse/document-model" : null,
+        documentType: kind === "file" ? "test/sample" : null,
         createdAt,
         updatedAt: createdAt,
       });

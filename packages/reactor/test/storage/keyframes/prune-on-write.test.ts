@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { generateId } from "@powerhousedao/shared/document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../../src/actions/index.js";
@@ -17,17 +17,14 @@ import {
   createTestOperationStore,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 function moduleIds(document: PHDocument): string[] {
   const global = (
-    document.state as Record<
-      string,
-      { specifications?: { modules?: { id: string }[] }[] }
-    >
+    document.state as Record<string, { items?: { id: string }[] }>
   ).global;
-  return (global.specifications?.[0]?.modules ?? []).map((m) => m.id);
+  return (global.items ?? []).map((m) => m.id);
 }
 
 describe("keyframes pruned on write", () => {
@@ -45,7 +42,7 @@ describe("keyframes pruned on write", () => {
     cleanup = setup.cleanup;
 
     registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
   });
 
   afterEach(async () => {
@@ -66,7 +63,7 @@ describe("keyframes pruned on write", () => {
   }
 
   function emptyDocument(): PHDocument {
-    return documentModelDocumentModelModule.utils.createDocument();
+    return Sample.utils.createDocument();
   }
 
   describe("putKeyframeAndPrune", () => {
@@ -271,7 +268,7 @@ describe("keyframes pruned on write", () => {
             model: DOC_TYPE,
             fromVersion: 0,
             toVersion: 1,
-            initialState: documentModelDocumentModelModule.utils.createState(),
+            initialState: Sample.utils.createState(),
           }) as never,
         });
       });
@@ -291,7 +288,7 @@ describe("keyframes pruned on write", () => {
               ).toISOString(),
               hash: `h${index}`,
               skip: 0,
-              action: addModule({
+              action: addItem({
                 id: `mod-${index}`,
                 name: `m${index}`,
               }) as never,

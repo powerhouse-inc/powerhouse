@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
@@ -5,7 +6,6 @@ import type {
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
@@ -55,16 +55,13 @@ describe("drives.addFile with a taken document id", () => {
   // A reused id is only possible on a legacy document; a v2-required id is
   // content-addressed.
   function newDocument(): PHDocument {
-    return withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-    );
+    return withSignaturePolicy(Sample.utils.createDocument(), "legacy");
   }
 
   beforeEach(async () => {
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
       driveDocumentModelModule as unknown as DocumentModelModule,
-      documentModelDocumentModelModule,
+      Sample,
     ]);
     module = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)

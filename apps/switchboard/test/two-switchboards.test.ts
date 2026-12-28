@@ -9,10 +9,7 @@ import {
   runMigrations,
   type StorageDatabase,
 } from "@powerhousedao/reactor";
-import {
-  setModelName,
-  signaturePolicyOf,
-} from "@powerhousedao/shared/document-model";
+import { signaturePolicyOf } from "@powerhousedao/shared/document-model";
 import type { HostPlugin, ResolvedPlugin } from "@powerhousedao/host-core";
 import {
   writeSyncCredential,
@@ -20,6 +17,7 @@ import {
 } from "@powerhousedao/reactor-api";
 import { appKeyPath, newAppKey } from "@powerhousedao/shared/clis/app-identity";
 import { writeCredentialRecord } from "@powerhousedao/shared/clis/credential-records";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { mkdirSync, writeFileSync } from "node:fs";
 import {
   buildAndSignCredential,
@@ -284,12 +282,12 @@ async function nameOf(handle: SwitchboardReactor, id: string): Promise<string> {
     .name;
 }
 
-/** A drive with one document-model document in it, on `handle`. */
+/** A drive with one group in it, on `handle`. */
 async function driveWithChild(
   handle: SwitchboardReactor,
 ): Promise<{ driveId: string; childId: string }> {
   const drive = await handle.reactor.createEmpty("powerhouse/document-drive");
-  const child = await handle.reactor.createEmpty("powerhouse/document-model", {
+  const child = await handle.reactor.createEmpty("powerhouse/reactor-group", {
     parentIdentifier: drive.header.id,
   });
   return { driveId: drive.header.id, childId: child.header.id };
@@ -441,7 +439,7 @@ describe("two switchboards in one process", () => {
 
     // A later operation on A reaches B.
     await a.reactor.execute(childId, "main", [
-      setModelName({ name: "renamed on A" }),
+      ReactorGroupV1.actions.setGroupName({ name: "renamed on A" }),
     ]);
     await vi.waitFor(
       async () => expect(await nameOf(b, childId)).toBe("renamed on A"),
@@ -637,7 +635,7 @@ describe("two switchboards in one process", () => {
       (await remotesOf(b.port, bearer)).map((remote) => remote.name),
     ).toEqual([`remote-drive-${driveId}`]);
     await a.reactor.execute(childId, "main", [
-      setModelName({ name: "after the restart" }),
+      ReactorGroupV1.actions.setGroupName({ name: "after the restart" }),
     ]);
     await vi.waitFor(
       async () => expect(await nameOf(b, childId)).toBe("after the restart"),
@@ -746,8 +744,8 @@ describe("two switchboards in one process", () => {
     expect(authSetup(a.logger)).toEqual([false, true]);
     expect(authSetup(b.logger)).toEqual([false, true]);
 
-    const onA = await a.handle.reactor.createEmpty("powerhouse/document-model");
-    const onB = await b.handle.reactor.createEmpty("powerhouse/document-model");
+    const onA = await a.handle.reactor.createEmpty("powerhouse/reactor-group");
+    const onB = await b.handle.reactor.createEmpty("powerhouse/reactor-group");
     expect(signaturePolicyOf(onA.header)).toBe("legacy");
     expect(signaturePolicyOf(onB.header)).toBe("v2-required");
     const exists = (handle: SwitchboardReactor, id: string) =>

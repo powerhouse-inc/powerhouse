@@ -1,6 +1,6 @@
 import type { Action } from "@powerhousedao/shared/document-model";
 import { generateActionId } from "@powerhousedao/shared/document-model";
-import type { TestDocument } from "../types.js";
+import { DOCUMENT_MODEL_TYPE, type TestDocument } from "../types.js";
 
 let folderCounter = 0;
 let fileCounter = 0;
@@ -65,7 +65,7 @@ export function addFile(doc: TestDocument): Action {
   return createAction("ADD_FILE", {
     id,
     name: `File_${fileCounter}`,
-    documentType: "powerhouse/document-model",
+    documentType: DOCUMENT_MODEL_TYPE,
     parentFolder,
   });
 }

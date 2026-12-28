@@ -12,7 +12,7 @@ import {
   removeRelationshipAction,
 } from "../../../src/actions/index.js";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import {
   createTestDatabase,
@@ -49,7 +49,7 @@ describe("r1: a load for a live document naming a purged id [Postgres]", () => {
   });
 
   async function createDocument(document?: PHDocument): Promise<string> {
-    const created = document ?? createDocModelDocument({ id: generateId() });
+    const created = document ?? createSampleDocument({ id: generateId() });
     await succeeded(host.reactor, (await host.reactor.create(created)).id);
     return created.header.id;
   }

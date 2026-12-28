@@ -15,11 +15,10 @@ import {
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  setModelName,
   withSignaturePolicy,
   type PeerCapability,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample, setSampleName } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResolverBridge } from "./utils/gql-resolver-bridge.js";
@@ -48,11 +47,10 @@ function driveAt(id: string, protocolVersions: Record<string, number>) {
 }
 
 function modelAt(id: string, protocolVersions: Record<string, number>) {
-  return withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id, protocolVersions },
-  );
+  return withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+    id,
+    protocolVersions,
+  });
 }
 
 async function succeeded(reactor: IReactor, info: JobInfo): Promise<void> {
@@ -89,10 +87,7 @@ describe("a base-reducer 2 document held from a server that later runs it", () =
       .withKysely(db)
       .withChannelScheme(ChannelScheme.SWITCHBOARD)
       .withPeerCapabilities([testProtocol(versions)])
-      .withDocumentModelSources([
-        driveDocumentModelModule as never,
-        documentModelDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule, Sample])
       .buildModule();
     reactors.push(module.reactor);
     return module;
@@ -113,10 +108,7 @@ describe("a base-reducer 2 document held from a server that later runs it", () =
         new ReactorBuilder()
           .withChannelScheme(ChannelScheme.CONNECT)
           .withPeerCapabilities([testProtocol(WIDE)])
-          .withDocumentModelSources([
-            driveDocumentModelModule as never,
-            documentModelDocumentModelModule as never,
-          ]),
+          .withDocumentModelSources([driveDocumentModelModule, Sample]),
       )
       .withCreateSignaturePolicy("legacy")
       .buildModule();
@@ -192,7 +184,7 @@ describe("a base-reducer 2 document held from a server that later runs it", () =
       { timeout: 3_000 },
     );
     await built.client.execute("m2", "main", [
-      setModelName({ name: "after-restart" }),
+      setSampleName({ name: "after-restart" }),
     ]);
     await vi.waitFor(
       async () =>

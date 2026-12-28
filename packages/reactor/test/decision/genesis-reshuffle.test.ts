@@ -1,15 +1,15 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import {
   garbageCollect,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * Creation holds the first two indexes for the life of the document, so no
@@ -21,10 +21,7 @@ describe("genesis is never reshuffled", () => {
 
   async function build(): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .build();
   }
@@ -79,7 +76,7 @@ describe("genesis is never reshuffled", () => {
     local = await build();
     remote = await build();
 
-    const document = createDocModelDocument({ id: "genesis-load-doc" });
+    const document = createSampleDocument({ id: "genesis-load-doc" });
     const created = await local.create(document);
     const createToken = await settle(local, created.id);
     const docId = document.header.id;
@@ -134,7 +131,7 @@ describe("genesis is never reshuffled", () => {
   it("accepts a local write timestamped at the document's creation", async () => {
     local = await build();
 
-    const document = createDocModelDocument({ id: "genesis-write-doc" });
+    const document = createSampleDocument({ id: "genesis-write-doc" });
     const created = await local.create(document);
     await settle(local, created.id);
     const docId = document.header.id;

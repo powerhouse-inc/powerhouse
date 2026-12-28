@@ -1,3 +1,4 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   Action,
@@ -7,7 +8,6 @@ import type {
   StateReducer,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   baseCreateDocument,
   createReducer,
   defaultBaseState,
@@ -18,12 +18,11 @@ import {
   protocolVersionsFor,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 type GroupPHState = PHBaseState & {
@@ -98,8 +97,8 @@ describe("group membership re-evaluation across documents", () => {
 
     reactor = await new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
+        Sample,
+        driveDocumentModelModule,
         fakeGroupModule,
       ])
       .withExecutorConfig({
@@ -168,7 +167,7 @@ describe("group membership re-evaluation across documents", () => {
     );
 
     // The target document's policy names the group.
-    const targetDoc = createDocModelDocument({ id: "grouped-doc" });
+    const targetDoc = createSampleDocument({ id: "grouped-doc" });
     const targetId = targetDoc.header.id;
     await settle((await reactor.create(targetDoc)).id);
 
@@ -204,13 +203,13 @@ describe("group membership re-evaluation across documents", () => {
     await settle(
       (
         await reactor.execute(targetId, "main", [
-          await signedAs(addModule({ id: "m1", name: "m1" }), MEMBER, targetId),
+          await signedAs(addItem({ id: "m1", name: "m1" }), MEMBER, targetId),
         ])
       ).id,
     );
 
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
 
     // A removal timestamped before that operation arrives on the group.
@@ -231,7 +230,7 @@ describe("group membership re-evaluation across documents", () => {
     );
 
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: true },
+      { type: "ADD_ITEM", denied: true },
     ]);
   });
 
@@ -254,7 +253,7 @@ describe("group membership re-evaluation across documents", () => {
       ).id,
     );
 
-    const targetDoc = createDocModelDocument({ id: "grouped-doc-2" });
+    const targetDoc = createSampleDocument({ id: "grouped-doc-2" });
     const targetId = targetDoc.header.id;
     await settle((await reactor.create(targetDoc)).id);
 
@@ -289,7 +288,7 @@ describe("group membership re-evaluation across documents", () => {
     await settle(
       (
         await reactor.execute(targetId, "main", [
-          await signedAs(addModule({ id: "m1", name: "m1" }), MEMBER, targetId),
+          await signedAs(addItem({ id: "m1", name: "m1" }), MEMBER, targetId),
         ])
       ).id,
     );
@@ -308,7 +307,7 @@ describe("group membership re-evaluation across documents", () => {
     });
 
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
   });
 });

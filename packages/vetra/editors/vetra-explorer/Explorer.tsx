@@ -38,7 +38,7 @@ import {
 import { buildTree, hasSpecifications, type TreeRow } from "./tree.js";
 
 export const NO_SPECIFICATIONS =
-  "No specifications yet. Ask the agent for a document model, an editor, an app or an agent.";
+  "No specifications yet. Ask the agent to create an editor, an app or a processor.";
 export const NOTHING_SELECTED = "Select a document";
 
 export type CreateDocumentInput = {

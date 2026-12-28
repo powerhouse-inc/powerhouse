@@ -5,7 +5,6 @@ export default defineConfig({
   entry: [
     "index.ts",
     "document-models/index.ts",
-    "document-models/*/index.ts",
     "editors/index.ts",
     "editors/*/index.ts",
   ],

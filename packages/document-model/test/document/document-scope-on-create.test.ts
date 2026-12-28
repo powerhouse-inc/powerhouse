@@ -1,15 +1,14 @@
 import {
   baseLoadFromInput,
   createZip,
-  documentModelReducer,
   validateOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelCreateDocument } from "../../index.js";
+import { Sample } from "../sample-model.js";
 import { describe, expect, it } from "vitest";
 
 describe("document-scope operations on create", () => {
   it("seeds CREATE_DOCUMENT + UPGRADE_DOCUMENT capturing initial state", () => {
-    const doc = documentModelCreateDocument();
+    const doc = Sample.utils.createDocument();
     const ops = doc.operations.document ?? [];
 
     expect(ops.map((op) => op.action.type)).toEqual([
@@ -26,12 +25,12 @@ describe("document-scope operations on create", () => {
   });
 
   it("exports the document scope into the zip and reloads it", async () => {
-    const doc = documentModelCreateDocument();
+    const doc = Sample.utils.createDocument();
     const zipped = await createZip(doc);
-    const reloaded = await baseLoadFromInput(zipped, documentModelReducer);
+    const reloaded = await baseLoadFromInput(zipped, Sample.reducer);
 
     expect(Object.keys(reloaded.operations)).toContain("document");
     expect(reloaded.operations.document).toHaveLength(2);
-    expect(reloaded.state.global.id).toBe(doc.state.global.id);
+    expect(reloaded.state.global).toEqual(doc.state.global);
   });
 });

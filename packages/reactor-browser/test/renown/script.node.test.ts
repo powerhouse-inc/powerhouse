@@ -3,7 +3,6 @@ import {
   actions,
   setName,
   type Action,
-  type DocumentModelDocument,
   type UserActionSigner,
 } from "@powerhousedao/shared/document-model";
 import {
@@ -11,7 +10,7 @@ import {
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample, type SampleDocument } from "document-model/test/sample";
 import { describe, expect, it } from "vitest";
 
 describe("Renown on script", () => {
@@ -32,7 +31,7 @@ describe("Renown on script", () => {
 
     // Build reactor
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule,
+      Sample,
     ]);
     const reactorClient = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
@@ -40,9 +39,8 @@ describe("Renown on script", () => {
       .build();
 
     // Create new document
-    const document = await reactorClient.createEmpty<DocumentModelDocument>(
-      "powerhouse/document-model",
-    );
+    const document =
+      await reactorClient.createEmpty<SampleDocument>("test/sample");
 
     // Add SET_NAME action
     await reactorClient.execute(document.header.id, "main", [
@@ -103,7 +101,7 @@ describe("Renown on script", () => {
 
     // Build ReactorClient with signerB
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule,
+      Sample,
     ]);
     const reactorClient = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
@@ -111,9 +109,7 @@ describe("Renown on script", () => {
       .build();
 
     // Create a document
-    const doc = await reactorClient.createEmpty<DocumentModelDocument>(
-      "powerhouse/document-model",
-    );
+    const doc = await reactorClient.createEmpty<SampleDocument>("test/sample");
 
     // Step 1: Execute a FIRST action normally to establish a real prevOpHash
     // This creates operation 0 with a real resulting state hash

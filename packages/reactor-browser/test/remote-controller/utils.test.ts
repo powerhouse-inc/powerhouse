@@ -107,8 +107,8 @@ describe("ConflictError", () => {
 describe("screamingSnakeToCamel", () => {
   it("converts SCREAMING_SNAKE_CASE to camelCase", () => {
     expect(screamingSnakeToCamel("SET_NAME")).toBe("setName");
-    expect(screamingSnakeToCamel("SET_MODEL_NAME")).toBe("setModelName");
-    expect(screamingSnakeToCamel("ADD_OPERATION")).toBe("addOperation");
+    expect(screamingSnakeToCamel("SET_SAMPLE_NAME")).toBe("setSampleName");
+    expect(screamingSnakeToCamel("ADD_ITEM")).toBe("addItem");
   });
 
   it("handles single word", () => {
@@ -117,8 +117,8 @@ describe("screamingSnakeToCamel", () => {
   });
 
   it("handles many segments", () => {
-    expect(screamingSnakeToCamel("REORDER_CHANGE_LOG_ITEMS")).toBe(
-      "reorderChangeLogItems",
+    expect(screamingSnakeToCamel("UPDATE_MEMBER_ACCESS_LEVEL")).toBe(
+      "updateMemberAccessLevel",
     );
   });
 });

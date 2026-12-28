@@ -1,5 +1,27 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — Define document models in code
+
+**Breaking change in 6.4.** Core no longer registers `powerhouse/document-model`, the document type that stored a model's specification. Switchboard drops the `DocumentModel` query and mutation fields. Vetra removes the model editor and the **Document model** choice in **Specify**. It leaves existing folders and documents in place.
+
+Run `ph generate document-model --name Invoice` to scaffold a model and its editor. Edit the TypeScript definition and operations. `defineDocumentModel` declares the model and `materialize` builds its module.
+
+For legacy JSON specifications, preview the conversion with `ph migrate --document-models --dry-run`, then run `ph migrate --document-models`. This converts project files. It does not migrate documents stored in drives.
+
+The model exports below came from `document-model` or `@powerhousedao/shared/document-model`. The last row covers the React hook.
+
+| Removed API | Replacement |
+| --- | --- |
+| `documentModelDocumentModelModule` | Register your own module, such as `Invoice`. |
+| `documentModelReducer` | `Invoice.reducer` |
+| `documentModelActions` and its action creators, such as `setModelName` | Edit the model definition in code. Use `Invoice.actions` for operations on invoices. |
+| `documentModelCreateDocument` | `Invoice.utils.createDocument()` |
+| `documentModelDocumentType` | `Invoice.documentModel.global.id` |
+| `DocumentModelController` | `PHDocumentController.forDocumentModel` with your module |
+| `useDocumentTypesInSelectedDrive` from `@powerhousedao/reactor-browser` | `useSupportedDocumentTypesInReactor` lists all installed types, even when the selected drive is empty. |
+
+You can still read a module's specification at `module.documentModel.global`. `DocumentModelGlobalState` and `DocumentModelGlobalStateSchema` are unchanged.
+
 ## 🚀 **Unreleased** — `ph generate` no longer writes legacy document models and legacy subgraphs
 
 Codegen now only scaffolds. You write a document model with `defineDocumentModel`, a subgraph as a class that extends `Subgraph`, and a new model version in code. `ph generate` creates the first files with `--name`, and keeps the exports and the manifest up to date.

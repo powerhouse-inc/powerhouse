@@ -1,15 +1,12 @@
 // A workflow asked about before it has synced here: a caller allowed on the
 // drive waits for it; anyone else is refused at once. Real in-process reactor.
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
-import {
-  withSignaturePolicy,
-  type DocumentModelModule,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testRuntime } from "../../test/helpers/runtime.js";
 import type { WorkflowRuntimeService } from "./service.js";
@@ -32,11 +29,7 @@ const SHORT_WAIT_MS = 1_500;
 
 async function createDocument(id: string) {
   await module.client.create(
-    withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-      { id },
-    ),
+    withSignaturePolicy(Sample.utils.createDocument(), "legacy", { id }),
   );
 }
 
@@ -53,11 +46,7 @@ async function timed(
 
 beforeAll(async () => {
   module = await new ReactorClientBuilder()
-    .withReactorBuilder(
-      new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-      ]),
-    )
+    .withReactorBuilder(new ReactorBuilder().withDocumentModelSources([Sample]))
     .buildModule();
   await createDocument(DRIVE);
   await createDocument(PRIVATE);

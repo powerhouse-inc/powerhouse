@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  addModule,
   baseCreateDocument,
   createReducer,
   defaultBaseState,
@@ -13,10 +13,7 @@ import {
   type PHBaseState,
   type StateReducer,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { setGrant } from "@powerhousedao/shared/document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Kysely, PostgresDialect, sql } from "kysely";
@@ -28,7 +25,7 @@ import {
 } from "../../../src/executor/worker/build-worker-executor.js";
 import type { InitMessage } from "../../../src/executor/worker/protocol.js";
 import type { Job } from "../../../src/queue/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../../utils/signed-as.js";
 import {
   createTestDatabase,
@@ -144,7 +141,7 @@ describe("r1: precondition 3 goes stale while a purge runs [Postgres]", () => {
       trustPolicy: TRUST_ANY_SIGNER,
     });
     const byName: Record<string, unknown> = {
-      documentModel: documentModelDocumentModelModule,
+      documentModel: Sample,
       drive: driveDocumentModelModule,
       group: groupModule,
       trust: TRUST_ANY_SIGNER,
@@ -156,7 +153,7 @@ describe("r1: precondition 3 goes stale while a purge runs [Postgres]", () => {
       init: {
         models: [
           {
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             version: "1",
             spec: spec("documentModel"),
           },
@@ -231,7 +228,7 @@ describe("r1: precondition 3 goes stale while a purge runs [Postgres]", () => {
       await onHost(groupId, [
         action("ADD_MEMBER", "global", { address: MEMBER }),
       ]);
-      const y = createDocModelDocument({ id: generateId() });
+      const y = createSampleDocument({ id: generateId() });
       const yId = y.header.id;
       await succeeded(host.reactor, (await host.reactor.create(y)).id);
       await onW2(mutation(yId, "auth", [adminOnly()]));
@@ -290,7 +287,7 @@ describe("r1: precondition 3 goes stale while a purge runs [Postgres]", () => {
       const grantResult = await grant;
       const member = await w2.executor.executeJob(
         mutation(yId, "global", [
-          await signedAs(addModule({ id: "y1", name: "y1" }), MEMBER, yId),
+          await signedAs(addItem({ id: "y1", name: "y1" }), MEMBER, yId),
         ]),
       );
 

@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -18,11 +19,9 @@ import {
   initializeAuth,
   withSignaturePolicy,
   type AuthSubject,
-  type DocumentModelModule,
   type ISigner,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { createP256Signer } from "./utils/p256-signer.js";
 
@@ -45,10 +44,7 @@ describe("MCP tools read as the caller under auth-scope policies", () => {
     module = await builder
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
           }),
@@ -101,19 +97,9 @@ describe("MCP tools read as the caller under auth-scope policies", () => {
   async function fixture() {
     const client = await build();
     const drive = await create(client, driveDocumentModelModule, "mcp-drive");
-    const secret = await create(
-      client,
-      documentModelDocumentModelModule,
-      "mcp-secret",
-      drive,
-    );
+    const secret = await create(client, Sample, "mcp-secret", drive);
     await police(client, secret);
-    const open = await create(
-      client,
-      documentModelDocumentModelModule,
-      "mcp-open",
-      drive,
-    );
+    const open = await create(client, Sample, "mcp-open", drive);
     const policedDrive = await create(
       client,
       driveDocumentModelModule,
@@ -292,17 +278,12 @@ describe("MCP tools read as the caller under auth-scope policies", () => {
   it("deleteDocument refuses a document filed in a drive the caller cannot read", async () => {
     const client = await build();
     const drive = await create(client, driveDocumentModelModule, "mcp-hidden");
-    const filed = await create(
-      client,
-      documentModelDocumentModelModule,
-      "mcp-filed",
-      drive,
-    );
+    const filed = await create(client, Sample, "mcp-filed", drive);
     await client.execute(drive, "main", [
       addFile({
         id: filed,
         name: filed,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       }),
     ]);
     await police(client, drive);
@@ -339,17 +320,12 @@ describe("MCP tools read as the caller under auth-scope policies", () => {
     const signer = await createP256Signer();
     const client = await build(signer);
     const drive = await create(client, driveDocumentModelModule, "mcp-hidden");
-    const filed = await create(
-      client,
-      documentModelDocumentModelModule,
-      "mcp-filed",
-      drive,
-    );
+    const filed = await create(client, Sample, "mcp-filed", drive);
     await client.execute(drive, "main", [
       addFile({
         id: filed,
         name: filed,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       }),
     ]);
     const principal = { address: signer.user!.address };

@@ -24,8 +24,7 @@ import type {
 import type { ILogger } from "document-model";
 
 export type SwitchboardReactorDefaultsOptions = {
-  // Extra models registered alongside the baseline (document-model, drive,
-  // reactor-drive, reactor-group). Deduped by id.
+  // Extra models registered alongside the base models, deduped by id.
   documentModels?: DocumentModelModule[];
   /** Upgrade manifests for versioned models, one per document type. */
   upgradeManifests?: UpgradeManifest<readonly number[]>[];

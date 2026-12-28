@@ -15,11 +15,10 @@ import {
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  setModelName,
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample, setSampleName } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createResolverBridge } from "./utils/gql-resolver-bridge.js";
@@ -42,11 +41,10 @@ function driveAt(id: string, protocolVersions: Record<string, number>) {
 }
 
 function modelAt(id: string, protocolVersions: Record<string, number>) {
-  return withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id, protocolVersions },
-  );
+  return withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+    id,
+    protocolVersions,
+  });
 }
 
 async function succeeded(reactor: IReactor, info: JobInfo): Promise<void> {
@@ -110,8 +108,8 @@ describe("a refusal by the polled server, after the server can run the document"
     });
 
     const before = refused
-      ? await server(db, untagged(documentModelDocumentModelModule))
-      : await server(db, documentModelDocumentModelModule, false);
+      ? await server(db, untagged(Sample))
+      : await server(db, Sample, false);
     registry.set("switchboard", before.syncModule!.syncManager);
 
     const built = await new ReactorClientBuilder()
@@ -119,10 +117,7 @@ describe("a refusal by the polled server, after the server can run the document"
         new ReactorBuilder()
           .withChannelScheme(ChannelScheme.CONNECT)
           .withExecutorConfig({ featureFlags: { undoV3: true } })
-          .withDocumentModelSources([
-            driveDocumentModelModule as never,
-            documentModelDocumentModelModule as never,
-          ]),
+          .withDocumentModelSources([driveDocumentModelModule, Sample]),
       )
       .withCreateSignaturePolicy("legacy")
       .buildModule();
@@ -206,7 +201,7 @@ describe("a refusal by the polled server, after the server can run the document"
 
     await before.reactor.kill().completed;
     reactors.splice(reactors.indexOf(before.reactor), 1);
-    const after = await server(db, documentModelDocumentModelModule);
+    const after = await server(db, Sample);
     registry.set("switchboard", after.syncModule!.syncManager);
 
     return { after, client: built.client, connectSync, events };
@@ -239,7 +234,7 @@ describe("a refusal by the polled server, after the server can run the document"
         { timeout: 3_000 },
       );
       await client.execute("m3", "main", [
-        setModelName({ name: "after-restart" }),
+        setSampleName({ name: "after-restart" }),
       ]);
       await vi.waitFor(
         async () =>

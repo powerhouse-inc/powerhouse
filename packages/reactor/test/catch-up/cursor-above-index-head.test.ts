@@ -1,12 +1,11 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   withSignaturePolicy,
-  type DocumentModelModule,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
 import type { IProcessor } from "@powerhousedao/shared/processors";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, sql } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +13,7 @@ import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { Database, InProcessReactorModule } from "../../src/core/types.js";
 import { SKIPPED_DOCUMENT_MARKER } from "../../src/read-models/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { DroppingEventBus } from "./helpers.js";
 
 const INDEX_TABLE = "reactor.operation_index_operations";
@@ -68,10 +67,7 @@ describe("a cursor above the highest ordinal in the operation index", () => {
       .withKysely(database)
       .withEventBus(bus)
       .withCatchUp({ intervalMs: 3_600_000 })
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .buildModule();
     started.push(module);
     return { module, bus };
@@ -103,7 +99,7 @@ describe("a cursor above the highest ordinal in the operation index", () => {
     documentId: string,
   ): Promise<void> {
     const job = await module.reactor.create(
-      createDocModelDocument({ id: documentId }),
+      createSampleDocument({ id: documentId }),
     );
     await settled(module, job.id);
   }
@@ -114,7 +110,7 @@ describe("a cursor above the highest ordinal in the operation index", () => {
     documentId: string,
   ): Promise<void> {
     const dropped = bus.dropWriteReadyFor(documentId);
-    await module.reactor.create(createDocModelDocument({ id: documentId }));
+    await module.reactor.create(createSampleDocument({ id: documentId }));
     await dropped;
   }
 
@@ -123,7 +119,7 @@ describe("a cursor above the highest ordinal in the operation index", () => {
     processor: IProcessor,
   ): Promise<void> {
     await deployment.module.processorManager.registerFactory("pkg", () => [
-      { processor, filter: { documentType: ["powerhouse/document-model"] } },
+      { processor, filter: { documentType: ["test/sample"] } },
     ]);
   }
 

@@ -1,6 +1,5 @@
+import { setSampleName, type SampleDocument } from "document-model/test/sample";
 import {
-  setModelName,
-  type DocumentModelDocument,
   type OperationWithContext,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
@@ -26,7 +25,7 @@ import {
   type PagedResults,
 } from "../../src/shared/types.js";
 import { DroppingEventBus } from "../catch-up/helpers.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const PG_TEST_URL =
   process.env.REACTOR_TEST_PG_URL ??
@@ -132,7 +131,7 @@ describe("hybrid projection worker over Postgres", () => {
   }
 
   async function createDocument(id: string): Promise<void> {
-    const job = await module!.reactor.create(createDocModelDocument({ id }));
+    const job = await module!.reactor.create(createSampleDocument({ id }));
     await waitForJob(job.id, [JobStatus.READ_READY]);
   }
 
@@ -159,8 +158,8 @@ describe("hybrid projection worker over Postgres", () => {
       .withCatchUp({ intervalMs: 200 })
       .withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
       ])
       .withReadModel(recording)
@@ -221,7 +220,7 @@ describe("hybrid projection worker over Postgres", () => {
     let last: JobInfo | undefined;
     for (let i = 1; i <= 3; i++) {
       const job = await module!.reactor.execute(docId, "main", [
-        setModelName({ name: `name-${i}` }),
+        setSampleName({ name: `name-${i}` }),
       ]);
       // WRITE_READY suffices for the token: the read must then wait on the worker.
       last = await waitForJob(job.id, [
@@ -231,7 +230,7 @@ describe("hybrid projection worker over Postgres", () => {
     }
 
     const doc = await within(
-      module!.reactor.get<DocumentModelDocument>(
+      module!.reactor.get<SampleDocument>(
         docId,
         undefined,
         last!.consistencyToken,
@@ -255,7 +254,7 @@ describe("hybrid projection worker over Postgres", () => {
     });
     try {
       await module!.reactor.execute(docId, "main", [
-        setModelName({ name: "subscribed" }),
+        setSampleName({ name: "subscribed" }),
       ]);
       const result = await within(updated, "onDocumentStateUpdated");
       expect(result.results.map((doc) => doc.header.id)).toContain(docId);
@@ -269,7 +268,7 @@ describe("hybrid projection worker over Postgres", () => {
     await createDocument(docId);
 
     const job = await module!.reactor.execute(docId, "main", [
-      setModelName({ name: "awaited" }),
+      setSampleName({ name: "awaited" }),
     ]);
     const info = await waitForJob(job.id, [JobStatus.READ_READY]);
     expect(info.status).toBe(JobStatus.READ_READY);
@@ -278,7 +277,7 @@ describe("hybrid projection worker over Postgres", () => {
   it("resolves a token for an operation only a sweep applied", async () => {
     const docId = "hybrid-swept-doc";
     const dropped = bus.dropWriteReadyFor(docId);
-    await module!.reactor.create(createDocModelDocument({ id: docId }));
+    await module!.reactor.create(createSampleDocument({ id: docId }));
     await within(dropped, "the dropped JOB_WRITE_READY");
 
     const indexed = await module!.operationIndex.get(docId);
@@ -294,7 +293,7 @@ describe("hybrid projection worker over Postgres", () => {
     };
 
     const doc = await within(
-      module!.reactor.get<DocumentModelDocument>(docId, undefined, token),
+      module!.reactor.get<SampleDocument>(docId, undefined, token),
       "a token read the worker's sweep resolves",
       10_000,
     );

@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it } from "vitest";
 import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { z } from "zod";
 import {
   applyJsonPath,
@@ -93,9 +93,9 @@ describe("trimValue", () => {
 
 describe("suggestNames", () => {
   it("ranks containment and near misses", () => {
-    const names = ["SET_MODEL_NAME", "SET_MODEL_ID", "ADD_MODULE"];
-    expect(suggestNames("SET_MODEL_NAM", names)[0]).toBe("SET_MODEL_NAME");
-    expect(suggestNames("SET_NAME", names)).toContain("SET_MODEL_NAME");
+    const names = ["SET_SAMPLE_NAME", "SET_SAMPLE_DESCRIPTION", "ADD_ITEM"];
+    expect(suggestNames("SET_SAMPLE_NAM", names)[0]).toBe("SET_SAMPLE_NAME");
+    expect(suggestNames("SET_NAME", names)).toContain("SET_SAMPLE_NAME");
     expect(suggestNames("ZZZZZZZZZZZZZZZZZZZZ", names)).toEqual([]);
   });
 });
@@ -190,8 +190,7 @@ describe("documentView", () => {
 });
 
 describe("the any-scope placeholder", () => {
-  const module =
-    documentModelDocumentModelModule as unknown as DocumentModelModule;
+  const module = Sample as unknown as DocumentModelModule;
 
   it("is refused as a scope", () => {
     const { actions, failures } = validateActions(module, [

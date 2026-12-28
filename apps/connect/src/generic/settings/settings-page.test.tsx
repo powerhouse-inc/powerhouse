@@ -65,7 +65,6 @@ let tabViews: Record<string, ComponentType> = {};
 const CONNECT_TABS = [
   "ai-assistant",
   "package-manager",
-  "default-editors",
   "danger-zone",
   "about",
 ];
@@ -153,7 +152,6 @@ function mount(
   path: string,
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
-    "default-editors": tab("editors"),
     "danger-zone": tab("danger"),
     about: tab("about"),
   },
@@ -217,7 +215,6 @@ describe("Connect settings page", () => {
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
       "Package Manager",
-      "Default Editors",
       "Reports",
       "Danger Zone",
       "About",
@@ -256,9 +253,9 @@ describe("Connect settings page", () => {
   });
 
   it("titles each tab", async () => {
-    mount("/settings/default-editors");
+    mount("/settings/package-manager");
     await waitForRoute(() =>
-      expect(document.title).toBe("Settings · Default Editors · Connect"),
+      expect(document.title).toBe("Settings · Package Manager · Connect"),
     );
     click(tabLink("Danger Zone"));
     await waitForRoute(() =>
@@ -373,7 +370,6 @@ describe("Connect settings page", () => {
           Array.from(nav.querySelectorAll("a")).map((a) => a.textContent),
         ).toEqual([
           "Package Manager",
-          "Default Editors",
           "Access Tokens",
           "Reports",
           "Danger Zone",

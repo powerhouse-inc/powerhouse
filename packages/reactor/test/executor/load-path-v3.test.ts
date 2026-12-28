@@ -1,11 +1,10 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   generateId,
 } from "@powerhousedao/shared/document-model";
@@ -118,18 +117,16 @@ describe("base-reducer 3", () => {
     }
 
     async function modules(): Promise<string[]> {
-      const served = await module!.reactor.get<DocumentModelDocument>(docId);
-      return served.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const served = await module!.reactor.get<SampleDocument>(docId);
+      return served.state.global.items.map((entry) => entry.id);
     }
 
     // Base-reducer 2 would restore the NOOP's skip to 1 and retract x.
     it("keeps a re-appended NOOP's skip at zero in a reshuffle", async () => {
       await build();
-      await execute([at(addModule({ id: "w", name: "w" }), 20)]);
+      await execute([at(addItem({ id: "w", name: "w" }), 20)]);
 
-      const x = at(addModule({ id: "x", name: "x" }), 0);
+      const x = at(addItem({ id: "x", name: "x" }), 0);
       await load([asOperation(x, 0), asOperation(noop(10), 1, 1)]);
 
       expect(shape(await storedRows(module!, docId))).toBe(
@@ -141,9 +138,9 @@ describe("base-reducer 3", () => {
 
     it("writes a trivially appended NOOP with skip zero", async () => {
       await build();
-      await execute([at(addModule({ id: "x", name: "x" }), 0)]);
+      await execute([at(addItem({ id: "x", name: "x" }), 0)]);
 
-      const y = at(addModule({ id: "y", name: "y" }), 10);
+      const y = at(addItem({ id: "y", name: "y" }), 10);
       await load([asOperation(y, 1), asOperation(noop(20), 2, 1)]);
 
       expect(shape(await storedRows(module!, docId))).toBe(
@@ -156,10 +153,10 @@ describe("base-reducer 3", () => {
     // The sender holds 0:w 1:y 2/1:x 3:y; its skip is not read here.
     it("appends a sender's reshuffled rows in timestamp order", async () => {
       await build();
-      await execute([at(addModule({ id: "w", name: "w" }), 0)]);
+      await execute([at(addItem({ id: "w", name: "w" }), 0)]);
 
-      const x = at(addModule({ id: "x", name: "x" }), 10);
-      const y = at(addModule({ id: "y", name: "y" }), 20);
+      const x = at(addItem({ id: "x", name: "x" }), 10);
+      const y = at(addItem({ id: "y", name: "y" }), 20);
       await load([asOperation(y, 1), asOperation(x, 2, 1), asOperation(y, 3)]);
 
       expect(shape(await storedRows(module!, docId))).toBe("0:w/0 1:x/0 2:y/0");

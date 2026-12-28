@@ -3,7 +3,6 @@ import type {
   IReactorWriteClient,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import {
   buildClientSchema,
   type DefinitionNode,
@@ -71,15 +70,15 @@ export type ServedSchemaHost = Awaited<
 
 /**
  * A real GraphQLManager with every core subgraph on, building its schemas for
- * the drive and document-model document models and serving them through the
- * real Apollo gateway adapter. The HTTP and WebSocket servers, the reactor
- * clients and the other services are stubs, which introspection never calls.
+ * the drive model and serving them through the real Apollo gateway adapter.
+ * Introspection never calls the stub HTTP and WebSocket servers, reactor
+ * clients or other services.
  */
 export async function createServedSchemaHost() {
   const logger = makeHarnessLogger();
   const readClient = makeMockReactorClient({
     getDocumentModelModules: vi.fn().mockResolvedValue({
-      results: [driveDocumentModelModule, documentModelDocumentModelModule],
+      results: [driveDocumentModelModule],
     }),
   }) as unknown as IReactorReadClient;
   const harness = makeHarness({

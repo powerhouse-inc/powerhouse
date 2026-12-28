@@ -63,7 +63,7 @@ describe("GraphiQL explorer prefill", () => {
   });
 
   it("supports an embedded Authorization header in the payload", async () => {
-    const document = "query { DocumentModel { id } }";
+    const document = "query { ReactorGroup { __typename } }";
     const payload = {
       document,
       variables: undefined,

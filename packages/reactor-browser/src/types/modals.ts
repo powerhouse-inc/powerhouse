@@ -29,7 +29,6 @@ export type PHModal =
   | { type: "debugSettings" }
   | { type: "disclaimer" }
   | { type: "cookiesPolicy" }
-  | { type: "downloadDocumentWithErrors"; documentId: string }
   | { type: "inspector" }
   | {
       type: "documentVersionUnsupported";

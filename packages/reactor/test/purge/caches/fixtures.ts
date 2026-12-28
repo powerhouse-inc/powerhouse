@@ -17,7 +17,7 @@ import {
   createUpgradeDocumentOperation,
 } from "../../factories.js";
 
-export const DOCUMENT_TYPE = "powerhouse/document-model";
+export const DOCUMENT_TYPE = "test/sample";
 
 const PG_TEST_URL =
   process.env.REACTOR_TEST_PG_URL ??

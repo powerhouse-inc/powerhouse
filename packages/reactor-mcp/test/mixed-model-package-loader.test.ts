@@ -15,6 +15,9 @@ describe("VitePackageLoader", () => {
       "./document-models",
     ).load();
     expect(
+      compactDocumentModelSchema(modules[0].documentModel.global).actions,
+    ).toContainEqual({ type: "CLEAR_ITEMS", scope: "global", input: null });
+    expect(
       modules.map((module) => ({
         type: module.documentModel.global.id,
         kind: inspectDocumentModelDefinition(module).kind,
@@ -24,9 +27,9 @@ describe("VitePackageLoader", () => {
       })),
     ).toEqual([
       {
-        type: "powerhouse/document-model",
+        type: "test/sample",
         kind: "stored",
-        actions: ["SET_MODEL_NAME", "SET_MODEL_ID", "SET_MODEL_EXTENSION"],
+        actions: ["SET_SAMPLE_NAME", "SET_SAMPLE_DESCRIPTION", "ADD_ITEM"],
       },
       {
         type: "test/ledger",

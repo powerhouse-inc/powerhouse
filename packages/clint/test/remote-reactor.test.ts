@@ -303,13 +303,12 @@ describe("attachRemoteReactor", () => {
     expect(attachment.remoteInfo).toEqual({ name: "fake-switchboard" });
   });
 
-  it("gives the client the drive and document-model models besides the Cli's", async () => {
+  it("adds the drive model only when the CLI does not supply it", async () => {
     const listed = await withBaseModels([]);
     expect(listed.map((module) => module.documentModel.global.id)).toEqual([
-      "powerhouse/document-model",
       "powerhouse/document-drive",
     ]);
-    const own = listed[1];
+    const own = listed[0];
     const merged = await withBaseModels([own]);
     expect(merged[0]).toBe(own);
     expect(
@@ -498,7 +497,7 @@ describe("attachRemoteReactor", () => {
         header: {
           id,
           name: id,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           protocolVersions:
             policy === "v2"
               ? { "base-reducer": 2, signature: 2 }

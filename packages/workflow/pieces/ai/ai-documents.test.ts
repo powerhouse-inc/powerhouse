@@ -1,5 +1,6 @@
 // Decide on documents and Propose actions against a real in-process reactor;
 // only the model is a test double.
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -10,7 +11,6 @@ import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import type { Experimental_DecisionModel } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { documentCreateAction } from "../reactor/lib/actions/document-create.js";
 import { documentDispatchAction } from "../reactor/lib/actions/document-dispatch.js";
@@ -35,8 +35,8 @@ beforeAll(async () => {
     .withSigner(await testSigner("0xai"))
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
+        Sample,
+        driveDocumentModelModule,
         Connection as unknown as DocumentModelModule,
       ]),
     )

@@ -7,7 +7,7 @@ import {
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely, sql } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,17 +33,14 @@ describe("truncateAllTables", () => {
 
   it("should drop all tables after ReactorClient creates them", async () => {
     const reactorBuilder = new ReactorBuilder()
-      .withDocumentModelSources([
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule, Sample])
       .withKysely(db as Kysely<Database>);
     module = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
       .withSigner(await createP256Signer())
       .buildModule();
 
-    const doc = documentModelDocumentModelModule.utils.createDocument();
+    const doc = Sample.utils.createDocument();
     await module.client.create(doc);
 
     const beforeCount = await sql<{ count: number }>`
@@ -61,7 +58,7 @@ describe("truncateAllTables", () => {
 
   it("should handle empty database without errors", async () => {
     const reactorBuilder = new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule])
+      .withDocumentModelSources([Sample])
       .withKysely(db as Kysely<Database>);
     module = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
@@ -73,20 +70,17 @@ describe("truncateAllTables", () => {
 
   it("should drop multiple tables with data", async () => {
     const reactorBuilder = new ReactorBuilder()
-      .withDocumentModelSources([
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule, Sample])
       .withKysely(db as Kysely<Database>);
     module = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
       .withSigner(await createP256Signer())
       .buildModule();
 
-    const parent = documentModelDocumentModelModule.utils.createDocument();
+    const parent = Sample.utils.createDocument();
     await module.client.create(parent);
 
-    const child = documentModelDocumentModelModule.utils.createDocument();
+    const child = Sample.utils.createDocument();
     await module.client.create(child, parent.header.id);
 
     const tablesBefore = await sql<{ tablename: string }>`

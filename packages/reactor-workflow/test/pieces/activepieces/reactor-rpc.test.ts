@@ -1,5 +1,6 @@
 // ctx.reactor over the reactor RPC: a third-party piece declaring
 // requireReactor, real forked workers, a real in-process reactor.
+import { Sample } from "document-model/test/sample";
 import {
   DocumentModelUnavailableError,
   ReactorAccessDeniedError,
@@ -25,7 +26,6 @@ import {
   REACTOR_CONNECTOR_ID,
 } from "@powerhousedao/workflow/document-models/connection";
 import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
-import { documentModelDocumentModelModule } from "document-model";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -47,7 +47,7 @@ import { testSigner } from "@powerhousedao/shared/testing";
 
 const PIECE = "@acme/piece-reactor-probe";
 const VERSION = "1.0.0";
-const MODEL = "powerhouse/document-model";
+const MODEL = "test/sample";
 const PUBLISHER = "0xpublisher";
 const OTHER = "0xother";
 const CONN_ALL = "conn-all";
@@ -197,7 +197,7 @@ export const probe = {
       props: { id },
       run: async (ctx) => {
         const model = await ctx.reactor.getDocumentModelModule(MODEL);
-        const action = model.actions.setModelName({ name: "valid" });
+        const action = model.actions.setSampleName({ name: "valid" });
         action.input = { name: 42 };
         return ctx.reactor.execute(ctx.propsValue.id, "main", [action]);
       },
@@ -216,7 +216,7 @@ export const probe = {
         ]);
         const receipt = await renamed.readable;
         const document = await renamed.document();
-        const bad = model.actions.setModelName({ name: "valid" });
+        const bad = model.actions.setSampleName({ name: "valid" });
         bad.input = { name: 42 };
         const erred = await ctx.reactor.write.execute(id, "main", [bad]);
         const erredReceipt = await erred.readable;
@@ -489,10 +489,10 @@ const assertCanRead: WorkflowRuntimeHostDeps["assertCanRead"] = (
 };
 
 // The built entry: the worker imports dist, not the source vitest resolves.
-function builtModule(name: string): string {
-  let dir = dirname(fileURLToPath(import.meta.resolve(name)));
+function builtSampleModule(): string {
+  let dir = dirname(fileURLToPath(import.meta.resolve("document-model")));
   while (!existsSync(join(dir, "package.json"))) dir = dirname(dir);
-  return join(dir, "dist", "index.js");
+  return join(dir, "dist", "test", "sample-model.js");
 }
 
 function modelManifest(): ModelManifestEntry[] {
@@ -502,8 +502,8 @@ function modelManifest(): ModelManifestEntry[] {
       version: "1",
       spec: {
         module: {
-          filePath: builtModule("document-model"),
-          exportName: "documentModelDocumentModelModule",
+          filePath: builtSampleModule(),
+          exportName: "Sample",
         },
       },
     },
@@ -538,11 +538,9 @@ function builtDriveActions(): string {
 
 // The document model under another type, importable by path like a package's.
 function modelsAs(exports: Record<string, [string, number]>): string {
-  const base = JSON.stringify(
-    pathToFileURL(builtModule("document-model")).href,
-  );
+  const base = JSON.stringify(pathToFileURL(builtSampleModule()).href);
   return [
-    `import { documentModelDocumentModelModule as base } from ${base};`,
+    `import { Sample as base } from ${base};`,
     ...Object.entries(exports).map(
       ([name, [type, version]]) =>
         `export const ${name} = { ...base, version: ${version}, documentModel: { ...base.documentModel, global: { ...base.documentModel.global, id: ${JSON.stringify(type)} } } };`,
@@ -552,10 +550,7 @@ function modelsAs(exports: Record<string, [string, number]>): string {
 
 // Creating a document of a late type makes the host's loader register it.
 async function loadLate(documentType: string): Promise<void> {
-  const document = withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-  );
+  const document = withSignaturePolicy(Sample.utils.createDocument(), "legacy");
   document.header.documentType = documentType;
   await publisher.create(document);
 }
@@ -678,8 +673,8 @@ beforeAll(async () => {
     .withDocumentModelSources([
       Workflow as unknown as DocumentModelModule,
       Connection as unknown as DocumentModelModule,
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-      driveDocumentModelModule as unknown as DocumentModelModule,
+      Sample,
+      driveDocumentModelModule,
     ])
     .withDocumentModelLoader({
       load: (documentType) =>
@@ -706,11 +701,7 @@ beforeAll(async () => {
     .build();
 
   for (let i = 0; i < 3; i++) {
-    docs.push(
-      await createDocument(
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-      ),
-    );
+    docs.push(await createDocument(Sample as unknown as DocumentModelModule));
   }
   // Only the publisher may read the second.
   readers.set(docs[1], new Set([PUBLISHER]));
@@ -778,7 +769,7 @@ describe("ctx.reactor over the reactor RPC", () => {
 
   it("a rerun reuses a write's document output and re-reads a read's", async () => {
     const target = await createDocument(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
     );
     const id = await workflow(
       [
@@ -910,7 +901,7 @@ describe("ctx.reactor over the reactor RPC", () => {
 
   it("deletes a document without a cascade", async () => {
     const target = await createDocument(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
     );
 
     const result = await testStep({
@@ -986,7 +977,7 @@ describe("ctx.reactor over the reactor RPC", () => {
 
   it("deletes through the write half", async () => {
     const target = await createDocument(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
     );
 
     const result = await testStep({

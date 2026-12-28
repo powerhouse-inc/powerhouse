@@ -75,7 +75,7 @@ describe("reactor-drive subgraph", () => {
           name: "doc.md",
           requestedName: "doc.md",
           parentFolder: folderId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         },
       ])
       .execute();
@@ -106,7 +106,7 @@ describe("reactor-drive subgraph", () => {
     expect(child.id).toBe(fileId);
     expect(child.name).toBe("doc.md");
     expect(child.kind === "file" ? child.documentType : null).toBe(
-      "powerhouse/document-model",
+      "test/sample",
     );
   });
 
@@ -140,7 +140,7 @@ describe("reactor-drive subgraph", () => {
           name: "c.md",
           requestedName: "c.md",
           parentFolder: "b",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         },
       ])
       .execute();

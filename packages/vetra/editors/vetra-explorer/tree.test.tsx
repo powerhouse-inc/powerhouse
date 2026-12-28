@@ -51,13 +51,12 @@ const pizza: Node[] = [
   file("sg", "Orders API", "powerhouse/subgraph"),
   file("ap", "Kitchen queue", "powerhouse/app"),
   file("ed", "Order editor", "powerhouse/document-editor"),
-  file("dm", "Order", "powerhouse/document-model"),
   file("chat", "Session 1", "powerhouse/chat-session"),
   folder("fo", "attachments"),
 ];
 
 describe("stage layout", () => {
-  it("has the four stages in order, with five Ideate types and six Specify types", () => {
+  it("lists the stages and their document types in order", () => {
     expect(STAGES.map((s) => s.id)).toEqual([
       "ideate",
       "specify",
@@ -65,7 +64,7 @@ describe("stage layout", () => {
       "deploy",
     ]);
     expect(STAGES[0].documentTypes).toHaveLength(5);
-    expect(STAGES[1].documentTypes).toHaveLength(6);
+    expect(STAGES[1].documentTypes).toHaveLength(5);
     expect(STAGES[1].documentTypes.at(-1)).toEqual({
       documentType: "powerhouse/agent",
       label: "Agent",
@@ -104,7 +103,6 @@ describe("explorer tree", () => {
       "  Order tracking",
       "  Work breakdown",
       "Specify +",
-      "  Order",
       "  Order editor",
       "  Kitchen queue",
       "  Orders API",
@@ -155,13 +153,13 @@ describe("explorer tree", () => {
 
   it("orders a stage's documents by type, then by name", () => {
     const nodes = [
-      file("2", "Zebra", "powerhouse/document-model"),
-      file("3", "Alpha editor", "powerhouse/document-editor"),
-      file("1", "Apple", "powerhouse/document-model"),
+      file("2", "Zebra", "powerhouse/document-editor"),
+      file("3", "Alpha app", "powerhouse/app"),
+      file("1", "Apple", "powerhouse/document-editor"),
     ];
     expect(
       stageDocuments(nodes, STAGES[1].documentTypes).map((n) => n.name),
-    ).toEqual(["Apple", "Zebra", "Alpha editor"]);
+    ).toEqual(["Apple", "Zebra", "Alpha app"]);
   });
 
   it("names an unnamed document after its type", () => {
@@ -177,7 +175,6 @@ describe("explorer tree", () => {
       "# pizza-plaza",
       "Ideate",
       "Specify",
-      "  Order",
       "  Order editor",
       "  Kitchen queue",
       "  Orders API",
@@ -192,7 +189,7 @@ describe("explorer tree", () => {
   it("offers on + only the stage's types that are installed", () => {
     const rows = buildTree([], {
       installedTypes: [
-        "powerhouse/document-model",
+        "powerhouse/document-editor",
         "powerhouse/app",
         "powerhouse/chat-session",
       ],
@@ -202,7 +199,10 @@ describe("explorer tree", () => {
     expect(stage("ideate")).toMatchObject({ creatable: [] });
     expect(stage("specify")).toMatchObject({
       creatable: [
-        { documentType: "powerhouse/document-model", label: "Document model" },
+        {
+          documentType: "powerhouse/document-editor",
+          label: "Document editor",
+        },
         { documentType: "powerhouse/app", label: "App" },
       ],
     });

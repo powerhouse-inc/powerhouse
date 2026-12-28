@@ -183,12 +183,12 @@ describe("createDriveFetchMiddleware", () => {
     ],
     [
       "a document that is not a drive",
-      { id: "new-drive", documentType: "powerhouse/document-model" },
+      { id: "new-drive", documentType: "test/sample" },
       undefined,
     ],
     [
       "a child under the named drive",
-      { id: "child", documentType: "powerhouse/document-model" },
+      { id: "child", documentType: "test/sample" },
       "new-drive",
     ],
     [
@@ -247,7 +247,7 @@ describe("createDriveFetchMiddleware", () => {
     ["a different drive", signedDriveCreate("other-drive")],
     [
       "a document that is not a drive",
-      signedDriveCreate("new-drive", "powerhouse/document-model"),
+      signedDriveCreate("new-drive", "test/sample"),
     ],
     [
       "the drive under a parent",
@@ -270,7 +270,7 @@ describe("createDriveFetchMiddleware", () => {
     const res = await handler(
       createRequest(
         "new-drive",
-        { id: "child", documentType: "powerhouse/document-model" },
+        { id: "child", documentType: "test/sample" },
         "new-drive",
         CREATE_DOCUMENT_DEPRECATED,
       ),

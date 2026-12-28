@@ -68,7 +68,7 @@ function makeOp(
     },
     context: {
       documentId: "doc-1",
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       scope: "global",
       branch: "main",
       ordinal,

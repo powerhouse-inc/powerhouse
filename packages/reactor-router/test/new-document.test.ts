@@ -1,11 +1,11 @@
+import { Sample } from "document-model/test/sample";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { signaturePolicyOf } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { describe, expect, it } from "vitest";
 import { RoutingReactorClient } from "../src/index.js";
 import { FakeBackend, REMOTE, silent } from "./stubs.js";
 
-const DOCUMENT_TYPE = "powerhouse/document-model";
+const DOCUMENT_TYPE = "test/sample";
 
 function routerOver(backend: FakeBackend): RoutingReactorClient {
   const api = backend.api();
@@ -16,9 +16,7 @@ function routerOver(backend: FakeBackend): RoutingReactorClient {
           ...api,
           getDocumentModelModules: () =>
             Promise.resolve({
-              results: [
-                documentModelDocumentModelModule as unknown as DocumentModelModule,
-              ],
+              results: [Sample as unknown as DocumentModelModule],
               options: { cursor: "", limit: 1 },
             }),
         },
@@ -51,9 +49,7 @@ describe("router newDocument", () => {
 });
 
 describe("router newDocument with a default backend", () => {
-  const modules = [
-    documentModelDocumentModelModule as unknown as DocumentModelModule,
-  ];
+  const modules = [Sample as unknown as DocumentModelModule];
 
   it("asks the default backend for a parentless create's defaults", async () => {
     const local = new FakeBackend("local");

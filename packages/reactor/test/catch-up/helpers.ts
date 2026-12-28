@@ -22,7 +22,7 @@ export function indexEntry(
   return {
     id: deriveOperationId(documentId, scope, "main", actionId),
     documentId,
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     branch: "main",
     scope,
     sourceRemote: "",

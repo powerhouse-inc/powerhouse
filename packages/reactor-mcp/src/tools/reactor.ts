@@ -135,7 +135,7 @@ Pass "definition" to also return the structured definition of a model authored i
   inputSchema: z.object({
     type: z
       .string()
-      .describe("Document model type, e.g. powerhouse/document-model"),
+      .describe("Document model type, e.g. powerhouse/document-drive"),
     compact: z
       .boolean()
       .optional()
@@ -150,7 +150,7 @@ Pass "definition" to also return the structured definition of a model authored i
       .string()
       .optional()
       .describe(
-        "Action type whose input schema to return, e.g. SET_MODEL_NAME",
+        "Action type whose input schema to return, e.g. SET_DRIVE_NAME",
       ),
     state: z
       .enum(["global", "local"])

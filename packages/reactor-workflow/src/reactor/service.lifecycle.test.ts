@@ -1,6 +1,7 @@
 // The document-created / document-deleted triggers are backed by the document's
 // own CREATE_DOCUMENT / DELETE_DOCUMENT operations, with the drive's ADD_FILE /
 // DELETE_NODE kept as a fallback.
+import { Sample } from "document-model/test/sample";
 import {
   REACTOR_SCHEMA,
   ReactorBuilder,
@@ -15,10 +16,7 @@ import {
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
 import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
-import {
-  documentModelDocumentModelModule,
-  type OperationWithContext,
-} from "document-model";
+import type { OperationWithContext } from "document-model";
 import type { Kysely } from "kysely";
 import {
   afterAll,
@@ -419,7 +417,7 @@ describe("WorkflowRuntimeService document lifecycle triggers", () => {
 });
 
 describe("document lifecycle triggers on an in-process reactor", () => {
-  const MODEL_TYPE = "powerhouse/document-model";
+  const MODEL_TYPE = "test/sample";
   let module: InProcessReactorClientModule;
   let service: WorkflowRuntimeService;
   let driveId: string;
@@ -428,8 +426,8 @@ describe("document lifecycle triggers on an in-process reactor", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
           Workflow as unknown as DocumentModelModule,
         ]),
       )
@@ -523,10 +521,7 @@ describe("document lifecycle triggers on an in-process reactor", () => {
   const addModelDocument = () =>
     module.client.drives.addFile(
       driveId,
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy"),
     );
 
   it("journals a run for a document added to a drive", async () => {

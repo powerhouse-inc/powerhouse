@@ -26,7 +26,7 @@ Each version export is a `MaterializedDocumentModelModule` from `document-model`
 | `actions` | One action creator per operation, such as `actions.addLineItem(input)`, and the base actions `setName`, `setPreferredEditor`, `setSlug`, `undo`, `redo` and `noop`. A creator throws when the input does not match the declared input. |
 | `reducer` | `reducer(document, action)` returns the next document. |
 | `utils` | `createDocument(state?)`, `createState(state?)`, `fileExtension`, `loadFromInput`, `saveToFileHandle`, `isStateOfType`, `assertIsStateOfType`, `isDocumentOfType` and `assertIsDocumentOfType`. |
-| `documentModel` | The model in the stored `powerhouse/document-model` format, which hosts read. |
+| `documentModel` | The specification that hosts read. `documentModel.global` has type `DocumentModelGlobalState`. |
 | `definition` | The stored definition. |
 | `version` | The version number. |
 

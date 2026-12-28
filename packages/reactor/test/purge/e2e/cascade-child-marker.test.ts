@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addRelationshipAction } from "../../../src/actions/index.js";
 import { PropagationMode } from "../../../src/shared/types.js";
-import { createDocModelDocument, undoV3Flags } from "../../factories.js";
+import { createSampleDocument, undoV3Flags } from "../../factories.js";
 import {
   buildNode,
   CaptureChannels,
@@ -55,7 +55,7 @@ describe.each([2, 3])("base-reducer %i", (version) => {
       await succeeded(
         a.reactor,
         a.reactor.create(
-          createDocModelDocument({
+          createSampleDocument({
             id: "x",
             protocolVersions: { "base-reducer": version },
           }),

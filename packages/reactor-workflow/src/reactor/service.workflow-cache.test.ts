@@ -1,5 +1,6 @@
 // Trigger runs read the workflow from the runtime's cache, kept current by the
 // operation feed; manual fires always load it from the reactor.
+import { Sample } from "document-model/test/sample";
 import {
   REACTOR_SCHEMA,
   ReactorBuilder,
@@ -14,7 +15,6 @@ import {
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
 import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import {
   afterAll,
@@ -51,7 +51,7 @@ describe("workflow cache", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          Sample,
           Workflow as unknown as DocumentModelModule,
         ]),
       )

@@ -1,14 +1,14 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   generateId,
   type ISigner,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import { setModelName } from "document-model";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { signedPurgeMarker } from "../helpers.js";
 import {
@@ -105,7 +105,7 @@ describe.each([
   });
 
   async function liveDocument(): Promise<string> {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     await succeeded(
       receiver.reactor,
       (await receiver.reactor.create(document)).id,
@@ -114,7 +114,7 @@ describe.each([
       receiver.reactor,
       (
         await receiver.reactor.execute(document.header.id, "main", [
-          setModelName({ name: "personal data" }),
+          setSampleName({ name: "personal data" }),
         ])
       ).id,
     );

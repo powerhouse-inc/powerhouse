@@ -11,8 +11,8 @@ import {
   type IWriteCache,
 } from "@powerhousedao/reactor";
 import {
-  actions as documentModelActions,
   generateId,
+  setName,
   purgeDocumentAction,
   type Operation,
   type OperationContext,
@@ -68,7 +68,7 @@ function fileRelationship(
     addRelationshipAction(driveId, fileId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
       kind: "file",
       parentFolderId,
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
     }),
     driveId,
   );
@@ -77,7 +77,7 @@ function fileRelationship(
 function named(documentId: string, name: string) {
   return wrap(
     createDocumentAction({
-      model: "powerhouse/document-model",
+      model: "test/sample",
       version: 0,
       documentId,
       name,
@@ -423,7 +423,7 @@ describe("NodeProcessor", () => {
       }>
     )
       .insertInto("DocumentSnapshot")
-      .values({ documentId: fileId, documentType: "powerhouse/document-model" })
+      .values({ documentId: fileId, documentType: "test/sample" })
       .execute();
 
     await processor.indexOperations([
@@ -431,7 +431,7 @@ describe("NodeProcessor", () => {
         addRelationshipAction(driveId, fileId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
           kind: "file",
           parentFolderId: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
         driveId,
       ),
@@ -464,7 +464,7 @@ describe("NodeProcessor", () => {
       .insertInto("DocumentSnapshot")
       .values({
         documentId: "file-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       })
       .execute();
 
@@ -501,7 +501,7 @@ describe("NodeProcessor", () => {
           {
             kind: "file",
             parentFolderId: "f2",
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
           },
         ),
         driveId,
@@ -536,7 +536,7 @@ describe("NodeProcessor", () => {
     await processor.indexOperations([
       wrap(
         createDocumentAction({
-          model: "powerhouse/document-model",
+          model: "test/sample",
           version: 0,
           documentId: fileId,
           name: "Doc",
@@ -547,7 +547,7 @@ describe("NodeProcessor", () => {
         addRelationshipAction(driveId, fileId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
           kind: "file",
           parentFolderId: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
         driveId,
       ),
@@ -596,7 +596,7 @@ describe("NodeProcessor", () => {
     await processor.indexOperations([
       wrap(
         createDocumentAction({
-          model: "powerhouse/document-model",
+          model: "test/sample",
           version: 0,
           documentId: fileId,
           name: "Shared",
@@ -607,7 +607,7 @@ describe("NodeProcessor", () => {
         addRelationshipAction(driveA, fileId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
           kind: "file",
           parentFolderId: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
         driveA,
       ),
@@ -615,7 +615,7 @@ describe("NodeProcessor", () => {
         addRelationshipAction(driveB, fileId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
           kind: "file",
           parentFolderId: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
         driveB,
       ),
@@ -674,13 +674,13 @@ describe("NodeProcessor", () => {
       }>
     )
       .insertInto("DocumentSnapshot")
-      .values({ documentId: docId, documentType: "powerhouse/document-model" })
+      .values({ documentId: docId, documentType: "test/sample" })
       .execute();
 
     await processor.indexOperations([
       wrap(
         createDocumentAction({
-          model: "powerhouse/document-model",
+          model: "test/sample",
           version: 0,
           documentId: docId,
           name: "First",
@@ -691,7 +691,7 @@ describe("NodeProcessor", () => {
         addRelationshipAction(driveId, docId, DRIVE_CHILD_RELATIONSHIP_TYPE, {
           kind: "file",
           parentFolderId: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
         driveId,
       ),
@@ -706,7 +706,7 @@ describe("NodeProcessor", () => {
     expect(row?.name).toBe("First");
 
     await processor.indexOperations([
-      wrap(documentModelActions.setName({ name: "Renamed" }), docId),
+      wrap(setName({ name: "Renamed" }), docId),
     ]);
 
     row = await db
@@ -909,7 +909,7 @@ describe("NodeProcessor", () => {
             branch: "main",
             name: "Stale global name",
             content: JSON.stringify({}),
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             lastOperationIndex: 0,
             lastOperationHash: "",
           },
@@ -920,7 +920,7 @@ describe("NodeProcessor", () => {
             branch: "main",
             name,
             content: JSON.stringify({}),
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             lastOperationIndex: 0,
             lastOperationHash: "",
           },
@@ -937,7 +937,7 @@ describe("NodeProcessor", () => {
           {
             kind: "file",
             parentFolderId: null,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             name,
           },
         ),
@@ -1343,7 +1343,7 @@ describe("NodeProcessor", () => {
           name: "Node",
           documentType: DOC_TYPE,
         }),
-        wrap(documentModelActions.setName({ name: "Document title" }), "doc-1"),
+        wrap(setName({ name: "Document title" }), "doc-1"),
       ]);
       expect((await rowsOf())[0]?.name).toBe("Node");
 

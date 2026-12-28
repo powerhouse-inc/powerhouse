@@ -1,7 +1,7 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import { signFor, testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deleteDocumentAction } from "../../src/actions/index.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -16,8 +16,7 @@ import {
 // not sign is refused before anything is submitted, unless the request
 // delegated a signer.
 
-const setModelName = (name: string) =>
-  documentModelDocumentModelModule.actions.setModelName({ name });
+const setSampleName = (name: string) => Sample.actions.setSampleName({ name });
 
 describe("callerWrite", () => {
   let module: InProcessReactorClientModule;
@@ -26,7 +25,7 @@ describe("callerWrite", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule,
+          Sample,
           driveDocumentModelModule,
         ]),
       )
@@ -39,7 +38,7 @@ describe("callerWrite", () => {
   });
 
   async function created(): Promise<string> {
-    const document = await module.read.newDocument("powerhouse/document-model");
+    const document = await module.read.newDocument("test/sample");
     const handle = await module.write.create(document);
     await handle.readable;
     return document.header.id;
@@ -59,8 +58,8 @@ describe("callerWrite", () => {
     const id = await created();
     const before = (await operationsOf(id)).length;
     await expect(
-      module.callerWrite.execute(id, "main", [setModelName("x")]),
-    ).rejects.toSatisfy(refused("unsigned", "SET_MODEL_NAME"));
+      module.callerWrite.execute(id, "main", [setSampleName("x")]),
+    ).rejects.toSatisfy(refused("unsigned", "SET_SAMPLE_NAME"));
     expect(await operationsOf(id)).toHaveLength(before);
   });
 
@@ -69,7 +68,7 @@ describe("callerWrite", () => {
     await expect(module.callerWrite.rename(id, "x")).rejects.toSatisfy(
       refused("unsigned", "SET_NAME"),
     );
-    const document = await module.read.newDocument("powerhouse/document-model");
+    const document = await module.read.newDocument("test/sample");
     await expect(module.callerWrite.create(document)).rejects.toSatisfy(
       refused("unsigned", "CREATE_DOCUMENT"),
     );
@@ -81,7 +80,7 @@ describe("callerWrite", () => {
   it("applies an action its caller signed, as the caller", async () => {
     const id = await created();
     const caller = await testSigner("0xcaller");
-    const signed = await signFor(caller, setModelName("x"), id);
+    const signed = await signFor(caller, setSampleName("x"), id);
     const handle = await module.callerWrite.execute(id, "main", [signed]);
     await handle.readable;
     const last = (await operationsOf(id)).at(-1)!;
@@ -91,10 +90,10 @@ describe("callerWrite", () => {
   it("refuses an action signed by a key that names no user", async () => {
     const id = await created();
     const keyOnly = await testSigner("");
-    const signed = await signFor(keyOnly, setModelName("x"), id);
+    const signed = await signFor(keyOnly, setSampleName("x"), id);
     await expect(
       module.callerWrite.execute(id, "main", [signed]),
-    ).rejects.toSatisfy(refused("no-identity", "SET_MODEL_NAME"));
+    ).rejects.toSatisfy(refused("no-identity", "SET_SAMPLE_NAME"));
   });
 
   it("signs with the signer the request delegated", async () => {

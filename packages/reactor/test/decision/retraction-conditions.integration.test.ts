@@ -1,15 +1,14 @@
+import {
+  type SampleDocument,
+  addItem,
+  setSampleName,
+} from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
 } from "@powerhousedao/shared/document-model";
-import {
-  addModule,
-  initializeAuth,
-  retract,
-  setModelName,
-} from "@powerhousedao/shared/document-model";
+import { initializeAuth, retract } from "@powerhousedao/shared/document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
@@ -30,7 +29,7 @@ const adminGrant: Grant = {
   capability: { can: "execute", scope: "*" },
 };
 
-// Anyone may write the global scope only while the model name is unset.
+// Anyone may write the global scope only while the sample name is unset.
 const whileUnnamed: Grant = {
   id: "g-while-unnamed",
   description: "open until named",
@@ -126,12 +125,10 @@ describe("conditions over a RETRACT on base-reducer 3", () => {
   }
 
   async function gatedState(docId: string) {
-    const document = await gated.get<DocumentModelDocument>(docId);
+    const document = await gated.get<SampleDocument>(docId);
     return {
       name: document.state.global.name,
-      modules: document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      ),
+      modules: document.state.global.items.map((entry) => entry.id),
     };
   }
 
@@ -147,9 +144,13 @@ describe("conditions over a RETRACT on base-reducer 3", () => {
     await writeOpen(docId, [
       () => initializeAuth({ version: 1, grants: [adminGrant, whileUnnamed] }),
       async () =>
-        (name = await signedAs(setModelName({ name: "locked" }), ADMIN, docId)),
+        (name = await signedAs(
+          setSampleName({ name: "locked" }),
+          ADMIN,
+          docId,
+        )),
       () => signedAs(retract(name!.id), retractor, docId),
-      () => signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+      () => signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
     ]);
     await copyToGated(docId);
     return docId;
@@ -159,9 +160,9 @@ describe("conditions over a RETRACT on base-reducer 3", () => {
     const docId = await history(ADMIN);
 
     expect(await gatedGlobal(docId)).toEqual([
-      { type: "SET_MODEL_NAME", denied: false },
+      { type: "SET_SAMPLE_NAME", denied: false },
       { type: "RETRACT", denied: false },
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
     expect(await gatedState(docId)).toEqual({ name: "", modules: ["m1"] });
   });
@@ -170,9 +171,9 @@ describe("conditions over a RETRACT on base-reducer 3", () => {
     const docId = await history(WRITER);
 
     expect(await gatedGlobal(docId)).toEqual([
-      { type: "SET_MODEL_NAME", denied: false },
+      { type: "SET_SAMPLE_NAME", denied: false },
       { type: "RETRACT", denied: true },
-      { type: "ADD_MODULE", denied: true },
+      { type: "ADD_ITEM", denied: true },
     ]);
     expect(await gatedState(docId)).toEqual({ name: "locked", modules: [] });
   });

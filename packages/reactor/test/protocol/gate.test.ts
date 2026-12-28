@@ -1,8 +1,8 @@
+import { Sample } from "document-model/test/sample";
 import {
   baseReducerVersionsFor,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { describe, expect, it, vi } from "vitest";
 import {
   baseReducerResolver,
@@ -15,7 +15,7 @@ import {
 import { resolveFeatureFlags } from "../../src/core/feature-flags.js";
 import { createMockLogger, createTestRegistry } from "../factories.js";
 
-const MODEL = "powerhouse/document-model";
+const MODEL = "test/sample";
 const SUPPORT = { "base-reducer": [1, 2, 3], signature: [1] };
 /** What a resolver with no base-reducer entry runs an unknown number as. */
 const DEFAULT_HIGHEST = Math.max(
@@ -65,7 +65,7 @@ describe("the protocol gate", () => {
     );
     const plain = createProtocolGate(
       SUPPORT,
-      createTestRegistry([untagged(documentModelDocumentModelModule)]),
+      createTestRegistry([untagged(Sample)]),
       createMockLogger(),
     );
     expect(tagged.refusal("doc", { "base-reducer": 3 }, MODEL)).toBeUndefined();
@@ -159,10 +159,7 @@ describe("the protocol gate", () => {
 
   it("refuses the model check against the resolved version, naming the stored number", () => {
     const plain = (support: Record<string, number[]>) =>
-      createProtocolGate(
-        support,
-        createTestRegistry([untagged(documentModelDocumentModelModule)]),
-      );
+      createProtocolGate(support, createTestRegistry([untagged(Sample)]));
     const wide = plain({ "base-reducer": [1, 2, 3, 7] });
     for (const refused of [
       wide.refusal("doc", { "base-reducer": 7 }, MODEL),
@@ -201,7 +198,7 @@ describe("the protocol gate", () => {
   });
 
   it("turns a missing state reducer into the typed refusal", () => {
-    const reducer = untagged(documentModelDocumentModelModule).reducer;
+    const reducer = untagged(Sample).reducer;
     expect(() =>
       stateReducerOrRefusal(reducer, "doc", MODEL, 1, { "base-reducer": 3 }),
     ).toThrow(
@@ -215,13 +212,9 @@ describe("the protocol gate", () => {
       stateReducerOrRefusal(reducer, "doc", MODEL, 1, { "base-reducer": 7 }),
     ).toThrow(expect.objectContaining({ version: 7, documentType: MODEL }));
     expect(
-      stateReducerOrRefusal(
-        documentModelDocumentModelModule.reducer,
-        "doc",
-        MODEL,
-        1,
-        { "base-reducer": 3 },
-      ),
+      stateReducerOrRefusal(Sample.reducer, "doc", MODEL, 1, {
+        "base-reducer": 3,
+      }),
     ).toBeTypeOf("function");
   });
 });

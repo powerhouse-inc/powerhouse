@@ -4,7 +4,7 @@ import {
   type ISigner,
   type Signature,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GraphQLOperationNotSupportedError } from "../../src/graphql-client/errors.js";
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
@@ -19,7 +19,7 @@ import {
 // With a signer, a create is built and signed by the client and sent through
 // `executeBatch`: no action of it is the Switchboard's to sign.
 
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "test/sample";
 
 let stub: StubSwitchboard | undefined;
 afterEach(async () => {
@@ -46,11 +46,7 @@ function testSigner() {
 }
 
 const modelDocument = (id: string) =>
-  withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id },
-  );
+  withSignaturePolicy(Sample.utils.createDocument(), "legacy", { id });
 
 async function serveStore(documents: Record<string, string>) {
   stub = await serve(

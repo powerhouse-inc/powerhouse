@@ -18,7 +18,7 @@ test.describe.configure({ timeout: DESCRIBE_TIMEOUT });
 const LABEL = `e2e script · ${new URL(REACTOR_URL).host}`;
 
 const CREATE = JSON.stringify({
-  query: "mutation { DocumentModel { createEmptyDocument { id } } }",
+  query: "mutation { ReactorGroup { createEmptyDocument { id } } }",
 });
 
 /** What a tool sends with the token: curl's request, by fetch. */
@@ -108,12 +108,12 @@ test("a token made in Settings writes as the person until it is withdrawn there"
 
   const written = await writeWith(token);
   const body = (await written.json()) as {
-    data?: { DocumentModel?: { createEmptyDocument?: { id?: string } } };
+    data?: { ReactorGroup?: { createEmptyDocument?: { id?: string } } };
     errors?: unknown[];
   };
   expect(written.status).toBe(200);
   expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
-  const id = body.data?.DocumentModel?.createEmptyDocument?.id;
+  const id = body.data?.ReactorGroup?.createEmptyDocument?.id;
   expect(id).toBeTruthy();
 
   // Who signed it: the person signed in in the tab, through the token's

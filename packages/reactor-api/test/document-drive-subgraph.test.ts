@@ -314,7 +314,7 @@ describe("Document-Drive Subgraph", () => {
         id: "file-1",
         name: "test.txt",
         kind: "file",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentFolder: null,
       };
 

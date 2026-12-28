@@ -60,7 +60,6 @@ import {
   ToolbarCloseButton,
 } from "@powerhousedao/design-system/connect";
 import type {
-  DocumentModelDocument,
   EditorProps,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
@@ -85,7 +84,6 @@ import {
   RouterProvider,
   useMatch,
 } from "@tanstack/react-router";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import type { ComponentType, ReactNode } from "react";
@@ -113,6 +111,7 @@ import { primeRuntimeConfig } from "@powerhousedao/connect-core/runtime-config";
 import { DriveNotFoundPage, NotFoundPage } from "@powerhousedao/connect-core";
 import type * as RouteTreeModule from "@powerhousedao/connect/route-tree";
 import { DEFAULT_CONNECT_CONFIG } from "@powerhousedao/shared/connect";
+import { Sample, type SampleDocument } from "document-model/test/sample";
 import { setRouteComponents } from "../../test/route-components.js";
 import { reportRouteError, setSentryModule } from "../services/sentry.js";
 import { DrivePending, RouteError } from "../generic/layout/route-views.js";
@@ -181,10 +180,7 @@ beforeAll(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder()
-        .withDocumentModelSources([
-          driveDocumentModelModule,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([driveDocumentModelModule, Sample])
         .withKysely(db),
     )
     .withSigner(new RenownCryptoSigner(crypto, "connect-test"))
@@ -249,7 +245,7 @@ async function createFile(
   name: string,
   parentFolder?: string,
 ) {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   document.header.name = name;
   const created = await module.client.createDocumentInDrive(
     drive.header.id,
@@ -1607,10 +1603,7 @@ describe("Connect's generic hosts", () => {
       const [document] = useSelectedDocument();
       return <span data-testid="inner">{document.header.id}</span>;
     }
-    function Editor({
-      document,
-      dispatch,
-    }: EditorProps<DocumentModelDocument>) {
+    function Editor({ document, dispatch }: EditorProps<SampleDocument>) {
       return (
         <p data-testid="editor">
           {document.header.name}:{typeof dispatch}
@@ -1622,7 +1615,7 @@ describe("Connect's generic hosts", () => {
       packages: [
         {
           manifest: { name: "test-package" },
-          documentModels: [documentModelDocumentModelModule],
+          documentModels: [Sample],
           editors: [
             {
               Component: DriveApp,
@@ -1631,7 +1624,7 @@ describe("Connect's generic hosts", () => {
             },
             {
               Component: Editor,
-              documentTypes: ["powerhouse/document-model"],
+              documentTypes: ["test/sample"],
               config: { id: "test-editor", name: "Test editor" },
             },
           ],

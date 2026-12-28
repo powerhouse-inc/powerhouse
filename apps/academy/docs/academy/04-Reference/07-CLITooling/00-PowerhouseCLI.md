@@ -1361,7 +1361,7 @@ record). A refusal prints the host's code (UNSIGNED_WRITE and its reason, or ano
 
 **Actions** - A JSON file with the actions to send, in order: an array of \{ type, input, scope \} - Usage: `--actions <str>`
 
-**Create** - Create a document of this type (powerhouse/document-model); its model must be one ph-cli holds: a base model, the project's or a package's in powerhouse.config.json - Usage: `--create <str>`
+**Create** - Create a document of this type (powerhouse/document-drive). Use a built-in model or one from the project or a package in powerhouse.config.json - Usage: `--create <str>`
 
 **Parent** - With --create: the drive (id or slug) to file the new document in - Usage: `--parent <str>`
 

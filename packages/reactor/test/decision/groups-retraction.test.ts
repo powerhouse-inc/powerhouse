@@ -1,3 +1,4 @@
+import { addItem } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   Action,
@@ -9,7 +10,6 @@ import type {
   StateReducer,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   AUTH_NO_GRANT_REASON,
   baseCreateDocument,
   createReducer,
@@ -446,7 +446,7 @@ describe("group membership under RETRACT, through a reactor", () => {
   }
 
   async function memberWrite(targetId: string, id: string) {
-    return signedAs(addModule({ id, name: id }), MEMBER, targetId);
+    return signedAs(addItem({ id, name: id }), MEMBER, targetId);
   }
 
   it("refuses a member whose add was retracted, and admits it again on redo", async () => {
@@ -471,8 +471,8 @@ describe("group membership under RETRACT, through a reactor", () => {
     await execute(targetId, await memberWrite(targetId, "m3"));
 
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
   });
 
@@ -539,9 +539,9 @@ describe("group membership under RETRACT, through a reactor", () => {
       await copy(targetId, ["document", "auth", "global"]);
 
       expect(await appliedGlobal(targetId)).toEqual([
-        { type: "ADD_MODULE", denied: false },
-        { type: "ADD_MODULE", denied: true },
-        { type: "ADD_MODULE", denied: false },
+        { type: "ADD_ITEM", denied: false },
+        { type: "ADD_ITEM", denied: true },
+        { type: "ADD_ITEM", denied: false },
       ]);
     } finally {
       open.kill();
@@ -554,7 +554,7 @@ describe("group membership under RETRACT, through a reactor", () => {
     setTime(3);
     await execute(targetId, await memberWrite(targetId, "m1"));
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
 
     // A retraction timestamped before the member's write.
@@ -568,7 +568,7 @@ describe("group membership under RETRACT, through a reactor", () => {
       { timeout: 10_000 },
     );
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: true },
+      { type: "ADD_ITEM", denied: true },
     ]);
 
     vi.setSystemTime(new Date("2026-01-01T00:00:02.700Z"));
@@ -580,7 +580,7 @@ describe("group membership under RETRACT, through a reactor", () => {
       { timeout: 10_000 },
     );
     expect(await appliedGlobal(targetId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
   });
 });

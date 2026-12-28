@@ -83,7 +83,7 @@ describe("two reactors writing the same documents", () => {
             driveDocumentModelModule.actions.addFile({
               id: `file-${i}-${level}`,
               name: `File ${level}`,
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder,
             }),
           ]),

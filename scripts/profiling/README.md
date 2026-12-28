@@ -294,7 +294,7 @@ Lists or counts documents using cursor-based pagination.
 ```bash
 tsx docs-list.ts
 tsx docs-list.ts --count-only
-tsx docs-list.ts --type powerhouse/document-model --timing
+tsx docs-list.ts --type powerhouse/reactor-group --timing
 ```
 
 | Flag           | Short | Description                 |

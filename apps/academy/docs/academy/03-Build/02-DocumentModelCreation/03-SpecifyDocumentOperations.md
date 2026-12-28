@@ -1,5 +1,9 @@
 # Specify document operations
 
+:::warning[Powerhouse 6.4]
+The editor walkthrough uses an earlier version of Vetra Studio. In 6.4, run `ph generate document-model --name TodoList`. Declare the state in `document-models/todo-list/v1/definition.ts` and the operations under `v1/modules/`. Use the GraphQL examples here to identify the fields and inputs.
+:::
+
 :::note[Builds on the Manual Todo tutorial]
 You defined these operations in the [Manual Todo tutorial](/academy/Build/ManualTodoTutorial/DefineToDoListDocumentModel); this page explains them in depth and adds the operations behind the advanced `stats` feature.
 :::
@@ -72,9 +76,7 @@ Clear and consistent naming makes your operations understandable. A common conve
 - Examples: `ADD_ITEM`, `UPDATE_USER_PROFILE`, `ASSIGN_TASK_TO_USER`.
 - In our case: `ADD_TODO_ITEM`, `UPDATE_TODO_ITEM`, `DELETE_TODO_ITEM`.
 
-The name you provide in Vetra Studio (or Connect) (e.g., `ADD_TODO_ITEM`) directly corresponds to the operation type that will be recorded and that your reducers will handle.
-
-The base actions reserve seven names: `UNDO`, `REDO`, `SET_NAME`, `SET_PREFERRED_EDITOR`, `NOOP`, `PURGE_DOCUMENT` and `RETRACT`. The check ignores case, so `retract` is reserved too. The document model editor refuses a reserved name, and `ph generate` and Vetra's codegen refuse a specification that contains one.
+In a TypeScript definition, an operation named `addTodoItem` produces the action type `ADD_TODO_ITEM`. Avoid names that collide with base actions such as `SET_NAME`, `UNDO`, and `REDO`. Run `ph model check` after changing the declaration.
 
 ### 3. Input types (payloads)
 

@@ -49,7 +49,7 @@ import {
   type SignCredentialTypedData,
 } from "@renown/sdk/node";
 import type { ILogger } from "document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { getRenownTrustPolicyConfig } from "../src/renown.js";
@@ -276,7 +276,7 @@ async function harness(authEnforcement: boolean): Promise<Harness> {
         .withDocumentModelSources([
           Workflow as unknown as DocumentModelModule,
           Connection as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          Sample as unknown as DocumentModelModule,
         ])
         .withExecutorConfig({
           featureFlags: authEnforcement
@@ -534,7 +534,7 @@ describe("a run, as its run user", () => {
 
   async function target(grants: Grant[]) {
     const id = `ops-${++round}`;
-    await createDocument(documentModelDocumentModelModule as never, id, [
+    await createDocument(Sample as never, id, [
       ...grants,
       // Lets the publisher set the document up; no one else may read it.
       grant("owner", { address: PUBLISHER.address }, { can: "execute" }),
@@ -555,7 +555,7 @@ describe("a run, as its run user", () => {
 
   async function unreadable() {
     const id = `ops-${++round}`;
-    await createDocument(documentModelDocumentModelModule as never, id, [
+    await createDocument(Sample as never, id, [
       grant("host-only", { address: HOST.address }, { can: "execute" }),
     ]);
     return id;
@@ -778,7 +778,7 @@ describe("a publish the Switchboard signs, auth enforcement off", () => {
 
   it("runs with no run user, reading and writing", async () => {
     await createDocument(
-      documentModelDocumentModelModule as never,
+      Sample as never,
       TARGET,
       [grant("switchboard", { address: HOST.address }, { can: "execute" })],
       off.publisher,

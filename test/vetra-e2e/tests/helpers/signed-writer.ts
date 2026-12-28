@@ -4,7 +4,7 @@ import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-cli
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Action } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 
 export const E2E_WRITER_ADDRESS = "0x00000000000000000000000000000000000000e2";
 
@@ -20,10 +20,7 @@ export async function signedWriter(graphqlUrl: string): Promise<SignedWriter> {
   const client = new GraphQLReactorClient({
     url: graphqlUrl,
     signer: await testSigner(E2E_WRITER_ADDRESS, { app: "vetra-e2e" }),
-    documentModels: [
-      driveDocumentModelModule,
-      documentModelDocumentModelModule,
-    ],
+    documentModels: [driveDocumentModelModule, ReactorGroupV1],
     realtime: false,
   });
   return {

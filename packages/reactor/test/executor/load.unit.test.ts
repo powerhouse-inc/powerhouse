@@ -1,6 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IWriteCache } from "../../src/cache/write/interfaces.js";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
@@ -183,7 +183,7 @@ describe("Reactor.load", () => {
 
   beforeEach(async () => {
     const builder = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule,
+      Sample,
       driveDocumentModelModule,
     ]);
     const module = await builder.buildModule();

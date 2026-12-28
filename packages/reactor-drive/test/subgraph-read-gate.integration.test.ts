@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { MemoryFS, PGlite } from "@electric-sql/pglite";
 import {
   ReactorBuilder,
@@ -11,7 +12,6 @@ import {
   type DocumentModelModule,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, describe, expect, it } from "vitest";
@@ -87,7 +87,7 @@ describe("reactor-drive subgraph reads as the caller", () => {
         new ReactorBuilder()
           .withDocumentModelSources([
             reactorDriveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
+            Sample,
           ])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
@@ -107,17 +107,9 @@ describe("reactor-drive subgraph reads as the caller", () => {
       "rd-policed-drive",
     );
     await police(client, policedDrive);
-    const secret = await create(
-      client,
-      documentModelDocumentModelModule,
-      "rd-secret",
-    );
+    const secret = await create(client, Sample, "rd-secret");
     await police(client, secret);
-    const open = await create(
-      client,
-      documentModelDocumentModelModule,
-      "rd-open",
-    );
+    const open = await create(client, Sample, "rd-open");
 
     pg = new PGlite({ fs: new MemoryFS() });
     db = new Kysely<ReactorDriveDatabase>({ dialect: new PGliteDialect(pg) });
@@ -133,7 +125,7 @@ describe("reactor-drive subgraph reads as the caller", () => {
       name: `${id}.md`,
       requestedName: `${id}.md`,
       parentFolder,
-      documentType: documentModelDocumentModelModule.documentModel.global.id,
+      documentType: Sample.documentModel.global.id,
     });
     const folder = (driveId: string, id: string) => ({
       driveId,

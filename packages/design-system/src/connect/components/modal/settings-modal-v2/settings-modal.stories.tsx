@@ -7,12 +7,7 @@ import mockPackageJson from "../../../utils/mocks/mock-package-json.json";
 import { About } from "./about.js";
 import { AccessTokens } from "./access-tokens.js";
 import { DangerZone } from "./danger-zone.js";
-import { DefaultEditor } from "./default-editor.js";
-import {
-  mockAccessTokenHost,
-  mockAccessTokenRows,
-  mockDocumentModelEditorOptions,
-} from "./mocks.js";
+import { mockAccessTokenHost, mockAccessTokenRows } from "./mocks.js";
 import { PackageManagerWrapper } from "./package-manager/package-manager.stories.js";
 import { SettingsModal } from "./settings-modal.js";
 
@@ -30,24 +25,6 @@ const tabs = [
     label: "Package Manager",
     content: () => {
       return <PackageManagerWrapper />;
-    },
-  },
-  {
-    id: "default-editors",
-    icon: <Icon name="Edit" size={12} />,
-    label: "Default Editors",
-    content() {
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      const [editor, setEditor] = React.useState(
-        mockDocumentModelEditorOptions[0].value,
-      );
-      return (
-        <DefaultEditor
-          documentModelEditor={editor}
-          setDocumentModelEditor={setEditor}
-          documentModelEditorOptions={mockDocumentModelEditorOptions}
-        />
-      );
     },
   },
   {

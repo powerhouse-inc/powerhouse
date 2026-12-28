@@ -6,7 +6,7 @@ import {
   type Operation,
 } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { beforeAll, describe, expect, it } from "vitest";
 
 // F3e: a client with a signer files its creates under a drive itself and
@@ -75,7 +75,7 @@ beforeAll(async () => {
   client = new GraphQLReactorClient({
     url: SWITCHBOARD_URL,
     signer,
-    documentModels: [documentModelDocumentModelModule],
+    documentModels: [ReactorGroupV1],
     realtime: false,
   });
   driveId = (await client.get(DRIVE_ID)).header.id;
@@ -83,7 +83,7 @@ beforeAll(async () => {
 
 describe("a client that signs", () => {
   it("files a create under a drive itself, every action its own", async () => {
-    const document = await client.newDocument("powerhouse/document-model", {
+    const document = await client.newDocument("powerhouse/reactor-group", {
       name: "filed-by-client",
     });
     const created = await client.create(document, driveId);
@@ -105,7 +105,7 @@ describe("a client that signs", () => {
   });
 
   it("deletes a filed document by its signed DELETE_DOCUMENT; the switchboard unfiles it as its own work", async () => {
-    const document = await client.newDocument("powerhouse/document-model", {
+    const document = await client.newDocument("powerhouse/reactor-group", {
       name: "deleted-by-client",
     });
     const created = await client.create(document, driveId);
@@ -141,12 +141,12 @@ describe("a client that signs", () => {
 
   it("cascades a signed delete to the orphaned children", async () => {
     const parent = await client.create(
-      await client.newDocument("powerhouse/document-model", {
+      await client.newDocument("powerhouse/reactor-group", {
         name: "cascade-parent",
       }),
     );
     const child = await client.create(
-      await client.newDocument("powerhouse/document-model", {
+      await client.newDocument("powerhouse/reactor-group", {
         name: "cascade-child",
       }),
       parent.header.id,

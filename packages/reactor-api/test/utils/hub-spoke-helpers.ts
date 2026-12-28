@@ -16,14 +16,14 @@ import {
 } from "@powerhousedao/reactor";
 import { reactorDriveDocumentModelModule } from "@powerhousedao/reactor-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import type { ConsoleLogger } from "document-model";
-import { type Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import type { Database } from "@powerhousedao/reactor";
+import { Sample } from "document-model/test/sample";
 import { expect } from "vitest";
 
 export type FixtureMetadata = {
@@ -45,7 +45,7 @@ export type FixtureMetadata = {
 };
 
 const REGISTERED_DOCUMENT_MODELS = [
-  documentModelDocumentModelModule,
+  Sample,
   driveDocumentModelModule,
   reactorDriveDocumentModelModule,
 ] as unknown as DocumentModelModule[];

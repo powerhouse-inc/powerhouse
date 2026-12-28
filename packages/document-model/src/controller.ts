@@ -1,16 +1,13 @@
 import {
   type Action,
   type DocumentAction,
-  type DocumentModelAction,
   type DocumentModelModule,
-  type DocumentModelPHState,
   type DocumentOperations,
   type Operation,
   type PHBaseState,
   type PHDocument,
   type PHDocumentHeader,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "./module.js";
 
 type ScreamingSnakeToCamel<S extends string> =
   S extends `${infer Head}_${infer Tail}`
@@ -106,8 +103,3 @@ export class PHDocumentController<
       ActionMap<TAction, PHDocumentController<TState>>;
   }
 }
-
-export const DocumentModelController = PHDocumentController.forDocumentModel<
-  DocumentModelPHState,
-  DocumentModelAction
->(documentModelDocumentModelModule);

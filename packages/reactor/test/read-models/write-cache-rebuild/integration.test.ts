@@ -1,12 +1,10 @@
+import { Sample } from "document-model/test/sample";
 import {
   generateId,
   type Action,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyOperationIndex } from "../../../src/cache/kysely-operation-index.js";
@@ -36,7 +34,7 @@ import {
 } from "../../factories.js";
 
 const BRANCH = "main";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /**
  * R1 backfill (docs/plans/2026-10-02-testing-policy.md): the write-cache /
@@ -90,7 +88,7 @@ describe("read models rebuilding through the real write cache", () => {
       timestampUtcMs,
       action: {
         id: generateId(),
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         scope: "global",
         timestampUtcMs,
         input: { name },
@@ -131,13 +129,12 @@ describe("read models rebuilding through the real write cache", () => {
     );
   }
 
-  /** Seeds a reducible document-model stream, as the executor writes one. */
+  /** Seeds a reducible sample stream, as the executor writes one. */
   async function seedDocument(
     documentId: string,
     globalOps: Operation[],
   ): Promise<{ documentOps: Operation[] }> {
-    const initialState =
-      documentModelDocumentModelModule.utils.createDocument().state;
+    const initialState = Sample.utils.createDocument().state;
     const documentOps = [
       createCreateDocumentOperation(documentId, DOC_TYPE),
       createUpgradeDocumentOperation(

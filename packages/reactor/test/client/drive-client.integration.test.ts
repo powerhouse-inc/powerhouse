@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   driveDocumentModelModule,
   isFileNode,
@@ -10,7 +11,7 @@ import {
   signaturePolicyOf,
   v2RequiredProtocolVersions,
 } from "@powerhousedao/shared/document-model";
-import { childLogger, documentModelDocumentModelModule } from "document-model";
+import { childLogger } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DriveClient } from "../../src/client/drive-client.js";
@@ -47,10 +48,7 @@ describe("DriveClient Integration Tests", () => {
     await documentIndexer.init();
 
     const reactorBuilder = new ReactorBuilder()
-      .withDocumentModelSources([
-        driveDocumentModelModule as any,
-        documentModelDocumentModelModule,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule as any, Sample])
       .withReadModel(documentIndexer)
       .withEventBus(eventBus);
     client = await new ReactorClientBuilder()
@@ -76,7 +74,7 @@ describe("DriveClient Integration Tests", () => {
     name: string,
     parentFolder?: string,
   ) {
-    const doc = documentModelDocumentModelModule.utils.createDocument();
+    const doc = Sample.utils.createDocument();
     doc.header.name = name;
     return client.drives.addFile(drive.header.id, doc, parentFolder);
   }
@@ -104,7 +102,7 @@ describe("DriveClient Integration Tests", () => {
   describe("addFile", () => {
     it("creates a document and registers it as a FileNode in the drive", async () => {
       const drive = await createDrive();
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       doc.header.name = "Doc One";
 
       const created = await client.drives.addFile(drive.header.id, doc);
@@ -126,7 +124,7 @@ describe("DriveClient Integration Tests", () => {
       const drive = await createDrive();
       const folder = await client.drives.addFolder(drive.header.id, "Inbox");
 
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       doc.header.name = "Nested";
       await client.drives.addFile(drive.header.id, doc, folder.id);
 
@@ -168,7 +166,7 @@ describe("DriveClient Integration Tests", () => {
       const folder = await drives.addFolder(drive.header.id, "inbox");
       const file = await drives.addFile(
         drive.header.id,
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         folder.id,
       );
 
@@ -184,7 +182,7 @@ describe("DriveClient Integration Tests", () => {
       const drives = await readingDriveClient();
       const file = await drives.addFile(
         drive.header.id,
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
       );
 
       await drives.removeNode(drive.header.id, file.header.id);
@@ -206,7 +204,7 @@ describe("DriveClient Integration Tests", () => {
         (await TestP256Signer.create()).asISigner(),
         (identifier) => Promise.resolve(identifier),
       );
-      const document = documentModelDocumentModelModule.utils.createDocument();
+      const document = Sample.utils.createDocument();
       const added = await drives.addFile(drive.header.id, document);
       const after = await client.get<DocumentDriveDocument>(drive.header.id);
       return { added, after };
@@ -320,7 +318,7 @@ describe("DriveClient Integration Tests", () => {
 
     it("cleans up an orphan whose node never landed, from the reducer's refusal", async () => {
       const drive = await createDrive();
-      const orphan = documentModelDocumentModelModule.utils.createDocument();
+      const orphan = Sample.utils.createDocument();
       await client.create(orphan, drive.header.id);
       const reads = driveReads(drive.header.id);
 
@@ -470,10 +468,7 @@ describe("DriveClient Integration Tests", () => {
       signed = await new ReactorClientBuilder()
         .withReactorBuilder(
           new ReactorBuilder()
-            .withDocumentModelSources([
-              driveDocumentModelModule as any,
-              documentModelDocumentModelModule,
-            ])
+            .withDocumentModelSources([driveDocumentModelModule as any, Sample])
             .withReadModel(indexer)
             .withEventBus(new EventBus())
             .withExecutorConfig({ signatureVerification: "enforce" }),
@@ -502,7 +497,7 @@ describe("DriveClient Integration Tests", () => {
       });
       expectV2Required(drive.header);
 
-      const base = documentModelDocumentModelModule.utils.createDocument();
+      const base = Sample.utils.createDocument();
       const document = {
         ...base,
         header: {
@@ -535,7 +530,7 @@ describe("DriveClient Integration Tests", () => {
 
     it("creates an empty v2-required document", async () => {
       const document = await signed.createEmpty(
-        documentModelDocumentModelModule.documentModel.global.id,
+        Sample.documentModel.global.id,
         { protocolVersions: v2RequiredProtocolVersions() },
       );
       expectV2Required(document.header);
@@ -544,9 +539,7 @@ describe("DriveClient Integration Tests", () => {
     it("creates v2-required documents by default", async () => {
       const drive = await signed.drives.create({ global: { name: "Default" } });
       expectV2Required(drive.header);
-      const document = await signed.createEmpty(
-        documentModelDocumentModelModule.documentModel.global.id,
-      );
+      const document = await signed.createEmpty(Sample.documentModel.global.id);
       expectV2Required(document.header);
     });
 
@@ -557,7 +550,7 @@ describe("DriveClient Integration Tests", () => {
       });
       expect(signaturePolicyOf(drive.header)).toBe("legacy");
       const document = await signed.createEmpty(
-        documentModelDocumentModelModule.documentModel.global.id,
+        Sample.documentModel.global.id,
         { signaturePolicy: "legacy" },
       );
       expect(signaturePolicyOf(document.header)).toBe("legacy");
@@ -615,7 +608,7 @@ describe("DriveClient Integration Tests", () => {
   describe("createDocumentInDrive delegation", () => {
     it("still creates a document via the legacy ReactorClient method", async () => {
       const drive = await createDrive();
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       doc.header.name = "Legacy";
       const created = await client.createDocumentInDrive(drive.header.id, doc);
       expect(created.header.id).toBe(doc.header.id);

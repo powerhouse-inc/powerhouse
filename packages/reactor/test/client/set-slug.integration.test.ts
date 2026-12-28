@@ -8,7 +8,6 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { sql, type Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deleteDocumentAction } from "../../src/actions/index.js";
@@ -42,7 +41,6 @@ describe.each([
         new ReactorBuilder()
           .withDocumentModelSources([
             driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule,
           ])
           .withExecutorConfig({
             signatureVerification: "enforce",

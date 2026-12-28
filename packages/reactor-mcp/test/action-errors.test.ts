@@ -1,25 +1,20 @@
+import { storedSample } from "./fixtures/stored-sample.js";
+import {
+  type SampleState,
+  sampleStateReducer,
+  Sample,
+} from "document-model/test/sample";
 import type {
   IReactorClient,
   InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
 import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
 import type {
-  DocumentModelDocumentModelModule,
   DocumentModelModule,
-  DocumentModelPHState,
   StateReducer,
 } from "@powerhousedao/shared/document-model";
-import {
-  createReducer,
-  documentModelStateReducer,
-} from "@powerhousedao/shared/document-model";
-import {
-  defineDocumentModel,
-  documentModelCreateDocument,
-  documentModelDocumentModelModule,
-  materialize,
-  ph,
-} from "document-model";
+import { createReducer } from "@powerhousedao/shared/document-model";
+import { defineDocumentModel, materialize, ph } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   addActionsTool,
@@ -39,32 +34,26 @@ class DescriptionTakenError extends Error {
   }
 }
 
-const stateReducer: StateReducer<DocumentModelPHState> = (
-  state,
-  action,
-  dispatch,
-) => {
-  if (action.type === "SET_MODEL_DESCRIPTION") {
+const stateReducer: StateReducer<SampleState> = (state, action, dispatch) => {
+  if (action.type === "SET_SAMPLE_DESCRIPTION") {
     const { description } = action.input as { description: string };
     throw description === "default"
       ? new DescriptionTakenError()
       : new DescriptionTakenError(`"${description}" is taken`);
   }
-  return documentModelStateReducer(state, action, dispatch);
+  return sampleStateReducer(state, action, dispatch);
 };
 
 /** The document model's own module, declaring the error its reducer throws. */
-function moduleWithError(): DocumentModelDocumentModelModule {
-  const documentModel = structuredClone(
-    documentModelDocumentModelModule.documentModel,
-  );
+function moduleWithError(): DocumentModelModule<SampleState> {
+  const documentModel = structuredClone(Sample.documentModel);
   const operations = documentModel.global.specifications
     .at(-1)!
     .modules.flatMap((module) => module.operations);
   const operation = operations.find(
-    (op) => op.name === "SET_MODEL_DESCRIPTION",
+    (op) => op.name === "SET_SAMPLE_DESCRIPTION",
   )!;
-  operations.find((op) => op.name === "SET_MODEL_NAME")!.errors = [
+  operations.find((op) => op.name === "SET_SAMPLE_NAME")!.errors = [
     {
       id: "name-taken",
       name: "NameTakenError",
@@ -92,7 +81,7 @@ function moduleWithError(): DocumentModelDocumentModelModule {
     { id: "no-class", name: "___", code: "", description: "", template: "" },
   ];
   return {
-    ...documentModelDocumentModelModule,
+    ...storedSample,
     documentModel,
     reducer: createReducer(stateReducer),
   };
@@ -137,7 +126,7 @@ describe("addActions results for a rejected action", () => {
   });
 
   async function describeAs(client: IReactorClient, description: string) {
-    const document = documentModelCreateDocument();
+    const document = Sample.utils.createDocument();
     await (
       await module.client.write.create(document)
     ).readable;
@@ -145,7 +134,7 @@ describe("addActions results for a rejected action", () => {
       documentId: document.header.id,
       actions: [
         {
-          type: "SET_MODEL_DESCRIPTION",
+          type: "SET_SAMPLE_DESCRIPTION",
           input: { description },
           scope: "global",
         },
@@ -162,8 +151,8 @@ describe("addActions results for a rejected action", () => {
     const result = await toMcpTool(getDocumentModelSchemaTool, {
       client: module.client,
     }).callback({
-      type: "powerhouse/document-model",
-      operation: "SET_MODEL_DESCRIPTION",
+      type: "test/sample",
+      operation: "SET_SAMPLE_DESCRIPTION",
     });
     expect(
       (result.structuredContent as { operation: { errors: unknown } }).operation
@@ -183,7 +172,7 @@ describe("addActions results for a rejected action", () => {
     const errorsOf = async (operation: string) => {
       const result = await toMcpTool(getDocumentModelSchemaTool, {
         client: module.client,
-      }).callback({ type: "powerhouse/document-model", operation });
+      }).callback({ type: "test/sample", operation });
       return (
         result.structuredContent as {
           operation: { errors?: { name: string }[] };
@@ -191,13 +180,13 @@ describe("addActions results for a rejected action", () => {
       ).operation.errors;
     };
 
-    expect(await errorsOf("SET_MODEL_NAME")).toStrictEqual([
+    expect(await errorsOf("SET_SAMPLE_NAME")).toStrictEqual([
       { name: "NameTakenError", code: "NAME_TAKEN" },
     ]);
     expect(
-      (await errorsOf("SET_MODEL_DESCRIPTION"))?.map((e) => e.name),
+      (await errorsOf("SET_SAMPLE_DESCRIPTION"))?.map((e) => e.name),
     ).not.toContain("NameTakenError");
-    expect(await errorsOf("SET_STATE_SCHEMA")).toBeUndefined();
+    expect(await errorsOf("ADD_ITEM")).toBeUndefined();
   });
 
   it("names the model's error and its code", async () => {

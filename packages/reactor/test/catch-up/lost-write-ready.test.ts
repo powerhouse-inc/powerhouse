@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
@@ -16,7 +17,6 @@ import {
   type StateReducer,
 } from "@powerhousedao/shared/document-model";
 import type { IProcessor } from "@powerhousedao/shared/processors";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +25,7 @@ import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { Database, InProcessReactorModule } from "../../src/core/types.js";
 import type { Job } from "../../src/queue/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 import { DroppingEventBus } from "./helpers.js";
 
@@ -128,7 +128,7 @@ describe("a lost JOB_WRITE_READY", () => {
       .withEventBus(bus)
       .withCatchUp({ intervalMs: 3_600_000 })
       .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
+        Sample as unknown as DocumentModelModule,
         driveDocumentModelModule as unknown as DocumentModelModule,
         ...(options?.authGroups ? [fakeGroupModule] : []),
       ]);
@@ -175,7 +175,7 @@ describe("a lost JOB_WRITE_READY", () => {
     documentId: string,
   ): Promise<void> {
     const dropped = bus.dropWriteReadyFor(documentId);
-    await module.reactor.create(createDocModelDocument({ id: documentId }));
+    await module.reactor.create(createSampleDocument({ id: documentId }));
     await dropped;
   }
 
@@ -184,7 +184,7 @@ describe("a lost JOB_WRITE_READY", () => {
     documentId: string,
   ): Promise<void> {
     const job = await module.reactor.create(
-      createDocModelDocument({ id: documentId }),
+      createSampleDocument({ id: documentId }),
     );
     await settled(module, job.id);
   }
@@ -272,7 +272,7 @@ describe("a lost JOB_WRITE_READY", () => {
     await deployment.module.processorManager.registerFactory("pkg", () => [
       {
         processor,
-        filter: { documentType: ["powerhouse/document-model"] },
+        filter: { documentType: ["test/sample"] },
       },
     ]);
     const drive = createLegacyDrive();
@@ -295,7 +295,7 @@ describe("a lost JOB_WRITE_READY", () => {
     await first.module.processorManager.registerFactory("pkg", () => [
       {
         processor: before,
-        filter: { documentType: ["powerhouse/document-model"] },
+        filter: { documentType: ["test/sample"] },
       },
     ]);
     const drive = createLegacyDrive();
@@ -315,7 +315,7 @@ describe("a lost JOB_WRITE_READY", () => {
     await second.module.processorManager.registerFactory("pkg", () => [
       {
         processor: after,
-        filter: { documentType: ["powerhouse/document-model"] },
+        filter: { documentType: ["test/sample"] },
       },
     ]);
 

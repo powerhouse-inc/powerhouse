@@ -809,82 +809,12 @@ running and ready for document model operations.
 
 ### Problem statement
 
-You want to create a new document model using natural language descriptions through Claude and the Reactor MCP, rather than manually defining schemas and operations.
+Give the agent the document type, fields, operations, and rules that each operation must enforce. For example, ask it to do the following.
 
-### Prerequisites
+> Scaffold a task list with `ph generate document-model --name TaskList --id acme/task-list`. Define the state in TypeScript. Each task has an ID, a title, and a completion flag. Add operations to create and complete tasks. Reject duplicate IDs. Test both successful operations and the rejection.
 
-- Vetra Studio running (`ph dev --interactive --watch`)
-- Claude connected to Reactor MCP (see [Connecting Claude with Reactor MCP](#connecting-claude-with-reactor-mcp))
+Review `document-models/task-list/v1/definition.ts` and the operations under `v1/modules/`. Run `ph model check` and the project's tests. To try the editor, open a task list document in Connect.
 
-### Solution
-
-### Step 1: Describe Your Document Model to Claude
-
-Provide a detailed description of your document needs. Be specific about:
-
-- The purpose of the document
-- The data fields and their types
-- The operations users should be able to perform
-- Any relationships or constraints
-
-Example prompt:
-
-```
-Create a document model for a task tracker with the following requirements:
-- Each task has a title (string), description (string), status (enum: todo, in-progress, done),
-  priority (enum: low, medium, high), and due date (optional date)
-- Users should be able to create tasks, update task details, change status, and delete tasks
-- Tasks should track when they were created and last modified
-```
-
-### Step 2: Review the Generated Schema
-
-Claude will generate:
-
-- An appropriate GraphQL schema
-- The necessary operations
-- Implementation for the required reducers
-
-Review the proposed schema before confirming.
-
-### Step 3: Confirm Generation in Interactive Mode
-
-If running in interactive mode, you'll be prompted to confirm:
-
-- Schema changes
-- Operation definitions
-- Code generation
-
-### Step 4: Verify in Vetra Studio
-
-Check Vetra Studio to see your new document model in the drive. The document should appear with the defined schema and operations.
-
-### Expected outcome
-
-- A new document model is created based on your natural language description
-- The schema, operations, and reducers are generated automatically
-- The document model is placed in the Vetra drive
-- Code scaffolding is generated in your project
-
-### Common issues and solutions
-
-- **Issue**: Generated schema doesn't match expectations
-  - **Solution**: Provide more specific requirements. Ask Claude clarifying questions before generation.
-- **Issue**: Operations missing functionality
-  - **Solution**: Be explicit about all the actions users should be able to perform on the document.
-- **Issue**: Code generation fails
-  - **Solution**: Check if the document model is in a valid state. Review any error messages in Vetra Studio.
-
-### Related recipes
-
-- [Connecting Claude with Reactor MCP](#connecting-claude-with-reactor-mcp)
-- [Creating an Editor with AI Assistance](#creating-an-editor-with-ai-assistance)
-- [Initializing a New Project & Document Model](#initializing-a-new-project-and-document-model)
-
-### Further reading
-
-- [Vetra Studio Documentation](/academy/GetStarted/VetraStudio)
-- [Document Model Creation](/academy/Build/DocumentModelCreation/SpecifyTheStateSchema)
 </details>
 
 <details id="creating-an-editor-with-ai-assistance">
@@ -902,7 +832,7 @@ You have a document model and want to create a user interface (editor) for it us
 
 - Vetra Studio running (`ph dev --interactive --watch`)
 - Claude connected to Reactor MCP
-- An existing document model in your Vetra drive
+- A document model installed in the reactor
 
 ### Solution
 
@@ -990,158 +920,31 @@ Creating, configuring, and managing Powerhouse projects, which are collections o
 
 ### Problem statement
 
-You need to create a new, empty document model within a Powerhouse project to represent a workflow of a business process.
-
-### Prerequisites
-
-- Powerhouse CLI (`ph-cmd`) installed
-- A Powerhouse project initialized (see [Initializing a Powerhouse Project Recipe](#powerhouse-cli-recipes)) or follow Step 1 & 2 below.
-- Access to a terminal or command prompt
-- A web browser
-
-### Solution
-
-> **Recommended:** Use **Vetra Studio** for document model development. Vetra provides automatic code generation and a live preview with `ph dev --watch`. See [Launching Vetra Studio](#launching-vetra-studio) for the preferred workflow.
-
-### Step 1: Initialize a Powerhouse Project (if needed)
-
-If you haven't already, create a new Powerhouse project:
+Run these commands from the directory where you want to create the project.
 
 ```bash
-ph init
-# Follow the prompts to name your project
+ph init invoices
+cd invoices
+ph generate document-model --name Invoice --id acme/invoice
+ph model check
 ```
 
-### Step 2: Navigate to Project Directory
+The scaffold includes an editor. Edit `document-models/invoice/v1/definition.ts` to define the state and `v1/modules/` to implement operations. Update the tests under `v1/tests/` and run them before opening the editor.
 
-Change your current directory to the newly created project folder:
-
-```bash
-cd <yourprojectname>
-```
-
-### Step 3: Start Vetra Studio (Recommended)
-
-Run Vetra with watch mode for automatic code generation and live preview:
-
-```bash
-ph dev --watch
-```
-
-This will:
-
-- Launch Vetra Studio in your browser
-- Automatically generate code when you make changes to document models
-- Provide live preview of your documents and editors
-
-### Step 4: Create the Document Model
-
-In Vetra Studio, navigate to your drive and click the `DocumentModel` button to create a new document model.
-
-### Alternative: Using Connect (Legacy)
-
-If you need to use the Connect application instead:
-
-```bash
-ph connect
-```
-
-Wait for the output indicating the server is running (e.g., `Local: http://localhost:3000/`).
-
-### Expected outcome
-
-- An empty document model is created and opened in the Document Model Editor.
-- You are ready to start defining the schema and logic for your new model.
-- With Vetra, code is automatically generated as you make changes.
-
-### Common issues and solutions
-
-- Issue: `ph dev` command fails.
-  - Solution: Ensure `ph-cmd` is installed correctly (`ph-cmd --version`). Check for port conflicts. Make sure you are inside the project directory created by `ph init`.
-- Issue: Browser window doesn't open automatically.
-  - Solution: Manually open the URL shown in the terminal output.
-- Issue: Cannot find the `DocumentModel` button.
-  - Solution: Ensure you have navigated into your drive within the application first.
-
-### Related recipes
-
-- [Launching Vetra Studio](#launching-vetra-studio)
-- [Creating a Document Model with AI Assistance](#creating-a-document-model-with-ai-assistance)
-- [Initializing a Powerhouse Project](#powerhouse-cli-recipes)
-
-### Further reading
-
-- [Vetra Studio Documentation](/academy/GetStarted/VetraStudio)
-- [GraphQL Schema Best Practices](/academy/Build/WorkWithData/UsingTheAPI)
 </details>
 
 <details id="generating-reducers-from-a-document-model-file">
-<summary>Generating Reducers from a Document Model File</summary>
+<summary>Converting a legacy document model</summary>
 
-### How to Generate Reducers from a Document Model File
+### Convert a project with a JSON specification
 
----
-
-### Problem statement
-
-You have a Powerhouse Document Model defined in a `.phdm` or `.phdm.zip` file and need to generate the corresponding reducer functions for your project.
-
-### Prerequisites
-
-- Powerhouse CLI (`ph-cmd`) installed
-- A Powerhouse project initialized (`ph init`)
-- A `.phdm` or `.phdm.zip` file containing your document model definition, placed in your project (e.g., at the root).
-
-### Solution
-
-> **Recommended:** Use **Vetra Studio** with `ph dev --watch` for automatic code generation. Vetra watches for changes to your document models and automatically generates reducers and other code. See [Launching Vetra Studio](#launching-vetra-studio).
-
-### Using Vetra (Recommended)
-
-With Vetra running in watch mode, code generation happens automatically:
+Commit the project first. Run `ph migrate` to upgrade the project, then preview the model conversion.
 
 ```bash
-ph dev --watch
+ph migrate --document-models --dry-run
 ```
 
-When you make changes to document models in Vetra Studio, reducers and other code are generated automatically.
-
-### Manual Generation (Alternative)
-
-If you need to manually generate code from a `.phdm` file:
-
-### Step 1: Navigate to Project Directory
-
-Ensure your terminal is in the root directory of your Powerhouse project.
-
-```bash
-cd <yourprojectname>
-```
-
-### Step 2: Run the Generate Command
-
-Execute the `ph generate` command, providing the path to your document model file.
-
-```bash
-# Replace todo.phdm.zip with the actual filename/path of your model
-ph generate document-model --document todo.phdm.zip
-```
-
-### Step 3: Integrate Generated Code
-
-The command will output the generated reducer scaffolding code in the designated folders.
-
-### Expected outcome
-
-- Reducer functions corresponding to the operations defined in your document model are generated.
-- The generated code is ready to be integrated into your project's state management logic.
-- With Vetra, this happens automatically when you save changes.
-
-### Related recipes
-
-- [Launching Vetra Studio](#launching-vetra-studio)
-- [Initializing a New Project & Document Model](#initializing-a-new-project-and-document-model)
-- [Generating a Document Editor](#generating-a-document-editor)
+Review the proposed changes. Run `ph migrate --document-models` to apply them. Check the result with `ph model check` and the project's tests. The command reads the project's specification or generated code. It does not import a document from a drive.
 
 </details>
 
@@ -2114,11 +1917,13 @@ During the setup, you will be prompted for:
 
 This section covers managing the Powerhouse Reactor (the local service for processing document model operations) and troubleshooting data synchronization within the Powerhouse ecosystem.
 
-> **Tip:** For development workflows, **Vetra Studio** (`ph dev --watch`) is recommended as it includes reactor functionality along with automatic code generation and live preview.
-
 ### Reactor Recipes
 
 The [Powerhouse Recipes](https://github.com/powerhouse-inc/recipes) repository contains standalone example projects that demonstrate common Reactor patterns and integrations. Each recipe is a self-contained project you can clone and run.
+
+:::note[Running older recipes on 6.4]
+The recipes below use the SDK versions in their own projects. In 6.4, register only the modules the recipe uses. For example, use `.withDocumentModelSources([TeamJournal])` or `.withDocumentModelSources([FieldLog])`. Remove the extra `documentModelDocumentModelModule` argument and its import.
+:::
 
 {/* AUTO-GENERATED-RECIPE-DOCS-START */}
 {/* This content is automatically generated by scripts/generate-recipe-docs.ts. Do not edit directly. */}
@@ -4841,7 +4646,11 @@ Understanding the different GraphQL endpoints in Powerhouse is crucial for effec
 
 ### Problem statement
 
-You are running Powerhouse locally (via `ph dev --watch` or `ph connect`), but you can't find your local drive in the interface. Alternatively, you can see the drive or have recreated it, but the `DocumentModel` button is missing, preventing you from creating new document model schemas.
+Your local drive is missing from Connect.
+
+:::warning
+Clearing storage deletes local data. Back up any unsynced changes first. If only the **Document model** button is missing, leave storage alone. Powerhouse 6.4 removed that button. [Create the model in code](#initializing-a-new-project-and-document-model).
+:::
 
 ### Prerequisites
 
@@ -4866,13 +4675,7 @@ Click the "Clear storage" button. A confirmation prompt may appear. Confirming t
 
 ### Step 4: Verify the Reset
 
-The application should automatically refresh and re-initialize its state. If it doesn't, manually reload the page. Your local drive should now be present with the `DocumentModel` button restored.
-
-### Expected outcome
-
-- Your local drive is visible again in the Powerhouse Connect UI.
-- The `DocumentModel` button is available inside the local drive.
-- You can proceed to create and edit document models in your local environment.
+Reload Connect and check that the local drive appears.
 
 ### Common issues and solutions
 

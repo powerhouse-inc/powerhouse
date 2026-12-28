@@ -1,7 +1,5 @@
-import type {
-  CreateDocumentAction,
-  DocumentModelPHState,
-} from "@powerhousedao/shared/document-model";
+import type { SampleState } from "document-model/test/sample";
+import type { CreateDocumentAction } from "@powerhousedao/shared/document-model";
 import { documentFromCreation } from "@powerhousedao/shared/document-model";
 import { describe, expect, it } from "vitest";
 import {
@@ -18,7 +16,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -30,7 +28,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:01.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         fromVersion: 0,
         toVersion: 1,
         initialState: {
@@ -43,7 +41,7 @@ describe("applyUpgradeDocumentAction", () => {
     const result = applyUpgradeDocumentAction(document, upgradeAction as never);
 
     expect(result).not.toBeNull();
-    const documentModelState = result!.state as DocumentModelPHState;
+    const documentModelState = result!.state as SampleState;
 
     expect(documentModelState.global).toEqual({ nodes: [] });
     expect(documentModelState.local).toEqual({ selectedNode: null });
@@ -59,7 +57,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -71,7 +69,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:01.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         fromVersion: 0,
         toVersion: 1,
         state: {
@@ -83,7 +81,7 @@ describe("applyUpgradeDocumentAction", () => {
     const result = applyUpgradeDocumentAction(document, upgradeAction as never);
 
     expect(result).not.toBeNull();
-    expect((result!.state as DocumentModelPHState).global).toEqual({
+    expect((result!.state as SampleState).global).toEqual({
       items: [],
     });
     expect(result!.state.document.version).toBe(1);
@@ -97,7 +95,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -111,7 +109,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:01.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         fromVersion: 0,
         toVersion: 1,
       },
@@ -137,7 +135,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -151,7 +149,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:01.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         fromVersion: 1,
         toVersion: 1,
       },
@@ -171,7 +169,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -185,7 +183,7 @@ describe("applyUpgradeDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:01.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         fromVersion: 2,
         toVersion: 1,
       },
@@ -206,7 +204,7 @@ describe("applyDeleteDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -237,7 +235,7 @@ describe("applyDeleteDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);
@@ -273,7 +271,7 @@ describe("applyDeleteDocumentAction", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction);

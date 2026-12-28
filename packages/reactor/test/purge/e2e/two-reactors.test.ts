@@ -1,14 +1,12 @@
-import {
-  setModelName,
-  type OperationWithContext,
-} from "@powerhousedao/shared/document-model";
+import { setSampleName } from "document-model/test/sample";
+import type { OperationWithContext } from "@powerhousedao/shared/document-model";
 import { sql } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ChannelError } from "../../../src/sync/errors.js";
 import { SyncOperation } from "../../../src/sync/sync-operation.js";
 import { ChannelErrorSource } from "../../../src/sync/types.js";
 import { syncOperationErrorType } from "../../../src/sync/utils.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { purgeMarker, signedPurgeMarker } from "../helpers.js";
 import {
@@ -32,7 +30,7 @@ import {
 
 const FLAGS = { documentDecisions: true, authEnforcement: true };
 const PROBE_MS = 50;
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const DRIVE = "d";
 
 async function holds(node: Node, id: string, type: string): Promise<boolean> {
@@ -94,13 +92,13 @@ describe("two reactors on Postgres under authEnforcement", () => {
 
   // B holds the child before anything else happens to it.
   async function child(id: string): Promise<void> {
-    await a.client.create(createDocModelDocument({ id }), DRIVE);
+    await a.client.create(createSampleDocument({ id }), DRIVE);
     await receivedOn(b, id, "CREATE_DOCUMENT");
   }
 
   async function edit(id: string): Promise<void> {
     await a.client.execute(id, "main", [
-      setModelName({ name: `${id}-edited` }),
+      setSampleName({ name: `${id}-edited` }),
     ]);
   }
 
@@ -262,7 +260,7 @@ describe("two reactors on Postgres under authEnforcement", () => {
   it("B applies delete-then-purge for a document whose delete it never received", async () => {
     await child("w");
     await edit("w");
-    await receivedOn(b, "w", "SET_MODEL_NAME");
+    await receivedOn(b, "w", "SET_SAMPLE_NAME");
 
     await mesh.unlink(a, b);
     await a.client.deleteDocument("w");

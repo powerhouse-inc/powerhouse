@@ -31,11 +31,11 @@ import {
 } from "../../bench/fixtures/auth-policies.js";
 import { resolveFeatureFlags } from "../../src/core/feature-flags.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const EXECUTE_GLOBAL = {
   verb: "execute" as const,
   scope: "global",
-  operation: "SET_MODEL_NAME",
+  operation: "SET_SAMPLE_NAME",
 };
 
 function shape(overrides: Partial<PolicyShape>): PolicyShape {

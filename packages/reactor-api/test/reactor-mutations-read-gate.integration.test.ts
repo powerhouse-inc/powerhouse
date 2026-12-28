@@ -7,7 +7,7 @@ import type {
   AuthSubject,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as resolvers from "../src/graphql/reactor/resolvers.js";
 import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
@@ -77,7 +77,7 @@ describe("reactor subgraph mutations return documents read as the caller", () =>
           {
             documentIdentifier: secret,
             actions: [
-              keylessAction("SET_MODEL_NAME", { name: "touched" }, "global"),
+              keylessAction("SET_SAMPLE_NAME", { name: "touched" }, "global"),
             ],
           },
           ctx,
@@ -166,7 +166,7 @@ describe("create resolvers return the document read as the caller", () => {
     header: {
       id: "created",
       name: "",
-      documentType: documentModelDocumentModelModule.documentModel.global.id,
+      documentType: Sample.documentModel.global.id,
       slug: "",
       revision: {},
       createdAtUtcIso: "",
@@ -187,15 +187,11 @@ describe("create resolvers return the document read as the caller", () => {
         create: vi.fn().mockResolvedValue(created),
         createEmpty: vi.fn().mockResolvedValue(created),
         isDocumentIdTaken: vi.fn().mockResolvedValue(false),
-        getDocumentModelModule: vi
-          .fn()
-          .mockResolvedValue(documentModelDocumentModelModule),
+        getDocumentModelModule: vi.fn().mockResolvedValue(Sample),
         newDocument: vi
           .fn()
           .mockImplementation(() =>
-            Promise.resolve(
-              documentModelDocumentModelModule.utils.createDocument(),
-            ),
+            Promise.resolve(Sample.utils.createDocument()),
           ),
       } as unknown as IReactorClient,
     };

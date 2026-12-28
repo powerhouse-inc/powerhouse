@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   addFile,
   driveDocumentModelModule,
@@ -7,7 +8,6 @@ import {
   actions,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
@@ -25,7 +25,7 @@ import { JobStatus, PropagationMode } from "../../src/shared/types.js";
 import type { IDocumentIndexer } from "../../src/storage/interfaces.js";
 import type { Database } from "../../src/storage/kysely/types.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createMockSigner,
   createTestDocumentIndexer,
   createTestOperationStore,
@@ -53,10 +53,7 @@ describe("ReactorClient Integration Tests", () => {
     await documentIndexer.init();
 
     const reactorBuilder = new ReactorBuilder()
-      .withDocumentModelSources([
-        driveDocumentModelModule as any,
-        documentModelDocumentModelModule,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule as any, Sample])
       .withReadModel(documentIndexer)
       .withEventBus(eventBus);
     client = await new ReactorClientBuilder()
@@ -102,7 +99,7 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("get", () => {
       it("should retrieve a document by ID", async () => {
-        const testDoc = createDocModelDocument({ id: "test-doc-1" });
+        const testDoc = createSampleDocument({ id: "test-doc-1" });
         await client.create(testDoc);
 
         const result = await client.get("test-doc-1");
@@ -111,7 +108,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should retrieve a document by slug", async () => {
-        const testDoc = createDocModelDocument({
+        const testDoc = createSampleDocument({
           id: "test-doc-2",
           slug: "my-test-doc",
         });
@@ -124,7 +121,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support view filters", async () => {
-        const testDoc = createDocModelDocument({ id: "test-doc-3" });
+        const testDoc = createSampleDocument({ id: "test-doc-3" });
         await client.create(testDoc);
 
         const result = await client.get("test-doc-3", { branch: "main" });
@@ -139,9 +136,9 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("getOutgoingRelationships", () => {
       it("should retrieve children of a parent document", async () => {
-        const parent = createDocModelDocument({ id: "parent-1" });
-        const child1 = createDocModelDocument({ id: "child-1" });
-        const child2 = createDocModelDocument({ id: "child-2" });
+        const parent = createSampleDocument({ id: "parent-1" });
+        const child1 = createSampleDocument({ id: "child-1" });
+        const child2 = createSampleDocument({ id: "child-2" });
 
         await client.create(parent);
         await client.create(child1, "parent-1");
@@ -159,7 +156,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should return empty results for parent with no children", async () => {
-        const parent = createDocModelDocument({ id: "lonely-parent" });
+        const parent = createSampleDocument({ id: "lonely-parent" });
         await client.create(parent);
 
         const result = await client.getOutgoingRelationships(
@@ -171,11 +168,11 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support pagination", async () => {
-        const parent = createDocModelDocument({ id: "parent-2" });
+        const parent = createSampleDocument({ id: "parent-2" });
         await client.create(parent);
 
         for (let i = 0; i < 5; i++) {
-          const child = createDocModelDocument({ id: `child-${i}` });
+          const child = createSampleDocument({ id: `child-${i}` });
           await client.create(child, "parent-2");
         }
 
@@ -196,9 +193,9 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("getIncomingRelationships", () => {
       it("should retrieve parents of a child document", async () => {
-        const parent1 = createDocModelDocument({ id: "parent-a" });
-        const parent2 = createDocModelDocument({ id: "parent-b" });
-        const child = createDocModelDocument({ id: "shared-child" });
+        const parent1 = createSampleDocument({ id: "parent-a" });
+        const parent2 = createSampleDocument({ id: "parent-b" });
+        const child = createSampleDocument({ id: "shared-child" });
 
         await client.create(parent1);
         await client.create(parent2);
@@ -217,7 +214,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should return empty results for document with no parents", async () => {
-        const orphan = createDocModelDocument({ id: "orphan-doc" });
+        const orphan = createSampleDocument({ id: "orphan-doc" });
         await client.create(orphan);
 
         const result = await client.getIncomingRelationships(
@@ -231,22 +228,22 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("find", () => {
       it("should find documents by type", async () => {
-        const doc1 = createDocModelDocument({ id: "doc-type-1" });
-        const doc2 = createDocModelDocument({ id: "doc-type-2" });
+        const doc1 = createSampleDocument({ id: "doc-type-1" });
+        const doc2 = createSampleDocument({ id: "doc-type-2" });
 
         await client.create(doc1);
         await client.create(doc2);
 
         const result = await client.find({
-          type: "powerhouse/document-model",
+          type: "test/sample",
         });
 
         expect(result.results.length).toBeGreaterThanOrEqual(2);
       });
 
       it("should find documents by IDs", async () => {
-        const doc1 = createDocModelDocument({ id: "find-id-1" });
-        const doc2 = createDocModelDocument({ id: "find-id-2" });
+        const doc1 = createSampleDocument({ id: "find-id-1" });
+        const doc2 = createSampleDocument({ id: "find-id-2" });
 
         await client.create(doc1);
         await client.create(doc2);
@@ -262,9 +259,9 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should find documents by parent ID", async () => {
-        const parent = createDocModelDocument({ id: "find-parent" });
-        const child1 = createDocModelDocument({ id: "find-child-1" });
-        const child2 = createDocModelDocument({ id: "find-child-2" });
+        const parent = createSampleDocument({ id: "find-parent" });
+        const child1 = createSampleDocument({ id: "find-child-1" });
+        const child2 = createSampleDocument({ id: "find-child-2" });
 
         await client.create(parent);
         await client.create(child1, "find-parent");
@@ -277,15 +274,14 @@ describe("ReactorClient Integration Tests", () => {
 
       it("should support pagination", async () => {
         for (let i = 0; i < 3; i++) {
-          const doc = createDocModelDocument({ id: `paginate-${i}` });
+          const doc = createSampleDocument({ id: `paginate-${i}` });
           await client.create(doc);
         }
 
-        const result = await client.find(
-          { type: "powerhouse/document-model" },
-          undefined,
-          { cursor: "", limit: 2 },
-        );
+        const result = await client.find({ type: "test/sample" }, undefined, {
+          cursor: "",
+          limit: 2,
+        });
 
         expect(result.results.length).toBeGreaterThan(0);
         expect(result.options.cursor).toBeDefined();
@@ -300,7 +296,7 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("getOperations", () => {
       it("should retrieve operations for a document", async () => {
-        const doc = createDocModelDocument({ id: "ops-test-1" });
+        const doc = createSampleDocument({ id: "ops-test-1" });
         await client.create(doc);
 
         await client.execute("ops-test-1", "main", [
@@ -314,7 +310,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support pagination with single scope", async () => {
-        const doc = createDocModelDocument({ id: "ops-paginate-single" });
+        const doc = createSampleDocument({ id: "ops-paginate-single" });
         await client.create(doc);
 
         await client.execute("ops-paginate-single", "main", [
@@ -353,7 +349,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support pagination with multiple scopes", async () => {
-        const doc = createDocModelDocument({ id: "ops-paginate-multi" });
+        const doc = createSampleDocument({ id: "ops-paginate-multi" });
         await client.create(doc);
 
         await client.execute("ops-paginate-multi", "main", [
@@ -394,7 +390,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("reads a write's operations with its token after a later delete", async () => {
-        const doc = createDocModelDocument({ id: "ops-pinned" });
+        const doc = createSampleDocument({ id: "ops-pinned" });
         await client.create(doc);
         const { write } = client as unknown as ReactorClient;
         const receipt = await (
@@ -428,7 +424,7 @@ describe("ReactorClient Integration Tests", () => {
   describe("Document Creation", () => {
     describe("create", () => {
       it("should create a document", async () => {
-        const doc = createDocModelDocument({ id: "create-test-1" });
+        const doc = createSampleDocument({ id: "create-test-1" });
 
         const result = await client.create(doc);
 
@@ -436,8 +432,8 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should create a document with a parent", async () => {
-        const parent = createDocModelDocument({ id: "create-parent" });
-        const child = createDocModelDocument({ id: "create-child" });
+        const parent = createSampleDocument({ id: "create-parent" });
+        const child = createSampleDocument({ id: "create-child" });
 
         await client.create(parent);
         const result = await client.create(child, "create-parent");
@@ -453,7 +449,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should batch document creation with parent relationship via executeBatch", async () => {
-        const parent = createDocModelDocument({ id: "batch-parent" });
+        const parent = createSampleDocument({ id: "batch-parent" });
         await client.create(parent);
 
         let completedBatchId = "";
@@ -482,7 +478,7 @@ describe("ReactorClient Integration Tests", () => {
           );
         });
 
-        const child = createDocModelDocument({ id: "batch-child" });
+        const child = createSampleDocument({ id: "batch-child" });
         const result = await client.create(child, "batch-parent");
         await batchCompletedPromise;
 
@@ -501,7 +497,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should wait for job completion", async () => {
-        const doc = createDocModelDocument({ id: "create-wait-test" });
+        const doc = createSampleDocument({ id: "create-wait-test" });
 
         const result = await client.create(doc);
 
@@ -527,10 +523,7 @@ describe("ReactorClient Integration Tests", () => {
 
           const eventBus = new EventBus();
           const reactorBuilder = new ReactorBuilder()
-            .withDocumentModelSources([
-              driveDocumentModelModule as any,
-              documentModelDocumentModelModule,
-            ])
+            .withDocumentModelSources([driveDocumentModelModule as any, Sample])
             .withReadModel(testDocumentIndexer)
             .withEventBus(eventBus);
           const signingClient = await new ReactorClientBuilder()
@@ -540,7 +533,7 @@ describe("ReactorClient Integration Tests", () => {
 
           const signingReactor = (signingClient as any).reactor as IReactor;
 
-          const doc = createDocModelDocument({ id: "signing-test-doc" });
+          const doc = createSampleDocument({ id: "signing-test-doc" });
           await signingClient.create(doc);
 
           const operations =
@@ -580,21 +573,21 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("createEmpty", () => {
       it("should create an empty document of specified type", async () => {
-        const result = await client.createEmpty("powerhouse/document-model");
+        const result = await client.createEmpty("test/sample");
 
-        expect(result.header.documentType).toBe("powerhouse/document-model");
+        expect(result.header.documentType).toBe("test/sample");
         expect(result.header.id).toBeDefined();
       });
 
       it("should create an empty document with a parent", async () => {
-        const parent = createDocModelDocument({ id: "empty-parent" });
+        const parent = createSampleDocument({ id: "empty-parent" });
         await client.create(parent);
 
-        const result = await client.createEmpty("powerhouse/document-model", {
+        const result = await client.createEmpty("test/sample", {
           parentIdentifier: "empty-parent",
         });
 
-        expect(result.header.documentType).toBe("powerhouse/document-model");
+        expect(result.header.documentType).toBe("test/sample");
 
         const children = await client.getOutgoingRelationships(
           "empty-parent",
@@ -607,13 +600,12 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("createEmptyAsync", () => {
       it("submits a create whose jobs can be waited on", async () => {
-        const parent = createDocModelDocument({ id: "async-parent" });
+        const parent = createSampleDocument({ id: "async-parent" });
         await client.create(parent);
 
-        const { jobs } = await client.createEmptyAsync(
-          "powerhouse/document-model",
-          { parentIdentifier: "async-parent" },
-        );
+        const { jobs } = await client.createEmptyAsync("test/sample", {
+          parentIdentifier: "async-parent",
+        });
 
         expect(Object.keys(jobs).sort()).toEqual(["create", "parent"]);
         for (const job of Object.values(jobs)) {
@@ -623,7 +615,7 @@ describe("ReactorClient Integration Tests", () => {
         }
         const documentId = jobs.create.documentId;
         const created = await client.get(documentId);
-        expect(created.header.documentType).toBe("powerhouse/document-model");
+        expect(created.header.documentType).toBe("test/sample");
         const children = await client.getOutgoingRelationships(
           "async-parent",
           "child",
@@ -638,7 +630,7 @@ describe("ReactorClient Integration Tests", () => {
   describe("Document Mutation", () => {
     describe("execute", () => {
       it("should apply actions to a document and wait for completion", async () => {
-        const doc = createDocModelDocument({ id: "mutate-test-1" });
+        const doc = createSampleDocument({ id: "mutate-test-1" });
         await client.create(doc);
 
         const actionsToApply = [actions.setName("Updated Name")];
@@ -654,7 +646,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should handle multiple actions", async () => {
-        const doc = createDocModelDocument({ id: "mutate-test-2" });
+        const doc = createSampleDocument({ id: "mutate-test-2" });
         await client.create(doc);
 
         const actionsToApply = [
@@ -675,7 +667,7 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("executeAsync", () => {
       it("should return immediately with job info", async () => {
-        const doc = createDocModelDocument({ id: "mutate-async-1" });
+        const doc = createSampleDocument({ id: "mutate-async-1" });
         await client.create(doc);
 
         const actionsToApply = [actions.setName("Async Update")];
@@ -699,7 +691,7 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("rename", () => {
       it("should rename a document", async () => {
-        const doc = createDocModelDocument({ id: "rename-test-1" });
+        const doc = createSampleDocument({ id: "rename-test-1" });
         await client.create(doc);
 
         const result = await client.rename(
@@ -712,7 +704,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support view filters", async () => {
-        const doc = createDocModelDocument({ id: "rename-test-2" });
+        const doc = createSampleDocument({ id: "rename-test-2" });
         await client.create(doc);
 
         const result = await client.rename(
@@ -726,7 +718,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("keeps the name when the preferred editor changes after it", async () => {
-        const doc = createDocModelDocument({ id: "rename-test-3" });
+        const doc = createSampleDocument({ id: "rename-test-3" });
         await client.create(doc);
 
         await client.rename("rename-test-3", "Renamed");
@@ -754,7 +746,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("keeps the preferred editor when the name changes after it", async () => {
-        const doc = createDocModelDocument({ id: "rename-test-4" });
+        const doc = createSampleDocument({ id: "rename-test-4" });
         await client.create(doc);
 
         await client.setPreferredEditor("rename-test-4", "some-app");
@@ -770,8 +762,8 @@ describe("ReactorClient Integration Tests", () => {
   describe("Relationship Management", () => {
     describe("addRelationship", () => {
       it("should add a single child to a parent", async () => {
-        const parent = createDocModelDocument({ id: "add-parent-1" });
-        const child = createDocModelDocument({ id: "add-child-1" });
+        const parent = createSampleDocument({ id: "add-parent-1" });
+        const child = createSampleDocument({ id: "add-child-1" });
 
         await client.create(parent);
         await client.create(child);
@@ -793,10 +785,10 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should add multiple children to a parent", async () => {
-        const parent = createDocModelDocument({ id: "add-parent-2" });
-        const child1 = createDocModelDocument({ id: "add-child-2a" });
-        const child2 = createDocModelDocument({ id: "add-child-2b" });
-        const child3 = createDocModelDocument({ id: "add-child-2c" });
+        const parent = createSampleDocument({ id: "add-parent-2" });
+        const child1 = createSampleDocument({ id: "add-child-2a" });
+        const child2 = createSampleDocument({ id: "add-child-2b" });
+        const child3 = createSampleDocument({ id: "add-child-2c" });
 
         await client.create(parent);
         await client.create(child1);
@@ -817,8 +809,8 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("removeRelationship", () => {
       it("should remove a single child from a parent", async () => {
-        const parent = createDocModelDocument({ id: "remove-parent-1" });
-        const child = createDocModelDocument({ id: "remove-child-1" });
+        const parent = createSampleDocument({ id: "remove-parent-1" });
+        const child = createSampleDocument({ id: "remove-child-1" });
 
         await client.create(parent);
         await client.create(child, "remove-parent-1");
@@ -837,10 +829,10 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should remove multiple children from a parent", async () => {
-        const parent = createDocModelDocument({ id: "remove-parent-2" });
-        const child1 = createDocModelDocument({ id: "remove-child-2a" });
-        const child2 = createDocModelDocument({ id: "remove-child-2b" });
-        const child3 = createDocModelDocument({ id: "remove-child-2c" });
+        const parent = createSampleDocument({ id: "remove-parent-2" });
+        const child1 = createSampleDocument({ id: "remove-child-2a" });
+        const child2 = createSampleDocument({ id: "remove-child-2b" });
+        const child3 = createSampleDocument({ id: "remove-child-2c" });
 
         await client.create(parent);
         await client.create(child1, "remove-parent-2");
@@ -869,10 +861,10 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("moveRelationship", () => {
       it("should move children between parents", async () => {
-        const parent1 = createDocModelDocument({ id: "move-parent-1" });
-        const parent2 = createDocModelDocument({ id: "move-parent-2" });
-        const child1 = createDocModelDocument({ id: "move-child-1" });
-        const child2 = createDocModelDocument({ id: "move-child-2" });
+        const parent1 = createSampleDocument({ id: "move-parent-1" });
+        const parent2 = createSampleDocument({ id: "move-parent-2" });
+        const child1 = createSampleDocument({ id: "move-child-1" });
+        const child2 = createSampleDocument({ id: "move-child-2" });
 
         await client.create(parent1);
         await client.create(parent2);
@@ -906,9 +898,9 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should carry the relationship metadata across the move", async () => {
-        await client.create(createDocModelDocument({ id: "move-meta-src" }));
-        await client.create(createDocModelDocument({ id: "move-meta-dst" }));
-        await client.create(createDocModelDocument({ id: "move-meta-child" }));
+        await client.create(createSampleDocument({ id: "move-meta-src" }));
+        await client.create(createSampleDocument({ id: "move-meta-dst" }));
+        await client.create(createSampleDocument({ id: "move-meta-child" }));
 
         await client.addRelationship(
           "move-meta-src",
@@ -944,8 +936,8 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("relationship metadata", () => {
       it("addRelationship writes metadata readable as an edge", async () => {
-        await client.create(createDocModelDocument({ id: "edge-parent" }));
-        await client.create(createDocModelDocument({ id: "edge-child" }));
+        await client.create(createSampleDocument({ id: "edge-parent" }));
+        await client.create(createSampleDocument({ id: "edge-child" }));
 
         await client.addRelationship("edge-parent", "edge-child", "child", {
           parentFolderId: "folder-1",
@@ -974,8 +966,8 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("updateRelationship replaces metadata, and null clears it", async () => {
-        await client.create(createDocModelDocument({ id: "upd-parent" }));
-        await client.create(createDocModelDocument({ id: "upd-child" }));
+        await client.create(createSampleDocument({ id: "upd-parent" }));
+        await client.create(createSampleDocument({ id: "upd-child" }));
 
         await client.addRelationship("upd-parent", "upd-child", "child", {
           order: 1,
@@ -1004,8 +996,8 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("updateRelationship rejects when the edge does not exist", async () => {
-        await client.create(createDocModelDocument({ id: "upd-miss-parent" }));
-        await client.create(createDocModelDocument({ id: "upd-miss-child" }));
+        await client.create(createSampleDocument({ id: "upd-miss-parent" }));
+        await client.create(createSampleDocument({ id: "upd-miss-child" }));
 
         await expect(
           client.updateRelationship(
@@ -1022,7 +1014,7 @@ describe("ReactorClient Integration Tests", () => {
   describe("Document Deletion", () => {
     describe("deleteDocument", () => {
       it("should delete a single document", async () => {
-        const doc = createDocModelDocument({ id: "delete-test-1" });
+        const doc = createSampleDocument({ id: "delete-test-1" });
         await client.create(doc);
 
         await client.deleteDocument("delete-test-1");
@@ -1033,19 +1025,19 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should delete with propagation mode", async () => {
-        const root = createDocModelDocument({ id: "cascade-root" });
-        const child1 = createDocModelDocument({ id: "cascade-child-1" });
-        const child2 = createDocModelDocument({ id: "cascade-child-2" });
-        const grandchild1 = createDocModelDocument({
+        const root = createSampleDocument({ id: "cascade-root" });
+        const child1 = createSampleDocument({ id: "cascade-child-1" });
+        const child2 = createSampleDocument({ id: "cascade-child-2" });
+        const grandchild1 = createSampleDocument({
           id: "cascade-grandchild-1",
         });
-        const grandchild2 = createDocModelDocument({
+        const grandchild2 = createSampleDocument({
           id: "cascade-grandchild-2",
         });
-        const grandchild3 = createDocModelDocument({
+        const grandchild3 = createSampleDocument({
           id: "cascade-grandchild-3",
         });
-        const greatGrandchild = createDocModelDocument({
+        const greatGrandchild = createSampleDocument({
           id: "cascade-great-grandchild",
         });
 
@@ -1083,9 +1075,9 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should not delete descendants with parents outside the subtree", async () => {
-        const a = createDocModelDocument({ id: "cascade-a" });
-        const b = createDocModelDocument({ id: "cascade-b" });
-        const c = createDocModelDocument({ id: "cascade-c" });
+        const a = createSampleDocument({ id: "cascade-a" });
+        const b = createSampleDocument({ id: "cascade-b" });
+        const c = createSampleDocument({ id: "cascade-c" });
 
         await client.create(a);
         await client.create(b);
@@ -1104,11 +1096,11 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should preserve transitive descendants when an ancestor survives", async () => {
-        const root = createDocModelDocument({ id: "trans-root" });
-        const a = createDocModelDocument({ id: "trans-a" });
-        const b = createDocModelDocument({ id: "trans-b" });
-        const c = createDocModelDocument({ id: "trans-c" });
-        const d = createDocModelDocument({ id: "trans-d" });
+        const root = createSampleDocument({ id: "trans-root" });
+        const a = createSampleDocument({ id: "trans-a" });
+        const b = createSampleDocument({ id: "trans-b" });
+        const c = createSampleDocument({ id: "trans-c" });
+        const d = createSampleDocument({ id: "trans-d" });
 
         await client.create(root);
         await client.create(a, "trans-root");
@@ -1135,7 +1127,7 @@ describe("ReactorClient Integration Tests", () => {
         const drive1 = driveDocumentModelModule.utils.createDocument();
         await client.create(drive1);
 
-        const doc = documentModelDocumentModelModule.utils.createDocument();
+        const doc = Sample.utils.createDocument();
         doc.header.name = "Doc";
         await client.drives.addFile(drive1.header.id, doc);
 
@@ -1152,7 +1144,7 @@ describe("ReactorClient Integration Tests", () => {
         const drive1 = driveDocumentModelModule.utils.createDocument();
         await client.create(drive1);
 
-        const doc = documentModelDocumentModelModule.utils.createDocument();
+        const doc = Sample.utils.createDocument();
         doc.header.name = "Shared Doc";
         await client.drives.addFile(drive1.header.id, doc);
 
@@ -1177,11 +1169,11 @@ describe("ReactorClient Integration Tests", () => {
         await client.create(drive1);
         await client.create(drive2);
 
-        const parent = documentModelDocumentModelModule.utils.createDocument();
+        const parent = Sample.utils.createDocument();
         parent.header.name = "Parent";
         await client.drives.addFile(drive1.header.id, parent);
 
-        const child = documentModelDocumentModelModule.utils.createDocument();
+        const child = Sample.utils.createDocument();
         child.header.name = "Child";
         await client.create(child, parent.header.id);
 
@@ -1226,9 +1218,9 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("deleteDocuments", () => {
       it("should delete multiple documents", async () => {
-        const doc1 = createDocModelDocument({ id: "delete-multi-1" });
-        const doc2 = createDocModelDocument({ id: "delete-multi-2" });
-        const doc3 = createDocModelDocument({ id: "delete-multi-3" });
+        const doc1 = createSampleDocument({ id: "delete-multi-1" });
+        const doc2 = createSampleDocument({ id: "delete-multi-2" });
+        const doc3 = createSampleDocument({ id: "delete-multi-3" });
 
         await client.create(doc1);
         await client.create(doc2);
@@ -1248,10 +1240,10 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should delete with propagation mode", async () => {
-        const parent1 = createDocModelDocument({ id: "delete-multi-parent-1" });
-        const parent2 = createDocModelDocument({ id: "delete-multi-parent-2" });
-        const child1 = createDocModelDocument({ id: "delete-multi-child-1" });
-        const child2 = createDocModelDocument({ id: "delete-multi-child-2" });
+        const parent1 = createSampleDocument({ id: "delete-multi-parent-1" });
+        const parent2 = createSampleDocument({ id: "delete-multi-parent-2" });
+        const child1 = createSampleDocument({ id: "delete-multi-child-1" });
+        const child2 = createSampleDocument({ id: "delete-multi-child-2" });
 
         await client.create(parent1);
         await client.create(parent2);
@@ -1282,7 +1274,7 @@ describe("ReactorClient Integration Tests", () => {
   describe("Job Management", () => {
     describe("getJobStatus", () => {
       it("should retrieve job status by ID", async () => {
-        const doc = createDocModelDocument({ id: "job-status-test" });
+        const doc = createSampleDocument({ id: "job-status-test" });
         await client.create(doc);
 
         const jobInfo = await client.executeAsync("job-status-test", "main", [
@@ -1296,7 +1288,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should support abort signal", async () => {
-        const doc = createDocModelDocument({ id: "job-signal-test" });
+        const doc = createSampleDocument({ id: "job-signal-test" });
         await client.create(doc);
 
         const jobInfo = await client.executeAsync("job-signal-test", "main", [
@@ -1316,7 +1308,7 @@ describe("ReactorClient Integration Tests", () => {
 
     describe("waitForJob", () => {
       it("should wait for job completion with job ID string", async () => {
-        const doc = createDocModelDocument({ id: "wait-job-1" });
+        const doc = createSampleDocument({ id: "wait-job-1" });
         await client.create(doc);
 
         const actionsToApply = [actions.setName("Waited")];
@@ -1333,7 +1325,7 @@ describe("ReactorClient Integration Tests", () => {
       });
 
       it("should wait for job completion with JobInfo object", async () => {
-        const doc = createDocModelDocument({ id: "wait-job-2" });
+        const doc = createSampleDocument({ id: "wait-job-2" });
         await client.create(doc);
 
         const actionsToApply = [actions.setName("Waited")];
@@ -1367,7 +1359,7 @@ describe("ReactorClient Integration Tests", () => {
     });
 
     it("should handle non-existent parent in addRelationship", async () => {
-      const child = createDocModelDocument({ id: "orphan-child" });
+      const child = createSampleDocument({ id: "orphan-child" });
       await client.create(child);
 
       await expect(
@@ -1376,7 +1368,7 @@ describe("ReactorClient Integration Tests", () => {
     });
 
     it("should handle abort signal in get", async () => {
-      const doc = createDocModelDocument({ id: "abort-test" });
+      const doc = createSampleDocument({ id: "abort-test" });
       await client.create(doc);
 
       const controller = new AbortController();
@@ -1388,7 +1380,7 @@ describe("ReactorClient Integration Tests", () => {
     });
 
     it("should handle abort signal in create", async () => {
-      const doc = createDocModelDocument({ id: "abort-create-test" });
+      const doc = createSampleDocument({ id: "abort-create-test" });
       const controller = new AbortController();
       controller.abort();
 
@@ -1403,7 +1395,7 @@ describe("ReactorClient Integration Tests", () => {
       const drive = driveDocumentModelModule.utils.createDocument();
       await client.create(drive);
 
-      const doc = documentModelDocumentModelModule.utils.createDocument();
+      const doc = Sample.utils.createDocument();
       doc.header.name = "My New Document";
       const createdDoc = await client.createDocumentInDrive(
         drive.header.id,
@@ -1412,7 +1404,7 @@ describe("ReactorClient Integration Tests", () => {
 
       expect(createdDoc).toBeDefined();
       expect(createdDoc.header.name).toBe("My New Document");
-      expect(createdDoc.header.documentType).toBe("powerhouse/document-model");
+      expect(createdDoc.header.documentType).toBe("test/sample");
 
       const driveResult = await client.get(drive.header.id);
       const driveState = driveResult.state as any;
@@ -1425,11 +1417,11 @@ describe("ReactorClient Integration Tests", () => {
     it("should emit JOB_WRITE_READY events with batch metadata that allows detecting batch completion", async () => {
       // executeBatch takes no signer, so these writes go unsigned.
       const first = withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         "legacy",
       );
       const second = withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         "legacy",
       );
       await client.create(first);

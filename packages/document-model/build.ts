@@ -4,7 +4,12 @@ import { dtsExportList } from "../../tsdown.dts.mjs";
 const dts = { generator: "tsgo", tsconfig: "tsconfig.dts.json" } as const;
 
 await build({
-  entry: ["index.ts", "mock.ts", "scalars.ts"],
+  entry: {
+    index: "index.ts",
+    mock: "mock.ts",
+    scalars: "scalars.ts",
+    "test/sample-model": "test/sample-model.ts",
+  },
   outDir: "dist",
   platform: "neutral",
   clean: true,

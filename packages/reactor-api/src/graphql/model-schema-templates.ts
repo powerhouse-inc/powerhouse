@@ -230,7 +230,7 @@ function generateNewApiSchema(projection: ModelProjection): DocumentNode {
     }
   `;
 
-  // Result types with typed state (or JSONObject for DocumentModel)
+  // Result types with typed state
   // The state type (${documentName}_${documentName}State) is defined in getDocumentModelTypeDefs()
   // Uses revisionsList with shared Revision type to match ReactorSubgraph pattern
   const resultTypes = `

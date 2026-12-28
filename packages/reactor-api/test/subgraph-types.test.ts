@@ -161,14 +161,14 @@ describe("findPackageSubgraphConflicts", () => {
 
   it("reports a type a base model's subgraph generates", async () => {
     const typeDefs = gql`
-      type DocumentModelQueries {
+      type ReactorGroupQueries {
         example: String
       }
     `;
 
     expect(await conflicts([{ name: "ledger", typeDefs }], [])).toEqual({
       ledger: {
-        claims: [{ claim: "DocumentModelQueries", owner: "document-model" }],
+        claims: [{ claim: "ReactorGroupQueries", owner: "reactor-group" }],
       },
     });
   });

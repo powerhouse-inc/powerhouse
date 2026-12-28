@@ -35,11 +35,6 @@ test("should create document of each supported type in Vetra drive", async ({
   await navigateToVetraDrive(page);
 
   const documents = [
-    [
-      "powerhouse/document-model",
-      "Test Document Model",
-      page.getByPlaceholder("Document Type"),
-    ],
     ["powerhouse/document-editor", "Test Editor", page.locator("#editor-name")],
     ["powerhouse/app", "Test App", page.locator("#app-name")],
     ["powerhouse/subgraph", "Test Subgraph", page.locator("#subgraph-name")],

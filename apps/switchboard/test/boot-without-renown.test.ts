@@ -57,7 +57,7 @@ describe("booting Switchboard without Renown", () => {
       ).toBe(true);
 
       const document = await switchboard.reactor.createEmpty(
-        "powerhouse/document-model",
+        "powerhouse/reactor-group",
       );
       expect(signaturePolicyOf(document.header)).toBe("legacy");
       expect(isDerivedDocumentId(document.header.id)).toBe(false);

@@ -1,5 +1,4 @@
-import { setModelName } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { setSampleName, Sample } from "document-model/test/sample";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
 import { SimpleJobExecutor } from "../../src/executor/simple-job-executor.js";
@@ -16,7 +15,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "doc-1";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /**
  * Which mechanism admission uses. The evaluation is the same either way, so the
@@ -73,7 +72,7 @@ describe("admission mechanism", () => {
 
     return new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       mockOperationStore,
       createTestEventBus(),
       writeCache,
@@ -117,7 +116,7 @@ describe("admission mechanism", () => {
         documentId: DOC_ID,
         scope: "global",
         branch: "main",
-        actions: [setModelName({ name: "n" })],
+        actions: [setSampleName({ name: "n" })],
       }),
     );
   }

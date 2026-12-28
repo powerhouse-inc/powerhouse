@@ -1,5 +1,6 @@
+import { setSampleName } from "document-model/test/sample";
 import { generateId, type ISigner } from "@powerhousedao/shared/document-model";
-import { ConsoleLogger, setModelName } from "document-model";
+import { ConsoleLogger } from "document-model";
 import type { Kysely } from "kysely";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,7 +20,7 @@ import { createThreadTransport } from "../../../src/executor/worker/transport.js
 import { WorkerHandle } from "../../../src/executor/worker/worker-handle.js";
 import { verifyActionSignature } from "../../../src/signer/verify-action-signature.js";
 import type { Database as StorageDatabase } from "../../../src/storage/kysely/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { signedPurgeMarker } from "../helpers.js";
 import {
@@ -91,8 +92,8 @@ describe("purge under the executor worker pool [Postgres]", () => {
       .withSigner(hostSigner, signerSpec)
       .withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
         {
           packageName: "@powerhousedao/shared/document-drive",
@@ -140,11 +141,11 @@ describe("purge under the executor worker pool [Postgres]", () => {
       const { reactor } = module;
       await succeeded(
         reactor,
-        (await reactor.create(createDocModelDocument({ id }))).id,
+        (await reactor.create(createSampleDocument({ id }))).id,
       );
       await succeeded(
         reactor,
-        (await reactor.execute(id, "main", [setModelName({ name: "w" })])).id,
+        (await reactor.execute(id, "main", [setSampleName({ name: "w" })])).id,
       );
       await succeeded(reactor, (await reactor.deleteDocument(id)).id);
     }
@@ -194,7 +195,7 @@ describe("purge under the executor worker pool [Postgres]", () => {
         module.reactor,
         (
           await module.reactor.execute(id, "main", [
-            setModelName({ name: "after" }),
+            setSampleName({ name: "after" }),
           ])
         ).id,
         "DocumentPurgedError",
@@ -213,7 +214,7 @@ describe("purge under the executor worker pool [Postgres]", () => {
         const { reactor } = module;
         await succeeded(
           reactor,
-          (await reactor.create(createDocModelDocument({ id }))).id,
+          (await reactor.create(createSampleDocument({ id }))).id,
         );
         const marker = await signedPurgeMarker(origin, id);
         await succeeded(reactor, (await reactor.load(id, "main", [marker])).id);

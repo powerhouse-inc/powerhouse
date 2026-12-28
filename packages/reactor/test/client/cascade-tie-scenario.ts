@@ -1,14 +1,14 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import { positionalOperations } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { expect, vi } from "vitest";
 import type { IReactorClient } from "../../src/client/types.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { JobStatus, PropagationMode } from "../../src/shared/types.js";
-import { createDocModelDocument, undoV3Flags } from "../factories.js";
+import { createSampleDocument, undoV3Flags } from "../factories.js";
 import { TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 // Positioning by timestamp, and so the tie, needs document decisions; the
@@ -59,15 +59,9 @@ export async function sameMillisecondCascade(
 ): Promise<void> {
   const [a, b, c] = ["a", "b", "c"].map((name) => `${prefix}-${name}`);
   const v3 = { "base-reducer": 3 };
-  await client.create(createDocModelDocument({ id: a, protocolVersions: v3 }));
-  await client.create(
-    createDocModelDocument({ id: b, protocolVersions: v3 }),
-    a,
-  );
-  await client.create(
-    createDocModelDocument({ id: c, protocolVersions: v3 }),
-    b,
-  );
+  await client.create(createSampleDocument({ id: a, protocolVersions: v3 }));
+  await client.create(createSampleDocument({ id: b, protocolVersions: v3 }), a);
+  await client.create(createSampleDocument({ id: c, protocolVersions: v3 }), b);
   expect((await reactor.get(a)).header.protocolVersions?.["base-reducer"]).toBe(
     3,
   );
@@ -93,10 +87,7 @@ export async function sameMillisecondCascade(
   ).toBe(1);
 
   const other = await new ReactorBuilder()
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as never,
-      driveDocumentModelModule as never,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .withExecutorConfig({ featureFlags: CASCADE_TIE_FLAGS })
     .withTrustPolicy(TRUST_ANY_SIGNER)
     .build();

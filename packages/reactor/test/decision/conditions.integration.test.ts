@@ -1,18 +1,16 @@
+import { addItem, setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Grant, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   garbageCollect,
   initializeAuth,
-  setModelName,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 const ADMIN = "0xAdmin";
@@ -26,7 +24,7 @@ const adminGrant: Grant = {
   capability: { can: "execute", scope: "*" },
 };
 
-// Anyone may write the global scope only while the model name is unset.
+// Anyone may write the global scope only while the sample name is unset.
 const whileUnnamed: Grant = {
   id: "g-while-unnamed",
   description: "open until named",
@@ -44,10 +42,7 @@ describe("conditions end to end", () => {
     batchApplies?: boolean,
   ): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({
         batchApplies,
         featureFlags: {
@@ -103,7 +98,7 @@ describe("conditions end to end", () => {
   }
 
   async function createGatedDocument(id: string): Promise<string> {
-    const document = createDocModelDocument({ id });
+    const document = createSampleDocument({ id });
     const error = await settle((await reactor.create(document)).id);
     expect(error).toBeUndefined();
 
@@ -129,7 +124,7 @@ describe("conditions end to end", () => {
       await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+            await signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
           ])
         ).id,
       ),
@@ -141,7 +136,7 @@ describe("conditions end to end", () => {
       await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(setModelName({ name: "locked" }), ADMIN, docId),
+            await signedAs(setSampleName({ name: "locked" }), ADMIN, docId),
           ])
         ).id,
       ),
@@ -151,7 +146,7 @@ describe("conditions end to end", () => {
     const refusal = await settle(
       (
         await reactor.execute(docId, "main", [
-          await signedAs(addModule({ id: "m2", name: "m2" }), WRITER, docId),
+          await signedAs(addItem({ id: "m2", name: "m2" }), WRITER, docId),
         ])
       ).id,
     );
@@ -163,7 +158,7 @@ describe("conditions end to end", () => {
       await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(addModule({ id: "m3", name: "m3" }), ADMIN, docId),
+            await signedAs(addItem({ id: "m3", name: "m3" }), ADMIN, docId),
           ])
         ).id,
       ),
@@ -180,13 +175,13 @@ describe("conditions end to end", () => {
       await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+            await signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
           ])
         ).id,
       ),
     ).toBeUndefined();
     expect(await appliedGlobal(docId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
 
     // The admin names the model with a timestamp before the writer's
@@ -196,7 +191,7 @@ describe("conditions end to end", () => {
       await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(setModelName({ name: "locked" }), ADMIN, docId),
+            await signedAs(setSampleName({ name: "locked" }), ADMIN, docId),
           ])
         ).id,
       ),
@@ -209,8 +204,8 @@ describe("conditions end to end", () => {
     );
 
     expect(await appliedGlobal(docId)).toEqual([
-      { type: "SET_MODEL_NAME", denied: false },
-      { type: "ADD_MODULE", denied: true },
+      { type: "SET_SAMPLE_NAME", denied: false },
+      { type: "ADD_ITEM", denied: true },
     ]);
   });
 
@@ -236,8 +231,8 @@ describe("conditions end to end", () => {
       const refusal = await settle(
         (
           await reactor.execute(docId, "main", [
-            await signedAs(setModelName({ name: "locked" }), WRITER, docId),
-            await signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+            await signedAs(setSampleName({ name: "locked" }), WRITER, docId),
+            await signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
           ])
         ).id,
       );
@@ -256,7 +251,7 @@ describe("conditions end to end", () => {
     const refusal = await settle(
       (
         await reactor.execute(docId, "main", [
-          await signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+          await signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
         ])
       ).id,
     );

@@ -224,10 +224,10 @@ function fail(msg: string): never {
   process.exit(1);
 }
 
-function buildSetModelNameAction(name: string): Action {
+function buildSetGroupNameAction(name: string): Action {
   return {
     id: generateActionId(),
-    type: "SET_MODEL_NAME",
+    type: "SET_GROUP_NAME",
     scope: "global",
     timestampUtcMs: new Date().toISOString(),
     input: { name },
@@ -529,7 +529,7 @@ async function runMutate(ctx: RunContext): Promise<void> {
   const expectedName = `${namePrefix}-${args.actions - 1}`;
   const actions: Action[] = [];
   for (let m = 0; m < args.actions; m++) {
-    actions.push(buildSetModelNameAction(`${namePrefix}-${m}`));
+    actions.push(buildSetGroupNameAction(`${namePrefix}-${m}`));
   }
   // Signed here and sent through `execute`, whose answer is the state as of
   // this write, so the name check stays free of races with other workers.

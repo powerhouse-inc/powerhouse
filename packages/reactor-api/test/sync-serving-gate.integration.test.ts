@@ -8,12 +8,9 @@ import {
   initializeAuth,
   withSignaturePolicy,
   type AuthSubject,
-  type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it } from "vitest";
 import { AuthorizationPolicy } from "../src/services/authorization.service.js";
 import { buildSyncServingGate } from "../src/services/sync-serving-gate.js";
@@ -41,21 +38,14 @@ describe("sync serving decides what the client read gate decides", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({ featureFlags }),
       )
       .buildModule();
     const client = module.client;
     const id = "serving-policed";
     await client.create(
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-        { id },
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy", { id }),
     );
     await client.execute(id, "main", [
       initializeAuth({

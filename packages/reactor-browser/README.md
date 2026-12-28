@@ -184,10 +184,6 @@ Returns the folder nodes in the selected drive.
 
 Returns the documents in the selected drive.
 
-### `useDocumentTypesInSelectedDrive`
-
-Returns the document types supported by the selected drive, as defined by the document model documents present in the drive.
-
 ---
 
 ## Items in Selected Folder

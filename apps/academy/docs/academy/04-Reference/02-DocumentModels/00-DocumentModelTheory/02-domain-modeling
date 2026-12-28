@@ -36,7 +36,7 @@ For our introduction to domain modeling we will instead of an intense analysis a
 
 ## Steps to Create Your First GraphQL Document Model Schema Definition
 
-First we'll guide you through the necessary steps of reaching your end goal. At the end we'll introduce our custom tooling, "the document-model-editor" which you can use inside Connect to define your document model schema definition. 
+Use the schema to plan the fields and operations. To implement the invoice model in Powerhouse 6.4, run `ph generate document-model --name Invoice` and edit the TypeScript files in `document-models/invoice/v1/`.
 
 ### Step 1: Understand the Basics of a Document Model
 A document model consists of:

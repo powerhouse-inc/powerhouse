@@ -75,7 +75,7 @@ describe("a channel without setLocalManifest and onPeerManifest", () => {
     expect(
       (
         await a.client.getCreateProtocolVersions({
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           parentIdentifier: "drive",
         })
       )["test-protocol"],

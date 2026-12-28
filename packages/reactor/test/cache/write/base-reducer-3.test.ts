@@ -1,3 +1,8 @@
+import {
+  addItem,
+  sampleStateReducer,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
   Operation,
@@ -7,16 +12,13 @@ import type {
   UpgradeTransition,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   createReducer,
   deriveOperationId,
   deriveScope,
-  documentModelStateReducer,
   generateActionId,
   generateId,
   retract,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import type { MockInstance } from "vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,18 +34,18 @@ import {
   createUpgradeDocumentOperation,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 const KEYFRAME_INTERVAL = 4;
 
-type GlobalState = { specifications: { modules: { id: string }[] }[] };
+type GlobalState = { items: { id: string }[] };
 
 function globalOf(document: PHDocument): GlobalState {
   return (document.state as unknown as { global: GlobalState }).global;
 }
 
 function moduleIds(document: PHDocument): string[] {
-  return globalOf(document).specifications[0].modules.map((m) => m.id);
+  return globalOf(document).items.map((m) => m.id);
 }
 
 describe("write cache on base-reducer 3", () => {
@@ -63,7 +65,7 @@ describe("write cache on base-reducer 3", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 30,
@@ -95,7 +97,7 @@ describe("write cache on base-reducer 3", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -139,12 +141,12 @@ describe("write cache on base-reducer 3", () => {
   }
 
   function add(id: string): Promise<string> {
-    return append(addModule({ id, name: id }));
+    return append(addItem({ id, name: id }));
   }
 
   /** The state deriveScope gives over the stored rows through `revision`. */
   function derived(revision = rows.length - 1): GlobalState {
-    const state = documentModelDocumentModelModule.utils.createState();
+    const state = Sample.utils.createState();
     const initial = {
       header: {},
       state,
@@ -156,7 +158,7 @@ describe("write cache on base-reducer 3", () => {
       deriveScope(
         initial,
         rows.filter((operation) => operation.index <= revision),
-        () => documentModelStateReducer as never,
+        () => sampleStateReducer as never,
         "global",
       ).document,
     );
@@ -227,7 +229,7 @@ describe("write cache on base-reducer 3", () => {
 
     it("applies nothing for a denied row", async () => {
       await add("a");
-      await append(addModule({ id: "b", name: "b" }), {
+      await append(addItem({ id: "b", name: "b" }), {
         deniedReason: "denied",
       });
       await add("c");
@@ -245,7 +247,7 @@ describe("write cache on base-reducer 3", () => {
       await persistKeyframeAt(4);
       await add("f");
       await add("a");
-      await append(addModule({ id: "g", name: "g" }), {
+      await append(addItem({ id: "g", name: "g" }), {
         deniedReason: "denied",
       });
       const getSince = vi.spyOn(store, "getSince");
@@ -272,7 +274,7 @@ describe("write cache on base-reducer 3", () => {
     });
 
     it("rebuilds the whole log for a row after it that a stored RETRACT names", async () => {
-      const late = addModule({ id: "late", name: "late" });
+      const late = addItem({ id: "late", name: "late" });
       await add("a");
       await append(retract(late.id));
       for (const id of ["b", "c", "d"]) await add(id);
@@ -290,7 +292,7 @@ describe("write cache on base-reducer 3", () => {
     it("rebuilds the whole log for a rewind after it", async () => {
       for (const id of ["a", "b", "c", "d", "e"]) await add(id);
       await persistKeyframeAt(4);
-      await append(addModule({ id: "f", name: "f" }), { skip: 2 });
+      await append(addItem({ id: "f", name: "f" }), { skip: 2 });
       const getSince = vi.spyOn(store, "getSince");
 
       const document = await cache.getState(docId, "global", BRANCH, 5);
