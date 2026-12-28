@@ -12,6 +12,7 @@ import {
 } from "document-model";
 import { describe, expect, it } from "vitest";
 import { documentModels, upgradeManifests } from "../index.js";
+import { expectBookYear } from "./grader-kit/book-year.js";
 import { apply, operationErrors } from "./grader-kit/model.js";
 
 const DOCUMENT_TYPE = "project/reading-list";
@@ -21,7 +22,7 @@ type Module = {
   reducer: (document: PHDocument, action: Action) => PHDocument;
   actions: Record<string, (input: unknown) => Action>;
   utils: { createDocument: () => PHDocument };
-  documentModel: { global: { id: string } };
+  documentModel: (typeof documentModels)[number]["documentModel"];
 };
 
 const versions = (documentModels as unknown as Module[]).filter(
@@ -55,11 +56,14 @@ function upgrade(document: PHDocument, toVersion: number): PHDocument {
 }
 
 describe("version 2 of the reading list", () => {
-  it("is the latest version, and new lists start at it with no books", () => {
+  it("exports both versions and the upgrade manifest", () => {
     const registered = new Set(versions.map((module) => module.version));
     expect([...registered].sort()).toEqual([1, 2]);
     expect(manifest?.latestVersion).toBe(2);
     expect(manifest?.supportedVersions).toEqual([1, 2]);
+  });
+
+  it("starts new lists at version 2 with no books", () => {
     const document = at(2).utils.createDocument();
     expect(document.state.document.version).toBe(2);
     expect(document.state.global).toStrictEqual({ books: [] });
@@ -78,6 +82,10 @@ describe("version 2 of the reading list", () => {
     expect(books(document)).toStrictEqual([
       { id: "dune", title: "Dune", author: "Frank Herbert" },
     ]);
+  });
+
+  it("declares Int! on the book and on the ADD_BOOK input", () => {
+    expectBookYear(at(2).documentModel.global, 2, "Int!");
   });
 
   it("requires a year in ADD_BOOK and stores it", () => {

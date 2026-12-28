@@ -1,0 +1,16 @@
+[metadata]
+id = "B03"
+tier = "core"
+goal = "Create independent documents when copying a folder tree."
+scope = "docs-next"
+primary = "documents-and-drives/manage-drive-nodes"
+pages = ["documents-and-drives/manage-drive-nodes"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

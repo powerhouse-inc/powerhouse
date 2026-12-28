@@ -1,0 +1,5 @@
+Project leads shouldn’t have to hunt through the drive tree to post a weekly update. Make the project overview our Connect home. Add a “New update” dialog for the selected project. If I reload the open dialog, keep that project selected. Let me cancel back to the overview or create the update in its project drive. Keep the normal drive browser and settings available.
+
+The existing overview is at `/projects` under `hosts/connect/routes/_app/`. Serve it at `/` in the normal Connect layout. Keep the **Project overview** heading, the **Project** selector and the **New update** button.
+
+Make **New update** open a dialog with that accessible name. Show the selected project in the dialog, even when I reopen the URL in a fresh tab. Include the **Title** input, **Cancel** and **Create**. Use the existing `createUpdate(driveId, title)` service in `hosts/connect/routes/-projects.tsx`. Cancel should close the dialog and leave the overview open. Create should save one `project/project-update` in the selected drive.

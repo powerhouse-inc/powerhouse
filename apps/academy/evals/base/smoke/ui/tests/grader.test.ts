@@ -1,11 +1,14 @@
 // @vitest-environment happy-dom
 // Smoke grader of the UI harness (grader-kit/ui.ts): renders the editor with a
 // list of two books, checks that both show, then adds a third through the form.
-import { describe, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { ReadingList } from "../document-models/reading-list/index.js";
 import Editor from "../editors/reading-list-editor/editor.js";
 import { apply } from "./grader-kit/model.js";
 import { renderEditor, screen } from "./grader-kit/ui.js";
+
+afterEach(cleanup);
 
 const list = apply(ReadingList, [
   ReadingList.actions.addBook({

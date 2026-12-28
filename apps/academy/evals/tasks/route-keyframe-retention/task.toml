@@ -1,0 +1,16 @@
+[metadata]
+id = "D09"
+tier = "advanced"
+goal = "Change keyframe retention for one type and preview the existing backlog."
+scope = "docs-next"
+primary = "hosts/manage-keyframes"
+pages = ["hosts/manage-keyframes", "hosts/switchboard-environment-variables"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

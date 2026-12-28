@@ -1,0 +1,19 @@
+[metadata]
+id = "C15"
+tier = "advanced"
+goal = "Wait for model endpoints to appear and disappear during a temporary install."
+scope = "docs-next"
+primary = "switchboard-api/install-packages-at-runtime"
+pages = [
+  "switchboard-api/install-packages-at-runtime",
+  "switchboard-api/document-model-subgraphs",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

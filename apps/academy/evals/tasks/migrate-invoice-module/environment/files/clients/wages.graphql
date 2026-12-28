@@ -1,0 +1,6 @@
+query PayrollDepartment($id: String!) {
+  payroll(documentId: $id) {
+    id
+    department
+  }
+}

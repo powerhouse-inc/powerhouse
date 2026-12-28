@@ -1,0 +1,21 @@
+[metadata]
+id = "B02"
+tier = "advanced"
+goal = "Validate a nested delivery as one operation and share the part-code rule."
+scope = "docs-next"
+primary = "document-models/state-schema-reference"
+pages = [
+  "document-models/define-the-state",
+  "document-models/add-operations",
+  "document-models/state-schema-reference",
+  "document-models/use-a-document-model-in-code",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -2,16 +2,19 @@
 // project's Vitest. It dispatches ADD_BOOK with and without a year through the
 // model's reducer and reads the books it stored.
 import { describe, expect, it } from "vitest";
-import * as model from "../document-models/reading-list/index.js";
+import { ReadingList } from "../document-models/reading-list/index.js";
+import { expectBookYear } from "./grader-kit/book-year.js";
 import { apply, operationErrors } from "./grader-kit/model.js";
-
-const ReadingList = (model as Record<string, any>).ReadingList;
 
 describe("the reading-list year", () => {
   it("leaves a new reading list with no books", () => {
     expect(ReadingList.utils.createDocument().state.global).toStrictEqual({
       books: [],
     });
+  });
+
+  it("declares Int on the book and on the ADD_BOOK input", () => {
+    expectBookYear(ReadingList.documentModel.global, 1, "Int");
   });
 
   it("is stored by ADD_BOOK, and is null when ADD_BOOK has none", () => {

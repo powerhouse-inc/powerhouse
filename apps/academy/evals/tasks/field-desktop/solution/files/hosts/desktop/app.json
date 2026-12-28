@@ -1,0 +1,21 @@
+{
+  "identifier": "com.depot.fielddesk",
+  "productName": "Field Desk",
+  "icon": "../../branding/depot.png",
+  "window": {
+    "title": "Field Desk",
+    "width": 1360,
+    "height": 860,
+    "minWidth": 960,
+    "minHeight": 640,
+    "resizable": true
+  },
+  "fileAssociations": [
+    {
+      "ext": ["phd"],
+      "name": "Work Order",
+      "mimeType": "application/vnd.powerhouse.document+zip"
+    }
+  ],
+  "updates": null
+}

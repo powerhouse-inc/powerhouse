@@ -1,0 +1,3 @@
+A reviewer handling an appeal needs to inspect a proposal offline. The current download opens with the latest answers but no history. Fix the server’s `.phd` export so the reviewer can open the file offline, see the original proposal ID and current answers, and follow the changes in order, including a rejected amendment and its reason.
+
+Return the file bytes from `exportProposal(read, proposalId)` in `scripts/archive.ts`. These `project/proposal` documents start with empty answers on the main branch. Keep that starting state in the archive. The offline reader uses `Proposal.utils.loadFromInput` and displays the document history and every answer amendment, including its original action ID, input and any rejection message. Long reviews can span multiple pages.

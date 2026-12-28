@@ -1,0 +1,3 @@
+Two reviewers share a proposal, and every time one changes sections the other loses their place. The viewer already calls `setLastSection` and `clearLastSection`. Add support for those actions to the proposal model. On my laptop, let me reopen where I stopped or clear my place without changing anyone else’s view or the shared revision history.
+
+Update `Proposal` in `document-models/proposal/`. The bindings in `scripts/viewer.ts` call `Proposal.actions.setLastSection({ sectionId })` and `Proposal.actions.clearLastSection()`. Each device reads its section ID from `state.local.lastSection`, initially `null` and `null` again after clearing. Keep the section list and the shared `setTitle` action working.

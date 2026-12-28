@@ -1,0 +1,20 @@
+[metadata]
+id = "C14"
+tier = "core"
+goal = "Make a pinned dependency available to both hosts after an offline restart."
+scope = "docs-next"
+primary = "get-started/build-and-publish"
+pages = [
+  "get-started/build-and-publish",
+  "get-started/powerhouse-config",
+  "hosts/run-switchboard-on-its-own",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

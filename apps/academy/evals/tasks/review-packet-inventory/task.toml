@@ -1,0 +1,19 @@
+[metadata]
+id = "A06"
+tier = "advanced"
+goal = "Follow the drive’s pagination cursor and include every folder depth."
+scope = "docs-next"
+primary = "documents-and-drives/manage-drive-nodes"
+pages = [
+  "documents-and-drives/reactor-client-reference",
+  "documents-and-drives/manage-drive-nodes",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

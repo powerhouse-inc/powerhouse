@@ -1,0 +1,6 @@
+query InvoiceReference($id: String!) {
+  invoice(documentId: $id) {
+    id
+    reference
+  }
+}

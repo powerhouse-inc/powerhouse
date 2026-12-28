@@ -5,4 +5,5 @@ export interface BookCountsTable {
 
 export interface DB {
   book_counts: BookCountsTable;
+  book_additions: { document_id: string; operation_id: string };
 }

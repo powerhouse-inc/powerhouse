@@ -1,0 +1,16 @@
+[metadata]
+id = "B08"
+tier = "core"
+goal = "Keep a paged operation history and its total tied to the open proposal."
+scope = "docs-next"
+primary = "editors/show-operation-history"
+pages = ["editors/show-operation-history"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

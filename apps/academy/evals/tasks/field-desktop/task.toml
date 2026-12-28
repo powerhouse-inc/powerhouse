@@ -1,0 +1,16 @@
+[metadata]
+id = "D03"
+tier = "core"
+goal = "Package a desktop shell that can start its own work-order services."
+scope = "docs-next"
+primary = "hosts/build-a-desktop-app"
+pages = ["hosts/build-a-desktop-app", "hosts/compound-hosts"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

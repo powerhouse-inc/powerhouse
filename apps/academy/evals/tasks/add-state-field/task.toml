@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "add-state-field"
+goal = "Expose an optional Int year and store null for a book without one."
+scope = "docs-next"
+primary = "document-models/define-the-state"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["document-models/define-the-state", "document-models/add-operations"]

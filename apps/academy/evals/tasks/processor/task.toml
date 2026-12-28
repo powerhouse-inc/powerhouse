@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "processor"
+goal = "Keep one count per drive, starting at zero and ignoring duplicate deliveries."
+scope = "docs-next"
+primary = "processors/relational-processors"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [

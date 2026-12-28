@@ -3,6 +3,10 @@
 # reactor-mcp started there.
 
 [metadata]
+id = "mcp-create-documents"
+goal = "Create Autumn Classics and add three books through reactor-mcp in the named drive."
+scope = "docs-next"
+primary = "get-started/work-with-documents"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["get-started/work-with-documents"]

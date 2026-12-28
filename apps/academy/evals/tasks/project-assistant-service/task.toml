@@ -1,0 +1,16 @@
+[metadata]
+id = "D05"
+tier = "core"
+goal = "Point the demo assistant at an existing drive and expose its chat API."
+scope = "docs-next"
+primary = "hosts/assistant-and-cli-hosts"
+pages = ["hosts/assistant-and-cli-hosts", "hosts/check-a-host"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

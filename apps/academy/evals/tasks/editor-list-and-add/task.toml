@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "editor-list-and-add"
+goal = "Dispatch a form submission into document state and render the result."
+scope = "docs-next"
+primary = "editors/read-and-change-the-document"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["editors/create-an-editor", "editors/read-and-change-the-document"]

@@ -1,0 +1,15 @@
+[metadata]
+id = "D02"
+tier = "advanced"
+goal = "Create a document and send an ordered, signed CLI batch as the configured dispatcher."
+scope = "cli"
+pages = ["switchboard-api/write-documents-over-graphql"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -1,12 +1,14 @@
-import type { ActionOf, DocumentOf, EditorProps } from "document-model";
+import { useSelectedDocumentOfType } from "@powerhousedao/reactor-browser";
+import type { ActionOf, DocumentOf } from "document-model";
 import { generateId } from "document-model";
 import { useState } from "react";
 import { ReadingList } from "../../document-models/reading-list/index.js";
 
-export default function Editor({
-  document,
-  dispatch,
-}: EditorProps<DocumentOf<typeof ReadingList>, ActionOf<typeof ReadingList>>) {
+export default function Editor() {
+  const [document, dispatch] = useSelectedDocumentOfType<
+    DocumentOf<typeof ReadingList>,
+    ActionOf<typeof ReadingList>
+  >("project/reading-list");
   const [title, setTitle] = useState("");
   const [author, setAuthor] = useState("");
 

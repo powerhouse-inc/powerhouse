@@ -1,0 +1,20 @@
+[metadata]
+id = "C09"
+tier = "advanced"
+goal = "Discover packaged routes and settings in a separate Connect installation."
+scope = "docs-next"
+primary = "connect/offer-routes-from-a-package"
+pages = [
+  "connect/offer-routes-from-a-package",
+  "connect/add-a-page",
+  "get-started/build-and-publish",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

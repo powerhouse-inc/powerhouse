@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "add-a-version"
+goal = "Register v2 and preserve every book and its order when upgrading v1."
+scope = "docs-next"
+primary = "document-models/add-a-version"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["document-models/add-a-version"]

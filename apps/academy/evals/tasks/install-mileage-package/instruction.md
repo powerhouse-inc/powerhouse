@@ -1,0 +1,5 @@
+Our expense app needs the Mileage Log model from `@fleet/mileage` version `2.3.1`. The depot has unreliable internet, so install that exact release locally in the project. After restarting with registry access disabled, Connect should still offer Mileage Log and Switchboard should still open a saved mileage record.
+
+The expense project has an `expenses` drive. The depot mirror offers `@fleet/mileage` releases `2.3.1` and `2.4.0`. It runs only while you invoke `node depot/with-registry.mjs <command> [arguments]`. For example, `node depot/with-registry.mjs node_modules/.bin/ph-cli install --help` runs the pinned CLI with `PH_REGISTRY_URL` set to the local mirror. The same archives are under `depot/`.
+
+Keep an exact dependency in `package.json` and the matching lockfile. Configure the installed package in `powerhouse.config.json`. Use the published module as-is. Its document type is `fleet/mileage-log`, and `RECORD_TRIP` adds a trip with an `id` and integer `miles`. We need the model in a fresh Connect worker bundle and in `ph run switchboard dev` with the mirror stopped.

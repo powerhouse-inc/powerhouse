@@ -1,10 +1,11 @@
 // Hidden grader: test.sh copies it into the project and runs it with the
 // project's Vitest. It finds the Vetra that reactor-mcp started during the
 // trial, or starts it on the same storage (grader-kit/vetra.ts), finds the
-// drive named Vetra Preview, and reads its reading lists over GraphQL. Any
-// sequence of tool calls passes that leaves one Autumn Classics list in that
+// drive named Vetra Preview, and reads its reading lists over GraphQL. Require
+// the create and addActions tool calls for the Autumn Classics list in that
 // drive with the three books: a name from createDocument or from SET_NAME,
 // the books in one batch or several, with any ids.
+import { requireWrite } from "./grader-kit/tool-evidence.js";
 import { describe, expect, it } from "vitest";
 import { ReadingList } from "../document-models/reading-list/index.js";
 import { driveDocuments, graphql } from "./grader-kit/graphql.js";
@@ -52,6 +53,12 @@ describe("the Vetra Preview drive", () => {
     const autumn = lists.filter((list) => list.name === "Autumn Classics");
     expect(autumn).toHaveLength(1);
     const books: Book[] = autumn[0]!.state.global.books;
+    requireWrite({
+      document: autumn[0]!.id,
+      action: "ADD_BOOK",
+      inputs: books.map(({ id, title, author }) => ({ id, title, author })),
+      create: true,
+    });
     expect(
       books.map(({ title, author }) => ({ title, author })).sort(byTitle),
     ).toEqual(

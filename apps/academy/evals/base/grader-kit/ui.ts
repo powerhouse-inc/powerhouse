@@ -6,6 +6,7 @@
 // and its own dependencies stay as the agent left them.
 import {
   createPHStore,
+  type DispatchFn,
   EditorDocumentProvider,
   PHStoreProvider,
 } from "@powerhousedao/reactor-browser";
@@ -19,6 +20,7 @@ import {
   useState,
   type ComponentType,
 } from "react";
+import { bindEditorModels } from "./editor-models.js";
 
 export { screen, within, waitFor } from "@testing-library/react";
 
@@ -40,13 +42,16 @@ export async function renderEditor<D extends PHDocument>(
   const dispatched: Action[] = [];
   let latest = document;
   const store = createPHStore();
+  const { documentModels } =
+    await import("../../document-models/document-models.js");
+  bindEditorModels(store, documentModels);
 
   function Host() {
     const [current, setCurrent] = useState(document);
     const ref = useRef(document);
     const dispatch = useCallback(
       (
-        actionOrActions: Action | Action[] | undefined,
+        actionOrActions: Parameters<DispatchFn<Action>>[0],
         onErrors?: OnErrors,
         onSuccess?: OnSuccess<D>,
       ) => {
@@ -67,15 +72,14 @@ export async function renderEditor<D extends PHDocument>(
       },
       [],
     );
-    return createElement(
-      PHStoreProvider,
-      { store },
-      createElement(
-        EditorDocumentProvider,
-        { document: current, dispatch: dispatch as never },
-        createElement(Editor, { document: current, dispatch }),
-      ),
-    );
+    return createElement(PHStoreProvider, {
+      store,
+      children: createElement(EditorDocumentProvider, {
+        document: current,
+        dispatch: dispatch as never,
+        children: createElement(Editor, { document: current, dispatch }),
+      }),
+    });
   }
 
   const user = userEvent.setup();

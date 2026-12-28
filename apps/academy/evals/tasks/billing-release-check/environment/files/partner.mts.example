@@ -1,0 +1,8 @@
+import { Invoice } from "@depot/billing/document-models/invoice";
+import type { DocumentOf, GlobalStateOf } from "document-model";
+
+const invoice: DocumentOf<typeof Invoice> = Invoice.utils.createDocument();
+const line = { id: "labour", label: "Pump fitting", cents: 1500 };
+const next = Invoice.reducer(invoice, Invoice.actions.addLine(line));
+const state: GlobalStateOf<typeof Invoice> = next.state.global;
+console.log(state.lines[0]?.cents);

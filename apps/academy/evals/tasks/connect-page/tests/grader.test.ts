@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 // Hidden grader: test.sh copies it into the project and runs it with the
 // project's Vitest. It checks the connect host as `ph run connect` does,
 // builds the host's route tree with the generator Connect builds it with
@@ -13,6 +14,8 @@ import {
   checkProjectHost,
   loadProjectHost,
 } from "./grader-kit/host-check.js";
+
+import { checkLinks } from "./page.js";
 
 const PATH = "/reading-lists";
 
@@ -98,7 +101,7 @@ async function readingListsRoute() {
   const file = specifier && routeFile(treeFile, specifier);
   expect(file, `the route at ${PATH} is not a project file`).toBeDefined();
   const module = await import(pathToFileURL(file!).href);
-  return { id, options: module.Route?.options ?? {} };
+  return { id, route: module.Route, options: module.Route?.options ?? {} };
 }
 
 describe("the Reading Lists page", () => {
@@ -106,10 +109,11 @@ describe("the Reading Lists page", () => {
     expect((await checkProjectHost("connect")).issues).toEqual([]);
   });
 
-  it("is a route at /reading-lists in Connect's layout, listed in the sidebar", async () => {
-    const { id, options } = await readingListsRoute();
+  it("lists both drives under the sidebar route and opens each document", async () => {
+    const { id, route, options } = await readingListsRoute();
     expect(id?.startsWith("/_app/"), `route id ${id}`).toBe(true);
     expect(options.staticData?.nav?.label).toBe("Reading Lists");
     expect(options.staticData?.sidebar).not.toBe("hidden");
+    await checkLinks(route);
   });
 });

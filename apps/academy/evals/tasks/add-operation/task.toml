@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "add-operation"
+goal = "Register REMOVE_BOOK, preserve order and leave unknown IDs alone."
+scope = "docs-next"
+primary = "document-models/add-operations"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["document-models/add-operations"]

@@ -1,0 +1,20 @@
+[metadata]
+id = "B07"
+tier = "advanced"
+goal = "Round-trip a reactor document with a complete operation log."
+scope = "docs-next"
+primary = "documents-and-drives/import-and-export"
+pages = [
+  "documents-and-drives/import-and-export",
+  "documents-and-drives/reactor-client-reference",
+  "document-models/use-a-document-model-in-code",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

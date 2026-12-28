@@ -1,0 +1,16 @@
+[metadata]
+id = "D08"
+tier = "advanced"
+goal = "Produce an admin-only account disclosure and a read-only erasure preview."
+scope = "docs-next"
+primary = "hosts/handle-privacy-requests"
+pages = ["hosts/handle-privacy-requests", "subgraphs/authorization"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

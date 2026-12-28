@@ -1,0 +1,16 @@
+[metadata]
+id = "B04"
+tier = "core"
+goal = "Transfer a relationship and its corrected metadata to a new source."
+scope = "docs-next"
+primary = "documents-and-drives/relate-documents"
+pages = ["documents-and-drives/relate-documents"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

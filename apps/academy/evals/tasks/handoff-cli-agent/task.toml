@@ -1,0 +1,16 @@
+[metadata]
+id = "D04"
+tier = "core"
+goal = "Ship a CLI agent that can reach its registered helper from the installed package."
+scope = "docs-next"
+primary = "hosts/assistant-and-cli-hosts"
+pages = ["hosts/assistant-and-cli-hosts", "get-started/build-and-publish"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

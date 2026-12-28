@@ -1,0 +1,21 @@
+[metadata]
+id = "A04"
+tier = "advanced"
+goal = "Keep a rejected form draft through the entire dispatch cycle."
+scope = "docs-next"
+primary = "editors/show-rejected-actions"
+pages = [
+  "editors/read-and-change-the-document",
+  "editors/show-rejected-actions",
+  "editors/components-and-styling",
+  "document-models/operation-errors",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

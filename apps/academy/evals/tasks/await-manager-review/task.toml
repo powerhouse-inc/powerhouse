@@ -1,0 +1,16 @@
+[metadata]
+id = "C04"
+tier = "advanced"
+goal = "Pause a workflow and resume the correct run only on an explicit decision."
+scope = "docs-next"
+primary = "workflows/wait-for-a-webhook"
+pages = ["workflows/wait-for-a-webhook", "workflows/workflow-runtime-api"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

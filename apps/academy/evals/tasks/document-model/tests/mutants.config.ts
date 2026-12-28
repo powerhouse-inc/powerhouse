@@ -1,10 +1,10 @@
-// The project's Vitest config, plus reducer-mutants.ts as a setup file.
-import { defineConfig, mergeConfig } from "vitest/config";
-import project from "../vitest.config.ts";
+import { defineConfig } from "vitest/config";
 
-export default mergeConfig(
-  project,
-  defineConfig({
-    test: { setupFiles: [`${import.meta.dirname}/reducer-mutants.ts`] },
-  }),
-);
+export default defineConfig({
+  resolve: { tsconfigPaths: true },
+  test: {
+    globals: true,
+    allowOnly: false,
+    setupFiles: [`${import.meta.dirname}/reducer-mutants.ts`],
+  },
+});

@@ -1,0 +1,3 @@
+I changed Tuesday’s entry from 90 to 9 minutes by mistake. Wire up Undo and Redo in the timesheet toolbar. Undo should restore 90 and Redo should restore 9. If I undo and enter 75 instead, Redo should turn off. Leave my private view settings alone and keep the changes in the timesheet’s history.
+
+Complete `toolbar(client, timesheetId)` in `scripts/toolbar.ts`. The async `availability()` method returns `{ canUndo, canRedo }`. Both `undo()` and `redo()` should resolve once we can reload the change. Use the existing `Timesheet` model, which records `setMinutes` edits to `state.global.tuesdayMinutes` and a private `setView` preference. The toolbar must also work after reopening a base-reducer v3 timesheet.

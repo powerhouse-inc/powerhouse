@@ -1,0 +1,3 @@
+We cancelled a draft funding round. Remove the round and private working documents that belong only to it, including notes inside its review packets. One scoring guide is also owned by the next round, and the panel cites an independent policy manual. Keep the guide, its contents and the manual accessible. The cancelled round should disappear from search.
+
+Implement `discardRound(client, roundId)` in `scripts/rounds.ts`. Ownership is a `child` link from a parent to its document. A `cites` link gives no ownership. Use normal document deletion, keep shared records and their links to the next round, and let the caller refresh search when the command finishes.

@@ -1,0 +1,48 @@
+{
+  "id": "project/payroll",
+  "name": "Payroll",
+  "extension": ".payroll",
+  "description": "A payroll record.",
+  "author": {
+    "name": "project",
+    "website": ""
+  },
+  "specifications": [
+    {
+      "version": 1,
+      "changeLog": [],
+      "state": {
+        "global": {
+          "schema": "type PayrollState {\n  department: String!\n}",
+          "initialValue": "{\n  \"department\": \"\"\n}",
+          "examples": []
+        },
+        "local": {
+          "schema": "",
+          "initialValue": "",
+          "examples": []
+        }
+      },
+      "modules": [
+        {
+          "id": "details",
+          "name": "details",
+          "description": "",
+          "operations": [
+            {
+              "id": "set-department",
+              "name": "SET_DEPARTMENT",
+              "description": "Change the department.",
+              "schema": "input SetDepartmentInput {\n  department: String!\n}",
+              "template": "",
+              "reducer": "state.department = action.input.department;",
+              "errors": [],
+              "examples": [],
+              "scope": "global"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
