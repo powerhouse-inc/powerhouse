@@ -9,14 +9,13 @@ import {
 } from "@powerhousedao/shared/document-drive";
 import {
   withSignaturePolicy,
-  type DocumentModelModule,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentCache, readPromiseState } from "../src/document-cache.js";
 
-const TYPE = documentModelDocumentModelModule.documentModel.global.id;
+const TYPE = Sample.documentModel.global.id;
 
 let module: InProcessReactorClientModule;
 let cache: DocumentCache;
@@ -27,8 +26,7 @@ async function create(document: PHDocument): Promise<string> {
   return signed.header.id;
 }
 
-const createModel = () =>
-  create(documentModelDocumentModelModule.utils.createDocument());
+const createModel = () => create(Sample.utils.createDocument());
 
 const ids = () => [...cache.getDocumentsOfTypeState(TYPE, 2).ids].sort();
 
@@ -36,8 +34,8 @@ beforeEach(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
-        driveDocumentModelModule as unknown as DocumentModelModule,
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
+        driveDocumentModelModule,
+        Sample,
       ]),
     )
     .buildModule();

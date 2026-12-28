@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   addRelationshipAction,
   ChannelError,
@@ -18,7 +19,6 @@ import {
   type PeerManifest,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { sql, type Kysely } from "kysely";
 import { expect, vi } from "vitest";
 import {
@@ -179,9 +179,7 @@ export async function createDoc(
   e: Env,
   headerKey?: JsonWebKey,
 ): Promise<string> {
-  const document = legacy(
-    documentModelDocumentModelModule.utils.createDocument() as PHDocument,
-  );
+  const document = legacy(Sample.utils.createDocument() as PHDocument);
   if (headerKey) document.header.sig.publicKey = headerKey;
   await settled(
     e.host.module,

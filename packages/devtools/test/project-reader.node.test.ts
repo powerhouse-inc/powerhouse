@@ -235,7 +235,7 @@ describe("the project snapshot", () => {
         id: "draft-editor",
         name: "Draft Editor",
         folder: "editors/draft-editor",
-        documentTypes: ["fixture/ghost", "powerhouse/document-model"],
+        documentTypes: ["fixture/ghost", "powerhouse/reactor-group"],
       },
       {
         id: "note-editor",

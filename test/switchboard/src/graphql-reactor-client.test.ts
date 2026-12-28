@@ -4,19 +4,14 @@ import type {
   PHDocument,
   Signature,
 } from "@powerhousedao/shared/document-model";
-import {
-  hashActionV2,
-  setModelDescription,
-  setModelName,
-  setName,
-} from "@powerhousedao/shared/document-model";
+import { hashActionV2, setName } from "@powerhousedao/shared/document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { createSignatureVerifier } from "@renown/sdk/crypto";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const SWITCHBOARD_URL =
@@ -91,13 +86,13 @@ describe("GraphQLReactorClient signed batches e2e", () => {
     const reactorClient = new GraphQLReactorClient({
       url: SWITCHBOARD_URL,
       realtime: false,
-      documentModels: [documentModelDocumentModelModule],
+      documentModels: [ReactorGroupV1],
       signer,
     });
     // Created by the signer too: the switchboard signs no write for a caller.
     const documentId = (
       await reactorClient.create(
-        await reactorClient.newDocument("powerhouse/document-model"),
+        await reactorClient.newDocument("powerhouse/reactor-group"),
         DRIVE_ID,
       )
     ).header.id;
@@ -116,8 +111,10 @@ describe("GraphQLReactorClient signed batches e2e", () => {
 
     const actions: Action[] = [
       setName({ name: "Signed Batch Document" }),
-      setModelName({ name: "SignedBatchModel" }),
-      setModelDescription({ description: "Written as one signed batch" }),
+      ReactorGroupV1.actions.setGroupName({ name: "SignedBatchModel" }),
+      ReactorGroupV1.actions.setGroupDescription({
+        description: "Written as one signed batch",
+      }),
     ];
 
     const { requests } = await countMutations(() =>
@@ -129,8 +126,8 @@ describe("GraphQLReactorClient signed batches e2e", () => {
     const pushed = requests[0].actions as Action[];
     expect(pushed.map((a) => a.type)).toEqual([
       "SET_NAME",
-      "SET_MODEL_NAME",
-      "SET_MODEL_DESCRIPTION",
+      "SET_GROUP_NAME",
+      "SET_GROUP_DESCRIPTION",
     ]);
 
     // Every action individually signed, and chained onto the document's head.
@@ -156,8 +153,8 @@ describe("GraphQLReactorClient signed batches e2e", () => {
     const storedBatch = operations.results.slice(-3);
     expect(storedBatch.map((operation) => operation.action.type)).toEqual([
       "SET_NAME",
-      "SET_MODEL_NAME",
-      "SET_MODEL_DESCRIPTION",
+      "SET_GROUP_NAME",
+      "SET_GROUP_DESCRIPTION",
     ]);
     for (const operation of storedBatch) {
       expect(operation.error).toBeFalsy();

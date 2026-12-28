@@ -28,7 +28,6 @@ import type {
 } from "@powerhousedao/shared/document-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
-  DocumentModelDocument,
   DocumentModelLib,
   EditorModule,
   EditorProps,
@@ -42,12 +41,12 @@ import {
   Outlet,
   RouterProvider,
 } from "@tanstack/react-router";
-import { documentModelDocumentModelModule } from "document-model";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk";
+import { Sample, type SampleDocument } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import type { ReactNode } from "react";
@@ -98,10 +97,7 @@ beforeAll(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder()
-        .withDocumentModelSources([
-          driveDocumentModelModule,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([driveDocumentModelModule, Sample])
         .withKysely(db),
     )
     .withSigner(new RenownCryptoSigner(crypto, "connect-core-test"))
@@ -182,7 +178,7 @@ async function createFile(
   name: string,
   parentFolder?: string,
 ) {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   document.header.name = name;
   const created = await module.client.createDocumentInDrive(
     drive.header.id,
@@ -190,7 +186,7 @@ async function createFile(
     parentFolder,
   );
   await module.client.execute(created.header.id, "main", [
-    documentModelDocumentModelModule.actions.setModelName({ name }),
+    Sample.actions.setSampleName({ name }),
   ]);
   const current = await module.client.get<DocumentDriveDocument>(
     drive.header.id,
@@ -274,7 +270,7 @@ function documentEditor(): EditorModule {
     Component: ({ documentId }: { documentId?: string }) => (
       <p data-testid="editor">editing {documentId}</p>
     ),
-    documentTypes: ["powerhouse/document-model"],
+    documentTypes: ["test/sample"],
     config: { id: "test-editor", name: "Test editor" },
   };
 }
@@ -351,7 +347,7 @@ describe("core's drive view", () => {
     expect(rows("Directory listing").map((row) => row.slice(0, 2))).toEqual([
       ["Parent Directory", "-"],
       ["Inbox/", "Folder"],
-      ["Notes", "powerhouse/document-model"],
+      ["Notes", "test/sample"],
     ]);
     await vi.waitFor(() =>
       expect(rows("Directory listing")[2][2]).toMatch(/^\d{4}-/),
@@ -417,10 +413,7 @@ describe("core's document view", () => {
       const [document] = useSelectedDocument();
       return <p data-testid="inner">{document.header.id}</p>;
     }
-    function Editor({
-      document,
-      dispatch,
-    }: EditorProps<DocumentModelDocument>) {
+    function Editor({ document, dispatch }: EditorProps<SampleDocument>) {
       return (
         <>
           <p data-testid="editor">{document.state.global.name}</p>
@@ -429,7 +422,7 @@ describe("core's document view", () => {
             type="button"
             onClick={() =>
               dispatch(
-                documentModelDocumentModelModule.actions.setModelName({
+                Sample.actions.setSampleName({
                   name: "Renamed",
                 }),
               )
@@ -460,7 +453,7 @@ describe("core's document view", () => {
 
   it("opens the document's editor when its preferred editor edits another type", async () => {
     const drive = await createDrive("Preferred");
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     document.header.name = "Spec";
     document.header.meta = { preferredEditor: "other-type-editor" };
     const created = await module.client.createDocumentInDrive(
@@ -513,12 +506,12 @@ describe("core's revision history", () => {
       await createDrive("Hist"),
       "Model",
     );
-    // 1 setModelName from createFile, plus 59: two pages of 50.
+    // 1 setSampleName from createFile, plus 59: two pages of 50.
     await module.client.execute(
       node.id,
       "main",
       Array.from({ length: 59 }, (_, i) =>
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: `v${i}`,
         }),
       ),
@@ -537,9 +530,9 @@ describe("core's revision history", () => {
         .map((row) => Number(row.querySelector("td")?.textContent));
     await vi.waitFor(() => expect(indexes()).toHaveLength(HISTORY_PAGE_SIZE));
     expect(indexes()[0]).toBe(59);
-    expect(within(table).getAllByText("SET_MODEL_NAME").length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      within(table).getAllByText("SET_SAMPLE_NAME").length,
+    ).toBeGreaterThan(0);
 
     click(screen.getByRole("button", { name: "Older" }));
     await vi.waitFor(() =>
@@ -637,10 +630,7 @@ describe("core's settings", () => {
       packages: [
         {
           manifest: { name: "@acme/todo" },
-          documentModels: [
-            documentModelDocumentModelModule,
-            { ...documentModelDocumentModelModule, version: 2 },
-          ],
+          documentModels: [Sample, { ...Sample, version: 2 }],
           editors: [documentEditor(), driveApp()],
         },
       ],
@@ -655,7 +645,7 @@ describe("core's settings", () => {
     const models = within(entry).getByRole("table", {
       name: "@acme/todo document models",
     });
-    expect(within(models).getByText("powerhouse/document-model")).toBeTruthy();
+    expect(within(models).getByText("test/sample")).toBeTruthy();
     expect(within(models).getByText("v1, v2")).toBeTruthy();
     const editors = within(entry).getByRole("table", {
       name: "@acme/todo editors",
@@ -833,15 +823,13 @@ describe("ConnectCoreApp", () => {
 
   it("shows core's modals, opened by a link", async () => {
     store.vetraPackageManager = {
-      packages: [
-        { documentModels: [documentModelDocumentModelModule], editors: [] },
-      ],
+      packages: [{ documentModels: [Sample], editors: [] }],
       subscribe: () => () => {},
     } as unknown as IPackageManager;
     window.history.replaceState(
       null,
       "",
-      "/?modal=create-document&type=powerhouse/document-model",
+      "/?modal=create-document&type=test/sample",
     );
     render(<ConnectCoreApp store={store} routeTree={routeTree} />);
     expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -914,9 +902,7 @@ describe("core's theme", () => {
 describe("core's modals", () => {
   beforeEach(() => {
     store.vetraPackageManager = {
-      packages: [
-        { documentModels: [documentModelDocumentModelModule], editors: [] },
-      ],
+      packages: [{ documentModels: [Sample], editors: [] }],
       subscribe: () => () => {},
     } as unknown as IPackageManager;
   });
@@ -928,7 +914,7 @@ describe("core's modals", () => {
     act(() =>
       showPHModal({
         type: "createDocument",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       }),
     );
     await vi.waitFor(() =>
@@ -952,7 +938,7 @@ describe("core's modals", () => {
     const beta = await createDrive("Beta");
     store.drives = [alpha, beta];
     const { history } = mount(
-      "/?modal=create-document&documentType=powerhouse/document-model",
+      "/?modal=create-document&documentType=test/sample",
     );
     const dialog = await screen.findByRole("dialog");
     const create = within(dialog).getByRole("button", { name: "Create" });
@@ -980,7 +966,7 @@ describe("core's modals", () => {
 
     cleanup();
     const { history: givenHistory } = mount(
-      `/?modal=create-document&documentType=powerhouse/document-model&driveId=${alpha.header.id}`,
+      `/?modal=create-document&documentType=test/sample&driveId=${alpha.header.id}`,
     );
     const given = await screen.findByRole("dialog");
     expect(within(given).queryByRole("combobox")).toBeNull();
@@ -1000,7 +986,7 @@ describe("core's modals", () => {
   });
 
   it("asks for a drive when there is none", async () => {
-    mount("/?modal=create-document&documentType=powerhouse/document-model");
+    mount("/?modal=create-document&documentType=test/sample");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/no drive to create it in/)).toBeTruthy();
     expect(
@@ -1116,7 +1102,7 @@ describe("core's modals", () => {
       },
     } as never);
     try {
-      mount("/?modal=create-document&type=powerhouse/document-model");
+      mount("/?modal=create-document&type=test/sample");
       const dialog = await screen.findByRole("dialog");
       const title = within(dialog).getByTestId("frame-title");
       expect(dialog.getAttribute("aria-labelledby")).toBe(title.id);

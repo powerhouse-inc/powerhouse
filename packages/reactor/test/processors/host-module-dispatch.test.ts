@@ -1,8 +1,8 @@
+import { Sample } from "document-model/test/sample";
 import {
   driveDocumentModelModule,
   type DocumentDriveDocument,
 } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
@@ -24,7 +24,7 @@ describe("host module dispatch over the write half", () => {
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
           driveDocumentModelModule as never,
-          documentModelDocumentModelModule,
+          Sample,
         ]),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
@@ -52,7 +52,7 @@ describe("host module dispatch over the write half", () => {
     const drive = await module.client.drives.create({
       global: { name: "Dispatch drive" },
     });
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
 
     const result = await hostModule.dispatch.createInDrive(
       drive.header.id,
@@ -78,7 +78,7 @@ describe("host module dispatch over the write half", () => {
 
   it("deletes a document and answers with the delete job", async () => {
     const created = await module.client.createEmpty(
-      documentModelDocumentModelModule.documentModel.global.id,
+      Sample.documentModel.global.id,
     );
 
     const result = await hostModule.dispatch.deleteDocument(created.header.id);

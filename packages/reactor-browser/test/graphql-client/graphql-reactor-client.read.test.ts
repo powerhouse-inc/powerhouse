@@ -948,7 +948,7 @@ describe("GraphQLReactorClient.read.drives", () => {
     driveId: "drive-1",
     name: "doc.md",
     parentFolder: "folder-1",
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
   };
 
   function driveSdk(extra: Record<string, ReturnType<typeof vi.fn>>) {
@@ -1003,7 +1003,7 @@ describe("GraphQLReactorClient.read.drives", () => {
         kind: "file",
         name: "doc.md",
         parentFolder: "folder-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     expect(second.nextCursor).toBeUndefined();
@@ -1041,7 +1041,7 @@ describe("GraphQLReactorClient.read.drives", () => {
       kind: "file",
       name: "doc.md",
       parentFolder: "folder-1",
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
     });
   });
 

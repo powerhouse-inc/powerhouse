@@ -255,7 +255,7 @@ describe("DocumentActionHandler", () => {
       harness = createHarness(
         createSourceDoc({
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
       );
       const action = buildAction("ADD_RELATIONSHIP", {
@@ -414,7 +414,7 @@ describe("DocumentActionHandler", () => {
       harness = createHarness(
         createSourceDoc({
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
         }),
       );
       const action = buildAction("REMOVE_RELATIONSHIP", {

@@ -1,14 +1,13 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   protocolVersionsFor,
   type SignaturePolicy,
   createPresignedHeader,
-  setModelName,
   type DocumentModelModule,
   type PHDocument,
   type Reducer,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { ConsoleLogger } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { vi } from "vitest";
@@ -20,7 +19,7 @@ import type { InProcessReactorModule } from "../../src/core/types.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 import { undoV3Flags } from "../factories.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 /** Under the default registry every create path keeps its pre-feature versions. */
 describe.each<SignaturePolicy>(["v2-required", "legacy"])(
@@ -41,7 +40,7 @@ describe.each<SignaturePolicy>(["v2-required", "legacy"])(
           new ReactorBuilder()
             .withDocumentModelSources([
               driveDocumentModelModule as never,
-              documentModelDocumentModelModule,
+              Sample,
             ])
             .withExecutorConfig({ featureFlags: { undoV3: false } }),
         )
@@ -79,7 +78,7 @@ describe.each<SignaturePolicy>(["v2-required", "legacy"])(
 
       const file = await reactor.drives.addFile(
         drive.header.id,
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
       );
       await reactor.drives.copyNode(drive.header.id, file.header.id, undefined);
       const copied = await reactor.get(drive.header.id);
@@ -115,7 +114,7 @@ describe.each<SignaturePolicy>(["v2-required", "legacy"])(
           new ReactorBuilder()
             .withDocumentModelSources([
               driveDocumentModelModule as never,
-              documentModelDocumentModelModule,
+              Sample,
             ])
             .withExecutorConfig({ featureFlags: undoV3Flags() }),
         )
@@ -152,7 +151,7 @@ describe.each<SignaturePolicy>(["v2-required", "legacy"])(
 
       const file = await reactor.drives.addFile(
         drive.header.id,
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
       );
       await reactor.drives.copyNode(drive.header.id, file.header.id, undefined);
       const copied = await reactor.get(drive.header.id);
@@ -171,10 +170,10 @@ describe.each<SignaturePolicy>(["v2-required", "legacy"])(
 
 /** The document model under a plain reducer, as a hand-written model has. */
 function untaggedDocumentModel(): DocumentModelModule {
-  const tagged = documentModelDocumentModelModule.reducer as unknown as Reducer;
+  const tagged = Sample.reducer as unknown as Reducer;
   const reducer: Reducer = (...args) => tagged(...args);
   return {
-    ...(documentModelDocumentModelModule as unknown as DocumentModelModule),
+    ...(Sample as unknown as DocumentModelModule),
     reducer,
   };
 }
@@ -221,7 +220,7 @@ describe("create paths for a model whose reducer createReducer did not build", (
   }
 
   function unversioned(): PHDocument {
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     return {
       ...document,
       header: createPresignedHeader(undefined, DOCUMENT_MODEL),
@@ -282,7 +281,7 @@ describe("create paths for a model whose reducer createReducer did not build", (
     const document = await client.createEmpty(DOCUMENT_MODEL);
     const id = document.header.id;
 
-    await client.execute(id, "main", [setModelName({ name: "first" })]);
+    await client.execute(id, "main", [setSampleName({ name: "first" })]);
     module.writeCache.clear();
     expect(
       modelName(await module.writeCache.getState(id, "global", "main")),
@@ -290,7 +289,7 @@ describe("create paths for a model whose reducer createReducer did not build", (
 
     module.writeCache.clear();
     const renamed = await client.execute(id, "main", [
-      setModelName({ name: "second" }),
+      setSampleName({ name: "second" }),
     ]);
     expect(modelName(renamed)).toBe("second");
   });
@@ -345,15 +344,14 @@ describe("create paths for a model the loader brings in after boot", () => {
   }
 
   function unversioned(documentType = DOCUMENT_MODEL): PHDocument {
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     return {
       ...document,
       header: createPresignedHeader(undefined, documentType),
     } as PHDocument;
   }
 
-  const tagged =
-    documentModelDocumentModelModule as unknown as DocumentModelModule;
+  const tagged = Sample as unknown as DocumentModelModule;
 
   it("answers the read query with 2 without loading", async () => {
     const { client, load } = await build(tagged);

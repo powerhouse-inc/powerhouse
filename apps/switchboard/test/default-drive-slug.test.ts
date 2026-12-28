@@ -13,7 +13,7 @@ import {
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
 import { deleteDocumentAction } from "@powerhousedao/reactor";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ensureDrive } from "../src/utils.mjs";
 
@@ -42,7 +42,7 @@ describe("ensureDrive with a slug another document holds", () => {
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
           driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          Sample as unknown as DocumentModelModule,
         ]),
       )
       .buildModule();
@@ -78,10 +78,7 @@ describe("ensureDrive with a slug another document holds", () => {
   });
 
   it("logs an error and creates nothing when another kind of document holds it", async () => {
-    const other = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-    );
+    const other = withSignaturePolicy(Sample.utils.createDocument(), "legacy");
     other.header.slug = "workflows";
     await module.client.create(other);
 
@@ -90,7 +87,7 @@ describe("ensureDrive with a slug another document holds", () => {
     ).resolves.toBeUndefined();
     expect(await isCreated("workflows-c")).toBe(false);
     expect(logger.error).toHaveBeenCalledWith(
-      `The default drive "workflows" was not created: the slug belongs to powerhouse/document-model document ${other.header.id}.`,
+      `The default drive "workflows" was not created: the slug belongs to test/sample document ${other.header.id}.`,
     );
   });
 });
@@ -117,7 +114,7 @@ describe.each([
         new ReactorBuilder()
           .withDocumentModelSources([
             driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
+            Sample as unknown as DocumentModelModule,
           ])
           .withExecutorConfig({ featureFlags: { documentDecisions } }),
       )

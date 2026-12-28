@@ -6,11 +6,11 @@
  * Type-checked by `tsc` (the package's tsconfig includes test/types).
  */
 
+import { Sample } from "document-model/test/sample";
 import { expectTypeOf } from "expect-type";
 import { z } from "zod";
 import type { IReactorClient } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { createTypes, defineRegistry } from "../../src/index.js";
 import type {
   DriveConfig,
@@ -24,7 +24,7 @@ import {
 } from "../../src/integrations/powerhouse/index.js";
 
 // Concrete modules, each typed with its own state, as a Cli imports them.
-const models = [driveDocumentModelModule, documentModelDocumentModelModule];
+const models = [driveDocumentModelModule, Sample];
 
 // ── documentModels: any model module, mutable or readonly ──────────
 
@@ -43,7 +43,7 @@ async function checkModuleTakers() {
 
 // ── ensureDrive on a Cli's own reactor ─────────────────────────────
 
-const registry = defineRegistry([documentModelDocumentModelModule] as const);
+const registry = defineRegistry([Sample] as const);
 const { defineTrigger } = createTypes({
   configSchema: z.object({}),
   registry,

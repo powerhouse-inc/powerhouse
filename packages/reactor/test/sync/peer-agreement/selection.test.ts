@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { create, Fleet, manifestFor, NARROW, WIDE } from "./fleet.js";
 import { undoV3Flags } from "../../factories.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 describe("selecting protocol versions for new documents", () => {
   const fleet = new Fleet();

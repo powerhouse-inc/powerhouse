@@ -13,7 +13,7 @@ test. Failures are bucketed and counted, not bailed on.
 Every write is signed: a switchboard signs no write for its callers, so the
 harness writes as a test signer of its own (`loadTestSigner` from
 `@powerhousedao/load-test-client`). A create goes through that package's
-signing client (`executeBatch`); a write's `SET_MODEL_NAME` actions are
+signing client (`executeBatch`); a write's `SET_GROUP_NAME` actions are
 signed here and sent through `execute`.
 
 ## Prerequisite — start the LB stack
@@ -68,7 +68,7 @@ duration deadline.
 | Pure creates          | `... verify -- --duration-sec 30 --concurrency 50 --create-weight 1 --mutate-weight 0 --read-weight 0`    | Pool-growth path only; per-create LB hashing                          |
 | Rate-capped baseline  | `... verify -- --duration-sec 60 --concurrency 50 --rate-rps 200`                                         | Predictable throughput for cross-run comparison                       |
 | Long burn             | `... verify -- --duration-sec 1800 --concurrency 100 --rate-rps 500`                                      | 30min @ 500 ops/s — leak hunt, GC pressure, slow drift                |
-| Bigger mutate batches | `... verify -- --duration-sec 60 --concurrency 50 --actions 10`                                           | 10 `SET_MODEL_NAME` actions per `mutate` call                         |
+| Bigger mutate batches | `... verify -- --duration-sec 60 --concurrency 50 --actions 10`                                           | 10 `SET_GROUP_NAME` actions per `mutate` call                         |
 
 `pnpm` swallows the first `--`; that's why the flag list always starts
 with a literal `--`.
@@ -82,7 +82,7 @@ with a literal `--`.
 | `--duration-sec N`         | `60`                            | Sole termination control. Workers drain when the deadline is reached.       |
 | `--concurrency N`          | `50`                            | Number of parallel async workers.                                           |
 | `--rate-rps N`             | unset (unlimited)               | Global ops/sec cap, slot-based pacer shared across workers.                 |
-| `--actions M`              | `1`                             | `SET_MODEL_NAME` actions per `execute` call.                                |
+| `--actions M`              | `1`                             | `SET_GROUP_NAME` actions per `execute` call.                                |
 | `--create-weight N`        | `10`                            | Mix weights — normalized internally; at least one must be `> 0`.            |
 | `--mutate-weight N`        | `30`                            |                                                                             |
 | `--read-weight N`          | `60`                            |                                                                             |
@@ -122,7 +122,7 @@ Exit code is `1` if any consistency failure was recorded, `0` otherwise.
 | `<type>.gqlErrors`        | Response has a non-empty `errors` array.                                          |
 | `create.backend`          | No `X-LB-Upstream` response header on a successful create.                        |
 | `mutate.pin` / `read.pin` | Response backend ≠ the doc's create backend (consistent-hash invariant violated). |
-| `mutate.state`            | `data.mutateDocument.state.global.name` ≠ the last `SET_MODEL_NAME` we just sent. |
+| `mutate.state`            | `data.mutateDocument.state.global.name` ≠ the last `SET_GROUP_NAME` we just sent. |
 | `read.id`                 | `data.document.document.id` ≠ the doc we asked for.                               |
 
 `read` deliberately does not assert `state.global.name` — concurrent

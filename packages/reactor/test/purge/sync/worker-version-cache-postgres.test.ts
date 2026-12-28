@@ -26,7 +26,7 @@ import type { IChannelFactory } from "../../../src/sync/interfaces.js";
 import { SyncBuilder } from "../../../src/sync/sync-builder.js";
 import type { ChannelConfig, SyncEnvelope } from "../../../src/sync/types.js";
 import type { ReactorFeatureFlags } from "../../../src/executor/types.js";
-import { createDocModelDocument, undoV3Flags } from "../../factories.js";
+import { createSampleDocument, undoV3Flags } from "../../factories.js";
 import { TestChannel } from "../../sync/channels/test-channel.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { purgeMarker, seedPurgedDocument } from "../helpers.js";
@@ -124,8 +124,8 @@ describe("the host sync manager under the worker pool [Postgres]", () => {
       .withExecutorConfig({ featureFlags })
       .withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
         {
           packageName: "@powerhousedao/shared/document-drive",
@@ -202,7 +202,7 @@ describe("the host sync manager under the worker pool [Postgres]", () => {
       await settled(
         (
           await reactor.create(
-            createDocModelDocument({
+            createSampleDocument({
               id: CHILD,
               protocolVersions: { "base-reducer": version },
             }),

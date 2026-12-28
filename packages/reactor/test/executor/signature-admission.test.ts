@@ -1,20 +1,22 @@
+import {
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
   ActionSigner,
-  DocumentModelDocument,
   ISigner,
   Operation,
   OperationWithContext,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   garbageCollect,
   initializeAuth,
   sortOperations,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   addRelationshipAction,
@@ -37,7 +39,7 @@ import type {
   SignatureVerificationMode,
 } from "../../src/signer/types.js";
 import { verifyActionSignature } from "../../src/signer/verify-action-signature.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { createBaseReducer3Document, undoV3Flags } from "../factories.js";
 import {
   positionalOperations,
@@ -46,7 +48,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 describe("signature admission", () => {
   let module: InProcessReactorModule | undefined;
@@ -75,7 +77,7 @@ describe("signature admission", () => {
     } = {},
   ): Promise<InProcessReactorModule> {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({
         signatureVerification,
         featureFlags,
@@ -97,7 +99,7 @@ describe("signature admission", () => {
     );
 
     // Legacy, so every scheme is admissible; signature-policy covers v2-required.
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       signaturePolicy: "legacy",
       protocolVersions: options.protocolVersions,
     });
@@ -146,7 +148,7 @@ describe("signature admission", () => {
 
   function moduleAction(id: string, offsetMs = 0): Action {
     return {
-      ...addModule({ id, name: id }),
+      ...addItem({ id, name: id }),
       timestampUtcMs: at(offsetMs),
     };
   }
@@ -330,7 +332,7 @@ describe("signature admission", () => {
 
     it("verifies ADD_RELATIONSHIP against the document it is written to", async () => {
       await build("enforce");
-      const other = createDocModelDocument({ signaturePolicy: "legacy" });
+      const other = createSampleDocument({ signaturePolicy: "legacy" });
       expect((await settle(await module!.reactor.create(other))).status).toBe(
         JobStatus.READ_READY,
       );
@@ -716,10 +718,8 @@ describe("signature admission", () => {
     }
 
     async function moduleIds(): Promise<string[]> {
-      const document = await module!.reactor.get<DocumentModelDocument>(docId);
-      return document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const document = await module!.reactor.get<SampleDocument>(docId);
+      return document.state.global.items.map((entry) => entry.id);
     }
 
     /** A stream an earlier load left rewinding b and c without re-appending them. */
@@ -1353,9 +1353,7 @@ describe("signature admission", () => {
         workerTrustPolicy,
       };
 
-      const plain = new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-      ]);
+      const plain = new ReactorBuilder().withDocumentModelSources([Sample]);
       const forwarded = vi.spyOn(plain, "withTrustPolicy");
       const first = await new ReactorClientBuilder()
         .withReactorBuilder(plain)
@@ -1365,7 +1363,7 @@ describe("signature admission", () => {
       expect(forwarded).toHaveBeenCalledWith(trustPolicy, workerTrustPolicy);
 
       const own = new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withTrustPolicy(policy(() => Promise.resolve(false)));
       const kept = vi.spyOn(own, "withTrustPolicy");
       const second = await new ReactorClientBuilder()

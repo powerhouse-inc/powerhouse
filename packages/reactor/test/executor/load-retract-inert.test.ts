@@ -1,23 +1,25 @@
+import {
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   initializeAuth,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const AUTH_ADMIN_GRANT: Grant = {
   id: "g-auth-admin",
@@ -46,14 +48,14 @@ describe("a RETRACT loaded outside the retraction rule", () => {
   async function replicas(
     featureFlags: Partial<ReactorFeatureFlags> = {},
   ): Promise<[InProcessReactorModule, InProcessReactorModule]> {
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: `retract-inert-${modules.length}`,
       protocolVersions: { "base-reducer": 2 },
     });
     docId = document.header.id;
     for (let i = 0; i < 2; i++) {
       const module = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withExecutorConfig({ featureFlags })
         .buildModule();
       modules.push(module);
@@ -127,9 +129,9 @@ describe("a RETRACT loaded outside the retraction rule", () => {
   }
 
   function moduleIds(document: PHDocument): string[] {
-    return (
-      document as DocumentModelDocument
-    ).state.global.specifications[0].modules.map((entry) => entry.id);
+    return (document as SampleDocument).state.global.items.map(
+      (entry) => entry.id,
+    );
   }
 
   function retract(scope: string, target: string, at: number): Operation {
@@ -170,8 +172,8 @@ describe("a RETRACT loaded outside the retraction rule", () => {
   describe("base-reducer 2", () => {
     it("stores it as an ordinary row on every replica and applies nothing", async () => {
       const [a, b] = await replicas();
-      await execute(a, [addModule({ id: "x", name: "x" })]);
-      await execute(a, [addModule({ id: "y", name: "y" })]);
+      await execute(a, [addItem({ id: "x", name: "x" })]);
+      await execute(a, [addItem({ id: "y", name: "y" })]);
       await load(b, await stored(a, "global"));
       const y = (await stored(a, "global"))[1].action.id;
 
@@ -180,8 +182,8 @@ describe("a RETRACT loaded outside the retraction rule", () => {
 
       for (const replica of [a, b]) {
         expect(await rows(replica, "global")).toEqual([
-          expect.objectContaining({ index: 0, skip: 0, type: "ADD_MODULE" }),
-          expect.objectContaining({ index: 1, skip: 0, type: "ADD_MODULE" }),
+          expect.objectContaining({ index: 0, skip: 0, type: "ADD_ITEM" }),
+          expect.objectContaining({ index: 1, skip: 0, type: "ADD_ITEM" }),
           {
             index: 2,
             skip: 0,
@@ -198,7 +200,7 @@ describe("a RETRACT loaded outside the retraction rule", () => {
     // garbageCollectV2 counts the RETRACT as the row the UNDO's NOOP retracts.
     it("leaves an UNDO directly after it nothing visible to retract", async () => {
       const [a, b] = await replicas();
-      await execute(a, [addModule({ id: "x", name: "x" })]);
+      await execute(a, [addItem({ id: "x", name: "x" })]);
       await load(b, await stored(a, "global"));
       const x = (await stored(a, "global"))[0].action.id;
       await load(a, [{ ...retract("global", x, Date.now()), index: 1 }]);
@@ -213,7 +215,7 @@ describe("a RETRACT loaded outside the retraction rule", () => {
           (await rows(replica, "global")).map(
             (row) => `${row.index}:${row.type}/${row.skip}`,
           ),
-        ).toEqual(["0:ADD_MODULE/0", "1:RETRACT/0", "2:NOOP/1"]);
+        ).toEqual(["0:ADD_ITEM/0", "1:RETRACT/0", "2:NOOP/1"]);
         expect(moduleIds(await served(replica))).toEqual(["x"]);
         expect(moduleIds(await rebuilt(replica, "global"))).toEqual(["x"]);
       }

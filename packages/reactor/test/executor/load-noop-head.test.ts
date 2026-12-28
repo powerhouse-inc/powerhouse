@@ -1,23 +1,25 @@
+import {
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   baseReducerVersion,
   deriveOperationId,
   garbageCollect,
   sortOperations,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import {
   appliedOperations,
   retractionTarget,
@@ -51,17 +53,17 @@ describe("base-reducer 2", () => {
     }
 
     function ids(document: PHDocument): string[] {
-      return (
-        document as DocumentModelDocument
-      ).state.global.specifications[0].modules.map((entry) => entry.id);
+      return (document as SampleDocument).state.global.items.map(
+        (entry) => entry.id,
+      );
     }
 
     // Bug: the v2 reducer reads a reshuffle-head NOOP's skip as a one-op undo.
     it.fails("derives the same state on every path as the live op set", async () => {
       module = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .buildModule();
-      const created = createDocModelDocument({
+      const created = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": 2 },
       });
@@ -72,7 +74,7 @@ describe("base-reducer 2", () => {
       // The UNDO's NOOP is stamped with the executor clock, about base - 60s.
       const base = Date.now() + 60_000;
       const at = (id: string, offsetMs: number): Action => ({
-        ...addModule({ id, name: id }),
+        ...addItem({ id, name: id }),
         timestampUtcMs: new Date(base + offsetMs).toISOString(),
       });
       const execute = async (actions: Action[]) => {
@@ -132,7 +134,7 @@ describe("base-reducer 2", () => {
       // The reducer applied to the stored stream.
       let replayed: PHDocument = created;
       for (const operation of stored) {
-        replayed = documentModelDocumentModelModule.reducer(
+        replayed = Sample.reducer(
           replayed as never,
           operation.action,
           undefined,
@@ -201,9 +203,9 @@ describe("base-reducer 3", () => {
     }
 
     function ids(document: PHDocument): string[] {
-      return (
-        document as DocumentModelDocument
-      ).state.global.specifications[0].modules.map((entry) => entry.id);
+      return (document as SampleDocument).state.global.items.map(
+        (entry) => entry.id,
+      );
     }
 
     it("derives the same state on every path as the live op set", async () => {
@@ -223,7 +225,7 @@ describe("base-reducer 3", () => {
       // The UNDO's RETRACT is stamped with the executor clock, about base - 60s.
       const base = Date.now() + 60_000;
       const at = (id: string, offsetMs: number): Action => ({
-        ...addModule({ id, name: id }),
+        ...addItem({ id, name: id }),
         timestampUtcMs: new Date(base + offsetMs).toISOString(),
       });
       const execute = async (actions: Action[]) => {

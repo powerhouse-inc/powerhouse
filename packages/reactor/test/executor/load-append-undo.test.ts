@@ -1,19 +1,19 @@
-import type {
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Operation } from "@powerhousedao/shared/document-model";
+import {
   garbageCollect,
   sortOperations,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
   appliedOperations,
@@ -39,7 +39,7 @@ describe("base-reducer 2", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
       undoing = await build();
       receiving = await build();
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "append-undo",
         protocolVersions: { "base-reducer": 2 },
       });
@@ -55,9 +55,7 @@ describe("base-reducer 2", () => {
     });
 
     async function build(): Promise<IReactor> {
-      return new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
-        .build();
+      return new ReactorBuilder().withDocumentModelSources([Sample]).build();
     }
 
     async function ok(reactor: IReactor, job: JobInfo): Promise<void> {
@@ -87,10 +85,8 @@ describe("base-reducer 2", () => {
     }
 
     async function modules(reactor: IReactor): Promise<string[]> {
-      const document = await reactor.get<DocumentModelDocument>(docId);
-      return document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const document = await reactor.get<SampleDocument>(docId);
+      return document.state.global.items.map((entry) => entry.id);
     }
 
     // The incoming NOOP's skip covers the row it lands after, not its target.
@@ -98,9 +94,7 @@ describe("base-reducer 2", () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
       await ok(
         undoing,
-        await undoing.execute(docId, "main", [
-          addModule({ id: "x", name: "x" }),
-        ]),
+        await undoing.execute(docId, "main", [addItem({ id: "x", name: "x" })]),
       );
       await ok(
         receiving,
@@ -112,7 +106,7 @@ describe("base-reducer 2", () => {
       await ok(
         receiving,
         await receiving.execute(docId, "main", [
-          addModule({ id: "l", name: "l" }),
+          addItem({ id: "l", name: "l" }),
         ]),
       );
 
@@ -195,10 +189,8 @@ describe("base-reducer 3", () => {
     }
 
     async function modules(reactor: IReactor): Promise<string[]> {
-      const served = await reactor.get<DocumentModelDocument>(docId);
-      return served.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const served = await reactor.get<SampleDocument>(docId);
+      return served.state.global.items.map((entry) => entry.id);
     }
 
     // The RETRACT names x, whatever row it lands after.
@@ -207,7 +199,7 @@ describe("base-reducer 3", () => {
       await ok(
         undoing.reactor,
         await undoing.reactor.execute(docId, "main", [
-          addModule({ id: "x", name: "x" }),
+          addItem({ id: "x", name: "x" }),
         ]),
       );
       await ok(
@@ -224,7 +216,7 @@ describe("base-reducer 3", () => {
       await ok(
         receiving.reactor,
         await receiving.reactor.execute(docId, "main", [
-          addModule({ id: "l", name: "l" }),
+          addItem({ id: "l", name: "l" }),
         ]),
       );
 

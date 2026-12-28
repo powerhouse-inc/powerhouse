@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   withSignaturePolicy,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -12,14 +12,11 @@ import type { IReactor } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 /** A legacy document whose header names no protocol versions. */
 function unversioned(): PHDocument {
-  const document = withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-  );
+  const document = withSignaturePolicy(Sample.utils.createDocument(), "legacy");
   delete document.header.protocolVersions;
   return document;
 }
@@ -57,10 +54,7 @@ describe.each<{ flags: Partial<ReactorFeatureFlags>; expected: number }>([
     const built = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as never,
-            documentModelDocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule as never, Sample])
           .withExecutorConfig({ featureFlags: flags }),
       )
       .withSigner(signer)
@@ -128,7 +122,7 @@ describe.each<{ flags: Partial<ReactorFeatureFlags>; expected: number }>([
     const drive = await client.drives.create({ global: { name: "Drive" } });
     const source = await client.drives.addFile(
       drive.header.id,
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
     );
     expect(baseReducer(source)).toBe(2);
 

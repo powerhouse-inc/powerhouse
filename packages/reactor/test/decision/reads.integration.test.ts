@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   Action,
@@ -14,14 +15,13 @@ import {
   initializeAuth,
   protocolVersionsFor,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const MEMBER = "0xMember";
 const OUTSIDER = "0xOutsider";
@@ -101,8 +101,8 @@ describe("the read path", () => {
       .withReactorBuilder(
         new ReactorBuilder()
           .withDocumentModelSources([
-            documentModelDocumentModelModule as never,
-            driveDocumentModelModule as never,
+            Sample,
+            driveDocumentModelModule,
             fakeGroupModule,
           ])
           .withExecutorConfig({ featureFlags: flags }),
@@ -147,7 +147,7 @@ describe("the read path", () => {
       action("ADD_MEMBER", "global", { address: MEMBER }),
     ]);
 
-    const statement = createDocModelDocument({ id: "reads-grouped-doc" });
+    const statement = createSampleDocument({ id: "reads-grouped-doc" });
     const statementId = statement.header.id;
     await client.create(statement);
     await client.execute(statementId, "main", [
@@ -276,7 +276,7 @@ describe("the read path", () => {
     const groupId = group.header.id;
     await client.create(group);
 
-    const statement = createDocModelDocument({ id: seedId });
+    const statement = createSampleDocument({ id: seedId });
     const statementId = statement.header.id;
     await client.create(statement);
     await client.execute(statementId, "main", [
@@ -385,7 +385,7 @@ describe("the read path", () => {
       client: ReactorClient,
       id: string,
     ): Promise<string> {
-      const document = createDocModelDocument({ id });
+      const document = createSampleDocument({ id });
       await client.create(document);
       await client.deleteDocument(document.header.id);
       return document.header.id;

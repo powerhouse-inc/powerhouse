@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import { DocumentModelRegistry } from "../../../src/registry/implementation.js";
@@ -20,7 +20,7 @@ describe("write cache eviction during a rebuild", () => {
     store = setup.store;
     keyframeStore = setup.keyframeStore;
     registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cleanup = setup.cleanup;
   });
 

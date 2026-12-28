@@ -7,7 +7,7 @@ import { planOpenFileImports, storedFileName } from "./open-file-plan.js";
 
 const fileNode = (
   name: string,
-  documentType = "powerhouse/document-model",
+  documentType = "test/sample",
   overrides: Partial<Node> = {},
 ): Node =>
   ({
@@ -24,7 +24,7 @@ const parsed = (
 ): ParsedFileInfo => ({
   state: "parsed",
   id: "doc-1",
-  documentType: "powerhouse/document-model",
+  documentType: "test/sample",
   headerName: "Header Name",
   ...overrides,
 });
@@ -86,7 +86,7 @@ describe("planOpenFileImports", () => {
     const strict = planOpenFileImports({
       entries: [entry("doc.phd", parsed({ documentType: "acme/thing" }))],
       nodes: [],
-      documentTypes: ["powerhouse/document-model"],
+      documentTypes: ["test/sample"],
     });
     expect(strict.get("doc.phd")).toEqual({ kind: "unsupported" });
 
@@ -142,9 +142,7 @@ describe("planOpenFileImports", () => {
   it("flags an id duplicate without renaming when the name is free", () => {
     const plan = planOpenFileImports({
       entries: [entry("budget.phd", parsed({ id: "existing-id" }))],
-      nodes: [
-        fileNode("other", "powerhouse/document-model", { id: "existing-id" }),
-      ],
+      nodes: [fileNode("other", "test/sample", { id: "existing-id" })],
       documentTypes: undefined,
     });
     expect(plan.get("budget.phd")).toEqual({
@@ -159,7 +157,7 @@ describe("planOpenFileImports", () => {
     const plan = planOpenFileImports({
       entries: [entry("budget.phd", parsed())],
       nodes: [
-        fileNode("budget", "powerhouse/document-model", {
+        fileNode("budget", "test/sample", {
           parentFolder: "folder-1",
         }),
       ],
@@ -207,7 +205,7 @@ describe("planOpenFileImports", () => {
         entry("budget.phd", { state: "model-missing" }, "k2"),
       ],
       nodes: [fileNode("budget")],
-      documentTypes: ["powerhouse/document-model"],
+      documentTypes: ["test/sample"],
     });
     // No duplicate check possible (header unknown) — drive names not consulted.
     expect(plan.get("k1")).toEqual({

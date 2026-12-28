@@ -3,7 +3,7 @@ import type {
   ISyncManager,
 } from "@powerhousedao/reactor";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentModelSubgraph } from "../src/graphql/document-model-subgraph.js";
 import type { Context, SubgraphArgs } from "../src/graphql/types.js";
@@ -42,7 +42,7 @@ describe("generated document-model subgraph reads as the caller", () => {
     await client.addRelationship(hub, open, "related");
     await client.addRelationship(secret, open, "related");
     const subgraph = new DocumentModelSubgraph(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
       {
         reactorClient: client,
         syncManager: {} as ISyncManager,
@@ -121,7 +121,7 @@ describe("generated document-model subgraph reads as the caller", () => {
     const { secret, mutation } = await fixture();
     const run = async (address?: string) =>
       holdsGlobal(
-        (await mutation("setModelName")(
+        (await mutation("setSampleName")(
           undefined,
           { docId: secret, input: { name: "touched" } },
           mutationContextFor(module!, address),

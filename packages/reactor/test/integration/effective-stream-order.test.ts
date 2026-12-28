@@ -1,16 +1,14 @@
+import { setSampleName, addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   garbageCollect,
   garbageCollectV2,
-  setModelName,
-  addModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { undoV3Flags } from "../factories.js";
 
 /**
@@ -27,13 +25,13 @@ describe("effective stream timestamp order", () => {
     vi.useFakeTimers();
     reactorA = await new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as any,
+        Sample as any,
         driveDocumentModelModule as any,
       ])
       .build();
     reactorB = await new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as any,
+        Sample as any,
         driveDocumentModelModule as any,
       ])
       .build();
@@ -74,7 +72,7 @@ describe("effective stream timestamp order", () => {
   it("is not ordered by timestamp in the stored rows", async () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "probe-doc",
       slug: "probe-doc",
       protocolVersions: { "base-reducer": 2 },
@@ -101,7 +99,7 @@ describe("effective stream timestamp order", () => {
     for (const name of ["A0", "A1", "A2"]) {
       vi.advanceTimersByTime(1000);
       const job = await reactorA.execute(document.header.id, "main", [
-        setModelName({ name }),
+        setSampleName({ name }),
       ]);
       await settle(reactorA, job.id);
     }
@@ -112,7 +110,7 @@ describe("effective stream timestamp order", () => {
     for (const name of ["B0", "B1"]) {
       vi.advanceTimersByTime(1000);
       const job = await reactorB.execute(document.header.id, "main", [
-        setModelName({ name }),
+        setSampleName({ name }),
       ]);
       await settle(reactorB, job.id);
     }
@@ -142,7 +140,7 @@ describe("effective stream timestamp order", () => {
   it("is ordered by timestamp once reshuffle skips are applied", async () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: "probe-doc-2",
       slug: "probe-doc-2",
       protocolVersions: { "base-reducer": 2 },
@@ -167,7 +165,7 @@ describe("effective stream timestamp order", () => {
     for (const name of ["A0", "A1", "A2"]) {
       vi.advanceTimersByTime(1000);
       const job = await reactorA.execute(document.header.id, "main", [
-        addModule({ id: name, name }),
+        addItem({ id: name, name }),
       ]);
       await settle(reactorA, job.id);
     }
@@ -177,7 +175,7 @@ describe("effective stream timestamp order", () => {
     for (const name of ["B0", "B1"]) {
       vi.advanceTimersByTime(1000);
       const job = await reactorB.execute(document.header.id, "main", [
-        addModule({ id: name, name }),
+        addItem({ id: name, name }),
       ]);
       await settle(reactorB, job.id);
     }
@@ -217,16 +215,11 @@ describe("effective stream timestamp order", () => {
     // collect a reshuffle, whose skip sits on a regular operation.
     expect(ascending(garbageCollectV2(after) as typeof after)).toBe(false);
 
-    // The rebuild follows the effective stream, not the stored rows. ADD_MODULE
+    // The rebuild follows the effective stream, not the stored rows. ADD_ITEM
     // accumulates, so 5 rather than 7 is what says the skip was applied.
     const doc = await reactorB.get(document.header.id, { branch: "main" });
     const modules = (
-      (
-        doc.state as Record<
-          string,
-          { specifications?: { modules?: unknown[] }[] }
-        >
-      ).global.specifications?.[0]?.modules ?? []
+      (doc.state as Record<string, { items?: unknown[] }>).global.items ?? []
     ).length;
     expect(modules).toBe(5);
 
@@ -243,7 +236,7 @@ describe("effective stream timestamp order", () => {
       const builder = () =>
         new ReactorBuilder()
           .withDocumentModelSources([
-            documentModelDocumentModelModule as any,
+            Sample as any,
             driveDocumentModelModule as any,
           ])
           .withExecutorConfig({ featureFlags: undoV3Flags() });
@@ -254,7 +247,7 @@ describe("effective stream timestamp order", () => {
     it("is ordered by timestamp on base-reducer 3 when the incoming index sits above the head", async () => {
       vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "probe-doc-3",
         slug: "probe-doc-3",
         protocolVersions: V3,
@@ -279,7 +272,7 @@ describe("effective stream timestamp order", () => {
       for (const name of ["A0", "A1", "A2"]) {
         vi.advanceTimersByTime(1000);
         const job = await reactorA.execute(document.header.id, "main", [
-          setModelName({ name }),
+          setSampleName({ name }),
         ]);
         await settle(reactorA, job.id);
       }
@@ -289,7 +282,7 @@ describe("effective stream timestamp order", () => {
       for (const name of ["B0", "B1"]) {
         vi.advanceTimersByTime(1000);
         const job = await reactorB.execute(document.header.id, "main", [
-          setModelName({ name }),
+          setSampleName({ name }),
         ]);
         await settle(reactorB, job.id);
       }
@@ -315,7 +308,7 @@ describe("effective stream timestamp order", () => {
       ).toBe(true);
 
       const doc = await reactorB.get<
-        ReturnType<typeof documentModelDocumentModelModule.utils.createDocument>
+        ReturnType<typeof Sample.utils.createDocument>
       >(document.header.id, { branch: "main" });
       expect(doc.state.global.name).toBe("B1");
       expect(doc.header.protocolVersions).toEqual(V3);

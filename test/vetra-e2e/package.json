@@ -82,6 +82,7 @@
     "@powerhousedao/e2e-utils": "workspace:*",
     "@powerhousedao/host-core": "workspace:*",
     "@powerhousedao/ph-cli": "workspace:*",
+    "@powerhousedao/reactor-group": "workspace:*",
     "@powerhousedao/registry": "workspace:*",
     "@powerhousedao/shared": "workspace:*",
     "@powerhousedao/switchboard": "workspace:*",

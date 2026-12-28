@@ -1,11 +1,10 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   retract,
 } from "@powerhousedao/shared/document-model";
@@ -86,7 +85,7 @@ describe("base-reducer 3: a write repeating a stored row's action id", () => {
 
   function add(id: string, offsetMs: number, actionId?: string): Action {
     return {
-      ...addModule({ id, name: id }),
+      ...addItem({ id, name: id }),
       ...(actionId === undefined ? {} : { id: actionId }),
       timestampUtcMs: new Date(base + offsetMs).toISOString(),
     };
@@ -125,10 +124,8 @@ describe("base-reducer 3: a write repeating a stored row's action id", () => {
   }
 
   async function modules(): Promise<string[]> {
-    const served = await module!.reactor.get<DocumentModelDocument>(docId);
-    return served.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const served = await module!.reactor.get<SampleDocument>(docId);
+    return served.state.global.items.map((entry) => entry.id);
   }
 
   it("re-derives the scope once in a plain reshuffle, however many rows it re-appends", async () => {

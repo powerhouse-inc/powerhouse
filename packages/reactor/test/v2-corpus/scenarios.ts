@@ -1,3 +1,4 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   Action,
@@ -5,7 +6,6 @@ import type {
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   createAction,
   deriveOperationId,
   redo,
@@ -13,7 +13,6 @@ import {
   undo,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -21,15 +20,13 @@ import type { InProcessReactorModule } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
 
-// Self-contained so it runs unchanged on a tree before stage 1.
-
 export const CORPUS_START = "2026-01-01T00:00:00.000Z";
 
 export const CORPUS_PATH = fileURLToPath(
   new URL("../fixtures/v2-corpus.json", import.meta.url),
 );
 
-export type CorpusKind = "document-model" | "drive";
+export type CorpusKind = "sample" | "drive";
 
 export type RecordedRow = {
   index: number;
@@ -95,10 +92,7 @@ export class CorpusContext {
     featureFlags: Partial<ReactorFeatureFlags> = {},
   ): Promise<Replica> {
     const module = await new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({ featureFlags })
       .buildModule();
     const replica = { name, module };
@@ -184,7 +178,7 @@ export function corpusDocument(kind: CorpusKind, id: string): PHDocument {
   const created =
     kind === "drive"
       ? driveDocumentModelModule.utils.createDocument()
-      : documentModelDocumentModelModule.utils.createDocument();
+      : Sample.utils.createDocument();
   return withSignaturePolicy(created as PHDocument, "legacy", {
     id,
     protocolVersions: { "base-reducer": 2 },
@@ -192,7 +186,7 @@ export function corpusDocument(kind: CorpusKind, id: string): PHDocument {
 }
 
 export const CORPUS_MODULES = {
-  "document-model": documentModelDocumentModelModule,
+  sample: Sample,
   drive: driveDocumentModelModule,
 } as unknown as Record<
   CorpusKind,
@@ -281,9 +275,9 @@ async function settle(
   return status;
 }
 
-function moduleAt(id: string, at: number): Action {
+function itemAt(id: string, at: number): Action {
   return {
-    ...addModule({ id, name: id }),
+    ...addItem({ id, name: id }),
     timestampUtcMs: new Date(at).toISOString(),
   };
 }
@@ -309,7 +303,7 @@ function folderAt(id: string, at: number): Action {
   };
 }
 
-const add = (id: string) => () => [addModule({ id, name: id })];
+const add = (id: string) => () => [addItem({ id, name: id })];
 
 export type Scenario = {
   name: string;
@@ -320,7 +314,7 @@ export type Scenario = {
 
 /** Ten minutes back, so it sorts before everything local. */
 const early = (ctx: CorpusContext, id: string, offsetMs = 0) =>
-  moduleAt(id, ctx.now() - 600_000 + offsetMs);
+  itemAt(id, ctx.now() - 600_000 + offsetMs);
 
 async function twoUndos(ctx: CorpusContext, r: Replica): Promise<void> {
   await ctx.execute(r, add("a"));
@@ -362,32 +356,32 @@ export const SCENARIOS: Scenario[] = [
     name: "rewind-stamped-before-window",
     source:
       "load-rewind: re-appends a live row stamped before the conflict window",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      await ctx.execute(r, () => [moduleAt("x", base + 30)]);
-      await ctx.execute(r, () => [moduleAt("y", base + 10)]);
-      await ctx.load(r, [ctx.operation(moduleAt("z", base + 20), 0)]);
+      await ctx.execute(r, () => [itemAt("x", base + 30)]);
+      await ctx.execute(r, () => [itemAt("y", base + 10)]);
+      await ctx.load(r, [ctx.operation(itemAt("z", base + 20), 0)]);
     },
   },
   {
     name: "rewind-predecessor-rule",
     source:
       "load-rewind: re-appends a live row the predecessor rule leaves out",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      const a = moduleAt("a", base);
+      const a = itemAt("a", base);
       await ctx.load(r, [
         ctx.operation(a, 0),
-        ctx.operation(moduleAt("b", base + 10), 1),
-        ctx.operation(moduleAt("c", base + 20), 2),
+        ctx.operation(itemAt("b", base + 10), 1),
+        ctx.operation(itemAt("c", base + 20), 2),
       ]);
       await ctx.load(r, [
         ctx.operation(a, 10),
-        ctx.operation(moduleAt("d", base + 15), 11),
+        ctx.operation(itemAt("d", base + 15), 11),
       ]);
     },
   },
@@ -395,38 +389,38 @@ export const SCENARIOS: Scenario[] = [
     name: "rewind-earlier-head",
     source:
       "load-rewind: re-appends a row stored after the earlier head it rewinds to",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      await ctx.execute(r, () => [moduleAt("p", base)]);
-      await ctx.load(r, [ctx.operation(moduleAt("q", base - 10), 0)]);
-      await ctx.execute(r, () => [moduleAt("r", base - 20)]);
-      await ctx.load(r, [ctx.operation(moduleAt("s", base - 15), 0)]);
+      await ctx.execute(r, () => [itemAt("p", base)]);
+      await ctx.load(r, [ctx.operation(itemAt("q", base - 10), 0)]);
+      await ctx.execute(r, () => [itemAt("r", base - 20)]);
+      await ctx.load(r, [ctx.operation(itemAt("s", base - 15), 0)]);
     },
   },
   {
     name: "rewind-moves-local-undo",
     source:
       "load-rewind: keeps an undo the reshuffle moves on the operation it undid",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      await ctx.execute(r, () => [moduleAt("x", base - 120_000)]);
+      await ctx.execute(r, () => [itemAt("x", base - 120_000)]);
       await ctx.execute(r, () => [undo()]);
-      await ctx.load(r, [ctx.operation(moduleAt("z", base - 90_000), 0)]);
+      await ctx.load(r, [ctx.operation(itemAt("z", base - 90_000), 0)]);
     },
   },
   {
     name: "rewind-moves-peer-undo",
     source: "load-rewind: keeps a peer's undo on the operation it undid",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      await ctx.load(r, [ctx.operation(moduleAt("x", base), 0)]);
-      await ctx.execute(r, () => [moduleAt("w", base + 20)]);
+      await ctx.load(r, [ctx.operation(itemAt("x", base), 0)]);
+      await ctx.execute(r, () => [itemAt("w", base + 20)]);
       await ctx.load(r, [
         ctx.operation(peerNoop("peer-undo", base + 10), 1, 1),
       ]);
@@ -435,7 +429,7 @@ export const SCENARIOS: Scenario[] = [
   {
     name: "append-peer-undo",
     source: "load-append-undo: keeps a peer's undo on the operation it undid",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const undoing = await ctx.replica("undoing");
       const receiving = await ctx.replica("receiving");
@@ -457,21 +451,21 @@ export const SCENARIOS: Scenario[] = [
     name: "noop-headed-reshuffle-local",
     source:
       "load-noop-head: derives the same state on every path as the live op set",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       const base = ctx.now() + 60_000;
-      await ctx.execute(r, () => [moduleAt("x", base - 20_000)]);
-      await ctx.execute(r, () => [moduleAt("w", base - 10_000)]);
-      await ctx.execute(r, () => [moduleAt("y", base - 120_000)]);
+      await ctx.execute(r, () => [itemAt("x", base - 20_000)]);
+      await ctx.execute(r, () => [itemAt("w", base - 10_000)]);
+      await ctx.execute(r, () => [itemAt("y", base - 120_000)]);
       await ctx.execute(r, () => [undo()]);
-      await ctx.load(r, [ctx.operation(moduleAt("z", base - 30_000), 0)]);
+      await ctx.load(r, [ctx.operation(itemAt("z", base - 30_000), 0)]);
     },
   },
   {
     name: "double-undo",
     source: "effective-ops-rules (i): two consecutive UNDOs",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       await twoUndos(ctx, await ctx.replica("a"));
     },
@@ -480,7 +474,7 @@ export const SCENARIOS: Scenario[] = [
     name: "double-undo-then-reshuffle",
     source:
       "effective-ops-rules (i): keeps both undone across a load reshuffle",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await twoUndos(ctx, r);
@@ -491,7 +485,7 @@ export const SCENARIOS: Scenario[] = [
     name: "double-undo-then-backdated-execute",
     source:
       "effective-ops-rules (i): keeps both undone across a backdated execute",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a", { documentDecisions: true });
       await twoUndos(ctx, r);
@@ -502,7 +496,7 @@ export const SCENARIOS: Scenario[] = [
     name: "undo-then-redo-refused",
     source:
       "effective-ops-rules (ii): REDO is refused once the stream holds a NOOP marker",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await ctx.execute(r, add("a"));
@@ -515,7 +509,7 @@ export const SCENARIOS: Scenario[] = [
     name: "undo-reexecute-undo",
     source:
       "effective-ops-rules (ii): one effective set when the undone action is executed again",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await ctx.execute(r, add("a"));
@@ -529,7 +523,7 @@ export const SCENARIOS: Scenario[] = [
     name: "reshuffle-reappends-local-noop",
     source:
       "effective-ops-rules (iii): an UNDO after a reshuffle re-appended a local NOOP",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await reshuffledUndo(ctx, r);
@@ -540,7 +534,7 @@ export const SCENARIOS: Scenario[] = [
     name: "reshuffle-reappends-local-noop-over-two",
     source:
       "effective-ops-rules (iii): the later UNDO is accepted and changes nothing",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await ctx.execute(r, () => [early(ctx, "m0", 60_000)]);
@@ -553,7 +547,7 @@ export const SCENARIOS: Scenario[] = [
   {
     name: "content-headed-reshuffle",
     source: "effective-ops-rules (iv): a content-headed reshuffle",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await ctx.execute(r, add("x"));
@@ -563,7 +557,7 @@ export const SCENARIOS: Scenario[] = [
   {
     name: "noop-headed-reshuffle-peer",
     source: "effective-ops-rules (iv): a NOOP-headed reshuffle",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await ctx.execute(r, add("m0"));
@@ -576,7 +570,7 @@ export const SCENARIOS: Scenario[] = [
     name: "incoming-noop-sorts-first",
     source:
       "load-noop-skip: keeps the reshuffle's skip when the NOOP sorts first",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await undoneDocument(ctx, r);
@@ -588,14 +582,14 @@ export const SCENARIOS: Scenario[] = [
   {
     name: "local-noop-reappended",
     source: "load-noop-skip: leaves a re-appended local NOOP's skip at zero",
-    kind: "document-model",
+    kind: "sample",
     run: async (ctx) => {
       const r = await ctx.replica("a");
       await undoneDocument(ctx, r);
       await ctx.load(r, [
         incoming(ctx, {
           id: "incoming-module",
-          type: "ADD_MODULE",
+          type: "ADD_ITEM",
           input: { id: "m1", name: "m1" },
         }),
       ]);

@@ -1,19 +1,21 @@
+import {
+  addItem,
+  sampleStateReducer,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   deriveScope,
-  documentModelStateReducer,
   generateId,
   redoTarget,
   retract,
   undoTarget,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { upgradeDocumentAction } from "../../src/actions/index.js";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
@@ -51,7 +53,7 @@ const backends: [string, () => Promise<Setup>][] = [
   ["Postgres", createTestOperationStorePostgres],
 ];
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 const globalOf = (document: PHDocument): unknown =>
   (document.state as unknown as { global: unknown }).global;
@@ -67,7 +69,7 @@ type Scenario = {
 };
 
 function add(id: string, actionId?: string): Row {
-  const action = addModule({ id, name: id });
+  const action = addItem({ id, name: id });
   return {
     action: actionId === undefined ? action : { ...action, id: actionId },
   };
@@ -144,7 +146,7 @@ describe.each(backends)("tail predicate agreement on %s", (_name, create) => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -184,7 +186,7 @@ describe.each(backends)("tail predicate agreement on %s", (_name, create) => {
   async function cold(docId: string) {
     const rows = (await setup.store.getSince(docId, "global", BRANCH, -1))
       .results;
-    const state = documentModelDocumentModelModule.utils.createState();
+    const state = Sample.utils.createState();
     const initial = {
       header: {},
       state,
@@ -195,7 +197,7 @@ describe.each(backends)("tail predicate agreement on %s", (_name, create) => {
     const derived = deriveScope(
       initial,
       rows,
-      () => documentModelStateReducer as never,
+      () => sampleStateReducer as never,
       "global",
     );
     return { rows, ...derived };
@@ -212,7 +214,7 @@ describe.each(backends)("tail predicate agreement on %s", (_name, create) => {
       await append(docId, base(ids));
 
       const registry = new DocumentModelRegistry();
-      registry.registerModules(documentModelDocumentModelModule);
+      registry.registerModules(Sample);
       const writeCache = new KyselyWriteCache(
         setup.keyframeStore,
         setup.store,

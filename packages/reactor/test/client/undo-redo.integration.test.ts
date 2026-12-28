@@ -1,7 +1,7 @@
+import { type SampleDocument, Sample } from "document-model/test/sample";
 import type {
   Action,
   ActionSigner,
-  DocumentModelDocument,
   DocumentModelModule,
   Operation,
   PeerCapability,
@@ -10,7 +10,6 @@ import type {
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   createPresignedHeader,
   createReducer,
   generateActionId,
@@ -19,7 +18,6 @@ import {
   synthesizedActionId,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../src/actions/index.js";
 import type { IReactorClient } from "../../src/client/types.js";
@@ -30,7 +28,7 @@ import type { IReadGate } from "../../src/decision/read-gate.js";
 import { verifyActionSignature } from "../../src/signer/verify-action-signature.js";
 import {
   createBaseReducer3Document,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
   withBaseReducer3,
 } from "../factories.js";
@@ -97,14 +95,14 @@ async function stream(id: string, scope = "global"): Promise<Operation[]> {
 }
 
 async function moduleIds(id: string): Promise<string[]> {
-  const document = await client.get<DocumentModelDocument>(id);
-  return document.state.global.specifications[0].modules.map(
-    (entry) => entry.id,
-  );
+  const document = await client.get<SampleDocument>(id);
+  return document.state.global.items.map((entry) => entry.id);
 }
 
 async function add(id: string, moduleId: string): Promise<void> {
-  await client.execute(id, "main", [addModule({ id: moduleId, name: "m" })]);
+  await client.execute(id, "main", [
+    Sample.actions.addItem({ id: moduleId, name: "m" }),
+  ]);
 }
 
 describe("ReactorClient undo and redo on base-reducer 3", () => {
@@ -400,7 +398,7 @@ describe.each([1, 2] as const)(
     it("submits UNDO and REDO", async () => {
       await build();
       const id = await createDocument(
-        createDocModelDocument({
+        createSampleDocument({
           protocolVersions: { "base-reducer": version },
         }),
       );
@@ -434,7 +432,7 @@ describe.each([1, 2] as const)(
     it("resolves no undo targets", async () => {
       await build();
       const id = await createDocument(
-        createDocModelDocument({
+        createSampleDocument({
           protocolVersions: { "base-reducer": version },
         }),
       );
@@ -469,7 +467,7 @@ describe.each([1, 2] as const)(
       };
       await build([], [], gate);
       const id = await createDocument(
-        createDocModelDocument({
+        createSampleDocument({
           protocolVersions: { "base-reducer": version },
         }),
       );
@@ -505,9 +503,7 @@ describe("ReactorClient on a base-reducer number it does not know", () => {
       client = await new ReactorClientBuilder()
         .withReactorBuilder(
           new ReactorBuilder()
-            .withDocumentModelSources([
-              documentModelDocumentModelModule as never,
-            ])
+            .withDocumentModelSources([Sample])
             .withExecutorConfig({ featureFlags: { undoV3 } })
             .withPeerCapabilities([baseReducerSupporting(supported)]),
         )
@@ -515,7 +511,7 @@ describe("ReactorClient on a base-reducer number it does not know", () => {
         .build();
       reactor = (client as unknown as { reactor: IReactor }).reactor;
       const id = await createDocument(
-        createDocModelDocument({
+        createSampleDocument({
           protocolVersions: { "base-reducer": 7, signature: 2 },
         }),
       );

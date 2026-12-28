@@ -26,7 +26,7 @@ import { createRequire } from "node:module";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { initializeAndStartAPI } from "../src/server.js";
 
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "powerhouse/reactor-group";
 const DRIVE_TYPE = "powerhouse/document-drive";
 
 // The SDK is reactor-mcp's dependency; reactor-api does not declare it.

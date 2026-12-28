@@ -17,17 +17,9 @@ import {
   driveDocumentModelModule,
   setDriveName,
 } from "@powerhousedao/shared/document-drive";
-import type {
-  DocumentModelDocument,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
+import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import {
-  DocumentModelController,
-  documentModelDocumentModelModule,
-  setModelDescription,
-  setModelName,
-} from "document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import {
   afterAll,
   afterEach,
@@ -37,6 +29,10 @@ import {
   it,
   vi,
 } from "vitest";
+import {
+  type ReactorGroupDocument,
+  ReactorGroupController,
+} from "./reactor-group-controller.js";
 
 const SWITCHBOARD_URL =
   process.env.SWITCHBOARD_URL ?? "http://localhost:4001/graphql";
@@ -50,7 +46,7 @@ const writer = new GraphQLReactorClient({
   signer: await testSigner("0x00000000000000000000000000000000000000e5", {
     app: "e2e-test",
   }),
-  documentModels: [driveDocumentModelModule, documentModelDocumentModelModule],
+  documentModels: [driveDocumentModelModule, ReactorGroupV1],
   realtime: false,
 });
 
@@ -73,10 +69,10 @@ async function createDriveOnSwitchboard(name: string): Promise<string> {
   return driveId;
 }
 
-/** A document model created in `driveId` by the signing writer. */
+/** A group created in `driveId` by the signing writer. */
 async function createDocumentInDrive(driveId: string): Promise<string> {
   const created = await writer.create(
-    await writer.newDocument("powerhouse/document-model"),
+    await writer.newDocument("powerhouse/reactor-group"),
     driveId,
   );
   createdDocumentIds.push(created.header.id);
@@ -89,10 +85,7 @@ async function createLocalReactor(
   const renown = await new RenownBuilder("Test Local").build();
 
   const reactorBuilder = new ReactorBuilder()
-    .withDocumentModelSources([
-      driveDocumentModelModule,
-      documentModelDocumentModelModule,
-    ])
+    .withDocumentModelSources([driveDocumentModelModule, ReactorGroupV1])
     .withChannelScheme(ChannelScheme.CONNECT)
     .withSignalHandlers();
 
@@ -187,8 +180,10 @@ describe("Remote drive sync via CONNECT channel", () => {
 
     // 5. Mutate the document on switchboard
     await writer.execute(documentId, "main", [
-      setModelName({ name: "SyncedModel" }),
-      setModelDescription({ description: "Synced from switchboard" }),
+      ReactorGroupV1.actions.setGroupName({ name: "SyncedModel" }),
+      ReactorGroupV1.actions.setGroupDescription({
+        description: "Synced from switchboard",
+      }),
     ]);
 
     // 6. Wait for the document to sync to the local reactor
@@ -197,7 +192,7 @@ describe("Remote drive sync via CONNECT channel", () => {
     // 7. Poll until the operations are synced
     await waitForSync(async () => {
       const localDoc =
-        await clientModule?.client.get<DocumentModelDocument>(documentId);
+        await clientModule?.client.get<ReactorGroupDocument>(documentId);
       const ops = await clientModule?.client.getOperations(documentId);
       expect(localDoc).toBeDefined();
       expect(ops).toBeDefined();
@@ -205,7 +200,7 @@ describe("Remote drive sync via CONNECT channel", () => {
       expect(localDoc!.state.global.description).toBe(
         "Synced from switchboard",
       );
-      expect(localDoc!.header.documentType).toBe("powerhouse/document-model");
+      expect(localDoc!.header.documentType).toBe("powerhouse/reactor-group");
     });
   });
 
@@ -227,15 +222,17 @@ describe("Remote drive sync via CONNECT channel", () => {
 
     // 6. Execute operations locally on the reactor
     await clientModule.client.execute(documentId, "main", [
-      setModelName({ name: "LocallySetModel" }),
-      setModelDescription({ description: "Set via local reactor" }),
+      ReactorGroupV1.actions.setGroupName({ name: "LocallySetModel" }),
+      ReactorGroupV1.actions.setGroupDescription({
+        description: "Set via local reactor",
+      }),
     ]);
 
     const ops = await clientModule.client.getOperations(documentId);
     // 7. Wait for the local operations to sync to switchboard
     await waitForSync(async () => {
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        ReactorGroupController,
         {
           client,
           documentId,
@@ -265,14 +262,14 @@ describe("Remote drive sync via CONNECT channel", () => {
     // 4. Apply multiple sequential mutations on switchboard
     for (let i = 1; i <= 3; i++) {
       await writer.execute(documentId, "main", [
-        setModelName({ name: `Iteration-${i}` }),
+        ReactorGroupV1.actions.setGroupName({ name: `Iteration-${i}` }),
       ]);
     }
 
     // 5. Wait for the final state to sync
     await waitForSync(async () => {
       const localDoc =
-        await clientModule?.client.get<DocumentModelDocument>(documentId);
+        await clientModule?.client.get<ReactorGroupDocument>(documentId);
       expect(localDoc).toBeDefined();
       expect(localDoc!.state.global.name).toBe("Iteration-3");
     });
@@ -321,7 +318,7 @@ describe("Remote drive sync via CONNECT channel", () => {
         .callTool({
           name: "createDocument",
           arguments: {
-            documentType: "powerhouse/document-model",
+            documentType: "powerhouse/reactor-group",
             name: "MCP Doc",
             driveId,
           },
@@ -333,8 +330,10 @@ describe("Remote drive sync via CONNECT channel", () => {
       // 5. The writes a signing client makes in the drive sync
       const documentId = await createDocumentInDrive(driveId);
       await writer.execute(documentId, "main", [
-        setModelName({ name: "McpModel" }),
-        setModelDescription({ description: "Created via MCP" }),
+        ReactorGroupV1.actions.setGroupName({ name: "McpModel" }),
+        ReactorGroupV1.actions.setGroupDescription({
+          description: "Created via MCP",
+        }),
       ]);
 
       // 6. Wait for the document to sync to the local reactor
@@ -342,7 +341,7 @@ describe("Remote drive sync via CONNECT channel", () => {
 
       await waitForSync(async () => {
         const localDoc =
-          await clientModule?.client.get<DocumentModelDocument>(documentId);
+          await clientModule?.client.get<ReactorGroupDocument>(documentId);
         expect(localDoc).toBeDefined();
         expect(localDoc!.state.global.name).toBe("McpModel");
         expect(localDoc!.state.global.description).toBe("Created via MCP");

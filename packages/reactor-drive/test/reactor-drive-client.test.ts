@@ -227,10 +227,10 @@ describe("ReactorDriveClient", () => {
   it("addFile submits CREATE+UPGRADE and ADD_RELATIONSHIP as a single executeBatch with the link depending on create", async () => {
     const { reactor, executeBatch, execute, create, get } = createMockReactor();
     get.mockResolvedValue({
-      header: { id: "file-1", documentType: "powerhouse/document-model" },
+      header: { id: "file-1", documentType: "test/sample" },
     });
     const client = new ReactorDriveClient({ ...reactor, readModel: view });
-    const doc = makeFileDoc("file-1", "powerhouse/document-model");
+    const doc = makeFileDoc("file-1", "test/sample");
 
     await client.addFile("drive-1", doc);
 
@@ -262,7 +262,7 @@ describe("ReactorDriveClient", () => {
       metadata: {
         kind: "file",
         parentFolderId: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     });
   });
@@ -270,10 +270,10 @@ describe("ReactorDriveClient", () => {
   it("addFile under a parentFolder records parentFolderId in metadata", async () => {
     const { reactor, executeBatch, get } = createMockReactor();
     get.mockResolvedValue({
-      header: { id: "file-1", documentType: "powerhouse/document-model" },
+      header: { id: "file-1", documentType: "test/sample" },
     });
     const client = new ReactorDriveClient({ ...reactor, readModel: view });
-    const doc = makeFileDoc("file-1", "powerhouse/document-model");
+    const doc = makeFileDoc("file-1", "test/sample");
 
     await client.addFile("drive-1", doc, "parent-folder");
 
@@ -286,7 +286,7 @@ describe("ReactorDriveClient", () => {
       metadata: {
         kind: "file",
         parentFolderId: "parent-folder",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     });
   });
@@ -299,7 +299,7 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "old",
         parentFolder: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     const { reactor, rename, execute } = createMockReactor();
@@ -363,7 +363,7 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "doc",
         parentFolder: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     const { reactor, execute, deleteDocument } = createMockReactor();
@@ -391,14 +391,14 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "a.md",
         parentFolder: "folder",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
       {
         id: "file-2",
         kind: "file",
         name: "b.md",
         parentFolder: "sub",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     const { reactor, execute, deleteDocument } = createMockReactor();
@@ -481,7 +481,7 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "doc.md",
         parentFolder: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
       { id: "target", kind: "folder", name: "T", parentFolder: null },
     ]);
@@ -510,7 +510,7 @@ describe("ReactorDriveClient", () => {
       metadata: {
         kind: "file",
         parentFolderId: "target",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     });
   });
@@ -560,14 +560,14 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "a.md",
         parentFolder: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
       {
         id: "nested-file",
         kind: "file",
         name: "b.md",
         parentFolder: "root-folder",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     const { reactor } = createMockReactor();
@@ -611,7 +611,7 @@ describe("ReactorDriveClient", () => {
         kind: "file",
         name: "a.md",
         parentFolder: null,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     ]);
     const { reactor } = createMockReactor();
@@ -627,7 +627,7 @@ describe("ReactorDriveClient", () => {
     expect(file).toMatchObject({
       kind: "file",
       name: "a.md",
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
     });
     const folder = page.results.find((n) => n.id === "folder");
     expect(folder).toMatchObject({ kind: "folder", name: "F" });

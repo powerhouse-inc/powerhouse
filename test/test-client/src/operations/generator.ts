@@ -1,7 +1,7 @@
 import type { Action } from "@powerhousedao/shared/document-model";
 import type { TestDocument } from "../types.js";
 import { MAX_OPS_PER_CALL, MIN_OPS_PER_CALL } from "../types.js";
-import { generateDocumentModelOperation } from "./document-model-ops.js";
+import { generateGroupOperation } from "./group-ops.js";
 
 export function generateOperations(doc: TestDocument): Action[] {
   const count =
@@ -11,7 +11,7 @@ export function generateOperations(doc: TestDocument): Action[] {
   const operations: Action[] = [];
 
   for (let i = 0; i < count; i++) {
-    const operation = generateDocumentModelOperation(doc);
+    const operation = generateGroupOperation(doc);
     operations.push(operation);
   }
 
@@ -29,7 +29,7 @@ export function createTestDocument(
     parentId,
     createdAt: Date.now(),
     operationCount: 0,
-    moduleIds: [],
+    memberAddresses: [],
     folderIds: [],
     fileIds: [],
   };

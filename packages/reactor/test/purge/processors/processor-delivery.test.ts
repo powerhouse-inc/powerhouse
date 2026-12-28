@@ -1,3 +1,4 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   generateId,
   isPurgeMarker,
@@ -7,12 +8,11 @@ import type {
   IProcessor,
   ProcessorFilter,
 } from "@powerhousedao/shared/processors";
-import { setModelName } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { IOperationIndex } from "../../../src/cache/operation-index-types.js";
 import type { ProcessorManager } from "../../../src/processors/processor-manager.js";
 import type { PagedResults } from "../../../src/shared/types.js";
-import { createDocModelDocument, deferred } from "../../factories.js";
+import { createSampleDocument, deferred } from "../../factories.js";
 import {
   createTestDatabase,
   legacyDrive,
@@ -23,7 +23,7 @@ import {
 } from "../executor/harness.js";
 
 const DRIVE_TYPE = "powerhouse/document-drive";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 type Recorder = IProcessor & {
   events: string[];
@@ -77,14 +77,14 @@ describe("processor delivery around erasure [Postgres]", () => {
   }
 
   async function createDeletedDocument(): Promise<string> {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     const documentId = document.header.id;
     await succeeded(host.reactor, (await host.reactor.create(document)).id);
     await succeeded(
       host.reactor,
       (
         await host.reactor.execute(documentId, "main", [
-          setModelName({ name: "personal" }),
+          setSampleName({ name: "personal" }),
         ])
       ).id,
     );

@@ -200,7 +200,7 @@ describe("BaseOperations Operations", () => {
       );
       updatedDoc = reducer(
         updatedDoc,
-        addDocumentType({ documentType: "powerhouse/document-model" }),
+        addDocumentType({ documentType: "test/sample" }),
       );
       updatedDoc = reducer(
         updatedDoc,
@@ -211,7 +211,7 @@ describe("BaseOperations Operations", () => {
         "powerhouse/budget",
       );
       expect(updatedDoc.state.global.allowedDocumentTypes).toContain(
-        "powerhouse/document-model",
+        "test/sample",
       );
       expect(updatedDoc.state.global.allowedDocumentTypes).toContain(
         "custom/type",

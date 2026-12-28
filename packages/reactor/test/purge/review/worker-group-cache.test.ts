@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
-  addModule,
   baseCreateDocument,
   deriveOperationId,
   createReducer,
@@ -17,10 +17,7 @@ import {
   type PHBaseState,
   type StateReducer,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteDocumentAction } from "../../../src/actions/index.js";
 import { buildSingleJobMeta } from "../../../src/core/utils.js";
@@ -30,7 +27,7 @@ import {
 } from "../../../src/executor/worker/build-worker-executor.js";
 import type { InitMessage } from "../../../src/executor/worker/protocol.js";
 import type { Job } from "../../../src/queue/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../../utils/signed-as.js";
 import {
   createTestDatabase,
@@ -202,7 +199,7 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
       trustPolicy: TRUST_ANY_SIGNER,
     });
     const byName: Record<string, unknown> = {
-      documentModel: documentModelDocumentModelModule,
+      documentModel: Sample,
       drive: driveDocumentModelModule,
       group: groupModule,
       trust: TRUST_ANY_SIGNER,
@@ -214,7 +211,7 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
       init: {
         models: [
           {
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             version: "1",
             spec: spec("documentModel"),
           },
@@ -293,20 +290,16 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
     ]);
 
     // Referencer Y runs on W2; its member-signed op makes W2 read and cache G.
-    const y = createDocModelDocument({ id: generateId() });
+    const y = createSampleDocument({ id: generateId() });
     await succeeded(host.reactor, (await host.reactor.create(y)).id);
     await onW2(mutation(y.header.id, "auth", [grants(groupId)]));
     await onW2(
       mutation(y.header.id, "global", [
-        await signedAs(
-          addModule({ id: "y1", name: "y1" }),
-          MEMBER,
-          y.header.id,
-        ),
+        await signedAs(addItem({ id: "y1", name: "y1" }), MEMBER, y.header.id),
       ]),
     );
     expect(await globalOps(y.header.id)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
 
     // Y is deleted and purged on its worker; then G on its own.
@@ -326,14 +319,14 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
     await expectPurged(host.db, groupId);
 
     // A submitted grant naming the purged G is refused on both executors.
-    const zHost = createDocModelDocument({ id: generateId() });
+    const zHost = createSampleDocument({ id: generateId() });
     await succeeded(host.reactor, (await host.reactor.create(zHost)).id);
     const refused = await settled(
       host.reactor,
       (await host.reactor.execute(zHost.header.id, "main", [grants(groupId)]))
         .id,
     );
-    const zW2 = createDocModelDocument({ id: generateId() });
+    const zW2 = createSampleDocument({ id: generateId() });
     await succeeded(host.reactor, (await host.reactor.create(zW2)).id);
     const refusedOnW2 = await w2.executor.executeJob(
       mutation(zW2.header.id, "auth", [grants(groupId)]),
@@ -351,7 +344,7 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
     );
     const hostJob = await host.reactor.execute(zHost.header.id, "main", [
       await signedAs(
-        addModule({ id: "zh", name: "zh" }),
+        addItem({ id: "zh", name: "zh" }),
         MEMBER,
         zHost.header.id,
       ),
@@ -365,7 +358,7 @@ describe("r1: a worker that read a group keeps it after the group's purge [Postg
     const w2Result = await w2.executor.executeJob(
       mutation(zW2.header.id, "global", [
         await signedAs(
-          addModule({ id: "zw", name: "zw" }),
+          addItem({ id: "zw", name: "zw" }),
           MEMBER,
           zW2.header.id,
         ),

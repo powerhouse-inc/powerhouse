@@ -1,14 +1,10 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import {
   driveDocumentModelModule,
   type DocumentDriveDocument,
 } from "@powerhousedao/shared/document-drive";
-import type {
-  Action,
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
+import type { Action, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   positionalOperations,
   retract,
@@ -19,7 +15,7 @@ import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
 import {
   createBaseReducer3Document,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
   undoV3Flags,
 } from "../factories.js";
@@ -73,7 +69,7 @@ describe("base-reducer 3 timestamp ties", () => {
 
   const base = Date.now() + 60_000;
   const at = (name: string, ms: number, actionId?: string): Action => ({
-    ...addModule({ id: name, name }),
+    ...addItem({ id: name, name }),
     ...(actionId ? { id: actionId } : {}),
     timestampUtcMs: new Date(base + ms).toISOString(),
   });
@@ -100,14 +96,12 @@ describe("base-reducer 3 timestamp ties", () => {
   }
 
   async function view(module: InProcessReactorModule, docId: string) {
-    const document = await module.reactor.get<DocumentModelDocument>(docId);
+    const document = await module.reactor.get<SampleDocument>(docId);
     return {
       positional: positionalOperations(await storedRows(module, docId)).map(
         (operation) => (operation.action.input as { id: string }).id,
       ),
-      modules: document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      ),
+      modules: document.state.global.items.map((entry) => entry.id),
     };
   }
 
@@ -252,7 +246,7 @@ describe("base-reducer 3 timestamp ties", () => {
     const orders: string[][] = [];
     for (const documentDecisions of [false, true]) {
       const module = await build(undefined, documentDecisions);
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": 2 },
       });
@@ -367,7 +361,7 @@ describe("base-reducer 3 timestamp ties", () => {
       const docId = await shared(origin, replica);
 
       vi.useFakeTimers({ toFake: ["Date"] });
-      const edit = addModule({ id: "e", name: "e" });
+      const edit = addItem({ id: "e", name: "e" });
       const tiedUndo = retract(edit.id);
       expect(tiedUndo.timestampUtcMs).toBe(edit.timestampUtcMs);
       if (jobs === "one job") {
@@ -385,7 +379,7 @@ describe("base-reducer 3 timestamp ties", () => {
       await replicate(origin, replica, docId);
 
       const expected = {
-        types: ["ADD_MODULE", "RETRACT"],
+        types: ["ADD_ITEM", "RETRACT"],
         modules: [] as string[],
       };
       for (const module of [origin, replica]) {

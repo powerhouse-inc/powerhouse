@@ -44,9 +44,13 @@ import {
   type IReactor,
 } from "@powerhousedao/reactor";
 import Pyroscope from "@pyroscope/nodejs";
-import { initializeAuth } from "@powerhousedao/shared/document-model";
-import type { Action } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import {
+  actionSignerIdentity,
+  initializeAuth,
+  type ISigner,
+} from "@powerhousedao/shared/document-model";
+import { signFor, testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 import { Kysely, PostgresDialect } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { execFileSync } from "node:child_process";
@@ -55,6 +59,7 @@ import { basename, dirname, join } from "node:path";
 import { Pool } from "pg";
 import {
   AUTH_LEVELS,
+  BENCH_ADMIN_ADDRESS,
   BENCH_WRITER_ADDRESS,
   buildGrants,
   flagsFor,
@@ -133,69 +138,24 @@ function formatPercentiles(p: Percentiles): string {
 }
 
 function createAction(docIndex: number, opIndex: number) {
-  const actions = documentModelDocumentModelModule.actions;
+  const actions = Sample.actions;
   const actionCreators = [
     {
-      name: "setModelName",
+      name: "setSampleName",
       create: () =>
-        actions.setModelName({ name: `Model-${docIndex}-op${opIndex}` }),
+        actions.setSampleName({ name: `Model-${docIndex}-op${opIndex}` }),
     },
     {
-      name: "setModelDescription",
+      name: "setSampleDescription",
       create: () =>
-        actions.setModelDescription({
+        actions.setSampleDescription({
           description: `Description for document ${docIndex}, operation ${opIndex}`,
         }),
-    },
-    {
-      name: "setAuthorName",
-      create: () =>
-        actions.setAuthorName({
-          authorName: `Author-${docIndex}-op${opIndex}`,
-        }),
-    },
-    {
-      name: "setAuthorWebsite",
-      create: () =>
-        actions.setAuthorWebsite({
-          authorWebsite: `https://example-${docIndex}-${opIndex}.com`,
-        }),
-    },
-    {
-      name: "setModelExtension",
-      create: () => actions.setModelExtension({ extension: `.ext${opIndex}` }),
-    },
-    {
-      name: "setModelId",
-      create: () =>
-        actions.setModelId({ id: `org/model-${docIndex}-v${opIndex}` }),
     },
   ];
 
   const creator = actionCreators[opIndex % actionCreators.length];
-  return { action: signedBy(creator.create()), actionType: creator.name };
-}
-
-/**
- * Stamps the signer context an auth decision reads a subject from.
- *
- * No crypto is involved and none is needed: this driver registers no signature
- * verifier, so verification returns on its first line. What matters is that
- * `subject.address` is defined, because an anonymous subject matches only an
- * `{ anyone }` principal and every address- and group-scoped grant in the
- * policy would be dead.
- */
-function signedBy<A extends Action>(action: A): A {
-  return {
-    ...action,
-    context: {
-      signer: {
-        user: { address: BENCH_WRITER_ADDRESS, networkId: "1", chainId: 1 },
-        app: { name: "reactor-direct", key: "reactor-direct" },
-        signatures: [],
-      },
-    },
-  } as A;
+  return { action: creator.create(), actionType: creator.name };
 }
 
 async function waitForJob(
@@ -225,35 +185,28 @@ async function waitForJob(
 
 async function createDocument(
   reactor: IReactor,
+  creator: ISigner,
   name: string,
 ): Promise<string> {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   document.header.name = name;
 
-  const jobInfo = await reactor.create(document);
+  const jobInfo = await reactor.create(document, creator);
   await waitForJob(reactor, jobInfo.id);
 
   return document.header.id;
 }
 
-/**
- * Installs a policy on a document so enforcement has something to enforce.
- *
- * An uninitialized policy leaves the document open and `evaluate` returns allow
- * before reading a single grant, so without this every auth level measures the
- * same fast path and the sweep reports enforcement as free.
- *
- * The document is created unsigned and therefore has no creator, so the grant
- * list must keep auth administration reachable on its own; `buildGrants` always
- * emits that grant.
- */
 async function seedPolicy(
   reactor: IReactor,
   documentId: string,
+  creator: ISigner,
   policyShape: PolicyShape,
 ): Promise<void> {
-  const action = signedBy(
+  const action = await signFor(
+    creator,
     initializeAuth({ version: 1, grants: buildGrants(policyShape) }),
+    documentId,
   );
   const jobInfo = await reactor.execute(documentId, "main", [action]);
   await waitForJob(reactor, jobInfo.id);
@@ -289,6 +242,7 @@ async function assertPolicyInstalled(
 
 async function performOperations(
   reactor: IReactor,
+  writer: ISigner,
   documentId: string,
   docIndex: number,
   operationCount: number,
@@ -308,7 +262,7 @@ async function performOperations(
     const actionTypes: string[] = [];
     for (let j = i; j < batchEnd; j++) {
       const { action, actionType } = createAction(docIndex, j + 1);
-      actions.push(action);
+      actions.push(await signFor(writer, action, documentId));
       actionTypes.push(actionType);
     }
 
@@ -787,8 +741,25 @@ async function main() {
       }`,
     );
 
+    const creator = await testSigner(BENCH_ADMIN_ADDRESS);
+    const writer = await testSigner(BENCH_WRITER_ADDRESS);
+    const identities = [creator, writer].map((signer) =>
+      actionSignerIdentity(signer),
+    );
     const reactorModule = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule])
+      .withTrustPolicy({
+        authorizeSigner: ({ user }, key) =>
+          Promise.resolve(
+            identities.some(
+              (identity) =>
+                identity.app.key === key &&
+                identity.user.address === user.address &&
+                identity.user.chainId === user.chainId &&
+                identity.user.networkId === user.networkId,
+            ),
+          ),
+      })
+      .withDocumentModelSources([Sample])
       .withKysely(db as Kysely<Database>)
       .withMigrationStrategy("none")
       .withExecutorConfig({ featureFlags, batchApplies })
@@ -827,6 +798,7 @@ async function main() {
     const overallStartTime = Date.now();
 
     let documentIds: string[];
+    let initialGlobalRevision = 0;
 
     if (docId) {
       // Verify and load existing document
@@ -834,6 +806,7 @@ async function main() {
       try {
         const doc = await reactor.get(docId);
         console.log(`  Found document: ${doc.header.name || "(unnamed)"}`);
+        initialGlobalRevision = doc.header.revision.global ?? 0;
         documentIds = [docId];
       } catch (error) {
         throw new Error(
@@ -861,9 +834,9 @@ async function main() {
       const expectedGrants = buildGrants(policyShape).length;
 
       for (let i = 0; i < count; i++) {
-        const id = await createDocument(reactor, `doc-${i + 1}`);
+        const id = await createDocument(reactor, creator, `doc-${i + 1}`);
         if (seedPolicies) {
-          await seedPolicy(reactor, id, policyShape);
+          await seedPolicy(reactor, id, creator, policyShape);
         }
         documentIds.push(id);
         process.stdout.write(`\r  Progress: ${i + 1}/${count}`);
@@ -929,6 +902,7 @@ async function main() {
 
           const result = await performOperations(
             reactor,
+            writer,
             docId,
             docNum,
             operations,
@@ -1025,9 +999,13 @@ async function main() {
         const revisions = Object.entries(doc.header.revision)
           .map(([scope, rev]) => `${scope}:${rev}`)
           .join(", ");
-        const opCount = Object.values(doc.operations)
-          .flat()
-          .filter(Boolean).length;
+        const opCount =
+          (doc.header.revision.global ?? 0) - initialGlobalRevision;
+        if (opCount !== operations * opLoops) {
+          throw new Error(
+            `${id}: expected ${operations * opLoops} global operations, got ${opCount}`,
+          );
+        }
         console.log(`  ${id}: revision={${revisions}}, operations=${opCount}`);
       }
     }

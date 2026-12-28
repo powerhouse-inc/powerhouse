@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyOperationIndex } from "../../../src/cache/kysely-operation-index.js";
@@ -45,7 +45,7 @@ describe("write cache over a purged stream", () => {
     keyframeStore = setup.keyframeStore;
     index = new KyselyOperationIndex(db);
     registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cleanup = setup.cleanup;
   });
 

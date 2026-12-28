@@ -34,7 +34,7 @@ const document = {
   header: {
     id: "doc-1",
     name: "doc",
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     slug: "",
     revision: { global: 1 },
     createdAtUtcIso: "2026-01-01T00:00:00.000Z",

@@ -2198,7 +2198,7 @@ describe("KyselyDocumentView", () => {
       it("should create slug mapping when indexing header with slug", async () => {
         const documentId = generateId();
         const slug = "auto-indexed-slug";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2243,7 +2243,7 @@ describe("KyselyDocumentView", () => {
       it("should not create mapping when slug equals documentId", async () => {
         const documentId = generateId();
         const slug = documentId;
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2292,7 +2292,7 @@ describe("KyselyDocumentView", () => {
       it("should create slug mapping for document with slug", async () => {
         const documentId = generateId();
         const slug = "test-document-slug";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2337,7 +2337,7 @@ describe("KyselyDocumentView", () => {
         const doc2Id = generateId();
         const slug1 = "document-one";
         const slug2 = "document-two";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState1 = {
@@ -2410,7 +2410,7 @@ describe("KyselyDocumentView", () => {
 
   describe("DELETE_DOCUMENT", () => {
     const branch = "main";
-    const documentType = "powerhouse/document-model";
+    const documentType = "test/sample";
 
     async function createDocumentInView(documentId: string, slug?: string) {
       const headerState = {

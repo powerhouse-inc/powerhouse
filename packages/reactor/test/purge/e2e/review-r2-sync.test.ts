@@ -1,13 +1,13 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   isPurgeMarker,
-  setModelName,
   type ActionSigner,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
 import { sql } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { SignatureTrustPolicy } from "../../../src/signer/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { purgeMarker } from "../helpers.js";
 import {
   BindingTrustPolicy,
@@ -26,7 +26,7 @@ import {
 
 const FLAGS = { documentDecisions: true, authEnforcement: true };
 const PROBE_MS = 50;
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const DRIVE = "d";
 
 /** Unreachable for x while `down`, as a Renown outage for x's signer would be. */
@@ -108,7 +108,7 @@ describe("r2 review: sync/peers [Postgres]", () => {
   }
 
   async function child(id: string): Promise<void> {
-    await a.client.create(createDocModelDocument({ id }), DRIVE);
+    await a.client.create(createSampleDocument({ id }), DRIVE);
     await receivedOn(b, id, "CREATE_DOCUMENT");
   }
 
@@ -125,8 +125,10 @@ describe("r2 review: sync/peers [Postgres]", () => {
   /** x created, edited and deleted on A and B, then purged on A while B's policy is down. */
   async function purgeDuringOutage(): Promise<number> {
     await child("x");
-    await a.client.execute("x", "main", [setModelName({ name: "x-personal" })]);
-    await receivedOn(b, "x", "SET_MODEL_NAME");
+    await a.client.execute("x", "main", [
+      setSampleName({ name: "x-personal" }),
+    ]);
+    await receivedOn(b, "x", "SET_SAMPLE_NAME");
     await a.client.deleteDocument("x");
     await receivedOn(b, "x", "DELETE_DOCUMENT");
     await mesh.settle();
@@ -259,8 +261,8 @@ describe("r2 review: sync/peers [Postgres]", () => {
     expect(letter.operations.every((op) => isPurgeMarker(op))).toBe(true);
     await quiesce();
 
-    await a.client.execute("z", "main", [setModelName({ name: "later" })]);
-    await receivedOn(b, "z", "SET_MODEL_NAME");
+    await a.client.execute("z", "main", [setSampleName({ name: "later" })]);
+    await receivedOn(b, "z", "SET_SAMPLE_NAME");
     expect(await quarantined(b)).not.toContain("z");
     expect(await quarantined(a)).not.toContain("z");
     expect(await tombstone(b.db, "z")).toBeUndefined();
@@ -270,7 +272,7 @@ describe("r2 review: sync/peers [Postgres]", () => {
     await child("w");
     await mesh.settle();
     const inbound = mesh.channels.get("b->a")!;
-    const action = setModelName({ name: "junk" });
+    const action = setSampleName({ name: "junk" });
     const bad = [
       {
         id: "junk-1",

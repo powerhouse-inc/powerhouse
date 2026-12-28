@@ -148,7 +148,6 @@ export const inspect = (root: string, json: boolean, selector?: string) =>
     ),
   );
 
-/** A stored schema-first model, as the document model editor saves it. */
 export function storedModel(
   id: string,
   name: string,

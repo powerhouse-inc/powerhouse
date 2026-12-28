@@ -1,17 +1,15 @@
+import { addItem, setSampleName, Sample } from "document-model/test/sample";
 import type { Grant, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   garbageCollect,
   initializeAuth,
-  setModelName,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 const ADMIN = "0xAdmin";
@@ -56,7 +54,7 @@ describe("a job that fails part-way through", () => {
 
   async function build(): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({
         featureFlags: {
           documentDecisions: true,
@@ -98,7 +96,7 @@ describe("a job that fails part-way through", () => {
   }
 
   async function createGatedDocument(id: string): Promise<string> {
-    const document = createDocModelDocument({ id });
+    const document = createSampleDocument({ id });
     expect(await settle((await reactor.create(document)).id)).toBeUndefined();
 
     vi.setSystemTime(new Date("2026-01-01T00:00:01.000Z"));
@@ -123,8 +121,8 @@ describe("a job that fails part-way through", () => {
     const refusal = await settle(
       (
         await reactor.execute(docId, "main", [
-          await signedAs(setModelName({ name: "locked" }), WRITER, docId),
-          await signedAs(addModule({ id: "m1", name: "m1" }), WRITER, docId),
+          await signedAs(setSampleName({ name: "locked" }), WRITER, docId),
+          await signedAs(addItem({ id: "m1", name: "m1" }), WRITER, docId),
         ])
       ).id,
     );

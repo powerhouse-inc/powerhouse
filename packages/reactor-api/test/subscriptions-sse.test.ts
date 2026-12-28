@@ -5,7 +5,7 @@ import type {
   ViewFilter,
 } from "@powerhousedao/reactor";
 import { DocumentChangeType } from "@powerhousedao/reactor";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { buildSchema, print, subscribe, parse } from "graphql";
 import { setTimeout as delay } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
@@ -130,7 +130,7 @@ function buildFederationSchema() {
 }
 
 function createTestDocument() {
-  return documentModelDocumentModelModule.utils.createDocument();
+  return Sample.utils.createDocument();
 }
 
 function documentWithId(id: string) {
@@ -370,7 +370,7 @@ describe("Subscription SSE Integration", () => {
 
       const matching = events.filter((p) =>
         matchesSearchFilter(p.documentChanges, {
-          type: "powerhouse/document-model",
+          type: "test/sample",
         }),
       );
 

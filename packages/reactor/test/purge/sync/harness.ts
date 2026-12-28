@@ -38,7 +38,7 @@ import {
 } from "../../factories.js";
 import { indexMarker, purgeMarker, seedTombstone } from "../helpers.js";
 
-export const DOC_TYPE = "powerhouse/document-model";
+export const DOC_TYPE = "test/sample";
 export const FILTER = { documentId: [], scope: [], branch: "main" };
 
 /** A peer on a build from before erasure: every capability but document-purge. */

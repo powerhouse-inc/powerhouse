@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import type {
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import { createReducer } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import type { WriteCacheConfig } from "../../../src/cache/write-cache-types.js";
@@ -81,7 +81,7 @@ function createMockRegistry(): IDocumentModelRegistry {
 }
 
 function createTestDocument(): PHDocument {
-  const doc = documentModelDocumentModelModule.utils.createDocument();
+  const doc = Sample.utils.createDocument();
   return doc;
 }
 
@@ -591,7 +591,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
         reducer: (doc: PHDocument) => {
           return doc;
         },
-        utils: documentModelDocumentModelModule.utils,
+        utils: Sample.utils,
       }),
       getAllModules: vi.fn(),
       clear: vi.fn(),
@@ -641,7 +641,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
     const mockRegistry = {
       ...createMockRegistry(),
       getModule: vi.fn().mockReturnValue({
-        reducer: documentModelDocumentModelModule.reducer,
+        reducer: Sample.reducer,
       }),
     };
 
@@ -659,7 +659,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
 
   it("should rebuild document from scratch on cold miss (no keyframe)", async () => {
     const docId = "test-doc-1";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -694,7 +694,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
 
   it("should use keyframe if available (keyframe-accelerated rebuild)", async () => {
     const docId = "test-doc-2";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -742,7 +742,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
 
   it("should cache result after rebuild", async () => {
     const docId = "test-doc-3";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -782,7 +782,7 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
 
   it("should handle abort signal during rebuild", async () => {
     const docId = "test-doc-4";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -816,11 +816,11 @@ describe("KyselyWriteCache (Partial Integration) - Cold Miss Rebuild", () => {
 
   it("should call getModule with correct version after UPGRADE_DOCUMENT", async () => {
     const docId = "test-doc-version";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     const versionAwareGetModule = vi.fn().mockReturnValue({
       reducer: (doc: PHDocument) => doc,
-      utils: documentModelDocumentModelModule.utils,
+      utils: Sample.utils,
     });
 
     const versionAwareRegistry: IDocumentModelRegistry = {
@@ -905,7 +905,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
         reducer: (doc: PHDocument) => {
           return doc;
         },
-        utils: documentModelDocumentModelModule.utils,
+        utils: Sample.utils,
       }),
       getAllModules: vi.fn(),
       clear: vi.fn(),
@@ -947,7 +947,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should use cached base revision for warm miss", async () => {
     const docId = "test-warm-1";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -987,7 +987,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should only load operations after base revision", async () => {
     const docId = "test-warm-2";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1025,7 +1025,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should build to exact targetRevision", async () => {
     const docId = "test-warm-3";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1057,7 +1057,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should read no further than the target revision when walking a stream", async () => {
     const docId = "test-warm-walk";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1097,7 +1097,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
         applied.push(options.replayOptions.operation.index);
         return doc;
       },
-      utils: documentModelDocumentModelModule.utils,
+      utils: Sample.utils,
     } as never);
 
     for (let revision = 11; revision <= 25; revision++) {
@@ -1113,7 +1113,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should cache result after warm rebuild", async () => {
     const docId = "test-warm-4";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1154,7 +1154,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should handle multiple revisions in ring buffer", async () => {
     const docId = "test-warm-5";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1194,7 +1194,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should choose nearest older revision as base", async () => {
     const docId = "test-warm-6";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1236,7 +1236,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 
   it("should handle warm miss with abort signal", async () => {
     const docId = "test-warm-7";
-    const docType = "powerhouse/document-model";
+    const docType = "test/sample";
 
     await operationStore.apply(docId, docType, "document", "main", 0, (txn) => {
       txn.addOperations(
@@ -1274,7 +1274,7 @@ describe("KyselyWriteCache - Warm Miss Rebuild", () => {
 describe("KyselyWriteCache rebuild on base-reducer 3", () => {
   /** Tagged, so base-reducer 3 derives through it; leaves state as it was. */
   const keepsState = createReducer(() => undefined);
-  const docType = "powerhouse/document-model";
+  const docType = "test/sample";
   let keyframeStore: IKeyframeStore;
   let operationStore: IOperationStore;
   let registry: IDocumentModelRegistry;
@@ -1290,7 +1290,7 @@ describe("KyselyWriteCache rebuild on base-reducer 3", () => {
       ...createMockRegistry(),
       getModule: vi.fn().mockReturnValue({
         reducer: keepsState,
-        utils: documentModelDocumentModelModule.utils,
+        utils: Sample.utils,
       }),
     };
     cache = new KyselyWriteCache(keyframeStore, operationStore, registry, {

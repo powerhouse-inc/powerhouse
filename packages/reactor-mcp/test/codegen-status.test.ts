@@ -1,11 +1,8 @@
+import { Sample } from "document-model/test/sample";
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
 import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { CodegenStatusRegistry } from "@powerhousedao/shared/processors";
-import {
-  documentModelCreateDocument,
-  documentModelDocumentModelModule,
-} from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   codegenStatusTool,
@@ -14,7 +11,7 @@ import {
 } from "../src/index.js";
 import { createP256Signer } from "./utils/p256-signer.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 describe("getCodegenStatus tool", () => {
   let module: InProcessReactorClientModule;
@@ -24,7 +21,7 @@ describe("getCodegenStatus tool", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule,
+          Sample,
           driveDocumentModelModule,
         ]),
       )
@@ -154,14 +151,14 @@ describe("getCodegenStatus tool", () => {
 
   it("queues codegen for a Vetra document and says how to follow it", async () => {
     codegenStatus.watch([DOCUMENT_MODEL]);
-    const document = documentModelCreateDocument();
+    const document = Sample.utils.createDocument();
     await module.client.create(document);
     const tools = mount();
 
     const result = await tools.addActions.callback({
       documentId: document.header.id,
       actions: [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "Reading List",
         }),
       ],
@@ -182,14 +179,14 @@ describe("getCodegenStatus tool", () => {
   });
 
   it("gives no codegen hint without Vetra", async () => {
-    const document = documentModelCreateDocument();
+    const document = Sample.utils.createDocument();
     await module.client.create(document);
     const tools = mount();
 
     const result = await tools.addActions.callback({
       documentId: document.header.id,
       actions: [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "Reading List",
         }),
       ],

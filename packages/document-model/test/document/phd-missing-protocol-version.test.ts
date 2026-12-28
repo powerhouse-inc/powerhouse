@@ -6,25 +6,20 @@ import {
   baseLoadFromInputVersioned,
   baseLoadHeaderFromInput,
   createMinimalZip,
-  documentModelReducer,
 } from "@powerhousedao/shared/document-model";
+import { Sample } from "../sample-model.js";
 import { describe, expect, it } from "vitest";
 
-const reducer = documentModelReducer as unknown as Reducer<PHBaseState>;
+const reducer = Sample.reducer as unknown as Reducer<PHBaseState>;
 
 describe("phd without base-reducer protocol version", () => {
   it("imports a createMinimalZip backup as base-reducer 1", async () => {
     const zip = await createMinimalZip({
       documentId: "doc-1",
-      documentType: "powerhouse/document-model",
+      documentType: Sample.documentModel.global.id,
       branch: "main",
       name: "Minimal",
-      state: {
-        auth: { version: 0, grants: [] },
-        document: { version: 1 },
-        global: {},
-        local: {},
-      } as unknown as PHBaseState,
+      state: Sample.utils.createState(),
     });
 
     const header = await baseLoadHeaderFromInput(zip);

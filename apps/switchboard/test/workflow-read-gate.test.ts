@@ -22,7 +22,7 @@ import {
 } from "@powerhousedao/shared/processors";
 import { Connection } from "@powerhousedao/workflow/document-models/connection";
 import type { ILogger } from "document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -122,7 +122,7 @@ describe("the workflow runtime's access checks", () => {
       .withReactorBuilder(
         new ReactorBuilder()
           .withDocumentModelSources([
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
+            Sample as unknown as DocumentModelModule,
             Connection as unknown as DocumentModelModule,
           ])
           .withExecutorConfig({
@@ -132,11 +132,9 @@ describe("the workflow runtime's access checks", () => {
       .buildModule();
     const client = module.client;
     await client.create(
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-        { id: DOCUMENT },
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+        id: DOCUMENT,
+      }),
     );
     await client.create(
       withSignaturePolicy(Connection.utils.createDocument(), "legacy", {

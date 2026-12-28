@@ -1,10 +1,10 @@
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { createLocalSigner } from "./local-signer.js";
 
 /**
@@ -16,8 +16,8 @@ import { createLocalSigner } from "./local-signer.js";
  */
 export async function buildTestReactor(): Promise<InProcessReactorClientModule> {
   const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-    documentModelDocumentModelModule as never,
-    driveDocumentModelModule as never,
+    Sample,
+    driveDocumentModelModule,
   ]);
   return new ReactorClientBuilder()
     .withReactorBuilder(reactorBuilder)

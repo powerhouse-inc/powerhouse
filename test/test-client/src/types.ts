@@ -17,7 +17,7 @@ export interface TestDocument {
   parentId?: string;
   createdAt: number;
   operationCount: number;
-  moduleIds: string[];
+  memberAddresses: string[];
   folderIds: string[];
   fileIds: string[];
 }
@@ -81,4 +81,5 @@ export interface DriveInfo {
 export const MIN_OPS_PER_CALL = 1;
 export const MAX_OPS_PER_CALL = 3;
 
-export const DOCUMENT_MODEL_TYPE = "powerhouse/document-model";
+export { groupDocumentType as DOCUMENT_MODEL_TYPE } from "@powerhousedao/shared/document-model";
+export const TEST_GROUP_PREFIX = "TestDoc_";

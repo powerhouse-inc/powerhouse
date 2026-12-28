@@ -17,7 +17,7 @@ import {
   type ISigner,
   type Signature,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
 import {
@@ -44,7 +44,7 @@ import {
   type StubSwitchboard,
 } from "./switchboard-stub.js";
 
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "test/sample";
 
 let stub: StubSwitchboard | undefined;
 
@@ -77,9 +77,7 @@ function routerOver(
 ) {
   return new RoutingReactorClient([remote.config], {
     onDiagnostic,
-    documentModelModules: [
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-    ],
+    documentModelModules: [Sample as unknown as DocumentModelModule],
   });
 }
 
@@ -88,11 +86,7 @@ function factsOf(remote: { config: { facts: unknown } }): Promise<ReactorInfo> {
 }
 
 const modelDocument = (id: string) =>
-  withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id },
-  );
+  withSignaturePolicy(Sample.utils.createDocument(), "legacy", { id });
 
 const driveDocument = (id: string) =>
   withSignaturePolicy(
@@ -544,9 +538,7 @@ describe("createSwitchboardBackend breaker", () => {
     const hanging = await serveHanging();
     const local = await new ReactorClientBuilder()
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     const remote = createSwitchboardBackend({

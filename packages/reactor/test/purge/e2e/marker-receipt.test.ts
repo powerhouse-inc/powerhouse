@@ -2,7 +2,7 @@ import type { Operation } from "@powerhousedao/shared/document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addRelationshipAction } from "../../../src/actions/index.js";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument, undoV3Flags } from "../../factories.js";
+import { createSampleDocument, undoV3Flags } from "../../factories.js";
 import {
   buildNode,
   CaptureChannels,
@@ -69,7 +69,7 @@ describe.each([2, 3])("base-reducer %i", (version) => {
       await succeeded(
         nodeA.reactor,
         nodeA.reactor.create(
-          createDocModelDocument({ id: "x", protocolVersions }),
+          createSampleDocument({ id: "x", protocolVersions }),
         ),
       );
       await succeeded(
@@ -97,7 +97,7 @@ describe.each([2, 3])("base-reducer %i", (version) => {
       await succeeded(
         nodeB.reactor,
         nodeB.reactor.create(
-          createDocModelDocument({ id: "y", protocolVersions }),
+          createSampleDocument({ id: "y", protocolVersions }),
         ),
       );
       await succeeded(

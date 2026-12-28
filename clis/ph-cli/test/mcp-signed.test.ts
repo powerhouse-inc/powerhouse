@@ -162,15 +162,15 @@ async function expectSignedByClient(operations: Operation[]): Promise<void> {
 describe("ph mcp", () => {
   it("signs an MCP client's writes as its own session, the creation included", async () => {
     const created = await call("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/reactor-group",
       name: "Signed Model",
     });
     const { documentId } = created.structuredContent as { documentId: string };
     await call("addActions", {
       documentId,
       actions: [
-        { type: "SET_MODEL_NAME", input: { name: "Signed" } },
-        { type: "SET_MODEL_ID", input: { id: "test/signed" } },
+        { type: "SET_GROUP_NAME", input: { name: "Signed" } },
+        { type: "ADD_MEMBER", input: { address: "test/signed" } },
       ],
     });
 
@@ -194,8 +194,8 @@ describe("ph mcp", () => {
       expect.arrayContaining([
         "CREATE_DOCUMENT",
         "UPGRADE_DOCUMENT",
-        "SET_MODEL_NAME",
-        "SET_MODEL_ID",
+        "SET_GROUP_NAME",
+        "ADD_MEMBER",
       ]),
     );
     await expectSignedByClient(operations);
@@ -203,7 +203,7 @@ describe("ph mcp", () => {
 
   it("files a document in a drive with every write signed by the client's session", async () => {
     const created = await call("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/reactor-group",
       name: "Filed Model",
       driveId: "vetra",
     });
@@ -227,7 +227,7 @@ describe("ph mcp", () => {
 
   it("deletes a filed document by its own signed DELETE_DOCUMENT, which the switchboard completes", async () => {
     const created = await call("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/reactor-group",
       name: "Deleted Model",
       driveId: "vetra",
     });

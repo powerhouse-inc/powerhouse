@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import {
   ConsistencyTracker,
@@ -18,7 +19,6 @@ import type {
   ISigner,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { Pool } from "pg";
@@ -144,7 +144,7 @@ async function startHarness(db: Kysely<unknown>): Promise<Harness> {
     .withCatchUp({ intervalMs: 3_600_000 })
     .withDocumentModelSources([
       reactorDriveDocumentModelModule as unknown as DocumentModelModule,
-      documentModelDocumentModelModule,
+      Sample,
     ])
     .withReadModelFactory(async ({ operationIndex, writeCache }) => {
       const processor = new NodeProcessor(
@@ -200,7 +200,7 @@ async function succeeded(reactor: IReactor, jobId: string): Promise<void> {
 }
 
 function childDocument(name: string): PHDocument {
-  const doc = documentModelDocumentModelModule.utils.createDocument();
+  const doc = Sample.utils.createDocument();
   doc.header.name = name;
   return doc;
 }

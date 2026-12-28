@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type {
   AuthRequest,
   AuthSubject,
@@ -13,7 +14,6 @@ import {
   initializeAuth,
   MAX_AUTH_GRANTS,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { describe } from "vitest";
 import { KyselyOperationIndex } from "../src/cache/kysely-operation-index.js";
@@ -53,7 +53,7 @@ import type { BenchOptions } from "./loud-bench.js";
 
 // Meso tier: auth-scope.bench.ts's gates, against PGlite instead of stubs.
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 const GROUP_ID = "bench-group-1";
 const GATED_DOC_ID = "bench-gated-doc";
@@ -66,7 +66,7 @@ const OUTSIDER: AuthSubject = {
 const EXECUTE_GLOBAL: AuthRequest = {
   verb: "execute",
   scope: "global",
-  operation: "SET_MODEL_NAME",
+  operation: "SET_SAMPLE_NAME",
 };
 const TARGET: DecisionTarget = { documentId: GATED_DOC_ID, branch: BRANCH };
 const READ_SCOPES = ["global", "local", "auth", "document"];
@@ -103,7 +103,7 @@ async function createFixture(): Promise<StorageFixture> {
     await createTestOperationStore();
 
   const registry = new DocumentModelRegistry();
-  registry.registerModules(documentModelDocumentModelModule as never);
+  registry.registerModules(Sample);
 
   const writeCache = new KyselyWriteCache(
     keyframeStore,
@@ -149,7 +149,7 @@ async function seedDocumentScope(
   documentId: string,
   documentType: string,
 ): Promise<void> {
-  const initialState = documentModelDocumentModelModule.utils.createState();
+  const initialState = Sample.utils.createState();
   const createActionId = generateId();
   const upgradeActionId = generateId();
 
@@ -235,7 +235,7 @@ async function seedGlobalScope(
       timestampUtcMs: new Date().toISOString(),
       action: {
         id: actionId,
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         scope: "global",
         timestampUtcMs: Date.now().toString(),
         input: { name: documentId },
@@ -308,7 +308,7 @@ function snapshotItems(
         timestampUtcMs: new Date().toISOString(),
         action: {
           id: generateId(),
-          type: "SET_MODEL_NAME",
+          type: "SET_SAMPLE_NAME",
           scope: "global",
           timestampUtcMs: Date.now().toString(),
           input: { name: documentId },

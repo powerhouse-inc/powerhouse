@@ -33,10 +33,10 @@ type PhWindow = {
 
 const ERASED_NOTICE = "The document you were editing has been erased";
 
-/** A document model in the erasure drive, created by a client that signs. */
+/** A group in the erasure drive, created by a client that signs. */
 async function createDocument(graphqlUrl: string): Promise<string> {
   const writer = await signedWriter(graphqlUrl.replace(/\/r$/, ""));
-  return writer.create("powerhouse/document-model", ERASURE_DRIVE_ID);
+  return writer.create("powerhouse/reactor-group", ERASURE_DRIVE_ID);
 }
 
 // null while the page is navigating, so callers can poll across a reload.

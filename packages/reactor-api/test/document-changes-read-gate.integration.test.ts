@@ -12,9 +12,8 @@ import {
   normalizeDocumentModelVersion,
   setGrant,
   withSignaturePolicy,
-  type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, setModelName } from "document-model";
+import { Sample, setSampleName } from "document-model/test/sample";
 import { buildSchema, parse, print, subscribe } from "graphql";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
@@ -32,7 +31,7 @@ import {
 
 const READER = "0xreader";
 const OUTSIDER = "0xoutsider";
-const DOCUMENT_MODEL = documentModelDocumentModelModule.documentModel.global.id;
+const DOCUMENT_MODEL = Sample.documentModel.global.id;
 
 // The host's legacy layer under OPEN admits everyone, anonymous included.
 const openAuthorization: IAuthorizationService = {
@@ -92,10 +91,7 @@ describe("documentChanges and findDocuments under OPEN with auth-scope policies"
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
           }),
@@ -116,7 +112,7 @@ describe("documentChanges and findDocuments under OPEN with auth-scope policies"
   ) {
     // A fixed id cannot be content-addressed, so the document is legacy.
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id },
     );
@@ -206,7 +202,7 @@ describe("documentChanges and findDocuments under OPEN with auth-scope policies"
         },
       }),
     ]);
-    await client.execute(open, "main", [setModelName({ name: "touched" })]);
+    await client.execute(open, "main", [setSampleName({ name: "touched" })]);
 
     const all = [anonymous, outsider, reader];
     for (let i = 0; i < 100; i++) {
@@ -280,7 +276,7 @@ describe("documentChanges and findDocuments under OPEN with auth-scope policies"
       const { client, subgraph } = await build();
       const id = "job-unindexed";
       const { header, state } = withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         "legacy",
         { id },
       );

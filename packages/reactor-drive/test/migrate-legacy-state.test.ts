@@ -72,7 +72,7 @@ describe("migrateLegacyDriveState", () => {
         id: "file-1",
         kind: "file",
         name: "doc.md",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentFolder: "folder-1",
       },
       { id: "folder-1", kind: "folder", name: "Folder", parentFolder: null },
@@ -108,7 +108,7 @@ describe("migrateLegacyDriveState", () => {
       metadata: {
         kind: "file",
         parentFolderId: "folder-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     });
   });
@@ -138,7 +138,7 @@ describe("migrateLegacyDriveState", () => {
           id: "file-1",
           kind: "file",
           name: "doc.md",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           parentFolder: "folder-1",
         },
       ],
@@ -156,7 +156,7 @@ describe("migrateLegacyDriveState", () => {
       metadata: {
         kind: "file",
         parentFolderId: "folder-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       },
     });
   });

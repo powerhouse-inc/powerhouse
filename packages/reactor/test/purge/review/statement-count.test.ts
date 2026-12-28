@@ -1,16 +1,16 @@
+import { Sample, setSampleName } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   generateId,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, setModelName } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../../src/core/reactor-builder.js";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 
 const JOBS = 20;
 
@@ -56,10 +56,7 @@ it("reads each job's tombstones once, under its one lock statement", async () =>
   });
   const module = await new ReactorBuilder()
     .withKysely(db)
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as never,
-      driveDocumentModelModule as never,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .buildModule();
   const reactor = module.reactor;
   const settle = (id: string) =>
@@ -71,14 +68,14 @@ it("reads each job's tombstones once, under its one lock statement", async () =>
       { timeout: 10_000, interval: 5 },
     );
   try {
-    const document = withSignaturePolicy(createDocModelDocument(), "legacy", {
+    const document = withSignaturePolicy(createSampleDocument(), "legacy", {
       id: generateId(),
     });
     await settle((await reactor.create(document)).id);
     await settle(
       (
         await reactor.execute(document.header.id, "main", [
-          setModelName({ name: "warm" }),
+          setSampleName({ name: "warm" }),
         ])
       ).id,
     );
@@ -87,7 +84,7 @@ it("reads each job's tombstones once, under its one lock statement", async () =>
       await settle(
         (
           await reactor.execute(document.header.id, "main", [
-            setModelName({ name: `n${i}` }),
+            setSampleName({ name: `n${i}` }),
           ])
         ).id,
       );

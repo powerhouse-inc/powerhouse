@@ -17,7 +17,7 @@ import {
   type StubSwitchboard,
 } from "./switchboard-stub.js";
 
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "test/sample";
 
 let stub: StubSwitchboard | undefined;
 

@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   JobStatus,
   REACTOR_SCHEMA,
@@ -13,10 +14,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
 import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
-import {
-  documentModelDocumentModelModule,
-  type OperationWithContext,
-} from "document-model";
+import type { OperationWithContext } from "document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -148,10 +146,7 @@ describe.skipIf(!PG_URL)(
       database = await freshDatabase();
       module = await new ReactorBuilder()
         .withKysely(database.db as Parameters<ReactorBuilder["withKysely"]>[0])
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-          Workflow as never,
-        ])
+        .withDocumentModelSources([Sample, Workflow as never])
         .buildModule();
       relationalDb = createFreshRelationalDb();
       runtime = testRuntime({ relationalDb });
@@ -200,7 +195,7 @@ describe.skipIf(!PG_URL)(
 
     async function createDocument(): Promise<string> {
       const document = withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
+        Sample.utils.createDocument(),
         "legacy",
         { id: generateId() },
       );

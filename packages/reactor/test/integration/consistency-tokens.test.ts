@@ -1,12 +1,12 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { EventBus } from "../../src/events/event-bus.js";
 import type { ConsistencyToken, JobInfo } from "../../src/shared/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestReadModelCoordinator } from "../utils/test-read-model-coordinator.js";
 
 describe("Consistency Tokens with Document View", () => {
@@ -45,7 +45,7 @@ describe("Consistency Tokens with Document View", () => {
 
     const builder = new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as any,
+        Sample as any,
         driveDocumentModelModule as any,
       ])
       .withEventBus(eventBus)
@@ -67,7 +67,7 @@ describe("Consistency Tokens with Document View", () => {
       // this will accumulate the write updates so the read models don't index them yet
       testCoordinator.pause();
 
-      const doc = createDocModelDocument({ id: "doc-1" });
+      const doc = createSampleDocument({ id: "doc-1" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);
@@ -89,7 +89,7 @@ describe("Consistency Tokens with Document View", () => {
     });
 
     it("should return immediately if read model is already up to date", async () => {
-      const doc = createDocModelDocument({ id: "doc-3" });
+      const doc = createSampleDocument({ id: "doc-3" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);
@@ -107,9 +107,9 @@ describe("Consistency Tokens with Document View", () => {
     it("should handle consistency tokens from multiple operations", async () => {
       testCoordinator.pause();
 
-      const doc1 = createDocModelDocument({ id: "doc-multi-1" });
-      const doc2 = createDocModelDocument({ id: "doc-multi-2" });
-      const doc3 = createDocModelDocument({ id: "doc-multi-3" });
+      const doc1 = createSampleDocument({ id: "doc-multi-1" });
+      const doc2 = createSampleDocument({ id: "doc-multi-2" });
+      const doc3 = createSampleDocument({ id: "doc-multi-3" });
 
       const job1 = await reactor.create(doc1);
       const job2 = await reactor.create(doc2);
@@ -164,7 +164,7 @@ describe("Consistency Tokens with Document View", () => {
     it("should timeout when consistency is not reached within timeout period", async () => {
       testCoordinator.pause();
 
-      const doc = createDocModelDocument({ id: "doc-timeout" });
+      const doc = createSampleDocument({ id: "doc-timeout" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);
@@ -188,7 +188,7 @@ describe("Consistency Tokens with Document View", () => {
     it("should handle abort signal cancellation", async () => {
       testCoordinator.pause();
 
-      const doc = createDocModelDocument({ id: "doc-abort" });
+      const doc = createSampleDocument({ id: "doc-abort" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);
@@ -217,7 +217,7 @@ describe("Consistency Tokens with Document View", () => {
     it("should guarantee query returns only after read model has indexed the operation", async () => {
       testCoordinator.pause();
 
-      const doc = createDocModelDocument({ id: "doc-race" });
+      const doc = createSampleDocument({ id: "doc-race" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);
@@ -249,7 +249,7 @@ describe("Consistency Tokens with Document View", () => {
     it("should work correctly with find and consistency tokens", async () => {
       testCoordinator.pause();
 
-      const doc = createDocModelDocument({ id: "doc-find-test" });
+      const doc = createSampleDocument({ id: "doc-find-test" });
       const jobInfo = await reactor.create(doc);
 
       const completedJob = await waitForJobCompletion(jobInfo.id);

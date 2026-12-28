@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { KyselyKeyframeStore } from "../../../src/storage/kysely/keyframe-store.js";
 import { createTestOperationStore, testFsBackends } from "../../factories.js";
@@ -24,7 +24,7 @@ describe.each(testFsBackends)("KyselyKeyframeStore [$name]", ({ backend }) => {
   });
 
   function createMockDocument(): PHDocument {
-    return documentModelDocumentModelModule.utils.createDocument();
+    return Sample.utils.createDocument();
   }
 
   describe("putKeyframe", () => {

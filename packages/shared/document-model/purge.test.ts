@@ -18,7 +18,7 @@ import {
 
 const input = {
   documentId: "doc-1",
-  documentType: "powerhouse/document-model",
+  documentType: "test/sample",
   requestId: "request-1",
 };
 

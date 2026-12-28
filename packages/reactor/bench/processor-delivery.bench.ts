@@ -34,7 +34,7 @@ import {
  */
 
 const DRIVE_TYPE = "powerhouse/document-drive";
-const CHILD_TYPE = "powerhouse/document-model";
+const CHILD_TYPE = "test/sample";
 const DOCS_PER_ROUND = 32;
 const OPS_PER_DOC = 4;
 /** Warmup plus iterations, with headroom; a round is never replayed because
@@ -194,7 +194,7 @@ async function createFixture(delayMs: number): Promise<Fixture> {
       const batch: OperationWithContext[] = [];
       for (let i = 0; i < OPS_PER_DOC; i++) {
         batch.push(
-          makeOp(docId, CHILD_TYPE, ordinal++, i, "SET_MODEL_NAME", "global"),
+          makeOp(docId, CHILD_TYPE, ordinal++, i, "SET_SAMPLE_NAME", "global"),
         );
       }
       round.push(batch);

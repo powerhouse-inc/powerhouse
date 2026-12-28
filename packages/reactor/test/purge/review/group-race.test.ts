@@ -16,7 +16,7 @@ import {
 import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { JobStatus } from "../../../src/shared/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import {
   createTestDatabase,
   settled,
@@ -110,7 +110,7 @@ describe("r3: group purge vs a concurrent grant naming it [Postgres]", () => {
       ),
     );
     const referencerId = await create(
-      createDocModelDocument({ id: generateId() }),
+      createSampleDocument({ id: generateId() }),
     );
     await succeeded(
       host.reactor,

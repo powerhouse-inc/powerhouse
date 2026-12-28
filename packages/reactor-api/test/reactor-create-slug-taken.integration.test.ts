@@ -9,7 +9,6 @@ import {
   driveDocumentModelModule,
 } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DocumentModelSubgraph } from "../src/graphql/document-model-subgraph.js";
 import { createDocumentWithInitialState } from "../src/graphql/reactor/resolvers.js";
@@ -21,6 +20,7 @@ import {
 } from "../src/services/authorization.service.js";
 import { mutationContextFor } from "./utils/read-gate-fixture.js";
 import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 type Resolver = (p: unknown, a: unknown, c: Context) => Promise<unknown>;
 
@@ -36,8 +36,8 @@ describe("creating a document with a slug another document holds", () => {
       .withSigner(await testSigner())
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
         ]),
       )
       .buildModule();
@@ -70,7 +70,7 @@ describe("creating a document with a slug another document holds", () => {
   });
 
   it("refuses createDocument, and the slug stays with its document", async () => {
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     document.header.slug = "workflows";
 
     await expect(

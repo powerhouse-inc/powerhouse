@@ -20,7 +20,7 @@ import type { IAttachmentService } from "@powerhousedao/reactor-attachments";
 import { packageJsonExports } from "@powerhousedao/shared/clis/constants";
 import { testSigner } from "@powerhousedao/shared/testing";
 import type * as SwitchboardServer from "@powerhousedao/switchboard/server";
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import type { ILogger } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createMemoryWorkdirStore } from "../src/core/store.js";
 import type { CommandContext } from "../src/core/types.js";
@@ -324,9 +324,7 @@ describe("cli-runner", () => {
     const lab = drives.results.find((drive) => drive.header.slug === "lab");
     if (!lab) throw new Error("the switchboard made no drive lab");
     labId = lab.header.id;
-    documentId = (
-      await switchboard.reactor.createEmpty("powerhouse/document-model")
-    ).header.id;
+    documentId = (await switchboard.reactor.createEmpty(NOTE_TYPE)).header.id;
     project = makeProject(url);
   }, 180_000);
 
@@ -366,7 +364,7 @@ describe("cli-runner", () => {
     const read = phRun(["cli", "--", "read-doc", documentId]);
     expect(await exitOf(read)).toMatchObject({ code: 0 });
     expect(read.output()).toContain(
-      `read ${documentId} powerhouse/document-model (drive ${labId})`,
+      `read ${documentId} ${NOTE_TYPE} (drive ${labId})`,
     );
   }, 120_000);
 
@@ -390,7 +388,7 @@ describe("cli-runner", () => {
     shell.child.stdin?.write("/hello --name Bo\n");
     await waitFor(shell, "Hello, Bo!");
     shell.child.stdin?.write(`/read-doc ${documentId}\n`);
-    await waitFor(shell, `read ${documentId} powerhouse/document-model`);
+    await waitFor(shell, `read ${documentId} ${NOTE_TYPE}`);
     shell.child.stdin?.write("/exit\n");
 
     expect(await exitOf(shell)).toMatchObject({ code: 0 });
@@ -421,7 +419,7 @@ describe("cli-runner", () => {
       `Reactor ready (drive: ${notes?.header.id})`,
     );
     shell.child.stdin?.write(`/read-doc ${documentId}\n`);
-    await waitFor(shell, `read ${documentId} powerhouse/document-model`);
+    await waitFor(shell, `read ${documentId} ${NOTE_TYPE}`);
     shell.child.stdin?.write("/exit\n");
     expect(await exitOf(shell)).toMatchObject({ code: 0 });
 
@@ -437,7 +435,7 @@ describe("cli-runner", () => {
     );
     expect(desk).toBeDefined();
     expect(read.output()).toContain(
-      `read ${documentId} powerhouse/document-model (drive ${desk?.header.id})`,
+      `read ${documentId} ${NOTE_TYPE} (drive ${desk?.header.id})`,
     );
   }, 120_000);
 
@@ -574,7 +572,7 @@ describe("cli-runner", () => {
       );
       expect(reactor.writes?.ready()).toBe(true);
       const document = await reactor.client.get(documentId);
-      expect(document.header.documentType).toBe("powerhouse/document-model");
+      expect(document.header.documentType).toBe(NOTE_TYPE);
       await reactor.shutdown();
       await reactor.shutdown();
     }, 60_000);
@@ -779,11 +777,14 @@ describe("cli-runner", () => {
     }, 120_000);
 
     it("creates, links, names and unlinks documents in folders on the switchboard", async () => {
-      // The light client heads a new document with the model it is given.
+      const { attachmentNote } = await import(
+        pathToFileURL(path.join(ATTACHMENT_NOTE, "document-models/index.js"))
+          .href
+      );
       const reactor = await attachDefaultReactor(setup(), {
         url,
         drive: { name: "Folders" },
-        documentModels: [documentModelDocumentModelModule],
+        documentModels: [attachmentNote],
         signer: await testSigner(),
       });
       const driveId = reactor.personalDriveId!;
@@ -801,7 +802,7 @@ describe("cli-runner", () => {
         );
 
       const { documentId } = await folders.createDocument(
-        "powerhouse/document-model",
+        NOTE_TYPE,
         "specs/remote",
         "Spec A",
       );
@@ -815,8 +816,7 @@ describe("cli-runner", () => {
       ]);
       expect(await children()).toContain(documentId);
 
-      const linked = (await server.createEmpty("powerhouse/document-model"))
-        .header.id;
+      const linked = (await server.createEmpty(NOTE_TYPE)).header.id;
       await folders.addDocument(linked, "specs/remote", "Spec B");
       expect((await server.get(linked)).header.name).toBe("Spec B");
       expect(await children()).toContain(linked);

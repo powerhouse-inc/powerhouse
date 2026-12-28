@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import { SnapshotPosition } from "../../../src/cache/write-cache-types.js";
@@ -11,7 +11,7 @@ import type {
 import type { KeyframeSettings } from "../../../src/storage/keyframes/keyframe-settings.js";
 
 function documentOfType(documentType: string): PHDocument {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   return {
     ...document,
     header: { ...document.header, documentType },

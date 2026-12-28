@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type {
   DocumentDriveDocument,
   FileNode,
@@ -9,7 +10,6 @@ import {
   deriveOperationId,
   generateId,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
@@ -45,10 +45,7 @@ describe("KyselyWriteCache Integration Tests", () => {
     db = setup.db;
 
     registry = new DocumentModelRegistry();
-    registry.registerModules(
-      documentModelDocumentModelModule,
-      driveDocumentModelModule,
-    );
+    registry.registerModules(Sample, driveDocumentModelModule);
 
     config = {
       maxDocuments: 10,
@@ -79,7 +76,7 @@ describe("KyselyWriteCache Integration Tests", () => {
   describe("Full Integration Flow", () => {
     it("should handle complete document lifecycle with real dependencies", async () => {
       const docId = "integration-test-doc-1";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -118,7 +115,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should persist and retrieve keyframes at configured intervals", async () => {
       const docId = "integration-test-doc-2";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -174,7 +171,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should use keyframes to accelerate document rebuilds", async () => {
       const docId = "integration-test-doc-3";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -223,7 +220,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should handle cache hits, warm misses, and cold misses", async () => {
       const docId = "integration-test-doc-4";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -275,7 +272,7 @@ describe("KyselyWriteCache Integration Tests", () => {
         "integration-test-lru-3",
         "integration-test-lru-4",
       ];
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       const limitedCache = new KyselyWriteCache(
         keyframeStore,
@@ -328,7 +325,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should handle multiple scopes and branches independently", async () => {
       const docId = "integration-test-doc-5";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -402,7 +399,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should handle abort signals during rebuild", async () => {
       const docId = "integration-test-doc-6";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -434,7 +431,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should properly integrate with real document model modules", async () => {
       const docId = "integration-test-doc-7";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -464,7 +461,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should handle CREATE_DOCUMENT followed by UPGRADE_DOCUMENT in sequence", async () => {
       const docId = "test-create-upgrade-sequence";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -535,7 +532,7 @@ describe("KyselyWriteCache Integration Tests", () => {
 
     it("should handle keyframe store failures gracefully", async () => {
       const docId = "integration-test-doc-8";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -565,7 +562,7 @@ describe("KyselyWriteCache Integration Tests", () => {
   describe("Performance Integration", () => {
     it("should handle moderate operation sets efficiently", async () => {
       const docId = "integration-test-doc-9";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       await operationStore.apply(
         docId,
@@ -702,7 +699,7 @@ describe("KyselyWriteCache Integration Tests", () => {
             input: {
               id: "file-1",
               name: "readme.txt",
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder: "folder-1",
             },
           },
@@ -756,7 +753,7 @@ describe("KyselyWriteCache Integration Tests", () => {
       expect(file1).toBeDefined();
       expect(file1.id).toBe("file-1");
       expect(file1.parentFolder).toBe("folder-1");
-      expect(file1.documentType).toBe("powerhouse/document-model");
+      expect(file1.documentType).toBe("test/sample");
 
       const stream3 = cache.getStream(docId, scope, branch);
       expect(stream3).toBeDefined();
@@ -784,7 +781,7 @@ describe("KyselyWriteCache Integration Tests", () => {
             input: {
               id: "file-2",
               name: "image.png",
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder: "folder-2",
             },
           },
@@ -1090,7 +1087,7 @@ describe("KyselyWriteCache Integration Tests", () => {
             input: {
               id: "project-1",
               name: "Project Alpha",
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder: "projects",
             },
           },
@@ -1110,7 +1107,7 @@ describe("KyselyWriteCache Integration Tests", () => {
             input: {
               id: "project-2",
               name: "Project Beta",
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder: "projects",
             },
           },
@@ -1130,7 +1127,7 @@ describe("KyselyWriteCache Integration Tests", () => {
             input: {
               id: "personal-1",
               name: "Notes",
-              documentType: "powerhouse/document-model",
+              documentType: "test/sample",
               parentFolder: "personal",
             },
           },

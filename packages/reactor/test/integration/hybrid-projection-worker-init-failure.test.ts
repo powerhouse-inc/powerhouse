@@ -48,8 +48,8 @@ describe("hybrid projection worker init failure", () => {
       .withKysely(db)
       .withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
       ])
       .withProjectionWorkerFactory(() =>

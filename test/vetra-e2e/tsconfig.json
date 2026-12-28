@@ -44,6 +44,9 @@
       "path": "../../packages/reactor-browser"
     },
     {
+      "path": "../../packages/reactor-group"
+    },
+    {
       "path": "../../packages/registry"
     },
     {

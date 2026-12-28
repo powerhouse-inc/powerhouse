@@ -1,10 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   isPurgeMarker,
-  type DocumentModelModule,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { sql, type Kysely, type Transaction } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyOperationIndex } from "../../../src/cache/kysely-operation-index.js";
@@ -21,7 +20,7 @@ import type { IReadModelReservation } from "../../../src/read-models/interfaces.
 import type { DocumentViewDatabase } from "../../../src/read-models/types.js";
 import { ConsistencyTracker } from "../../../src/shared/consistency-tracker.js";
 import type { Database as StorageDatabase } from "../../../src/storage/kysely/types.js";
-import { createDocModelDocument, createMockLogger } from "../../factories.js";
+import { createSampleDocument, createMockLogger } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { PgDatabase, succeeded, waitForTombstone } from "../e2e/harness.js";
 
@@ -124,10 +123,7 @@ describe("a withReadModel model with the default purge fence [Postgres]", () => 
       .withLogger(createMockLogger())
       .withKysely(pg.base)
       .withCatchUp({ intervalMs: 3_600_000 })
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withReadModel(probe);
     const built = await new ReactorClientBuilder()
       .withReactorBuilder(builder)
@@ -164,7 +160,7 @@ describe("a withReadModel model with the default purge fence [Postgres]", () => 
     const { probe, index, module } = await build(purgeFence);
     await succeeded(
       module.reactor,
-      module.reactor.create(createDocModelDocument({ id })),
+      module.reactor.create(createSampleDocument({ id })),
     );
     await succeeded(module.reactor, module.reactor.deleteDocument(id));
     const ordinals = await index.getOrdinalsInRange(0, 2 ** 31 - 1, 1000);

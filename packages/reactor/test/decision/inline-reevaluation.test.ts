@@ -1,12 +1,11 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   initializeAuth,
   removeGrant,
 } from "@powerhousedao/shared/document-model";
@@ -122,10 +121,8 @@ function inlineReevaluation(
     }
 
     async function modules(docId: string): Promise<string[]> {
-      const served = await gated.reactor.get<DocumentModelDocument>(docId);
-      return served.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const served = await gated.reactor.get<SampleDocument>(docId);
+      return served.state.global.items.map((entry) => entry.id);
     }
 
     async function headModules(docId: string): Promise<string[]> {
@@ -133,10 +130,8 @@ function inlineReevaluation(
         docId,
         "global",
         "main",
-      )) as DocumentModelDocument;
-      return head.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      )) as SampleDocument;
+      return head.state.global.items.map((entry) => entry.id);
     }
 
     async function deniedModules(docId: string): Promise<string[]> {
@@ -159,12 +154,12 @@ function inlineReevaluation(
       await execute(
         open,
         docId,
-        await signed(addModule({ id: "m1", name: "m1" }), 2, WRITER, docId),
+        await signed(addItem({ id: "m1", name: "m1" }), 2, WRITER, docId),
       );
       await execute(
         open,
         docId,
-        await signed(addModule({ id: "m2", name: "m2" }), 3, ADMIN, docId),
+        await signed(addItem({ id: "m2", name: "m2" }), 3, ADMIN, docId),
       );
 
       await copy(docId, "document");
@@ -200,7 +195,7 @@ function inlineReevaluation(
       await execute(
         gated.reactor,
         docId,
-        await signed(addModule({ id: "m1", name: "m1" }), 5, WRITER, docId),
+        await signed(addItem({ id: "m1", name: "m1" }), 5, WRITER, docId),
       );
       expect(await modules(docId)).toEqual(["m1"]);
 

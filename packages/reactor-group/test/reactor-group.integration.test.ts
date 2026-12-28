@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { MemoryFS, PGlite } from "@electric-sql/pglite";
 import {
   REACTOR_SCHEMA,
@@ -8,10 +9,7 @@ import {
   type IReactorClient,
 } from "@powerhousedao/reactor";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import {
-  documentModelDocumentModelModule,
-  type DocumentOf,
-} from "document-model";
+import type { DocumentOf } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -39,7 +37,7 @@ describe("ReactorGroup reactor integration", () => {
     const reactorBuilder = new ReactorBuilder()
       .withDocumentModelSources([
         ReactorGroup as unknown as DocumentModelModule,
-        documentModelDocumentModelModule,
+        Sample,
       ])
       .withKysely(db as never)
       .withMigrationStrategy("manual");

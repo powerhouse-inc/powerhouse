@@ -1,6 +1,6 @@
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
 import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it } from "vitest";
 import { BaseSubgraph } from "../src/graphql/base-subgraph.js";
@@ -41,7 +41,7 @@ describe("BaseSubgraph.filterReadableDocumentIds", () => {
     const open = await createFixture(client, "ids-open");
     const secret = "ids-secret";
     const secretDocument = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: secret },
     );

@@ -1,6 +1,6 @@
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { testSigner } from "@powerhousedao/shared/testing";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it, vi } from "vitest";
 import { RemoteClient } from "../../src/remote-controller/remote-client.js";
 import type { RemoteControllerGraphQLClient } from "../../src/remote-controller/types.js";
@@ -249,7 +249,7 @@ describe("RemoteClient", () => {
 
     it("signs the creation in one job and files it in a document drive", async () => {
       const signer = await testSigner("0xcaller");
-      const document = documentModelDocumentModelModule.utils.createDocument();
+      const document = Sample.utils.createDocument();
       document.header.protocolVersions = { "base-reducer": 2 };
       const id = document.header.id;
       const drive = {
@@ -301,7 +301,7 @@ describe("RemoteClient", () => {
 
     it("refuses a parent the remote does not serve", async () => {
       const signer = await testSigner("0xcaller");
-      const document = documentModelDocumentModelModule.utils.createDocument();
+      const document = Sample.utils.createDocument();
       const mock = createMockClient({
         ExecuteBatch: vi.fn(),
       } as Partial<RemoteControllerGraphQLClient>);

@@ -21,12 +21,12 @@ import {
 } from "@powerhousedao/shared/clis/credential-records";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import {
   buildAndSignCredential,
   type PowerhouseVerifiableCredential,
 } from "@renown/sdk/node";
 import { resolveActiveIdentity } from "@renown/sdk/identity";
-import { documentModelDocumentModelModule } from "document-model";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SWITCHBOARD_COMMAND } from "./switchboard-bin.js";
@@ -212,7 +212,7 @@ async function graphql(
 
 const CREATE = /* GraphQL */ `
   mutation {
-    DocumentModel {
+    ReactorGroup {
       createEmptyDocument {
         id
       }
@@ -224,7 +224,7 @@ async function operationsOf(id: string): Promise<Operation[]> {
   const reader = new GraphQLReactorClient({
     url: ENDPOINT,
     signer: await testSigner(),
-    documentModels: [documentModelDocumentModelModule],
+    documentModels: [ReactorGroupV1],
     realtime: false,
   });
   return (
@@ -319,15 +319,15 @@ describe("a device grant a pseudonym approves", () => {
       JSON.stringify(created.body.errors),
     ).toBeUndefined();
     const id = (
-      created.body.data!.DocumentModel as {
+      created.body.data!.ReactorGroup as {
         createEmptyDocument: { id: string };
       }
     ).createEmptyDocument.id;
     const named = await graphql(
       /* GraphQL */ `
         mutation ($id: String!) {
-          DocumentModel {
-            setModelName(documentIdOrSlug: $id, input: { name: "Billing" }) {
+          ReactorGroup {
+            setGroupName(documentIdOrSlug: $id, input: { name: "Billing" }) {
               id
             }
           }
@@ -357,7 +357,7 @@ describe("a device grant a pseudonym approves", () => {
     ).toBeUndefined();
 
     const operations = await operationsOf(id);
-    for (const type of ["SET_MODEL_NAME", "SET_NAME"]) {
+    for (const type of ["SET_GROUP_NAME", "SET_NAME"]) {
       const operation = operations.findLast((op) => op.action.type === type);
       expect(operation, type).toBeDefined();
       const signer = operation!.action.context?.signer;
@@ -466,13 +466,13 @@ describe("ph token", () => {
     const made = await graphql(CREATE, {}, token);
     expect(made.body.errors, JSON.stringify(made.body.errors)).toBeUndefined();
     const id = (
-      made.body.data!.DocumentModel as { createEmptyDocument: { id: string } }
+      made.body.data!.ReactorGroup as { createEmptyDocument: { id: string } }
     ).createEmptyDocument.id;
     const named = await graphql(
       /* GraphQL */ `
         mutation ($id: String!) {
-          DocumentModel {
-            setModelName(documentIdOrSlug: $id, input: { name: "Cli" }) {
+          ReactorGroup {
+            setGroupName(documentIdOrSlug: $id, input: { name: "Cli" }) {
               id
             }
           }
@@ -486,7 +486,7 @@ describe("ph token", () => {
       JSON.stringify(named.body.errors),
     ).toBeUndefined();
     const operation = (await operationsOf(id)).findLast(
-      (op) => op.action.type === "SET_MODEL_NAME",
+      (op) => op.action.type === "SET_GROUP_NAME",
     );
     expect(operation?.action.context?.signer?.app.name).toBe(labelOf("cli"));
     expect(operation?.action.context?.signer?.user.address.toLowerCase()).toBe(
@@ -555,7 +555,7 @@ describe("/mcp", () => {
 
   it("asks an anonymous caller's write to sign in, and serves its reads", async () => {
     const write = await mcpCall("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/reactor-group",
     });
     expect(write.status).toBe(401);
     expect(write.challenge).toBe(MCP_CHALLENGE);
@@ -567,7 +567,7 @@ describe("/mcp", () => {
     const { access_token: token, sessionDid } = await pseudonymToken("agent");
     const created = await mcpCall(
       "createDocument",
-      { documentType: "powerhouse/document-model", name: "Via MCP" },
+      { documentType: "powerhouse/reactor-group", name: "Via MCP" },
       token,
     );
     expect(created.status, created.text).toBe(200);
@@ -651,7 +651,7 @@ describe("an MCP client signing in with the SDK's own auth()", () => {
     await expect(
       anonymous.callTool({
         name: "createDocument",
-        arguments: { documentType: "powerhouse/document-model" },
+        arguments: { documentType: "powerhouse/reactor-group" },
       }),
     ).rejects.toBeInstanceOf(UnauthorizedError);
     await anonymous.close();
@@ -727,7 +727,7 @@ describe("an MCP client signing in with the SDK's own auth()", () => {
       const created = await signedIn.callTool({
         name: "createDocument",
         arguments: {
-          documentType: "powerhouse/document-model",
+          documentType: "powerhouse/reactor-group",
           name: "Signed in",
         },
       });

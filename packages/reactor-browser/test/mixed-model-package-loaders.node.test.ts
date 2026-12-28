@@ -1,11 +1,11 @@
 import type { Action } from "document-model";
 import {
   defineDocumentModel,
-  documentModelDocumentModelModule,
   inspectDocumentModelDefinition,
   materialize,
   ph,
 } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it } from "vitest";
 import { WorkerPackageLoader } from "../src/rpc/worker-package-loader.js";
 
@@ -51,7 +51,10 @@ describe("WorkerPackageLoader", () => {
       fetchSource: () => Promise.resolve("export {};"),
       importPackage: (url) =>
         url.includes("/mixed@")
-          ? Promise.resolve({ Ledger, documentModelDocumentModelModule })
+          ? Promise.resolve({
+              Ledger,
+              Sample: { ...Sample, definition: undefined },
+            })
           : Promise.reject(new Error(`404 ${url}`)),
     });
     await loader.loadPackages(["mixed@1.0.0"]);
@@ -62,7 +65,7 @@ describe("WorkerPackageLoader", () => {
       })),
     ).toEqual([
       { type: "test/ledger", kind: "structured" },
-      { type: "powerhouse/document-model", kind: "stored" },
+      { type: "test/sample", kind: "stored" },
     ]);
 
     const module = await loader.load("test/ledger");

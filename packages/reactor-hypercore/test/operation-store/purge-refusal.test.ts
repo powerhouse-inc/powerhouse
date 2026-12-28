@@ -13,7 +13,7 @@ import {
   type TestHypercoreSetup,
 } from "../factories.js";
 
-const DOCUMENT_TYPE = "powerhouse/document-model";
+const DOCUMENT_TYPE = "test/sample";
 
 function marker(documentId: string): Operation {
   return purgeMarkerOperation(

@@ -11,9 +11,8 @@ import {
   initializeAuth,
   setGrant,
   withSignaturePolicy,
-  type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { DocumentChangeFeed } from "../src/graphql/reactor/pubsub.js";
@@ -32,10 +31,7 @@ describe("documentChanges read cost per distinct subject", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
           }),
@@ -50,7 +46,7 @@ describe("documentChanges read cost per distinct subject", () => {
   ) {
     // A fixed id cannot be content-addressed, so the document is legacy.
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id },
     );
@@ -158,7 +154,7 @@ describe("documentChanges read cost per distinct subject", () => {
     const created = await measure(
       () => {
         const document = withSignaturePolicy(
-          documentModelDocumentModelModule.utils.createDocument(),
+          Sample.utils.createDocument(),
           "legacy",
           { id: "fanout-created" },
         );

@@ -5,6 +5,7 @@ import {
   type InProcessReactorModule,
 } from "@powerhousedao/reactor";
 import { reactorDriveDocumentModelModule } from "@powerhousedao/reactor-drive";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   actionSignerIdentity,
@@ -17,7 +18,7 @@ import {
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/crypto";
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import type { ILogger } from "document-model";
 import type { ConnectTestConfig } from "./types.js";
 
 /** A fresh key per client: the switchboard creates v2-required documents. */
@@ -61,7 +62,7 @@ export async function createReactorWithSync(
     .withDocumentModelSources([
       driveDocumentModelModule,
       reactorDriveDocumentModelModule,
-      documentModelDocumentModelModule,
+      ReactorGroupV1,
     ])
     .withChannelScheme(ChannelScheme.CONNECT)
     .withSigner(signer)

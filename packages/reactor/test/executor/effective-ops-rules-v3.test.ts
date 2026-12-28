@@ -1,19 +1,21 @@
+import {
+  type SampleDocument,
+  addItem,
+  sampleStateReducer,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   appliedOperations,
   baseReducerVersion,
   deriveScope,
-  documentModelStateReducer,
   positionalOperations,
   retractionTarget,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
@@ -24,12 +26,12 @@ import {
 } from "../factories.js";
 import { assertOneRuleAgreement, storedRows } from "./one-rule-agreement.js";
 
-const reducerFor = () => documentModelStateReducer as never;
+const reducerFor = () => sampleStateReducer as never;
 
 function modulesOf(document: PHDocument): string[] {
-  return (
-    document as DocumentModelDocument
-  ).state.global.specifications[0].modules.map((entry) => entry.id);
+  return (document as SampleDocument).state.global.items.map(
+    (entry) => entry.id,
+  );
 }
 
 /** A RETRACT is labelled by what it names, so `RETRACT(b)` retracts module b. */
@@ -53,7 +55,7 @@ function shape(stream: Operation[]): string {
 
 function moduleIds(operations: Operation[]): string[] {
   return operations
-    .filter((operation) => operation.action.type === "ADD_MODULE")
+    .filter((operation) => operation.action.type === "ADD_ITEM")
     .map((operation) => (operation.action.input as { id: string }).id);
 }
 
@@ -108,7 +110,7 @@ describe("base-reducer 3", () => {
     }
 
     async function add(id: string): Promise<void> {
-      await execute([addModule({ id, name: id })]);
+      await execute([addItem({ id, name: id })]);
     }
 
     async function live(): Promise<string[]> {
@@ -157,7 +159,7 @@ describe("base-reducer 3", () => {
         let current = initial;
         for (let i = 0; i < stream.length; i++) {
           const operation = stream[i];
-          current = documentModelDocumentModelModule.reducer(
+          current = Sample.reducer(
             current as never,
             operation.action,
             undefined,

@@ -4,8 +4,8 @@
  * Usage: tsx docs-create.ts [N] [--operations M] [--endpoint <url>]
  *
  * Process flow:
- *   1. Create N documents via DocumentModel.createEmptyDocument
- *   2. For each document, perform M operations via individual DocumentModel.* mutations
+ *   1. Create N documents via ReactorGroup.createEmptyDocument
+ *   2. For each document, perform M operations via individual ReactorGroup.* mutations
  *
  * Batch mode:
  *   - Use --batch-size <N> to send N operations per GraphQL request (using aliases)
@@ -23,57 +23,25 @@ const GRAPHQL_TIMEOUT_MS = 30_000;
 // Action configs for cycling through different operation types
 const ACTION_CONFIGS = [
   {
-    name: "setModelName",
-    mutationName: "setModelName",
-    inputType: "DocumentModel_SetModelNameInput",
+    name: "setGroupName",
+    mutationName: "setGroupName",
+    inputType: "ReactorGroup_SetGroupNameInput",
     buildInput: (docIndex: number, opIndex: number) => ({
       name: `Model-${docIndex}-op${opIndex}`,
     }),
   },
   {
-    name: "setModelDescription",
-    mutationName: "setModelDescription",
-    inputType: "DocumentModel_SetModelDescriptionInput",
+    name: "setGroupDescription",
+    mutationName: "setGroupDescription",
+    inputType: "ReactorGroup_SetGroupDescriptionInput",
     buildInput: (docIndex: number, opIndex: number) => ({
       description: `Description for document ${docIndex}, operation ${opIndex}`,
-    }),
-  },
-  {
-    name: "setAuthorName",
-    mutationName: "setAuthorName",
-    inputType: "DocumentModel_SetAuthorNameInput",
-    buildInput: (docIndex: number, opIndex: number) => ({
-      authorName: `Author-${docIndex}-op${opIndex}`,
-    }),
-  },
-  {
-    name: "setAuthorWebsite",
-    mutationName: "setAuthorWebsite",
-    inputType: "DocumentModel_SetAuthorWebsiteInput",
-    buildInput: (docIndex: number, opIndex: number) => ({
-      authorWebsite: `https://example-${docIndex}-${opIndex}.com`,
-    }),
-  },
-  {
-    name: "setModelExtension",
-    mutationName: "setModelExtension",
-    inputType: "DocumentModel_SetModelExtensionInput",
-    buildInput: (_docIndex: number, opIndex: number) => ({
-      extension: `.ext${opIndex}`,
-    }),
-  },
-  {
-    name: "setModelId",
-    mutationName: "setModelId",
-    inputType: "DocumentModel_SetModelIdInput",
-    buildInput: (docIndex: number, opIndex: number) => ({
-      id: `org/model-${docIndex}-v${opIndex}`,
     }),
   },
 ];
 
 interface CreateDocumentResponse {
-  DocumentModel: { createEmptyDocument: { id: string } };
+  ReactorGroup: { createEmptyDocument: { id: string } };
 }
 
 interface MemoryStats {
@@ -163,15 +131,15 @@ function buildBatchMutation(
       return `    op${i}: ${name}(documentIdOrSlug: $docId, input: $input${i})${selection}`;
     })
     .join("\n");
-  return `mutation BatchOps(${varDecls}) {\n  DocumentModel {\n${body}\n  }\n}`;
+  return `mutation BatchOps(${varDecls}) {\n  ReactorGroup {\n${body}\n  }\n}`;
 }
 
 async function createDocument(client: GraphQLClient): Promise<string> {
-  const { DocumentModel } = await client.request<CreateDocumentResponse>({
-    document: `mutation CreateDocument { DocumentModel { createEmptyDocument { id } } }`,
+  const { ReactorGroup } = await client.request<CreateDocumentResponse>({
+    document: `mutation CreateDocument { ReactorGroup { createEmptyDocument { id } } }`,
     signal: AbortSignal.timeout(GRAPHQL_TIMEOUT_MS),
   });
-  return DocumentModel.createEmptyDocument.id;
+  return ReactorGroup.createEmptyDocument.id;
 }
 
 type RequestDescriptor = {
@@ -725,16 +693,16 @@ async function main() {
               globalReqNum++;
               const dispatchedAt = performance.now();
               const result = await client.request<{
-                DocumentModel: Record<string, string>;
+                ReactorGroup: Record<string, string>;
               }>({
                 document: req.mutation,
                 variables: req.variables,
                 signal: AbortSignal.timeout(GRAPHQL_TIMEOUT_MS),
               });
-              // The batch mutation aliases each op under DocumentModel { ... };
+              // The batch mutation aliases each op under ReactorGroup { ... };
               // we sample the last one as representative. Validate early so
               // polling never runs against "undefined".
-              const resultValues = Object.values(result.DocumentModel);
+              const resultValues = Object.values(result.ReactorGroup);
               if (resultValues.length === 0) {
                 throw new Error(
                   `Empty mutation response for request ${globalReqNum}`,

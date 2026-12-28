@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import {
   actions,
   type Action,
   type ISigner,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IReactorClient } from "../../src/client/types.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -31,7 +31,7 @@ describe("Signature Preservation", () => {
     expect(signerA.app!.key).not.toBe(signerB.app!.key);
 
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule,
+      Sample,
     ]);
     reactorClient = await new ReactorClientBuilder()
       .withReactorBuilder(reactorBuilder)
@@ -46,7 +46,7 @@ describe("Signature Preservation", () => {
   });
 
   it("should NOT overwrite pre-signed actions", async () => {
-    const doc = await reactorClient.createEmpty("powerhouse/document-model");
+    const doc = await reactorClient.createEmpty("test/sample");
 
     const baseAction = actions.setName("Test Document");
     const signatureB = await keyB.v2Tuple(baseAction, {
@@ -78,7 +78,7 @@ describe("Signature Preservation", () => {
   });
 
   it("should sign unsigned actions with ReactorClient signer", async () => {
-    const doc = await reactorClient.createEmpty("powerhouse/document-model");
+    const doc = await reactorClient.createEmpty("test/sample");
 
     const callsBeforeExecute = (signerA.signAction as ReturnType<typeof vi.fn>)
       .mock.calls.length;

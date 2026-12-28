@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -12,7 +13,6 @@ import {
   type PHDocument,
   type Reducer,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createRoutingClient,
@@ -22,13 +22,13 @@ import {
 } from "../src/index.js";
 import { memoryInfo } from "./stubs.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 function untaggedDocumentModel(): DocumentModelModule {
-  const tagged = documentModelDocumentModelModule.reducer as unknown as Reducer;
+  const tagged = Sample.reducer as unknown as Reducer;
   const reducer: Reducer = (...args) => tagged(...args);
   return {
-    ...(documentModelDocumentModelModule as unknown as DocumentModelModule),
+    ...(Sample as unknown as DocumentModelModule),
     reducer,
   };
 }
@@ -65,7 +65,7 @@ function config(
 }
 
 function unversioned(): PHDocument {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   return {
     ...document,
     header: createPresignedHeader(undefined, DOCUMENT_MODEL),
@@ -85,9 +85,7 @@ describe("router creates of a model whose reducer createReducer did not build", 
 
   beforeAll(async () => {
     untagged = await inProcessReactor(untaggedDocumentModel());
-    tagged = await inProcessReactor(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-    );
+    tagged = await inProcessReactor(Sample as unknown as DocumentModelModule);
     client = await createRoutingClient(
       [config("untagged", untagged), config("tagged", tagged)],
       { onDiagnostic: () => {} },
@@ -178,7 +176,7 @@ describe("router creates of a model whose reducer createReducer did not build", 
 describe("router copyNode", () => {
   it("forwards the options to the drive's backend", async () => {
     const module = await inProcessReactor(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
     );
     try {
       const client = await createRoutingClient([config("one", module)], {

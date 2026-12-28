@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -46,21 +47,13 @@ import {
 } from "../src/index.js";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type {
-  Action,
-  DocumentModelModule,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
+import type { Action, PHDocument } from "@powerhousedao/shared/document-model";
 import {
   retract,
   setName,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
 import { testSigner } from "@powerhousedao/shared/testing";
-import {
-  documentModelCreateDocument,
-  documentModelDocumentModelModule,
-} from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logger as mcpLogger } from "../src/logger.js";
 import { createP256Signer } from "./utils/p256-signer.js";
@@ -71,8 +64,8 @@ type ToolError = { code: string; message: string; failures?: ActionFailure[] };
 
 async function createReactorClientModule(): Promise<InProcessReactorClientModule> {
   const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-    documentModelDocumentModelModule as unknown as DocumentModelModule,
-    driveDocumentModelModule as unknown as DocumentModelModule,
+    Sample,
+    driveDocumentModelModule,
   ]);
   return new ReactorClientBuilder()
     .withReactorBuilder(reactorBuilder)
@@ -83,10 +76,7 @@ async function createReactorClientModule(): Promise<InProcessReactorClientModule
 // The same, with undo v3 on, so a document can be created at base-reducer 3.
 async function createUndoV3ReactorClientModule(): Promise<InProcessReactorClientModule> {
   const reactorBuilder = new ReactorBuilder()
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-      driveDocumentModelModule as unknown as DocumentModelModule,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .withExecutorConfig({ featureFlags: { undoV3: true } });
   return new ReactorClientBuilder()
     .withReactorBuilder(reactorBuilder)
@@ -132,7 +122,7 @@ describe("reactor tools", () => {
   }
 
   async function newModelDocument() {
-    const document = documentModelCreateDocument();
+    const document = Sample.utils.createDocument();
     await client.create(document);
     return document.header.id;
   }
@@ -210,12 +200,14 @@ describe("reactor tools", () => {
       );
       expect(document).toMatchObject({
         id,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         branch: "main",
         revision: expect.any(Object),
         state: {
           global: expect.objectContaining({
-            specifications: [expect.any(Object)],
+            items: [],
+            name: "",
+            description: "",
           }),
         },
       });
@@ -227,7 +219,7 @@ describe("reactor tools", () => {
       const id = await newModelDocument();
       await call(addActionsTool, {
         documentId: id,
-        actions: [{ type: "SET_MODEL_NAME", input: { name: "Projected" } }],
+        actions: [{ type: "SET_SAMPLE_NAME", input: { name: "Projected" } }],
       });
       const { document } = await call<{ document: { state: unknown } }>(
         getDocumentTool,
@@ -270,15 +262,15 @@ describe("reactor tools", () => {
   describe("createDocument", () => {
     it("creates a document outside any drive", async () => {
       const result = await call<{ documentId: string }>(createDocumentTool, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       });
       const document = await client.get(result.documentId);
-      expect(document.header.documentType).toBe("powerhouse/document-model");
+      expect(document.header.documentType).toBe("test/sample");
     });
 
     it("creates a document at base-reducer 3 by default", async () => {
       const result = await call<{ documentId: string }>(createDocumentTool, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
       });
       const stored = await client.get(result.documentId);
       expect(stored.header.protocolVersions?.["base-reducer"]).toBe(3);
@@ -289,7 +281,7 @@ describe("reactor tools", () => {
       const result = await call<{ documentId: string; driveId: string }>(
         createDocumentTool,
         {
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           name: "Invoice model",
           driveId,
         },
@@ -312,7 +304,7 @@ describe("reactor tools", () => {
       expect(documents).toEqual([
         {
           id: result.documentId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           name: "Invoice model",
         },
       ]);
@@ -325,7 +317,7 @@ describe("reactor tools", () => {
         actions: [{ type: "ADD_FOLDER", input: { id: "folder-1", name: "F" } }],
       });
       const result = await call<{ documentId: string }>(createDocumentTool, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         driveId,
         parentFolder: "folder-1",
       });
@@ -340,18 +332,16 @@ describe("reactor tools", () => {
 
     it("fails NOT_FOUND with a suggestion for an unknown type", async () => {
       const error = await fail(createDocumentTool, {
-        documentType: "powerhouse/document-modl",
+        documentType: "test/sampl",
       });
       expect(error.code).toBe("NOT_FOUND");
-      expect(error.message).toContain(
-        "Did you mean: powerhouse/document-model",
-      );
+      expect(error.message).toContain("Did you mean: test/sample");
     });
 
     it("removes the new document when the drive refuses the file", async () => {
       const driveId = await newDrive();
       const error = await fail(createDocumentTool, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         driveId,
         name: `Bad ${String.fromCharCode(7)}`,
       });
@@ -365,7 +355,7 @@ describe("reactor tools", () => {
     it("refuses a driveId that is not a document drive", async () => {
       const notDrive = await newModelDocument();
       const error = await fail(createDocumentTool, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         driveId: notDrive,
       });
       expect(error.code).toBe("INVALID_ACTION");
@@ -396,7 +386,7 @@ describe("reactor tools", () => {
         createDocument(
           host,
           {
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             name: "Aborted",
             driveId,
           },
@@ -437,7 +427,7 @@ describe("reactor tools", () => {
         }),
       });
       const created = await createDocument(host, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         driveId,
       });
       expect(filed).toEqual([driveId]);
@@ -450,7 +440,7 @@ describe("reactor tools", () => {
       const driveId = await newDrive();
       const { documentId } = await call<{ documentId: string }>(
         createDocumentTool,
-        { documentType: "powerhouse/document-model", driveId, name: "Doomed" },
+        { documentType: "test/sample", driveId, name: "Doomed" },
       );
       expect(await call(deleteDocumentTool, { documentId })).toEqual({
         documentId,
@@ -479,8 +469,12 @@ describe("reactor tools", () => {
         {
           documentId,
           actions: [
-            { type: "SET_MODEL_NAME", input: { name: "One" } },
-            { type: "SET_MODEL_NAME", input: { name: "Two" }, scope: "global" },
+            { type: "SET_SAMPLE_NAME", input: { name: "One" } },
+            {
+              type: "SET_SAMPLE_NAME",
+              input: { name: "Two" },
+              scope: "global",
+            },
             { type: "SET_NAME", input: "Renamed" },
           ],
         },
@@ -499,10 +493,10 @@ describe("reactor tools", () => {
       const error = await fail(addActionsTool, {
         documentId,
         actions: [
-          { type: "SET_MODEL_NAM", input: { name: "x" } },
-          { type: "SET_MODEL_NAME", input: { invalidField: "x" } },
-          { type: "SET_MODEL_NAME", input: { name: "ok" } },
-          { type: "SET_MODEL_NAME", input: { name: "x" }, scope: "local" },
+          { type: "SET_SAMPLE_NAM", input: { name: "x" } },
+          { type: "SET_SAMPLE_NAME", input: { invalidField: "x" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "ok" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "x" }, scope: "local" },
         ],
       });
       expect(error.code).toBe("INVALID_ACTION");
@@ -514,17 +508,17 @@ describe("reactor tools", () => {
       const lines = error.message.split("\n");
       expect(lines.slice(0, 7)).toEqual([
         "3 actions failed:",
-        "  [0] SET_MODEL_NAM: unknown action type",
-        "  [1] SET_MODEL_NAME: name: expected string, received undefined",
-        `  [3] SET_MODEL_NAME: scope "local" does not match the operation's scope "global"`,
+        "  [0] SET_SAMPLE_NAM: unknown action type",
+        "  [1] SET_SAMPLE_NAME: name: expected string, received undefined",
+        `  [3] SET_SAMPLE_NAME: scope "local" does not match the operation's scope "global"`,
         "",
-        "Did you mean: SET_MODEL_NAME, SET_MODEL_ID, SET_MODULE_NAME?",
-        "Valid action types for powerhouse/document-model:",
+        "Did you mean: SET_SAMPLE_NAME, SET_ITEM_NAME, SET_NAME?",
+        "Valid action types for test/sample:",
       ]);
-      expect(lines.slice(-4)).toEqual([
-        "Input schema for SET_MODEL_NAME:",
-        "input SetModelNameInput {",
-        "    name: String!",
+      expect(lines.slice(-5, -1)).toEqual([
+        "Input schema for SET_SAMPLE_NAME:",
+        "input SetSampleNameInput {",
+        "  name: String!",
         "}",
       ]);
       expect((await client.get(documentId)).header.revision).toEqual(before);
@@ -548,20 +542,20 @@ describe("reactor tools", () => {
     it("refuses action types outside the allowed list", async () => {
       const documentId = await newModelDocument();
       const tool = createAddActionsTool({
-        allowedActionTypes: ["SET_MODEL_NAME"],
+        allowedActionTypes: ["SET_SAMPLE_NAME"],
       });
       expect(tool.description).toContain(
-        "Allowed action types: SET_MODEL_NAME",
+        "Allowed action types: SET_SAMPLE_NAME",
       );
       await call(tool, {
         documentId,
-        actions: [{ type: "SET_MODEL_NAME", input: { name: "fine" } }],
+        actions: [{ type: "SET_SAMPLE_NAME", input: { name: "fine" } }],
       });
       const error = await fail(tool, {
         documentId,
         actions: [
-          { type: "SET_MODEL_NAME", input: { name: "fine" } },
-          { type: "SET_MODEL_ID", input: { id: "nope" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "fine" } },
+          { type: "SET_SAMPLE_DESCRIPTION", input: { description: "nope" } },
         ],
       });
       expect(error.code).toBe("FORBIDDEN");
@@ -586,26 +580,26 @@ describe("reactor tools", () => {
       const result = await call<Executed>(addActionsTool, {
         documentId,
         actions: [
-          { type: "SET_MODEL_NAME", input: { name: "applied" } },
-          { type: "DELETE_MODULE", input: { id: "no-such-module" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "applied" } },
+          { type: "DELETE_ITEM", input: { id: "no-such-item" } },
         ],
       });
       expect(result).toMatchObject({ documentId, success: false });
       expect(result.results).toEqual([
         {
           index: 0,
-          type: "SET_MODEL_NAME",
+          type: "SET_SAMPLE_NAME",
           scope: "global",
           operationIndex: expect.any(Number),
         },
         {
           index: 1,
-          type: "DELETE_MODULE",
+          type: "DELETE_ITEM",
           scope: "global",
           operationIndex: expect.any(Number),
           error: {
             kind: "reducer-error",
-            message: expect.stringContaining("no-such-module"),
+            message: expect.stringContaining("no-such-item"),
           },
         },
       ]);
@@ -619,10 +613,10 @@ describe("reactor tools", () => {
       const documentId = await newModelDocument();
       const actions = [
         ...Array.from({ length: 120 }, (_, i) => ({
-          type: "SET_MODEL_NAME",
+          type: "SET_SAMPLE_NAME",
           input: { name: `n${i}` },
         })),
-        { type: "DELETE_MODULE", input: { id: "no-such-module" } },
+        { type: "DELETE_ITEM", input: { id: "no-such-item" } },
       ];
       const result = await call<Executed>(addActionsTool, {
         documentId,
@@ -632,7 +626,7 @@ describe("reactor tools", () => {
       expect(result.results).toHaveLength(121);
       expect(
         result.results.filter((r) => r.error).map((r) => [r.index, r.type]),
-      ).toEqual([[120, "DELETE_MODULE"]]);
+      ).toEqual([[120, "DELETE_ITEM"]]);
       expect(result.results.every((r) => r.operationIndex !== undefined)).toBe(
         true,
       );
@@ -747,26 +741,26 @@ describe("reactor tools", () => {
       const result = await toMcpTool(addActionsTool, { client: host }).callback(
         {
           documentId,
-          actions: [{ type: "SET_MODEL_NAME", input: { name: "versioned" } }],
+          actions: [{ type: "SET_SAMPLE_NAME", input: { name: "versioned" } }],
         },
       );
       expect(result.isError).toBeFalsy();
       expect(forDocument).toBe(1);
     });
 
-    const deleteModuleTwice = async (host: ReactorClient) => {
+    const deleteItemTwice = async (host: ReactorClient) => {
       const documentId = await newModelDocument();
       await call(addActionsTool, {
         documentId,
-        actions: [{ type: "ADD_MODULE", input: { id: "m", name: "m" } }],
+        actions: [{ type: "ADD_ITEM", input: { id: "m", name: "m" } }],
       });
       const result = await toMcpTool(addActionsTool, {
         client: host,
       }).callback({
         documentId,
         actions: [
-          { type: "DELETE_MODULE", input: { id: "m" } },
-          { type: "DELETE_MODULE", input: { id: "m" } },
+          { type: "DELETE_ITEM", input: { id: "m" } },
+          { type: "DELETE_ITEM", input: { id: "m" } },
         ],
       });
       expect(result.isError).toBeFalsy();
@@ -774,7 +768,7 @@ describe("reactor tools", () => {
     };
 
     it("places a failure of a repeated action type at its own index", async () => {
-      const executed = await deleteModuleTwice(client);
+      const executed = await deleteItemTwice(client);
       expect(executed.results.map((r) => [r.index, r.error?.kind])).toEqual([
         [0, undefined],
         [1, "reducer-error"],
@@ -798,7 +792,7 @@ describe("reactor tools", () => {
       const host = Object.assign(Object.create(client) as ReactorClient, {
         write,
       });
-      const executed = await deleteModuleTwice(host);
+      const executed = await deleteItemTwice(host);
       expect(executed.results.map((r) => [r.index, r.error?.kind])).toEqual([
         [0, undefined],
         [1, "reducer-error"],
@@ -810,10 +804,13 @@ describe("reactor tools", () => {
 
     // As a piece host's pre-submit gate refuses a batch.
     const deniedBatch = (denied: { index: number; type: string }[]) =>
-      Object.assign(new Error("The run user may not apply SET_MODEL_ID"), {
-        name: "ReactorAccessDeniedError",
-        denied: denied.map((d) => ({ ...d, reason: "no grant" })),
-      });
+      Object.assign(
+        new Error("The run user may not apply SET_SAMPLE_DESCRIPTION"),
+        {
+          name: "ReactorAccessDeniedError",
+          denied: denied.map((d) => ({ ...d, reason: "no grant" })),
+        },
+      );
 
     const refusingHost = (error: Error) =>
       Object.assign(Object.create(client) as ReactorClient, {
@@ -826,16 +823,16 @@ describe("reactor tools", () => {
       const documentId = await newModelDocument();
       const before = (await client.get(documentId)).header.revision;
       const host = refusingHost(
-        deniedBatch([{ index: 2, type: "SET_MODEL_NAME" }]),
+        deniedBatch([{ index: 2, type: "SET_SAMPLE_NAME" }]),
       );
       const result = await toMcpTool(addActionsTool, {
         client: host,
       }).callback({
         documentId,
         actions: [
-          { type: "SET_MODEL_NAME", input: { name: "a" } },
-          { type: "SET_MODEL_ID", input: { id: "b" } },
-          { type: "SET_MODEL_NAME", input: { name: "c" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "a" } },
+          { type: "SET_SAMPLE_DESCRIPTION", input: { description: "b" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "c" } },
         ],
       });
       expect(result.isError).toBeFalsy();
@@ -858,7 +855,7 @@ describe("reactor tools", () => {
     it("reads the denied indexes from a denial that crossed the piece RPC", async () => {
       const documentId = await newModelDocument();
       const message =
-        "The run user may not apply SET_MODEL_ID (no grant) to document x";
+        "The run user may not apply SET_SAMPLE_DESCRIPTION (no grant) to document x";
       const host = refusingHost(
         Object.assign(new Error(`${message}; denied action indexes: [1]`), {
           name: "ReactorAccessDeniedError",
@@ -869,8 +866,8 @@ describe("reactor tools", () => {
       }).callback({
         documentId,
         actions: [
-          { type: "SET_MODEL_NAME", input: { name: "a" } },
-          { type: "SET_MODEL_ID", input: { id: "b" } },
+          { type: "SET_SAMPLE_NAME", input: { name: "a" } },
+          { type: "SET_SAMPLE_DESCRIPTION", input: { description: "b" } },
         ],
       });
       const executed = result.structuredContent as Executed;
@@ -921,7 +918,7 @@ describe("reactor tools", () => {
       await executeActions(
         host,
         documentId,
-        [{ type: "SET_MODEL_NAME", input: { name: "b" } }],
+        [{ type: "SET_SAMPLE_NAME", input: { name: "b" } }],
         { branch: "main" },
       );
       expect(branches).toEqual(["main", "main"]);
@@ -954,8 +951,8 @@ describe("reactor tools", () => {
         client = reactorModule.client;
       });
 
-      const setModelName = (name: string) =>
-        documentModelDocumentModelModule.actions.setModelName({ name });
+      const setSampleName = (name: string) =>
+        Sample.actions.setSampleName({ name });
       const nameOf = async (documentId: string) =>
         (
           (await client.get<PHDocument>(documentId)).state as unknown as {
@@ -969,10 +966,9 @@ describe("reactor tools", () => {
         (action.input as { target: string }).target;
 
       async function v3Document(...names: string[]) {
-        const document = await client.createEmpty<PHDocument>(
-          "powerhouse/document-model",
-          { protocolVersions: { "base-reducer": 3 } },
-        );
+        const document = await client.createEmpty<PHDocument>("test/sample", {
+          protocolVersions: { "base-reducer": 3 },
+        });
         const stored = await client.get<PHDocument>(document.header.id);
         expect(stored.header.protocolVersions?.["base-reducer"]).toBe(3);
         if (names.length > 0) {
@@ -980,7 +976,7 @@ describe("reactor tools", () => {
             await client.write.execute(
               document.header.id,
               "main",
-              names.map(setModelName),
+              names.map(setSampleName),
             )
           ).readable;
         }
@@ -1004,9 +1000,9 @@ describe("reactor tools", () => {
         const executed = await call<Executed>(addActionsTool, {
           documentId,
           actions: [
-            setModelName("first"),
-            setModelName("second"),
-            setModelName("third"),
+            setSampleName("first"),
+            setSampleName("second"),
+            setSampleName("third"),
             undo(2),
             redo(),
           ],
@@ -1016,9 +1012,9 @@ describe("reactor tools", () => {
         expect(await nameOf(documentId)).toBe("second");
         const rows = await globalRows(documentId);
         expect(rows.map((row) => row.action.type)).toEqual([
-          "SET_MODEL_NAME",
-          "SET_MODEL_NAME",
-          "SET_MODEL_NAME",
+          "SET_SAMPLE_NAME",
+          "SET_SAMPLE_NAME",
+          "SET_SAMPLE_NAME",
           "RETRACT",
           "RETRACT",
           "RETRACT",
@@ -1037,9 +1033,9 @@ describe("reactor tools", () => {
             operationIndex,
           ]),
         ).toEqual([
-          [0, "SET_MODEL_NAME", 0],
-          [1, "SET_MODEL_NAME", 1],
-          [2, "SET_MODEL_NAME", 2],
+          [0, "SET_SAMPLE_NAME", 0],
+          [1, "SET_SAMPLE_NAME", 1],
+          [2, "SET_SAMPLE_NAME", 2],
           [3, "UNDO", 4],
           [4, "REDO", 5],
         ]);
@@ -1047,39 +1043,38 @@ describe("reactor tools", () => {
 
       it("resolves the target from the state the document was created with", async () => {
         const documentId = await v3Document();
-        const { setModelDescription, addModule } =
-          documentModelDocumentModelModule.actions;
+        const { setSampleDescription, addItem } = Sample.actions;
         await (
           await client.write.execute(documentId, "main", [
-            setModelDescription({ description: "d" }),
-            addModule({ id: "m1", name: "m1" }),
+            setSampleDescription({ description: "d" }),
+            addItem({ id: "m1", name: "m1" }),
           ])
         ).readable;
 
-        // Re-applied over the head state, ADD_MODULE throws on its own module.
+        // Re-applied over the head state, ADD_ITEM throws on its own item.
         await call(addActionsTool, { documentId, actions: [undo()] });
 
         const [, added, undone] = (await globalRows(documentId)).map(
           (row) => row.action,
         );
-        expect(added.type).toBe("ADD_MODULE");
+        expect(added.type).toBe("ADD_ITEM");
         expect(targetOf(undone)).toBe(added.id);
         const { global } = (await client.get<PHDocument>(documentId))
           .state as unknown as {
           global: {
             description: string;
-            specifications: { modules: unknown[] }[];
+            items: unknown[];
           };
         };
         expect(global.description).toBe("d");
-        expect(global.specifications[0].modules).toEqual([]);
+        expect(global.items).toEqual([]);
       });
 
       it("retracts an action from earlier in the same call", async () => {
         const documentId = await v3Document("stored");
         await call(addActionsTool, {
           documentId,
-          actions: [setModelName("a"), undo(), setModelName("b")],
+          actions: [setSampleName("a"), undo(), setSampleName("b")],
         });
 
         expect(await nameOf(documentId)).toBe("b");
@@ -1087,9 +1082,9 @@ describe("reactor tools", () => {
           (row) => row.action,
         );
         expect([a.type, undone.type, b.type]).toEqual([
-          "SET_MODEL_NAME",
+          "SET_SAMPLE_NAME",
           "RETRACT",
-          "SET_MODEL_NAME",
+          "SET_SAMPLE_NAME",
         ]);
         expect(targetOf(undone)).toBe(a.id);
 
@@ -1107,7 +1102,7 @@ describe("reactor tools", () => {
         const documentId = await v3Document("x");
         await call(addActionsTool, {
           documentId,
-          actions: [setModelName("a"), undo(2)],
+          actions: [setSampleName("a"), undo(2)],
         });
 
         expect(await nameOf(documentId)).toBe("");
@@ -1158,7 +1153,7 @@ describe("reactor tools", () => {
         const documentId = await v3Document("x", "y");
         const before = await globalRows(documentId);
         let submitted: Action[] = [];
-        // Denies the counted UNDO's second step and the schema change.
+        // Denies the counted UNDO's second step and the description change.
         const evaluateActions: ReactorClient["write"]["evaluateActions"] = (
           _id,
           _branch,
@@ -1166,7 +1161,7 @@ describe("reactor tools", () => {
         ) =>
           Promise.resolve({
             evaluations: candidates.map((candidate, index) =>
-              index === 2 || candidate.type === "SET_STATE_SCHEMA"
+              index === 2 || candidate.type === "SET_SAMPLE_DESCRIPTION"
                 ? { decision: "deny" as const, reason: `denied: ${index}` }
                 : { decision: "allow" as const },
             ),
@@ -1211,20 +1206,19 @@ describe("reactor tools", () => {
         }).callback({
           documentId,
           actions: [
-            setModelName("a"),
+            setSampleName("a"),
             undo(2),
-            documentModelDocumentModelModule.actions.setStateSchema({
-              scope: "global",
-              schema: "type B { b: String }",
+            Sample.actions.setSampleDescription({
+              description: "Changed",
             }),
           ],
         });
 
         expect(submitted.map((action) => action.type)).toEqual([
-          "SET_MODEL_NAME",
+          "SET_SAMPLE_NAME",
           "RETRACT",
           "RETRACT",
-          "SET_STATE_SCHEMA",
+          "SET_SAMPLE_DESCRIPTION",
         ]);
         expect(result.isError).toBeFalsy();
         const { success, results } = result.structuredContent as Executed;
@@ -1233,7 +1227,7 @@ describe("reactor tools", () => {
           results: [
             {
               index: 0,
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               error: {
                 kind: "not-applied",
@@ -1250,7 +1244,7 @@ describe("reactor tools", () => {
             },
             {
               index: 2,
-              type: "SET_STATE_SCHEMA",
+              type: "SET_SAMPLE_DESCRIPTION",
               scope: "global",
               error: { kind: "denied", message: "denied: 3" },
             },
@@ -1262,14 +1256,14 @@ describe("reactor tools", () => {
 
       it("reports a reducer error by the input that caused it", async () => {
         const documentId = await v3Document("x");
-        const { addModule } = documentModelDocumentModelModule.actions;
+        const { addItem } = Sample.actions;
         const result = await toMcpTool(addActionsTool, { client }).callback({
           documentId,
           actions: [
-            setModelName("a"),
+            setSampleName("a"),
             undo(2),
-            addModule({ id: "m1", name: "m1" }),
-            addModule({ id: "m1", name: "m1" }),
+            addItem({ id: "m1", name: "m1" }),
+            addItem({ id: "m1", name: "m1" }),
           ],
         });
 
@@ -1284,15 +1278,15 @@ describe("reactor tools", () => {
             error?.kind,
           ]),
         ).toEqual([
-          [0, "SET_MODEL_NAME", 1, undefined],
+          [0, "SET_SAMPLE_NAME", 1, undefined],
           [1, "UNDO", 3, undefined],
-          [2, "ADD_MODULE", 4, undefined],
-          [3, "ADD_MODULE", 5, "reducer-error"],
+          [2, "ADD_ITEM", 4, undefined],
+          [3, "ADD_ITEM", 5, "reducer-error"],
         ]);
       });
 
       it("reads a counted UNDO's last row back when the job carries no result", async () => {
-        const actions = [setModelName("a"), undo(2), setModelName("b")];
+        const actions = [setSampleName("a"), undo(2), setSampleName("b")];
         const expected = await call<Executed>(addActionsTool, {
           documentId: await v3Document("x"),
           actions,
@@ -1324,14 +1318,14 @@ describe("reactor tools", () => {
           results: [
             {
               index: 0,
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               operationIndex: 1,
             },
             { index: 1, type: "UNDO", scope: "global", operationIndex: 3 },
             {
               index: 2,
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               operationIndex: 4,
             },
@@ -1365,14 +1359,14 @@ describe("reactor tools", () => {
         );
         const error = await fail(addActionsTool, {
           documentId,
-          actions: [setModelName("a"), undo(2), setModelName("b")],
+          actions: [setSampleName("a"), undo(2), setSampleName("b")],
         });
 
         expect(interfered).toBe(true);
         expect(error.message).toContain("target-retracted");
         expect(
           (await globalRows(documentId)).map((row) => row.action.type),
-        ).toEqual(["SET_MODEL_NAME", "RETRACT"]);
+        ).toEqual(["SET_SAMPLE_NAME", "RETRACT"]);
         expect(await nameOf(documentId)).toBe("");
       });
 
@@ -1381,7 +1375,7 @@ describe("reactor tools", () => {
         const execute = vi.spyOn(client.write, "execute");
         const error = await fail(addActionsTool, {
           documentId,
-          actions: [setModelName("a"), undo(2)],
+          actions: [setSampleName("a"), undo(2)],
         });
 
         expect(error.code).toBe("INVALID_ACTION");
@@ -1403,7 +1397,7 @@ describe("reactor tools", () => {
           for (const action of [undo(count), redo(count)]) {
             const error = await fail(addActionsTool, {
               documentId,
-              actions: [setModelName("a"), action],
+              actions: [setSampleName("a"), action],
             });
 
             expect(error.code).toBe("INVALID_ACTION");
@@ -1429,7 +1423,7 @@ describe("reactor tools", () => {
           const execute = vi.spyOn(client.write, "execute");
           const executed = await call<Executed>(addActionsTool, {
             documentId,
-            actions: [setModelName("x"), setModelName("a"), undo(count)],
+            actions: [setSampleName("x"), setSampleName("a"), undo(count)],
           });
 
           expect(execute).toHaveBeenCalledTimes(1);
@@ -1439,15 +1433,15 @@ describe("reactor tools", () => {
               input,
             })),
           ).toEqual([
-            { type: "SET_MODEL_NAME", input: { name: "x" } },
-            { type: "SET_MODEL_NAME", input: { name: "a" } },
+            { type: "SET_SAMPLE_NAME", input: { name: "x" } },
+            { type: "SET_SAMPLE_NAME", input: { name: "a" } },
             { type: "UNDO", input: { count } },
           ]);
           expect(
             executed.results.map(({ index, type }) => [index, type]),
           ).toEqual([
-            [0, "SET_MODEL_NAME"],
-            [1, "SET_MODEL_NAME"],
+            [0, "SET_SAMPLE_NAME"],
+            [1, "SET_SAMPLE_NAME"],
             [2, "UNDO"],
           ]);
         },
@@ -1456,7 +1450,7 @@ describe("reactor tools", () => {
       it.each([1, 2] as const)(
         "submits one UNDO with its count in one job on base-reducer %i",
         async (version) => {
-          const created = documentModelCreateDocument();
+          const created = Sample.utils.createDocument();
           const document =
             version === 1
               ? withSignaturePolicy(created, "legacy", {
@@ -1472,7 +1466,7 @@ describe("reactor tools", () => {
           const execute = vi.spyOn(client.write, "execute");
           await call(addActionsTool, {
             documentId,
-            actions: [setModelName("a"), setModelName("b"), undo(1)],
+            actions: [setSampleName("a"), setSampleName("b"), undo(1)],
           });
 
           expect(execute).toHaveBeenCalledTimes(1);
@@ -1482,8 +1476,8 @@ describe("reactor tools", () => {
               input,
             })),
           ).toEqual([
-            { type: "SET_MODEL_NAME", input: { name: "a" } },
-            { type: "SET_MODEL_NAME", input: { name: "b" } },
+            { type: "SET_SAMPLE_NAME", input: { name: "a" } },
+            { type: "SET_SAMPLE_NAME", input: { name: "b" } },
             { type: "UNDO", input: { count: 1 } },
           ]);
           expect(await nameOf(documentId)).toBe("a");
@@ -1523,7 +1517,7 @@ describe("reactor tools", () => {
       }>(getDocumentModelsTool, {});
       expect(documentModels.map((m) => m.type).sort()).toEqual([
         "powerhouse/document-drive",
-        "powerhouse/document-model",
+        "test/sample",
       ]);
     });
 
@@ -1573,16 +1567,16 @@ describe("reactor tools", () => {
       expect(error.message).toContain("Did you mean: ADD_FILE");
     });
 
-    it("shows ADD_OPERATION's scope input", async () => {
+    it("shows the item id input", async () => {
       const { operation } = await call<{ operation: { schema: string } }>(
         getDocumentModelSchemaTool,
-        { type: "powerhouse/document-model", operation: "ADD_OPERATION" },
+        { type: "test/sample", operation: "ADD_ITEM" },
       );
-      expect(operation.schema).toContain("scope: String");
+      expect(operation.schema).toContain("id: ID!");
     });
 
     it("returns only the actions with compact: true", async () => {
-      const type = "powerhouse/document-model";
+      const type = "test/sample";
       const full = await toMcpTool(getDocumentModelSchemaTool, {
         client,
       }).callback({ type, filter: "$" });
@@ -1595,15 +1589,14 @@ describe("reactor tools", () => {
       };
       expect(compact).toMatchObject({ id: type, version: 1 });
       expect(compact.actions).toContainEqual({
-        type: "ADD_OPERATION",
+        type: "ADD_ITEM",
         scope: "global",
-        input:
-          "input AddOperationInput { moduleId: ID! id: ID! name: String! schema: String description: String template: String reducer: String scope: String }",
+        input: "input AddItemInput { id: ID! name: String! }",
       });
       expect(compact.actions).toContainEqual({
-        type: "RELEASE_NEW_VERSION",
+        type: "CLEAR_ITEMS",
         scope: "global",
-        input: null,
+        input: "input ClearItemsInput { _empty: Boolean }",
       });
       const text = (r: CallToolResult) =>
         r.content[0].type === "text" ? r.content[0].text : "";
@@ -1886,7 +1879,7 @@ describe("reactor tools", () => {
       const driveId = await newDrive();
       const { documentId } = await call<{ documentId: string }>(
         createDocumentTool,
-        { documentType: "powerhouse/document-model", driveId },
+        { documentType: "test/sample", driveId },
       );
       for (const name of ["documentId", "driveId", "parentId"]) {
         const { documents } = await call<{ documents: { id: string }[] }>(
@@ -2176,7 +2169,7 @@ describe("reactor tools", () => {
         const created = await mcp.callTool({
           name: "createDocument",
           arguments: {
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             driveId,
             name: "Via MCP",
           },

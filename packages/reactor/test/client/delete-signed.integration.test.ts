@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   actions,
@@ -5,7 +6,6 @@ import {
   type Action,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deleteDocumentAction } from "../../src/actions/index.js";
 import type {
@@ -19,7 +19,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { InvalidSignedDeleteError } from "../../src/shared/errors.js";
 import { PropagationMode } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
 // A delete the caller signed: one DELETE_DOCUMENT of the caller's; the
@@ -41,7 +41,7 @@ describe("ReactorWriteClient.deleteSigned", () => {
     const module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule,
+          Sample,
           driveDocumentModelModule,
         ]),
       )
@@ -92,10 +92,10 @@ describe("ReactorWriteClient.deleteSigned", () => {
   it("deletes with the caller's own action and unfiles the document as the host's work", async () => {
     const drive = driveDocumentModelModule.utils.createDocument();
     await client.create(drive);
-    const file = documentModelDocumentModelModule.utils.createDocument();
+    const file = Sample.utils.createDocument();
     file.header.name = "Filed";
     await client.drives.addFile(drive.header.id, file);
-    const linker = createDocModelDocument({ id: "linker" });
+    const linker = createSampleDocument({ id: "linker" });
     await client.create(linker);
     await client.addRelationship("linker", file.header.id, "ref");
 
@@ -144,9 +144,9 @@ describe("ReactorWriteClient.deleteSigned", () => {
   });
 
   it("cascades to the orphaned children, asking the signer's rights for each first", async () => {
-    await client.create(createDocModelDocument({ id: "root" }));
-    await client.create(createDocModelDocument({ id: "child" }), "root");
-    await client.create(createDocModelDocument({ id: "grandchild" }), "child");
+    await client.create(createSampleDocument({ id: "root" }));
+    await client.create(createSampleDocument({ id: "child" }), "root");
+    await client.create(createSampleDocument({ id: "grandchild" }), "child");
     const mayDelete = vi.fn<DeleteAuthorizer>(() => Promise.resolve());
 
     const action = await signedDelete("root");
@@ -180,8 +180,8 @@ describe("ReactorWriteClient.deleteSigned", () => {
   });
 
   it("writes nothing when the signer may not delete a cascaded child", async () => {
-    await client.create(createDocModelDocument({ id: "root" }));
-    await client.create(createDocModelDocument({ id: "child" }), "root");
+    await client.create(createSampleDocument({ id: "root" }));
+    await client.create(createSampleDocument({ id: "child" }), "root");
 
     await expect(
       write.deleteSigned({
@@ -199,7 +199,7 @@ describe("ReactorWriteClient.deleteSigned", () => {
 
   it("refuses before writing anything an action that is no signed DELETE_DOCUMENT of a document held by its id", async () => {
     await client.create(
-      createDocModelDocument({ id: "kept", slug: "kept-slug" }),
+      createSampleDocument({ id: "kept", slug: "kept-slug" }),
     );
     const unsigned = deleteDocumentAction("kept");
     const rename = actions.setName("other");
@@ -222,8 +222,8 @@ describe("ReactorWriteClient.deleteSigned", () => {
   });
 
   it("writes nothing new when the same signed delete is completed again", async () => {
-    await client.create(createDocModelDocument({ id: "parent" }));
-    await client.create(createDocModelDocument({ id: "only-child" }), "parent");
+    await client.create(createSampleDocument({ id: "parent" }));
+    await client.create(createSampleDocument({ id: "only-child" }), "parent");
     const action = await signedDelete("only-child");
     await (
       await write.deleteSigned({ action })

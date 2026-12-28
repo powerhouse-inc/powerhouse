@@ -13,7 +13,7 @@ import type {
   PurgeRemovedRows,
 } from "../../src/storage/kysely/types.js";
 
-export const PURGE_TEST_DOCUMENT_TYPE = "powerhouse/document-model";
+export const PURGE_TEST_DOCUMENT_TYPE = "test/sample";
 
 export type MarkerOptions = {
   documentType?: string;

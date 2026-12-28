@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import {
   actions,
   withSignaturePolicy,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createDocumentAction } from "../../src/actions/index.js";
 import type { IReactorClient } from "../../src/client/types.js";
@@ -20,18 +20,13 @@ describe("ReactorClient.executeBatch when a job fails", () => {
 
   // A reused id is only possible on a legacy document.
   function legacyDocument(): PHDocument {
-    return withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-    );
+    return withSignaturePolicy(Sample.utils.createDocument(), "legacy");
   }
 
   beforeEach(async () => {
     client = await new ReactorClientBuilder()
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
       .build();

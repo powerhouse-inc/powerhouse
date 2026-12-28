@@ -270,7 +270,7 @@ test.describe("reactor worker multi-tab", () => {
     const driveId = await resolveDriveId(tabs[0].url());
 
     const documentName = `multi-tab-${Date.now()}`;
-    await createDocument(tabs[0], "powerhouse/document-model", documentName);
+    await createDocument(tabs[0], "powerhouse/app", documentName);
 
     for (const tab of tabs.slice(1)) {
       await expect(
@@ -330,7 +330,7 @@ test.describe("reactor worker multi-tab", () => {
     // every tab through the same single worker.
     // Written by a client that signs: the switchboard signs none for it.
     const writer = await signedWriter(REACTOR_GRAPHQL_URL.replace(/\/r$/, ""));
-    const createdId = await writer.create("powerhouse/document-model", driveId);
+    const createdId = await writer.create("powerhouse/reactor-group", driveId);
     expect(createdId).toBeTruthy();
 
     for (const tab of tabs) {

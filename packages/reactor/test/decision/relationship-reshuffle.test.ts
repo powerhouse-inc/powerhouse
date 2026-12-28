@@ -1,16 +1,15 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   garbageCollect,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 describe("relationship reshuffle", () => {
   let local: IReactor;
@@ -18,10 +17,7 @@ describe("relationship reshuffle", () => {
 
   async function build(): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .build();
   }
@@ -68,7 +64,7 @@ describe("relationship reshuffle", () => {
     local = await build();
     remote = await build();
 
-    const document = createDocModelDocument({ id: "rel-reshuffle-doc" });
+    const document = createSampleDocument({ id: "rel-reshuffle-doc" });
     const created = await local.create(document);
     const createToken = await settle(local, created.id);
     const docId = document.header.id;
@@ -95,7 +91,7 @@ describe("relationship reshuffle", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:25.000Z"));
     await settle(
       local,
-      (await local.execute(docId, "main", [addModule({ id: "m", name: "m" })]))
+      (await local.execute(docId, "main", [addItem({ id: "m", name: "m" })]))
         .id,
     );
 
@@ -130,7 +126,7 @@ describe("relationship reshuffle", () => {
   it("owes a pass when the newest timestamp is not the last-indexed operation", async () => {
     local = await build();
 
-    const document = createDocModelDocument({ id: "latest-timestamp-doc" });
+    const document = createSampleDocument({ id: "latest-timestamp-doc" });
     const created = await local.create(document);
     await settle(local, created.id);
     const docId = document.header.id;
@@ -145,7 +141,7 @@ describe("relationship reshuffle", () => {
 
     vi.setSystemTime(new Date("2026-01-01T00:00:20.000Z"));
     const afterJob = await local.execute(docId, "main", [
-      addModule({ id: "after", name: "after" }),
+      addItem({ id: "after", name: "after" }),
     ]);
     await settle(local, afterJob.id);
 

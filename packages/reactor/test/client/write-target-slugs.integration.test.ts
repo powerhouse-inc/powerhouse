@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   driveCreateDocument,
   driveDocumentModelModule,
@@ -8,7 +9,6 @@ import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { sql, type Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { IReactorClient } from "../../src/client/types.js";
@@ -18,7 +18,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { PropagationMode } from "../../src/shared/types.js";
 import { REACTOR_SCHEMA } from "../../src/storage/migrations/migrator.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
 describe("ReactorClient resolves slugs on every write target", () => {
@@ -36,7 +36,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
         new ReactorBuilder()
           .withDocumentModelSources([
             driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule,
+            Sample,
           ])
           .withExecutorConfig({ signatureVerification: "enforce" }),
       )
@@ -58,7 +58,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
   }
 
   async function createWithSlug(slug: string): Promise<string> {
-    const document = createDocModelDocument({ slug });
+    const document = createSampleDocument({ slug });
     await client.create(document);
     return document.header.id;
   }
@@ -79,7 +79,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
 
   it("links a created document to a slug parent", async () => {
     const parentId = await createWithSlug("parent-slug");
-    const child = createDocModelDocument();
+    const child = createSampleDocument();
     targets.length = 0;
 
     await client.create(child, "parent-slug");
@@ -91,17 +91,16 @@ describe("ReactorClient resolves slugs on every write target", () => {
   it("links an empty document to a slug parent", async () => {
     const parentId = await createWithSlug("parent-slug");
 
-    const child = await client.createEmpty<PHDocument>(
-      "powerhouse/document-model",
-      { parentIdentifier: "parent-slug" },
-    );
+    const child = await client.createEmpty<PHDocument>("test/sample", {
+      parentIdentifier: "parent-slug",
+    });
 
     expect(await childIds(parentId)).toEqual([child.header.id]);
   });
 
   it("adds a file to a slug drive", async () => {
     const driveId = await createDriveWithSlug("drive-slug");
-    const file = createDocModelDocument();
+    const file = createSampleDocument();
 
     await client.drives.addFile("drive-slug", file);
 
@@ -115,7 +114,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
   it("removes a folder, which is a node and not a document, with the files in it", async () => {
     const driveId = await createDriveWithSlug("drive-slug");
     const folder = await client.drives.addFolder("drive-slug", "inbox");
-    const file = createDocModelDocument();
+    const file = createSampleDocument();
     await client.drives.addFile("drive-slug", file, folder.id);
 
     await client.drives.removeNode("drive-slug", folder.id);
@@ -127,7 +126,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
 
   it("removes a node from a slug drive by the node's slug", async () => {
     const driveId = await createDriveWithSlug("drive-slug");
-    const file = createDocModelDocument({ slug: "file-slug" });
+    const file = createSampleDocument({ slug: "file-slug" });
     await client.drives.addFile(driveId, file);
 
     await client.drives.removeNode("drive-slug", "file-slug");
@@ -229,7 +228,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
 
     const receipt = await (
       await write.execute("identity-only", "main", [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "renamed",
         }),
       ])
@@ -249,7 +248,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
 
     const receipt = await (
       await write.execute("view-only", "main", [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "renamed",
         }),
       ])
@@ -262,9 +261,9 @@ describe("ReactorClient resolves slugs on every write target", () => {
   it("resolves every slug write above on the identity table", async () => {
     const parentId = await createWithSlug("parent-slug");
     const driveId = await createDriveWithSlug("drive-slug");
-    const child = createDocModelDocument();
+    const child = createSampleDocument();
     await client.create(child, "parent-slug");
-    await client.drives.addFile("drive-slug", createDocModelDocument());
+    await client.drives.addFile("drive-slug", createSampleDocument());
     await client.addRelationship("parent-slug", "drive-slug", "related");
     await client.deleteDocument("parent-slug", PropagationMode.Cascade);
 
@@ -274,7 +273,7 @@ describe("ReactorClient resolves slugs on every write target", () => {
 
   it("cascades a delete from a slug root", async () => {
     const rootId = await createWithSlug("root-slug");
-    const child = createDocModelDocument();
+    const child = createSampleDocument();
     await client.create(child, rootId);
 
     await client.deleteDocument("root-slug", PropagationMode.Cascade);

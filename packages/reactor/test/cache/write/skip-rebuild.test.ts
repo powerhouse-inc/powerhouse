@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { generateId } from "@powerhousedao/shared/document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upgradeDocumentAction } from "../../../src/actions/index.js";
@@ -14,18 +14,15 @@ import {
   createTestOperationStore,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 // A skip replays from initialState over the document's operations list.
 function moduleIds(document: PHDocument): string[] {
   const global = (
-    document.state as Record<
-      string,
-      { specifications?: { modules?: { id: string }[] }[] }
-    >
+    document.state as Record<string, { items?: { id: string }[] }>
   ).global;
-  return (global.specifications?.[0]?.modules ?? []).map((m) => m.id);
+  return (global.items ?? []).map((m) => m.id);
 }
 
 function expectedIds(through: number, skip: number): string[] {
@@ -49,7 +46,7 @@ describe("write cache rebuild across a skip", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 30,
@@ -73,7 +70,7 @@ describe("write cache rebuild across a skip", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -99,7 +96,7 @@ describe("write cache rebuild across a skip", () => {
         ).toISOString(),
         hash: `h${index}`,
         skip,
-        action: addModule({ id: `mod-${index}`, name: `m${index}` }) as never,
+        action: addItem({ id: `mod-${index}`, name: `m${index}` }) as never,
       });
     });
   }

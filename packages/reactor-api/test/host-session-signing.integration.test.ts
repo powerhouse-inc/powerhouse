@@ -79,7 +79,7 @@ const { StreamableHTTPClientTransport } = sdk(
 const PERSON = privateKeyToAccount(
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
 );
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "powerhouse/reactor-group";
 
 function counterModel(): DocumentModelModule {
   const counter = defineDocumentModel({

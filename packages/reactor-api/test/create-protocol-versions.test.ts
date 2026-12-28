@@ -4,13 +4,13 @@ import {
   type NewDocumentHeaderOptions,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it, vi } from "vitest";
 import type { RequestClients } from "../src/graphql/request-clients.js";
 import * as resolvers from "../src/graphql/reactor/resolvers.js";
 
 const DRIVE_ID = "drive-1";
-const DOCUMENT_TYPE = documentModelDocumentModelModule.documentModel.global.id;
+const DOCUMENT_TYPE = Sample.documentModel.global.id;
 
 function client() {
   const added: PHDocument[] = [];
@@ -21,7 +21,7 @@ function client() {
     (_type: string, options?: NewDocumentHeaderOptions) =>
       Promise.resolve(
         headNewDocument(
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          Sample as unknown as DocumentModelModule,
           options,
           "v2-required",
           { "base-reducer": 3 },
@@ -32,9 +32,7 @@ function client() {
     get: vi.fn((id: string) =>
       Promise.resolve(id === DRIVE_ID ? drive : added.at(-1)),
     ),
-    getDocumentModelModule: vi
-      .fn()
-      .mockResolvedValue(documentModelDocumentModelModule),
+    getDocumentModelModule: vi.fn().mockResolvedValue(Sample),
     newDocument,
   };
   const write = {

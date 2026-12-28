@@ -1,15 +1,14 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { Action, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   garbageCollect,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
   describe("an execute batch stamped out of order, delivered split", () => {
@@ -28,7 +27,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       authEnforcement: boolean,
     ): Promise<InProcessReactorModule> {
       return new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withExecutorConfig({
           featureFlags: { documentDecisions, authEnforcement },
         })
@@ -87,7 +86,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       async ({ documentDecisions, authEnforcement, offsetMs }) => {
         author = await build(documentDecisions, authEnforcement);
         receiver = await build(documentDecisions, authEnforcement);
-        const document = createDocModelDocument({
+        const document = createSampleDocument({
           signaturePolicy: "legacy",
           protocolVersions: { "base-reducer": baseReducer },
         });
@@ -108,7 +107,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
 
         const base = Date.now() + offsetMs;
         const stamped = (id: string, offsetMs: number): Action => ({
-          ...addModule({ id, name: id }),
+          ...addItem({ id, name: id }),
           timestampUtcMs: new Date(base + offsetMs).toISOString(),
         });
         await run(

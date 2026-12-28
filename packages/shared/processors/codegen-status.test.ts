@@ -6,7 +6,7 @@ import {
 
 const job = {
   documentId: "model-1",
-  documentType: "powerhouse/document-model",
+  documentType: "test/sample",
 };
 
 describe("CodegenStatusRegistry", () => {

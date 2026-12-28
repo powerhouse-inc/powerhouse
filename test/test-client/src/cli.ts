@@ -39,12 +39,12 @@ program
   )
   .option(
     "--query-mode",
-    "Query existing documents instead of creating new ones",
+    "Mutate existing TestDoc_ reactor groups in the powerhouse drive",
     false,
   )
   .option(
     "--document-id <id>",
-    "Target an existing document ID (skip document creation)",
+    "Mutate a test reactor group by ID, including its membership",
   )
   .option("--verbose", "Enable verbose logging", false)
   .action(async (options: CliOptions) => {

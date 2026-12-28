@@ -31,7 +31,7 @@ import {
   type PowerhouseVerifiableCredential,
 } from "@renown/sdk";
 import { createLocalSignInIssuer } from "@renown/sdk/local-sign-in";
-import { documentModelDocumentModelModule } from "document-model";
+import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -158,7 +158,7 @@ describe("sign-in by link", () => {
 
     const client = new GraphQLReactorClient({
       url: `http://127.0.0.1:${switchboard!.port}/graphql`,
-      documentModels: [documentModelDocumentModelModule],
+      documentModels: [driveDocumentModelModule],
       signer: new RenownCryptoSigner(tab.crypto, "connect", {
         address: tab.address,
         networkId: "eip155",
@@ -168,7 +168,7 @@ describe("sign-in by link", () => {
       realtime: false,
     });
     const created = await client.create(
-      await client.newDocument("powerhouse/document-model"),
+      await client.newDocument("powerhouse/document-drive"),
     );
     const listed = await switchboard!.reactor.getOperations(
       created.header.id,
@@ -282,16 +282,16 @@ describe("sign-in by link", () => {
           authorization: `Bearer ${token.access_token}`,
         },
         body: JSON.stringify({
-          query: "mutation { DocumentModel { createEmptyDocument { id } } }",
+          query: "mutation { DocumentDrive { createEmptyDocument { id } } }",
         }),
       });
     const written = await write();
     const body = (await written.json()) as {
-      data?: { DocumentModel?: { createEmptyDocument?: { id: string } } };
+      data?: { DocumentDrive?: { createEmptyDocument?: { id: string } } };
       errors?: unknown[];
     };
     expect(body.errors, JSON.stringify(body.errors)).toBeUndefined();
-    const id = body.data!.DocumentModel!.createEmptyDocument!.id;
+    const id = body.data!.DocumentDrive!.createEmptyDocument!.id;
     const operations = (
       await switchboard!.reactor.getOperations(id, undefined, undefined, {
         cursor: "",

@@ -12,7 +12,7 @@ import type {
   OperationResult,
   TestDocument,
 } from "../types.js";
-import { DOCUMENT_MODEL_TYPE } from "../types.js";
+import { DOCUMENT_MODEL_TYPE, TEST_GROUP_PREFIX } from "../types.js";
 
 export class TestScheduler {
   private client: GraphQLClient;
@@ -144,7 +144,7 @@ export class TestScheduler {
       const createdDoc = await this.client.createEmptyDocument(
         documentType,
         drive.id,
-        `TestDoc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        `${TEST_GROUP_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       );
       const documentId = createdDoc.id;
 
@@ -186,10 +186,10 @@ export class TestScheduler {
     if (!this.isRunning) return;
 
     try {
-      const result = await this.client.findDocumentModels();
+      const groups = await this.client.findTestGroups();
       let newDocCount = 0;
 
-      for (const doc of result.items) {
+      for (const doc of groups) {
         // Skip documents we already have
         if (this.documents.has(doc.id)) {
           continue;

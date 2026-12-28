@@ -1,16 +1,16 @@
-import type { Operation } from "@powerhousedao/shared/document-model";
 import {
-  setModelDescription,
-  setModelName,
-  sortOperations,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+  setSampleDescription,
+  setSampleName,
+  Sample,
+} from "document-model/test/sample";
+import type { Operation } from "@powerhousedao/shared/document-model";
+import { sortOperations } from "@powerhousedao/shared/document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
 import { KyselyOperationStore } from "../../src/storage/kysely/store.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 /**
  * A retry re-runs a job's whole action list, so what the attempt before it left
@@ -50,11 +50,11 @@ describe("a retry after a mid-run failure", () => {
     // One apply per action, so the failure can land between two writes rather
     // than taking the whole batch with it.
     reactor = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ batchApplies: false })
       .build();
 
-    const document = createDocModelDocument({ id: "retry-duplication" });
+    const document = createSampleDocument({ id: "retry-duplication" });
     expect(await settle((await reactor.create(document)).id)).toBeUndefined();
 
     // The second of the run's writes fails once, transiently: a fault the job
@@ -80,8 +80,8 @@ describe("a retry after a mid-run failure", () => {
     const failure = await settle(
       (
         await reactor.execute(document.header.id, "main", [
-          setModelName({ name: "named" }),
-          setModelDescription({ description: "described" }),
+          setSampleName({ name: "named" }),
+          setSampleDescription({ description: "described" }),
         ])
       ).id,
     );
@@ -100,8 +100,8 @@ describe("a retry after a mid-run failure", () => {
 
     // The failed attempt left nothing, so the retry's writes are the only ones.
     expect(stored.map((operation) => operation.action.type)).toEqual([
-      "SET_MODEL_NAME",
-      "SET_MODEL_DESCRIPTION",
+      "SET_SAMPLE_NAME",
+      "SET_SAMPLE_DESCRIPTION",
     ]);
     expect(new Set(stored.map((operation) => operation.action.id)).size).toBe(
       2,

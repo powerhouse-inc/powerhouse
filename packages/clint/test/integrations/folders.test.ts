@@ -75,7 +75,7 @@ describe("createFolderOperations", () => {
     const ops = createFolderOperations(client, driveId);
 
     // Create a document to add
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const docId = doc.header.id;
 
     await ops.addDocument(docId, "specs/project-a", "My Spec Doc");
@@ -102,7 +102,7 @@ describe("createFolderOperations", () => {
     const ops = createFolderOperations(client, driveId);
 
     const { documentId } = await ops.createDocument(
-      "powerhouse/document-model",
+      "test/sample",
       "specs/created-via-folders",
       "Spec via createDocument",
     );
@@ -128,7 +128,7 @@ describe("createFolderOperations", () => {
     const ops = createFolderOperations(client, driveId);
 
     // Create a document
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const docId = doc.header.id;
 
     await ops.addDocument(docId, "specs");
@@ -153,7 +153,7 @@ describe("createFolderOperations", () => {
     const ops = createFolderOperations(client, driveId);
 
     // Create and add a document
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const docId = doc.header.id;
     await ops.addDocument(docId, "specs");
 
@@ -210,7 +210,7 @@ describe("createFolderOperations", () => {
     const client = reactorModule.client as any;
     const ops = createFolderOperations(client, driveId);
 
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const result = await ops.getDocument(doc.header.id);
     expect(result).toBeDefined();
     expect((result as any).header.id).toBe(doc.header.id);
@@ -220,12 +220,10 @@ describe("createFolderOperations", () => {
     const client = reactorModule.client as any;
     const ops = createFolderOperations(client, driveId);
 
-    // All documents we added were powerhouse/document-model
-    const results = await ops.findByType("powerhouse/document-model");
+    // All documents we added were test/sample
+    const results = await ops.findByType("test/sample");
     expect(results.length).toBeGreaterThan(0);
-    expect(
-      results.every((r) => r.documentType === "powerhouse/document-model"),
-    ).toBe(true);
+    expect(results.every((r) => r.documentType === "test/sample")).toBe(true);
   });
 
   it("drive document contains correct folder and file node structure", async () => {
@@ -233,7 +231,7 @@ describe("createFolderOperations", () => {
 
     // Use a fresh folder path for an isolated structure check
     const ops = createFolderOperations(client, driveId);
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const docId = doc.header.id;
     await ops.addDocument(docId, "reports/weekly", "Week 1 Report");
 
@@ -261,7 +259,7 @@ describe("createFolderOperations", () => {
     expect(fileNode).toBeDefined();
     expect(fileNode.name).toBe("Week 1 Report");
     expect(fileNode.parentFolder).toBe(weeklyFolder.id);
-    expect(fileNode.documentType).toBe("powerhouse/document-model");
+    expect(fileNode.documentType).toBe("test/sample");
   });
 });
 
@@ -300,7 +298,7 @@ describe("createFolderOperations on the remote client's calls", () => {
     const ops = createFolderOperations(remoteShaped(client), driveId);
 
     const { documentId } = await ops.createDocument(
-      "powerhouse/document-model",
+      "test/sample",
       "remote/created",
       "Created remotely",
     );
@@ -311,7 +309,7 @@ describe("createFolderOperations on the remote client's calls", () => {
       expect.objectContaining({
         kind: "file",
         name: "Created remotely",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentFolder: folderId,
       }),
     ]);
@@ -323,7 +321,7 @@ describe("createFolderOperations on the remote client's calls", () => {
   it("addDocument names the document, and removeDocument unlinks it", async () => {
     const client = reactorModule.client as any;
     const ops = createFolderOperations(remoteShaped(client), driveId);
-    const doc = await client.createEmpty("powerhouse/document-model");
+    const doc = await client.createEmpty("test/sample");
     const docId = doc.header.id;
 
     await ops.addDocument(docId, "remote/linked", "Linked remotely");

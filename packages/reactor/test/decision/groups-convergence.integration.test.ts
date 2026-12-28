@@ -1,3 +1,4 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   Action,
@@ -7,7 +8,6 @@ import type {
   StateReducer,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   baseCreateDocument,
   createReducer,
   defaultBaseState,
@@ -18,12 +18,11 @@ import {
   protocolVersionsFor,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 type GroupPHState = PHBaseState & {
@@ -100,8 +99,8 @@ describe("group convergence across replicas", () => {
   async function build(): Promise<IReactor> {
     return new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
+        Sample,
+        driveDocumentModelModule,
         fakeGroupModule,
       ])
       .withExecutorConfig({
@@ -191,7 +190,7 @@ describe("group convergence across replicas", () => {
 
     // A target document whose policy names the group, plus an operation the
     // member is allowed to make.
-    const targetDoc = createDocModelDocument({ id: "conv-grouped-doc" });
+    const targetDoc = createSampleDocument({ id: "conv-grouped-doc" });
     const targetId = targetDoc.header.id;
     await settle(origin, (await origin.create(targetDoc)).id);
 
@@ -228,13 +227,13 @@ describe("group convergence across replicas", () => {
       origin,
       (
         await origin.execute(targetId, "main", [
-          await signedAs(addModule({ id: "m1", name: "m1" }), MEMBER, targetId),
+          await signedAs(addItem({ id: "m1", name: "m1" }), MEMBER, targetId),
         ])
       ).id,
     );
 
     expect(await applied(origin, targetId, "global")).toMatchObject([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
 
     // The receiver gets the target document but not the group.
@@ -256,7 +255,7 @@ describe("group convergence across replicas", () => {
 
     // Without the group's history the member is nobody: fail closed.
     expect(await applied(receiver, targetId, "global")).toMatchObject([
-      { type: "ADD_MODULE", denied: true },
+      { type: "ADD_ITEM", denied: true },
     ]);
 
     // The group's history arrives; the trigger re-evaluates the referencing

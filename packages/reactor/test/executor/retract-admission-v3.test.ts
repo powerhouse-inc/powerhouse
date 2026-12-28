@@ -1,16 +1,18 @@
+import {
+  type SampleDocument,
+  addItem,
+  sampleStateReducer,
+} from "document-model/test/sample";
 import type {
   Action,
   ActionSigner,
-  DocumentModelDocument,
   Operation,
   PHDocument,
   ProtocolVersions,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   deriveOperationId,
   deriveScope,
-  documentModelStateReducer,
   redo,
   retract,
   undo,
@@ -24,7 +26,7 @@ import { KyselyOperationStore } from "../../src/storage/kysely/store.js";
 import {
   createBaseReducer3Document,
   createCreateDocumentOperation,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
 import type { TestP256Signer } from "../utils/p256-signer.js";
@@ -66,7 +68,7 @@ async function build(
   created =
     version === 3
       ? createBaseReducer3Document({ signaturePolicy: "legacy" })
-      : createDocModelDocument({
+      : createSampleDocument({
           signaturePolicy: "legacy",
           protocolVersions: { "base-reducer": version },
         });
@@ -103,7 +105,7 @@ async function load(operations: Operation[]): Promise<JobInfo> {
 }
 
 function add(id: string, actionId?: string): Action {
-  const action = addModule({ id, name: id });
+  const action = addItem({ id, name: id });
   return actionId === undefined ? action : { ...action, id: actionId };
 }
 
@@ -128,10 +130,8 @@ async function stream(): Promise<Operation[]> {
 }
 
 async function moduleIds(): Promise<string[]> {
-  const document = await module!.reactor.get<DocumentModelDocument>(docId);
-  return document.state.global.specifications[0].modules.map(
-    (entry) => entry.id,
-  );
+  const document = await module!.reactor.get<SampleDocument>(docId);
+  return document.state.global.items.map((entry) => entry.id);
 }
 
 /** The ids each apply of the global scope wrote, one entry per transaction. */
@@ -277,11 +277,12 @@ describe("base-reducer 3: RETRACT admission", () => {
     const derived = deriveScope(
       created,
       await stream(),
-      () => documentModelStateReducer as never,
-    ).document as DocumentModelDocument;
-    expect(
-      derived.state.global.specifications[0].modules.map((entry) => entry.id),
-    ).toEqual(["a", "b"]);
+      () => sampleStateReducer as never,
+    ).document as SampleDocument;
+    expect(derived.state.global.items.map((entry) => entry.id)).toEqual([
+      "a",
+      "b",
+    ]);
   });
 
   it("never batches a RETRACT", async () => {
@@ -331,8 +332,8 @@ describe("base-reducer 3: RETRACT admission", () => {
       expect(refused.errorHistory?.length ?? 0).toBeLessThanOrEqual(1);
     }
     expect((await stream()).map((operation) => operation.action.type)).toEqual([
-      "ADD_MODULE",
-      "ADD_MODULE",
+      "ADD_ITEM",
+      "ADD_ITEM",
     ]);
     expect(await moduleIds()).toEqual(["a", "b"]);
   });
@@ -349,8 +350,8 @@ describe("base-reducer 3: RETRACT admission", () => {
       expect(refused.errorHistory?.length ?? 0).toBeLessThanOrEqual(1);
     }
     expect((await stream()).map((operation) => operation.action.type)).toEqual([
-      "ADD_MODULE",
-      "ADD_MODULE",
+      "ADD_ITEM",
+      "ADD_ITEM",
     ]);
     expect(await moduleIds()).toEqual(["a", "b"]);
   });

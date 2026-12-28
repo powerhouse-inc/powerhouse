@@ -1,12 +1,11 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   deriveOperationId,
-  setModelName,
   withSignaturePolicy,
   type DocumentModelModule,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DriveCollectionId } from "../../src/cache/operation-index-types.js";
 import { createDefaultDatabase } from "../../src/core/create-default-database.js";
@@ -33,7 +32,7 @@ import {
 import { TestChannel } from "../sync/channels/test-channel.js";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
 
-const MODEL = "powerhouse/document-model";
+const MODEL = "test/sample";
 const V2 = { "base-reducer": 2 };
 const V3 = { "base-reducer": 3 };
 
@@ -44,11 +43,10 @@ function untagged<T extends DocumentModelModule<any>>(module: T): T {
 }
 
 function modelAt(id: string, protocolVersions: Record<string, number>) {
-  return withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id, protocolVersions },
-  );
+  return withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+    id,
+    protocolVersions,
+  });
 }
 
 function driveAt(id: string, protocolVersions: Record<string, number>) {
@@ -127,7 +125,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
   }
 
   it("refuses a submitted create at 3 and accepts one at 2", async () => {
-    const { reactor } = await build(untagged(documentModelDocumentModelModule));
+    const { reactor } = await build(untagged(Sample));
 
     const refused = await settled(
       reactor,
@@ -146,7 +144,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
   });
 
   it("refuses a loaded creation at 3", async () => {
-    const { reactor } = await build(untagged(documentModelDocumentModelModule));
+    const { reactor } = await build(untagged(Sample));
 
     const create = createCreateDocumentOperation(
       "m3-load",
@@ -162,7 +160,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
   });
 
   it("accepts a create at 3 when the model's reducer is from createReducer", async () => {
-    const { reactor } = await build(documentModelDocumentModelModule);
+    const { reactor } = await build(Sample);
 
     const job = await settled(
       reactor,
@@ -173,7 +171,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
   });
 
   it("accepts a creation at 3 of a tagged model the loader supplies, by submit and by load", async () => {
-    const load = vi.fn(() => Promise.resolve(documentModelDocumentModelModule));
+    const load = vi.fn(() => Promise.resolve(Sample));
     const { reactor } = await build(undefined, (b) =>
       b.withDocumentModelLoader({ load: load as never }),
     );
@@ -189,9 +187,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
     expect(await storedBaseReducer(reactor, "lazy-submit")).toBe(3);
 
     // A reactor whose first sight of the model is a loaded creation.
-    const loadOnly = vi.fn(() =>
-      Promise.resolve(documentModelDocumentModelModule),
-    );
+    const loadOnly = vi.fn(() => Promise.resolve(Sample));
     const other = (
       await build(undefined, (b) =>
         b.withDocumentModelLoader({ load: loadOnly as never }),
@@ -219,7 +215,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("refuses a creation at 3 of a model that cannot load, after trying the loader", async () => {
     const load = vi.fn(() => Promise.reject(new Error("no such package")));
-    const { reactor } = await build(documentModelDocumentModelModule, (b) =>
+    const { reactor } = await build(Sample, (b) =>
       b.withDocumentModelLoader({ load }),
     );
 
@@ -259,9 +255,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("refuses writes, loads and deletes on a stored v3 document once its model is untagged", async () => {
     const db = await createDefaultDatabase();
-    const tagged = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const tagged = await build(Sample, (b) => b.withKysely(db));
     const created = await settled(
       tagged.reactor,
       (await tagged.reactor.create(modelAt("stored-3", V3))).id,
@@ -271,22 +265,21 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
     await tagged.reactor.kill().completed;
     reactors.splice(reactors.indexOf(tagged.reactor), 1);
 
-    const { reactor } = await build(
-      untagged(documentModelDocumentModelModule),
-      (b) => b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
+    const { reactor } = await build(untagged(Sample), (b) =>
+      b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
     );
 
     const write = await settled(
       reactor,
       (
         await reactor.execute("stored-3", "main", [
-          setModelName({ name: "written" }),
+          setSampleName({ name: "written" }),
         ])
       ).id,
     );
     expectRefused(write, MODEL);
 
-    const action = setModelName({ name: "loaded" });
+    const action = setSampleName({ name: "loaded" });
     const operation: Operation = {
       id: deriveOperationId("stored-3", action.scope, "main", action.id),
       index: 0,
@@ -311,9 +304,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("refuses to boot over a stored v3 document of an untagged model, naming the type, unless read-only", async () => {
     const db = await createDefaultDatabase();
-    const tagged = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const tagged = await build(Sample, (b) => b.withKysely(db));
     await settled(
       tagged.reactor,
       (await tagged.reactor.create(modelAt("boot-3", V3))).id,
@@ -327,10 +318,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
     await tagged.reactor.kill().completed;
     reactors.splice(reactors.indexOf(tagged.reactor), 1);
 
-    const refused = await build(
-      untagged(documentModelDocumentModelModule),
-      (b) => b.withKysely(db),
-    ).then(
+    const refused = await build(untagged(Sample), (b) => b.withKysely(db)).then(
       () => undefined,
       (error: unknown) => error,
     );
@@ -343,22 +331,19 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
       `require base-reducer 3 for ${MODEL}`,
     );
 
-    const readOnly = await build(
-      untagged(documentModelDocumentModelModule),
-      (b) => b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
+    const readOnly = await build(untagged(Sample), (b) =>
+      b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
     );
     expect((await readOnly.reactor.get("boot-3")).header.id).toBe("boot-3");
     await readOnly.reactor.kill().completed;
     reactors.splice(reactors.indexOf(readOnly.reactor), 1);
 
-    const rebuilt = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const rebuilt = await build(Sample, (b) => b.withKysely(db));
     const write = await settled(
       rebuilt.reactor,
       (
         await rebuilt.reactor.execute("boot-3", "main", [
-          setModelName({ name: "written" }),
+          setSampleName({ name: "written" }),
         ])
       ).id,
     );
@@ -367,9 +352,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("boots over a stored v3 document of a lazily loaded model and reports an untagged one on load", async () => {
     const db = await createDefaultDatabase();
-    const tagged = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const tagged = await build(Sample, (b) => b.withKysely(db));
     await settled(
       tagged.reactor,
       (await tagged.reactor.create(modelAt("lazy-3", V3))).id,
@@ -386,9 +369,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
         reported.push(event);
       },
     );
-    const load = vi.fn(() =>
-      Promise.resolve(untagged(documentModelDocumentModelModule)),
-    );
+    const load = vi.fn(() => Promise.resolve(untagged(Sample)));
     const { reactor } = await build(undefined, (b) =>
       b
         .withKysely(db)
@@ -400,7 +381,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
       reactor,
       (
         await reactor.execute("lazy-3", "main", [
-          setModelName({ name: "written" }),
+          setSampleName({ name: "written" }),
         ])
       ).id,
     );
@@ -419,9 +400,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("reports a lazily loaded model as loaded when a refusal subscriber throws", async () => {
     const db = await createDefaultDatabase();
-    const tagged = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const tagged = await build(Sample, (b) => b.withKysely(db));
     await settled(
       tagged.reactor,
       (await tagged.reactor.create(modelAt("lazy-throw-3", V3))).id,
@@ -446,9 +425,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
         loaded.push(event.documentType);
       },
     );
-    const load = vi.fn(() =>
-      Promise.resolve(untagged(documentModelDocumentModelModule)),
-    );
+    const load = vi.fn(() => Promise.resolve(untagged(Sample)));
     const { reactor } = await build(undefined, (b) =>
       b
         .withKysely(db)
@@ -460,7 +437,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
       reactor,
       (
         await reactor.execute("lazy-throw-3", "main", [
-          setModelName({ name: "written" }),
+          setSampleName({ name: "written" }),
         ])
       ).id,
     );
@@ -471,9 +448,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
 
   it("refuses a rebuild of a stored v3 document typed once its model is untagged", async () => {
     const db = await createDefaultDatabase();
-    const tagged = await build(documentModelDocumentModelModule, (b) =>
-      b.withKysely(db),
-    );
+    const tagged = await build(Sample, (b) => b.withKysely(db));
     const created = await settled(
       tagged.reactor,
       (await tagged.reactor.create(modelAt("stored-read-3", V3))).id,
@@ -484,7 +459,7 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
       tagged.reactor,
       (
         await tagged.reactor.execute("stored-read-3", "main", [
-          setModelName({ name: "written" }),
+          setSampleName({ name: "written" }),
         ])
       ).id,
     );
@@ -492,9 +467,8 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
     await tagged.reactor.kill().completed;
     reactors.splice(reactors.indexOf(tagged.reactor), 1);
 
-    const { module } = await build(
-      untagged(documentModelDocumentModelModule),
-      (b) => b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
+    const { module } = await build(untagged(Sample), (b) =>
+      b.withKysely(db).withUnsupportedStoredDocuments("read-only"),
     );
     module.writeCache.invalidate("stored-read-3");
     const read = await module.writeCache
@@ -540,8 +514,8 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
         .withExecutorConfig({ deferredJobTtlMs })
         .withSync(new SyncBuilder().withChannelFactory(channelFactory));
 
-    const a = await build(documentModelDocumentModelModule, withSync);
-    const b = await build(untagged(documentModelDocumentModelModule), withSync);
+    const a = await build(Sample, withSync);
+    const b = await build(untagged(Sample), withSync);
 
     const filter = { documentId: [], scope: [], branch: "main" };
     for (const [node, name] of [
@@ -591,8 +565,8 @@ describe("base-reducer 3 admission of a model the reactor cannot run as 3", () =
     expect(syncOperationErrorType(refusal.error)).toBe("UNSUPPORTED_PROTOCOL");
 
     // Later writes to both documents: the refused one fails alone.
-    await a.client.execute("m3", "main", [setModelName({ name: "later-3" })]);
-    await a.client.execute("m2", "main", [setModelName({ name: "later-2" })]);
+    await a.client.execute("m3", "main", [setSampleName({ name: "later-3" })]);
+    await a.client.execute("m2", "main", [setSampleName({ name: "later-2" })]);
     await vi.waitFor(
       async () =>
         expect(

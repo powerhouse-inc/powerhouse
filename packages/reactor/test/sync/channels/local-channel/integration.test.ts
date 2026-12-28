@@ -1,5 +1,4 @@
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { MessageChannel, type MessagePort } from "node:worker_threads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DriveCollectionId } from "../../../../src/cache/operation-index-types.js";
@@ -43,10 +42,7 @@ async function buildPeer(name: string, versions: number[]): Promise<Peer> {
       new ReactorBuilder()
         .withLogger(createMockLogger())
         .withEventBus(new EventBus())
-        .withDocumentModelSources([
-          driveDocumentModelModule as never,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([driveDocumentModelModule])
         .withPeerCapabilities([testProtocol(versions)])
         .withSync(new SyncBuilder().withChannelFactory(factory)),
     )

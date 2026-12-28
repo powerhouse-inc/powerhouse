@@ -1,3 +1,8 @@
+import {
+  sampleStateReducer,
+  setSampleName,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
   Operation,
@@ -13,13 +18,10 @@ import {
   createZip,
   deriveOperationId,
   deriveScope,
-  documentModelStateReducer,
   replayDocument,
   replayDocumentVersioned,
   retract,
-  setModelName,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { expect, vi } from "vitest";
 import { scopeDerivation } from "../../src/derivation/index.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
@@ -124,12 +126,11 @@ export async function assertOneRuleAgreement(
     document,
     scope = "global",
     branch = "main",
-    reducerFor = () => documentModelStateReducer as never,
+    reducerFor = () => sampleStateReducer as never,
     allowErrors = [],
     expectKeyframe = true,
   } = target;
-  const reducer: Reducer<any> =
-    target.reducer ?? (documentModelDocumentModelModule.reducer as never);
+  const reducer: Reducer<any> = target.reducer ?? (Sample.reducer as never);
   const { writeCache } = module;
   const documentId = document.header.id;
 
@@ -307,7 +308,7 @@ export async function seedLongStream(
     const base: Action =
       index % 10 === 9 && previous !== undefined
         ? retract(previous, scope)
-        : setModelName({ name: `name-${index}` });
+        : setSampleName({ name: `name-${index}` });
     const action: Action = { ...base, scope, timestampUtcMs };
     if (action.type !== "RETRACT") {
       previous = action.id;

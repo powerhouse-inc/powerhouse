@@ -1,8 +1,8 @@
+import { Sample } from "document-model/test/sample";
 import {
   generateId,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
@@ -60,7 +60,7 @@ describe("keyframe persistence for a purged id", () => {
     await createDocument(store, documentId);
     await appendGlobal(store, documentId, 5);
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     const cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 5,
@@ -95,7 +95,7 @@ describe("keyframe persistence for a purged id", () => {
     await seedTombstone(db, documentId, 1);
     const recording = new RecordingKeyframeStore(db);
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     const cache = new KyselyWriteCache(recording, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 5,

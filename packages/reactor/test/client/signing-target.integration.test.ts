@@ -1,12 +1,12 @@
+import { Sample } from "document-model/test/sample";
 import type { ActionSigningTarget } from "@powerhousedao/shared/document-model";
 import { actions } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { IReactorClient } from "../../src/client/types.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
 describe("ReactorClient signs for the document a write is stored under", () => {
@@ -20,7 +20,7 @@ describe("ReactorClient signs for the document a write is stored under", () => {
     client = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([documentModelDocumentModelModule])
+          .withDocumentModelSources([Sample])
           .withExecutorConfig({ signatureVerification: "enforce" }),
       )
       .withSigner(signer)
@@ -33,7 +33,7 @@ describe("ReactorClient signs for the document a write is stored under", () => {
   });
 
   async function createWithSlug(): Promise<string> {
-    const document = createDocModelDocument({ slug: "my-slug" });
+    const document = createSampleDocument({ slug: "my-slug" });
     await client.create(document);
     targets.length = 0;
     return document.header.id;
@@ -74,7 +74,7 @@ describe("ReactorClient signs for the document a write is stored under", () => {
   });
 
   it("signs a create for its own id and header branch", async () => {
-    const document = createDocModelDocument();
+    const document = createSampleDocument();
 
     await client.create(document);
 

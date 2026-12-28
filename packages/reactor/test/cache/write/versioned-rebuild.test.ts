@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import type {
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import { createReducer } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import type { WriteCacheConfig } from "../../../src/cache/write-cache-types.js";
@@ -20,7 +20,7 @@ import {
   createUpgradeDocumentOperation,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /** These suites replay through untagged mock reducers, which base-reducer 2 runs. */
 const BASE_REDUCER_2 = { protocolVersions: { "base-reducer": 2 } };
@@ -41,7 +41,7 @@ function makeVersionedRegistry(
   ) => unknown[],
 ): IDocumentModelRegistry {
   const base = new DocumentModelRegistry();
-  base.registerModules(documentModelDocumentModelModule);
+  base.registerModules(Sample);
   return {
     registerModules: vi.fn(),
     unregisterModules: vi.fn(),

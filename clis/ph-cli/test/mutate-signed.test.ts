@@ -194,13 +194,13 @@ async function expectSignedByCommand(operations: Operation[]): Promise<void> {
 describe("ph mutate on a real switchboard", () => {
   it("creates a document in a drive, every write signed by the ph-cli session for the person", async () => {
     const created = await mutate({
-      create: "powerhouse/document-model",
+      create: "powerhouse/reactor-group",
       parent: "vetra",
       name: "Mutated Model",
     });
     const documentId = created.documentId as string;
     expect(created).toMatchObject({
-      documentType: "powerhouse/document-model",
+      documentType: "powerhouse/reactor-group",
       name: "Mutated Model",
       signer: { session: MUTATE_SESSION_LABEL },
     });
@@ -239,27 +239,27 @@ describe("ph mutate on a real switchboard", () => {
 
   it("sends one action, then a file of them, plain objects with no model", async () => {
     const { documentId } = (await mutate({
-      create: "powerhouse/document-model",
+      create: "powerhouse/reactor-group",
       name: "Changed Model",
     })) as { documentId: string };
 
     // One action, at the switchboard's base URL.
     const one = await mutate({
       document: documentId,
-      type: "SET_MODEL_NAME",
+      type: "SET_GROUP_NAME",
       input: JSON.stringify({ name: "Renamed" }),
       url: origin,
     });
-    expect(one).toMatchObject({ documentId, actions: ["SET_MODEL_NAME"] });
+    expect(one).toMatchObject({ documentId, actions: ["SET_GROUP_NAME"] });
 
     // A file of two, each signed in turn.
     const file = path.join(project, "actions.json");
     fs.writeFileSync(
       file,
       JSON.stringify([
-        { type: "SET_MODEL_ID", input: { id: "test/mutated" } },
+        { type: "ADD_MEMBER", input: { address: "test/mutated" } },
         {
-          type: "SET_MODEL_DESCRIPTION",
+          type: "SET_GROUP_DESCRIPTION",
           input: { description: "By ph mutate" },
         },
       ]),
@@ -270,24 +270,24 @@ describe("ph mutate on a real switchboard", () => {
     });
     expect(many).toMatchObject({
       documentId,
-      actions: ["SET_MODEL_ID", "SET_MODEL_DESCRIPTION"],
+      actions: ["ADD_MEMBER", "SET_GROUP_DESCRIPTION"],
     });
 
     const written = (await operationsOf(documentId)).filter((op) =>
-      ["SET_MODEL_NAME", "SET_MODEL_ID", "SET_MODEL_DESCRIPTION"].includes(
+      ["SET_GROUP_NAME", "ADD_MEMBER", "SET_GROUP_DESCRIPTION"].includes(
         op.action.type,
       ),
     );
     expect(written.map((op) => op.action.type)).toEqual([
-      "SET_MODEL_NAME",
-      "SET_MODEL_ID",
-      "SET_MODEL_DESCRIPTION",
+      "SET_GROUP_NAME",
+      "ADD_MEMBER",
+      "SET_GROUP_DESCRIPTION",
     ]);
     await expectSignedByCommand(written);
     const document = await switchboard!.reactor.get(documentId);
     expect((document.state as { global?: unknown }).global).toMatchObject({
       name: "Renamed",
-      id: "test/mutated",
+      members: ["test/mutated"],
       description: "By ph mutate",
     });
 
@@ -310,7 +310,7 @@ describe("ph mutate on a real switchboard", () => {
 
   it("deletes a filed document by its own signed DELETE_DOCUMENT, which the switchboard completes", async () => {
     const { documentId } = (await mutate({
-      create: "powerhouse/document-model",
+      create: "powerhouse/reactor-group",
       parent: "vetra",
       name: "Deleted Model",
     })) as { documentId: string };
@@ -393,16 +393,16 @@ describe("ph mutate on a real switchboard", () => {
 
   it("fails when the host rejects an action, naming the entry, in a batch and alone", async () => {
     const { documentId } = (await mutate({
-      create: "powerhouse/document-model",
+      create: "powerhouse/reactor-group",
       name: "Rejecting Model",
     })) as { documentId: string };
-    // RELEASE_NEW_VERSION takes no input: its reducer throws, the job
+    // Removing a missing member fails in the reducer. The job
     // completes, and the operation carries the error.
     fs.writeFileSync(
       path.join(project, "rejected.json"),
       JSON.stringify([
-        { type: "SET_MODEL_NAME", input: { name: "Kept" } },
-        { type: "RELEASE_NEW_VERSION", input: { unexpected: true } },
+        { type: "SET_GROUP_NAME", input: { name: "Kept" } },
+        { type: "REMOVE_MEMBER", input: { address: "missing" } },
       ]),
     );
     out = [];
@@ -424,7 +424,7 @@ describe("ph mutate on a real switchboard", () => {
           key: "j0",
           entries: [0, 1],
           status: "READ_READY",
-          rejected: [{ entry: 1, type: "RELEASE_NEW_VERSION" }],
+          rejected: [{ entry: 1, type: "REMOVE_MEMBER" }],
         },
       ],
     });
@@ -432,11 +432,11 @@ describe("ph mutate on a real switchboard", () => {
     expect(report.jobs[0].rejected![0].error).not.toBe("");
     expect(err[0]).toMatch(
       new RegExp(
-        `^The host rejected entry 1 of --actions on ${documentId}: RELEASE_NEW_VERSION: .+\\.$`,
+        `^The host rejected entry 1 of --actions on ${documentId}: REMOVE_MEMBER: .+\\.$`,
       ),
     );
     expect(err).toContain(
-      "  j0  entries 0-1 (global: SET_MODEL_NAME, RELEASE_NEW_VERSION)  applied, entry 1 rejected",
+      "  j0  entries 0-1 (global: SET_GROUP_NAME, REMOVE_MEMBER)  applied, entry 1 rejected",
     );
     expect(err.at(-1)).toBe(
       "The host stored entry 1 without applying it, so it changed nothing: fix it before sending it again.",
@@ -454,8 +454,8 @@ describe("ph mutate on a real switchboard", () => {
       await runMutate(
         {
           document: documentId,
-          type: "RELEASE_NEW_VERSION",
-          input: JSON.stringify({ unexpected: true }),
+          type: "REMOVE_MEMBER",
+          input: JSON.stringify({ address: "missing" }),
         },
         io(),
       ),
@@ -463,7 +463,7 @@ describe("ph mutate on a real switchboard", () => {
     expect(out).toEqual([]);
     expect(err.join("\n")).toMatch(
       new RegExp(
-        `^The host rejected RELEASE_NEW_VERSION on ${documentId}: .+\\. It stored the action without applying it, so the document did not change\\.$`,
+        `^The host rejected REMOVE_MEMBER on ${documentId}: .+\\. It stored the action without applying it, so the document did not change\\.$`,
       ),
     );
 
@@ -473,8 +473,8 @@ describe("ph mutate on a real switchboard", () => {
       await runMutate(
         {
           document: documentId,
-          type: "RELEASE_NEW_VERSION",
-          input: JSON.stringify({ unexpected: true }),
+          type: "REMOVE_MEMBER",
+          input: JSON.stringify({ address: "missing" }),
           json: true,
         },
         io(),
@@ -482,7 +482,7 @@ describe("ph mutate on a real switchboard", () => {
     ).toBe(1);
     expect(JSON.parse(out.join("\n"))).toMatchObject({
       ok: false,
-      rejected: [{ entry: 0, type: "RELEASE_NEW_VERSION" }],
+      rejected: [{ entry: 0, type: "REMOVE_MEMBER" }],
     });
   }, 120_000);
 
@@ -495,7 +495,7 @@ describe("ph mutate on a real switchboard", () => {
     expect(
       await runMutate(
         {
-          create: "powerhouse/document-model",
+          create: "powerhouse/reactor-group",
           name: "From Elsewhere",
           url: origin,
           json: true,
@@ -515,7 +515,7 @@ describe("ph mutate on a real switchboard", () => {
       await runMutate(
         {
           document: "no-such-document",
-          type: "SET_MODEL_NAME",
+          type: "SET_GROUP_NAME",
           input: "{}",
         },
         io(),
@@ -533,7 +533,7 @@ describe("ph mutate's arguments", () => {
   it("takes one form at a time, and names the forms otherwise", () => {
     expect(() => plan({})).toThrow(/ph mutate <document> <TYPE>/);
     expect(() =>
-      plan({ create: "powerhouse/document-model", document: "doc" }),
+      plan({ create: "powerhouse/reactor-group", document: "doc" }),
     ).toThrow(/--create takes no <document>/);
     expect(() => plan({ delete: "doc", input: "{}" })).toThrow(
       /--delete takes no --input/,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./action-signature.js";
 import type { PHDocument } from "./documents.js";
 import { baseCreateDocument, withSignaturePolicy } from "./documents.js";
-import { createZip, documentModelLoadFromInput } from "./files.js";
+import { baseLoadFromInput, createZip } from "./files.js";
 import {
   createCopyHeader,
   createPresignedHeader,
@@ -351,7 +351,8 @@ describe("protocolVersions are fixed at creation", () => {
       header: { ...v2.header, protocolVersions: { "base-reducer": 2 } },
     });
     expect(
-      (await documentModelLoadFromInput(claimsLegacy)).header.protocolVersions,
+      (await baseLoadFromInput(claimsLegacy, (document) => document)).header
+        .protocolVersions,
     ).toEqual(v2RequiredProtocolVersions());
 
     const legacy = baseCreateDocument(
@@ -367,7 +368,7 @@ describe("protocolVersions are fixed at creation", () => {
         protocolVersions: v2RequiredProtocolVersions(),
       },
     });
-    const loaded = await documentModelLoadFromInput(claimsV2);
+    const loaded = await baseLoadFromInput(claimsV2, (document) => document);
     expect(signaturePolicyOf(loaded.header)).toBe("legacy");
     expect(loaded.header.protocolVersions).toEqual({ "base-reducer": 2 });
   });

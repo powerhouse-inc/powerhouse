@@ -15,9 +15,9 @@ import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   initializeAuth,
   withSignaturePolicy,
-  type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import type { ILogger } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -76,10 +76,7 @@ describe("attachment reads under OPEN with auth-scope policies", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
           }),
@@ -131,7 +128,7 @@ describe("attachment reads under OPEN with auth-scope policies", () => {
     id: string,
   ) {
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id },
     );

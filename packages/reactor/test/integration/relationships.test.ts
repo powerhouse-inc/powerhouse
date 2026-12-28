@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -19,7 +19,7 @@ import type {
   Database as StorageDatabase,
 } from "../../src/storage/kysely/types.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createTestDocumentIndexer,
   createTestOperationStore,
 } from "../factories.js";
@@ -123,7 +123,7 @@ describe("Relationship Operations", () => {
     // Use ReactorBuilder from reactor package
     const builder = new ReactorBuilder()
       .withDocumentModelSources([
-        documentModelDocumentModelModule as any,
+        Sample as any,
         driveDocumentModelModule as any,
       ])
       .withReadModel(documentIndexer);
@@ -137,9 +137,9 @@ describe("Relationship Operations", () => {
 
   describe("addRelationship", () => {
     it("should add child relationships to a parent document", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-1" });
-      const childDoc1 = createDocModelDocument({ id: "child-1" });
-      const childDoc2 = createDocModelDocument({ id: "child-2" });
+      const parentDoc = createSampleDocument({ id: "parent-1" });
+      const childDoc1 = createSampleDocument({ id: "child-1" });
+      const childDoc2 = createSampleDocument({ id: "child-2" });
 
       await createDocument(parentDoc);
       await createDocument(childDoc1);
@@ -172,8 +172,8 @@ describe("Relationship Operations", () => {
     });
 
     it("should allow querying incoming child relationships", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-2" });
-      const childDoc = createDocModelDocument({ id: "child-3" });
+      const parentDoc = createSampleDocument({ id: "parent-2" });
+      const childDoc = createSampleDocument({ id: "child-3" });
 
       await createDocument(parentDoc);
       await createDocument(childDoc);
@@ -193,7 +193,7 @@ describe("Relationship Operations", () => {
     });
 
     it("should fail if parent document does not exist", async () => {
-      const childDoc = createDocModelDocument({ id: "child-4" });
+      const childDoc = createSampleDocument({ id: "child-4" });
       await createDocument(childDoc);
 
       const jobInfo = await reactor.addRelationship(
@@ -208,7 +208,7 @@ describe("Relationship Operations", () => {
     });
 
     it("should succeed even if child document does not exist", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-3" });
+      const parentDoc = createSampleDocument({ id: "parent-3" });
       await createDocument(parentDoc);
 
       const jobInfo = await reactor.addRelationship(
@@ -222,8 +222,8 @@ describe("Relationship Operations", () => {
     });
 
     it("should be idempotent when adding same relationship twice", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-4" });
-      const childDoc = createDocModelDocument({ id: "child-5" });
+      const parentDoc = createSampleDocument({ id: "parent-4" });
+      const childDoc = createSampleDocument({ id: "child-5" });
 
       await createDocument(parentDoc);
       await createDocument(childDoc);
@@ -250,8 +250,8 @@ describe("Relationship Operations", () => {
 
   describe("removeRelationship", () => {
     it("should remove child relationships from a parent document", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-5" });
-      const childDoc = createDocModelDocument({ id: "child-6" });
+      const parentDoc = createSampleDocument({ id: "parent-5" });
+      const childDoc = createSampleDocument({ id: "child-6" });
 
       await createDocument(parentDoc);
       await createDocument(childDoc);
@@ -282,7 +282,7 @@ describe("Relationship Operations", () => {
     });
 
     it("should be idempotent when removing non-existent relationship", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-6" });
+      const parentDoc = createSampleDocument({ id: "parent-6" });
       await createDocument(parentDoc);
 
       const removeJob = await reactor.removeRelationship(
@@ -299,8 +299,8 @@ describe("Relationship Operations", () => {
 
   describe("IReactor relationship metadata", () => {
     it("carries metadata from addRelationship through to the indexed edge", async () => {
-      await createDocument(createDocModelDocument({ id: "parent-meta-1" }));
-      await createDocument(createDocModelDocument({ id: "child-meta-1" }));
+      await createDocument(createSampleDocument({ id: "parent-meta-1" }));
+      await createDocument(createSampleDocument({ id: "child-meta-1" }));
 
       const job = await reactor.addRelationship(
         "parent-meta-1",
@@ -315,8 +315,8 @@ describe("Relationship Operations", () => {
     });
 
     it("updateRelationship replaces metadata on the existing edge", async () => {
-      await createDocument(createDocModelDocument({ id: "parent-meta-2" }));
-      await createDocument(createDocModelDocument({ id: "child-meta-2" }));
+      await createDocument(createSampleDocument({ id: "parent-meta-2" }));
+      await createDocument(createSampleDocument({ id: "child-meta-2" }));
 
       await waitForJobCompletion(
         (
@@ -356,8 +356,8 @@ describe("Relationship Operations", () => {
     });
 
     it("getOutgoingRelationshipEdges returns the edge rows with metadata", async () => {
-      await createDocument(createDocModelDocument({ id: "parent-meta-3" }));
-      await createDocument(createDocModelDocument({ id: "child-meta-3" }));
+      await createDocument(createSampleDocument({ id: "parent-meta-3" }));
+      await createDocument(createSampleDocument({ id: "child-meta-3" }));
 
       await waitForJobCompletion(
         (
@@ -398,8 +398,8 @@ describe("Relationship Operations", () => {
     });
 
     it("re-adding an existing relationship does not overwrite its metadata", async () => {
-      await createDocument(createDocModelDocument({ id: "parent-meta-4" }));
-      await createDocument(createDocModelDocument({ id: "child-meta-4" }));
+      await createDocument(createSampleDocument({ id: "parent-meta-4" }));
+      await createDocument(createSampleDocument({ id: "child-meta-4" }));
 
       await waitForJobCompletion(
         (
@@ -433,8 +433,8 @@ describe("Relationship Operations", () => {
 
   describe("updateRelationship", () => {
     it("mutates DocumentRelationship.metadata while preserving createdAt", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-update-1" });
-      const childDoc = createDocModelDocument({ id: "child-update-1" });
+      const parentDoc = createSampleDocument({ id: "parent-update-1" });
+      const childDoc = createSampleDocument({ id: "child-update-1" });
       await createDocument(parentDoc);
       await createDocument(childDoc);
 
@@ -486,8 +486,8 @@ describe("Relationship Operations", () => {
     });
 
     it("replaces metadata with null when the update payload is null", async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-update-2" });
-      const childDoc = createDocModelDocument({ id: "child-update-2" });
+      const parentDoc = createSampleDocument({ id: "parent-update-2" });
+      const childDoc = createSampleDocument({ id: "child-update-2" });
       await createDocument(parentDoc);
       await createDocument(childDoc);
 
@@ -529,10 +529,10 @@ describe("Relationship Operations", () => {
 
   describe("Document Indexer Query Methods", () => {
     beforeEach(async () => {
-      const parentDoc = createDocModelDocument({ id: "parent-7" });
-      const childDoc1 = createDocModelDocument({ id: "child-7" });
-      const childDoc2 = createDocModelDocument({ id: "child-8" });
-      const grandChildDoc = createDocModelDocument({ id: "grandchild-1" });
+      const parentDoc = createSampleDocument({ id: "parent-7" });
+      const childDoc1 = createSampleDocument({ id: "child-7" });
+      const childDoc2 = createSampleDocument({ id: "child-8" });
+      const grandChildDoc = createSampleDocument({ id: "grandchild-1" });
 
       await createDocument(parentDoc);
       await createDocument(childDoc1);

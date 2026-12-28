@@ -1,4 +1,4 @@
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IWriteCache } from "../../../src/cache/write/interfaces.js";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../../src/core/drive-container-types.js";
@@ -31,7 +31,7 @@ describe("SimpleJobExecutor", () => {
 
   beforeEach(() => {
     // Setup registry with real document model
-    registry = createTestRegistry([documentModelDocumentModelModule]);
+    registry = createTestRegistry([Sample]);
 
     // Setup mock operation store
     mockOperationStore = createMockOperationStore();
@@ -43,7 +43,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: docId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { document: 1 },
           },
           operations: {
@@ -58,7 +58,7 @@ describe("SimpleJobExecutor", () => {
                   input: {
                     protocolVersions: { "base-reducer": 2 },
                     documentId: docId,
-                    model: "powerhouse/document-model",
+                    model: "test/sample",
                   },
                 },
               },
@@ -441,7 +441,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: docId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { document: 1 },
             meta: { preferredEditor: "custom-editor" },
           },
@@ -457,7 +457,7 @@ describe("SimpleJobExecutor", () => {
                   input: {
                     protocolVersions: { "base-reducer": 2 },
                     documentId: docId,
-                    model: "powerhouse/document-model",
+                    model: "test/sample",
                   },
                 },
               },
@@ -645,7 +645,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: documentId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 1 },
         },
         operations: {
@@ -660,7 +660,7 @@ describe("SimpleJobExecutor", () => {
                 input: {
                   protocolVersions: { "base-reducer": 2 },
                   documentId,
-                  model: "powerhouse/document-model",
+                  model: "test/sample",
                 },
               },
             },
@@ -713,7 +713,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: documentId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 1 },
         },
         operations: {
@@ -728,7 +728,7 @@ describe("SimpleJobExecutor", () => {
                 input: {
                   protocolVersions: { "base-reducer": 2 },
                   documentId,
-                  model: "powerhouse/document-model",
+                  model: "test/sample",
                 },
               },
             },
@@ -785,7 +785,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: documentId,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 1 },
         },
         operations: {
@@ -800,7 +800,7 @@ describe("SimpleJobExecutor", () => {
                 input: {
                   protocolVersions: { "base-reducer": 2 },
                   documentId,
-                  model: "powerhouse/document-model",
+                  model: "test/sample",
                 },
               },
             },
@@ -901,7 +901,7 @@ describe("SimpleJobExecutor", () => {
               input: {
                 protocolVersions: { "base-reducer": 2 },
                 documentId,
-                model: "powerhouse/document-model",
+                model: "test/sample",
                 slug: "test-doc",
                 name: "Test Document",
               },
@@ -931,7 +931,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 2,
               global: 2,
@@ -993,7 +993,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 1,
             },
@@ -1065,7 +1065,7 @@ describe("SimpleJobExecutor", () => {
               input: {
                 protocolVersions: { "base-reducer": 2 },
                 documentId,
-                model: "powerhouse/document-model",
+                model: "test/sample",
                 slug: "test-doc",
                 name: "Test Document",
               },
@@ -1096,7 +1096,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 1,
             },
@@ -1113,7 +1113,7 @@ describe("SimpleJobExecutor", () => {
                   input: {
                     protocolVersions: { "base-reducer": 2 },
                     documentId,
-                    model: "powerhouse/document-model",
+                    model: "test/sample",
                   },
                 },
               },
@@ -1154,7 +1154,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 1,
               global: 1,
@@ -1209,7 +1209,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 2,
               global: 3,
@@ -1287,7 +1287,7 @@ describe("SimpleJobExecutor", () => {
               input: {
                 protocolVersions: { "base-reducer": 2 },
                 documentId,
-                model: "powerhouse/document-model",
+                model: "test/sample",
                 slug: "test-doc",
                 name: "Test Document",
               },
@@ -1318,7 +1318,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: {
               document: 1,
             },
@@ -1335,7 +1335,7 @@ describe("SimpleJobExecutor", () => {
                   input: {
                     protocolVersions: { "base-reducer": 2 },
                     documentId,
-                    model: "powerhouse/document-model",
+                    model: "test/sample",
                   },
                 },
               },
@@ -1404,7 +1404,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 2 },
         },
         operations: {
@@ -1529,7 +1529,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 2 },
         },
         operations: {
@@ -1584,7 +1584,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 1 },
         },
         operations: {
@@ -1847,7 +1847,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: "doc-1",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { global: 0 },
         },
         operations: {
@@ -1865,13 +1865,13 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: "doc-1",
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { global: 0 },
           },
           operations: { global: [] },
           state: { global: {} },
         }),
-        documentModel: { id: "powerhouse/document-model" },
+        documentModel: { id: "test/sample" },
         utils: {},
       };
 
@@ -2092,7 +2092,7 @@ describe("SimpleJobExecutor", () => {
     async function loadWithFailingMeta(version: 2 | 3) {
       const creation = createCreateDocumentOperation(
         "doc-1",
-        "powerhouse/document-model",
+        "test/sample",
         {},
         { protocolVersions: { "base-reducer": version } },
       );
@@ -2235,7 +2235,7 @@ describe("SimpleJobExecutor", () => {
             input: {
               protocolVersions: { "base-reducer": 2 },
               documentId,
-              model: "powerhouse/document-model",
+              model: "test/sample",
               slug: "test-doc",
               name: "Test Document",
             },
@@ -2276,7 +2276,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: docId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { document: 1, global: 1 },
           },
           operations: { document: [], global: [] },
@@ -2330,7 +2330,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: docId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { document: 1, global: 1 },
           },
           operations: { document: [], global: [] },
@@ -2384,7 +2384,7 @@ describe("SimpleJobExecutor", () => {
           header: {
             protocolVersions: { "base-reducer": 2 },
             id: docId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             revision: { document: 1, global: 1 },
           },
           operations: {
@@ -2399,7 +2399,7 @@ describe("SimpleJobExecutor", () => {
                   input: {
                     protocolVersions: { "base-reducer": 2 },
                     documentId: docId,
-                    model: "powerhouse/document-model",
+                    model: "test/sample",
                   },
                 },
               },
@@ -2545,7 +2545,7 @@ describe("SimpleJobExecutor", () => {
               input: {
                 protocolVersions: { "base-reducer": 2 },
                 documentId,
-                model: "powerhouse/document-model",
+                model: "test/sample",
                 slug: "test-doc",
                 name: "Test Document",
               },
@@ -2584,7 +2584,7 @@ describe("SimpleJobExecutor", () => {
               input: {
                 protocolVersions: { "base-reducer": 2 },
                 documentId,
-                model: "powerhouse/document-model",
+                model: "test/sample",
                 slug: "test-doc",
                 name: "Test Document",
               },
@@ -2662,7 +2662,7 @@ describe("SimpleJobExecutor", () => {
         header: {
           protocolVersions: { "base-reducer": 2 },
           id: "auth-doc",
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           revision: { document: 1 },
         },
         operations: {
@@ -2677,7 +2677,7 @@ describe("SimpleJobExecutor", () => {
                 input: {
                   protocolVersions: { "base-reducer": 2 },
                   documentId: "auth-doc",
-                  model: "powerhouse/document-model",
+                  model: "test/sample",
                 },
               },
             },
@@ -2705,7 +2705,7 @@ describe("SimpleJobExecutor", () => {
       },
     ): Job {
       const scope = extra?.scope ?? "global";
-      const type = extra?.type ?? "SET_MODEL_NAME";
+      const type = extra?.type ?? "SET_SAMPLE_NAME";
       const input = extra?.input ?? { name: "x" };
       const hasSigner =
         signerAddress !== undefined || extra?.appKey !== undefined;

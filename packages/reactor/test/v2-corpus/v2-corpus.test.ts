@@ -1,6 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { baseReducerVersion } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -18,7 +18,7 @@ import {
   scenarioDocument,
 } from "./scenarios.js";
 
-// Recorded on main before stage 1; see record.ts.
+// See record.ts for the replay fixture generator.
 const corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf8")) as Corpus;
 
 /** Per-row reducer application with the stored skips. */
@@ -80,10 +80,7 @@ describe("base-reducer 2", () => {
           for (const replica of recorded.replicas) {
             module?.reactor.kill();
             module = await new ReactorBuilder()
-              .withDocumentModelSources([
-                documentModelDocumentModelModule as never,
-                driveDocumentModelModule as never,
-              ])
+              .withDocumentModelSources([Sample, driveDocumentModelModule])
               .buildModule();
             const document = scenarioDocument(recorded);
             const docId = document.header.id;

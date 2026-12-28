@@ -2,7 +2,7 @@
 // each hook that reads it.
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
@@ -17,10 +17,10 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const modules = [
-  documentModelDocumentModelModule,
+  Sample,
   driveDocumentModelModule,
 ] as unknown as DocumentModelModule[];
-const everyType = ["powerhouse/document-model", "powerhouse/document-drive"];
+const everyType = ["test/sample", "powerhouse/document-drive"];
 
 async function renderWith(allowedDocumentTypes: string[] | undefined) {
   const store = createPHStore({
@@ -61,12 +61,10 @@ describe("allowedDocumentTypes", () => {
   });
 
   it("listing types allows only those", async () => {
-    const { documentTypes, moduleIds } = await renderWith([
-      "powerhouse/document-model",
-    ]);
+    const { documentTypes, moduleIds } = await renderWith(["test/sample"]);
 
-    expect(documentTypes).toEqual(["powerhouse/document-model"]);
-    expect(moduleIds).toEqual(["powerhouse/document-model"]);
+    expect(documentTypes).toEqual(["test/sample"]);
+    expect(moduleIds).toEqual(["test/sample"]);
     expect(
       isDocumentTypeSupported("powerhouse/document-drive", documentTypes),
     ).toBe(false);

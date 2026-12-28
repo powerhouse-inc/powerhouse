@@ -1,5 +1,4 @@
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { describe, expect, it } from "vitest";
 import {
   featureFlagFingerprint,
@@ -81,10 +80,7 @@ describe("feature flag validation", () => {
 
   it("throws from the builder rather than at the first operation", async () => {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { hypotheticalLaterStage: true } as never,
       });
@@ -96,10 +92,7 @@ describe("feature flag validation", () => {
 
   it("rejects authConditions without authGroups from the builder", async () => {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: {
           documentDecisions: true,
@@ -115,10 +108,7 @@ describe("feature flag validation", () => {
 
   it("rejects authGroups without authEnforcement from the builder", async () => {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { documentDecisions: true, authGroups: true },
       });
@@ -130,10 +120,7 @@ describe("feature flag validation", () => {
 
   it("rejects authEnforcement without documentDecisions from the builder", async () => {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { authEnforcement: true } });
 
     await expect(builder.build()).rejects.toThrow(
@@ -143,10 +130,7 @@ describe("feature flag validation", () => {
 
   it("builds with authEnforcement once documentDecisions is on", async () => {
     const reactor = await new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { documentDecisions: true, authEnforcement: true },
       })
@@ -157,10 +141,7 @@ describe("feature flag validation", () => {
 
   it("builds with a flag it knows", async () => {
     const reactor = await new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .build();
 
@@ -205,10 +186,7 @@ describe("resolveFeatureFlags", () => {
 
   it("reports the resolved flags on the module the client is built from", async () => {
     const module = await new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { documentDecisions: true, authEnforcement: true },
       })

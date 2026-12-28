@@ -1,4 +1,4 @@
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KeyframeCleanupService } from "../../src/admin/keyframe-cleanup-service.js";
@@ -10,7 +10,7 @@ import { createTestOperationStorePostgres } from "../factories.js";
 const BRANCH = "main";
 
 function documentOfType(documentType: string) {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   return { ...document, header: { ...document.header, documentType } };
 }
 

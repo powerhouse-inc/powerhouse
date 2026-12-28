@@ -9,7 +9,7 @@ import {
   type ReactorDriveDatabase,
 } from "@powerhousedao/reactor-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -171,8 +171,7 @@ describe("reactor subgraph drive node queries", () => {
   const POLICED_DRIVE = "dn-policed-drive";
   const SECRET = "dn-secret";
   const OPEN = "dn-open";
-  const DOCUMENT_TYPE =
-    documentModelDocumentModelModule.documentModel.global.id;
+  const DOCUMENT_TYPE = Sample.documentModel.global.id;
 
   beforeAll(async () => {
     module = await buildReadGateReactor();

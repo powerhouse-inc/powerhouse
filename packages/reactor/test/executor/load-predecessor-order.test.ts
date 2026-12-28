@@ -1,20 +1,19 @@
-import type {
-  Action,
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Action, Operation } from "@powerhousedao/shared/document-model";
+import {
   deriveOperationId,
   garbageCollect,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 describe("a load whose remote indexes run ahead of the local log (documentDecisions)", () => {
   let module: InProcessReactorModule | undefined;
@@ -28,10 +27,10 @@ describe("a load whose remote indexes run ahead of the local log (documentDecisi
 
   async function build(): Promise<void> {
     module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .buildModule();
-    const document = createDocModelDocument({ signaturePolicy: "legacy" });
+    const document = createSampleDocument({ signaturePolicy: "legacy" });
     docId = document.header.id;
     const created = await settle(await module.reactor.create(document));
     expect(created.error?.message ?? created.status).toBe(JobStatus.READ_READY);
@@ -56,7 +55,7 @@ describe("a load whose remote indexes run ahead of the local log (documentDecisi
 
   function moduleAction(id: string, offsetMs: number): Action {
     return {
-      ...addModule({ id, name: id }),
+      ...addItem({ id, name: id }),
       timestampUtcMs: new Date(base + offsetMs).toISOString(),
     };
   }
@@ -88,10 +87,8 @@ describe("a load whose remote indexes run ahead of the local log (documentDecisi
   }
 
   async function modules(): Promise<string[]> {
-    const document = await module!.reactor.get<DocumentModelDocument>(docId);
-    return document.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const document = await module!.reactor.get<SampleDocument>(docId);
+    return document.state.global.items.map((entry) => entry.id);
   }
 
   it("places a late operation stamped before local ones ahead of them", async () => {

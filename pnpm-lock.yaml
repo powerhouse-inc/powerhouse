@@ -4233,6 +4233,9 @@ importers:
       '@powerhousedao/reactor-browser':
         specifier: workspace:*
         version: link:../../packages/reactor-browser
+      '@powerhousedao/reactor-group':
+        specifier: workspace:*
+        version: link:../../packages/reactor-group
       '@powerhousedao/reactor-router':
         specifier: workspace:*
         version: link:../../packages/reactor-router
@@ -4281,6 +4284,9 @@ importers:
       '@powerhousedao/reactor-browser':
         specifier: workspace:*
         version: link:../../packages/reactor-browser
+      '@powerhousedao/reactor-group':
+        specifier: workspace:*
+        version: link:../../packages/reactor-group
       '@powerhousedao/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -4290,9 +4296,6 @@ importers:
       commander:
         specifier: 'catalog:'
         version: 12.1.0
-      document-model:
-        specifier: workspace:*
-        version: link:../../packages/document-model
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -4318,6 +4321,9 @@ importers:
       '@powerhousedao/reactor-drive':
         specifier: workspace:*
         version: link:../../packages/reactor-drive
+      '@powerhousedao/reactor-group':
+        specifier: workspace:*
+        version: link:../../packages/reactor-group
       '@powerhousedao/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -4507,6 +4513,9 @@ importers:
       '@powerhousedao/reactor-api':
         specifier: workspace:*
         version: link:../../packages/reactor-api
+      '@powerhousedao/reactor-group':
+        specifier: workspace:*
+        version: link:../../packages/reactor-group
       '@powerhousedao/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -4516,9 +4525,6 @@ importers:
       commander:
         specifier: 'catalog:'
         version: 12.1.0
-      document-model:
-        specifier: workspace:*
-        version: link:../../packages/document-model
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
@@ -4714,6 +4720,9 @@ importers:
       '@powerhousedao/ph-cli':
         specifier: workspace:*
         version: link:../../clis/ph-cli
+      '@powerhousedao/reactor-group':
+        specifier: workspace:*
+        version: link:../../packages/reactor-group
       '@powerhousedao/registry':
         specifier: workspace:*
         version: link:../../packages/registry

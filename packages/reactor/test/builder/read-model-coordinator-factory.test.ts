@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -491,10 +491,7 @@ describe("ReactorBuilder.withReadModelCoordinatorFactory", () => {
     await expect(
       new ReactorBuilder()
         .withKysely(db)
-        .withDocumentModelSources([
-          ...FIXTURE_SOURCES,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([...FIXTURE_SOURCES, Sample])
         .withProjectionWorkerFactory(factory)
         .withReadModelCoordinatorFactory(async (deps) => {
           const created = await deps.createProjectionShardManager({
@@ -506,7 +503,7 @@ describe("ReactorBuilder.withReadModelCoordinatorFactory", () => {
           return new StubCoordinator(created);
         })
         .buildModule(),
-    ).rejects.toThrow(/only as live modules.*powerhouse\/document-model/);
+    ).rejects.toThrow(/only as live modules.*test\/sample/);
     expect(transports).toHaveLength(0);
   });
 

@@ -10,7 +10,6 @@ import {
   sortOperations,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
@@ -68,10 +67,7 @@ describe("consecutive backdated writes", () => {
     files: Array<{ id: string; timestampUtcMs: string }>,
   ) {
     reactor = await new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([driveDocumentModelModule])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .build();
 

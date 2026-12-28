@@ -23,9 +23,8 @@ import {
   REACTOR_DRIVE_SUBGRAPH_NAME,
   reactorDriveSubgraphTypeDefs,
 } from "@powerhousedao/reactor-drive/subgraph";
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import type { ILogger } from "document-model";
 import { type DocumentNode, type GraphQLSchema, Kind, parse } from "graphql";
 import { gql } from "graphql-tag";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +61,7 @@ import type {
   SubgraphClass,
 } from "../src/graphql/types.js";
 import type { AuthContext, AuthService } from "../src/services/auth.service.js";
+import { baseDocumentModels } from "../src/packages/base-document-models.js";
 import { PackageManager } from "../src/packages/package-manager.js";
 import type { ISubscribablePackageLoader } from "../src/packages/types.js";
 import { setupEventListeners } from "../src/packages/package-listeners.js";
@@ -4332,11 +4332,7 @@ describe("GraphQLManager", () => {
     });
 
     it("admits the base models against the real core subgraphs", async () => {
-      const models = [
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-        reactorDriveDocumentModelModule,
-      ] as unknown as DocumentModelModule[];
+      const models = baseDocumentModels.map(([, model]) => model);
       const harness = makeModelsHarness(models);
 
       await initAndFlush(harness.manager, [
@@ -4745,7 +4741,6 @@ describe("GraphQLManager", () => {
         expect.stringContaining('TodoListQueries (owned by "todo-list")'),
       );
 
-      // As editing the model in Vetra does.
       await flush(harness.manager.regenerateDocumentModelSubgraphs());
       await flush(harness.manager.updateRouter());
 
@@ -4865,11 +4860,9 @@ describe("GraphQLManager", () => {
     });
 
     it("excludes nothing among the real core subgraphs and base models", async () => {
-      const harness = makeOwnershipHarness([
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-        reactorDriveDocumentModelModule,
-      ] as unknown as DocumentModelModule[]);
+      const harness = makeOwnershipHarness(
+        baseDocumentModels.map(([, model]) => model),
+      );
       await initAndFlush(harness.manager, [
         AnalyticsSubgraph,
         ReactorSubgraph,

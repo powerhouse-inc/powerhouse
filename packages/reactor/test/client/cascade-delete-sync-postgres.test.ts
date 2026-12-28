@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   driveDocumentModelModule,
   type DocumentDriveDocument,
@@ -6,10 +7,7 @@ import {
   type PeerManifest,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -33,7 +31,7 @@ import type { IChannelFactory } from "../../src/sync/interfaces.js";
 import { SyncBuilder } from "../../src/sync/sync-builder.js";
 import type { ChannelConfig, SyncEnvelope } from "../../src/sync/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
-import { createDocModelDocument, undoV3Flags } from "../factories.js";
+import { createSampleDocument, undoV3Flags } from "../factories.js";
 import {
   CASCADE_TIE_FLAGS,
   sameMillisecondCascade,
@@ -178,8 +176,8 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
       builder
         .withDocumentModelSources([
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
           {
             packageName: "@powerhousedao/shared/document-drive",
@@ -209,10 +207,7 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
         });
     } else {
       builder
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-          driveDocumentModelModule as never,
-        ])
+        .withDocumentModelSources([Sample, driveDocumentModelModule])
         .withExecutorConfig({ maxConcurrency: 2, featureFlags: flags });
       if (flags) builder.withTrustPolicy(TRUST_ANY_SIGNER);
     }
@@ -301,7 +296,7 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
       await settled(
         (
           await reactor.create(
-            createDocModelDocument({
+            createSampleDocument({
               id,
               protocolVersions: { "base-reducer": version },
             }),
@@ -439,11 +434,11 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
     await client.create(n, R);
     const protocolVersions = { "base-reducer": version };
     await client.create(
-      createDocModelDocument({ id: "nested-k", protocolVersions }),
+      createSampleDocument({ id: "nested-k", protocolVersions }),
       R,
     );
     await client.create(
-      createDocModelDocument({ id: "nested-m", protocolVersions }),
+      createSampleDocument({ id: "nested-m", protocolVersions }),
       N,
     );
     for (const id of ["nested-k", "nested-m"]) {
@@ -502,9 +497,9 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
       flags,
     );
     const { client } = clientModule;
-    await client.create(createDocModelDocument({ id: "plain-a" }));
-    await client.create(createDocModelDocument({ id: "plain-b" }), "plain-a");
-    await client.create(createDocModelDocument({ id: "plain-c" }), "plain-b");
+    await client.create(createSampleDocument({ id: "plain-a" }));
+    await client.create(createSampleDocument({ id: "plain-b" }), "plain-a");
+    await client.create(createSampleDocument({ id: "plain-c" }), "plain-b");
 
     await client.deleteDocument("plain-a", PropagationMode.Cascade);
 
@@ -557,7 +552,7 @@ describe("cascade delete of a drive served to its remote [Postgres]", () => {
     await client.create(drive);
     await client.drives.addFile(
       driveId,
-      createDocModelDocument({
+      createSampleDocument({
         id: "removed-file",
         protocolVersions: { "base-reducer": version },
       }),

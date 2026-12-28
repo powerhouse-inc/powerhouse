@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   deriveOperationId,
@@ -7,14 +8,12 @@ import {
   withSignaturePolicy,
   type ActionSigner,
   type AuthSubject,
-  type DocumentModelModule,
   type Operation,
   type OperationWithContext,
   type PeerCapability,
   type PeerManifest,
   type PurgeMarkerOperation,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { Pool } from "pg";
 import { expect, vi } from "vitest";
@@ -199,10 +198,7 @@ export async function buildNode(options: NodeOptions): Promise<Node> {
     .withKysely(options.db.base)
     .withEventBus(bus)
     .withCatchUp({ intervalMs: options.catchUpIntervalMs ?? 3_600_000 })
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-      driveDocumentModelModule as unknown as DocumentModelModule,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .withExecutorConfig({
       featureFlags: options.featureFlags ?? {},
       maxConcurrency: options.maxConcurrency,

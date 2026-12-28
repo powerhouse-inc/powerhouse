@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -8,7 +9,6 @@ import {
   type DocumentModelModule,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createRoutingClient,
@@ -20,7 +20,7 @@ import {
 } from "../src/index.js";
 import { memoryInfo } from "./stubs.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 async function inProcessReactor(
   model: DocumentModelModule,
@@ -68,9 +68,7 @@ describe("router undo and redo", () => {
   let drive = "";
 
   beforeAll(async () => {
-    module = await inProcessReactor(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-    );
+    module = await inProcessReactor(Sample as unknown as DocumentModelModule);
     client = await createRoutingClient([config("one", module)], {
       onDiagnostic: () => {},
     });
@@ -90,7 +88,7 @@ describe("router undo and redo", () => {
     expect(baseReducer(created)).toBe(3);
     expect(baseReducer(await module.client.get(id))).toBe(3);
     await client.execute(id, "main", [
-      documentModelDocumentModelModule.actions.setModelName({ name: "first" }),
+      Sample.actions.setSampleName({ name: "first" }),
     ]);
 
     expect(await client.undoRedoAvailability(id)).toEqual({
@@ -200,8 +198,7 @@ describe("router undo and redo across two backends", () => {
   let drive = "";
 
   beforeAll(async () => {
-    const model =
-      documentModelDocumentModelModule as unknown as DocumentModelModule;
+    const model = Sample as unknown as DocumentModelModule;
     primary = await inProcessReactor(model);
     owner = await inProcessReactor(model);
     drive = (await owner.client.drives.create({ global: { name: "Owned" } }))
@@ -220,7 +217,7 @@ describe("router undo and redo across two backends", () => {
     expect(baseReducer(created)).toBe(3);
     expect(baseReducer(await owner.client.get(created.header.id))).toBe(3);
     await owner.client.execute(created.header.id, "main", [
-      documentModelDocumentModelModule.actions.setModelName({ name: "first" }),
+      Sample.actions.setSampleName({ name: "first" }),
     ]);
     return created.header.id;
   }

@@ -8,10 +8,10 @@
   "exclude": ["dist", "node_modules"],
   "references": [
     {
-      "path": "../../packages/document-model"
+      "path": "../../packages/reactor-browser"
     },
     {
-      "path": "../../packages/reactor-browser"
+      "path": "../../packages/reactor-group"
     },
     {
       "path": "../../packages/shared"

@@ -6,7 +6,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { bold, blue, green, red, gray, yellow } from "colorette";
 import { GraphQLClient } from "./client/graphql-client.js";
-import { DOCUMENT_MODEL_TYPE } from "./types.js";
+import { DOCUMENT_MODEL_TYPE, TEST_GROUP_PREFIX } from "./types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = path.resolve(__dirname, "cli.ts");
@@ -42,7 +42,7 @@ async function createDocument(
   const doc = await client.createEmptyDocument(
     DOCUMENT_MODEL_TYPE,
     drive.id,
-    `TestDoc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    `${TEST_GROUP_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
   );
 
   return doc.id;

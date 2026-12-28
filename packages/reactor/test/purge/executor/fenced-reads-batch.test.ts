@@ -1,5 +1,5 @@
+import { addItem } from "document-model/test/sample";
 import {
-  addModule,
   baseCreateDocument,
   createReducer,
   defaultBaseState,
@@ -14,7 +14,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PurgeFence } from "../../../src/executor/util.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../../utils/signed-as.js";
 import {
   createTestDatabase,
@@ -149,7 +149,7 @@ describe("fenced cross-document reads of a job's groups [Postgres]", () => {
         }
         ids.push(group.header.id);
       }
-      const target = createDocModelDocument({ id: generateId() });
+      const target = createSampleDocument({ id: generateId() });
       await succeeded(host.reactor, (await host.reactor.create(target)).id);
       await succeeded(
         host.reactor,
@@ -182,7 +182,7 @@ describe("fenced cross-document reads of a job's groups [Postgres]", () => {
         (
           await host.reactor.execute(target.header.id, "main", [
             await signedAs(
-              addModule({ id: "s", name: "s" }),
+              addItem({ id: "s", name: "s" }),
               "0xStranger",
               target.header.id,
             ),
@@ -199,7 +199,7 @@ describe("fenced cross-document reads of a job's groups [Postgres]", () => {
           (
             await host.reactor.execute(target.header.id, "main", [
               await signedAs(
-                addModule({ id: `m${i}`, name: `m${i}` }),
+                addItem({ id: `m${i}`, name: `m${i}` }),
                 MEMBER,
                 target.header.id,
               ),

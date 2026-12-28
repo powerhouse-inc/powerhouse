@@ -9,11 +9,8 @@ import {
   ReactorBuilder,
 } from "@powerhousedao/reactor";
 import { ReactorHost } from "@powerhousedao/reactor-browser/rpc";
-import {
-  type DocumentModelModule,
-  withSignaturePolicy,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useReactorDatabases } from "../../test/reactor-database.js";
@@ -373,18 +370,13 @@ describe("worker retired by a deploy", { timeout: 15_000 }, () => {
     database = databases.kysely(pg);
     const built = await new ReactorBuilder()
       .withKysely(database)
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample])
       .buildModule();
     module = built;
     const queue = built.queue as InMemoryQueue;
     queue.pause();
     const { id: jobId } = await built.reactor.create(
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy"),
     );
     const jobStatus = async () =>
       (await built.reactor.getJobStatus(jobId)).status;

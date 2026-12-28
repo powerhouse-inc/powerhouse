@@ -51,7 +51,6 @@ describe.each([
           readModel: { url: join(tempRoot, "read-model") },
           userDataDir: tempRoot,
         },
-        // The fixture's model copies document-model's; no generated subgraph.
         features: {
           workflows: false,
           mcp: false,
@@ -78,10 +77,9 @@ describe.each([
   });
 
   it("registers its document models", async () => {
-    const module = await switchboard!.reactor.getDocumentModelModule(
-      "test/models-only-fixture",
-    );
-    expect(module.documentModel.global.name).toBe("ModelsOnlyFixture");
+    const module =
+      await switchboard!.reactor.getDocumentModelModule("test/sample");
+    expect(module.documentModel.global.name).toBe("Sample");
   });
 
   it(

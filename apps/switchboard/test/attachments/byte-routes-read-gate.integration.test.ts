@@ -28,7 +28,7 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -116,7 +116,7 @@ describe("attachment byte routes behind the reactor's read gate", () => {
         new ReactorBuilder()
           .withDocumentModelSources([
             driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
+            Sample as unknown as DocumentModelModule,
           ])
           .withExecutorConfig({
             featureFlags: { documentDecisions: true, authEnforcement: true },
@@ -125,11 +125,9 @@ describe("attachment byte routes behind the reactor's read gate", () => {
       .buildModule();
 
     await module.client.create(
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-        { id: DOC_ID },
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+        id: DOC_ID,
+      }),
     );
     await module.client.execute(DOC_ID, "main", [
       initializeAuth({

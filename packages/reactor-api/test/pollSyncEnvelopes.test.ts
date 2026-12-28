@@ -9,7 +9,7 @@ import {
 
 const REMOTE_NAME = "test-remote";
 const CHANNEL_ID = "test-channel";
-const DOCUMENT_TYPE = "powerhouse/document-model";
+const DOCUMENT_TYPE = "test/sample";
 const SCOPE = "global";
 const BRANCH = "main";
 

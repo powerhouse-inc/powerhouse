@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { MemoryFS, PGlite } from "@electric-sql/pglite";
 import {
   ConsistencyTracker,
@@ -27,7 +28,6 @@ import {
   withSignaturePolicy,
   type SignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -90,7 +90,7 @@ describe("ReactorDriveClient Integration", () => {
     const reactorBuilder = new ReactorBuilder()
       .withDocumentModelSources([
         reactorDriveDocumentModelModule as unknown as DocumentModelModule,
-        documentModelDocumentModelModule,
+        Sample,
       ])
       .withReadModel(nodeProcessor)
       .withKysely(baseDb as never)
@@ -175,7 +175,7 @@ describe("ReactorDriveClient Integration", () => {
   }
 
   function makeChildDocument(name: string): PHDocument {
-    const doc = documentModelDocumentModelModule.utils.createDocument();
+    const doc = Sample.utils.createDocument();
     doc.header.name = name;
     return doc;
   }
