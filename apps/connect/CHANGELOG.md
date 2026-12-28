@@ -1,3 +1,22 @@
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** arrange drives by dragging, with a menu on right-click or hold ([#3562](https://github.com/powerhouse-inc/powerhouse/pull/3562))
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+- **connect,design-system:** the account menu links to the Renown profile, not Etherscan ([#3559](https://github.com/powerhouse-inc/powerhouse/pull/3559))
+- **connect,design-system,reactor-browser:** names and pictures come from Renown, no more ENS lookup ([#3557](https://github.com/powerhouse-inc/powerhouse/pull/3557))
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.37 (2026-12-27)
 
 ### 🩹 Fixes
