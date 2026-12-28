@@ -21,7 +21,7 @@ export default defineConfig({
     include: [
       "editors/**/*.test.ts",
       "editors/**/*.test.tsx",
-      "document-models/**/*.test.ts",
+      "test/**/*.test.ts",
     ],
     exclude: [...configDefaults.exclude, "**/helpers.test.ts"],
     globals: true,

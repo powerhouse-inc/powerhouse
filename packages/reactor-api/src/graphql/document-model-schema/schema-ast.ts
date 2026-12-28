@@ -142,8 +142,8 @@ export function generatedModelDefinitions(
               revision: Int!
               createdAtUtcIso: DateTime!
               lastModifiedAtUtcIso: DateTime!
-              ${dmSchemaName !== "DocumentModel" ? `initialState: ${dmSchemaName}_${dmSchemaName}State!` : ""}
-              ${dmSchemaName !== "DocumentModel" ? `state: ${dmSchemaName}_${dmSchemaName}State!` : ""}
+              initialState: ${globalStateTypeName(dmSchemaName)}!
+              state: ${globalStateTypeName(dmSchemaName)}!
               stateJSON: JSONObject
           }`);
   return [...prefixed.definitions, ...documentType.definitions];
@@ -210,10 +210,7 @@ export function printModuleOperations(
 }
 
 export function globalStateTypeName(documentName: string): string {
-  // DocumentModel names its root `DocumentModelGlobalState`.
-  return documentName === "DocumentModel"
-    ? `${documentName}_${documentName}GlobalState`
-    : `${documentName}_${documentName}State`;
+  return `${documentName}_${documentName}State`;
 }
 
 /**
@@ -238,7 +235,7 @@ function rootTypeName(
 ): string | null {
   // Try conventions:
   // 1. {DocumentName}State for global, {DocumentName}{Scope}State otherwise
-  // 2. {DocumentName}GlobalState (DocumentModel uses this variant)
+  // 2. {DocumentName}GlobalState
   const scopeSuffix = scopeName === "global" ? "" : pascalCase(scopeName);
   const candidates = [
     `${documentName}${scopeSuffix}State`,

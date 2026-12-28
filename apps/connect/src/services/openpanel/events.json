@@ -13,17 +13,6 @@
     ]
   },
   {
-    "documentType": "powerhouse/document-model",
-    "actionTypes": [
-      "SET_MODEL_NAME",
-      "SET_MODEL_ID",
-      "ADD_MODULE",
-      "DELETE_MODULE",
-      "ADD_OPERATION",
-      "DELETE_OPERATION"
-    ]
-  },
-  {
     "documentType": "powerhouse/reactor-drive",
     "actionTypes": ["ADD_FOLDER", "REMOVE_FOLDER", "UPDATE_FOLDER"]
   }

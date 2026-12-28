@@ -24,7 +24,6 @@ export const CORE_MODAL_VIEWS = {
   login: "LoginModal",
   deleteItem: "DeleteItemModal",
   confirmDocumentUpgrade: "ConfirmDocumentUpgradeModal",
-  downloadDocumentWithErrors: "DownloadDocumentWithErrorsModal",
   documentVersionUnsupported: "DocumentVersionUnsupportedModal",
   driveAuthRequired: "DriveAuthRequiredModal",
 } as const satisfies Partial<Record<PHModal["type"], keyof typeof ModalViews>>;

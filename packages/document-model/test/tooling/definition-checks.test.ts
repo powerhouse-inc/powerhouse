@@ -738,7 +738,7 @@ describe("error-code-format", () => {
       ) as unknown,
     );
 
-  it("warns about a stored code that is not SCREAMING_SNAKE_CASE, as the Vetra editor writes it", async () => {
+  it("warns about a stored code that is not SCREAMING_SNAKE_CASE, from an older project", async () => {
     const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
     expect(await checked(artifact)).toEqual({
       status: "ok",
@@ -1200,6 +1200,7 @@ describe("retained-serialization", () => {
     expect(diagnostics[0].message).toBe(
       "The stored schema segment describes ParityItem differently than the definition.",
     );
+    expect(diagnostics[0].repair).toContain("module returned by materialize");
   });
 
   it("reports a stored segment that is not SDL", async () => {

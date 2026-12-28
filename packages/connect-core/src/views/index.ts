@@ -19,7 +19,6 @@ export {
   CreateDocumentModal,
   DeleteItemModal,
   DocumentVersionUnsupportedModal,
-  DownloadDocumentWithErrorsModal,
   DriveAuthRequiredModal,
   LoginModal,
 } from "./modals.js";

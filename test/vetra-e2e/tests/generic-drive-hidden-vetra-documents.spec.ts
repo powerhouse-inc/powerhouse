@@ -21,10 +21,8 @@ test.use({
   },
 });
 
-// DocumentModel and the vetra builder-spec types are authored via their own
-// drives, so none are creatable from a generic drive.
+// Vetra specifications are authored in the Vetra drive.
 const HIDDEN_DISPLAY_NAMES = [
-  "DocumentModel",
   "App Module",
   "Document Editor",
   "Processor Module",
@@ -76,7 +74,7 @@ test("vetra document types are hidden in a generic drive", async ({ page }) => {
   await expect(createDocumentButton).toBeVisible({ timeout: 30_000 });
   await createDocumentButton.click();
 
-  // 5. DocumentModel + every vetra builder-spec type must be absent from the
+  // 5. Every Vetra specification type must be absent from the
   // document-type select. ConnectSelect keeps its options in the DOM even
   // while collapsed, so presence is checked without opening the menu.
   const dialog = page.getByRole("dialog");

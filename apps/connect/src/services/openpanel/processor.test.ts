@@ -82,7 +82,7 @@ describe("OpenPanelProcessor — mapping selection", () => {
     const ops = [
       makeOp("powerhouse/document-drive", "ADD_FOLDER"),
       makeOp("powerhouse/document-drive", "ADD_FILE"),
-      makeOp("powerhouse/document-model", "SET_MODEL_NAME"),
+      makeOp("powerhouse/reactor-drive", "ADD_FOLDER"),
     ];
     await processor.onOperations(ops);
     expect(client.track).toHaveBeenCalledTimes(3);

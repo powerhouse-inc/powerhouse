@@ -6,7 +6,6 @@
     "types": ["node"],
     "paths": {
       "document-models": ["./document-models/index.ts"],
-      "document-models/*": ["./document-models/*/index.ts"],
       "editors": ["./editors/index.ts"],
       "editors/*": ["./editors/*/index.ts"],
       "processors": ["./processors/index.ts"],

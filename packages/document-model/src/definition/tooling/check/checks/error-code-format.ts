@@ -13,7 +13,7 @@ import type { DefinitionCheck } from "../types.js";
 
 /**
  * `ph migrate --document-models` refuses a stored model whose error code is
- * not SCREAMING_SNAKE_CASE, which the Vetra editor can still write. An error
+ * not SCREAMING_SNAKE_CASE. An error
  * that several operations list is reported once, at its first listing.
  */
 function codeFormat(

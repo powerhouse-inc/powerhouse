@@ -164,11 +164,6 @@ export const mockPackages: RegistryPackage[] = [
   },
 ];
 
-export const mockDocumentModelEditorOptions = [
-  { label: "V1", value: "document-model-editor" },
-  { label: "V2", value: "document-model-editor-v2" },
-];
-
 export const mockAccessTokenHost = "https://switchboard.example.com";
 
 export const mockAccessTokenRows: AccessTokenRow[] = [

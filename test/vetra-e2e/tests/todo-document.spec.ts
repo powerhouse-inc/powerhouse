@@ -6,11 +6,9 @@ import { execFileSync, execSync, spawn } from "child_process";
 import fs from "fs";
 import { once } from "node:events";
 import path from "path";
-import type { DocumentBasicData } from "@powerhousedao/e2e-utils/types";
 import { REACTOR_URL } from "../playwright.config.js";
 import {
   createDocument,
-  createDocumentAndFillBasicData,
   navigateToVetraDrive,
   specificationName,
 } from "./helpers/document.js";
@@ -49,40 +47,7 @@ const DOCUMENT_NAME = "ToDoDocument";
 const SKIP_IN_WORKER_MODE =
   "Covered by the default-mode run: independent of the reactor worker flag";
 
-const TEST_DOCUMENT_DATA: DocumentBasicData = {
-  documentType: "powerhouse/todo",
-  authorName: "Powerhouse",
-  description: "ToDo Document Model",
-  authorWebsite: "https://www.powerhouse.inc",
-  extension: ".phdm",
-  global: {
-    schema:
-      "type ToDoDocumentState {\n  items: [ToDoItem!]!\n  stats: ToDoListStats!\n}\n\ntype ToDoItem {\n  id: ID!\n  text: String!\n  checked: Boolean!\n}\n\ntype ToDoListStats {\n  total: Int!\n  checked: Int!\n  unchecked: Int!\n}",
-    initialState:
-      '{\n  "items": [],\n  "stats": {\n    "total": 0,\n    "checked": 0,\n    "unchecked": 0\n  }\n}',
-  },
-  modules: [
-    {
-      name: "base_operations",
-      operations: [
-        {
-          name: "add todo item input",
-          schema:
-            "input AddTodoItemInputInput {\n  id: ID!\n  text: String!\n}",
-        },
-        {
-          name: "update todo item input",
-          schema:
-            "input UpdateTodoItemInputInput {\n  id: ID!\n  text: String\n  checked: Boolean\n}",
-        },
-        {
-          name: "delete todo item input",
-          schema: "input DeleteTodoItemInputInput {\n  id: ID!\n}",
-        },
-      ],
-    },
-  ],
-};
+const DOCUMENT_TYPE = "powerhouse/todo";
 
 // Use clean storage state for each test to ensure no documents persist from previous runs
 test.use({
@@ -215,12 +180,7 @@ async function restartRegistryOnPort(
   throw new Error(`Registry on :${port} did not start within 30s`);
 }
 
-test("Create ToDoDocument Model", async ({ page }) => {
-  test.setTimeout(120_000);
-  await setupDocument(page, TEST_DOCUMENT_DATA);
-});
-
-test("Create ToDoDocument Editor", async ({ page }) => {
+test("Create an editor for an installed model", async ({ page }) => {
   test.setTimeout(120_000);
 
   await navigateToVetraDrive(page);
@@ -229,7 +189,7 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   await createDocument(
     page,
     "powerhouse/document-editor",
-    specificationName("ToDoEditor"),
+    specificationName("SampleNoteEditor"),
   );
 
   // Wait for the editor form to load
@@ -238,7 +198,7 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   // Fill in the editor name
   const editorNameInput = page.locator("input#editor-name");
   await expect(editorNameInput).toBeVisible({ timeout: 30_000 });
-  await editorNameInput.fill("ToDoEditor");
+  await editorNameInput.fill("SampleNoteEditor");
 
   // Select the document type from the dropdown
   const documentTypesSelect = page.getByLabel("Supported Document Types", {
@@ -246,24 +206,8 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   });
   await expect(documentTypesSelect).toBeVisible({ timeout: 30_000 });
 
-  // Wait for the dropdown to contain the powerhouse/todo option
-  // (populated asynchronously from the drive's document models)
-  const maxWaitMs = 60_000;
-  const startTime = Date.now();
-  let optionFound = false;
-  while (Date.now() - startTime < maxWaitMs) {
-    const options = await documentTypesSelect
-      .locator("option")
-      .allTextContents();
-    if (options.some((opt) => opt.includes("powerhouse/todo"))) {
-      optionFound = true;
-      break;
-    }
-    await page.waitForTimeout(500);
-  }
-  expect(optionFound).toBe(true);
-
-  await documentTypesSelect.selectOption({ label: "powerhouse/todo" });
+  const installedType = "e2e/sample-note";
+  await documentTypesSelect.selectOption({ label: installedType });
 
   // Confirm the saved editor specification.
   const confirmButton = page.getByRole("button", { name: "Confirm" });
@@ -273,18 +217,16 @@ test("Create ToDoDocument Editor", async ({ page }) => {
   const confirmed = page.getByText("Confirmed", { exact: true });
   await expect(confirmed).toBeVisible({ timeout: 30_000 });
   await expectSavedSpecification(page, {
-    name: "ToDoEditor",
+    name: "SampleNoteEditor",
     status: "CONFIRMED",
-    documentTypes: [{ documentType: TEST_DOCUMENT_DATA.documentType }],
+    documentTypes: [{ documentType: installedType }],
   });
 
   await page.reload();
   await expect(confirmed).toBeVisible({ timeout: 30_000 });
-  await expect(editorNameInput).toHaveValue("ToDoEditor");
+  await expect(editorNameInput).toHaveValue("SampleNoteEditor");
   await expect(editorNameInput).toBeDisabled();
-  await expect(
-    page.getByText(TEST_DOCUMENT_DATA.documentType, { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText(installedType, { exact: true })).toBeVisible();
 });
 
 test("Build and Publish to Registry", async () => {
@@ -319,9 +261,9 @@ test("Build and Publish to Registry", async () => {
       "--name",
       DOCUMENT_NAME,
       "--id",
-      TEST_DOCUMENT_DATA.documentType,
+      DOCUMENT_TYPE,
       "--extension",
-      TEST_DOCUMENT_DATA.extension,
+      ".phdm",
     ],
     { cwd: testDir, stdio: "pipe", timeout: 120_000 },
   );
@@ -357,11 +299,11 @@ test("Build and Publish to Registry", async () => {
     editors: { documentTypes: string[] }[];
   };
   expect(manifest.documentModels).toContainEqual(
-    expect.objectContaining({ id: TEST_DOCUMENT_DATA.documentType }),
+    expect.objectContaining({ id: DOCUMENT_TYPE }),
   );
   expect(manifest.editors).toContainEqual(
     expect.objectContaining({
-      documentTypes: [TEST_DOCUMENT_DATA.documentType],
+      documentTypes: [DOCUMENT_TYPE],
     }),
   );
 
@@ -879,39 +821,4 @@ async function expectSavedSpecification(
   } finally {
     switchboard.dispose();
   }
-}
-
-async function setupDocument(
-  page: Page,
-  data: DocumentBasicData,
-): Promise<void> {
-  await navigateToVetraDrive(page);
-  await createDocumentAndFillBasicData(
-    page,
-    specificationName(DOCUMENT_NAME),
-    data,
-  );
-
-  await expectSavedSpecification(page, {
-    id: data.documentType,
-    description: data.description,
-  });
-
-  // Reopen the saved specification to check persistence independently of generation.
-  await waitForAppReady(page);
-  await page.reload();
-  await waitForAppReady(page);
-  await expect(page.getByPlaceholder("Document Type")).toHaveValue(
-    data.documentType,
-    { timeout: 30000 },
-  );
-  await expect(
-    page.getByPlaceholder("Describe your document to others"),
-  ).toHaveValue(data.description);
-  await expect(page.locator(".cm-content").first()).toContainText(
-    "ToDoDocumentState",
-  );
-  await expect(page.locator(".cm-content").last()).toContainText(
-    "DeleteTodoItemInputInput",
-  );
 }

@@ -9,4 +9,3 @@ export * from "./switchboard-directory.js";
 export * from "./upgrade-preview.js";
 export * from "./url.js";
 export * from "./user.js";
-export * from "./validate-document.js";

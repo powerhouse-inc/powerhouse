@@ -45,8 +45,7 @@ function DocumentTypeSelect({
   DocumentEditorFormProps,
   "documentTypes" | "onAddDocumentType" | "onRemoveDocumentType"
 >) {
-  // Get available document types from the hook (vetra drive only for document editor)
-  const availableDocumentTypes = useAvailableDocumentTypes(true);
+  const availableDocumentTypes = useAvailableDocumentTypes();
   const [selectedDocumentType, setSelectedDocumentType] = useState("");
 
   return (

@@ -98,6 +98,14 @@ describe("the package entry", () => {
       }),
     });
     const Entry = materialize(model.version({ modules: [titles] }));
+    expect(
+      documentModel
+        .DocumentModelGlobalStateSchema()
+        .parse(Entry.documentModel.global),
+    ).toMatchObject({
+      id: "test/entry",
+      specifications: Entry.documentModel.global.specifications,
+    });
     const document = Entry.reducer(
       Entry.utils.createDocument(),
       Entry.actions.setTitle({ title: "authored in TypeScript" }),

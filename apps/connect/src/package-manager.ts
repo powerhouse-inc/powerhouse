@@ -184,8 +184,7 @@ export class BrowserPackageManager implements IPackageManager {
     configuredPackages: readonly string[] = [],
   ) {
     const configured = new Set(configuredPackages.map(parseBareName));
-    // Common's editors (drive explorer, document model editor) are the generic
-    // chrome's; without it, core gets only common's document models.
+    // Only the generic chrome needs Common's drive explorer.
     this.addLocalPackage(
       common.manifest.name,
       genericChrome ? common : { ...common, editors: [] },

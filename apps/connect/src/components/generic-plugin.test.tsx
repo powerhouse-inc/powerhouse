@@ -168,7 +168,6 @@ describe("Connect with and without the generic plugin", () => {
     await mount("/settings", [{ module: GENERIC_PLUGIN }]);
     expect(await settingsTabLabels()).toEqual([
       "Package Manager",
-      "Default Editors",
       "Danger Zone",
       "About",
     ]);
@@ -196,7 +195,6 @@ describe("Connect with and without the generic plugin", () => {
       expect(await screen.findByText("project about")).toBeTruthy();
       expect(await settingsTabLabels()).toEqual([
         "Package Manager",
-        "Default Editors",
         "Danger Zone",
         "About",
       ]);

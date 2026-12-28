@@ -1,7 +1,6 @@
 export * from "./about.js";
 export * from "./access-tokens.js";
 export * from "./danger-zone.js";
-export * from "./default-editor.js";
 export * from "./package-manager/available-packages-panel.js";
 export * from "./package-manager/installed-packages-panel.js";
 export * from "./package-manager/package-manager-list.js";

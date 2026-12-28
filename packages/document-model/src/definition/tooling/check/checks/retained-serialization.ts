@@ -21,7 +21,7 @@ import {
   documentModelRef,
   servedSpecification,
 } from "../../report/served-specification.js";
-import { readStoredModel } from "../stored-specification.js";
+import { readStoredModel, storedModelRepair } from "../stored-specification.js";
 import type { DefinitionCheck } from "../types.js";
 
 type Segment = {
@@ -188,8 +188,7 @@ function checkArtifact(
         message,
         expected,
         received,
-        repair:
-          "Export the module materialize returned, or save the model again from the document model editor; a stored string that describes another structure is a definition error.",
+        repair: storedModelRepair(artifact),
       }),
     );
 

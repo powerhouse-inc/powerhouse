@@ -61,12 +61,11 @@ function getBuiltInDefaults(): Omit<
   "basePath" | "routerBasename"
 > {
   const studioMode = runtime.app?.studioMode ?? false;
-  // Drive containers, DocumentModel, and vetra builder-spec types are authored
+  // Drive containers and Vetra builder-spec types are authored
   // via their own drives — never creatable from a generic drive.
   const disabledEditors = [
     "powerhouse/document-drive",
     "powerhouse/reactor-drive",
-    "powerhouse/document-model",
     "powerhouse/app",
     "powerhouse/document-editor",
     "powerhouse/processor",

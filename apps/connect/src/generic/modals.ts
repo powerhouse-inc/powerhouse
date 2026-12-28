@@ -41,11 +41,6 @@ const DriveSettingsModal = lazy(() =>
     default: m.DriveSettingsModal,
   })),
 );
-const DownloadDocumentWithErrorsModal = lazy(() =>
-  import("./modals/DownloadDocumentWithErrorsModal.js").then((m) => ({
-    default: m.DownloadDocumentWithErrorsModal,
-  })),
-);
 const DocumentVersionUnsupportedModal = lazy(() =>
   import("./modals/DocumentVersionUnsupportedModal.js").then((m) => ({
     default: m.DocumentVersionUnsupportedModal,
@@ -87,7 +82,6 @@ export const genericModals: ConnectModals = {
   deleteItem: DeleteItemModal,
   disclaimer: DisclaimerModal,
   driveSettings: DriveSettingsModal,
-  downloadDocumentWithErrors: DownloadDocumentWithErrorsModal,
   documentVersionUnsupported: DocumentVersionUnsupportedModal,
   confirmDocumentUpgrade: ConfirmDocumentUpgradeModal,
   inspector: InspectorModal,

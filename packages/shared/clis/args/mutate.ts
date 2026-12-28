@@ -43,7 +43,7 @@ export const mutateArgs = {
     type: optional(string),
     long: "create",
     description:
-      "Create a document of this type (powerhouse/document-model); its model must be one ph-cli holds: a base model, the project's or a package's in powerhouse.config.json",
+      "Create a document of this type (powerhouse/document-drive). Use a built-in model or one from the project or a package in powerhouse.config.json",
   }),
   parent: option({
     type: optional(string),

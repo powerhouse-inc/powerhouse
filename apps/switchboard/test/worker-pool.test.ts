@@ -244,7 +244,7 @@ describe("buildWorkerDbConfig", () => {
 describe("resolveWorkerModelSources", () => {
   it("resolves the base specifiers to existing files", async () => {
     const sources = await resolveWorkerModelSources([], stubLogger());
-    expect(sources).toHaveLength(4);
+    expect(sources).toHaveLength(3);
     // `fileURLToPath` yields native separators, so a `/` substring can only
     // match on POSIX.
     expect(
@@ -263,7 +263,7 @@ describe("resolveWorkerModelSources", () => {
       ["@powerhousedao/definitely-not-a-package"],
       logger,
     );
-    expect(sources).toHaveLength(4);
+    expect(sources).toHaveLength(3);
     expect(logger.warn).toHaveBeenCalledTimes(1);
   });
 });

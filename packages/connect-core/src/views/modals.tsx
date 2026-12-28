@@ -3,7 +3,6 @@ import {
   addDocument,
   closePHModal,
   deleteNode,
-  exportFile,
   getDocumentUpgradePreview,
   getDriveName,
   getNodeTarget,
@@ -22,7 +21,6 @@ import {
   useRenownAuth,
   useRenownLoginMethods,
   useUser,
-  validateDocument,
 } from "@powerhousedao/reactor-browser";
 import type { PHModal } from "@powerhousedao/reactor-browser";
 import type { ReactNode } from "react";
@@ -316,39 +314,6 @@ export function ConfirmDocumentUpgradeModal() {
             v{step.toVersion}: {step.description}
           </p>
         ))}
-    </Dialog>
-  );
-}
-
-/** Exports a document that has validation errors, after listing them. */
-export function DownloadDocumentWithErrorsModal() {
-  const modal = useModal("downloadDocumentWithErrors");
-  const [document] = useDocumentById(modal?.documentId);
-  if (!document) return null;
-  const errors = validateDocument(document);
-  const download = () => {
-    closePHModal();
-    exportFile(document).catch((error: unknown) => {
-      console.error("[connect] the export failed:", error);
-    });
-  };
-  return (
-    <Dialog
-      title="The document has errors"
-      actions={
-        <>
-          <Cancel />
-          <button type="button" className={primaryClass} onClick={download}>
-            Export anyway
-          </button>
-        </>
-      }
-    >
-      <ul className="list-disc pl-5 text-core-muted">
-        {errors.map((error, index) => (
-          <li key={index}>{error.message}</li>
-        ))}
-      </ul>
     </Dialog>
   );
 }

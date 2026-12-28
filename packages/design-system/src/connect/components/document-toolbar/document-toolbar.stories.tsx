@@ -12,7 +12,6 @@ import {
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import type { Meta, StoryObj } from "@storybook/react";
 import { useEffect, useState } from "react";
-import { documentModelCreateDocument } from "../../../../../document-model/src/state.js";
 import { DocumentToolbar } from "./document-toolbar.js";
 import { ToolbarDownloadButton } from "./toolbar-button.js";
 import type { DocumentToolbarProps } from "./types.js";
@@ -29,7 +28,7 @@ const meta: Meta<typeof DocumentToolbar> = {
 export default meta;
 type Story = StoryObj<DocumentToolbarProps>;
 
-const mockDocument = documentModelCreateDocument();
+const mockDocument = driveCreateDocument();
 const mockNode: FileNode = {
   documentType: mockDocument.header.documentType,
   id: mockDocument.header.id,

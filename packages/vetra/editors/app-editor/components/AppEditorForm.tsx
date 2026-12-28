@@ -1,13 +1,9 @@
 import { AppModuleV1 } from "../../../document-models/app-module/index.js";
-import {
-  useDocumentTypesInSelectedDrive,
-  useSupportedDocumentTypesInReactor,
-} from "@powerhousedao/reactor-browser";
 import { useCallback, useEffect, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import type { ActionOf, DocumentOf, EditorProps } from "document-model";
 import { StatusPill } from "../../components/index.js";
-import { useDebounce } from "../../hooks/index.js";
+import { useAvailableDocumentTypes, useDebounce } from "../../hooks/index.js";
 
 const {
   addDocumentType,
@@ -18,7 +14,6 @@ const {
   setDragAndDropEnabled,
 } = AppModuleV1.actions;
 
-const ALL_IN_DRIVE = "all-in-drive";
 const ALL_IN_REACTOR = "all-in-reactor";
 const ALLOW_ANY = "allow-any";
 
@@ -35,12 +30,7 @@ export const AppEditorForm = ({
   const allowedDocumentTypes = document.state.global.allowedDocumentTypes;
   const [appName, handleSetAppName] = useState(documentName);
   const [isConfirmed, setIsConfirmed] = useState(status === "CONFIRMED");
-  const documentTypesInSelectedDrive = [
-    ...new Set(useDocumentTypesInSelectedDrive()),
-  ];
-  const supportedDocumentTypesInReactor = [
-    ...new Set(useSupportedDocumentTypesInReactor()),
-  ];
+  const supportedDocumentTypesInReactor = useAvailableDocumentTypes();
   const [selectedDocumentTypes, setSelectedDocumentTypes] = useState(
     allowedDocumentTypes ?? [],
   );
@@ -95,14 +85,6 @@ export const AppEditorForm = ({
     dispatch(removeDocumentType({ documentType }));
   };
 
-  const handleAddAllDocumentTypesInDrive = () => {
-    const newDocumentTypes = [
-      ...new Set([...selectedDocumentTypes, ...documentTypesInSelectedDrive]),
-    ];
-    setSelectedDocumentTypes(newDocumentTypes);
-    dispatch(setDocumentTypes({ documentTypes: newDocumentTypes }));
-  };
-
   const handleAddAllDocumentTypesInReactor = () => {
     const newDocumentTypes = [
       ...new Set([
@@ -120,9 +102,7 @@ export const AppEditorForm = ({
   };
 
   const handleDocumentTypeSelection = (selectedValue: string) => {
-    if (selectedValue === ALL_IN_DRIVE) {
-      handleAddAllDocumentTypesInDrive();
-    } else if (selectedValue === ALL_IN_REACTOR) {
+    if (selectedValue === ALL_IN_REACTOR) {
       handleAddAllDocumentTypesInReactor();
     } else if (selectedValue === ALLOW_ANY) {
       handleAllowAnyDocumentType();
@@ -180,18 +160,6 @@ export const AppEditorForm = ({
               className="w-full rounded-md border border-border px-3 py-2 text-foreground focus:border-transparent focus:ring-2 focus:ring-ring focus:outline-none"
             >
               <option>Select a document type to add</option>
-              <option>--- Vetra drive document types ---</option>
-              <option value={ALL_IN_DRIVE}>
-                Add all document types in Vetra drive
-              </option>
-              {documentTypesInSelectedDrive
-                .filter((dt) => !selectedDocumentTypes.includes(dt))
-                .map((docType) => (
-                  <option key={docType} value={docType}>
-                    {docType}
-                  </option>
-                ))}
-              <option>--- Reactor document types ---</option>
               <option value={ALL_IN_REACTOR}>
                 Add all document types in Reactor
               </option>

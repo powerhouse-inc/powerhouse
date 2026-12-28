@@ -15,7 +15,7 @@ const props = () => ({
 
 vi.mock("../hooks/useAvailableDocumentTypes.js", () => ({
   useAvailableDocumentTypes: vi.fn(() => [
-    "powerhouse/document-model",
+    "test/sample",
     "powerhouse/budget-statement",
     "powerhouse/project-tracker",
   ]),
@@ -65,9 +65,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -78,9 +76,7 @@ describe("DocumentEditor Editor", () => {
 
       expect(screen.getByDisplayValue("test-editor")).toBeInTheDocument();
       // Check that the document type appears in the list (not just in dropdown)
-      const documentTypeElements = screen.getAllByText(
-        "powerhouse/document-model",
-      );
+      const documentTypeElements = screen.getAllByText("test/sample");
       expect(documentTypeElements.length).toBeGreaterThan(0);
     });
   });
@@ -186,13 +182,13 @@ describe("DocumentEditor Editor", () => {
       render(<Editor {...props()} />);
 
       const select = screen.getByLabelText("Supported Document Types");
-      await user.selectOptions(select, "powerhouse/document-model");
+      await user.selectOptions(select, "test/sample");
 
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "ADD_DOCUMENT_TYPE",
           input: expect.objectContaining({
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             id: expect.any(String),
           }),
         }),
@@ -206,9 +202,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -248,9 +242,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -261,9 +253,7 @@ describe("DocumentEditor Editor", () => {
       render(<Editor {...props()} />);
 
       // Get all instances of the document type text (dropdown + list)
-      const documentModelElements = screen.getAllByText(
-        "powerhouse/document-model",
-      );
+      const documentModelElements = screen.getAllByText("test/sample");
       // The second one should be in the list (first is in dropdown)
       const listItem = documentModelElements[1];
       const removeButton = listItem.parentElement?.querySelector("button");
@@ -287,9 +277,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -299,9 +287,7 @@ describe("DocumentEditor Editor", () => {
       render(<Editor {...props()} />);
 
       // Check that the document type appears (it will be in both dropdown and list)
-      const documentTypeElements = screen.getAllByText(
-        "powerhouse/document-model",
-      );
+      const documentTypeElements = screen.getAllByText("test/sample");
       expect(documentTypeElements.length).toBeGreaterThan(0);
     });
 
@@ -313,7 +299,7 @@ describe("DocumentEditor Editor", () => {
         (opt) => opt.value,
       );
 
-      expect(options).toContain("powerhouse/document-model");
+      expect(options).toContain("test/sample");
       expect(options).toContain("powerhouse/budget-statement");
       expect(options).toContain("powerhouse/project-tracker");
     });
@@ -327,9 +313,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -357,9 +341,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -399,9 +381,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "CONFIRMED",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -423,9 +403,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "CONFIRMED",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },
@@ -453,9 +431,7 @@ describe("DocumentEditor Editor", () => {
             global: {
               name: "test-editor",
               status: "DRAFT",
-              documentTypes: [
-                { id: "dt-1", documentType: "powerhouse/document-model" },
-              ],
+              documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
             },
           },
         },

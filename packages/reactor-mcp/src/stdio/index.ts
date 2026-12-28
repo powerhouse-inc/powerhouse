@@ -4,7 +4,6 @@ import { reactorDriveDocumentModelModule } from "@powerhousedao/reactor-drive";
 import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { initFeatureFlags } from "../feature-flags.js";
 import { logger } from "../logger.js";
 import { createServer } from "../server.js";
@@ -17,7 +16,6 @@ export interface IMcpOptions {
 }
 
 const baseDocumentModels: DocumentModelModule<any>[] = [
-  documentModelDocumentModelModule,
   driveDocumentModelModule,
   reactorDriveDocumentModelModule,
   ReactorGroupV1 as unknown as DocumentModelModule<any>,

@@ -31,7 +31,6 @@ export * from "./operations.js";
 export * from "./peer-agreement.js";
 export * from "./purge.js";
 export * from "./reducer.js";
-export * from "./reducers.js";
 export {
   actionReferences,
   advanceUndoTargets,

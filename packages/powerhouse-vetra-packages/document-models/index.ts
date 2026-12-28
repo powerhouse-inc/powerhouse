@@ -1,2 +1,2 @@
 export { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-export { documentModelDocumentModelModule } from "document-model";
+export { ReactorGroupV1 } from "@powerhousedao/reactor-group";
