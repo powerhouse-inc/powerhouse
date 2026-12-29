@@ -63,4 +63,4 @@ It returns `true` once Switchboard has unregistered the package's document model
 
 ## Who may install
 
-With auth off, every caller may install and remove packages. With auth on, only the addresses in `ADMINS` may: `installPackage` and `uninstallPackage` fail with `Admin access required` for anyone else. The two queries stay open. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
+Only a signed-in caller whose address is in `ADMINS`, because installing a package runs its code on the host. For anyone else, `installPackage` and `uninstallPackage` fail with `Admin access required`. With auth off nobody is signed in, so nobody may: add the package with `ph install` and restart Switchboard instead. The two queries stay open. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
