@@ -11,7 +11,7 @@ import { BaseSubgraph } from "../base-subgraph.js";
 import { ForbiddenError } from "../errors.js";
 import type { Context, SubgraphArgs } from "../types.js";
 import { inspectionAdminTypeDefs } from "./admin-schema.js";
-import { isListedAdmin } from "./subgraph.js";
+import { isListedAdmin } from "../../services/authorization.service.js";
 
 type RerunArgs = { processorId: string; clear: boolean; fromOrdinal: number };
 type PriorityArgs = { mode: string; level?: number | null };
