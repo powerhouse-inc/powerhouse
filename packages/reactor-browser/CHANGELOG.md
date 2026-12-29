@@ -305,6 +305,21 @@ This was a version bump only for @powerhousedao/reactor-browser to align it with
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.39 (2026-12-29)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+- **connect,design-system,reactor-browser:** names and pictures come from Renown, no more ENS lookup ([#3557](https://github.com/powerhouse-inc/powerhouse/pull/3557))
+
+### 🩹 Fixes
+
+- **reactor,reactor-browser:** a removed drive comes back when it is added again, and is not deleted on the server ([#3560](https://github.com/powerhouse-inc/powerhouse/pull/3560))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.38 (2026-12-28)
 
 ### 🚀 Features

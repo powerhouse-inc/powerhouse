@@ -1,9 +1,6 @@
 import type { InspectorDocumentReader } from "@powerhousedao/reactor";
 import type { DocumentNode } from "graphql";
-import {
-  isConfiguredOperator,
-  type AuthorizationConfig,
-} from "../../services/authorization.service.js";
+import { isConfiguredOperator } from "../../services/authorization.service.js";
 import { BaseSubgraph } from "../base-subgraph.js";
 import type { Context, SubgraphArgs } from "../types.js";
 import {
@@ -11,18 +8,6 @@ import {
   type InspectionCallerGate,
 } from "./resolvers.js";
 import { inspectionTypeDefs } from "./schema.js";
-
-/**
- * Whether `address` operates this instance (ADMINS, or whom its launcher
- * named). Not isSupremeAdmin: under OPEN that admits every caller, anonymous
- * included.
- */
-export function isListedAdmin(
-  config: AuthorizationConfig,
-  address: string | undefined,
-): boolean {
-  return isConfiguredOperator(config, address);
-}
 
 /** The read half of the reactor's inspection surface. */
 export class InspectionSubgraph extends BaseSubgraph {
@@ -48,7 +33,10 @@ export class InspectionSubgraph extends BaseSubgraph {
   private callerGate(): InspectionCallerGate {
     return {
       isOperator: (ctx) =>
-        isListedAdmin(this.authorizationService.config, ctx.user?.address),
+        isConfiguredOperator(
+          this.authorizationService.config,
+          ctx.user?.address,
+        ),
       readerFor: (ctx) => this.readerFor(ctx),
       assertCanRead: async (identifier, ctx) =>
         (await this.assertCanRead(identifier, ctx)).fetchIdentifier,

@@ -90,7 +90,8 @@ function namedOperator(
   address: string,
 ): boolean {
   if (config.operators) return config.operators.has(address);
-  return config.admins.includes(address.toLowerCase());
+  const caller = address.toLowerCase();
+  return config.admins.some((admin) => admin.toLowerCase() === caller);
 }
 
 /**

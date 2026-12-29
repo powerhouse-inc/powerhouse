@@ -373,6 +373,21 @@ This was a version bump only for @powerhousedao/academy to align it with other p
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.39 (2026-12-29)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.38 (2026-12-28)
 
 ### 🚀 Features
