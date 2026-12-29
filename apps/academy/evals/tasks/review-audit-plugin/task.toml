@@ -1,0 +1,16 @@
+[metadata]
+id = "C12"
+tier = "core"
+goal = "Contribute a default drive through a plugin while respecting host overrides."
+scope = "docs-next"
+primary = "hosts/write-a-switchboard-plugin"
+pages = ["hosts/write-a-switchboard-plugin", "hosts/configure-switchboard"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

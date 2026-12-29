@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type { Operation } from "@powerhousedao/shared/document-model";
 import {
   generateId,
@@ -6,7 +7,6 @@ import {
   type Action,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentIntegrityService } from "../../src/admin/document-integrity-service.js";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
@@ -39,6 +39,7 @@ function createMockDocumentView(
       : (vi
           .fn()
           .mockRejectedValue(new Error("Not found")) as IDocumentView["get"]),
+    getIncludingDeleted: vi.fn().mockRejectedValue(new Error("Not found")),
     getMany: vi.fn().mockResolvedValue([]),
     getByIdOrSlug: vi.fn().mockRejectedValue(new Error("Not found")),
     findByType: vi.fn().mockResolvedValue({
@@ -61,7 +62,7 @@ describe("DocumentIntegrityService", () => {
   let db: any;
 
   const docId = "test-integrity-doc";
-  const docType = "powerhouse/document-model";
+  const docType = "test/sample";
   const cacheConfig: WriteCacheConfig = {
     maxDocuments: 10,
     ringBufferSize: 5,
@@ -77,7 +78,7 @@ describe("DocumentIntegrityService", () => {
     registry = {
       registerModules: vi.fn(),
       unregisterModules: vi.fn(),
-      getModule: vi.fn().mockReturnValue(documentModelDocumentModelModule),
+      getModule: vi.fn().mockReturnValue(Sample),
       getAllModules: vi.fn(),
       clear: vi.fn(),
       getSupportedVersions: vi.fn(),
@@ -124,8 +125,7 @@ describe("DocumentIntegrityService", () => {
     ];
 
     if (actionFactory) {
-      const initialState =
-        documentModelDocumentModelModule.utils.createDocument().state;
+      const initialState = Sample.utils.createDocument().state;
       docOps.push(
         createUpgradeDocumentOperation(
           docId,
@@ -225,7 +225,7 @@ describe("DocumentIntegrityService", () => {
   it("should detect snapshot inconsistency when document view diverges", async () => {
     await seedDocument(5);
 
-    const staleDoc = documentModelDocumentModelModule.utils.createDocument();
+    const staleDoc = Sample.utils.createDocument();
     (staleDoc.state as Record<string, unknown>).global = {
       staleData: true,
     };
@@ -281,7 +281,7 @@ describe("DocumentIntegrityService", () => {
       "global",
       "main",
       5,
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       SnapshotPosition.Head,
     );
 
@@ -347,7 +347,7 @@ describe("DocumentIntegrityService", () => {
     await seedDocument(15, (i) => ({
       action: {
         id: generateId(),
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         scope: "global",
         timestampUtcMs: new Date().toISOString(),
         input: { name: `Model Name ${i}` },
@@ -438,7 +438,7 @@ describe("DocumentIntegrityService on base-reducer 3", () => {
   let db: any;
 
   const docId = "test-integrity-doc-v3";
-  const docType = "powerhouse/document-model";
+  const docType = "test/sample";
 
   beforeEach(async () => {
     const setup = await createTestOperationStore();
@@ -448,7 +448,7 @@ describe("DocumentIntegrityService on base-reducer 3", () => {
     registry = {
       registerModules: vi.fn(),
       unregisterModules: vi.fn(),
-      getModule: vi.fn().mockReturnValue(documentModelDocumentModelModule),
+      getModule: vi.fn().mockReturnValue(Sample),
       getAllModules: vi.fn(),
       clear: vi.fn(),
       // The protocol gate reads the registered versions for base-reducer 3.
@@ -493,8 +493,7 @@ describe("DocumentIntegrityService on base-reducer 3", () => {
           docId,
           0,
           1,
-          documentModelDocumentModelModule.utils.createDocument()
-            .state as Record<string, unknown>,
+          Sample.utils.createDocument().state as Record<string, unknown>,
         ),
       );
     });
@@ -506,7 +505,7 @@ describe("DocumentIntegrityService on base-reducer 3", () => {
             skip: 0,
             action: {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: `Model Name ${i}` },
@@ -572,7 +571,7 @@ describe("DocumentIntegrityService on base-reducer 3", () => {
 
   it("should detect snapshot inconsistency when document view diverges", async () => {
     await seedDocument(5);
-    const staleDoc = documentModelDocumentModelModule.utils.createDocument();
+    const staleDoc = Sample.utils.createDocument();
     (staleDoc.state as Record<string, unknown>).global = { staleData: true };
 
     const result = await createService(

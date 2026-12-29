@@ -1,0 +1,19 @@
+[metadata]
+id = "A01"
+tier = "core"
+goal = "Authorize the original file through the correct report’s operation history."
+scope = "docs-next"
+primary = "attachments/how-attachments-work"
+pages = [
+  "attachments/how-attachments-work",
+  "attachments/add-an-attachment-field",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

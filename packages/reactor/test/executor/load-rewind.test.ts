@@ -1,22 +1,21 @@
-import type {
-  Action,
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Action, Operation } from "@powerhousedao/shared/document-model";
+import {
   deriveOperationId,
   garbageCollect,
   sortOperations,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
   retract,
@@ -44,10 +43,10 @@ describe("base-reducer 2", () => {
       featureFlags: Partial<ReactorFeatureFlags> = {},
     ): Promise<void> {
       module = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withExecutorConfig({ featureFlags })
         .buildModule();
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": 2 },
       });
@@ -73,7 +72,7 @@ describe("base-reducer 2", () => {
 
     function moduleAction(id: string, offsetMs: number): Action {
       return {
-        ...addModule({ id, name: id }),
+        ...addItem({ id, name: id }),
         timestampUtcMs: new Date(base + offsetMs).toISOString(),
       };
     }
@@ -118,10 +117,8 @@ describe("base-reducer 2", () => {
     }
 
     async function modules(): Promise<string[]> {
-      const document = await module!.reactor.get<DocumentModelDocument>(docId);
-      return document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const document = await module!.reactor.get<SampleDocument>(docId);
+      return document.state.global.items.map((entry) => entry.id);
     }
 
     it("re-appends a live row stamped before the conflict window", async () => {
@@ -293,18 +290,16 @@ describe("base-reducer 3", () => {
     }
 
     async function modules(): Promise<string[]> {
-      const served = await module!.reactor.get<DocumentModelDocument>(docId);
-      return served.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const served = await module!.reactor.get<SampleDocument>(docId);
+      return served.state.global.items.map((entry) => entry.id);
     }
 
     // The RETRACT names x, so the rewind it heads retracts nothing.
     it("keeps a peer's undo on the operation it undid", async () => {
       await build();
-      const x = at(addModule({ id: "x", name: "x" }), 0);
+      const x = at(addItem({ id: "x", name: "x" }), 0);
       await load([asOperation(x, 0)]);
-      await execute([at(addModule({ id: "w", name: "w" }), 20)]);
+      await execute([at(addItem({ id: "w", name: "w" }), 20)]);
 
       await load([asOperation(at(retract(x.id), 10), 1)]);
 

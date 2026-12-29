@@ -14,7 +14,6 @@ import {
 } from "react";
 import { errorMessage } from "../../shared/DocumentErrorBoundary.js";
 import { CONNECTION_TONE, toneOf, workflowHealth } from "./run-format.js";
-import type { WorkflowDocument } from "document-models/workflow";
 import { Icon, StatusDot } from "./ui.js";
 import { ApprovalBadge, type PendingApprovals } from "./Waitpoints.js";
 import {
@@ -22,6 +21,10 @@ import {
   deleteWorkflow,
   WorkflowMenu,
 } from "./WorkflowMenu.js";
+import type { Workflow } from "document-models/workflow";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const WORKFLOW_TYPE = "powerhouse/workflow";
 

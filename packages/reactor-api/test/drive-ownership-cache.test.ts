@@ -191,7 +191,7 @@ describe("DriveOwnershipCache.holds", () => {
 
   it("answers false for a document that is not a drive, or is absent", async () => {
     const plain = {
-      header: { id: "plain", documentType: "powerhouse/document-model" },
+      header: { id: "plain", documentType: "test/sample" },
     } as unknown as PHDocument;
     const cache = new DriveOwnershipCache(
       clientHolding([plain]) as unknown as IReactorClient,

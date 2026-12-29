@@ -107,9 +107,3 @@ graph TD
 
 Because it depends on `reactor-drive` and `reactor-group`, an MCP session gets drive
 management and group membership without extra wiring.
-
-### Note on the dependency chain
-
-`reactor-api` → `reactor-mcp` → `reactor-group` → `reactor-browser`. This is one of
-the two paths by which the server-side GraphQL package ends up depending on the
-React client package.

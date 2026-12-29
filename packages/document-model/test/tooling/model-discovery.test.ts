@@ -101,6 +101,7 @@ describe("document model discovery", () => {
       ["PH-PKG-DEFINITION-UNREGISTERED", LEDGER],
       ["PH-DM-DECLARATION-INVALID", "./document-models/ledger/ledger.json"],
     ]);
+    expect(report.diagnostics[1].repair).toContain("Fix the JSON syntax");
   });
 
   it("fails a directory with several entry modules and imports nothing", async () => {
@@ -229,7 +230,7 @@ describe("document model discovery", () => {
       ["PH-PKG-STORED-SPEC-MISSING", "warning", "./document-models/orphan"],
     ]);
     expect(report.diagnostics[0].repair).toBe(
-      "Run ph migrate --document-model orphan to convert it, or restore orphan.json from version control or export it again from the document model editor.",
+      "Run ph migrate --document-model orphan to convert it, or restore orphan.json from version control.",
     );
     expect(project.legacyDocumentModels).toContainEqual({
       directory: "./document-models/orphan",

@@ -6,7 +6,7 @@ import { DEFINITION_SOURCE_EXTENSION } from "@powerhousedao/shared/clis/definiti
 import { pathWithin } from "@powerhousedao/shared/clis/real-paths";
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { compareCodeUnits } from "../../kernel/primitives.js";
+import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
 import type { UnregisteredDefinition } from "../report/types.js";
 import { toolingDiagnostics } from "../diagnostic-codes.js";
 import { describeThrown } from "../structured-diagnostics.js";
@@ -424,27 +424,4 @@ export function findUnregisteredDefinitions(request: {
       .filter(({ path }) => !modelDirectories.has(path))
       .map((entry) => unreadableDiagnostic(packageRoot, entry)),
   };
-}
-
-/**
- * @experimental The package-relative files under `directory` that declare a
- * document model, read from source text without running them.
- * Codegen refuses to write a stored model over them.
- */
-export function modelDeclarationFiles(
-  packageRoot: string,
-  directory: string,
-): readonly `./${string}`[] {
-  const packageRootIdentity = realPathOrSelf(packageRoot);
-  const real = realPathOrSelf(directory);
-  if (pathWithin(packageRootIdentity, real) === null) return [];
-  const unit = modelUnit(
-    packageRoot,
-    packageRootIdentity,
-    { name: "", path: directory, real, isDirectory: true },
-    [],
-  );
-  return (unit?.declaring ?? []).map((file) =>
-    packagePath(packageRootIdentity, file),
-  );
 }

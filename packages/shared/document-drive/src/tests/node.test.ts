@@ -1,8 +1,3 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import {
   addFile,
@@ -12,8 +7,8 @@ import {
   moveNode,
   updateFile,
   updateNode,
-} from "../../gen/node/creators.js";
-import { driveDocumentReducer } from "../../gen/reducer.js";
+} from "../../actions.js";
+import { driveDocumentReducer } from "../../module.js";
 import {
   AddFileInputSchema,
   AddFolderInputSchema,
@@ -24,8 +19,8 @@ import {
   NodeSchema,
   UpdateFileInputSchema,
   UpdateNodeInputSchema,
-} from "../../gen/schema/zod.js";
-import { driveCreateDocument } from "../../gen/utils.js";
+} from "../../schema/zod.js";
+import { driveCreateDocument } from "../../utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateMock } from "../../../document-model/mock.js";
 import { createDocumentWithNodes } from "./test-factories.js";

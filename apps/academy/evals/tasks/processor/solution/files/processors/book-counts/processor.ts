@@ -46,15 +46,29 @@ export class BookCounts extends RelationalDbProcessor<DB> {
         ["child"],
       );
       if (!inDrive) continue;
-      await this.relationalDb
-        .insertInto("book_counts")
-        .values({ drive_id: driveId, books: 1 })
-        .onConflict((oc) =>
-          oc.column("drive_id").doUpdateSet((eb) => ({
-            books: eb("book_counts.books", "+", 1),
-          })),
-        )
-        .execute();
+      await this.relationalDb.transaction().execute(async (db) => {
+        const inserted = await db
+          .insertInto("book_additions")
+          .values({
+            document_id: context.documentId,
+            operation_id: operation.id,
+          })
+          .onConflict((oc) =>
+            oc.columns(["document_id", "operation_id"]).doNothing(),
+          )
+          .returning("operation_id")
+          .executeTakeFirst();
+        if (!inserted) return;
+        await db
+          .insertInto("book_counts")
+          .values({ drive_id: driveId, books: 1 })
+          .onConflict((oc) =>
+            oc.column("drive_id").doUpdateSet((eb) => ({
+              books: eb("book_counts.books", "+", 1),
+            })),
+          )
+          .execute();
+      });
     }
   }
 
@@ -64,5 +78,11 @@ export class BookCounts extends RelationalDbProcessor<DB> {
 
   override async initAndUpgrade(): Promise<void> {
     await up(this.relationalDb);
+    if (this._driveId === undefined) return;
+    await this.relationalDb
+      .insertInto("book_counts")
+      .values({ drive_id: this._driveId, books: 0 })
+      .onConflict((oc) => oc.column("drive_id").doNothing())
+      .execute();
   }
 }

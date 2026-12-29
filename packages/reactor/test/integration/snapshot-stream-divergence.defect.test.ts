@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
@@ -34,7 +34,7 @@ describe("DEFECT: DocumentSnapshot read model diverges from the Operation store"
 
   async function boot(): Promise<InProcessReactorModule> {
     const module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule])
+      .withDocumentModelSources([Sample])
       .buildModule();
     modules.push(module);
     return module;
@@ -67,7 +67,7 @@ describe("DEFECT: DocumentSnapshot read model diverges from the Operation store"
   it("DEFECT: reports a document as absent through reactor.get while its operation stream is intact", async () => {
     const module = await boot();
 
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     const signer = (await TestP256Signer.create()).asISigner();
     const created = await waitForTerminal(
       module,
@@ -109,7 +109,7 @@ describe("DEFECT: DocumentSnapshot read model diverges from the Operation store"
 
     // Only a legacy id can be reused; a v2-required id is content-addressed.
     const original = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
     );
     const created = await waitForTerminal(
@@ -135,7 +135,7 @@ describe("DEFECT: DocumentSnapshot read model diverges from the Operation store"
     expect(duplicateId).toBe(false);
 
     const imported = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
     );
     imported.header.id = duplicateId ? imported.header.id : documentId;

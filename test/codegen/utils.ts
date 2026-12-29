@@ -1,52 +1,46 @@
-import { generateAllDocumentModels } from "@powerhousedao/codegen";
-import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
+import {
+  generateAllApps,
+  generateAllDocumentModels,
+  generateAllEditors,
+  generateAllPieces,
+  generateAllProcessors,
+  generateAllSubgraphs,
+  regenerateDocumentModelBarrels,
+} from "@powerhousedao/codegen";
 import { $ } from "bun";
-import { DocumentModelGlobalStateSchema } from "document-model";
-import { loadJsonFileSync } from "load-json-file";
-import { existsSync, readdirSync, statSync, type PathLike } from "node:fs";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { existsSync, type PathLike } from "node:fs";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import path from "path";
-import { filter, map, pipe } from "remeda";
-export function getDocumentModelJsonFilePath(
-  basePath: string,
-  dirName: string,
-) {
-  return path.join(basePath, dirName, `${dirName}.json`);
-}
+import type { Project } from "ts-morph";
+import { LEGACY_FIXTURES } from "./constants.js";
 
-export async function loadDocumentModelsInDir(inDir: string, outDir: string) {
-  const cwd = process.cwd();
-  const data = pipe(
-    readdirSync(inDir, { withFileTypes: true }),
-    map((dir) => ({
-      dir,
-      srcPath: join(dir.parentPath, `${dir.name}/${dir.name}.json`),
-      destPath: join(outDir, "document-models", `${dir.name}/${dir.name}.json`),
-    })),
-    filter(
-      ({ srcPath }) =>
-        statSync(srcPath, { throwIfNoEntry: false })?.isFile() ?? false,
-    ),
-    map(({ srcPath, ...data }) => ({
-      ...data,
-      srcPath,
-      stateFile: loadJsonFileSync(srcPath),
-    })),
-    filter(
-      ({ stateFile }) =>
-        DocumentModelGlobalStateSchema().safeParse(stateFile).success === true,
+/** Writes the legacy `ledger` model and `foo` subgraph into a project and registers them. */
+export async function writeLegacyModules(projectDir: string) {
+  const model = JSON.parse(
+    await readFile(join(LEGACY_FIXTURES, "legacy-models/ledger.json"), "utf8"),
+  ) as Record<string, string>;
+  const subgraph = await Promise.all(
+    ["index.ts", "lib.ts", "resolvers.ts", "schema.ts"].map(
+      async (file) =>
+        [
+          `subgraphs/foo/${file}`,
+          await readFile(
+            join(LEGACY_FIXTURES, "legacy-subgraph", `${file}.txt`),
+            "utf8",
+          ),
+        ] as const,
     ),
   );
-
-  for (const { srcPath, destPath } of data) {
-    await cpForce(srcPath, destPath);
+  for (const [path, text] of [...Object.entries(model), ...subgraph]) {
+    await mkdirRecursive(dirname(join(projectDir, path)));
+    await writeFile(join(projectDir, path), text);
   }
-
-  const project = buildTsMorphProject(outDir);
-  await generateAllDocumentModels(project);
-  await project.save();
+  await regenerateDocumentModelBarrels(projectDir);
+  await writeFile(
+    join(projectDir, "subgraphs/index.ts"),
+    'export * as FooSubgraph from "./foo/index.js";\n',
+  );
 }
 
 export async function cpForce(source: string | URL, destination: string | URL) {
@@ -102,4 +96,14 @@ export async function commitProject(dir: string) {
   await $`git ${git} init --quiet`;
   await $`git ${git} add --all`;
   await $`git ${git} commit --quiet --no-verify --allow-empty --message fixture`;
+}
+
+/** Runs what `ph generate <kind> --all` runs, for every kind. */
+export async function updateEveryKind(project: Project) {
+  await generateAllDocumentModels(project);
+  await generateAllEditors(project);
+  await generateAllApps(project);
+  await generateAllSubgraphs(project);
+  await generateAllProcessors(project);
+  await generateAllPieces(project);
 }

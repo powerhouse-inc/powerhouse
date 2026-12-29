@@ -6,7 +6,13 @@ import {
   deriveDocumentModelModuleNames,
   deriveDocumentModelNames,
   deriveDocumentModelOperationNames,
-} from "../../../src/definition/compiler/naming.js";
+  PLATFORM_ACTION_TYPES,
+} from "@powerhousedao/shared/definition/compiler/naming";
+import {
+  baseActions,
+  DOCUMENT_SCOPE_ACTION_TYPES,
+} from "@powerhousedao/shared/document-model";
+import { constantCase } from "change-case";
 
 const repoRoot = new URL("../../../../../", import.meta.url);
 
@@ -225,6 +231,18 @@ describe("deriveDocumentModelNames", () => {
   });
 });
 
+describe("PLATFORM_ACTION_TYPES", () => {
+  it("holds every base action and document-scope action, and RETRACT", () => {
+    expect([...PLATFORM_ACTION_TYPES].sort()).toEqual(
+      [
+        ...Object.keys(baseActions).map((key) => constantCase(key)),
+        ...DOCUMENT_SCOPE_ACTION_TYPES,
+        "RETRACT",
+      ].sort(),
+    );
+  });
+});
+
 type SchemaFirstModel = {
   readonly name: string;
   readonly specifications: readonly {
@@ -248,23 +266,17 @@ type ParityFixture = {
 
 const fixtures: readonly ParityFixture[] = [
   {
-    json: "packages/shared/document-drive/document-drive.json",
-    generatedRoot: "packages/shared/document-drive/gen",
-    directories: { Node: "node", Drive: "drive" },
-    interfaceFile: "actions.ts",
-    namespaceExports: false,
-  },
-  {
-    json: "packages/reactor-group/document-models/reactor-group/reactor-group.json",
+    json: "packages/document-model/test/parity/fixtures/reactor-group/reactor-group.json",
     generatedRoot:
-      "packages/reactor-group/document-models/reactor-group/v1/gen",
+      "packages/document-model/test/parity/fixtures/reactor-group/v1/gen",
     directories: { group: "group" },
     interfaceFile: "operations.ts",
     namespaceExports: true,
   },
   {
-    json: "packages/vetra/document-models/vetra-package/vetra-package.json",
-    generatedRoot: "packages/vetra/document-models/vetra-package/v1/gen",
+    json: "packages/document-model/test/parity/fixtures/vetra-package/vetra-package.json",
+    generatedRoot:
+      "packages/document-model/test/parity/fixtures/vetra-package/v2/gen",
     directories: { base_operations: "base-operations" },
     interfaceFile: "operations.ts",
     namespaceExports: true,
@@ -319,12 +331,10 @@ describe("parity with the committed schema-first output", () => {
     }
   });
 
-  it("covered at least five real operations across three models", () => {
+  it("covered at least five real operations across two models", () => {
     expect(checkedOperations.length).toBeGreaterThanOrEqual(5);
     expect(checkedOperations).toEqual(
       expect.arrayContaining([
-        "DocumentDrive/addFile",
-        "DocumentDrive/setDriveName",
         "Reactor Group/setGroupName",
         "Reactor Group/addMember",
         "Vetra Package/setPackageName",

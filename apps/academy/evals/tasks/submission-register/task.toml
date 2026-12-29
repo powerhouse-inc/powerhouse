@@ -1,0 +1,20 @@
+[metadata]
+id = "C03"
+tier = "advanced"
+goal = "Trigger the board register only on a proposal submission."
+scope = "docs-next"
+primary = "workflows/use-the-reactor-piece"
+pages = [
+  "workflows/how-workflows-work",
+  "workflows/author-a-workflow",
+  "workflows/use-the-reactor-piece",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

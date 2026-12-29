@@ -1,21 +1,21 @@
-import type {
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Operation } from "@powerhousedao/shared/document-model";
+import {
   deriveOperationId,
   retract,
   retractionTarget,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
 import {
   createBaseReducer3Document,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
 
@@ -95,7 +95,7 @@ describe("base-reducer 2", () => {
      * revisions to retire.
      */
     async function undoneDocument(id: string): Promise<string> {
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id,
         protocolVersions: { "base-reducer": 2 },
       });
@@ -106,7 +106,7 @@ describe("base-reducer 2", () => {
         await settle(
           (
             await reactor.execute(document.header.id, "main", [
-              addModule({ id: "m0", name: "m0" }),
+              addItem({ id: "m0", name: "m0" }),
             ])
           ).id,
         ),
@@ -127,7 +127,7 @@ describe("base-reducer 2", () => {
 
     beforeEach(async () => {
       reactor = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .build();
     });
 
@@ -173,7 +173,7 @@ describe("base-reducer 2", () => {
       const load = await reactor.load(docId, "main", [
         incoming(docId, 0, {
           id: "incoming-module",
-          type: "ADD_MODULE",
+          type: "ADD_ITEM",
           input: { id: "m1", name: "m1" },
         }),
       ]);
@@ -189,12 +189,10 @@ describe("base-reducer 2", () => {
         .filter((op) => op.action.id === localNoopId)
         .pop();
       expect(reappended?.skip).toBe(0);
-      const document = await reactor.get<DocumentModelDocument>(docId);
-      expect(
-        document.state.global.specifications[0].modules.map(
-          (entry) => entry.id,
-        ),
-      ).toEqual(["m1"]);
+      const document = await reactor.get<SampleDocument>(docId);
+      expect(document.state.global.items.map((entry) => entry.id)).toEqual([
+        "m1",
+      ]);
     });
   });
 });
@@ -250,7 +248,7 @@ describe("base-reducer 3", () => {
       ).toBe(3);
 
       vi.setSystemTime(new Date(LOCAL_TS));
-      const m0 = addModule({ id: "m0", name: "m0" });
+      const m0 = addItem({ id: "m0", name: "m0" });
       expect(
         await settle((await reactor.execute(docId, "main", [m0])).id),
       ).toBeUndefined();
@@ -266,7 +264,7 @@ describe("base-reducer 3", () => {
 
       // An ordinary operation sorts first and takes the batch skip. The RETRACT
       // is re-appended behind it and still names m0.
-      const incomingModule = addModule({ id: "m1", name: "m1" });
+      const incomingModule = addItem({ id: "m1", name: "m1" });
       const load = await reactor.load(docId, "main", [
         {
           id: deriveOperationId(docId, "global", "main", incomingModule.id),
@@ -284,10 +282,10 @@ describe("base-reducer 3", () => {
         .filter((op) => op.action.id === localRetractId)
         .pop();
       expect(reappended?.skip).toBe(0);
-      const stored = await reactor.get<DocumentModelDocument>(docId);
-      expect(
-        stored.state.global.specifications[0].modules.map((entry) => entry.id),
-      ).toEqual(["m1"]);
+      const stored = await reactor.get<SampleDocument>(docId);
+      expect(stored.state.global.items.map((entry) => entry.id)).toEqual([
+        "m1",
+      ]);
     });
   });
 });

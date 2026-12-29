@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   driveDocumentModelModule,
   type DocumentDriveDocument,
@@ -7,7 +8,6 @@ import {
   type OperationWithContext,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDocumentAction } from "../../src/actions/index.js";
 import { JobFailedError } from "../../src/client/internal/handles.js";
@@ -26,7 +26,7 @@ import { BatchJobFailedError } from "../../src/shared/errors.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
 import type { InProcessReactorClientModule } from "../../src/core/types.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createEmptyConsistencyToken,
   createMockDocumentIndexer,
   createMockDocumentView,
@@ -107,7 +107,7 @@ describe("write handles over a real reactor", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([documentModelDocumentModelModule])
+          .withDocumentModelSources([Sample])
           .withReadModel(new GatedReadModel(gate)),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
@@ -121,7 +121,7 @@ describe("write handles over a real reactor", () => {
   });
 
   it("resolves at acceptance, settles written before readable, and reads back with the token", async () => {
-    const created = createDocModelDocument({ id: "handle-doc-1" });
+    const created = createSampleDocument({ id: "handle-doc-1" });
     await module.client.create(created);
 
     gate.arm();
@@ -151,7 +151,7 @@ describe("write handles over a real reactor", () => {
   });
 
   it("hands back a create handle whose document is the new one", async () => {
-    const created = createDocModelDocument({ id: "handle-doc-2" });
+    const created = createSampleDocument({ id: "handle-doc-2" });
 
     const handle = await module.client.write.create(created);
     expect(handle.documentId).toBe("handle-doc-2");
@@ -161,7 +161,7 @@ describe("write handles over a real reactor", () => {
   });
 
   it("settles a batch per key and over the whole batch", async () => {
-    await module.client.create(createDocModelDocument({ id: "batch-doc-1" }));
+    await module.client.create(createSampleDocument({ id: "batch-doc-1" }));
 
     const batch = await module.client.write.executeBatch({
       jobs: [
@@ -185,7 +185,7 @@ describe("write handles over a real reactor", () => {
   });
 
   it("serves a token-bounded read on a second client instance", async () => {
-    await module.client.create(createDocModelDocument({ id: "token-doc" }));
+    await module.client.create(createSampleDocument({ id: "token-doc" }));
 
     // A second client over the same store, as a read served elsewhere would be.
     const second = new ReactorClient(
@@ -237,7 +237,7 @@ describe("write handles over a real reactor", () => {
   });
 
   it("rejects a batch stage with BatchJobFailedError naming the failed key", async () => {
-    const existing = createDocModelDocument({ id: "batch-fail-doc" });
+    const existing = createSampleDocument({ id: "batch-fail-doc" });
     await module.client.create(existing);
     const { header } = existing;
 
@@ -410,7 +410,7 @@ describe("drive write handles", () => {
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
           driveDocumentModelModule as never,
-          documentModelDocumentModelModule,
+          Sample,
         ]),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
@@ -433,7 +433,7 @@ describe("drive write handles", () => {
       withFolder.state.global.nodes.some((node) => node.id === folder.nodeId),
     ).toBe(true);
 
-    const file = documentModelDocumentModelModule.utils.createDocument();
+    const file = Sample.utils.createDocument();
     const added = await write.addFile(drive.header.id, file, folder.nodeId);
     expect(added.documentId).toBe(file.header.id);
     await added.readable;

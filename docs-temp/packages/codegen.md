@@ -6,16 +6,16 @@
 
 ## Purpose
 
-The code generator behind every `ph generate` command. Given a document model's
-GraphQL schema, it emits TypeScript types, action creators, reducer scaffolding,
-editor components, processors, subgraphs — and, for a new project, the entire
-boilerplate.
+The scaffolder behind every `ph generate` command, and the converter behind
+`ph migrate`. It writes the first version of a document model, an editor, a
+processor, a subgraph or an app, and the entire boilerplate of a new project. After
+that the files are the author's: codegen only keeps the exports and the manifest up
+to date.
 
-Package description: *"generates TypeScript types, reducers, and editor scaffolding
-from GraphQL document model schemas."*
-
-This package is why a user never hand-writes a reducer signature or an action
-creator: the GraphQL schema is the source of truth and everything else is derived.
+A document model is written in code with `defineDocumentModel`, and a subgraph as a
+`Subgraph` class. `ph generate` refuses the earlier forms (a specification with
+`gen/`, a class that extends `BaseSubgraph`) and names `ph migrate`, which converts
+them.
 
 ---
 
@@ -29,19 +29,18 @@ Four export sub-paths: `.`, `./templates`, `./file-builders`, `./name-builders`,
 | File | Role |
 |---|---|
 | `generate.ts` | The entry point every `ph generate *` command calls |
-| `graphql.ts` | Schema loading and GraphQL → TypeScript type mapping |
+| `document-model-generation.ts`, `subgraph-generation.ts` | Scaffold and register models, editors and subgraphs |
+| `legacy-input.ts` | The refusal of legacy document models and subgraphs |
 | `kysely.ts` | Generates relational read-model table types |
-| `migrate.ts` | Document-model version migration scaffolding |
+| `migrate.ts` | `ph migrate` without flags: project files, dependencies, exports |
+| `document-model-migration.ts`, `subgraph-migration.ts` | `ph migrate --document-models` and `--subgraphs` |
 | `features.ts` | Feature flags controlling what gets generated |
 | `utils.ts`, `types.ts`, `get-version.ts` | Supporting |
 
-A `.hygen` directory is copied into `dist/` by the `copy-hygen` script — legacy
-[Hygen](https://www.hygen.io/) templates kept alongside the newer builders.
-
 ### `src/file-builders/` — one builder per artefact
 
-`document-model/`, `document-editor.ts`, `editor-common.ts`, `app.ts`,
-`processors/`, `subgraphs.ts`, `manifest.ts`, `index-files.ts`,
+`scaffold/` (models, editors, subgraphs), `document-model/` (the inventory and
+the barrels), `editor-common.ts`, `app.ts`, `processors/`, `manifest.ts`, `index-files.ts`,
 `project-index.ts`, `clis/`, and `boilerplate/`.
 
 `boilerplate/` is the new-project generator, and its file list shows exactly what a
@@ -64,19 +63,17 @@ is consistent with Vetra's "agent-first builder platform" description.
 
 ### `src/templates/`
 
-`document-model/` (`actions.ts`, `hooks.ts`, `gen/`, `tests/`), `document-editor/`,
-`app/` (`components`, `config.ts`, `editor.ts`), `processors/`, `subgraphs/`,
+`scaffold/` (the model, editor and subgraph scaffolds), `document-editor/`,
+`app/` (`components`, `config.ts`, `editor.ts`), `processors/`, `pieces/`,
 `boilerplate/`, `cli-docs/`.
 
-Note `templates/document-model/tests/` — generated document models come **with a
-test suite**, which is why every model package in the repo (`reactor-group`,
-`vetra`, `test/versioned-documents`) has `document-models/<name>/v1/tests/`.
+A document model is scaffolded once, with its tests, and is the author's from then
+on. Codegen never writes model or subgraph code from a specification.
 
-### `src/name-builders/`, `src/ts-morph-generator/`, `src/create-lib/`
+### `src/name-builders/`, `src/create-lib/`
 
-Name derivation (`get-action-names.ts`, `get-variable-names.ts`), AST-level
-generation via **ts-morph** (`core/`, `utilities/`) for modifying existing files
-rather than writing new ones, and library scaffolding.
+Name derivation and library scaffolding. Existing files are changed through
+**ts-morph**.
 
 ---
 
@@ -87,26 +84,18 @@ happens by generating projects and compiling them.
 
 ### In-package
 
-- No `test` script in `package.json`. A `vitest.config.ts` exists, but the package
-  is not in the root `pnpm test:ci` filter list.
-- 4 test files, colocated:
-
-| File | Covers |
-|---|---|
-| `src/file-builders/boilerplate/package.json.test.ts` | The generated `package.json` shape |
-| `src/file-builders/boilerplate/project-ports.test.ts` | Port assignment in generated config |
-| `src/templates/document-model/tests/document-model.test.ts` | Shipped as part of the generated output, and run here too |
-| `src/templates/document-model/tests/module.test.ts` | Same |
-
-The last two are doing double duty: they are template files that land in a user's
-project *and* run in place.
+`vitest run` covers scaffolding, registration, `ph migrate` and the converters in
+`test/authoring/`. `import-direction.test.ts` is the architecture test: it fails
+when a file brings back the generator that turned a specification into `gen/`, or
+the scaffold of a `BaseSubgraph` class. Projects written by earlier versions are
+recorded in `test/fixtures/legacy-models/` and `test/fixtures/legacy-subgraph/`.
 
 ### The real harness: `test/codegen`
 
 `pnpm test:codegen` → `pnpm --filter=test-codegen run test`, which runs
 **`bun test --timeout 1000000 --preload ./setup.ts ./tests/*.test.ts`**.
 
-That harness (18 test files) generates whole projects with `ph generate`, then
+That harness (15 test files) generates whole projects with `ph generate`, then
 typechecks and builds them. It depends on `codegen`, `ph-cli`, `common`, `config`,
 `connect`, `design-system`, `reactor`, `reactor-api`, `reactor-browser`, `shared`
 and `document-model` — i.e. it can only pass if the generated code compiles against
@@ -130,23 +119,13 @@ graph TD
     shared["shared"] --> cg
 
     cg --> phcli["ph-cli<br/>ph generate *"]
-    cg --> vetra["vetra<br/>codegen processor"]
     cg -.dev.-> phcmd["ph-cmd"]
     cg --> tcodegen["test/codegen"]
 
     phcli -- "writes files into" --> userproj["a user's project"]
-    vetra -- "generates from the<br/>Vetra UI, in-reactor" --> userproj
 ```
 
 | Consumer | How |
 |---|---|
-| `clis/ph-cli` | Every `generate` subcommand (`generate-document-model`, `generate-editor`, `generate-processor`, `generate-subgraph`, `generate-app`, `generate-migration-file`, `generate-all`) calls into it |
-| `packages/vetra` | `processors/codegen/` runs codegen **as a reactor processor** — editing a document model document in the Vetra UI regenerates code on disk. This is the agent-first loop |
+| `clis/ph-cli` | Every `generate` subcommand (`generate-document-model`, `generate-editor`, `generate-processor`, `generate-subgraph`, `generate-app`, `generate-migration-file`) calls into it |
 | `clis/ph-cmd` | devDependency only |
-
-### Why the two callers matter
-
-`ph-cli` is the imperative path: a developer types `ph generate document-model`.
-Vetra is the reactive path: a document model *document* changes in a reactor, a
-processor observes the operation, and codegen runs. Both go through this package, so
-a change in generated output shows up in both flows at once.

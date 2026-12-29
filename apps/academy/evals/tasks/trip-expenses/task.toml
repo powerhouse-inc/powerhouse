@@ -1,0 +1,23 @@
+[metadata]
+id = "A10"
+tier = "advanced"
+goal = "Carry one trip total from a new model through Connect to a separate finance client."
+scope = "docs-next"
+primary = "subgraphs/read-and-write-documents"
+pages = [
+  "document-models/create-a-document-model",
+  "document-models/test-a-document-model",
+  "editors/create-an-editor",
+  "editors/read-and-change-the-document",
+  "subgraphs/create-a-subgraph",
+  "subgraphs/read-and-write-documents",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

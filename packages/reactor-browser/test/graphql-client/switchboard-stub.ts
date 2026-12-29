@@ -64,7 +64,7 @@ export const REMOTE_INFO = {
   syncChannels: ["gql"],
 };
 
-export const REMOTE_DOCUMENT_TYPES = [DRIVE_TYPE, "powerhouse/document-model"];
+export const REMOTE_DOCUMENT_TYPES = [DRIVE_TYPE, "test/sample"];
 
 /**
  * The `SwitchboardFacts` answer; `over` replaces parts of it. `onDemand`
@@ -170,6 +170,9 @@ export function switchboard(
         return data({
           mutateDocumentAsync: settledJob(variables.documentIdOrSlug as string),
         });
+      case "DeleteDocument":
+      case "DeleteDocumentSigned":
+        return data({ deleteDocument: true });
       case "ExecuteBatch":
         return data({
           executeBatch: {

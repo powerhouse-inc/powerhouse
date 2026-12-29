@@ -1,7 +1,6 @@
 // Regression guard for `generateMock` and the `z.custom(...)` scalars.
 //
-// Codegen emits `AttachmentRef` and `Address` as `z.custom(...)` (see
-// `scalarsValidation` in packages/codegen/src/codegen/graphql.ts). zocker cannot
+// Earlier versions of codegen emitted `AttachmentRef` and `Address` as `z.custom(...)`. zocker cannot
 // synthesise a value satisfying an arbitrary predicate, so it throws for those
 // fields. `generateMock`'s `overrides` argument is the escape hatch — but it
 // only works if the overridden fields are skipped BEFORE generation. Generating

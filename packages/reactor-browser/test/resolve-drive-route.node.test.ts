@@ -19,7 +19,7 @@ import {
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { lazy } from "react";
@@ -122,10 +122,7 @@ beforeAll(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder()
-        .withDocumentModelSources([
-          driveDocumentModelModule,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([driveDocumentModelModule, Sample])
         .withChannelScheme(ChannelScheme.CONNECT)
         .withKysely(db),
     )
@@ -209,7 +206,7 @@ it("still resolves a drive that arrives during the first pull", async () => {
 });
 
 async function createFile(drive: DocumentDriveDocument, name: string) {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   document.header.name = name;
   const created = await module.client.createDocumentInDrive(
     drive.header.id,

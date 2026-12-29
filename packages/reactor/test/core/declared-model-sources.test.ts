@@ -16,8 +16,8 @@ describe("a model family registered from a file", () => {
     const builder = new ReactorBuilder().withDocumentModelSources([
       { filePath: LEDGER_PATH },
       {
-        packageName: "document-model",
-        exportName: "documentModelDocumentModelModule",
+        packageName: "document-model/test/sample",
+        exportName: "Sample",
       },
     ] satisfies DocumentModelSource[]);
     const { client, reactor } = await new ReactorClientBuilder()
@@ -37,11 +37,11 @@ describe("a model family registered from a file", () => {
         ["test/ledger", "1", { filePath: LEDGER_PATH, exportName: "ledgerV1" }],
         ["test/ledger", "2", { filePath: LEDGER_PATH, exportName: "ledgerV2" }],
         [
-          "powerhouse/document-model",
+          "test/sample",
           "1",
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
         ],
       ]);

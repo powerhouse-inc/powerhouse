@@ -17,26 +17,26 @@ import type {
   OperationSpecification,
   StateDefinition,
 } from "@powerhousedao/shared/document-model";
-import { scalarCatalog } from "../../../scalars/catalog.js";
-import type { ScalarDefinition } from "../../../scalars/types.js";
-import { serializeAndValidateInitialValue } from "../../compiler/initial-value.js";
-import { scalarReferences } from "../../compiler/stored-scalar.js";
 import {
+  scalarCatalog,
+  type ScalarDefinition,
+} from "@powerhousedao/shared/scalars";
+import {
+  serializeAndValidateInitialValue,
+  scalarReferences,
   deriveDocumentModelNames,
   deriveDocumentModelSymbolNames,
-} from "../../compiler/naming.js";
-import { checkDocumentModelDefinitionShape } from "../../compiler/wire-shape.js";
+  checkDocumentModelDefinitionShape,
+} from "@powerhousedao/shared/definition/internal";
 import {
   rejectionReceived,
   snapshotRecord,
   snapshotDataRecord,
-} from "../../kernel/data-properties.js";
-import { DefinitionDiagnosticCollector } from "../../kernel/diagnostic-collector.js";
-import { describeReceived } from "../../kernel/diagnostics.js";
-import {
+  DefinitionDiagnosticCollector,
+  describeReceived,
   canonicalDigest,
   EMPTY_INPUT_FIELD_NAME,
-} from "../../kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelResult } from "../adapters/types.js";
 import {
   type ToolingDiagnosticCode,
@@ -83,7 +83,7 @@ function blocked(
     message: `The stored ${kind} name ${received} never produced a runtime symbol, so there is no generated ${kind} to describe.`,
     expected: "a name with at least one letter or digit",
     received,
-    repair: `Name the ${kind} in the document model editor and generate again.`,
+    repair: `Name the ${kind} in the model's <name>.json.`,
   });
   return undefined;
 }
@@ -161,12 +161,16 @@ function normalizeOperation(
   if (!producesRuntimeSymbol(operation.name)) {
     return blocked(collector, "operation", operation.name, [...path, "name"]);
   }
-  if (operation.scope !== "global" && operation.scope !== "local") {
+  if (
+    operation.scope !== "global" &&
+    operation.scope !== "local" &&
+    operation.scope !== "document"
+  ) {
     collector.add({
       code: "PH-DM-SCOPE-UNSUPPORTED",
       path: [...path, "scope"],
       message: `Operation ${JSON.stringify(operation.name)} is stored in scope ${JSON.stringify(operation.scope)}, which a V1 definition cannot record.`,
-      expected: "global | local",
+      expected: "global | local | document",
       received: String(operation.scope),
       repair: "Store the operation in the global or local scope.",
     });
@@ -407,7 +411,7 @@ function normalizeSpecification(
         message: `The stored schema is not GraphQL SDL: ${parsed.message}`,
         expected: "GraphQL SDL",
         received: segment.schema,
-        repair: "Fix the schema in the document model editor.",
+        repair: "Fix the schema in the model's <name>.json.",
       });
       return undefined;
     }

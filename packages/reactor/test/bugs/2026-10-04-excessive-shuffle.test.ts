@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import type { Operation } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { IOperationIndex } from "../../src/cache/operation-index-types.js";
 import type { IWriteCache } from "../../src/cache/write/interfaces.js";
@@ -17,7 +17,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "osc-doc";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /** The index-transaction members the load path calls, and nothing else. */
 type OperationIndexTxnMock = {
@@ -67,7 +67,7 @@ function storedOp(
     timestampUtcMs: at(seconds),
     action: {
       id: actionId,
-      type: "ADD_MODULE",
+      type: "ADD_ITEM",
       scope: "global",
       timestampUtcMs: at(seconds),
       input: { id: actionId, name: actionId },
@@ -133,7 +133,7 @@ describe("excessive reshuffle on a re-delivered operation", () => {
 
     return new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       mockOperationStore,
       createTestEventBus(),
       writeCache as unknown as IWriteCache,

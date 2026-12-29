@@ -112,6 +112,33 @@ describe("validateActions on a module without a usable definition", () => {
   );
 });
 
+describe("validateActions on one version of a family", () => {
+  // Each version's module carries every specification of the family.
+  const later = structuredClone(ledger.documentModel);
+  const [first] = later.global.specifications;
+  const second = structuredClone(first);
+  second.version = 2;
+  for (const { operations } of second.modules)
+    for (const operation of operations)
+      if (operation.name === "SET_NOTE") operation.scope = "global";
+  later.global.specifications.push(second);
+
+  it.each([
+    [1, "local"],
+    [undefined, "global"],
+  ])("takes the scope from version %s", (version, scope) => {
+    const module: DocumentModelModule & { definition?: unknown } = {
+      ...ledger,
+      version,
+      documentModel: later,
+      definition: undefined,
+    };
+    expect(operationSchemaSlice(module, "SET_NOTE").scope).toBe(scope);
+  });
+});
+
+// `defineDocumentModel` refuses an operation named `noop`. Older packages hold
+// some, so this renames `bump` in a compiled model.
 describe("a model operation whose action type is a base action's", () => {
   const counter = defineDocumentModel({
     id: "test/counter",
@@ -132,7 +159,7 @@ describe("a model operation whose action type is a base action's", () => {
   });
   const counters = counter.module("counters", {
     operations: ({ global }) => ({
-      noop: global({
+      bump: global({
         input: ph.input({ fields: { amount: ph.Int({ required: true }) } }),
         reduce(state, input) {
           state.total += input.amount;
@@ -140,9 +167,26 @@ describe("a model operation whose action type is a base action's", () => {
       }),
     }),
   });
-  const model = materialize(
-    counter.version({ modules: [counters] }),
-  ) as unknown as DocumentModelModule;
+  const compiled = materialize(counter.version({ modules: [counters] }));
+  const renamed = <T>(value: T) =>
+    JSON.parse(
+      JSON.stringify(value)
+        .replaceAll("BUMP", "NOOP")
+        .replaceAll("Bump", "Noop")
+        .replaceAll("bump", "noop"),
+    ) as T;
+  const model = {
+    ...compiled,
+    documentModel: renamed(compiled.documentModel),
+    definition: renamed(compiled.definition),
+    actions: {
+      ...compiled.actions,
+      noop: (input: { amount: number }) => ({
+        ...compiled.actions.bump(input),
+        type: "NOOP",
+      }),
+    },
+  } as unknown as DocumentModelModule;
 
   it("builds NOOP from the model's own creator, keeping its input", () => {
     const { actions, failures } = validateActions(model, [

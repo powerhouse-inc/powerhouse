@@ -1,0 +1,20 @@
+[metadata]
+id = "A03"
+tier = "core"
+goal = "Discover and run the billing action from a built workflow piece."
+scope = "docs-next"
+primary = "workflows/create-a-piece"
+pages = [
+  "workflows/create-a-piece",
+  "workflows/add-actions-and-triggers",
+  "workflows/test-a-piece",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

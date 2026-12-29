@@ -6,7 +6,7 @@
 // same way, for a grader that reads the drive afterwards. It imports only
 // node: modules, so an oracle can run it with Node alone.
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 export const PROJECT_DIR = "/app/project";
@@ -92,13 +92,33 @@ export async function connectMcp(
       const text =
         result.content?.map((part) => part.text ?? "").join("") ?? "";
       if (result.isError) throw new Error(`${tool} failed: ${text}`);
-      if (result.structuredContent !== undefined)
-        return result.structuredContent;
-      try {
-        return JSON.parse(text);
-      } catch {
-        return text;
+      let value: any = result.structuredContent;
+      if (value === undefined) {
+        try {
+          value = JSON.parse(text);
+        } catch {
+          value = text;
+        }
       }
+      // Reference controls use the same calls as the agents. Never record
+      // the hidden verifier's own requests as agent actions.
+      if (
+        process.argv[1]?.startsWith("/solution/") &&
+        (tool === "createDocument" || tool === "addActions")
+      ) {
+        mkdirSync("/logs/verifier", { recursive: true });
+        appendFileSync(
+          "/logs/verifier/tool-events.jsonl",
+          JSON.stringify({
+            server: "reactor-mcp",
+            tool,
+            args,
+            ok: value?.success !== false,
+            documentId: value?.documentId,
+          }) + "\n",
+        );
+      }
+      return value;
     },
     close() {
       child.stdin.end();

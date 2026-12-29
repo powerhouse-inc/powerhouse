@@ -2,7 +2,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 const ExtensionsStatus = ph.enum("ExtensionsStatus", {
   values: ["OPEN", "CLOSED"],

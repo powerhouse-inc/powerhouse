@@ -1,0 +1,23 @@
+[metadata]
+id = "D12"
+tier = "advanced"
+goal = "Keep receipt, approval and reporting state consistent across two teams."
+scope = "docs-next"
+primary = "subgraphs/serve-processor-data"
+pages = [
+  "attachments/upload-and-show-attachments",
+  "workflows/author-a-workflow",
+  "workflows/use-the-reactor-piece",
+  "workflows/workflow-runtime-api",
+  "subgraphs/serve-processor-data",
+  "workflows/wait-for-a-webhook",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

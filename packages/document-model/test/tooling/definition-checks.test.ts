@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineDocumentModel, materialize, ph } from "../../index.js";
 import { defineScalar } from "../../scalars.js";
-import type { OperationErrorEntry } from "../../src/definition/dsl/operation-error.js";
-import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
+import type { OperationErrorEntry } from "@powerhousedao/shared/definition/dsl/operation-error";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
 import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import type { NormalizedDocumentModelArtifact } from "../../src/definition/tooling/adapters/types.js";
 import {
@@ -738,7 +738,7 @@ describe("error-code-format", () => {
       ) as unknown,
     );
 
-  it("warns about a stored code that is not SCREAMING_SNAKE_CASE, as the Vetra editor writes it", async () => {
+  it("warns about a stored code that is not SCREAMING_SNAKE_CASE, from an older project", async () => {
     const artifact = stored([[{ name: "TitleTaken", code: "TitleTaken" }]]);
     expect(await checked(artifact)).toEqual({
       status: "ok",
@@ -1200,6 +1200,7 @@ describe("retained-serialization", () => {
     expect(diagnostics[0].message).toBe(
       "The stored schema segment describes ParityItem differently than the definition.",
     );
+    expect(diagnostics[0].repair).toContain("module returned by materialize");
   });
 
   it("reports a stored segment that is not SDL", async () => {
@@ -1303,7 +1304,7 @@ describe("unregistered-definitions", () => {
 });
 
 describe("duplicate-identities: platform action types", () => {
-  it("reports a schema-first operation whose action type the document runtime reduces", async () => {
+  it("reports a schema-first operation whose action type belongs to the document runtime", async () => {
     const stored = JSON.parse(
       storedModel("test/shelf", "Shelf", {
         modules: [
@@ -1330,7 +1331,7 @@ describe("duplicate-identities: platform action types", () => {
         definition: { kind: "document-model", key: "test/shelf", version: 1 },
         path: ["specifications", 0, "modules", 0, "operations", 0, "key"],
         message:
-          'operation "main.setName" has action type SET_NAME, which the document runtime reduces itself, so this operation\'s reducer would never run.',
+          'operation "main.setName" has action type SET_NAME, which belongs to the document runtime, so this operation\'s reducer may never run.',
         expected: "an action type the document runtime does not own",
         received: "SET_NAME",
         repair: "Rename the operation.",

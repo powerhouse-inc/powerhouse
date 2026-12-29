@@ -50,11 +50,11 @@ describe("Subscription Filtering", () => {
     it("should match events with correct document type", () => {
       const event: DocumentChangeEvent = {
         type: DocumentChangeType.Created,
-        documents: [createMockDocument("powerhouse/document-model", "doc-1")],
+        documents: [createMockDocument("test/sample", "doc-1")],
       };
 
       const result = matchesSearchFilter(event, {
-        type: "powerhouse/document-model",
+        type: "test/sample",
       });
 
       expect(result).toBe(true);
@@ -67,7 +67,7 @@ describe("Subscription Filtering", () => {
       };
 
       const result = matchesSearchFilter(event, {
-        type: "powerhouse/document-model",
+        type: "test/sample",
       });
 
       expect(result).toBe(false);
@@ -76,7 +76,7 @@ describe("Subscription Filtering", () => {
     it("should match events with correct parentId", () => {
       const event: DocumentChangeEvent = {
         type: DocumentChangeType.ChildAdded,
-        documents: [createMockDocument("powerhouse/document-model", "child-1")],
+        documents: [createMockDocument("test/sample", "child-1")],
         context: {
           parentId: "parent-1",
           childId: "child-1",
@@ -93,7 +93,7 @@ describe("Subscription Filtering", () => {
     it("should not match events with different parentId", () => {
       const event: DocumentChangeEvent = {
         type: DocumentChangeType.ChildAdded,
-        documents: [createMockDocument("powerhouse/document-model", "child-1")],
+        documents: [createMockDocument("test/sample", "child-1")],
         context: {
           parentId: "parent-2",
           childId: "child-1",
@@ -110,7 +110,7 @@ describe("Subscription Filtering", () => {
     it("should match events with both type and parentId filters", () => {
       const event: DocumentChangeEvent = {
         type: DocumentChangeType.ChildAdded,
-        documents: [createMockDocument("powerhouse/document-model", "child-1")],
+        documents: [createMockDocument("test/sample", "child-1")],
         context: {
           parentId: "parent-1",
           childId: "child-1",
@@ -118,7 +118,7 @@ describe("Subscription Filtering", () => {
       };
 
       const result = matchesSearchFilter(event, {
-        type: "powerhouse/document-model",
+        type: "test/sample",
         parentId: "parent-1",
       });
 
@@ -128,7 +128,7 @@ describe("Subscription Filtering", () => {
     it("should not match if type matches but parentId does not", () => {
       const event: DocumentChangeEvent = {
         type: DocumentChangeType.ChildAdded,
-        documents: [createMockDocument("powerhouse/document-model", "child-1")],
+        documents: [createMockDocument("test/sample", "child-1")],
         context: {
           parentId: "parent-2",
           childId: "child-1",
@@ -136,7 +136,7 @@ describe("Subscription Filtering", () => {
       };
 
       const result = matchesSearchFilter(event, {
-        type: "powerhouse/document-model",
+        type: "test/sample",
         parentId: "parent-1",
       });
 
@@ -159,12 +159,12 @@ describe("Subscription Filtering", () => {
         type: DocumentChangeType.Created,
         documents: [
           createMockDocument("powerhouse/budget-statement", "doc-1"),
-          createMockDocument("powerhouse/document-model", "doc-2"),
+          createMockDocument("test/sample", "doc-2"),
         ],
       };
 
       const result = matchesSearchFilter(event, {
-        type: "powerhouse/document-model",
+        type: "test/sample",
       });
 
       expect(result).toBe(true);

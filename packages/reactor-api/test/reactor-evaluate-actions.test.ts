@@ -9,7 +9,6 @@ import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   AUTH_NO_GRANT_REASON,
   initializeAuth,
-  type DocumentModelModule,
   type Grant,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
@@ -18,7 +17,6 @@ import {
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { documentModelDocumentModelModule } from "document-model";
 import { GraphQLError } from "graphql";
 import { afterEach, describe, expect, it } from "vitest";
 import { withHalves } from "./utils/client-halves.js";
@@ -26,7 +24,8 @@ import * as resolvers from "../src/graphql/reactor/resolvers.js";
 import { ReactorSubgraph } from "../src/graphql/reactor/subgraph.js";
 import type { Context, SubgraphArgs } from "../src/graphql/types.js";
 import type { IAuthorizationService } from "../src/services/authorization.service.js";
-import { createTestSigner } from "./utils/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 const WRITER = "0xWriter";
 const OUTSIDER = "0xOutsider";
@@ -46,7 +45,7 @@ const adminGrant: Grant = {
 };
 
 function createTestDocument(): PHDocument {
-  return documentModelDocumentModelModule.utils.createDocument();
+  return Sample.utils.createDocument();
 }
 
 /** The code a caller branches on, or undefined when the error carries none. */
@@ -66,13 +65,10 @@ describe("the evaluateActions resolver", () => {
     flags: Partial<ReactorFeatureFlags>,
   ): Promise<InProcessReactorClientModule> {
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({ featureFlags: flags }),
       )
       .buildModule();
@@ -92,7 +88,7 @@ describe("the evaluateActions resolver", () => {
     const error: unknown = await resolvers
       .evaluateActions(built.client, {
         documentIdOrSlug: document.header.id,
-        candidates: [{ scope: "global", type: "SET_MODEL_NAME" }],
+        candidates: [{ scope: "global", type: "SET_SAMPLE_NAME" }],
       })
       .then(
         (answer) => answer,
@@ -110,7 +106,7 @@ describe("the evaluateActions resolver", () => {
     const error: unknown = await resolvers
       .evaluateActions(built.client, {
         documentIdOrSlug: document.header.id,
-        candidates: [{ scope: "global", type: "SET_MODEL_NAME" }],
+        candidates: [{ scope: "global", type: "SET_SAMPLE_NAME" }],
       })
       .then(
         (answer) => answer,
@@ -130,8 +126,8 @@ describe("the evaluateActions resolver", () => {
       {
         documentIdOrSlug: document.header.id,
         candidates: [
-          { scope: "global", type: "SET_MODEL_NAME" },
-          { scope: "local", type: "SET_MODEL_NAME" },
+          { scope: "global", type: "SET_SAMPLE_NAME" },
+          { scope: "local", type: "SET_SAMPLE_NAME" },
         ],
       },
       { address: OUTSIDER },
@@ -181,7 +177,7 @@ describe("the evaluateActions resolver", () => {
         built.client,
         {
           documentIdOrSlug: documentId,
-          candidates: [{ scope: "global", type: "SET_MODEL_NAME" }],
+          candidates: [{ scope: "global", type: "SET_SAMPLE_NAME" }],
         },
         { address: WRITER },
       );
@@ -189,7 +185,7 @@ describe("the evaluateActions resolver", () => {
         built.client,
         {
           documentIdOrSlug: documentId,
-          candidates: [{ scope: "global", type: "SET_MODEL_NAME" }],
+          candidates: [{ scope: "global", type: "SET_SAMPLE_NAME" }],
         },
         { address: OUTSIDER },
       );
@@ -211,8 +207,8 @@ describe("the evaluateActions resolver", () => {
         {
           documentIdOrSlug: documentId,
           candidates: [
-            { scope: "global", type: "SET_MODEL_NAME" },
-            { scope: "local", type: "SET_MODEL_NAME" },
+            { scope: "global", type: "SET_SAMPLE_NAME" },
+            { scope: "local", type: "SET_SAMPLE_NAME" },
           ],
         },
         { address: WRITER },
@@ -237,7 +233,7 @@ describe("the evaluateActions resolver", () => {
         {
           documentIdOrSlug: documentId,
           branch: null,
-          candidates: [{ scope: "global", type: "SET_MODEL_NAME" }],
+          candidates: [{ scope: "global", type: "SET_SAMPLE_NAME" }],
         },
         { address: WRITER },
       );
@@ -259,7 +255,7 @@ describe("the evaluateActions resolver", () => {
         {
           documentIdOrSlug: documentId,
           candidates: [
-            { scope: "global", type: "SET_MODEL_NAME", input: { name: "x" } },
+            { scope: "global", type: "SET_SAMPLE_NAME", input: { name: "x" } },
           ],
         },
         { address: WRITER },
@@ -371,10 +367,7 @@ describe("the creator carve-out over GraphQL", () => {
       .withSigner(creator.signer)
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            driveDocumentModelModule as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([driveDocumentModelModule, Sample])
           .withExecutorConfig({ featureFlags: ENFORCING }),
       )
       .buildModule();

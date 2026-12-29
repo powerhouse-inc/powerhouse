@@ -1,4 +1,4 @@
-import { option, optional, string } from "cmd-ts";
+import { boolean, flag, option, optional, string } from "cmd-ts";
 import { debugArgs } from "./common.js";
 import { DEFAULT_EXPIRY_DAYS } from "../constants.js";
 
@@ -13,7 +13,16 @@ export const accessTokenArgs = {
   audience: option({
     long: "audience",
     type: optional(string),
-    description: "Target audience URL for the token",
+    description:
+      "The host the token is for (its aud): its URL or host[:port]. Required, unless --no-audience: a 6.4 host refuses a token that names another host, or none",
+  }),
+  noAudience: flag({
+    type: boolean,
+    long: "no-audience",
+    description:
+      "Mint a token that names no host, for a host older than 6.4: every 6.4 host and the package registry refuse it",
+    defaultValue: () => false as const,
+    defaultValueIsSerializable: true,
   }),
   ...debugArgs,
 };

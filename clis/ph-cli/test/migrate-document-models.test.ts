@@ -1,13 +1,9 @@
-import {
-  generateDocumentModel,
-  loadDocumentModel,
-} from "@powerhousedao/codegen";
 import type * as Codegen from "@powerhousedao/codegen";
 import {
-  buildTsMorphProject,
   formatFileText,
   readProjectDefinitions,
 } from "@powerhousedao/codegen/utils";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -26,6 +22,7 @@ import {
   errorIdDifferences,
   migrateDocumentModels,
 } from "../src/services/migrate-document-models.js";
+import { writeLegacyModel } from "./legacy-model.js";
 import { snapshot } from "./migrate-subgraphs-project.js";
 import {
   check,
@@ -85,49 +82,6 @@ vi.mock("@powerhousedao/codegen", async (original) => {
   };
 });
 
-const NOTES = {
-  id: "acme/notes",
-  name: "Notes",
-  description: "",
-  extension: "",
-  author: { name: "Acme", website: null },
-  specifications: [
-    {
-      version: 1,
-      changeLog: [],
-      state: {
-        global: {
-          schema:
-            "type NotesState {\n  notes: [Note!]!\n}\n\ntype Note {\n  id: OID!\n  text: String!\n}",
-          initialValue: '{"notes":[]}',
-          examples: [],
-        },
-        local: { schema: "", initialValue: "", examples: [] },
-      },
-      modules: [
-        {
-          id: "notes",
-          name: "notes",
-          description: "",
-          operations: [
-            {
-              id: "add-note",
-              name: "ADD_NOTE",
-              description: "",
-              schema: "input AddNoteInput {\n  id: OID!\n  text: String!\n}",
-              template: "",
-              reducer: "",
-              errors: [],
-              examples: [],
-              scope: "global",
-            },
-          ],
-        },
-      ],
-    },
-  ],
-};
-
 const REDUCER = "document-models/notes/v1/src/reducers/notes.ts";
 const reducer = (
   prelude = "",
@@ -149,7 +103,10 @@ afterEach(() => {
 });
 
 /** A package with the schema-first Notes model, its reducer implemented. */
-async function notesProject(prelude = "", model = NOTES): Promise<string> {
+async function notesProject(
+  prelude = "",
+  fixture: "notes" | "notes-with-empty-inputs" = "notes",
+): Promise<string> {
   project = createModelProject("empty", {
     "tsconfig.json": JSON.stringify({
       compilerOptions: {
@@ -159,22 +116,9 @@ async function notesProject(prelude = "", model = NOTES): Promise<string> {
         paths: { "document-models/*": ["./document-models/*/index.ts"] },
       },
     }),
-    "notes.json": JSON.stringify(model),
   });
   const { root } = project;
-  const tsProject = buildTsMorphProject(root);
-  await generateDocumentModel(
-    await loadDocumentModel(join(root, "notes.json")),
-    tsProject,
-  );
-  await tsProject.save();
-  // The fixture installs no React, so it drops the generated hooks.
-  rmSync(join(root, "document-models/notes/v1/hooks.ts"));
-  const barrel = join(root, "document-models/notes/v1/index.ts");
-  writeFileSync(
-    barrel,
-    readFileSync(barrel, "utf8").replace('export * from "./hooks.js";\n', ""),
-  );
+  await writeLegacyModel(root, fixture);
   const path = join(root, REDUCER);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, reducer(prelude));
@@ -201,25 +145,7 @@ async function run(
 }
 
 /** Adds a stored Places model whose Address type has a catalog scalar's name. */
-async function addPlaces(root: string) {
-  const path = join(root, "places.json");
-  writeFileSync(
-    path,
-    storedModel("acme/places", "Places", {
-      globalSchema:
-        "type PlacesState {\n  title: String!\n  home: Address\n}\n\ntype Address {\n  street: String!\n}",
-    }),
-  );
-  const tsProject = buildTsMorphProject(root);
-  await generateDocumentModel(await loadDocumentModel(path), tsProject);
-  await tsProject.save();
-  rmSync(join(root, "document-models/places/v1/hooks.ts"));
-  const barrel = join(root, "document-models/places/v1/index.ts");
-  writeFileSync(
-    barrel,
-    readFileSync(barrel, "utf8").replace('export * from "./hooks.js";\n', ""),
-  );
-}
+const addPlaces = (root: string) => writeLegacyModel(root, "places");
 
 /**
  * The files of a Notes model written with defineDocumentModel that still
@@ -521,16 +447,7 @@ describe("ph migrate --document-models", () => {
   }, 240_000);
 
   it("converts an operation without input, and keeps a nested input that has only _empty", async () => {
-    const model = structuredClone(NOTES);
-    const [{ operations }] = model.specifications[0].modules;
-    const operation = (name: string, schema: string) =>
-      operations.push({ ...operations[0], id: name, name, schema });
-    operation("CLEAR_NOTES", "input ClearNotesInput {\n  _empty: Boolean\n}");
-    operation(
-      "MARK_NOTES",
-      "input MarkerInput {\n  _empty: Boolean\n}\n\ninput MarkNotesInput {\n  marker: MarkerInput\n  clear: ClearNotesInput\n}",
-    );
-    const root = await notesProject("", model);
+    const root = await notesProject("", "notes-with-empty-inputs");
     const reducers = join(root, REDUCER);
     writeFileSync(
       reducers,
@@ -600,7 +517,7 @@ describe("ph migrate --document-models", () => {
     const stored = join(root, "document-models/notes/notes.json");
     rmSync(stored);
     const note =
-      "Note: document-models/notes has no notes.json, so its specification was read from document-models/notes/v1/gen/document-model.ts, which ph generate wrote from it.\n";
+      "Note: document-models/notes has no notes.json, so its specification was read from document-models/notes/v1/gen/document-model.ts, which an earlier ph generate wrote from it.\n";
     const preview = await run(root, true, ["notes"]);
     expect(preview.code).toBe(0);
     expect(preview.output).toContain(note);
@@ -1343,17 +1260,51 @@ export const notesV1 = notesModel.version({ modules: [notesNotes, taskExtra(note
     expect(snapshot(root, join(root, "document-models"))).toEqual(before);
   }, 240_000);
 
+  it("leaves a build copy git ignores as it is, and reads every file outside a work tree", async () => {
+    const root = await notesProject();
+    const consumer = (models: string) =>
+      `export { addNote } from "${models}/notes/v1/gen/creators.js";\n`;
+    // A desktop shell's staged copy of the package, beside its sources.
+    const copy = "hosts/desktop/dist-stack/consumer.ts";
+    writeFileSync(join(root, "consumer.ts"), consumer("./document-models"));
+    mkdirSync(join(root, dirname(copy)), { recursive: true });
+    writeFileSync(join(root, copy), consumer("../../../document-models"));
+    writeFileSync(join(root, ".gitignore"), "node_modules/\ndist-stack/\n");
+
+    const outside = await run(root, true);
+    expect(outside.output).toContain(`+++ b/${copy}`);
+
+    // Nothing is added: untracked files git does not ignore still count.
+    expect(spawnSync("git", ["init", "--quiet"], { cwd: root }).status).toBe(0);
+    const preview = await run(root, true);
+    expect(preview.code, preview.output).toBe(0);
+    expect(preview.output).toContain("+++ b/consumer.ts");
+    expect(preview.output).not.toContain(copy);
+
+    const { code, output } = await run(root);
+    expect(code, output).toBe(0);
+    expect(readFileSync(join(root, "consumer.ts"), "utf8")).toBe(
+      'export { addNote } from "./document-models/notes/v1/names.js";\n',
+    );
+    expect(readFileSync(join(root, copy), "utf8")).toBe(
+      consumer("../../../document-models"),
+    );
+  }, 240_000);
+
   it("refuses a document-scope operation before writing, in the dry run too", async () => {
     const root = await notesProject();
     const stored = join(root, "document-models/notes/notes.json");
-    const json = JSON.parse(readFileSync(stored, "utf8")) as typeof NOTES;
-    json.specifications[0].modules[0].operations[0].scope = "document";
-    writeFileSync(stored, JSON.stringify(json, null, 2));
+    const json = readFileSync(stored, "utf8");
+    expect(json).toContain('"scope": "global"');
+    writeFileSync(
+      stored,
+      json.replace('"scope": "global"', '"scope": "document"'),
+    );
     const before = snapshot(root, join(root, "document-models"));
     for (const dryRun of [true, false]) {
       const { code, output } = await run(root, dryRun);
       expect(output).toContain(
-        `document-models/notes: not converted\n  document-models/notes/notes.json: The operation ADD_NOTE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new ADD_NOTE action to the global scope.\n    Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.`,
+        `document-models/notes: not converted\n  document-models/notes/notes.json: The operation ADD_NOTE of version 1 has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new ADD_NOTE action to the global scope.\n    Set the operation's scope to global or local in the model's specification, then migrate again. Everyone who can read a document can read its document scope.`,
       );
       expect(code).toBe(1);
     }

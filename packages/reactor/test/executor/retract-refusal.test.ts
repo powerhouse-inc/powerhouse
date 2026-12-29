@@ -1,15 +1,14 @@
-import type {
-  Action,
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Action, Operation } from "@powerhousedao/shared/document-model";
+import {
   deriveOperationId,
   generateId,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
@@ -41,13 +40,13 @@ describe("RETRACT outside the retraction rule", () => {
     featureFlags: Partial<ReactorFeatureFlags> = {},
   ): Promise<void> {
     module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({
         featureFlags: version === 3 ? undoV3Flags(featureFlags) : featureFlags,
       })
       .buildModule();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: generateId(), protocolVersions: { "base-reducer": version } },
     );
@@ -102,10 +101,8 @@ describe("RETRACT outside the retraction rule", () => {
   }
 
   async function moduleIds(): Promise<string[]> {
-    const document = await module!.reactor.get<DocumentModelDocument>(docId);
-    return document.state.global.specifications
-      .flatMap((specification) => specification.modules)
-      .map((m) => m.id);
+    const document = await module!.reactor.get<SampleDocument>(docId);
+    return document.state.global.items.map((m) => m.id);
   }
 
   function expectRefused(job: JobInfo): void {
@@ -117,7 +114,7 @@ describe("RETRACT outside the retraction rule", () => {
   describe.each([1, 2] as const)("base-reducer %i", (version) => {
     it("stores a submitted RETRACT as an ordinary row and applies nothing", async () => {
       await build(version);
-      const job = await execute([addModule({ id: "a", name: "a" })]);
+      const job = await execute([addItem({ id: "a", name: "a" })]);
       expect(job.status).toBe(JobStatus.READ_READY);
       const [a] = await stream("global");
 
@@ -134,10 +131,10 @@ describe("RETRACT outside the retraction rule", () => {
 
     it("applies ordinary writes and undo as before", async () => {
       await build(version);
-      expect((await execute([addModule({ id: "a", name: "a" })])).status).toBe(
+      expect((await execute([addItem({ id: "a", name: "a" })])).status).toBe(
         JobStatus.READ_READY,
       );
-      expect((await execute([addModule({ id: "b", name: "b" })])).status).toBe(
+      expect((await execute([addItem({ id: "b", name: "b" })])).status).toBe(
         JobStatus.READ_READY,
       );
       expect(
@@ -153,7 +150,7 @@ describe("RETRACT outside the retraction rule", () => {
 
     it("admits a loaded RETRACT as an inert row", async () => {
       await build(version);
-      await execute([addModule({ id: "a", name: "a" })]);
+      await execute([addItem({ id: "a", name: "a" })]);
       const [a] = await stream("global");
 
       const loaded = retract("global", a.action.id);
@@ -182,7 +179,7 @@ describe("RETRACT outside the retraction rule", () => {
 
   it("re-appends a stored RETRACT when a backdated write moves it", async () => {
     await build(2, { documentDecisions: true });
-    await execute([addModule({ id: "a", name: "a" })]);
+    await execute([addItem({ id: "a", name: "a" })]);
     const [a] = await stream("global");
     const loaded = retract("global", a.action.id);
     expect((await load([asOperation(loaded, 1)])).status).toBe(
@@ -190,7 +187,7 @@ describe("RETRACT outside the retraction rule", () => {
     );
 
     const early = {
-      ...addModule({ id: "z", name: "z" }),
+      ...addItem({ id: "z", name: "z" }),
       timestampUtcMs: new Date(Date.now() - 600_000).toISOString(),
     };
     const job = await execute([early]);

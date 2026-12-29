@@ -1,12 +1,15 @@
 // Sub-flows: Activepieces' Call Flow, Callable Flow and Return Response, served
 // in process. A piece's fetch to ctx.server.apiUrl arrives here as a host call.
-import type { WorkflowState } from "@powerhousedao/workflow/document-models/workflow";
 import {
   HOST_ORIGIN,
   type HostHttpRequest,
   type HostHttpResponse,
 } from "../pieces/index.js";
 import { runnableDefinition } from "./runnable.js";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 export {
   CALL_FLOW_ACTION,

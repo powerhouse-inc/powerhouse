@@ -32,7 +32,6 @@ import {
   updateNode,
 } from "@powerhousedao/shared/document-drive";
 import type {
-  DocumentModelModule,
   DocumentOperations,
   Operation,
   PHBaseState,
@@ -51,14 +50,16 @@ import {
   createPresignedHeader,
   createZip,
   creationState,
-  documentModelDocumentType,
   garbageCollectV2,
   generateId,
   hasDerivedDocumentId,
+  operationOutcome,
   replayDocumentVersioned,
   setName,
   setPreferredEditor,
   signaturePolicyOf,
+  DOCUMENT_SCOPE_ACTION_TYPES,
+  isDenied,
   UnsupportedDocumentModelVersionError,
   type UpgradeDocumentActionInput,
 } from "@powerhousedao/shared/document-model";
@@ -143,8 +144,6 @@ function getDocumentTypeIcon(
   const documentType = document.header.documentType;
 
   switch (documentType) {
-    case "powerhouse/document-model":
-      return "document-model";
     case "powerhouse/app":
       return "app";
     case "powerhouse/document-editor":
@@ -192,25 +191,13 @@ export async function getDocumentExtension(
 ): Promise<string> {
   const documentType = document.header.documentType;
 
-  let rawExtension: string | undefined;
-
-  if (documentType === documentModelDocumentType) {
-    const globalState = (document.state as { global?: { extension?: string } })
-      .global;
-    rawExtension = globalState?.extension;
-  } else {
-    // document model modules are only available on the full reactor client
-    const reactorClient = getFullReactorClient();
-    if (reactorClient) {
-      const { results: documentModelModules } =
-        await reactorClient.read.getDocumentModelModules();
-      const module = documentModelModules.find(
-        (m: DocumentModelModule) => m.documentModel.global.id === documentType,
-      );
-      rawExtension = module?.utils.fileExtension;
-    }
-  }
-
+  const reactorClient = getFullReactorClient();
+  if (!reactorClient) return "";
+  const { results } = await reactorClient.read.getDocumentModelModules();
+  const module = results.find(
+    (model) => model.documentModel.global.id === documentType,
+  );
+  const rawExtension = module?.utils.fileExtension;
   return (rawExtension ?? "").replace(/^\.+|\.+$/g, "");
 }
 
@@ -271,11 +258,17 @@ export function extractInitialState(
 export function filterDomainOperations(
   operations: DocumentOperations,
 ): DocumentOperations {
-  return Object.fromEntries(
+  const domain = Object.fromEntries(
     Object.entries(operations).filter(
       ([scope]) => !NON_DOMAIN_SCOPES.has(scope),
     ),
   );
+  // A reactor-drive keeps its folders in the document scope.
+  const recorded = (operations.document ?? []).filter(
+    (row) =>
+      !DOCUMENT_SCOPE_ACTION_TYPES.has(row.action.type) && !isDenied(row),
+  );
+  return recorded.length > 0 ? { ...domain, document: recorded } : domain;
 }
 
 /**
@@ -333,7 +326,11 @@ export function splitAtUpgradeBoundaries(
   operations: DocumentOperations,
 ): ImportSegment[] {
   const upgrades = (operations.document ?? [])
-    .filter((op) => op.action.type === "UPGRADE_DOCUMENT")
+    .filter(
+      (op) =>
+        op.action.type === "UPGRADE_DOCUMENT" &&
+        operationOutcome(op).kind === "applied",
+    )
     .filter(
       (op) => (op.action.input as UpgradeDocumentActionInput).fromVersion > 0,
     )

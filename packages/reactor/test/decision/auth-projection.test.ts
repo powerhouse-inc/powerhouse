@@ -1,7 +1,7 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Grant, Operation } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   AUTH_NO_GRANT_REASON,
   garbageCollect,
   initializeAuth,
@@ -9,12 +9,11 @@ import {
   setGrant,
   sortOperations,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const OPEN_GRANT: Grant = {
   id: "g-open",
@@ -57,10 +56,7 @@ describe("the auth projection", () => {
     maxSkipThreshold?: number,
   ): Promise<IReactor> {
     return new ReactorBuilder()
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as never,
-        driveDocumentModelModule as never,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .withExecutorConfig({
         featureFlags: { documentDecisions: true, authEnforcement },
         ...(maxSkipThreshold === undefined ? {} : { maxSkipThreshold }),
@@ -137,7 +133,7 @@ describe("the auth projection", () => {
   it("keeps a stored denial when a backdated write reshuffles past it", async () => {
     source = await build(true);
 
-    const document = createDocModelDocument({ id: "backdated-doc" });
+    const document = createSampleDocument({ id: "backdated-doc" });
     const created = await source.create(document);
     await settle(source, created.id);
     const docId = document.header.id;
@@ -158,7 +154,7 @@ describe("the auth projection", () => {
 
     vi.setSystemTime(new Date("2026-01-01T00:00:04.000Z"));
     const refused = await source.execute(docId, "main", [
-      addModule({ id: "refused", name: "refused" }),
+      addItem({ id: "refused", name: "refused" }),
     ]);
     await expect(settle(source, refused.id)).rejects.toThrow(
       /Authorization denied/,
@@ -173,7 +169,7 @@ describe("the auth projection", () => {
     // An allowed write, so the global stream has something to reshuffle.
     vi.setSystemTime(new Date("2026-01-01T00:00:07.000Z"));
     const afterRegrant = await source.execute(docId, "main", [
-      addModule({ id: "after-regrant", name: "after-regrant" }),
+      addItem({ id: "after-regrant", name: "after-regrant" }),
     ]);
     await settle(source, afterRegrant.id);
 
@@ -181,7 +177,7 @@ describe("the auth projection", () => {
     // and must keep the verdict its own position gives it.
     vi.setSystemTime(new Date("2026-01-01T00:00:05.000Z"));
     const backdated = await source.execute(docId, "main", [
-      addModule({ id: "backdated", name: "backdated" }),
+      addItem({ id: "backdated", name: "backdated" }),
     ]);
 
     await expect(settle(source, backdated.id)).rejects.toThrow(
@@ -202,7 +198,7 @@ describe("the auth projection", () => {
     source = await build(true);
     target = await build(true);
 
-    const document = createDocModelDocument({ id: "revocation-doc" });
+    const document = createSampleDocument({ id: "revocation-doc" });
     const created = await source.create(document);
     const createToken = await settle(source, created.id);
     const docId = document.header.id;
@@ -219,13 +215,13 @@ describe("the auth projection", () => {
 
     vi.advanceTimersByTime(1_000);
     const early = await target.execute(docId, "main", [
-      addModule({ id: "early", name: "early" }),
+      addItem({ id: "early", name: "early" }),
     ]);
     await settle(target, early.id);
 
     vi.advanceTimersByTime(2_000);
     const late = await target.execute(docId, "main", [
-      addModule({ id: "late", name: "late" }),
+      addItem({ id: "late", name: "late" }),
     ]);
     await settle(target, late.id);
 
@@ -260,7 +256,7 @@ describe("the auth projection", () => {
     source = await build(true, bound);
     target = await build(true, bound);
 
-    const document = createDocModelDocument({ id: "long-history-doc" });
+    const document = createSampleDocument({ id: "long-history-doc" });
     const created = await source.create(document);
     const createToken = await settle(source, created.id);
     const docId = document.header.id;
@@ -279,7 +275,7 @@ describe("the auth projection", () => {
     for (let i = 0; i < historyLength; i++) {
       vi.advanceTimersByTime(1_000);
       const write = await target.execute(docId, "main", [
-        addModule({ id: `m-${i}`, name: `m-${i}` }),
+        addItem({ id: `m-${i}`, name: `m-${i}` }),
       ]);
       await settle(target, write.id);
     }
@@ -318,7 +314,7 @@ describe("the auth projection", () => {
         timestampUtcMs: "2026-01-01T00:00:10.500Z",
         action: {
           id: "a-late-arrival",
-          type: "ADD_MODULE",
+          type: "ADD_ITEM",
           scope: "global",
           timestampUtcMs: "2026-01-01T00:00:10.500Z",
           input: { id: "late", name: "late" },
@@ -343,7 +339,7 @@ describe("the auth projection", () => {
       source = await build(true);
       target = await build(true);
 
-      const document = createDocModelDocument({ id: `order-${order[0]}-doc` });
+      const document = createSampleDocument({ id: `order-${order[0]}-doc` });
       const created = await source.create(document);
       const createToken = await settle(source, created.id);
       const docId = document.header.id;
@@ -360,7 +356,7 @@ describe("the auth projection", () => {
 
       vi.advanceTimersByTime(1_000);
       const allowed = await source.execute(docId, "main", [
-        addModule({ id: "allowed", name: "allowed" }),
+        addItem({ id: "allowed", name: "allowed" }),
       ]);
       await settle(source, allowed.id);
 
@@ -410,7 +406,7 @@ describe("the auth projection", () => {
   it("refuses a delete the policy denies, and still allows creation", async () => {
     source = await build(true);
 
-    const document = createDocModelDocument({ id: "gated-delete-doc" });
+    const document = createSampleDocument({ id: "gated-delete-doc" });
 
     // Creation is exempt: there is no policy to consult before one exists.
     const created = await source.create(document);
@@ -436,7 +432,7 @@ describe("the auth projection", () => {
   it("allows a delete the policy permits", async () => {
     source = await build(true);
 
-    const document = createDocModelDocument({ id: "permitted-delete-doc" });
+    const document = createSampleDocument({ id: "permitted-delete-doc" });
     const created = await source.create(document);
     await settle(source, created.id);
     const docId = document.header.id;
@@ -469,7 +465,7 @@ describe("the auth projection", () => {
   it("records which policy rule refused", async () => {
     source = await build(true);
 
-    const document = createDocModelDocument({ id: "reason-doc" });
+    const document = createSampleDocument({ id: "reason-doc" });
     const created = await source.create(document);
     await settle(source, created.id);
     const docId = document.header.id;
@@ -481,7 +477,7 @@ describe("the auth projection", () => {
 
     vi.advanceTimersByTime(1_000);
     const allowed = await source.execute(docId, "main", [
-      addModule({ id: "allowed", name: "allowed" }),
+      addItem({ id: "allowed", name: "allowed" }),
     ]);
     await settle(source, allowed.id);
 
@@ -504,7 +500,7 @@ describe("the auth projection", () => {
 
     vi.advanceTimersByTime(1_000);
     const refused = await source.execute(docId, "main", [
-      addModule({ id: "refused", name: "refused" }),
+      addItem({ id: "refused", name: "refused" }),
     ]);
 
     await expect(settle(source, refused.id)).rejects.toThrow(
@@ -515,7 +511,7 @@ describe("the auth projection", () => {
   it("leaves the policy unenforced with the flag off", async () => {
     source = await build(false);
 
-    const document = createDocModelDocument({ id: "unenforced-doc" });
+    const document = createSampleDocument({ id: "unenforced-doc" });
     const created = await source.create(document);
     await settle(source, created.id);
     const docId = document.header.id;
@@ -545,7 +541,7 @@ describe("the auth projection", () => {
     // a domain write until authEnforcement is on.
     vi.advanceTimersByTime(1_000);
     const write = await source.execute(docId, "main", [
-      addModule({ id: "ungated", name: "ungated" }),
+      addItem({ id: "ungated", name: "ungated" }),
     ]);
     await settle(source, write.id);
 
@@ -561,7 +557,7 @@ describe("the auth projection", () => {
   it("refuses a write the stacked policy denies, by reason", async () => {
     source = await build(true);
 
-    const document = createDocModelDocument({ id: "stacked-doc" });
+    const document = createSampleDocument({ id: "stacked-doc" });
     const created = await source.create(document);
     await settle(source, created.id);
     const docId = document.header.id;
@@ -579,7 +575,7 @@ describe("the auth projection", () => {
             capability: {
               can: "execute",
               scope: "global",
-              operation: ["ADD_MODULE"],
+              operation: ["ADD_ITEM"],
             },
           },
         ],
@@ -589,7 +585,7 @@ describe("the auth projection", () => {
 
     vi.advanceTimersByTime(1_000);
     const refused = await source.execute(docId, "main", [
-      addModule({ id: "refused", name: "refused" }),
+      addItem({ id: "refused", name: "refused" }),
     ]);
     await expect(settle(source, refused.id)).rejects.toThrow(
       /Authorization denied/,

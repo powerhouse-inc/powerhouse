@@ -1,5 +1,9 @@
 # Write the document specification
 
+:::warning[This example uses an earlier version of Vetra Studio]
+The tutorial repository uses the old document model editor. In 6.4, run `ph generate document-model --name ChatRoom` and define the state and operations in TypeScript. Use `ph migrate --document-models` to convert a project that already has a JSON specification.
+:::
+
 :::tip[Tutorial Repository]
 📦 **Reference Code**: [chatroom-demo](https://github.com/powerhouse-inc/chatroom-demo)
 
@@ -46,7 +50,7 @@ If you don't have a document specification file created yet, have a look at the 
 Before you start, make sure you have Vetra Studio running locally with the command:
 
 ```bash
-ph vetra --watch
+ph dev --watch
 ```
 
 ## ChatRoom document specification

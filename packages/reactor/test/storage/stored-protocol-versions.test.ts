@@ -1,8 +1,8 @@
+import { Sample } from "document-model/test/sample";
 import { setDriveName } from "@powerhousedao/shared/document-drive";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import { generateId } from "@powerhousedao/shared/document-model";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkStoredProtocols } from "../../src/core/stored-protocol-check.js";
@@ -24,14 +24,12 @@ import {
 const DRIVE = "powerhouse/document-drive";
 const NARROW = { "base-reducer": [1, 2] };
 const WIDE = { "base-reducer": [1, 2, 3] };
-const MODEL = "powerhouse/document-model";
+const MODEL = "test/sample";
 const LAZY = "test/lazy";
 const untaggedModel = {
-  ...(documentModelDocumentModelModule as unknown as DocumentModelModule),
+  ...(Sample as unknown as DocumentModelModule),
   reducer: ((...args: unknown[]) =>
-    (documentModelDocumentModelModule.reducer as (...a: unknown[]) => unknown)(
-      ...args,
-    )) as never,
+    (Sample.reducer as (...a: unknown[]) => unknown)(...args)) as never,
 } as DocumentModelModule;
 
 describe.each([

@@ -1,3 +1,4 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import type {
   Action,
   ActionSigner,
@@ -11,11 +12,9 @@ import {
   deriveOperationId,
   noop,
   redo,
-  setModelName,
   undo,
   v2RequiredProtocolVersions,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { IWriteCache } from "../../src/cache/write/interfaces.js";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
@@ -32,7 +31,7 @@ import type { Job } from "../../src/queue/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
 import { verifyActionSignature } from "../../src/signer/verify-action-signature.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createMockCollectionMembershipCache,
   createMockDocumentMetaCache,
   createMockLogger,
@@ -92,7 +91,7 @@ describe("synthesized operations", () => {
 
   async function build(signer?: ISigner): Promise<InProcessReactorModule> {
     const builder = new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ signatureVerification: "enforce" });
     if (signer) {
       builder.withSigner(signer);
@@ -122,7 +121,7 @@ describe("synthesized operations", () => {
 
   /** Creates a document, renames it, and undoes the rename. */
   async function undoRename(module: InProcessReactorModule): Promise<string> {
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       signaturePolicy: "legacy",
       protocolVersions: { "base-reducer": 2 },
     });
@@ -133,7 +132,7 @@ describe("synthesized operations", () => {
     );
 
     const rename = await clientSigned(
-      setModelName({ name: "renamed" }),
+      setSampleName({ name: "renamed" }),
       documentId,
     );
     const renamed = await settle(
@@ -250,7 +249,7 @@ describe("synthesized operations", () => {
   it("does not re-sign a NOOP the client submitted signed", async () => {
     const targets: unknown[] = [];
     const module = await build(reactorKey.asISigner(targets as never));
-    const document = createDocModelDocument({ signaturePolicy: "legacy" });
+    const document = createSampleDocument({ signaturePolicy: "legacy" });
     const documentId = document.header.id;
     const { reactor } = module;
     await settle(reactor, await reactor.create(document));
@@ -273,7 +272,7 @@ describe("synthesized operations", () => {
         documentId: string;
         undone: Action;
       }> {
-        const document = createDocModelDocument({
+        const document = createSampleDocument({
           signaturePolicy: "legacy",
           protocolVersions: { "base-reducer": 2 },
         });
@@ -284,7 +283,7 @@ describe("synthesized operations", () => {
           const renamed = await settle(
             reactor,
             await reactor.execute(documentId, "main", [
-              await clientSigned(setModelName({ name }), documentId),
+              await clientSigned(setSampleName({ name }), documentId),
             ]),
           );
           expect(renamed.status).toBe(JobStatus.READ_READY);
@@ -374,7 +373,7 @@ describe("synthesized operations", () => {
 
   describe("on a v2-required document", () => {
     async function v2Created(module: InProcessReactorModule): Promise<string> {
-      const base = createDocModelDocument();
+      const base = createSampleDocument();
       const document = {
         ...base,
         header: createPresignedHeader(
@@ -389,7 +388,7 @@ describe("synthesized operations", () => {
       );
       expect(created.status).toBe(JobStatus.READ_READY);
       const documentId = document.header.id;
-      for (const action of [setModelName({ name: "renamed" }), undo()]) {
+      for (const action of [setSampleName({ name: "renamed" }), undo()]) {
         const job = await settle(
           module.reactor,
           await module.reactor.execute(documentId, "main", [
@@ -415,7 +414,7 @@ describe("synthesized operations", () => {
       const types = (
         await scopeOperations(peer.reactor, documentId, "global")
       ).map((operation) => operation.action.type);
-      expect(types).toEqual(["SET_MODEL_NAME", "NOOP"]);
+      expect(types).toEqual(["SET_SAMPLE_NAME", "NOOP"]);
     });
 
     it("stores an unsigned NOOP without a signer, which a peer refuses", async () => {
@@ -443,7 +442,7 @@ describe("synthesized operations", () => {
         (await scopeOperations(peer.reactor, documentId, "global")).map(
           (operation) => operation.action.type,
         ),
-      ).toEqual(["SET_MODEL_NAME"]);
+      ).toEqual(["SET_SAMPLE_NAME"]);
     });
   });
 
@@ -451,19 +450,16 @@ describe("synthesized operations", () => {
     const targets: { documentId: string; branch: string }[] = [];
     const clientModule = await new ReactorClientBuilder()
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .withSigner(reactorKey.asISigner(targets, REACTOR_USER))
       .buildModule();
     const reactor = clientModule.reactor;
     try {
       // Base-reducer 2: 3 refuses a submitted UNDO, so it synthesizes nothing.
-      const document = await clientModule.client.createEmpty(
-        "powerhouse/document-model",
-        { protocolVersions: { "base-reducer": 2 } },
-      );
+      const document = await clientModule.client.createEmpty("test/sample", {
+        protocolVersions: { "base-reducer": 2 },
+      });
       const documentId = document.header.id;
       await clientModule.client.execute(documentId, "main", [
         actions.setName("renamed"),
@@ -482,7 +478,7 @@ describe("synthesized operations", () => {
 
   it("hands a ReactorBuilder the worker signer spec from a SignerConfig", async () => {
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      documentModelDocumentModelModule as never,
+      Sample,
     ]);
     const withSigner = vi.spyOn(reactorBuilder, "withSigner");
     const signer = reactorKey.asISigner();
@@ -510,7 +506,7 @@ describe("synthesized operations", () => {
 
     it("synthesizes nothing on base-reducer 3, which refuses a submitted UNDO", async () => {
       const module = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withExecutorConfig({
           signatureVerification: "enforce",
           featureFlags: undoV3Flags(),
@@ -518,7 +514,7 @@ describe("synthesized operations", () => {
         .withSigner(reactorKey.asISigner([], REACTOR_USER))
         .buildModule();
       modules.push(module);
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": 3 },
       });
@@ -533,7 +529,7 @@ describe("synthesized operations", () => {
       await settle(
         reactor,
         await reactor.execute(documentId, "main", [
-          await clientSigned(setModelName({ name: "renamed" }), documentId),
+          await clientSigned(setSampleName({ name: "renamed" }), documentId),
         ]),
       );
 
@@ -553,9 +549,9 @@ describe("synthesized operations", () => {
 describe("synthesized REDO", () => {
   it("gives the rebuilt action an id, the REDO's timestamp and the reactor's v2 tuple", async () => {
     const reactorKey = await TestP256Signer.create();
-    const base = createDocModelDocument();
+    const base = createSampleDocument();
     const documentId = base.header.id;
-    const renamed = setModelName({ name: "redone" });
+    const renamed = setSampleName({ name: "redone" });
     const clipboardOperation: Operation = {
       id: deriveOperationId(documentId, "global", "main", renamed.id),
       index: 0,
@@ -596,7 +592,7 @@ describe("synthesized REDO", () => {
     };
     const executor = new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       createMockOperationStore(),
       createTestEventBus(),
       writeCache,
@@ -629,7 +625,7 @@ describe("synthesized REDO", () => {
     expect(result.error).toBeUndefined();
     expect(result.success).toBe(true);
     const [operation] = result.operations ?? [];
-    expect(operation.action.type).toBe("SET_MODEL_NAME");
+    expect(operation.action.type).toBe("SET_SAMPLE_NAME");
     expect(operation.action.id).toEqual(expect.any(String));
     expect(operation.action.id).not.toBe(submitted.id);
     expect(operation.action.timestampUtcMs).toBe(submitted.timestampUtcMs);

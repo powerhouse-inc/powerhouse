@@ -1,4 +1,5 @@
 // The piece's blocks and props against a real in-process reactor client.
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -13,9 +14,7 @@ import type {
   DocumentModelModule,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Connection } from "../../document-models/connection/v1/module.js";
 import { documentCreateAction } from "./lib/actions/document-create.js";
 import { documentDispatchAction } from "./lib/actions/document-dispatch.js";
 import { documentFindAction } from "./lib/actions/document-find.js";
@@ -31,7 +30,8 @@ import {
   folderProp,
 } from "./lib/reactor.js";
 import { reactor as piece } from "./index.js";
-import { testSigner } from "./test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Connection } from "../../document-models/connection/index.js";
 
 const CONNECTION = "powerhouse/connection";
 const DRIVE = "powerhouse/document-drive";
@@ -44,8 +44,8 @@ beforeAll(async () => {
     .withSigner(await testSigner("0xpiece"))
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
+        Sample,
+        driveDocumentModelModule,
         Connection as unknown as DocumentModelModule,
       ]),
     )
@@ -524,7 +524,7 @@ describe("document-schema and document-types", () => {
     expect(output.types.map((type) => type.documentType)).toEqual([
       CONNECTION,
       DRIVE,
-      "powerhouse/document-model",
+      "test/sample",
     ]);
     expect(output.count).toBe(3);
   });

@@ -36,11 +36,20 @@ const EXTRA_BUILD_DEPS: Record<string, string[]> = {
     "@powerhousedao/connect",
     "@powerhousedao/versioned-documents",
   ],
+  // mcp-signed.test.ts names packages/vetra as a package of the project's
+  // config; `ph mcp` and the switchboard load its models from its dist.
+  "@powerhousedao/ph-cli": ["@powerhousedao/vetra"],
   // The controller e2e spawns real switchboards through ph-cli's dist, and
   // serves Connect's dist.
   "@powerhousedao/reactor-monitor-app": [
     "@powerhousedao/ph-cli",
     "@powerhousedao/connect",
+  ],
+  // The cli-runner tests run a Cli through ph-run's dist with clint-common's
+  // chat-session build; clint-common depends on clint.
+  "@powerhousedao/clint": [
+    "@powerhousedao/ph-run",
+    "@powerhousedao/clint-common",
   ],
 };
 

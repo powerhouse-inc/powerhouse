@@ -2,8 +2,11 @@ import type {
   DefinitionCheckReport,
   DefinitionDiagnostic,
 } from "@powerhousedao/shared/document-model";
-import { isScalarDefinition } from "../../../scalars/types.js";
-import { canonicalDigest, compareCodeUnits } from "../../kernel/primitives.js";
+import { isScalarDefinition } from "@powerhousedao/shared/scalars";
+import {
+  canonicalDigest,
+  compareCodeUnits,
+} from "@powerhousedao/shared/definition/kernel";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
 import type { DescribedSubgraph, SubgraphDefinitions } from "./read.js";
 import type { SchemaFirstSubgraphSource } from "./schema-first/sdl-conflicts.js";

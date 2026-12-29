@@ -1,5 +1,10 @@
 import { PURGE_DOCUMENT } from "@powerhousedao/shared/document-model";
 import type { DocumentPermissionLevel } from "../utils/db.js";
+import {
+  currentHostSession,
+  refusesAdministration,
+} from "./host-session-scope.js";
+import type { OperatorSet } from "./operator-set.js";
 import type {
   DocumentPermissionService,
   GetParentIdsFn,
@@ -63,6 +68,30 @@ export interface AuthorizationConfig {
   admins: string[];
   defaultProtection: boolean;
   policy: AuthorizationPolicy;
+  /** `admins` plus what the launcher passed (`PH_OPERATOR`); absent, `admins` alone. */
+  operators?: OperatorSet;
+}
+
+/**
+ * Whether `address` operates this instance: an admin, or named by its
+ * launcher. Whatever the policy; anonymous never is, and neither is a request
+ * borne by a host session, whoever its user is.
+ */
+export function isConfiguredOperator(
+  config: Pick<AuthorizationConfig, "admins" | "operators">,
+  address: string | undefined,
+): boolean {
+  if (!address || currentHostSession()) return false;
+  return namedOperator(config, address);
+}
+
+function namedOperator(
+  config: Pick<AuthorizationConfig, "admins" | "operators">,
+  address: string,
+): boolean {
+  if (config.operators) return config.operators.has(address);
+  const caller = address.toLowerCase();
+  return config.admins.some((admin) => admin.toLowerCase() === caller);
 }
 
 /**
@@ -71,7 +100,8 @@ export interface AuthorizationConfig {
  *
  * The policy selects an implementation once at boot:
  * - OPEN: authentication disabled — everyone (incl. anonymous) is allowed.
- * - ADMIN_ONLY: authentication on, document permissions off — only ADMINS.
+ * - ADMIN_ONLY: authentication on, document permissions off — only operators
+ *   (ADMINS, and whom the launcher named).
  * - DOCUMENT_PERMISSIONS: the full per-document protection + grant model.
  *
  * Permission inheritance walks the parent-document hierarchy through a
@@ -87,6 +117,16 @@ export interface IAuthorizationService {
    * filtering. It does NOT mean the caller is in the ADMINS list.
    */
   isSupremeAdmin(userAddress?: string): boolean;
+
+  /**
+   * Whether the user operates this instance and may administer it (package
+   * installs, the AI gateway, remote drives, privacy erasure, inspection
+   * levers): one of `ADMINS`, or whom its launcher named (the OS user that
+   * runs it). Whatever the policy, so OPEN does not make everyone an
+   * operator; anonymous callers never are. Under ADMIN_ONLY and
+   * DOCUMENT_PERMISSIONS an operator is also a supreme admin.
+   */
+  isOperator(userAddress?: string): boolean;
 
   /**
    * Whether the user may create new documents under the current policy:
@@ -121,29 +161,24 @@ export interface IAuthorizationService {
   ): Promise<boolean>;
 }
 
-/**
- * Whether the address is in the ADMINS list, whatever the policy. For what must
- * never be open to everybody. Not isSupremeAdmin: under OPEN that admits every
- * caller, anonymous included.
- */
-export function isListedAdmin(
-  config: AuthorizationConfig,
-  address: string | undefined,
-): boolean {
-  if (!address) {
-    return false;
-  }
-  const caller = address.toLowerCase();
-  return config.admins.some((admin) => admin.toLowerCase() === caller);
-}
-
 /** Shared config holder and admin-list check for the policy strategies. */
 abstract class BaseAuthorizationService implements IAuthorizationService {
   constructor(readonly config: AuthorizationConfig) {}
 
   isSupremeAdmin(userAddress?: string): boolean {
-    if (!userAddress) return false;
-    return this.config.admins.includes(userAddress.toLowerCase());
+    return isConfiguredOperator(this.config, userAddress);
+  }
+
+  isOperator(userAddress?: string): boolean {
+    // An operator's host session is refused here, and the refusal logged.
+    if (
+      userAddress &&
+      namedOperator(this.config, userAddress) &&
+      refusesAdministration()
+    ) {
+      return false;
+    }
+    return isConfiguredOperator(this.config, userAddress);
   }
 
   abstract canCreate(userAddress?: string): boolean;
@@ -197,7 +232,7 @@ class OpenAuthorizationService extends BaseAuthorizationService {
   }
 }
 
-/** ADMIN_ONLY: authentication on, document permissions off — only ADMINS. */
+/** ADMIN_ONLY: authentication on, document permissions off — only operators. */
 class AdminOnlyAuthorizationService extends BaseAuthorizationService {
   canCreate(userAddress?: string): boolean {
     return this.isSupremeAdmin(userAddress);

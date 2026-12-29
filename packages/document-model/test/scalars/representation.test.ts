@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { statedRepresentation } from "../../src/scalars/representation.js";
+import { statedRepresentation } from "@powerhousedao/shared/scalars/representation";
 
 describe("statedRepresentation", () => {
   it.each([

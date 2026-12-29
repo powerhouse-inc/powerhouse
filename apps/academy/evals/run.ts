@@ -20,7 +20,12 @@ import {
   taskStats,
   type TaskStats,
 } from "./summary.ts";
-import { metadataTier, TIERS, type Tier } from "./task-metadata.ts";
+import {
+  metadataField,
+  metadataTier,
+  TIERS,
+  type Tier,
+} from "./task-metadata.ts";
 
 const HELP = `Usage: node evals/run.ts [options] [-- <extra harbor run args>]
 
@@ -165,9 +170,22 @@ for (const task of values.task ?? []) {
   if (tier !== undefined && taskTier(task) !== tier)
     fail(`--task ${task} isn't in --tier ${tier}`);
 }
-const tasks = (values.task ?? allTasks).filter(
-  (task) => tier === undefined || taskTier(task) === tier,
-);
+const release =
+  source.kind === "published"
+    ? await publishedVersion(source.version)
+    : undefined;
+const tasks = (values.task ?? allTasks).filter((task) => {
+  if (tier !== undefined && taskTier(task) !== tier) return false;
+  const required = metadataField(
+    readFileSync(path.join(TASKS, task, "task.toml"), "utf8"),
+    "requires_version",
+  );
+  if (!required || required === release) return true;
+  const reason = task + " requires --source published=" + required;
+  if (values.task) fail(reason);
+  console.log("Skipping " + reason);
+  return false;
+});
 if (tasks.length === 0) fail(`no task has tier ${tier}`);
 const entries = datasetTasks();
 
@@ -444,7 +462,7 @@ try {
       CACHEBUST: started.digest,
     });
   } else {
-    phCliVersion = await publishedVersion(source.version);
+    phCliVersion = release!;
     baseImage = `ph-evals-base:published-${phCliVersion}`;
     await buildBase(baseImage, {
       PH_VERSION: phCliVersion,
@@ -568,8 +586,11 @@ try {
   console.log(`Summary: ${path.join(runDir, "summary.json")}`);
   if (harborStatus !== 0) {
     process.exitCode = typeof harborStatus === "number" ? harborStatus : 1;
-  } else if (trials.length === 0 || trials.some((t) => t.reward === null)) {
-    console.error("A trial has no reward, so the run graded nothing for it.");
+  } else if (trials.length === 0 || trials.some((t) => !isGraded(t))) {
+    console.error("A trial has no valid reward. See its verifier log.");
+    process.exitCode = 1;
+  } else if (agent === "oracle" && trials.some((t) => t.reward !== 1)) {
+    console.error("A reference solution did not pass its grader.");
     process.exitCode = 1;
   } else if (agent === "broken") {
     // A wrong solution shows the grader works only when the hidden test fails.

@@ -1,0 +1,19 @@
+[metadata]
+id = "B06"
+tier = "advanced"
+goal = "Undo and redo edits in the correct scope and invalidate redo after a new edit."
+scope = "docs-next"
+primary = "documents-and-drives/undo-and-redo"
+pages = [
+  "documents-and-drives/undo-and-redo",
+  "documents-and-drives/reactor-client-reference",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

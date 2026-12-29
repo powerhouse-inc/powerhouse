@@ -1,4 +1,7 @@
-import { canonicalJson, compareCodeUnits } from "../../kernel/primitives.js";
+import {
+  canonicalJson,
+  compareCodeUnits,
+} from "@powerhousedao/shared/definition/kernel";
 
 /**
  * What a subgraph claims in the supergraph, as the host's ownership rules

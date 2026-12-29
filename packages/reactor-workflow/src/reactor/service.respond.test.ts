@@ -1,6 +1,5 @@
 // Synchronous replies (#3218): `run.respond` / `run.stop` answer the request a
 // run holds, a sync webhook delivery or a `/sync` resume, through the worker.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   armWebhook,
@@ -19,6 +18,7 @@ import {
   type StepSpec,
 } from "../../test/helpers/waitpoints.js";
 import { runResponseReply } from "./service.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const ORIGIN_SAFE = {
   "x-content-type-options": "nosniff",
@@ -478,7 +478,7 @@ describe("a /sync resume", () => {
     const { runId, token } = await waitingRun("wf-sync-disabled");
     suite.documents.apply(
       "wf-sync-disabled",
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
 
     const { status, reply } = await suite.service.resumeWaitpointByTokenSync(

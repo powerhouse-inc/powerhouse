@@ -7,7 +7,7 @@ description: Convert legacy document models, legacy subgraphs, and operation err
 
 `ph migrate --document-models` converts legacy document models into models declared with `defineDocumentModel`. It also rewrites models that already use `defineDocumentModel` but declare their operation errors as an object. `ph migrate --subgraphs` converts legacy subgraphs into classes that extend `Subgraph`. Neither flag upgrades a dependency.
 
-`ph migrate` without these flags converts nothing. It moves the project to a Powerhouse release. It updates the Powerhouse packages in `package.json` and the project files, installs the dependencies, and regenerates code.
+`ph migrate` without these flags converts nothing. It moves the project to a Powerhouse release. It updates the Powerhouse packages in `package.json` and the project files, installs the dependencies, and updates the exports of the project's modules. It leaves the code of legacy document models and legacy subgraphs as it is, keeps them exported, and prints a warning that names them. The one exception is an old import of `generateMock` in a model's `tests/` folder, which it changes to `document-model/mock`.
 
 ## Prepare the project
 
@@ -107,7 +107,7 @@ The converter never changes a name or a code. It refuses a model whose errors `p
 | A name that isn't in PascalCase. | Rename the error to the name in the message. |
 | A generated error class that the project's code imports but no operation declares, when its code isn't in SCREAMING_SNAKE_CASE. | Declare the error on the operations that throw it. If nothing throws it, remove the class. |
 
-For a model that is a document in the Vetra drive, make the fix in that document, for example with `SET_OPERATION_ERROR_CODE`. Without Vetra, edit `<name>.json`. `ph model check` warns about a code in another case with `PH-DM-ERROR-CODE-FORMAT`, so you can find them before you convert.
+Make the fix in `<name>.json`, then migrate again. `ph model check` warns about a code in another case with `PH-DM-ERROR-CODE-FORMAT`, so you can find them before you convert.
 
 ## Rewrite operation errors declared as an object
 
@@ -155,7 +155,7 @@ The rewrite changes these files:
 
 While one model still declares its errors as an object, no legacy document model is converted. The output names the model to rewrite first.
 
-`ph migrate` without flags loads every model to regenerate code, so it stops at `Re-generating code...` when one declares its errors as an object. The packages are already upgraded then. Run `ph migrate --document-models`, and then `ph generate all`.
+`ph migrate` without flags loads every model to update the exports, so it stops at `Updating the barrels and the manifest...` when one declares its errors as an object. The packages are already upgraded then. Run `ph migrate --document-models`, and then `ph migrate` again.
 
 ### Fix a model the rewrite refuses
 
@@ -205,4 +205,4 @@ A subgraph that cannot keep the same schema is left as it is, with the reason. S
 4. Update code outside the project. A package that imports a converted model through `<package>/document-models/<name>` now finds only `<Name>`, `<Name>V<n>` and the upgrade manifest there. The converter rewrites imports in this project only.
 5. Run the project in development. The legacy warning lists what is left to convert.
 
-After the conversion, the files are the model's only source. If the model is also a document in the Vetra drive, Vetra's codegen no longer regenerates it, because the model's files already declare its document type. Change the model in its files, as [Create a document model](../02-document-models/02-create-a-document-model.md) describes.
+After the conversion, the files are the model's only source. Change the model in its files, as [Create a document model](../02-document-models/02-create-a-document-model.md) describes.

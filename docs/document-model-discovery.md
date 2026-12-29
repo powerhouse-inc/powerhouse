@@ -16,11 +16,11 @@ Discovery reads `documentModelsDir` (default `./document-models`) and classifies
 
 Discovery never reads the generated barrels (`document-models/index.ts`, `document-models.ts`, `upgrade-manifests.ts`). A model directory, or an entry, whose real path leaves the package is refused. `defineDocumentModel` directory aliases that reach the same module, including in-package symlinks, are loaded once.
 
-Codegen generates a stored model inside `documentModelsDir`, next to its specification, and always writes the barrels to `./document-models`, the package's `document-models` subpath. In `./document-models`, generated code imports models through the `document-models/*` alias as before. In any other `documentModelsDir`, where no alias exists, generated model code, editors and the barrels import models by relative path.
+Codegen scaffolds a model inside `documentModelsDir` and always writes the barrels to `./document-models`, the package's `document-models` subpath. In `./document-models`, editors import models through the `document-models/*` alias. In any other `documentModelsDir`, where no alias exists, editors and the barrels import models by relative path.
 
 ## Generation
 
-Every generation command (single model, `--all`, editors, `ph generate`, Vetra's processor) loads the whole inventory first and finishes through one barrel writer, so both styles are exported once each. When an entry cannot be loaded or the declaration scan finds a model that no entry exports, nothing is written. A model directory that is unreadable, or whose entry exports no model, keeps every manifest entry. The writer rebuilds the barrels on each run; it refuses to remove a statement it did not write, and it keeps an existing `export { documentModels } from "./document-models.js"` without adding one elsewhere.
+Every generation command (a new model, `--dir`, `--all`, editors) loads the whole inventory first and finishes through one barrel writer. A command that would need a legacy model refuses before it writes anything, with an error that names `ph migrate --document-models --subgraphs`. A new model beside a legacy one is scaffolded, and `ph migrate` without flags updates the barrels; both keep the legacy model's exports, so both styles are exported once each. When an entry cannot be loaded or the declaration scan finds a model that no entry exports, nothing is written. A model directory that is unreadable, or whose entry exports no model, keeps every manifest entry. The writer rebuilds the barrels on each run; it refuses to remove a statement it did not write, and it keeps an existing `export { documentModels } from "./document-models.js"` without adding one elsewhere.
 
 ## Converting a legacy model
 

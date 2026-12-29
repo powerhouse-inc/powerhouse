@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { generateId, setSlug } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -16,7 +16,7 @@ import {
   createTestOperationStore,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 const DOCUMENT_OPERATIONS = 24;
 
@@ -50,7 +50,7 @@ describe("rebuilding the header scope", () => {
     keyframeStore = setup.keyframeStore;
     cleanup = setup.cleanup;
     registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
 
     docId = generateId();
     await store.apply(docId, DOC_TYPE, "document", BRANCH, 0, (txn) => {
@@ -68,7 +68,7 @@ describe("rebuilding the header scope", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });

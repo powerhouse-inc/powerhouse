@@ -1,12 +1,7 @@
 // checkConnection over fixture pieces served by a local npm and CDN, a real
 // PGlite-backed secret store and an in-process reactor holding the connections.
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
-import {
-  actions,
-  type ConnectionAuthType,
-  type ConnectionDocument,
-} from "@powerhousedao/workflow/document-models/connection";
-import type { Action } from "document-model";
+import type { Action, GlobalStateOf, DocumentOf } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   connectionReactor,
@@ -24,6 +19,10 @@ import {
   type PieceWorker,
 } from "../pieces/index.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Connection } from "@powerhousedao/workflow/document-models/connection";
+
+type ConnectionAuthType = GlobalStateOf<typeof Connection>["authType"];
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 let service: WorkflowRuntimeService;
 let reactor: InProcessReactorClientModule;
@@ -184,18 +183,29 @@ async function makeConnection(
         await service.secrets()
       ).create({ value: "fixture-secret", label: "password", ownerId: id })
     ).ref;
-  const list: Action[] = [actions.setConnector({ connectorId, authType })];
+  const list: Action[] = [
+    Connection.actions.setConnector({ connectorId, authType }),
+  ];
   if (!empty) {
-    list.push(actions.setConfig({ config: { host: "imap.example.com" } }));
+    list.push(
+      Connection.actions.setConfig({ config: { host: "imap.example.com" } }),
+    );
     if (secretRef) {
       list.push(
-        actions.setSecretRef({ id: "sr-1", name: "password", ref: secretRef }),
+        Connection.actions.setSecretRef({
+          id: "sr-1",
+          name: "password",
+          ref: secretRef,
+        }),
       );
     }
   }
   if (configured) {
     list.push(
-      actions.recordCheckResult({ status: "OK", checkedAt: FIXED_NOW }),
+      Connection.actions.recordCheckResult({
+        status: "OK",
+        checkedAt: FIXED_NOW,
+      }),
     );
   }
   list.push(...extra);
@@ -256,7 +266,7 @@ describe("WorkflowRuntimeService.checkConnection", () => {
   it("writes no label that the connection already holds", async () => {
     const id = await makeConnection({
       extra: [
-        actions.setAccountLabel({
+        Connection.actions.setAccountLabel({
           accountLabel: "pass-account @ imap.example.com",
         }),
       ],
@@ -274,7 +284,9 @@ describe("WorkflowRuntimeService.checkConnection", () => {
   it("passes the check and keeps the previous label when labelling throws", async () => {
     const id = await makeConnection({
       connectorId: `${PIECES.labelThrows.name}#labelThrows`,
-      extra: [actions.setAccountLabel({ accountLabel: "ops@example.com" })],
+      extra: [
+        Connection.actions.setAccountLabel({ accountLabel: "ops@example.com" }),
+      ],
     });
     const before = (await operationTypes(id)).length;
 
@@ -513,7 +525,10 @@ describe("WorkflowRuntimeService.checkConnection", () => {
   it("refuses a revoked connection, every time, without recording anything", async () => {
     const id = await makeConnection({
       extra: [
-        actions.recordCheckResult({ status: "REVOKED", checkedAt: FIXED_NOW }),
+        Connection.actions.recordCheckResult({
+          status: "REVOKED",
+          checkedAt: FIXED_NOW,
+        }),
       ],
     });
     const before = (await operationTypes(id)).length;

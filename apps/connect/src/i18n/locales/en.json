@@ -73,10 +73,6 @@
         "allSelected": "All documents are selected"
       }
     },
-    "downloadDocumentWithErrors": {
-      "title": "Your document contains errors",
-      "body": "Your document contains structure errors. Do you want to export it anyway?"
-    },
     "openFileDocuments": {
       "title_one": "Open document",
       "title_other": "Open documents",

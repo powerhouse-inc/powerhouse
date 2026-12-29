@@ -1041,7 +1041,7 @@ const scenarios: Scenario[] = [
               driveDocumentModelModule.actions.addFile({
                 id: deterministicId("file", i * 100 + level),
                 name: `File at Level ${level}`,
-                documentType: "powerhouse/document-model",
+                documentType: "test/sample",
                 parentFolder,
               }),
             ]),

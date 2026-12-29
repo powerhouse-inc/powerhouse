@@ -27,7 +27,7 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 
 export type ParityItem = {
   __typename?: "ParityItem";
@@ -38,13 +38,13 @@ export type ParityItem = {
 
 export type ParityGlobalState = {
   __typename?: "ParityState";
-  title: string | null | undefined;
+  title: string | null;
   todos: ParityItem[];
 };
 
 export type ParityLocalState = {
   __typename?: "ParityLocalState";
-  note: string | null | undefined;
+  note: string | null;
 };
 
 export type ParityPHState = PHBaseState & {

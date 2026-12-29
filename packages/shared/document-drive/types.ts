@@ -1,15 +1,23 @@
 import type {
+  DocumentModelModule,
+  PHBaseState,
+  PHDocument,
+} from "document-model";
+import type {
   DocumentDriveGlobalState,
   DocumentDriveLocalState,
-} from "./gen/schema/types.js";
-import type { DocumentModelModule, PHBaseState } from "document-model";
+} from "./schema/types.js";
 
-export * from "./gen/types.js";
+export * from "./action-types.js";
+export * from "./schema/types.js";
 export * from "./src/types.js";
+
 export type DocumentDrivePHState = PHBaseState & {
   global: DocumentDriveGlobalState;
   local: DocumentDriveLocalState;
 };
+
+export type DocumentDriveDocument = PHDocument<DocumentDrivePHState>;
 
 export type DriveDocumentModelModule =
   DocumentModelModule<DocumentDrivePHState>;

@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -7,7 +7,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 describe("a new document's header revision", () => {
   const reactors: IReactor[] = [];
@@ -23,7 +23,7 @@ describe("a new document's header revision", () => {
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
           driveDocumentModelModule as never,
-          documentModelDocumentModelModule,
+          Sample,
         ]),
       )
       .withSigner((await TestP256Signer.create()).asISigner())
@@ -52,7 +52,7 @@ describe("a new document's header revision", () => {
 
     const created = await reactor.createEmpty(DOCUMENT_MODEL);
     const handle = await reactor.write.execute(created.header.id, "main", [
-      documentModelDocumentModelModule.actions.setModelName({ name: "Named" }),
+      Sample.actions.setSampleName({ name: "Named" }),
     ]);
     const executed = await handle.document();
     const [read] = await reactor.getMany([created.header.id]);

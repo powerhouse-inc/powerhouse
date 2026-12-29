@@ -12,6 +12,8 @@
 import {
   type IReactorClient,
   type IRelationalDb,
+  type ISyncInspector,
+  type ISyncManager,
   type JobInfo,
   JobStatus,
 } from "@powerhousedao/reactor";
@@ -21,9 +23,8 @@ import {
   REACTOR_DRIVE_SUBGRAPH_NAME,
   reactorDriveSubgraphTypeDefs,
 } from "@powerhousedao/reactor-drive/subgraph";
-import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import type { ILogger } from "document-model";
 import { type DocumentNode, type GraphQLSchema, Kind, parse } from "graphql";
 import { gql } from "graphql-tag";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -60,6 +61,7 @@ import type {
   SubgraphClass,
 } from "../src/graphql/types.js";
 import type { AuthContext, AuthService } from "../src/services/auth.service.js";
+import { baseDocumentModels } from "../src/packages/base-document-models.js";
 import { PackageManager } from "../src/packages/package-manager.js";
 import type { ISubscribablePackageLoader } from "../src/packages/types.js";
 import { setupEventListeners } from "../src/packages/package-listeners.js";
@@ -707,7 +709,7 @@ describe("GraphQLManager", () => {
       expect(httpAdapter.mount).toHaveBeenCalledWith(
         "/graphql/stream",
         expect.any(Function),
-        { exact: true },
+        { prefix: true },
       );
     });
 
@@ -719,7 +721,7 @@ describe("GraphQLManager", () => {
       expect(httpAdapter.mount).toHaveBeenCalledWith(
         "/api/v1/graphql/stream",
         expect.any(Function),
-        { exact: true },
+        { prefix: true },
       );
     });
 
@@ -2658,6 +2660,107 @@ describe("GraphQLManager", () => {
     });
   });
 
+  // ── remote sync source ───────────────────────────────────────────────────
+
+  describe("remote sync source", () => {
+    const OPERATOR = "0x00000000000000000000000000000000000000aa";
+
+    function remoteSync() {
+      const inspectRemotes = vi.fn(() => Promise.resolve([]));
+      return {
+        inspectRemotes,
+        source: {
+          inspector: { inspectRemotes } as unknown as ISyncInspector,
+          jwtHandler: () => Promise.resolve("host-bearer"),
+        },
+      };
+    }
+
+    it("reaches the core reactor subgraph's remote-drive fields", async () => {
+      const { inspectRemotes, source } = remoteSync();
+      const { manager } = makeHarness({
+        remoteSync: source,
+        syncManager: { list: () => [] } as unknown as ISyncManager,
+        authorizationService: createAuthorizationService({
+          admins: [OPERATOR],
+          defaultProtection: false,
+          policy: AuthorizationPolicy.OPEN,
+        }),
+      });
+      await initAndFlush(manager, [ReactorSubgraph]);
+
+      const reactor = manager.getSubgraphByName("r") as ReactorSubgraph;
+      const query = reactor.resolvers.Query as unknown as Record<
+        string,
+        (parent: unknown, args: unknown, ctx: Context) => Promise<unknown>
+      >;
+      expect(
+        await query.remotes(undefined, {}, {
+          user: { address: OPERATOR },
+        } as Context),
+      ).toEqual([]);
+      expect(inspectRemotes).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not handed to a package subgraph, nor to a package's reactor subgraph", async () => {
+      const { source } = remoteSync();
+      const { manager } = makeHarness({ remoteSync: source });
+      await initAndFlush(manager);
+
+      const received: SubgraphArgs[] = [];
+      class CapturingSubgraph extends BaseSubgraph {
+        override name = "capturing";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      class PackageReactorSubgraph extends ReactorSubgraph {
+        override name = "package-r";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      await manager.registerSubgraph(
+        CapturingSubgraph,
+        "graphql",
+        false,
+        "pkg",
+      );
+      await manager.registerSubgraph(
+        PackageReactorSubgraph,
+        "graphql",
+        false,
+        "pkg",
+      );
+
+      expect(received).toHaveLength(2);
+      for (const args of received) expect(args.remoteSync).toBeUndefined();
+    });
+
+    it("is not handed to a subclass of the reactor subgraph registered without a package", async () => {
+      const { source } = remoteSync();
+      const { manager } = makeHarness({ remoteSync: source });
+      await initAndFlush(manager);
+
+      const received: SubgraphArgs[] = [];
+      class HostReactorSubgraph extends ReactorSubgraph {
+        override name = "host-r";
+        constructor(args: SubgraphArgs) {
+          super(args);
+          received.push(args);
+        }
+      }
+      // It inherits the marker static, but does not own it.
+      expect(HostReactorSubgraph.coreRemoteSync).toBe(true);
+      await manager.registerSubgraph(HostReactorSubgraph, "graphql");
+
+      expect(received).toHaveLength(1);
+      expect(received[0]?.remoteSync).toBeUndefined();
+    });
+  });
+
   // ── mount path & name ownership (issue #2972) ─────────────────────────────
 
   describe("mount path & name ownership (issue #2972)", () => {
@@ -4229,11 +4332,7 @@ describe("GraphQLManager", () => {
     });
 
     it("admits the base models against the real core subgraphs", async () => {
-      const models = [
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-        reactorDriveDocumentModelModule,
-      ] as unknown as DocumentModelModule[];
+      const models = baseDocumentModels.map(([, model]) => model);
       const harness = makeModelsHarness(models);
 
       await initAndFlush(harness.manager, [
@@ -4642,7 +4741,6 @@ describe("GraphQLManager", () => {
         expect.stringContaining('TodoListQueries (owned by "todo-list")'),
       );
 
-      // As editing the model in Vetra does.
       await flush(harness.manager.regenerateDocumentModelSubgraphs());
       await flush(harness.manager.updateRouter());
 
@@ -4762,11 +4860,9 @@ describe("GraphQLManager", () => {
     });
 
     it("excludes nothing among the real core subgraphs and base models", async () => {
-      const harness = makeOwnershipHarness([
-        driveDocumentModelModule,
-        documentModelDocumentModelModule,
-        reactorDriveDocumentModelModule,
-      ] as unknown as DocumentModelModule[]);
+      const harness = makeOwnershipHarness(
+        baseDocumentModels.map(([, model]) => model),
+      );
       await initAndFlush(harness.manager, [
         AnalyticsSubgraph,
         ReactorSubgraph,

@@ -1,3 +1,11 @@
-export { Connection as ConnectionV1 } from "./connection/v1/module.js";
+/**
+ * WARNING: DO NOT EDIT
+ * This file is auto-generated and updated by codegen
+ */
+import * as modelSource0 from "./connection/index.js";
+import * as modelSource1 from "./workflow/index.js";
+
 export { upgradeManifests } from "./upgrade-manifests.js";
-export { Workflow as WorkflowV1 } from "./workflow/v1/module.js";
+
+export const ConnectionV1 = modelSource0.Connection;
+export const WorkflowV1 = modelSource1.Workflow;

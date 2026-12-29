@@ -160,6 +160,37 @@ export function deduplicateOperations(
   return operationsDedupedById;
 }
 
+/**
+ * The rows to upload, as runs of one scope. A reactor-drive's folders are in
+ * the `document` scope and `global` rows change them too, so a document with
+ * recorded rows is uploaded in the order it was written.
+ */
+function uploadRuns({
+  document,
+  ...domain
+}: DocumentOperations): Operation[][] {
+  const scopes = Object.values(domain).filter((rows) => rows !== undefined);
+  if (!document?.length) return scopes;
+
+  const timed = [document, ...scopes].flatMap((rows) => {
+    // Never before the row above it, so each scope keeps its own order.
+    let at = "";
+    return rows.map((row) => {
+      if (row.timestampUtcMs > at) at = row.timestampUtcMs;
+      return { row, at };
+    });
+  });
+  timed.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+
+  const runs: Operation[][] = [];
+  for (const { row } of timed) {
+    const run = runs.at(-1);
+    if (run?.[0].action.scope === row.action.scope) run.push(row);
+    else runs.push([row]);
+  }
+  return runs;
+}
+
 export async function uploadOperations(
   documentId: string,
   allOperations: DocumentOperations,
@@ -180,9 +211,7 @@ export async function uploadOperations(
   );
 
   // Calculate total operations for progress tracking
-  const allOperationsArray = Object.values(allOperations).filter(
-    (ops): ops is Operation[] => ops !== undefined,
-  );
+  const allOperationsArray = uploadRuns(allOperations);
   const totalOperations = allOperationsArray.reduce(
     (total, operations) => total + operations.length,
     0,

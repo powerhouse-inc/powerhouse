@@ -21,7 +21,7 @@ function op(index: number, skip: number, name: string): Operation {
     timestampUtcMs: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
     action: {
       id: `a-${name}`,
-      type: "ADD_MODULE",
+      type: "ADD_ITEM",
       scope: "global",
       timestampUtcMs: new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString(),
       input: { id: name },

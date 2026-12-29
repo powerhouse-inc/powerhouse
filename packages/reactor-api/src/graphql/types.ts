@@ -3,7 +3,9 @@ import type {
   IReactorClient,
   IReactorReadClient,
   IRelationalDb,
+  ISyncInspector,
   ISyncManager,
+  JwtHandler,
   SyncScopeGate,
 } from "@powerhousedao/reactor";
 import type { GraphQLManager } from "@powerhousedao/reactor-api";
@@ -16,12 +18,16 @@ import type { IncomingHttpHeaders } from "http";
 import type { IAuthorizationService } from "../services/authorization.service.js";
 import type { ICredentialInvalidator } from "../services/auth.service.js";
 import type { DocumentPermissionService } from "../services/document-permission.service.js";
+import type { SyncSessionHandle } from "../services/sync-session.js";
 import type { ReadableDocumentsLike } from "../services/readable-documents.js";
 import type { BaseSubgraph } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
 import type { RequestClients } from "./request-clients.js";
 
-export type { RequestClients } from "./request-clients.js";
+export type {
+  DelegatedSignerResolver,
+  RequestClients,
+} from "./request-clients.js";
 
 export type SubgraphClass = typeof BaseSubgraph;
 
@@ -74,6 +80,25 @@ export type ISubgraph = {
   onDisconnect?: () => Promise<void>;
 };
 
+/** See {@link SubgraphArgs.remoteSync}. */
+export type RemoteSyncSource = {
+  /** Cursors and health per remote, the ones that did not connect included. */
+  readonly inspector?: ISyncInspector;
+  /**
+   * The bearer this host presents to a peer: the same handler as the
+   * reactor's `withJwtHandler`, so `GET /d/<drive>` and the sync channel
+   * sign as one identity.
+   */
+  readonly jwtHandler?: JwtHandler;
+  /**
+   * The session outgoing sync signs as, when it is the app key under a
+   * credential a person approves (`sync.session`); `jwtHandler` is then its
+   * handler.
+   * Absent: `syncSessionApproval` and `syncSessionStatus` refuse.
+   */
+  readonly session?: SyncSessionHandle;
+};
+
 export type SubgraphArgs = {
   /**
    * The read half, for setup-time lookups (schema building, model lookup).
@@ -82,8 +107,8 @@ export type SubgraphArgs = {
    */
   readClient?: IReactorReadClient;
   /**
-   * @deprecated The facade over both halves, kept for one release for
-   * subgraphs that still call it. Use `readClient` and `ctx.clients`.
+   * @deprecated The facade over both halves, for subgraphs that still call
+   * it. Use `readClient` and `ctx.clients`.
    */
   reactorClient?: IReactorClient;
   /**
@@ -116,6 +141,14 @@ export type SubgraphArgs = {
   attachments?: IAttachmentClientProvider;
   /** Read only by `InspectionSubgraph`, registered only when this is set. */
   inspection?: IReactorInspectionSource;
+  /**
+   * What the reactor subgraph's remote-drive fields reach besides the sync
+   * manager. Absent: rows carry no cursor times, remotes that did not connect
+   * are not listed, and a peer's drive info is read anonymously. Set for the
+   * core reactor subgraph only, since its `jwtHandler` mints this host's
+   * bearer for any audience; every other subgraph gets undefined.
+   */
+  remoteSync?: RemoteSyncSource;
   /**
    * Evicts the host's cached credential checks, e.g. from a package's
    * credential-revoke mutation, so a revoked credential is refused on the

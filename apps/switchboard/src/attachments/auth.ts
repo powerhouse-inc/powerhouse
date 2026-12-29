@@ -1,4 +1,8 @@
-import type { AuthContext, AuthService } from "@powerhousedao/reactor-api";
+import {
+  runAsCaller,
+  type AuthContext,
+  type AuthService,
+} from "@powerhousedao/reactor-api";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 /**
@@ -74,7 +78,12 @@ export function requireAuth(
   return async (req, res, body) => {
     let result;
     try {
-      result = await authService.verifyBearer(req.headers.authorization);
+      // Attachments take a host session token, as GraphQL does; a bearer
+      // must name this host (F3g).
+      result = await authService.verifyBearer(req.headers.authorization, {
+        hostSessions: true,
+        request: req,
+      });
     } catch {
       res.statusCode = 500;
       res.setHeader("Content-Type", "application/json");
@@ -87,6 +96,8 @@ export function requireAuth(
       res.statusCode = result.status;
       const contentType = result.headers.get("content-type");
       if (contentType) res.setHeader("Content-Type", contentType);
+      const challenge = result.headers.get("www-authenticate");
+      if (challenge) res.setHeader("WWW-Authenticate", challenge);
       res.end(body);
       return;
     }
@@ -103,9 +114,12 @@ export function requireAuth(
       }
     }
 
-    await handler(req, res, body, {
-      user: result.user,
-      authEnabled: result.auth_enabled,
-    });
+    // A host session's request runs in its scope: it administers nothing.
+    await runAsCaller(result.user, () =>
+      handler(req, res, body, {
+        user: result.user,
+        authEnabled: result.auth_enabled,
+      }),
+    );
   };
 }

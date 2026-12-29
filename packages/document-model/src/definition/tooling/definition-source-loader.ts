@@ -13,13 +13,11 @@ import {
   rejectionReceived,
   snapshotArray,
   snapshotRecord,
-} from "../kernel/data-properties.js";
-import {
   compareDefinitionPaths,
   describeReceived,
   sortDefinitionDiagnostics,
-} from "../kernel/diagnostics.js";
-import { compareCodeUnits } from "../kernel/primitives.js";
+  compareCodeUnits,
+} from "@powerhousedao/shared/definition/kernel";
 import {
   compareDefinitionSources,
   type InternalResolution,

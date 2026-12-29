@@ -1,10 +1,11 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the Connection model. ../index.ts materializes it as ConnectionV1.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { connectionModel } from "./definition.js";
+import { connectionConnection } from "./modules/connection.js";
+import { connectionConfig } from "./modules/config.js";
+import { connectionHealth } from "./modules/health.js";
+
+export const connectionV1 = connectionModel.version({
+  modules: [connectionConnection, connectionConfig, connectionHealth],
+});

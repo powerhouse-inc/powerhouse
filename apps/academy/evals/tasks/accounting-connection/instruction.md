@@ -1,0 +1,5 @@
+Several invoice workflows use the same accounting account. Let an admin connect it once, verify the key and see the company name in the connection picker. Our “Look up invoice” action should use that connection. When the admin replaces the key, existing workflows must keep working with the new one. Keep credentials out of the workflow and its output.
+
+Finish the existing `@ledger/piece-accounting` piece under `pieces/accounting/`. The admin form expects a custom connection with a public `baseUrl` and secret `apiKey`. Validate it against `GET /company` and use the verified `company` as the picker label. The supplied service client in `client.ts` sends the required bearer header. `testing/accounting-service.ts` provides a local server and key rotation for offline checks.
+
+Keep the `look-up-invoice` action input to `{ invoiceId }`. Return the service's `{ invoiceId, amountCents }` on success. Two published workflows use this action and share a connection. The host owns the connection document and rotates the secret behind its reference. Neither workflow should need a new publish. Keep key values out of workflow documents, step inputs and outputs.

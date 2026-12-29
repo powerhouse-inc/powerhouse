@@ -10,7 +10,12 @@ import {
   reactorWorkerModeRequested,
   test,
 } from "./helpers/fixtures.js";
-import { createDocument, navigateToVetraDrive } from "./helpers/document.js";
+import {
+  createDocument,
+  navigateToVetraDrive,
+  specifications,
+} from "./helpers/document.js";
+import { signedWriter } from "./helpers/signed-writer.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
 import { waitForAppReady } from "./helpers/wait.js";
 
@@ -265,11 +270,14 @@ test.describe("reactor worker multi-tab", () => {
     const driveId = await resolveDriveId(tabs[0].url());
 
     const documentName = `multi-tab-${Date.now()}`;
-    await createDocument(tabs[0], "powerhouse/document-model", documentName);
+    await createDocument(tabs[0], "powerhouse/app", documentName);
 
     for (const tab of tabs.slice(1)) {
       await expect(
-        tab.getByRole("heading", { name: documentName, level: 3, exact: true }),
+        specifications(tab).getByRole("button", {
+          name: documentName,
+          exact: true,
+        }),
       ).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
     }
 
@@ -320,15 +328,10 @@ test.describe("reactor worker multi-tab", () => {
 
     // Server -> client: a document created on the switchboard fans out to
     // every tab through the same single worker.
-    const created = await gql<{ createEmptyDocument?: { id: string } }>(
-      `mutation($parentId: String) { createEmptyDocument(documentType: "powerhouse/document-model", parentIdOrSlug: $parentId) { id } }`,
-      { parentId: driveId },
-    );
-    const createdId = created.data?.createEmptyDocument?.id;
-    expect(
-      createdId,
-      `createEmptyDocument failed: ${JSON.stringify(created.errors)}`,
-    ).toBeTruthy();
+    // Written by a client that signs: the switchboard signs none for it.
+    const writer = await signedWriter(REACTOR_GRAPHQL_URL.replace(/\/r$/, ""));
+    const createdId = await writer.create("powerhouse/reactor-group", driveId);
+    expect(createdId).toBeTruthy();
 
     for (const tab of tabs) {
       await expect

@@ -1,10 +1,9 @@
-import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
-import { extractProcessorDocuments } from "@powerhousedao/vetra/codegen";
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -29,24 +28,21 @@ import { startGeneratePiece } from "../src/services/generate-piece.js";
 import { startGenerateProcessor } from "../src/services/generate-processor.js";
 import { startGenerateSubgraph } from "../src/services/generate-subgraph.js";
 import type { GeneratePieceArgs } from "../src/types.js";
+import { createProject, linkPackages, writeJson } from "./generated-project.js";
+import { writeLegacyModel } from "./legacy-model.js";
 import { copyLegacySubgraph } from "./subgraph-project.js";
 
-const SUBGRAPH_MODULE_SPEC = join(
-  import.meta.dirname,
-  "../../../packages/vetra/document-models/subgraph-module/subgraph-module.json",
-);
 let base: string;
 let root: string;
 let logged: string[];
 let warned: string[];
 
-const common = { document: undefined, dir: undefined, debug: undefined };
+const common = { dir: undefined, debug: undefined };
 const editorArgs = (overrides: object) => ({
   ...common,
   name: undefined,
   documentType: undefined,
   all: false,
-  extract: false,
   ...overrides,
 });
 const processorArgs = (overrides: object) => ({
@@ -56,14 +52,12 @@ const processorArgs = (overrides: object) => ({
   documentTypes: [],
   apps: ["switchboard" as const, "connect" as const],
   all: false,
-  extract: false,
   skipInstall: true,
   ...overrides,
 });
 const documentModelArgs = (overrides: object) => ({
   ...common,
   all: false,
-  extract: false,
   name: undefined,
   id: undefined,
   extension: undefined,
@@ -88,7 +82,6 @@ const subgraphArgs = (overrides: object) => ({
   ...common,
   name: undefined,
   all: false,
-  extract: false,
   force: false,
   skipInstall: true,
   ...overrides,
@@ -105,37 +98,18 @@ function readManifest() {
 const ids = (kind: "documentModels" | "editors" | "processors" | "subgraphs") =>
   readManifest()[kind].map((entry) => entry.id);
 
-// Scaffolds once: a legacy document model, an editor for it, a processor and a
-// legacy subgraph.
+// Scaffolds once: a document model with its editor, a processor and a subgraph.
 beforeAll(async () => {
-  base = realpathSync(mkdtempSync(join(tmpdir(), "ph-generate-modules-")));
-  writeFileSync(
-    join(base, "package.json"),
-    JSON.stringify(
-      {
-        name: "@acme/stockroom",
-        type: "module",
-        devDependencies: { "document-model": "6.0.0" },
-        peerDependencies: { "document-model": "6.0.0" },
-      },
-      null,
-      2,
-    ),
-  );
-  writeFileSync(
-    join(base, "tsconfig.json"),
-    JSON.stringify({ compilerOptions: { module: "nodenext" } }, null, 2),
-  );
+  base = await createProject();
+  writeJson(base, "package.json", {
+    name: "@acme/stockroom",
+    type: "module",
+    devDependencies: { "document-model": "6.0.0" },
+    peerDependencies: { "document-model": "6.0.0" },
+  });
   vi.spyOn(console, "log").mockImplementation(() => {});
   await startGenerateDocumentModel(
-    documentModelArgs({ document: SUBGRAPH_MODULE_SPEC }),
-    base,
-  );
-  await startGenerateEditor(
-    editorArgs({
-      name: "Subgraph Editor",
-      documentType: "powerhouse/subgraph",
-    }),
+    documentModelArgs({ name: "Subgraph Module", id: "powerhouse/subgraph" }),
     base,
   );
   await startGenerateProcessor(
@@ -146,7 +120,6 @@ beforeAll(async () => {
     }),
     base,
   );
-  copyLegacySubgraph(base, "stock");
   await startGenerateSubgraph(subgraphArgs({ name: "Stock" }), base);
   await startGeneratePiece(pieceArgs({ namePositional: "Stock Feed" }), base);
   vi.restoreAllMocks();
@@ -158,7 +131,10 @@ afterAll(() => {
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "ph-generate-modules-")));
-  cpSync(base, root, { recursive: true });
+  // On Windows cpSync copies a junction's target, which then misses its dependencies.
+  const linked = join(base, "node_modules");
+  cpSync(base, root, { recursive: true, filter: (path) => path !== linked });
+  linkPackages(root);
   logged = [];
   warned = [];
   vi.spyOn(console, "log").mockImplementation((line: string) => {
@@ -179,28 +155,12 @@ describe("ph-cli generate document-model", () => {
     await startGenerateDocumentModel(documentModelArgs({ all: true }), root);
 
     expect(ids("documentModels")).toEqual(["powerhouse/subgraph"]);
-    expect(logged).toContain('Regenerated document model "Subgraph Module"');
-  });
-
-  it("--all keeps the manifest's document models when a spec can't be parsed", async () => {
-    writeFileSync(
-      join(root, "document-models/subgraph-module/subgraph-module.json"),
-      JSON.stringify({ id: 1 }),
-    );
-    vi.spyOn(console, "error").mockImplementation(() => {});
-
-    await startGenerateDocumentModel(documentModelArgs({ all: true }), root);
-
-    expect(ids("documentModels")).toEqual(["powerhouse/subgraph"]);
-    expect(warned).toEqual([
-      expect.stringContaining("Skipped document-models/subgraph-module"),
-    ]);
-    expect(logged).not.toContain(
-      "No document models found in document-models/.",
+    expect(logged).toContain(
+      'Updated the exports of document model "Subgraph Module"',
     );
   });
 
-  it("--all keeps the manifest's document models when a directory has no spec", async () => {
+  it("--all keeps the manifest's document models when a directory exports no model", async () => {
     mkdirSync(join(root, "document-models/half-model"));
 
     await startGenerateDocumentModel(documentModelArgs({ all: true }), root);
@@ -223,12 +183,15 @@ describe("ph-cli generate document-model", () => {
   it.each([
     "subgraph-module",
     "document-models/subgraph-module",
-    "document-models/subgraph-module/subgraph-module.json",
-  ])("--dir %s regenerates the document model", async (dir) => {
+    "document-models/subgraph-module/index.ts",
+  ])("--dir %s updates the exports of the document model", async (dir) => {
+    const barrel = join(root, "document-models/index.ts");
+    writeFileSync(barrel, "export {};\n");
     await startGenerateDocumentModel(documentModelArgs({ dir }), root);
 
+    expect(readFileSync(barrel, "utf8")).toContain("./subgraph-module/");
     expect(logged).toContain(
-      'Regenerated document model "Subgraph Module" in document-models/subgraph-module',
+      "Updated the exports of document-models/subgraph-module",
     );
   });
 
@@ -243,16 +206,16 @@ describe("ph-cli generate document-model", () => {
     );
   });
 
-  it("--dir says when the spec file is missing", async () => {
-    rmSync(join(root, "document-models/subgraph-module/subgraph-module.json"));
+  it("--dir says when the directory exports no model", async () => {
+    mkdirSync(join(root, "document-models/half-model"));
 
     await expect(
       startGenerateDocumentModel(
-        documentModelArgs({ dir: "subgraph-module" }),
+        documentModelArgs({ dir: "half-model" }),
         root,
       ),
     ).rejects.toThrow(
-      "document-models/subgraph-module has no subgraph-module.json.",
+      "document-models/half-model has no index.ts that exports a document model.",
     );
   });
 });
@@ -283,35 +246,35 @@ describe("ph-cli generate editor", () => {
   it("--all keeps the manifest's editors", async () => {
     await startGenerateEditor(editorArgs({ all: true }), root);
 
-    expect(ids("editors")).toEqual(["subgraph-editor"]);
+    expect(ids("editors")).toEqual(["subgraph-module-editor"]);
     expect(logged).toEqual([
-      'Regenerated editor "Subgraph Editor" in editors/subgraph-editor',
+      'Updated editor "Subgraph Module Editor" in editors/subgraph-module-editor',
     ]);
   });
 
   it("--all keeps the manifest's editors when a module.ts can't be read", async () => {
     writeFileSync(
-      join(root, "editors", "subgraph-editor", "module.ts"),
-      'const id = "subgraph-editor";\nexport const SubgraphEditor = { config: { id } };\n',
+      join(root, "editors", "subgraph-module-editor", "module.ts"),
+      'const id = "subgraph-module-editor";\nexport const SubgraphModuleEditor = { config: { id } };\n',
     );
 
     await startGenerateEditor(editorArgs({ all: true }), root);
 
-    expect(ids("editors")).toEqual(["subgraph-editor"]);
+    expect(ids("editors")).toEqual(["subgraph-module-editor"]);
     expect(warned).toEqual([
-      expect.stringContaining("Skipped editors/subgraph-editor"),
+      expect.stringContaining("Skipped editors/subgraph-module-editor"),
     ]);
   });
 
   it.each([
-    "subgraph-editor",
-    "editors/subgraph-editor",
-    "editors/subgraph-editor/module.ts",
-  ])("--dir %s regenerates the editor", async (dir) => {
+    "subgraph-module-editor",
+    "editors/subgraph-module-editor",
+    "editors/subgraph-module-editor/module.ts",
+  ])("--dir %s updates the editor", async (dir) => {
     await startGenerateEditor(editorArgs({ dir }), root);
 
     expect(logged).toEqual([
-      'Regenerated editor "Subgraph Editor" in editors/subgraph-editor',
+      'Updated editor "Subgraph Module Editor" in editors/subgraph-module-editor',
     ]);
   });
 
@@ -331,7 +294,6 @@ describe("ph-cli generate editor", () => {
         allowedDocumentTypes: undefined,
         disableDragAndDrop: false,
         all: false,
-        extract: false,
       },
       root,
     );
@@ -342,14 +304,6 @@ describe("ph-cli generate editor", () => {
       "editors/stockroom-app is a drive app, not a document editor",
     );
   });
-
-  it("--extract writes a spec for the editor", async () => {
-    await startGenerateEditor(editorArgs({ extract: true }), root);
-
-    const specPath = join(root, "specs/editors/subgraph-editor.editor.phd");
-    expect(logged).toEqual([`Wrote ${specPath}`]);
-    expect(existsSync(specPath)).toBe(true);
-  });
 });
 
 describe("ph-cli generate processor", () => {
@@ -357,21 +311,17 @@ describe("ph-cli generate processor", () => {
     await startGenerateProcessor(processorArgs({ all: true }), root);
 
     expect(ids("processors")).toEqual(["stock-indexer"]);
-    expect(logged).toEqual([
-      "Regenerated processor in processors/stock-indexer",
-    ]);
+    expect(logged).toEqual(["Updated processor in processors/stock-indexer"]);
   });
 
   it.each([
     "stock-indexer",
     "processors/stock-indexer",
     "processors/stock-indexer/factory.ts",
-  ])("--dir %s regenerates the processor in place", async (dir) => {
+  ])("--dir %s updates the processor in place", async (dir) => {
     await startGenerateProcessor(processorArgs({ dir }), root);
 
-    expect(logged).toEqual([
-      "Regenerated processor in processors/stock-indexer",
-    ]);
+    expect(logged).toEqual(["Updated processor in processors/stock-indexer"]);
     expect(ids("processors")).toEqual(["stock-indexer"]);
     expect(readFileSync(join(root, "processors/switchboard.ts"), "utf8")).toBe(
       readFileSync(join(base, "processors/switchboard.ts"), "utf8"),
@@ -384,22 +334,6 @@ describe("ph-cli generate processor", () => {
     ).rejects.toThrow(
       'No directory in processors/ for --dir "processors": expected its name ("my-processor") or its path ("processors/my-processor").',
     );
-  });
-
-  it("--extract writes a spec with the processor's type and document types", async () => {
-    await startGenerateProcessor(processorArgs({ extract: true }), root);
-
-    const specPath = join(root, "specs/processors/stock-indexer.processor.phd");
-    expect(logged).toEqual([`Wrote ${specPath}`]);
-    expect(existsSync(specPath)).toBe(true);
-    const [doc] = extractProcessorDocuments(buildTsMorphProject(root));
-    expect(doc.state.global).toMatchObject({
-      name: "stock-indexer",
-      type: "relational",
-      documentTypes: [
-        expect.objectContaining({ documentType: "powerhouse/subgraph" }),
-      ],
-    });
   });
 });
 
@@ -421,7 +355,7 @@ describe("ph-cli generate subgraph", () => {
     await startGenerateSubgraph(subgraphArgs({ all: true }), root);
 
     expect(ids("subgraphs")).toEqual(["stock"]);
-    expect(logged).toEqual(['Regenerated subgraph "stock"']);
+    expect(logged).toEqual(['Updated the exports of subgraph "stock"']);
   });
 
   it("--all keeps the manifest's subgraphs when an index.ts can't be read", async () => {
@@ -439,11 +373,11 @@ describe("ph-cli generate subgraph", () => {
   });
 
   it.each(["stock", "subgraphs/stock"])(
-    "--dir %s regenerates the subgraph",
+    "--dir %s updates the exports of the subgraph",
     async (dir) => {
       await startGenerateSubgraph(subgraphArgs({ dir }), root);
 
-      expect(logged).toEqual(['Regenerated subgraph "stock"']);
+      expect(logged).toEqual(['Updated the exports of subgraph "stock"']);
     },
   );
 
@@ -456,7 +390,7 @@ describe("ph-cli generate subgraph", () => {
     await expect(
       startGenerateSubgraph(subgraphArgs({ dir: "stock" }), root),
     ).rejects.toThrow(
-      "Could not read subgraphs/stock/index.ts: expected a class extending BaseSubgraph with a string literal `name`.",
+      "Could not read subgraphs/stock/index.ts: expected a class extending Subgraph with a string literal `static subgraphName`.",
     );
   });
 
@@ -468,12 +402,63 @@ describe("ph-cli generate subgraph", () => {
     );
     expect(existsSync(join(root, "subgraphs", "subgraph-module"))).toBe(false);
   });
+});
 
-  it("--extract writes a spec for the subgraph", async () => {
-    await startGenerateSubgraph(subgraphArgs({ extract: true }), root);
+describe("ph-cli generate on a project with legacy modules", () => {
+  const files = () =>
+    Object.fromEntries(
+      readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter(
+          (entry) =>
+            entry.isFile() && !entry.parentPath.includes("node_modules"),
+        )
+        .map(({ parentPath, name }) => join(parentPath, name))
+        .map((path) => [path, readFileSync(path, "utf8")]),
+    );
 
-    const specPath = join(root, "specs/subgraphs/stock.subgraph.phd");
-    expect(logged).toEqual([`Wrote ${specPath}`]);
-    expect(existsSync(specPath)).toBe(true);
+  beforeEach(async () => {
+    await writeLegacyModel(root, "notes");
+    copyLegacySubgraph(root, "ledger");
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      "document-model --all",
+      () => startGenerateDocumentModel(documentModelArgs({ all: true }), root),
+    ],
+    [
+      "document-model --dir",
+      () =>
+        startGenerateDocumentModel(documentModelArgs({ dir: "notes" }), root),
+    ],
+    [
+      "editor --name",
+      () =>
+        startGenerateEditor(
+          editorArgs({ name: "Notes", documentType: "acme/notes" }),
+          root,
+        ),
+    ],
+    [
+      "subgraph --all",
+      () => startGenerateSubgraph(subgraphArgs({ all: true }), root),
+    ],
+    [
+      "subgraph --dir",
+      () => startGenerateSubgraph(subgraphArgs({ dir: "ledger" }), root),
+    ],
+    [
+      "subgraph --name",
+      () => startGenerateSubgraph(subgraphArgs({ name: "ledger" }), root),
+    ],
+  ])("%s names ph migrate and changes no file", async (_, run) => {
+    const before = files();
+
+    await expect(run()).rejects.toThrow(
+      "ph migrate --document-models --subgraphs",
+    );
+
+    expect(files()).toEqual(before);
+    expect(logged).toEqual([]);
   });
 });

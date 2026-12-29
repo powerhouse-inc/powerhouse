@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { compilerDiagnostics } from "../../src/definition/compiler/diagnostic-codes.js";
-import { dslDiagnostics } from "../../src/definition/dsl/diagnostic-codes.js";
-import { kernelDiagnostics } from "../../src/definition/kernel/diagnostic-codes.js";
-import { modelDiagnostics } from "../../src/definition/model/diagnostic-codes.js";
-import { subgraphDiagnostics } from "../../src/definition/subgraph/diagnostic-codes.js";
+import { compilerDiagnostics } from "@powerhousedao/shared/definition/compiler/diagnostic-codes";
+import { dslDiagnostics } from "@powerhousedao/shared/definition/dsl/diagnostic-codes";
+import { kernelDiagnostics } from "@powerhousedao/shared/definition/kernel/diagnostic-codes";
+import { modelDiagnostics } from "@powerhousedao/shared/definition/model/diagnostic-codes";
+import { subgraphDiagnostics } from "@powerhousedao/shared/definition/subgraph/diagnostic-codes";
 import { toolingDiagnostics } from "../../src/definition/tooling/diagnostic-codes.js";
 import { subgraphToolingDiagnostics } from "../../src/definition/tooling/subgraph/diagnostic-codes.js";
 

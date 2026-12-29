@@ -1,9 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import type { Action, Operation } from "@powerhousedao/shared/document-model";
 import {
   deriveOperationId,
   generateId,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { IDocumentMetaCache } from "../../../src/cache/document-meta-cache-types.js";
@@ -72,7 +72,7 @@ describe("Document Scope Cross-Scope Dependency Issue", () => {
     db = setup.db;
 
     registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
 
     config = {
       maxDocuments: 10,
@@ -109,7 +109,7 @@ describe("Document Scope Cross-Scope Dependency Issue", () => {
   describe("Scenario 1: document metadata behind a keyframe in another scope", () => {
     it("applies the document-scope operations that arrive after the keyframe", async () => {
       const docId = "staleness-test-doc-1";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       // Step 1: Create document (CREATE_DOCUMENT in document scope)
       await operationStore.apply(
@@ -229,7 +229,7 @@ describe("Document Scope Cross-Scope Dependency Issue", () => {
   describe("Scenario 2: Stale isDeleted flag from cached snapshot", () => {
     it("should demonstrate stale isDeleted from cached snapshot vs correct from DocumentMetaCache", async () => {
       const docId = "staleness-test-doc-2";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       // Step 1: Create document + UPGRADE_DOCUMENT
       await operationStore.apply(
@@ -320,7 +320,7 @@ describe("Document Scope Cross-Scope Dependency Issue", () => {
   describe("Scenario 3: Revision-specific document state during reshuffle", () => {
     it("should demonstrate rebuildAtRevision for historical document state during reshuffle", async () => {
       const docId = "staleness-test-doc-3";
-      const docType = "powerhouse/document-model";
+      const docType = "test/sample";
 
       // Step 1: Create document + UPGRADE_DOCUMENT (version 1)
       await operationStore.apply(

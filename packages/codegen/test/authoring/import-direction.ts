@@ -8,6 +8,10 @@ export function importDirectionViolations(
 ): string[] {
   const read = (file: string) =>
     overlay.get(file) ?? readFileSync(file, "utf8");
+  const existingParent = (file: string): string => {
+    const parent = dirname(file);
+    return existsSync(parent) ? parent : existingParent(parent);
+  };
   const walk = (dir: string): string[] => [
     ...(existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -19,7 +23,7 @@ export function importDirectionViolations(
         )
       : []),
     ...[...overlay.keys()].filter(
-      (file) => dirname(file) === dir && !existsSync(file),
+      (file) => !existsSync(file) && existingParent(file) === dir,
     ),
   ];
   const isTest = (file: string) =>
@@ -28,6 +32,12 @@ export function importDirectionViolations(
   const rel = (file: string) => posixPath(relative(root, file));
 
   const dm = join(root, "packages/document-model/src");
+  const shared = join(root, "packages/shared");
+  const sharedModel = join(shared, "document-model") + sep;
+  // The authoring kernel lives in shared; its tooling in document-model.
+  const kernelRoots = ["definition", "scalars"].map((dir) => join(shared, dir));
+  const inKernel = (file: string | undefined) =>
+    file !== undefined && kernelRoots.some((dir) => file.startsWith(dir + sep));
   const ranks: Record<string, number> = {
     scalars: 0,
     kernel: 1,
@@ -41,19 +51,33 @@ export function importDirectionViolations(
   };
   const siblings = new Set(["model", "subgraph"]);
   const layer = (file: string) => {
-    const parts = relative(dm, file).split(/[\\/]/);
-    if (parts[0] === "scalars") return "scalars";
-    if (parts[0] !== "definition") return "outside";
-    return parts.length === 2 && parts[1] === "index.ts" ? "entry" : parts[1];
+    if (inKernel(file)) {
+      const parts = relative(shared, file).split(/[\\/]/);
+      // definition/index.ts, kernel.ts and internal.ts, and scalars/index.ts.
+      if (
+        parts.length === 2 &&
+        (parts[0] === "definition" || parts[1] === "index.ts")
+      )
+        return "entry";
+      return parts[0] === "scalars" ? "scalars" : parts[1];
+    }
+    if (file.startsWith(join(dm, "definition", "tooling") + sep))
+      return "tooling";
+    // Only tooling is left in document-model: a kernel file added back here
+    // has no layer.
+    return file.startsWith(join(dm, "definition") + sep) ||
+      file.startsWith(join(dm, "scalars") + sep)
+      ? "unmapped"
+      : "outside";
   };
   const externalAllowed: Record<string, RegExp> = {
-    scalars: /^(@powerhousedao\/shared(?:\/document-model)?|zod)$/,
-    kernel: /^@powerhousedao\/shared\/document-model$/,
-    dsl: /^(@powerhousedao\/shared\/document-model|zod)$/,
-    compiler: /^(@powerhousedao\/shared\/document-model|zod|change-case)$/,
-    model: /^@powerhousedao\/shared\/document-model$/,
-    subgraph: /^(@powerhousedao\/shared\/document-model|zod)$/,
-    runtime: /^(@powerhousedao\/shared\/document-model|zod)$/,
+    scalars: /^zod$/,
+    kernel: /^$/,
+    dsl: /^zod$/,
+    compiler: /^(zod|change-case)$/,
+    model: /^$/,
+    subgraph: /^zod$/,
+    runtime: /^zod$/,
     tooling:
       /^(node:.*|@powerhousedao\/shared(?:\/.*)?|graphql(?:\/.*)?|zod|remeda)$/,
     entry: /^$/,
@@ -114,32 +138,39 @@ export function importDirectionViolations(
     return undefined;
   };
   const isCurrentForm = (path: string) =>
-    (/^clis\/ph-cli\/src\//.test(path) ||
-      /^packages\/codegen\/src\/.*(\/scaffold\/|definition-source)/.test(
-        path,
-      )) &&
-    !/\/model-generation\.ts$|\/schema-first\//.test(path);
-  const isFlagSwitch = (file: string) =>
-    /\/(?:(?:model|subgraph)-generation\.ts|services\/generate-(?:document-model|subgraph)\.ts)$/.test(
-      posixPath(file),
-    );
+    /^clis\/ph-cli\/src\//.test(path) ||
+    /^packages\/codegen\/src\/.*(\/scaffold\/|definition-source)/.test(path);
 
   const generation = [
     ...walk(join(root, "packages/codegen/src")),
     ...walk(join(root, "clis/ph-cli/src")),
   ].filter((file) => !isTest(file));
   const generationSet = new Set(generation);
+  // Legacy generation stays out of codegen: `ph generate` only scaffolds, and
+  // ph migrate alone reads the legacy form.
+  const isTextNode = (node: ts.Node) =>
+    ts.isStringLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    ts.isTemplateExpression(node);
+  /** The ph migrate converters, and the readers that recognize legacy modules. Add a new one here. */
+  const readsLegacyForm = (file: string) =>
+    /^packages\/codegen\/src\/(?:codegen\/(?:(?:document-model|subgraph)-migration[./]|migrate-layout-floor\.ts$)|utils\/legacy-document-models\.ts$)/.test(
+      rel(file),
+    );
   const files = [
     ...walk(join(dm, "definition")),
     ...walk(join(dm, "scalars")),
+    ...kernelRoots.flatMap(walk),
     ...generation,
   ];
 
   const compilerOptions = new Map<string | undefined, ts.CompilerOptions>();
   const host: ts.ModuleResolutionHost = {
     ...ts.sys,
-    fileExists: (file) => overlay.has(file) || ts.sys.fileExists(file),
-    readFile: (file) => overlay.get(file) ?? ts.sys.readFile(file),
+    // TypeScript asks with "/" on Windows too; the overlay's keys use the
+    // platform separator.
+    fileExists: (file) => overlay.has(resolve(file)) || ts.sys.fileExists(file),
+    readFile: (file) => overlay.get(resolve(file)) ?? ts.sys.readFile(file),
   };
   const resolveImport = (file: string, specifier: string) => {
     const configPath = ts.findConfigFile(dirname(file), (path) =>
@@ -191,6 +222,12 @@ export function importDirectionViolations(
     )
       return node.arguments[0].text;
     if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      ts.isStringLiteral(node.moduleReference.expression)
+    )
+      return node.moduleReference.expression.text;
+    if (
       ts.isImportTypeNode(node) &&
       ts.isLiteralTypeNode(node.argument) &&
       ts.isStringLiteral(node.argument.literal)
@@ -209,6 +246,62 @@ export function importDirectionViolations(
       : undefined;
   };
 
+  const reexports = new Map<string, Map<string, string>>();
+  /** Where each name a kernel file re-exports is declared. */
+  const reexportsOf = (file: string): Map<string, string> => {
+    const known = reexports.get(file);
+    if (known) return known;
+    const origins = new Map<string, string>();
+    reexports.set(file, origins);
+    const source = ts.createSourceFile(
+      file,
+      read(file),
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    for (const statement of source.statements) {
+      if (
+        !ts.isExportDeclaration(statement) ||
+        !statement.moduleSpecifier ||
+        !ts.isStringLiteral(statement.moduleSpecifier)
+      )
+        continue;
+      const target = resolveImport(file, statement.moduleSpecifier.text);
+      if (!inKernel(target)) continue;
+      const behind = reexportsOf(target!);
+      if (statement.exportClause && ts.isNamedExports(statement.exportClause))
+        for (const element of statement.exportClause.elements)
+          origins.set(
+            element.name.text,
+            behind.get(element.propertyName?.text ?? element.name.text) ??
+              target!,
+          );
+      else for (const [name, origin] of behind) origins.set(name, origin);
+    }
+    return origins;
+  };
+  /**
+   * The kernel files an import in tooling reaches. Tooling imports the
+   * kernel through shared's entries, so each imported name is followed to
+   * the file that declares it; an import that names nothing reaches the
+   * entry itself.
+   */
+  const kernelFilesBehind = (node: ts.Node, target: string | undefined) => {
+    if (!inKernel(target)) return [];
+    const names =
+      importedNames(node) ??
+      (ts.isExportDeclaration(node) &&
+      node.exportClause &&
+      ts.isNamedExports(node.exportClause)
+        ? node.exportClause.elements.map(
+            (element) => element.propertyName?.text ?? element.name.text,
+          )
+        : undefined);
+    if (!names) return [target!];
+    const origins = reexportsOf(target!);
+    return [...new Set(names.map((name) => origins.get(name) ?? target!))];
+  };
+
   function checkImport(
     file: string,
     source: ts.SourceFile,
@@ -218,72 +311,102 @@ export function importDirectionViolations(
     const target = resolveImport(file, specifier);
     const normalized = target?.replaceAll("\\", "/");
     const path = rel(file);
-    if (specifier.startsWith(".") && target?.startsWith(dm)) {
+    if (
+      specifier.startsWith(".") &&
+      (target?.startsWith(dm) || inKernel(target))
+    ) {
       if (!edges.has(file)) edges.set(file, new Set());
-      edges.get(file)!.add(target);
+      edges.get(file)!.add(target!);
     }
 
     const from = layer(file);
+    const reached = from === "tooling" ? kernelFilesBehind(node, target) : [];
     if (from !== "outside") {
-      const to = target ? layer(target) : "outside";
-      if (!(from in ranks)) fail(file, specifier, "unmapped definition layer");
-      if (to !== "outside" && ranks[to] > ranks[from])
-        fail(file, specifier, `${from} cannot import ${to}`);
-      if (from !== to && siblings.has(from) && siblings.has(to))
-        fail(
-          file,
-          specifier,
-          `${from} and ${to} are siblings; neither imports the other`,
-        );
+      const tos =
+        from === "tooling"
+          ? reached.map(layer)
+          : [target ? layer(target) : "outside"];
+      for (const to of new Set(tos)) {
+        if (to !== "outside" && ranks[to] > ranks[from])
+          fail(file, specifier, `${from} cannot import ${to}`);
+        if (from !== to && siblings.has(from) && siblings.has(to))
+          fail(
+            file,
+            specifier,
+            `${from} and ${to} are siblings; neither imports the other`,
+          );
+      }
       if (specifier === "change-case" && !path.endsWith("/compiler/naming.ts"))
         fail(file, specifier, "change-case belongs to naming only");
       if (from !== "tooling" && /^(node:|graphql$|ts-morph$)/.test(specifier))
         fail(file, specifier, "Node and heavy dependencies belong to tooling");
-      if (from === "entry" && ts.isImportDeclaration(node))
+      if (from === "entry" && ts.isImportDeclaration(node) && !isTest(file))
         fail(file, specifier, "public entry is re-exports only");
-      if (
-        to === "outside" &&
-        target?.startsWith(join(root, "packages/document-model/")) &&
-        from !== "runtime" &&
-        from !== "tooling"
-      )
-        fail(file, specifier, "only runtime/tooling can reach reducer runtime");
-      if (!specifier.startsWith(".") && !target?.startsWith(dm)) {
-        if (!externalAllowed[from]?.test(specifier))
+      const clause = ts.isImportDeclaration(node)
+        ? node.importClause
+        : undefined;
+      const typeOnly =
+        clause?.isTypeOnly ||
+        (clause?.namedBindings &&
+          ts.isNamedImports(clause.namedBindings) &&
+          clause.namedBindings.elements.every(
+            (element) => element.isTypeOnly,
+          )) ||
+        (ts.isExportDeclaration(node) && node.isTypeOnly) ||
+        ts.isImportTypeNode(node);
+      if (!specifier.startsWith(".")) {
+        if (
+          !externalAllowed[from]?.test(specifier) &&
+          // A test beside the kernel keeps the kernel's rules, plus its runner.
+          !(specifier === "vitest" && isTest(file) && inKernel(file))
+        )
           fail(file, specifier, "external import not allowed by layer");
-        const clause = ts.isImportDeclaration(node)
-          ? node.importClause
-          : undefined;
-        const typeOnly =
-          clause?.isTypeOnly ||
-          (clause?.namedBindings &&
-            ts.isNamedImports(clause.namedBindings) &&
-            clause.namedBindings.elements.every(
-              (element) => element.isTypeOnly,
-            ));
         if (from === "subgraph" && specifier === "zod" && !typeOnly)
           fail(
             file,
             specifier,
             "subgraph imports zod types only; validators come from dsl/zod",
           );
-        if (
-          specifier === "@powerhousedao/shared/document-model" &&
-          !typeOnly &&
-          !["runtime", "tooling", "entry"].includes(from) &&
-          ts.isImportDeclaration(node)
-        )
+      } else if (from !== "tooling" && !inKernel(target)) {
+        if (!target?.startsWith(sharedModel))
           fail(
             file,
             specifier,
-            "lower layers import shared document-model types only",
+            "the kernel reaches only shared/document-model outside itself",
           );
+        else if (!typeOnly) {
+          if (from !== "runtime")
+            fail(
+              file,
+              specifier,
+              "lower layers import shared document-model types only",
+            );
+          else if (target === join(sharedModel, "index.ts"))
+            fail(
+              file,
+              specifier,
+              "runtime imports document-model values from their own files, never the barrel, so a model inside shared/document-model can import the kernel",
+            );
+        }
       }
     }
 
     if (generationSet.has(file)) {
-      if (normalized?.includes("/packages/document-model/src/"))
+      if (
+        normalized?.includes("/packages/document-model/src/") ||
+        inKernel(target)
+      )
         fail(file, specifier, "use public document-model entrypoints");
+      if (
+        /^(?:@graphql-codegen\/|graphql-codegen-typescript-validation-schema$)/.test(
+          specifier,
+        )
+      )
+        fail(
+          file,
+          specifier,
+          "ph generate writes no code from a specification",
+        );
       if (path.startsWith("packages/codegen/") && /ph-cli/.test(specifier))
         fail(file, specifier, "codegen cannot import CLI");
     }
@@ -379,23 +502,39 @@ export function importDirectionViolations(
         specifier,
         "only tooling/subgraph/checks.ts and input.ts reach the schema-first SDL reader",
       );
+    const reachedLayers = new Set(reached.map(layer));
     if (
       fromSub !== undefined &&
       ["graphql", "report", "check", "inspect"].includes(fromSub) &&
-      normalized &&
-      /\/definition\/(runtime|model|subgraph)\//.test(normalized)
+      ["runtime", "model", "subgraph"].some((to) => reachedLayers.has(to))
     )
       fail(
         file,
         specifier,
         `tooling/${fromSub} reads normalized artifacts, not runtime/model/subgraph`,
       );
-    const subgraphModule = normalized
-      ? /\/packages\/document-model\/src\/definition\/subgraph\/([^/]+)$/.exec(
-          normalized,
-        )?.[1]
-      : undefined;
-    if (fromSub !== undefined && subgraphModule !== undefined) {
+    if (
+      ((fromSub !== undefined &&
+        ["adapters", "schema-first", "subgraph"].includes(fromSub)) ||
+        path.endsWith("/tooling/project/unregistered-definitions.ts")) &&
+      ["runtime", "model"].some((to) => reachedLayers.has(to))
+    )
+      fail(
+        file,
+        specifier,
+        `tooling/${fromSub} reads normalized artifacts, not runtime/model`,
+      );
+    if (
+      fromSub === "release" &&
+      [...reachedLayers].some((to) => to !== "kernel")
+    )
+      fail(file, specifier, "tooling/release reads the kernel only");
+    for (const origin of reached) {
+      if (fromSub === undefined || layer(origin) !== "subgraph") continue;
+      const subgraphModule = relative(
+        join(shared, "definition/subgraph"),
+        origin,
+      );
       if (fromSub !== "subgraph")
         fail(
           file,
@@ -434,32 +573,6 @@ export function importDirectionViolations(
     const names = importedNames(node);
     if (
       currentForm &&
-      normalized &&
-      /\/file-builders\/document-model\/(?!aggregates\.ts$|document-model-inventory\.ts$)/.test(
-        normalized,
-      )
-    )
-      fail(file, specifier, "the scaffold cannot import legacy model builders");
-    if (
-      currentForm &&
-      normalized?.endsWith("/src/codegen/generate.ts") &&
-      ts.isImportDeclaration(node)
-    ) {
-      const neutral = new Set([
-        "generateAllApps",
-        "generateAllPieces",
-        "generateAllProcessors",
-        "generateAllSubgraphs",
-      ]);
-      if (!names || names.some((name) => !neutral.has(name)))
-        fail(
-          file,
-          specifier,
-          "only neutral legacy generators may be imported by the scaffold",
-        );
-    }
-    if (
-      currentForm &&
       names?.some((name) => name.startsWith("adaptSchemaFirst"))
     )
       fail(
@@ -467,12 +580,7 @@ export function importDirectionViolations(
         specifier,
         "the scaffold cannot import legacy code through a barrel",
       );
-    if (
-      currentForm &&
-      normalized &&
-      (/\/schema-first\//.test(normalized) ||
-        /\/templates\/document-editor\/editor\.ts$/.test(normalized))
-    )
+    if (currentForm && normalized && /\/schema-first\//.test(normalized))
       fail(
         file,
         specifier,
@@ -490,48 +598,35 @@ export function importDirectionViolations(
   }
 
   function checkNode(file: string, source: ts.SourceFile, node: ts.Node) {
-    const path = rel(file);
     const specifier = specifierOf(node);
     if (specifier) checkImport(file, source, node, specifier);
-    if (generationSet.has(file) && !isFlagSwitch(file)) {
-      if (
-        ts.isBindingElement(node) &&
-        (node.propertyName?.getText(source) ?? node.name.getText(source)) ===
-          "createAs"
-      )
-        fail(
-          file,
-          "createAs",
-          "raw flag destructuring belongs to the package switch",
+    if (generationSet.has(file) && !readsLegacyForm(file) && isTextNode(node)) {
+      const text = node.getText(source);
+      if (/\bextends\s+BaseSubgraph\b/.test(text))
+        errors.push(
+          `${rel(file)}: names a class that extends BaseSubgraph; ph generate scaffolds the Subgraph class, and only readsLegacyForm files may name it`,
         );
-      if (ts.isPropertyAccessExpression(node) && node.name.text === "createAs")
-        fail(file, "createAs", "raw flag access belongs to the package switch");
-    }
-    if (
-      ts.isImportDeclaration(node) &&
-      ts.isStringLiteral(node.moduleSpecifier) &&
-      node.moduleSpecifier.text.endsWith("/generate.js") &&
-      !posixPath(file).includes("/schema-first/")
-    ) {
-      const legacy = new Set([
-        "generateDocumentModel",
-        "generateAllDocumentModels",
-        "generateEditor",
-        "generateAllEditors",
-        "generateAll",
-        "generateFromFile",
-      ]);
-      if (importedNames(node)?.some((name) => legacy.has(name)))
-        fail(
-          file,
-          node.moduleSpecifier.text,
-          "legacy model/editor calls belong to schema-first boundary only",
+      if (/(?:^["'`]|\/)gen(?:\/|["'`]$)/.test(text) && !text.includes("*"))
+        errors.push(
+          `${rel(file)}: names a gen/ path; ph generate writes no code from a specification, and only readsLegacyForm files may name it`,
         );
     }
     ts.forEachChild(node, (child) => checkNode(file, source, child));
   }
 
   for (const file of files) {
+    if (layer(file) === "unmapped")
+      errors.push(
+        `${rel(file)}: unmapped definition layer; the kernel lives in packages/shared/definition and packages/shared/scalars`,
+      );
+    if (
+      /^packages\/codegen\/src\/(?:(?:codegen\/schema-first|templates\/(?:document-model|subgraphs)|ts-morph-generator)\/|templates\/document-editor\/editor\.ts$|file-builders\/(?:document-editor|document-model\/(?:gen|root|upgrades)-dir)\.ts$)/.test(
+        rel(file),
+      )
+    )
+      errors.push(
+        `${rel(file)}: the legacy generator was removed; ph generate only scaffolds`,
+      );
     const source = ts.createSourceFile(
       file,
       read(file),
@@ -566,11 +661,12 @@ export function importDirectionViolations(
     "packages/reactor-api/src",
     "packages/reactor-mcp/src",
     "packages/reactor-browser/src",
+    "packages/reactor-drive/src",
     "packages/reactor/src",
     "packages/reactor-workflow/src",
     "packages/workflow/pieces",
-    "packages/vetra/src",
-    "packages/vetra/processors",
+    "packages/vetra/document-models",
+    "packages/vetra/editors",
     "apps/switchboard/src",
   ]
     .flatMap((directory) => walk(join(root, directory)))
@@ -605,6 +701,14 @@ export function importDirectionViolations(
       );
     if (/document-model\/(src|dist)\//.test(text))
       errors.push(`${path}: deep document-model path`);
+    if (
+      /(@powerhousedao\/shared|["'`](\.\.?\/)+(.*\/)?shared)\/(definition|scalars)[/"'`]/.test(
+        text,
+      )
+    )
+      errors.push(
+        `${path}: imports the kernel from shared; import document-model or document-model/scalars`,
+      );
     if (
       structured.includes(path) &&
       /\bspecifications\b|\.state\.\w+\.schema\b|parseSdl\s*\(/.test(text)

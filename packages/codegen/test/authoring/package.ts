@@ -1,13 +1,13 @@
 import {
-  generateDocumentModel,
   modelGeneration,
+  regenerateDocumentModelBarrels,
   type ScaffoldDocumentModelArgs,
 } from "../../src/codegen/index.js";
+import { camelCase, capitalCase, pascalCase } from "change-case";
 import type { Project } from "ts-morph";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -21,7 +21,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadDocumentModel } from "../../src/codegen/utils.js";
 import { createOrUpdateManifest } from "../../src/file-builders/manifest.js";
 import {
   documentModelsIndexTemplate,
@@ -29,16 +28,31 @@ import {
   upgradeManifestsTemplate,
 } from "../../src/templates/index.mjs";
 import { ViteTypeScriptSourceImportAdapter } from "../../src/utils/definition-source-importer.js";
-import { buildTsMorphProject, formatSafe } from "../../src/utils/index.mjs";
+import {
+  buildTsMorphProject,
+  documentModelsDirOf,
+  formatSafe,
+} from "../../src/utils/index.mjs";
 
 const require = createRequire(import.meta.url);
 
 const packagesDir = fileURLToPath(new URL("../../../", import.meta.url));
 
 export const schemaFirstSpecPath = join(
-  packagesDir,
-  "vetra/document-models/subgraph-module/subgraph-module.json",
+  import.meta.dirname,
+  "../fixtures/subgraph-module.json",
 );
+
+/** The legacy models in `fixtures/legacy-models`, as `ph generate` used to write them. */
+type LegacyModelFixture =
+  | "board"
+  | "ledger"
+  | "nested"
+  | "notes"
+  | "notes-with-empty-inputs"
+  | "notes-without-operations"
+  | "places"
+  | "subgraph-module";
 
 export const todo = {
   name: "todo list",
@@ -126,22 +140,101 @@ export function writeConfig(dir: string, config: unknown) {
   );
 }
 
-export function copySchemaFirstSpec(dir: string) {
-  copyFileSync(schemaFirstSpecPath, join(dir, "subgraph-module.json"));
-  return join(dir, "subgraph-module.json");
+function legacyModelFiles(fixture: LegacyModelFixture): Record<string, string> {
+  return JSON.parse(
+    readFileSync(
+      join(import.meta.dirname, `../fixtures/legacy-models/${fixture}.json`),
+      "utf8",
+    ),
+  ) as Record<string, string>;
 }
 
 /**
- * Moves the generated Subgraph Module model to the 5.x layout: `src/` and
- * `gen/` in the model folder, and no `v1/`. `partialV1` adds the `v1/` that a
- * 6.2 `ph generate` left behind when it failed on the layout.
+ * Writes a legacy model into the package's models directory, with `edit` applied to each file,
+ * and registers it in the document-models barrels and the manifest.
+ */
+export async function writeLegacyModel(
+  dir: string,
+  fixture: LegacyModelFixture,
+  edit: (text: string) => string = (text) => text,
+) {
+  const files = Object.entries(legacyModelFiles(fixture)).map(
+    ([path, text]) =>
+      [
+        path.replace(
+          /^document-models/,
+          relative(dir, documentModelsDirOf(dir).path),
+        ),
+        edit(text),
+      ] as const,
+  );
+  for (const [path, text] of files) {
+    mkdirSync(dirname(join(dir, path)), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  }
+  await regenerateDocumentModelBarrels(dir);
+  const [, specification] = files.find(([path]) => path.endsWith(".json"))!;
+  const { id, name } = JSON.parse(specification) as {
+    id: string;
+    name: string;
+  };
+  await createOrUpdateManifest({ documentModels: [{ id, name }] }, dir);
+}
+
+/** Writes an editor of a legacy model, registered nowhere. */
+export function writeLegacyEditor(
+  dir: string,
+  dirName: string,
+  documentType: string,
+) {
+  const editor = join(dir, "editors", dirName);
+  mkdirSync(editor, { recursive: true });
+  writeFileSync(
+    join(editor, "module.ts"),
+    `import type { EditorModule } from "document-model";
+import { lazy } from "react";
+
+export const ${pascalCase(dirName)}: EditorModule = {
+  Component: lazy(() => import("./editor.js")),
+  documentTypes: ["${documentType}"],
+  config: {
+    id: "${dirName}",
+    name: "${capitalCase(dirName)}",
+  },
+};
+`,
+  );
+  writeFileSync(
+    join(editor, "editor.tsx"),
+    "export default function Editor() {\n  return null;\n}\n",
+  );
+}
+
+/** Writes `subgraphs/<name>` as `ph generate subgraph` used to scaffold it. */
+export function writeLegacySubgraph(dir: string, name: string) {
+  const fixture = join(import.meta.dirname, "../fixtures/legacy-subgraph");
+  mkdirSync(join(dir, "subgraphs", name), { recursive: true });
+  for (const file of ["index.ts", "lib.ts", "resolvers.ts", "schema.ts"]) {
+    writeFileSync(
+      join(dir, "subgraphs", name, file),
+      readFileSync(join(fixture, `${file}.txt`), "utf8")
+        .replaceAll("foo", camelCase(name))
+        .replaceAll("Foo", pascalCase(name))
+        .replace(`name = "${camelCase(name)}"`, `name = "${name}"`),
+    );
+  }
+}
+
+/**
+ * Writes the Subgraph Module model in the 5.x layout: `src/` and `gen/` in
+ * the model folder, and no `v1/`. `partialV1` adds the `v1/` that
+ * `ph generate` left behind when it failed on the layout.
  */
 export async function createUnversionedModel(
   dir: string,
   { partialV1 = false } = {},
 ): Promise<string> {
-  const state = await loadDocumentModel(copySchemaFirstSpec(dir));
-  await inProject(dir, (project) => generateDocumentModel(state, project));
+  await writeLegacyModel(dir, "subgraph-module");
   const model = join(dir, "document-models/subgraph-module");
   cpSync(join(model, "v1"), model, { recursive: true });
   rmSync(join(model, "v1"), { recursive: true });

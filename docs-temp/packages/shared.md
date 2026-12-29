@@ -29,7 +29,7 @@ sub-paths, each owning one domain's shared vocabulary. There are ~25 entries in 
 |---|---|---|
 | `.` | `index.ts`, `types/`, `constants.ts` | Base types, monorepo-wide constants, `git.ts` |
 | `./document-model` | `document-model/` | The wire-level vocabulary of documents: `actions.ts`, `operations.ts`, `header.ts`, `auth.ts` / `auth-v1.ts`, `crypto.ts`, `document-schema.ts`, `document-type.ts`, `reducer.ts`, `action-transport.ts`, `files.ts`, `errors.ts`, `mock.ts` |
-| `./document-drive` | `document-drive/` | The **DocumentDrive document model itself** — `document-drive.json`, `schema.graphql`, generated `gen/`, `module.ts`, reducers under `src/` |
+| `./document-drive` | `document-drive/` | The **DocumentDrive document model itself** — `definition.ts` (written with `defineDocumentModel`), `module.ts`, the creators, types, guards and zod schemas, reducers under `src/` |
 | `./connect` | `connect/` | Connect runtime configuration: `config-loader.ts`, `env-config.ts`, `runtime-config.ts`, `pwa-config.ts`, `pwa-manifest.ts`, `schema-fragments.ts` |
 | `./clis`, `./clis/*` | `clis/` | Everything the two CLIs share: argument parsing (`args/`), `project-ports.ts`, `project-env.ts`, `command-names.ts`, `build-config.mts`, `services/telemetry.ts`, `source-config-schema.ts` |
 | `./analytics` | `analytics/` | `AnalyticsPath`, `AnalyticsPeriod`, analytics constants and types |

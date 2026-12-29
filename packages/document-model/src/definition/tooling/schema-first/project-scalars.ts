@@ -7,8 +7,8 @@ import { join } from "node:path";
 import {
   isScalarDefinition,
   type ScalarDefinition,
-} from "../../../scalars/types.js";
-import { compareCodeUnits } from "../../kernel/primitives.js";
+} from "@powerhousedao/shared/scalars";
+import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
 import type { DefinitionSourceLoader } from "../definition-source-loader.js";
 
 /** Where codegen reads a package's `defineScalar` exports from. */

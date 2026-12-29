@@ -24,17 +24,14 @@ It is structured exactly like a user's package, because it must behave like one.
 
 ```
 document-models/todo/
-  todo.json
-  index.ts
+  index.ts               # the family: TodoV1, TodoV2, Todo (= TodoV2), todoUpgradeManifest
   upgrades/
-    versions.ts          # the version registry
-    upgrade-manifest.ts  # how v1 documents become v2
-    v2.ts
-    index.ts
+    index.ts             # the upgrade manifest
+    v2.ts                # how v1 documents become v2
   v1/
-    schema.graphql, module.ts, actions.ts, gen/, src/, hooks.ts, utils.ts, tests/
+    definition.ts, modules/todo-operations.ts, index.ts, tests/
   v2/
-    schema.graphql, module.ts, actions.ts, gen/, src/, hooks.ts, utils.ts, tests/
+    definition.ts, modules/todo-operations.ts, index.ts, tests/
 editors/todo-editor/
 processors/            # connect.ts, switchboard.ts, factory.ts
 subgraphs/
@@ -43,19 +40,9 @@ index.html, main.tsx, style.css
 Dockerfile, docker/
 ```
 
-The two version directories are **complete, parallel implementations** — each with
-its own schema, module, generated action creators, reducers, hooks and tests.
-`upgrades/upgrade-manifest.ts` is the migration between them.
-
-### Creating the fixture
-
-```json
-"create:todo": "tsx scripts/create-versioned-todo.ts && ph-cli generate document-model --document ./scripts/versioned-todo.zip"
-```
-
-The fixture is generated from a `.zip` document-model spec through the real
-`ph-cli generate` path, not hand-written — so it stays representative of what the
-generator emits.
+The model is written in the code-first form (`defineDocumentModel`). Each version
+directory holds its own definition and operations; `index.ts` materializes both
+versions as one family, and `upgrades/v2.ts` is the migration between them.
 
 ### Exports
 
@@ -75,12 +62,12 @@ package has, and it is part of what this fixture proves.
 
 - **Runner:** Vitest with `@vitejs/plugin-react` and `vite-tsconfig-paths`,
   `globals: true`.
-- **Scale:** 9 test files, split across the two versions:
+- **Scale:** 5 test files, split across the two versions:
 
 | Location | Covers |
 |---|---|
-| `document-models/todo/v1/tests/` and `v1/src/tests/` | The v1 model and its reducers |
-| `document-models/todo/v2/tests/` and `v2/src/tests/` | The v2 model and its reducers |
+| `document-models/todo/v1/tests/` | The v1 model and its operations |
+| `document-models/todo/v2/tests/` | The v2 model, its operations, and the v1 → v2 upgrade |
 
 - **Targeted scripts:** `test:document-models`, `test:editors`, `test:processors`.
 - **It is in the root `pnpm test:ci` filter list** — so its suites run on every CI
@@ -98,7 +85,7 @@ a `docker/` directory plus `Dockerfile` allow running it in a container.
 
 ```mermaid
 graph TD
-    phcli["ph-cli<br/>generate / build"] -. dev .-> vd["test/versioned-documents"]
+    phcli["ph-cli<br/>build"] -. dev .-> vd["test/versioned-documents"]
     rb["reactor-browser"] -. peer .-> vd
     dm["document-model"] -. peer .-> vd
 

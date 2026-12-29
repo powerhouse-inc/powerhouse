@@ -4,19 +4,19 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import { z } from "zod";
-import { ph } from "../../../src/definition/dsl/field.js";
+import { ph } from "@powerhousedao/shared/definition/dsl/field";
 import {
   defineDocumentModel,
   hostScalars,
   materialize,
-} from "../../../src/definition/index.js";
-import type { OutputOf } from "../../../src/definition/dsl/types.js";
-import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
+} from "@powerhousedao/shared/definition";
+import type { OutputOf } from "@powerhousedao/shared/definition/dsl/types";
+import { DefinitionError } from "@powerhousedao/shared/definition/kernel/diagnostics";
 import {
   documentModelScalars,
   getCatalogScalar,
-} from "../../../src/scalars/catalog.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/scalars/catalog";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 
 function rejection(action: () => unknown): DefinitionDiagnostic {
   try {

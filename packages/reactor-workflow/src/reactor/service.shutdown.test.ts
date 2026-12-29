@@ -1,7 +1,6 @@
 // A runtime shut down after losing the workflow singleton sits on a reactor
 // that keeps serving. Nothing may run after it, and nothing it adopted may be
 // left PENDING for the next owner to mistake for a fire already handled.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +27,7 @@ import {
   type TriggerSupervisorOptions,
 } from "./trigger-supervisor.js";
 import { testRuntime } from "../../test/helpers/runtime.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const WORKFLOW_TYPE = "powerhouse/workflow";
 const policy = { concurrency: "QUEUE", onFailure: "IGNORE" };
@@ -537,14 +537,14 @@ describe("a run the shutdown killed", () => {
       const workflowId = "wf-shutdown-killed";
       documents.apply(
         workflowId,
-        actions.setTrigger({
+        Workflow.actions.setTrigger({
           id: "t1",
           pieceName: "@powerhousedao/piece-core",
           pieceVersion: CORE_PIECE_VERSION,
           triggerName: "manual",
           config: {},
         }),
-        actions.addStep({
+        Workflow.actions.addStep({
           id: "a",
           key: "only",
           name: "Only",
@@ -553,10 +553,17 @@ describe("a run the shutdown killed", () => {
           actionName: "hang",
           config: {},
         }),
-        actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-        actions.setPolicy({ onFailure: "PARK" } as never),
-        actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-        actions.setWorkflowStatus({ status: "ENABLED" }),
+        Workflow.actions.addEdge({
+          id: "e1",
+          from: "t1",
+          to: "a",
+          port: "next",
+        }),
+        Workflow.actions.setPolicy({ onFailure: "PARK" } as never),
+        Workflow.actions.publishWorkflow({
+          publishedAt: "2026-01-01T00:00:00.000Z",
+        }),
+        Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
       );
       service = testRuntime({ reactorClient: documents.client() as never });
       const running = service;

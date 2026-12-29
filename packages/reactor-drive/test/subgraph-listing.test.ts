@@ -73,7 +73,7 @@ describe("reactor-drive subgraph listing with withheld nodes", () => {
             name: id,
             requestedName: id,
             parentFolder: null,
-            documentType: kind === "file" ? "powerhouse/document-model" : null,
+            documentType: kind === "file" ? "test/sample" : null,
             createdAt,
             updatedAt: createdAt,
           };
@@ -179,7 +179,7 @@ describe("reactor-drive subgraph listing with withheld nodes", () => {
           name: id,
           requestedName: id,
           parentFolder: null,
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           createdAt: sql<Date>`${at}::timestamptz`,
         })
         .execute();

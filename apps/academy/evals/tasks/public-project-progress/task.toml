@@ -1,0 +1,19 @@
+[metadata]
+id = "C06"
+tier = "core"
+goal = "Serve a package-scoped HTTP route under a custom base path after reload."
+scope = "docs-next"
+primary = "subgraphs/add-http-routes-and-webhooks"
+pages = [
+  "subgraphs/add-http-routes-and-webhooks",
+  "hosts/run-switchboard-on-its-own",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

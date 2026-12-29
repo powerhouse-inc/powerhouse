@@ -165,6 +165,49 @@ describe("CreateDocumentWithTypeModal", () => {
     }
   });
 
+  it("keeps a second document's values when reopened during the close animation", () => {
+    vi.useFakeTimers();
+    try {
+      const onCreate = vi.fn();
+      const modal = (open: boolean) => (
+        <CreateDocumentWithTypeModal
+          documentTypes={documentTypes}
+          onCreate={onCreate}
+          open={open}
+        />
+      );
+      const { rerender } = render(modal(true));
+      fillName("First");
+      pickTodoType();
+      fireEvent.click(createButton());
+      rerender(modal(false));
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      rerender(modal(true));
+      expect(screen.getByPlaceholderText("Document name")).toHaveValue("");
+      expect(screen.getByText("Select document type…")).toBeInTheDocument();
+
+      fillName("Second");
+      pickTodoType();
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+      expect(screen.getByPlaceholderText("Document name")).toHaveValue(
+        "Second",
+      );
+      fireEvent.click(createButton());
+      expect(onCreate).toHaveBeenCalledTimes(2);
+      expect(onCreate).toHaveBeenLastCalledWith({
+        name: "Second",
+        documentType: "powerhouse/todo",
+        version: 2,
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("leaves no pending reset timer behind when unmounted while closing", () => {
     // The deferred reset fires 300ms after close, well past the point where a
     // caller may have unmounted the modal. If it outlives unmount it sets

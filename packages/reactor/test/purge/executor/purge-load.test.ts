@@ -1,3 +1,4 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   actionSignerIdentity,
   generateId,
@@ -5,7 +6,6 @@ import {
   type Operation,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
-import { setModelName } from "document-model";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteDocumentAction } from "../../../src/actions/index.js";
@@ -14,7 +14,7 @@ import {
   ReactorEventTypes,
   type JobWriteReadyEvent,
 } from "../../../src/events/types.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import { TRUST_ANY_SIGNER } from "../../utils/signed-as.js";
 import { purgeMarker, signedPurgeMarker } from "../helpers.js";
@@ -83,7 +83,7 @@ describe.each([
   });
 
   async function createDocument(): Promise<string> {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     await succeeded(
       receiver.reactor,
       (await receiver.reactor.create(document)).id,
@@ -92,7 +92,7 @@ describe.each([
       receiver.reactor,
       (
         await receiver.reactor.execute(document.header.id, "main", [
-          setModelName({ name: "held" }),
+          setSampleName({ name: "held" }),
         ])
       ).id,
     );

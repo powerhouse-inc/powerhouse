@@ -1,0 +1,20 @@
+[metadata]
+id = "B10"
+tier = "core"
+goal = "Keep the receipt attached to the right row through a failed upload and retry."
+scope = "docs-next"
+primary = "attachments/upload-and-show-attachments"
+pages = [
+  "editors/accept-file-drops",
+  "editors/show-toasts",
+  "attachments/upload-and-show-attachments",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

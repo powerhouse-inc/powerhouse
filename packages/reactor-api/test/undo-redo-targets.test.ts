@@ -5,16 +5,14 @@ import {
   type IReactorClient,
 } from "@powerhousedao/reactor";
 import {
-  setModelName,
   signaturePolicyOf,
   withSignaturePolicy,
-  type DocumentModelModule,
   type ProtocolVersions,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as resolvers from "../src/graphql/reactor/resolvers.js";
-import { createTestSigner } from "./utils/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample, setSampleName } from "document-model/test/sample";
 
 describe("undoRedoTargets resolver", () => {
   it("asks the client as the caller, so the client's read gate decides", async () => {
@@ -48,17 +46,15 @@ describe("undoRedoTargets over a reactor", () => {
 
   async function createEdited(versions: ProtocolVersions): Promise<string> {
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(
         new ReactorBuilder()
-          .withDocumentModelSources([
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
-          ])
+          .withDocumentModelSources([Sample])
           .withExecutorConfig({ featureFlags: { undoV3: true } }),
       )
       .buildModule();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       signaturePolicyOf(versions),
       { protocolVersions: versions },
     );
@@ -68,8 +64,8 @@ describe("undoRedoTargets over a reactor", () => {
     expect(stored.header.protocolVersions?.["base-reducer"]).toBe(
       versions["base-reducer"],
     );
-    await module.client.execute(id, "main", [setModelName({ name: "a" })]);
-    await module.client.execute(id, "main", [setModelName({ name: "b" })]);
+    await module.client.execute(id, "main", [setSampleName({ name: "a" })]);
+    await module.client.execute(id, "main", [setSampleName({ name: "b" })]);
     return id;
   }
 

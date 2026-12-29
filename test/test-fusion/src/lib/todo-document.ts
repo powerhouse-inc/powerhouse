@@ -4,7 +4,7 @@ import {
 } from "@powerhousedao/versioned-documents/document-models";
 import type { DocumentModelModule, PHDocument } from "document-model";
 
-// The real generated todo modules - the same code the local switchboard loads
+// The real todo modules - the same code the local switchboard loads
 // from `test/versioned-documents` - imported from the package's
 // `document-models` SUBPATH and handed to `GraphQLReactorProvider` via
 // `documentModels`. Both versions register, and the module hooks resolve the

@@ -63,4 +63,6 @@ It returns `true` once Switchboard has unregistered the package's document model
 
 ## Who may install
 
-Only a signed-in caller whose address is in `ADMINS`, because installing a package runs its code on the host. For anyone else, `installPackage` and `uninstallPackage` fail with `Admin access required`. With auth off nobody is signed in, so nobody may: add the package with `ph install` and restart Switchboard instead. The two queries stay open. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
+Only a signed-in operator can install or remove packages, even under the `OPEN` policy. Installing a package runs its code on the host. Switchboard recognizes addresses in `ADMINS` and operators the launcher names through `PH_OPERATOR`. Host sessions cannot administer packages.
+
+For other callers, `installPackage` and `uninstallPackage` fail with `Admin access required`. The two queries stay open. If you can't sign in as an operator, use `ph install` and restart Switchboard. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).

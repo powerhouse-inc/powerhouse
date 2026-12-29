@@ -1,6 +1,6 @@
 import type { PagedResults } from "@powerhousedao/reactor";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { StrictMode, Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { render } from "vitest-browser-react";
@@ -10,7 +10,7 @@ import { setDocumentCache } from "../src/hooks/document-cache.js";
 import { useDocumentsOfType } from "../src/hooks/documents-of-type.js";
 import type { IReactorBrowserClient } from "../src/types/reactor-browser-client.js";
 
-const model = documentModelDocumentModelModule;
+const model = Sample;
 
 function named(name: string): PHDocument {
   const document = model.utils.createDocument();

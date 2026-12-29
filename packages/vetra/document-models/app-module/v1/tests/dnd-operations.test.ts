@@ -1,23 +1,16 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import { generateMock } from "@powerhousedao/shared/document-model/mock";
-import type {
-  AppModuleDocument,
-  SetDragAndDropEnabledInput,
-} from "@powerhousedao/vetra/document-models/app-module";
-import {
-  reducer,
-  setDragAndDropEnabled,
-  SetDragAndDropEnabledInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/app-module";
+import type { DocumentOf, InputOf } from "document-model";
+import { AppModuleV1 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type SetDragAndDropEnabledInput = InputOf<
+  typeof declared.SetDragAndDropEnabledInput
+>;
+const { reducer, utils } = AppModuleV1;
+const { setDragAndDropEnabled } = AppModuleV1.actions;
+
 describe("DndOperations Operations", () => {
-  let document: AppModuleDocument;
+  let document: DocumentOf<typeof AppModuleV1>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -25,9 +18,7 @@ describe("DndOperations Operations", () => {
 
   describe("setDragAndDropEnabled", () => {
     it("should handle setDragAndDropEnabled operation", () => {
-      const input: SetDragAndDropEnabledInput = generateMock(
-        SetDragAndDropEnabledInputSchema(),
-      );
+      const input: SetDragAndDropEnabledInput = { enabled: false };
 
       const updatedDocument = reducer(document, setDragAndDropEnabled(input));
 

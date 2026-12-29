@@ -1,6 +1,6 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { generateId } from "@powerhousedao/shared/document-model";
 import type { Kysely, KyselyPlugin } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upgradeDocumentAction } from "../../src/actions/index.js";
@@ -22,11 +22,11 @@ import {
   createTestOperationStore,
 } from "../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 function documentOfType(documentType: string): PHDocument {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   return { ...document, header: { ...document.header, documentType } };
 }
 
@@ -435,7 +435,7 @@ describe("KeyframeCleanupService", () => {
             model: DOC_TYPE,
             fromVersion: 0,
             toVersion: 1,
-            initialState: documentModelDocumentModelModule.utils.createState(),
+            initialState: Sample.utils.createState(),
           }) as never,
         });
       });
@@ -455,7 +455,7 @@ describe("KeyframeCleanupService", () => {
               ).toISOString(),
               hash: `h${index}`,
               skip: 0,
-              action: addModule({
+              action: addItem({
                 id: `mod-${index}`,
                 name: `m${index}`,
               }) as never,
@@ -469,7 +469,7 @@ describe("KeyframeCleanupService", () => {
       "keep $keep: every revision reads as a full replay does",
       async ({ keep }) => {
         const registry = new DocumentModelRegistry();
-        registry.registerModules(documentModelDocumentModelModule);
+        registry.registerModules(Sample);
         const documentId = generateId();
         await seedDocument(documentId, 45);
 

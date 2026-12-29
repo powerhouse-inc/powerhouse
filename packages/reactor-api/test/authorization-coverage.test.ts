@@ -1,5 +1,5 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it } from "vitest";
 import { AnalyticsSubgraph } from "../src/graphql/analytics-subgraph.js";
 import { AuthSubgraph } from "../src/graphql/auth/subgraph.js";
@@ -85,10 +85,9 @@ const EXEMPT: Record<string, Record<string, string>> = {
     "ReactorInspection.loadsModelsOnDemand":
       "Whether a model loader is wired; a host fact, not document content.",
   },
-  "document-model": {
-    "Query.DocumentModel": "Namespace stub resolver; returns an empty object.",
-    "Mutation.DocumentModel":
-      "Namespace stub resolver; returns an empty object.",
+  sample: {
+    "Query.Sample": "Namespace stub resolver; returns an empty object.",
+    "Mutation.Sample": "Namespace stub resolver; returns an empty object.",
   },
 };
 
@@ -113,7 +112,7 @@ const NOT_A_READ: Record<string, Record<string, string>> = {
  */
 const NOT_A_READ_PATTERNS: Record<string, { field: RegExp; reason: string }[]> =
   {
-    "document-model": [
+    sample: [
       {
         field: /^\w+Mutations\.\w+Async$/,
         reason:
@@ -163,10 +162,11 @@ const EXPECTED_READS: Record<string, string[]> = {
  * service — directly, or via the BaseSubgraph assertCan-and-canReadDocument
  * helpers (including the *Canonical variants for already-resolved ids), or via
  * the packages requireAdmin, analytics assertCanReadAnalytics,
- * document-model readableItems or authorizedAction helpers.
+ * document-model readableItems or authorizedAction helpers, or the reactor
+ * subgraph's assertMayDelete (assertCanWrite now, document rules in stage G).
  */
 const GUARD_PATTERN =
-  /\bassertCan(Read|Write|Create|ExecuteOperation|ApplyActions|LinkTo)(Canonical)?\b|\bauthorizationService\b|\bcanReadDocument\b|\bservesDocument\b|\blistsDocument\b|\brequireAdmin\b|\bassertCanReadAnalytics\b|\breadableItems\b|\bauthorizedAction\b|\breadableByHost\b|\bisOperator\b|\bservedDocument\b|\breadableIds\b/;
+  /\bassertCan(Read|Write|Create|ExecuteOperation|ApplyActions|LinkTo)(Canonical)?\b|\bassertMayDelete\b|\bauthorizationService\b|\bcanReadDocument\b|\bservesDocument\b|\blistsDocument\b|\brequireAdmin\b|\bassertCanReadAnalytics\b|\breadableItems\b|\bauthorizedAction\b|\breadableByHost\b|\bisOperator\b|\bservedDocument\b|\breadableIds\b/;
 
 function resolverSource(value: unknown): string {
   if (typeof value === "function") return value.toString();
@@ -241,9 +241,9 @@ const SUBGRAPHS: Record<string, () => BaseSubgraph> = {
       inspection: { admin: {} },
     } as unknown as SubgraphArgs),
   analytics: () => new AnalyticsSubgraph(mockArgs),
-  "document-model": () =>
+  sample: () =>
     new DocumentModelSubgraph(
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      Sample as unknown as DocumentModelModule,
       mockArgs,
     ),
 };

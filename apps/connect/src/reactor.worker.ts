@@ -30,9 +30,10 @@ import {
   FORWARDED_EVENT_TYPES,
   isSyncInspectionOp,
   ReactorHost,
+  SIGNING_IDENTITY_NEEDED_EVENT,
+  SYNC_REFUSED_EVENT,
   SYNC_STATUS_CHANGED_EVENT,
   WorkerPackageLoader,
-  type ReactorIdentity,
   type SyncInspectionOpTargets,
   type WorkerMigrationState,
   type WorkerPackageSource,
@@ -54,11 +55,13 @@ import {
   createWorkerModelRegistrar,
   type WorkerModelRegistrar,
 } from "./reactor-worker-registry.js";
+import { bearerAudiences } from "@renown/sdk/bearer-audience";
 import {
   BrowserKeyStorage,
   RenownCryptoBuilder,
   type RenownCryptoSigner,
 } from "@renown/sdk/crypto";
+import { createWorkerIdentity } from "./reactor-worker-identity.js";
 import { createWorkerSignerConfig } from "./reactor-worker-signer.js";
 import { configureConnectChannelScheme } from "./utils/reactor-channel-scheme.js";
 import type { RenownTrustEndpoints } from "./utils/renown-trust.js";
@@ -92,7 +95,7 @@ import {
 console.info("[reactor.worker] module evaluating");
 
 // Common models the tab bundles as a local package; not CDN-loadable, so the
-// worker imports them directly. Vetra and workflow are flag-gated chunks.
+// worker imports them directly. Workflow is a flag-gated chunk.
 const commonBundledModels = toDocumentModelModules(
   Object.values(commonDocumentModels),
 );
@@ -106,8 +109,7 @@ type WorkerConstruct = {
   // sources that import shared deps load as blobs in the worker (import
   // maps don't apply here).
   sharedImports?: Record<string, string>;
-  studioMode?: boolean;
-  // Loads the workflow package's document models. Independent of studioMode.
+  // Loads the workflow package's document models.
   workflowsEnabled?: boolean;
   // The worker has no runtime config, so the chain its bearer tokens are scoped
   // to is passed in; leaving it unset would sign for a chain nobody issues on.
@@ -174,7 +176,10 @@ const storeLocks = createStoreLocks();
 let inspector: ReactorInspector | undefined;
 let syncInspection: SyncInspectionOpTargets | undefined;
 const INSPECTOR_ACCESS: InspectorAccess = { admin: true, sql: true };
-let currentIdentity: ReactorIdentity | null = null;
+// Asks the tabs once `host` exists: only a signature asks.
+const identity = createWorkerIdentity({
+  askTabs: () => host.broadcastBusEvent(SIGNING_IDENTITY_NEEDED_EVENT, {}),
+});
 const localPeers = createWorkerLocalPeers(
   new ConsoleLogger(["reactor.worker", "local-sync"]),
 );
@@ -460,7 +465,6 @@ const host = new ReactorHost({
         );
       }
       const flaggedModels = await loadFlaggedDocumentModels({
-        studioMode: construct.studioMode,
         workflowsEnabled: construct.workflowsEnabled,
       });
       const staticModels = baseDocumentModels.concat(
@@ -503,19 +507,41 @@ const host = new ReactorHost({
       const built = await createWorkerSignerConfig(
         crypto,
         construct,
-        currentIdentity ?? undefined,
+        identity.signerUser,
       );
       signer = built.signer;
-      const jwtHandler: JwtHandler = async () =>
-        currentIdentity
-          ? crypto.getBearerToken(currentIdentity.address, { expiresIn: 10 })
-          : undefined;
+      signer.ensureUser = () => identity.ensure();
+      // The bearer carries the user's credential: a host that keeps its
+      // record (sign-in by link, an enrolled pseudonym) verifies it there.
+      // It names the switchboard it goes to (F3g), unless that one answered
+      // as pre-F3g (the refusal handler below).
+      const jwtHandler: JwtHandler = async (url: string) => {
+        const user = identity.current;
+        if (!user) return undefined;
+        const credential = identity.credential;
+        const aud = bearerAudiences.audFor(url);
+        return crypto.getBearerToken(user.address, {
+          expiresIn: 10,
+          ...(aud ? { aud } : {}),
+          ...(credential ? { credential } : {}),
+        });
+      };
       phase = "building reactor module";
       console.info(`[reactor.worker] boot: ${phase}`);
       const reactorBuilder = new ReactorBuilder()
         .withDocumentModelSources(models)
         .withExecutorConfig({ featureFlags: construct.featureFlags ?? {} })
         .withJwtHandler(jwtHandler)
+        // The tabs hold the refusal handler and the sign-in gate. A pre-F3g
+        // switchboard's refusal of a bearer that named it is retried without
+        // aud at the next poll, and is not theirs.
+        .withSyncRefusalHandler((url, refusal) => {
+          if (
+            bearerAudiences.refused(url, refusal, bearerAudiences.audFor(url))
+          )
+            return;
+          host.broadcastBusEvent(SYNC_REFUSED_EVENT, { url, ...refusal });
+        })
         .withGroupCommitPGlite({
           pg: pg as unknown as GroupCommitPGliteInstance,
           onUnrecoverable: onStorePoisoned,
@@ -619,9 +645,9 @@ const host = new ReactorHost({
     return localPeers.removeHandler();
   },
   onIdentity: (user) => {
-    currentIdentity = user;
+    identity.set(user);
     if (signer) {
-      signer.user = user ?? undefined;
+      signer.user = identity.signerUser;
     }
   },
   onSyncOp: async (method, args) => {

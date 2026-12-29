@@ -1,0 +1,19 @@
+[metadata]
+id = "A09"
+tier = "advanced"
+goal = "Filter document-change events by job and release the old subscription."
+scope = "docs-next"
+primary = "switchboard-api/subscribe-to-changes"
+pages = [
+  "switchboard-api/switchboard-endpoints",
+  "switchboard-api/subscribe-to-changes",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -5,7 +5,6 @@ import {
   withSignaturePolicy,
   type ISigner,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   buildReadGateReactor,
@@ -15,7 +14,8 @@ import {
   READER,
   type ReadGateClient,
 } from "./utils/read-gate-fixture.js";
-import { createTestSigner } from "./utils/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 import {
   startReactorHttpServer,
   type ReactorHttpServer,
@@ -127,7 +127,7 @@ describe("the drive middleware in front of the reactor subgraph", () => {
 
   beforeAll(async () => {
     // Shared with the sync peer, so the host accepts the peer's signatures.
-    signer = await createTestSigner(HOST);
+    signer = await testSigner(HOST);
     module = await buildReadGateReactor([], signer);
     owned = await createFixture(module.client, "dm-owned", {
       source: driveDocumentModelModule,
@@ -248,11 +248,9 @@ describe("the drive middleware in front of the reactor subgraph", () => {
   });
 
   it("refuses a hinted child create under a drive this server does not hold", async () => {
-    const child = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-      { id: "dm-child" },
-    );
+    const child = withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+      id: "dm-child",
+    });
 
     const response = await post(
       server,

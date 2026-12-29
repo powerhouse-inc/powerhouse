@@ -250,7 +250,7 @@ describe("GroupReevaluationTrigger", () => {
       // wrong document type
       owc(
         "doc-x",
-        "powerhouse/document-model",
+        "test/sample",
         "global",
         "ADD_MEMBER",
         "2026-01-01T00:00:01.000Z",

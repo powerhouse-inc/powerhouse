@@ -13,14 +13,10 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testSigner } from "../../test/helpers/signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
 import { buildReactorRunScope } from "./run-scope-builder.js";
 import { publishRunUser } from "./run-user.js";
@@ -62,7 +58,7 @@ async function createWorkflow(
 ) {
   await createDocument(client, Workflow as never, id);
   await client.execute(id, "main", [
-    workflowActions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "trigger",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
@@ -70,10 +66,10 @@ async function createWorkflow(
       reactorConnectionId,
       config: {},
     }),
-    workflowActions.publishWorkflow({
+    Workflow.actions.publishWorkflow({
       publishedAt: "2026-10-02T10:00:00.000Z",
     }),
-    workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   ]);
 }
 
@@ -92,17 +88,17 @@ beforeAll(async () => {
 
   await createDocument(publisher, Connection as never, REACTOR_CONNECTION);
   await publisher.execute(REACTOR_CONNECTION, "main", [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: REACTOR_CONNECTOR_ID,
       authType: "REACTOR",
     }),
-    connectionActions.setConfig({
+    Connection.actions.setConfig({
       config: { endpoint: "local", access: "read" },
     }),
   ]);
   await createDocument(publisher, Connection as never, SECRET_CONNECTION);
   await publisher.execute(SECRET_CONNECTION, "main", [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: "@acme/piece-x#x",
       authType: "SECRET_TEXT",
     }),
@@ -113,7 +109,7 @@ beforeAll(async () => {
   // Published by the publisher, then republished by someone else.
   await createWorkflow(publisher, "wf-republished", REACTOR_CONNECTION);
   await other.execute("wf-republished", "main", [
-    workflowActions.publishWorkflow({
+    Workflow.actions.publishWorkflow({
       publishedAt: "2026-10-02T11:00:00.000Z",
     }),
   ]);

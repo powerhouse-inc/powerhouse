@@ -1,12 +1,11 @@
+import { type SampleDocument, addItem } from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   initializeAuth,
   positionalOperations,
   retract,
@@ -115,10 +114,8 @@ describe("reevaluateDocument on base-reducer 3", () => {
   }
 
   async function modules(docId: string): Promise<string[]> {
-    const served = await gated.reactor.get<DocumentModelDocument>(docId);
-    return served.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const served = await gated.reactor.get<SampleDocument>(docId);
+    return served.state.global.items.map((entry) => entry.id);
   }
 
   async function history(): Promise<{ docId: string; document: PHDocument }> {
@@ -129,12 +126,7 @@ describe("reevaluateDocument on base-reducer 3", () => {
       (await open.get(docId)).header.protocolVersions?.["base-reducer"],
     ).toBe(3);
 
-    const m1 = await signed(
-      addModule({ id: "m1", name: "m1" }),
-      2,
-      ADMIN,
-      docId,
-    );
+    const m1 = await signed(addItem({ id: "m1", name: "m1" }), 2, ADMIN, docId);
     const writes = [
       {
         ...initializeAuth({ version: 1, grants: [adminGrant] }),
@@ -142,7 +134,7 @@ describe("reevaluateDocument on base-reducer 3", () => {
       },
       m1,
       await signed(retract(m1.id), 3, WRITER, docId),
-      await signed(addModule({ id: "m2", name: "m2" }), 4, ADMIN, docId),
+      await signed(addItem({ id: "m2", name: "m2" }), 4, ADMIN, docId),
     ];
     for (const action of writes) {
       await settle(open, (await open.execute(docId, "main", [action])).id);
@@ -155,8 +147,8 @@ describe("reevaluateDocument on base-reducer 3", () => {
       docId,
       "global",
       "main",
-    )) as DocumentModelDocument;
-    return head.state.global.specifications[0].modules.map((entry) => entry.id);
+    )) as SampleDocument;
+    return head.state.global.items.map((entry) => entry.id);
   }
 
   it("re-derives the rows after a RETRACT the pass refuses", async () => {
@@ -165,18 +157,18 @@ describe("reevaluateDocument on base-reducer 3", () => {
     await copy(docId, "global");
 
     expect(await verdicts(docId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
       { type: "RETRACT", denied: false },
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
     expect(await modules(docId)).toEqual(["m2"]);
 
     await copy(docId, "auth");
 
     expect(await verdicts(docId)).toEqual([
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
       { type: "RETRACT", denied: true },
-      { type: "ADD_MODULE", denied: false },
+      { type: "ADD_ITEM", denied: false },
     ]);
     expect(await headModules(docId)).toEqual(["m1", "m2"]);
     gated.writeCache.invalidate(docId);
@@ -220,7 +212,7 @@ describe("firstOutOfOrderPair on base-reducer 3 rows", () => {
     const timestampUtcMs = stamp(second);
     const action =
       extra.target === undefined
-        ? { ...addModule({ id: actionId, name: actionId }), id: actionId }
+        ? { ...addItem({ id: actionId, name: actionId }), id: actionId }
         : { ...retract(extra.target), id: actionId };
     return {
       id: `op-${actionId}`,

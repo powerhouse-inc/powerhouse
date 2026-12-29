@@ -88,20 +88,51 @@ describe("portle switchboard plugin", () => {
         },
       });
 
+    // The environment of these runs is their own, so a PORTLE_AUTOSTART the
+    // suite runs under does not decide them.
     it("starts the tunnel when the operator asked and the host passes the gate", async () => {
       const ctx = hostContext();
       const runner = fakeRunner(enrolledWantingStart());
-      const p = createPortlePlugin(() => runner);
+      const p = createPortlePlugin(() => runner, {});
       await p.hooks!.onSubgraphsRegistering!(ctx);
       await p.hooks!.onDrivesReady!(ctx);
       expect(runner.calls).toEqual(["start"]);
       expect(ctx.infos.at(-1)).toMatch(/tunnel up for dev\.sektar\.be/);
     });
 
+    it.each(["0", "false", "FALSE"])(
+      "does not autostart when PORTLE_AUTOSTART is %s, and logs why",
+      async (value) => {
+        const ctx = hostContext();
+        const runner = fakeRunner(enrolledWantingStart());
+        const p = createPortlePlugin(() => runner, { PORTLE_AUTOSTART: value });
+        await p.hooks!.onSubgraphsRegistering!(ctx);
+        await p.hooks!.onDrivesReady!(ctx);
+        expect(runner.calls).toEqual([]);
+        expect(ctx.infos.filter((m) => /autostart skipped/.test(m))).toEqual([
+          `[portle] autostart skipped: PORTLE_AUTOSTART is ${value}.`,
+        ]);
+      },
+    );
+
+    it.each([undefined, "1", "true", ""])(
+      "autostarts as before when PORTLE_AUTOSTART is %j",
+      async (value) => {
+        const ctx = hostContext();
+        const runner = fakeRunner(enrolledWantingStart());
+        const p = createPortlePlugin(() => runner, {
+          ...(value === undefined ? {} : { PORTLE_AUTOSTART: value }),
+        });
+        await p.hooks!.onSubgraphsRegistering!(ctx);
+        await p.hooks!.onDrivesReady!(ctx);
+        expect(runner.calls).toEqual(["start"]);
+      },
+    );
+
     it("stays down, with a warning, when the host no longer passes the gate", async () => {
       const ctx = hostContext("OPEN");
       const runner = fakeRunner(enrolledWantingStart());
-      const p = createPortlePlugin(() => runner);
+      const p = createPortlePlugin(() => runner, {});
       await p.hooks!.onSubgraphsRegistering!(ctx);
       await p.hooks!.onDrivesReady!(ctx);
       expect(runner.calls).toEqual([]);
@@ -136,7 +167,7 @@ describe("portle switchboard plugin", () => {
       const runner = fakeRunner(enrolledWantingStart());
       runner.start = () =>
         Promise.reject(new Error("frpc and caddy not found"));
-      const p = createPortlePlugin(() => runner);
+      const p = createPortlePlugin(() => runner, {});
       await p.hooks!.onSubgraphsRegistering!(ctx);
       await expect(p.hooks!.onDrivesReady!(ctx)).resolves.toBeUndefined();
       expect(ctx.warnings.at(-1)).toMatch(

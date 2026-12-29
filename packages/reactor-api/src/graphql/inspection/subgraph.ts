@@ -1,6 +1,6 @@
 import type { InspectorDocumentReader } from "@powerhousedao/reactor";
 import type { DocumentNode } from "graphql";
-import { isListedAdmin } from "../../services/authorization.service.js";
+import { isConfiguredOperator } from "../../services/authorization.service.js";
 import { BaseSubgraph } from "../base-subgraph.js";
 import type { Context, SubgraphArgs } from "../types.js";
 import {
@@ -33,7 +33,10 @@ export class InspectionSubgraph extends BaseSubgraph {
   private callerGate(): InspectionCallerGate {
     return {
       isOperator: (ctx) =>
-        isListedAdmin(this.authorizationService.config, ctx.user?.address),
+        isConfiguredOperator(
+          this.authorizationService.config,
+          ctx.user?.address,
+        ),
       readerFor: (ctx) => this.readerFor(ctx),
       assertCanRead: async (identifier, ctx) =>
         (await this.assertCanRead(identifier, ctx)).fetchIdentifier,

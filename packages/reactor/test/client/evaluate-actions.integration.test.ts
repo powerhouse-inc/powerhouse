@@ -1,3 +1,4 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type {
   DocumentModelModule,
@@ -15,10 +16,8 @@ import {
   groupDocumentType,
   initializeAuth,
   normalizeDocumentModelVersion,
-  setModelName,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import {
   createDocumentAction,
   upgradeDocumentAction,
@@ -31,7 +30,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { AuthEnforcementDisabledError } from "../../src/shared/errors.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const MEMBER = "0xMember";
 const WRITER = "0xWriter";
@@ -118,8 +117,8 @@ describe("the authorization preflight end to end", () => {
       .withReactorBuilder(
         new ReactorBuilder()
           .withDocumentModelSources([
-            documentModelDocumentModelModule as never,
-            driveDocumentModelModule as never,
+            Sample,
+            driveDocumentModelModule,
             fakeGroupModule,
           ])
           .withExecutorConfig({ featureFlags: flags }),
@@ -135,7 +134,7 @@ describe("the authorization preflight end to end", () => {
     id: string,
     grants: Grant[],
   ): Promise<string> {
-    const document = createDocModelDocument({ id });
+    const document = createSampleDocument({ id });
     await client.create(document);
     await client.execute(document.header.id, "main", [
       initializeAuth({ version: 1, grants }),
@@ -151,12 +150,12 @@ describe("the authorization preflight end to end", () => {
   describe("below authEnforcement", () => {
     it("refuses with every flag off", async () => {
       const client = await build({});
-      const document = createDocModelDocument({ id: "preflight-flags-off" });
+      const document = createSampleDocument({ id: "preflight-flags-off" });
       await client.create(document);
 
       await expect(
         client.evaluateActions(document.header.id, "main", [
-          execute("global", "SET_MODEL_NAME"),
+          execute("global", "SET_SAMPLE_NAME"),
         ]),
       ).rejects.toThrow(AuthEnforcementDisabledError);
     });
@@ -168,12 +167,12 @@ describe("the authorization preflight end to end", () => {
      */
     it("refuses with documentDecisions alone", async () => {
       const client = await build({ documentDecisions: true });
-      const document = createDocModelDocument({ id: "preflight-doc-only" });
+      const document = createSampleDocument({ id: "preflight-doc-only" });
       await client.create(document);
 
       await expect(
         client.evaluateActions(document.header.id, "main", [
-          execute("global", "SET_MODEL_NAME"),
+          execute("global", "SET_SAMPLE_NAME"),
         ]),
       ).rejects.toThrow(AuthEnforcementDisabledError);
     });
@@ -195,13 +194,13 @@ describe("the authorization preflight end to end", () => {
     const allowed = await client.evaluateActions(
       documentId,
       "main",
-      [execute("global", "SET_MODEL_NAME")],
+      [execute("global", "SET_SAMPLE_NAME")],
       { address: WRITER },
     );
     const refused = await client.evaluateActions(
       documentId,
       "main",
-      [execute("global", "SET_MODEL_NAME")],
+      [execute("global", "SET_SAMPLE_NAME")],
       { address: OUTSIDER },
     );
 
@@ -233,12 +232,12 @@ describe("the authorization preflight end to end", () => {
     ]);
 
     const asSigner = await client.evaluateActions(documentId, "main", [
-      execute("global", "SET_MODEL_NAME"),
+      execute("global", "SET_SAMPLE_NAME"),
     ]);
     const asWriter = await client.evaluateActions(
       documentId,
       "main",
-      [execute("global", "SET_MODEL_NAME")],
+      [execute("global", "SET_SAMPLE_NAME")],
       { address: WRITER },
     );
 
@@ -253,15 +252,15 @@ describe("the authorization preflight end to end", () => {
    */
   it("allows everything on an unpoliced document", async () => {
     const client = await build(ENFORCING);
-    const document = createDocModelDocument({ id: "preflight-unpoliced" });
+    const document = createSampleDocument({ id: "preflight-unpoliced" });
     await client.create(document);
 
     const answer = await client.evaluateActions(
       document.header.id,
       "main",
       [
-        execute("global", "SET_MODEL_NAME"),
-        execute("local", "SET_MODEL_NAME"),
+        execute("global", "SET_SAMPLE_NAME"),
+        execute("local", "SET_SAMPLE_NAME"),
         execute("auth", "SET_GRANT"),
       ],
       { address: OUTSIDER },
@@ -277,12 +276,12 @@ describe("the authorization preflight end to end", () => {
    */
   it("denies executing against a deleted document", async () => {
     const client = await build(ENFORCING);
-    const document = createDocModelDocument({ id: "preflight-deleted" });
+    const document = createSampleDocument({ id: "preflight-deleted" });
     await client.create(document);
     await client.deleteDocument(document.header.id);
 
     const answer = await client.evaluateActions(document.header.id, "main", [
-      execute("global", "SET_MODEL_NAME"),
+      execute("global", "SET_SAMPLE_NAME"),
     ]);
 
     expect(answer.evaluations).toEqual([
@@ -336,13 +335,13 @@ describe("the authorization preflight end to end", () => {
       const member = await client.evaluateActions(
         documentId,
         "main",
-        [execute("global", "SET_MODEL_NAME")],
+        [execute("global", "SET_SAMPLE_NAME")],
         { address: MEMBER },
       );
       const outsider = await client.evaluateActions(
         documentId,
         "main",
-        [execute("global", "SET_MODEL_NAME")],
+        [execute("global", "SET_SAMPLE_NAME")],
         { address: OUTSIDER },
       );
 
@@ -357,7 +356,7 @@ describe("the authorization preflight end to end", () => {
       const member = await client.evaluateActions(
         documentId,
         "main",
-        [execute("global", "SET_MODEL_NAME")],
+        [execute("global", "SET_SAMPLE_NAME")],
         { address: MEMBER },
       );
 
@@ -394,8 +393,8 @@ describe("the authorization preflight end to end", () => {
       ]);
 
       const answer = await client.evaluateActions(documentId, "main", [
-        execute("global", "SET_MODEL_NAME", { name: "agreed" }),
-        execute("global", "SET_MODEL_NAME", { name: "something else" }),
+        execute("global", "SET_SAMPLE_NAME", { name: "agreed" }),
+        execute("global", "SET_SAMPLE_NAME", { name: "something else" }),
       ]);
 
       expect(answer.evaluations).toEqual([
@@ -412,7 +411,7 @@ describe("the authorization preflight end to end", () => {
       ]);
 
       const answer = await client.evaluateActions(documentId, "main", [
-        execute("global", "SET_MODEL_NAME"),
+        execute("global", "SET_SAMPLE_NAME"),
       ]);
 
       expect(answer.allDenied).toBe(true);
@@ -426,7 +425,7 @@ describe("the authorization preflight end to end", () => {
       ]);
 
       const answer = await client.evaluateActions(documentId, "main", [
-        execute("global", "SET_MODEL_NAME", { name: "agreed" }),
+        execute("global", "SET_SAMPLE_NAME", { name: "agreed" }),
       ]);
 
       expect(answer.allDenied).toBe(true);
@@ -537,7 +536,7 @@ describe("the authorization preflight end to end", () => {
       client: ReactorClient,
       id: string,
     ): Promise<string> {
-      const document = createDocModelDocument({ id });
+      const document = createSampleDocument({ id });
       const header = document.header;
       await client.execute(header.id, "main", [
         createDocumentAction({
@@ -581,7 +580,9 @@ describe("the authorization preflight end to end", () => {
       );
 
       await expect(
-        client.execute(documentId, "main", [setModelName({ name: "renamed" })]),
+        client.execute(documentId, "main", [
+          setSampleName({ name: "renamed" }),
+        ]),
       ).rejects.toThrow(/Authorization denied/);
     });
 
@@ -593,7 +594,7 @@ describe("the authorization preflight end to end", () => {
       );
 
       const answer = await client.evaluateActions(documentId, "main", [
-        execute("global", "SET_MODEL_NAME", { name: "renamed" }),
+        execute("global", "SET_SAMPLE_NAME", { name: "renamed" }),
       ]);
 
       expect(answer.evaluations).toEqual([

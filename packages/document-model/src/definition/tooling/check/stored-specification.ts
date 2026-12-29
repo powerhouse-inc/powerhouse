@@ -6,13 +6,21 @@ import {
   rejectionReceived,
   snapshotArray,
   snapshotRecord,
-} from "../../kernel/data-properties.js";
-import { describeReceived } from "../../kernel/diagnostics.js";
+  describeReceived,
+} from "@powerhousedao/shared/definition/kernel";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import { checkDiagnostics } from "./diagnostic-codes.js";
 import { documentModelRef } from "../report/served-specification.js";
 
 type Scope = "global" | "local";
+
+export function storedModelRepair(
+  artifact: NormalizedDocumentModelArtifact,
+): string {
+  return artifact.definition.compatibility.identity === "explicit-schema-first"
+    ? "Restore the original JSON specification for this model version, then run ph model check."
+    : "Export the module returned by materialize without modifying its documentModel property.";
+}
 
 /** A stored SDL string, where it sits in the source, and what it describes. */
 export type StoredSchemaSegment = {
@@ -215,8 +223,7 @@ export function readStoredModel(
         "The stored document model this source serves is malformed, so hosts and codegen cannot read it.",
       expected: read.expected,
       received: read.received,
-      repair:
-        "Export the module materialize returned, or save the model again from the document model editor; the stored model is not edited by hand.",
+      repair: storedModelRepair(artifact),
     }),
   };
 }

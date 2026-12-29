@@ -7,6 +7,8 @@ import {
   getPackageManagerAtPowerhouseProjectDirPath,
   getPowerhouseProjectInstallCommand,
   LEGACY_LINT_FORMAT_DEPENDENCIES,
+  LEGACY_DEV_HOST,
+  LEGACY_DEV_HOST_DEV_DEPENDENCIES,
   LEGACY_LINT_FORMAT_FILES,
   lowestVersion,
   packageJsonExports,
@@ -47,12 +49,17 @@ import {
 import { toYarnResolutions } from "templates";
 import {
   buildTsMorphProject,
+  documentModelsDirOf,
   fixGenerateMockImports,
   formatFileText,
 } from "utils";
 import { writePackage } from "write-package";
 import { detectFeatures, type Feature } from "./features.js";
-import { modelGeneration } from "./document-model-generation.js";
+import {
+  legacyModuleDirectories,
+  registerProjectModules,
+} from "./document-model-generation.js";
+import { LEGACY_MIGRATION_COMMAND } from "./legacy-input.js";
 import { assertDocumentModelAggregatesWritable } from "../file-builders/document-model/aggregates.js";
 import {
   HOSTS_TSC_SCRIPT,
@@ -77,6 +84,7 @@ import { sortByKey } from "./utils.js";
 const PINNED_WORKSPACE_PACKAGES = [
   ...VERSIONED_PEER_DEPENDENCIES,
   ...VERSIONED_DEV_DEPENDENCIES,
+  ...LEGACY_DEV_HOST_DEV_DEPENDENCIES,
   ...Object.values(FEATURE_DEPENDENCIES).flatMap((f) => [
     ...f.peerVersioned,
     ...f.devVersioned,
@@ -157,18 +165,21 @@ function preserveProtected(
 // and dev sets or updated there, and leaves `dependencies` for them, as
 // syncFeatureDependencies moves it. Every other entry is the project's own and
 // stays in the field the project wrote it in; in `dependencies` only a
-// workspace package's version is updated.
+// workspace package's version is updated. LEGACY_DEV_HOST_DEV_DEPENDENCIES are
+// managed only with `hasLegacyDevHost`: the project has hosts/vetra.
 export function resolveManagedDependencies(input: {
   packageJson: PackageJson;
   features: readonly Feature[];
   fullyQualifiedVersion: string;
   workspacePackageNames: readonly string[];
+  hasLegacyDevHost?: boolean;
 }) {
   const {
     packageJson,
     features,
     fullyQualifiedVersion,
     workspacePackageNames,
+    hasLegacyDevHost = false,
   } = input;
   const featurePeerVersioned = features.flatMap(
     (f) => FEATURE_DEPENDENCIES[f].peerVersioned as readonly string[],
@@ -193,6 +204,7 @@ export function resolveManagedDependencies(input: {
   // peer pipe omits — a dev-only feature dep is stripped from peers by that.
   const managedDevVersioned = [
     ...VERSIONED_DEV_DEPENDENCIES,
+    ...(hasLegacyDevHost ? LEGACY_DEV_HOST_DEV_DEPENDENCIES : []),
     ...managedPeerVersioned,
     ...featureDevVersioned,
   ];
@@ -588,6 +600,7 @@ export async function migrate(
             features: detectFeatures(projectDir),
             fullyQualifiedVersion,
             workspacePackageNames,
+            hasLegacyDevHost: hasHost(LEGACY_DEV_HOST),
           }),
           hasHost,
         ),
@@ -609,7 +622,7 @@ export async function migrate(
     }
     if (migratePowerhouseConfig(projectDir)) {
       console.log(
-        "Removed the scaffolded connect.instance defaults from powerhouse.config.json, so Vetra Studio picks its reactor client",
+        "Removed the scaffolded connect.instance defaults from powerhouse.config.json, so the dev host picks its reactor client",
       );
     }
     const homeBackground = migrateHomeBackground(projectDir);
@@ -633,7 +646,9 @@ export async function migrate(
     }
     const project = buildTsMorphProject(projectDir);
     console.log("Fixing generateMock imports...");
-    for (const sourceFile of project.getSourceFiles()) {
+    for (const sourceFile of project.addSourceFilesAtPaths(
+      join(documentModelsDirOf(projectDir).path, "**/tests/**/*.ts"),
+    )) {
       fixGenerateMockImports(sourceFile);
     }
     return { agentFiles, project };
@@ -654,7 +669,7 @@ export async function migrate(
       changes,
       notRun: [
         ...(options.skipInstall ? [] : ["install the dependencies"]),
-        "re-generate the code of the document models, editors, apps, processors and subgraphs",
+        "update the barrels and the manifest, and the files codegen owns in editors, apps and processors",
       ],
     };
   }
@@ -671,9 +686,15 @@ export async function migrate(
   for (const { notice } of agentFiles) {
     if (notice) console.warn(notice);
   }
-  console.log("Re-generating code...");
-  await modelGeneration.generateAll(project);
+  console.log("Updating the barrels and the manifest...");
+  await registerProjectModules(project);
   await project.save();
+  const legacy = legacyModuleDirectories(project);
+  if (legacy.length > 0) {
+    console.warn(
+      `This project still has legacy document models or subgraphs: ${legacy.join(", ")}. They were not converted. Convert them with \`${LEGACY_MIGRATION_COMMAND}\`; \`ph generate\` no longer supports them.`,
+    );
+  }
   return { changes: [], notRun: [] };
 }
 

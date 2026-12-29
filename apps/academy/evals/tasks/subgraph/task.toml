@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "subgraph"
+goal = "Serve only the requested list in order, with the required GraphQL types and arguments."
+scope = "docs-next"
+primary = "subgraphs/create-a-subgraph"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [

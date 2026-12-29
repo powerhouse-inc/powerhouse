@@ -1,53 +1,43 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * The Connection document hooks the editors use. The node build replaces
+ * this file with a stub, since a host renders no editor.
  */
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import {
   useDocumentById,
-  useDocumentsInSelectedDrive,
-  useDocumentsInSelectedFolder,
   useSelectedDocument,
 } from "@powerhousedao/reactor-browser";
-import type {
-  ConnectionAction,
-  ConnectionDocument,
-} from "document-models/connection/v1";
-import {
-  assertIsConnectionDocument,
-  isConnectionDocument,
-} from "./gen/document-schema.js";
+import type { ActionOf, DocumentOf } from "document-model";
+import { Connection } from "../index.js";
 
-/** Hook to get a Connection document by its id */
+type ConnectionDocument = DocumentOf<typeof Connection>;
+type ConnectionAction = ActionOf<typeof Connection>;
+
+// An assertion narrows only through an explicitly typed name.
+const assertIsConnectionDocument: (
+  document: unknown,
+) => asserts document is ConnectionDocument =
+  Connection.utils.assertIsDocumentOfType;
+
+/** A connection by its id; undefined while it loads or when the id names another type. */
 export function useConnectionDocumentById(
   documentId: string | null | undefined,
 ):
   | [ConnectionDocument, DocumentDispatch<ConnectionAction>]
   | [undefined, undefined] {
   const [document, dispatch] = useDocumentById(documentId);
-  if (!isConnectionDocument(document)) return [undefined, undefined];
+  if (!Connection.utils.isDocumentOfType(document)) {
+    return [undefined, undefined];
+  }
   return [document, dispatch];
 }
 
-/** Hook to get the selected Connection document */
+/** The selected document, which must be a connection. */
 export function useSelectedConnectionDocument(): [
   ConnectionDocument,
   DocumentDispatch<ConnectionAction>,
 ] {
   const [document, dispatch] = useSelectedDocument();
-
   assertIsConnectionDocument(document);
-  return [document, dispatch] as const;
-}
-
-/** Hook to get all Connection documents in the selected drive */
-export function useConnectionDocumentsInSelectedDrive() {
-  const documentsInSelectedDrive = useDocumentsInSelectedDrive();
-  return documentsInSelectedDrive?.filter(isConnectionDocument);
-}
-
-/** Hook to get all Connection documents in the selected folder */
-export function useConnectionDocumentsInSelectedFolder() {
-  const documentsInSelectedFolder = useDocumentsInSelectedFolder();
-  return documentsInSelectedFolder?.filter(isConnectionDocument);
+  return [document, dispatch];
 }

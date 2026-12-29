@@ -1,13 +1,11 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   isPurgeMarker,
-  setModelName,
-  type DocumentModelModule,
   type Operation,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
 import type { IProcessor } from "@powerhousedao/shared/processors";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addRelationshipAction } from "../../../src/actions/index.js";
 import {
@@ -25,7 +23,7 @@ import { DocumentNotFoundError } from "../../../src/shared/errors.js";
 import { JobStatus, type JobInfo } from "../../../src/shared/types.js";
 import { DocumentExistence } from "../../../src/storage/interfaces.js";
 
-import { createDocModelDocument, undoV3Flags } from "../../factories.js";
+import { createSampleDocument, undoV3Flags } from "../../factories.js";
 import {
   buildNode,
   CaptureChannels,
@@ -52,7 +50,7 @@ import {
 } from "./harness.js";
 
 const DATABASE = "reactor_e2e_resurrection";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const REMOTE = "capture";
 
 function carries(id: string, type: string) {
@@ -66,7 +64,7 @@ async function create(node: Node, id: string, version?: number): Promise<void> {
   await succeeded(
     node.reactor,
     node.reactor.create(
-      createDocModelDocument({
+      createSampleDocument({
         id,
         protocolVersions:
           version === undefined ? undefined : { "base-reducer": version },
@@ -87,7 +85,7 @@ async function createDrive(node: Node, id: string): Promise<void> {
 async function rename(node: Node, id: string, name: string): Promise<void> {
   await succeeded(
     node.reactor,
-    node.reactor.execute(id, "main", [setModelName({ name })]),
+    node.reactor.execute(id, "main", [setSampleName({ name })]),
   );
 }
 
@@ -192,10 +190,7 @@ function namesDocument(id: string) {
 
 async function peerReactor(): Promise<IReactor> {
   return new ReactorBuilder()
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-      driveDocumentModelModule as unknown as DocumentModelModule,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .build();
 }
 
@@ -295,13 +290,13 @@ describe("resurrection probes [Postgres]", () => {
   it("a view transaction held open across the purge commits after it and inserts nothing", async () => {
     const node = a!;
     await create(node, "x");
-    const xEdit = await lost(node, carries("x", "SET_MODEL_NAME"), () =>
-      node.reactor.execute("x", "main", [setModelName({ name: "late" })]),
+    const xEdit = await lost(node, carries("x", "SET_SAMPLE_NAME"), () =>
+      node.reactor.execute("x", "main", [setSampleName({ name: "late" })]),
     );
     await remove(node, "x");
     await create(node, "y");
-    const yEdit = await lost(node, carries("y", "SET_MODEL_NAME"), () =>
-      node.reactor.execute("y", "main", [setModelName({ name: "y2" })]),
+    const yEdit = await lost(node, carries("y", "SET_SAMPLE_NAME"), () =>
+      node.reactor.execute("y", "main", [setSampleName({ name: "y2" })]),
     );
 
     const rowLock = await holdRowLock(node.db, "y", "header");
@@ -348,8 +343,8 @@ describe("resurrection probes [Postgres]", () => {
         addRelationshipAction("d", "x", "child"),
       ]),
     );
-    const edited = await lost(node, carries("x", "SET_MODEL_NAME"), () =>
-      node.reactor.execute("x", "main", [setModelName({ name: "late" })]),
+    const edited = await lost(node, carries("x", "SET_SAMPLE_NAME"), () =>
+      node.reactor.execute("x", "main", [setSampleName({ name: "late" })]),
     );
     await remove(node, "x");
 
@@ -657,8 +652,8 @@ describe("resurrection probes [Postgres]", () => {
   it("a sweep that fetched the id's operations before the purge committed inserts nothing", async () => {
     const node = a!;
     await create(node, "x");
-    await lost(node, carries("x", "SET_MODEL_NAME"), () =>
-      node.reactor.execute("x", "main", [setModelName({ name: "late" })]),
+    await lost(node, carries("x", "SET_SAMPLE_NAME"), () =>
+      node.reactor.execute("x", "main", [setSampleName({ name: "late" })]),
     );
     await remove(node, "x");
 

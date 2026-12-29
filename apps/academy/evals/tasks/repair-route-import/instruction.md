@@ -1,0 +1,1 @@
+The morning dispatch import added every stop but one. The original batch and its result are in `import-result.json`, and the corrected appointment is in `correction.json`. Use the connected `reactor-mcp` tools to fix the affected route in the West depot. The East depot has a route with the same name. Don’t resend successful stops or change code.

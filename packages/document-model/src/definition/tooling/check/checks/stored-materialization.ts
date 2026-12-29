@@ -1,5 +1,5 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
-import { canonicalJson } from "../../../kernel/primitives.js";
+import { canonicalJson } from "@powerhousedao/shared/definition/kernel";
 import { checkDiagnostics } from "../diagnostic-codes.js";
 import {
   documentModelRef,

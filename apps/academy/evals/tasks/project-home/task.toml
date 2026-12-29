@@ -1,0 +1,21 @@
+[metadata]
+id = "C07"
+tier = "core"
+goal = "Retain project selection through a routed dialog, reload and document creation."
+scope = "docs-next"
+primary = "connect/modals"
+pages = [
+  "connect/how-connect-is-customized",
+  "connect/change-the-layout",
+  "connect/modals",
+  "connect/override-connect-routes",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

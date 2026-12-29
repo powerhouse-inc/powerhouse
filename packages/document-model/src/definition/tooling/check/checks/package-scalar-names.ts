@@ -4,7 +4,7 @@ import type {
   DefinitionSource,
   Sha256Digest,
 } from "@powerhousedao/shared/document-model";
-import { canonicalDigest } from "../../../kernel/primitives.js";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel";
 import { checkDiagnostics } from "../diagnostic-codes.js";
 import { servedSpecification } from "../../report/served-specification.js";
 import type { DefinitionCheck } from "../types.js";

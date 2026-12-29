@@ -1,6 +1,5 @@
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -10,8 +9,8 @@ import {
 import { join } from "node:path";
 import type { Project } from "ts-morph";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { registerProjectModules } from "../../src/codegen/document-model-generation.js";
 import { modelGeneration } from "../../src/codegen/index.js";
-import { loadDocumentModel } from "../../src/codegen/utils.js";
 import {
   createPackage,
   createUnversionedModel,
@@ -36,18 +35,8 @@ const editor = (documentType: string) => ({
 });
 
 const commands: Record<string, (project: Project) => Promise<unknown>> = {
-  "generate document-model --document": async (project) =>
-    modelGeneration.generateDocumentModel(
-      await loadDocumentModel(schemaFirstSpecPath),
-      project,
-    ),
-  "generate document-model --document <another model>": async (project) => {
-    const state = await loadDocumentModel(schemaFirstSpecPath);
-    await modelGeneration.generateDocumentModel(
-      { ...state, id: "acme/other", name: "Other" },
-      project,
-    );
-  },
+  "generate document-model --dir": (project) =>
+    modelGeneration.registerDocumentModel("todo-list", project),
   "generate document-model --all": (project) =>
     modelGeneration.generateAllDocumentModels(project),
   "generate document-model --name": (project) =>
@@ -59,7 +48,7 @@ const commands: Record<string, (project: Project) => Promise<unknown>> = {
     modelGeneration.generateEditor(editor(todo.documentType), project),
   "generate editor --all": (project) =>
     modelGeneration.generateAllEditors(project),
-  "generate all": (project) => modelGeneration.generateAll(project),
+  migrate: registerProjectModules,
 };
 
 describe("a document model on the unversioned (5.x) layout", () => {
@@ -89,7 +78,7 @@ describe("a document model on the unversioned (5.x) layout", () => {
     expect(tree(dir)).toStrictEqual(before);
   });
 
-  it.each(["generate document-model --document", "generate all"])(
+  it.each(["generate document-model --dir", "migrate"])(
     "stops ph %s when the specification is missing, and asks to restore it",
     async (name) => {
       const model = await createUnversionedModel(dir);
@@ -124,7 +113,7 @@ describe("a document model on the unversioned (5.x) layout", () => {
     await inProject(dir, (project) =>
       scaffoldDocumentModelFiles(todo, project),
     );
-    await inProject(dir, commands["generate all"]);
+    await inProject(dir, commands.migrate);
     expect(read(dir, "document-models/index.ts")).toContain("TodoList");
   });
 
@@ -138,14 +127,12 @@ describe("a document model on the unversioned (5.x) layout", () => {
     expect(read(dir, "document-models/index.ts")).toContain("TodoList");
   });
 
-  it("is not a folder that holds only its specification", async () => {
+  it("is not a folder that holds only its specification, a legacy model", async () => {
     const model = join(dir, "document-models/subgraph-module");
     mkdirSync(model);
     cpSync(schemaFirstSpecPath, join(model, "subgraph-module.json"));
-    await inProject(dir, commands["generate document-model --all"]);
-    expect(existsSync(join(model, "v1/src/reducers"))).toBe(true);
-    expect(read(dir, "document-models/index.ts")).toContain(
-      "./subgraph-module/v1/module.js",
-    );
+    await expect(
+      inProject(dir, commands["generate document-model --all"]),
+    ).rejects.toThrow("This project has: document-models/subgraph-module.");
   });
 });

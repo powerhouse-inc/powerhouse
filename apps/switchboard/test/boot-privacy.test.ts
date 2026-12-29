@@ -125,7 +125,7 @@ describe("booting Switchboard with the privacy add-on", () => {
             { timeout: 20_000, interval: 100 },
           );
           const document = await switchboard.reactor.createEmpty(
-            "powerhouse/document-model",
+            "powerhouse/reactor-group",
           );
           const id = document.header.id;
           await switchboard.reactor.deleteDocument(id);
@@ -200,7 +200,7 @@ describe.skipIf(!PG_URL)(
             const switchboard = await boot(tempRoot, logger);
             try {
               const document = await switchboard.reactor.createEmpty(
-                "powerhouse/document-model",
+                "powerhouse/reactor-group",
               );
               const id = document.header.id;
               await switchboard.reactor.deleteDocument(id);

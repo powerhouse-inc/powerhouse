@@ -1,0 +1,1917 @@
+diff --git a/document-models/document-models.ts b/document-models/document-models.ts
+new file mode 100644
+index 0000000000..09959b8458
+--- /dev/null
++++ b/document-models/document-models.ts
+@@ -0,0 +1,9 @@
++import { Invoice as InvoiceV1 } from "document-models/invoice/v1";
++import { Payroll as PayrollV1 } from "document-models/payroll/v1";
++
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++
++export const documentModels = [InvoiceV1, PayrollV1] as const;
+diff --git a/document-models/index.ts b/document-models/index.ts
+new file mode 100644
+index 0000000000..5dc3e1a826
+--- /dev/null
++++ b/document-models/index.ts
+@@ -0,0 +1,7 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export { Invoice as InvoiceV1 } from "./invoice/v1/module.js";
++export { Payroll as PayrollV1 } from "./payroll/v1/module.js";
++export { upgradeManifests } from "./upgrade-manifests.js";
+diff --git a/document-models/invoice/index.ts b/document-models/invoice/index.ts
+new file mode 100644
+index 0000000000..61f88b57c3
+--- /dev/null
++++ b/document-models/invoice/index.ts
+@@ -0,0 +1,2 @@
++export * from "./upgrades/index.js";
++export * from "./v1/index.js";
+diff --git a/document-models/invoice/upgrades/index.ts b/document-models/invoice/upgrades/index.ts
+new file mode 100644
+index 0000000000..5a9ecc8003
+--- /dev/null
++++ b/document-models/invoice/upgrades/index.ts
+@@ -0,0 +1,2 @@
++export { invoiceUpgradeManifest } from "./upgrade-manifest.js";
++export { latestVersion, supportedVersions } from "./versions.js";
+diff --git a/document-models/invoice/upgrades/upgrade-manifest.ts b/document-models/invoice/upgrades/upgrade-manifest.ts
+new file mode 100644
+index 0000000000..e2d847e2b6
+--- /dev/null
++++ b/document-models/invoice/upgrades/upgrade-manifest.ts
+@@ -0,0 +1,14 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { UpgradeManifest } from "document-model";
++import { latestVersion, supportedVersions } from "./versions.js";
++
++export const invoiceUpgradeManifest: UpgradeManifest<typeof supportedVersions> =
++  {
++    documentType: "project/invoice",
++    latestVersion,
++    supportedVersions,
++    upgrades: {},
++  };
+diff --git a/document-models/invoice/upgrades/versions.ts b/document-models/invoice/upgrades/versions.ts
+new file mode 100644
+index 0000000000..52ac63efc6
+--- /dev/null
++++ b/document-models/invoice/upgrades/versions.ts
+@@ -0,0 +1,3 @@
++export const supportedVersions = [1] as const;
++
++export const latestVersion = supportedVersions[0];
+diff --git a/document-models/invoice/v1/actions.ts b/document-models/invoice/v1/actions.ts
+new file mode 100644
+index 0000000000..c1cb128f3e
+--- /dev/null
++++ b/document-models/invoice/v1/actions.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { baseActions } from "document-model";
++import { invoiceDetailsActions } from "./gen/creators.js";
++
++/** Actions for the Invoice document model */
++
++export const actions = { ...baseActions, ...invoiceDetailsActions };
+diff --git a/document-models/invoice/v1/gen/actions.ts b/document-models/invoice/v1/gen/actions.ts
+new file mode 100644
+index 0000000000..984c74cdfd
+--- /dev/null
++++ b/document-models/invoice/v1/gen/actions.ts
+@@ -0,0 +1,9 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { InvoiceDetailsAction } from "./details/actions.js";
++
++export * from "./details/actions.js";
++
++export type InvoiceAction = InvoiceDetailsAction;
+diff --git a/document-models/invoice/v1/gen/controller.ts b/document-models/invoice/v1/gen/controller.ts
+new file mode 100644
+index 0000000000..4b2902fc07
+--- /dev/null
++++ b/document-models/invoice/v1/gen/controller.ts
+@@ -0,0 +1,12 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { PHDocumentController } from "document-model";
++import { Invoice } from "../module.js";
++import type { InvoiceAction, InvoicePHState } from "./types.js";
++
++export const InvoiceController = PHDocumentController.forDocumentModel<
++  InvoicePHState,
++  InvoiceAction
++>(Invoice);
+diff --git a/document-models/invoice/v1/gen/creators.ts b/document-models/invoice/v1/gen/creators.ts
+new file mode 100644
+index 0000000000..bc329d7b5a
+--- /dev/null
++++ b/document-models/invoice/v1/gen/creators.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./details/creators.js";
++export * as invoiceDetailsActions from "./details/creators.js";
+diff --git a/document-models/invoice/v1/gen/details/actions.ts b/document-models/invoice/v1/gen/details/actions.ts
+new file mode 100644
+index 0000000000..8228ab4b9a
+--- /dev/null
++++ b/document-models/invoice/v1/gen/details/actions.ts
+@@ -0,0 +1,13 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { Action } from "document-model";
++import type { SetReferenceInput } from "../types.js";
++
++export type SetReferenceAction = Action & {
++  type: "SET_REFERENCE";
++  input: SetReferenceInput;
++};
++
++export type InvoiceDetailsAction = SetReferenceAction;
+diff --git a/document-models/invoice/v1/gen/details/creators.ts b/document-models/invoice/v1/gen/details/creators.ts
+new file mode 100644
+index 0000000000..32bbb47070
+--- /dev/null
++++ b/document-models/invoice/v1/gen/details/creators.ts
+@@ -0,0 +1,17 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { createAction } from "document-model";
++import { SetReferenceInputSchema } from "../schema/zod.js";
++import type { SetReferenceInput } from "../types.js";
++import type { SetReferenceAction } from "./actions.js";
++
++export const setReference = (input: SetReferenceInput) =>
++  createAction<SetReferenceAction>(
++    "SET_REFERENCE",
++    { ...input },
++    undefined,
++    SetReferenceInputSchema,
++    "global",
++  );
+diff --git a/document-models/invoice/v1/gen/details/error.ts b/document-models/invoice/v1/gen/details/error.ts
+new file mode 100644
+index 0000000000..739250dd9a
+--- /dev/null
++++ b/document-models/invoice/v1/gen/details/error.ts
+@@ -0,0 +1 @@
++export const errors = {};
+diff --git a/document-models/invoice/v1/gen/details/operations.ts b/document-models/invoice/v1/gen/details/operations.ts
+new file mode 100644
+index 0000000000..2890da8620
+--- /dev/null
++++ b/document-models/invoice/v1/gen/details/operations.ts
+@@ -0,0 +1,15 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { type SignalDispatch } from "document-model";
++import type { InvoiceGlobalState } from "../types.js";
++import type { SetReferenceAction } from "./actions.js";
++
++export interface InvoiceDetailsOperations {
++  setReferenceOperation: (
++    state: InvoiceGlobalState,
++    action: SetReferenceAction,
++    dispatch?: SignalDispatch,
++  ) => void;
++}
+diff --git a/document-models/invoice/v1/gen/document-model.ts b/document-models/invoice/v1/gen/document-model.ts
+new file mode 100644
+index 0000000000..34e38d0c16
+--- /dev/null
++++ b/document-models/invoice/v1/gen/document-model.ts
+@@ -0,0 +1,50 @@
++import type { DocumentModelGlobalState } from "document-model";
++
++export const documentModel: DocumentModelGlobalState = {
++  id: "project/invoice",
++  name: "Invoice",
++  extension: ".invoice",
++  description: "An invoice record.",
++  author: {
++    name: "project",
++    website: "",
++  },
++  specifications: [
++    {
++      version: 1,
++      changeLog: [],
++      state: {
++        global: {
++          schema: "type InvoiceState {\n  reference: String!\n}",
++          initialValue: '{\n  "reference": ""\n}',
++          examples: [],
++        },
++        local: {
++          schema: "",
++          initialValue: "",
++          examples: [],
++        },
++      },
++      modules: [
++        {
++          id: "details",
++          name: "details",
++          description: "",
++          operations: [
++            {
++              id: "set-reference",
++              name: "SET_REFERENCE",
++              description: "Change the reference.",
++              schema: "input SetReferenceInput {\n  reference: String!\n}",
++              template: "",
++              reducer: "state.reference = action.input.reference;",
++              errors: [],
++              examples: [],
++              scope: "global",
++            },
++          ],
++        },
++      ],
++    },
++  ],
++};
+diff --git a/document-models/invoice/v1/gen/document-schema.ts b/document-models/invoice/v1/gen/document-schema.ts
+new file mode 100644
+index 0000000000..cc4a2d2bb7
+--- /dev/null
++++ b/document-models/invoice/v1/gen/document-schema.ts
+@@ -0,0 +1,54 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import {
++  BaseDocumentHeaderSchema,
++  BaseDocumentStateSchema,
++} from "document-model";
++import { z } from "zod";
++import { invoiceDocumentType } from "./document-type.js";
++import { InvoiceStateSchema } from "./schema/zod.js";
++import type { InvoiceDocument, InvoicePHState } from "./types.js";
++
++/** Schema for validating the header object of a Invoice document */
++export const InvoiceDocumentHeaderSchema = BaseDocumentHeaderSchema.extend({
++  documentType: z.literal(invoiceDocumentType),
++});
++
++/** Schema for validating the state object of a Invoice document */
++export const InvoicePHStateSchema = BaseDocumentStateSchema.extend({
++  global: InvoiceStateSchema(),
++});
++
++export const InvoiceDocumentSchema = z.object({
++  header: InvoiceDocumentHeaderSchema,
++  state: InvoicePHStateSchema,
++  initialState: InvoicePHStateSchema,
++});
++
++/** Simple helper function to check if a state object is a Invoice document state object */
++export function isInvoiceState(state: unknown): state is InvoicePHState {
++  return InvoicePHStateSchema.safeParse(state).success;
++}
++
++/** Simple helper function to assert that a document state object is a Invoice document state object */
++export function assertIsInvoiceState(
++  state: unknown,
++): asserts state is InvoicePHState {
++  InvoicePHStateSchema.parse(state);
++}
++
++/** Simple helper function to check if a document is a Invoice document */
++export function isInvoiceDocument(
++  document: unknown,
++): document is InvoiceDocument {
++  return InvoiceDocumentSchema.safeParse(document).success;
++}
++
++/** Simple helper function to assert that a document is a Invoice document */
++export function assertIsInvoiceDocument(
++  document: unknown,
++): asserts document is InvoiceDocument {
++  InvoiceDocumentSchema.parse(document);
++}
+diff --git a/document-models/invoice/v1/gen/document-type.ts b/document-models/invoice/v1/gen/document-type.ts
+new file mode 100644
+index 0000000000..28ed088fa0
+--- /dev/null
++++ b/document-models/invoice/v1/gen/document-type.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export const invoiceDocumentType = "project/invoice";
+diff --git a/document-models/invoice/v1/gen/index.ts b/document-models/invoice/v1/gen/index.ts
+new file mode 100644
+index 0000000000..d9382f2e54
+--- /dev/null
++++ b/document-models/invoice/v1/gen/index.ts
+@@ -0,0 +1,22 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./actions.js";
++export * from "./controller.js";
++export * from "./creators.js";
++export * from "./details/operations.js";
++export * from "./document-model.js";
++export * from "./document-schema.js";
++export * from "./document-type.js";
++export {
++  createInvoiceDocument,
++  createState,
++  defaultGlobalState,
++  defaultLocalState,
++  defaultPHState,
++} from "./ph-factories.js";
++export * from "./reducer.js";
++export * from "./schema/index.js";
++export * from "./types.js";
++export * from "./utils.js";
+diff --git a/document-models/invoice/v1/gen/ph-factories.ts b/document-models/invoice/v1/gen/ph-factories.ts
+new file mode 100644
+index 0000000000..81dd8de17a
+--- /dev/null
++++ b/document-models/invoice/v1/gen/ph-factories.ts
+@@ -0,0 +1,86 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ * Factory methods for creating InvoiceDocument instances
++ */
++import type { PHAuthState, PHBaseState, PHDocumentState } from "document-model";
++import { createBaseState, defaultBaseState } from "document-model";
++import type {
++  InvoiceDocument,
++  InvoiceGlobalState,
++  InvoiceLocalState,
++  InvoicePHState,
++} from "./types.js";
++import { utils } from "./utils.js";
++
++export function defaultGlobalState(): InvoiceGlobalState {
++  return {
++    reference: "",
++  };
++}
++
++export function defaultLocalState(): InvoiceLocalState {
++  return {};
++}
++
++export function defaultPHState(): InvoicePHState {
++  return {
++    ...defaultBaseState(),
++    global: defaultGlobalState(),
++    local: defaultLocalState(),
++  };
++}
++
++export function createGlobalState(
++  state?: Partial<InvoiceGlobalState>,
++): InvoiceGlobalState {
++  return {
++    ...defaultGlobalState(),
++    ...(state || {}),
++  };
++}
++
++export function createLocalState(
++  state?: Partial<InvoiceLocalState>,
++): InvoiceLocalState {
++  return {
++    ...defaultLocalState(),
++    ...(state || {}),
++  } as InvoiceLocalState;
++}
++
++export function createState(
++  baseState?: Partial<PHBaseState>,
++  globalState?: Partial<InvoiceGlobalState>,
++  localState?: Partial<InvoiceLocalState>,
++): InvoicePHState {
++  return {
++    ...createBaseState(baseState?.auth, baseState?.document),
++    global: createGlobalState(globalState),
++    local: createLocalState(localState),
++  };
++}
++
++/**
++ * Creates a InvoiceDocument with custom global and local state
++ * This properly handles the PHBaseState requirements while allowing
++ * document-specific state to be set.
++ */
++export function createInvoiceDocument(
++  state?: Partial<{
++    auth?: Partial<PHAuthState>;
++    document?: Partial<PHDocumentState>;
++    global?: Partial<InvoiceGlobalState>;
++    local?: Partial<InvoiceLocalState>;
++  }>,
++): InvoiceDocument {
++  const document = utils.createDocument(
++    createState(
++      createBaseState(state?.auth, { version: 1, ...state?.document }),
++      state?.global,
++      state?.local,
++    ),
++  );
++
++  return document;
++}
+diff --git a/document-models/invoice/v1/gen/reducer.ts b/document-models/invoice/v1/gen/reducer.ts
+new file mode 100644
+index 0000000000..a12d1c8abb
+--- /dev/null
++++ b/document-models/invoice/v1/gen/reducer.ts
+@@ -0,0 +1,47 @@
++import type { Reducer, StateReducer } from "document-model";
++import { createReducer, isDocumentAction } from "document-model";
++import type { InvoicePHState } from "document-models/invoice/v1";
++import type { SetReferenceAction } from "./details/actions.js";
++
++import { invoiceDetailsOperations } from "../src/reducers/details.js";
++
++import { SetReferenceInputSchema } from "./schema/zod.js";
++
++const schemaMemo = new Map<() => unknown, unknown>();
++
++function memoizedSchema<T>(makeSchema: () => T): T {
++  let schema = schemaMemo.get(makeSchema) as T | undefined;
++  if (schema === undefined) {
++    schema = makeSchema();
++    schemaMemo.set(makeSchema, schema);
++  }
++  return schema;
++}
++
++const stateReducer: StateReducer<InvoicePHState> = (
++  state,
++  action,
++  dispatch,
++) => {
++  if (isDocumentAction(action)) {
++    return state;
++  }
++  switch (action.type) {
++    case "SET_REFERENCE": {
++      memoizedSchema(SetReferenceInputSchema).parse(action.input);
++
++      invoiceDetailsOperations.setReferenceOperation(
++        state.global,
++        action as SetReferenceAction,
++        dispatch,
++      );
++
++      break;
++    }
++
++    default:
++      return state;
++  }
++};
++
++export const reducer: Reducer<InvoicePHState> = createReducer(stateReducer);
+diff --git a/document-models/invoice/v1/gen/schema/index.ts b/document-models/invoice/v1/gen/schema/index.ts
+new file mode 100644
+index 0000000000..ac62ce63dd
+--- /dev/null
++++ b/document-models/invoice/v1/gen/schema/index.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./types.js";
++export * from "./zod.js";
+diff --git a/document-models/invoice/v1/gen/schema/types.ts b/document-models/invoice/v1/gen/schema/types.ts
+new file mode 100644
+index 0000000000..bbb118ef10
+--- /dev/null
++++ b/document-models/invoice/v1/gen/schema/types.ts
+@@ -0,0 +1,71 @@
++export type Maybe<T> = T | null | undefined;
++export type InputMaybe<T> = T | null | undefined;
++export type Exact<T extends { [key: string]: unknown }> = {
++  [K in keyof T]: T[K];
++};
++export type MakeOptional<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]?: Maybe<T[SubKey]>;
++};
++export type MakeMaybe<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]: Maybe<T[SubKey]>;
++};
++export type MakeEmpty<
++  T extends { [key: string]: unknown },
++  K extends keyof T,
++> = { [_ in K]?: never };
++export type Incremental<T> =
++  | T
++  | {
++      [P in keyof T]?: P extends " $fragmentName" | "__typename" ? T[P] : never;
++    };
++/** All built-in and custom scalars, mapped to their actual values */
++export type Scalars = {
++  ID: { input: string; output: string };
++  String: { input: string; output: string };
++  Boolean: { input: boolean; output: boolean };
++  Int: { input: number; output: number };
++  Float: { input: number; output: number };
++  Address: { input: `${string}:0x${string}`; output: `${string}:0x${string}` };
++  Amount: {
++    input: { unit?: string; value?: number };
++    output: { unit?: string; value?: number };
++  };
++  Amount_Crypto: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Currency: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Fiat: {
++    input: { unit: string; value: number };
++    output: { unit: string; value: number };
++  };
++  Amount_Money: { input: number; output: number };
++  Amount_Percentage: { input: number; output: number };
++  Amount_Tokens: { input: number; output: number };
++  AttachmentRef: {
++    input: `attachment://v${number}:${string}`;
++    output: `attachment://v${number}:${string}`;
++  };
++  Currency: { input: string; output: string };
++  Date: { input: string; output: string };
++  DateTime: { input: string; output: string };
++  EmailAddress: { input: string; output: string };
++  EthereumAddress: { input: string; output: string };
++  OID: { input: string; output: string };
++  OLabel: { input: string; output: string };
++  PHID: { input: string; output: string };
++  URL: { input: string; output: string };
++  Unknown: { input: unknown; output: unknown };
++  Upload: { input: File; output: File };
++};
++
++export type InvoiceState = {
++  reference: Scalars["String"]["output"];
++};
++
++export type SetReferenceInput = {
++  reference: Scalars["String"]["input"];
++};
+diff --git a/document-models/invoice/v1/gen/schema/zod.ts b/document-models/invoice/v1/gen/schema/zod.ts
+new file mode 100644
+index 0000000000..176653105e
+--- /dev/null
++++ b/document-models/invoice/v1/gen/schema/zod.ts
+@@ -0,0 +1,32 @@
++/* eslint-disable @typescript-eslint/no-empty-object-type */
++/* eslint-disable @typescript-eslint/no-unused-vars */
++import * as z from "zod";
++import type { InvoiceState, SetReferenceInput } from "./types.js";
++
++type Properties<T> = Required<{
++  [K in keyof T]: z.ZodType<T[K]>;
++}>;
++
++type definedNonNullAny = {};
++
++export const isDefinedNonNullAny = (v: any): v is definedNonNullAny =>
++  v !== undefined && v !== null;
++
++export const definedNonNullAnySchema = z
++  .any()
++  .refine((v) => isDefinedNonNullAny(v));
++
++export function InvoiceStateSchema(): z.ZodObject<Properties<InvoiceState>> {
++  return z.object({
++    __typename: z.literal("InvoiceState").optional(),
++    reference: z.string(),
++  });
++}
++
++export function SetReferenceInputSchema(): z.ZodObject<
++  Properties<SetReferenceInput>
++> {
++  return z.object({
++    reference: z.string(),
++  });
++}
+diff --git a/document-models/invoice/v1/gen/types.ts b/document-models/invoice/v1/gen/types.ts
+new file mode 100644
+index 0000000000..721cd55b0e
+--- /dev/null
++++ b/document-models/invoice/v1/gen/types.ts
+@@ -0,0 +1,25 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { PHBaseState, PHDocument } from "document-model";
++import type { InvoiceAction } from "./actions.js";
++import type { InvoiceState as InvoiceGlobalState } from "./schema/types.js";
++
++type InvoiceLocalState = Record<PropertyKey, never>;
++
++type InvoicePHState = PHBaseState & {
++  global: InvoiceGlobalState;
++  local: InvoiceLocalState;
++};
++type InvoiceDocument = PHDocument<InvoicePHState>;
++
++export * from "./schema/types.js";
++
++export type {
++  InvoiceAction,
++  InvoiceDocument,
++  InvoiceGlobalState,
++  InvoiceLocalState,
++  InvoicePHState,
++};
+diff --git a/document-models/invoice/v1/gen/utils.ts b/document-models/invoice/v1/gen/utils.ts
+new file mode 100644
+index 0000000000..751373f7cf
+--- /dev/null
++++ b/document-models/invoice/v1/gen/utils.ts
+@@ -0,0 +1,65 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils, PHBaseState, Reducer } from "document-model";
++import {
++  baseCreateDocument,
++  baseLoadFromInputVersioned,
++  baseSaveToFileHandle,
++  createBaseState,
++} from "document-model";
++import { invoiceUpgradeManifest } from "../../upgrades/upgrade-manifest.js";
++import {
++  assertIsInvoiceDocument,
++  assertIsInvoiceState,
++  isInvoiceDocument,
++  isInvoiceState,
++} from "./document-schema.js";
++import { invoiceDocumentType } from "./document-type.js";
++import { reducer } from "./reducer.js";
++import type {
++  InvoiceGlobalState,
++  InvoiceLocalState,
++  InvoicePHState,
++} from "./types.js";
++
++export const initialGlobalState: InvoiceGlobalState = {
++  reference: "",
++};
++export const initialLocalState: InvoiceLocalState = {};
++
++export const utils: DocumentModelUtils<InvoicePHState> = {
++  fileExtension: ".invoice",
++  createState(state) {
++    return {
++      ...createBaseState(state?.auth, { version: 1, ...state?.document }),
++      global: { ...initialGlobalState, ...state?.global },
++      local: { ...initialLocalState, ...state?.local },
++    };
++  },
++  createDocument(state) {
++    return baseCreateDocument(utils.createState, state, invoiceDocumentType);
++  },
++  saveToFileHandle(document, input) {
++    return baseSaveToFileHandle(document, input);
++  },
++  loadFromInput(input) {
++    return baseLoadFromInputVersioned(input, {
++      reducers: { 1: reducer as unknown as Reducer<PHBaseState> },
++      upgradeManifest: invoiceUpgradeManifest,
++    });
++  },
++  isStateOfType(state) {
++    return isInvoiceState(state);
++  },
++  assertIsStateOfType(state) {
++    return assertIsInvoiceState(state);
++  },
++  isDocumentOfType(document) {
++    return isInvoiceDocument(document);
++  },
++  assertIsDocumentOfType(document) {
++    return assertIsInvoiceDocument(document);
++  },
++};
+diff --git a/document-models/invoice/v1/hooks.ts b/document-models/invoice/v1/hooks.ts
+new file mode 100644
+index 0000000000..c0df7d4033
+--- /dev/null
++++ b/document-models/invoice/v1/hooks.ts
+@@ -0,0 +1,51 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
++import {
++  useDocumentById,
++  useDocumentsInSelectedDrive,
++  useDocumentsInSelectedFolder,
++  useSelectedDocument,
++} from "@powerhousedao/reactor-browser";
++import type {
++  InvoiceAction,
++  InvoiceDocument,
++} from "document-models/invoice/v1";
++import {
++  assertIsInvoiceDocument,
++  isInvoiceDocument,
++} from "./gen/document-schema.js";
++
++/** Hook to get a Invoice document by its id */
++export function useInvoiceDocumentById(
++  documentId: string | null | undefined,
++): [InvoiceDocument, DocumentDispatch<InvoiceAction>] | [undefined, undefined] {
++  const [document, dispatch] = useDocumentById(documentId);
++  if (!isInvoiceDocument(document)) return [undefined, undefined];
++  return [document, dispatch];
++}
++
++/** Hook to get the selected Invoice document */
++export function useSelectedInvoiceDocument(): [
++  InvoiceDocument,
++  DocumentDispatch<InvoiceAction>,
++] {
++  const [document, dispatch] = useSelectedDocument();
++
++  assertIsInvoiceDocument(document);
++  return [document, dispatch] as const;
++}
++
++/** Hook to get all Invoice documents in the selected drive */
++export function useInvoiceDocumentsInSelectedDrive() {
++  const documentsInSelectedDrive = useDocumentsInSelectedDrive();
++  return documentsInSelectedDrive?.filter(isInvoiceDocument);
++}
++
++/** Hook to get all Invoice documents in the selected folder */
++export function useInvoiceDocumentsInSelectedFolder() {
++  const documentsInSelectedFolder = useDocumentsInSelectedFolder();
++  return documentsInSelectedFolder?.filter(isInvoiceDocument);
++}
+diff --git a/document-models/invoice/v1/index.ts b/document-models/invoice/v1/index.ts
+new file mode 100644
+index 0000000000..e68ad527ec
+--- /dev/null
++++ b/document-models/invoice/v1/index.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export { actions } from "./actions.js";
++export * from "./gen/index.js";
++export * from "./hooks.js";
++export * from "./module.js";
++export * from "./src/index.js";
++export { utils } from "./utils.js";
+diff --git a/document-models/invoice/v1/module.ts b/document-models/invoice/v1/module.ts
+new file mode 100644
+index 0000000000..e375d3f84c
+--- /dev/null
++++ b/document-models/invoice/v1/module.ts
+@@ -0,0 +1,20 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelModule } from "document-model";
++import { createState, defaultBaseState } from "document-model";
++import { actions } from "./actions.js";
++import { documentModel } from "./gen/document-model.js";
++import { reducer } from "./gen/reducer.js";
++import type { InvoicePHState } from "./gen/types.js";
++import { utils } from "./utils.js";
++
++/** Document model module for the Invoice document type */
++export const Invoice = {
++  version: 1,
++  reducer,
++  actions,
++  utils,
++  documentModel: createState(defaultBaseState(), documentModel),
++} as const satisfies DocumentModelModule<InvoicePHState>;
+diff --git a/document-models/invoice/v1/schema.graphql b/document-models/invoice/v1/schema.graphql
+new file mode 100644
+index 0000000000..b03727fad1
+--- /dev/null
++++ b/document-models/invoice/v1/schema.graphql
+@@ -0,0 +1,30 @@
++scalar Unknown
++scalar DateTime
++scalar Address
++scalar AttachmentRef
++scalar Amount_Tokens
++scalar EthereumAddress
++scalar EmailAddress
++scalar Amount_Percentage
++scalar Date
++scalar URL
++scalar Amount_Money
++scalar OLabel
++scalar Currency
++scalar PHID
++scalar OID
++scalar Amount_Fiat
++scalar Amount_Currency
++scalar Amount_Crypto
++scalar Amount
++scalar Upload
++
++type InvoiceState {
++  reference: String!
++}
++
++# details
++
++input SetReferenceInput {
++  reference: String!
++}
+diff --git a/document-models/invoice/v1/src/index.ts b/document-models/invoice/v1/src/index.ts
+new file mode 100644
+index 0000000000..cd19c3f41c
+--- /dev/null
++++ b/document-models/invoice/v1/src/index.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./utils.js";
+diff --git a/document-models/invoice/v1/src/reducers/details.ts b/document-models/invoice/v1/src/reducers/details.ts
+new file mode 100644
+index 0000000000..97c92d5655
+--- /dev/null
++++ b/document-models/invoice/v1/src/reducers/details.ts
+@@ -0,0 +1,7 @@
++import type { InvoiceDetailsOperations } from "document-models/invoice/v1";
++
++export const invoiceDetailsOperations: InvoiceDetailsOperations = {
++  setReferenceOperation(state, action) {
++    state.reference = action.input.reference;
++  },
++};
+diff --git a/document-models/invoice/v1/src/utils.ts b/document-models/invoice/v1/src/utils.ts
+new file mode 100644
+index 0000000000..cb0ff5c3b5
+--- /dev/null
++++ b/document-models/invoice/v1/src/utils.ts
+@@ -0,0 +1 @@
++export {};
+diff --git a/document-models/invoice/v1/utils.ts b/document-models/invoice/v1/utils.ts
+new file mode 100644
+index 0000000000..5da0318a21
+--- /dev/null
++++ b/document-models/invoice/v1/utils.ts
+@@ -0,0 +1,14 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils } from "document-model";
++import type { InvoicePHState } from "./gen/types.js";
++import { utils as genUtils } from "./gen/utils.js";
++import * as customUtils from "./src/utils.js";
++
++/** Utils for the Invoice document model */
++export const utils: DocumentModelUtils<InvoicePHState> = {
++  ...genUtils,
++  ...customUtils,
++};
+diff --git a/document-models/payroll/index.ts b/document-models/payroll/index.ts
+new file mode 100644
+index 0000000000..61f88b57c3
+--- /dev/null
++++ b/document-models/payroll/index.ts
+@@ -0,0 +1,2 @@
++export * from "./upgrades/index.js";
++export * from "./v1/index.js";
+diff --git a/document-models/payroll/upgrades/index.ts b/document-models/payroll/upgrades/index.ts
+new file mode 100644
+index 0000000000..ce800609d0
+--- /dev/null
++++ b/document-models/payroll/upgrades/index.ts
+@@ -0,0 +1,2 @@
++export { payrollUpgradeManifest } from "./upgrade-manifest.js";
++export { latestVersion, supportedVersions } from "./versions.js";
+diff --git a/document-models/payroll/upgrades/upgrade-manifest.ts b/document-models/payroll/upgrades/upgrade-manifest.ts
+new file mode 100644
+index 0000000000..c2753767a8
+--- /dev/null
++++ b/document-models/payroll/upgrades/upgrade-manifest.ts
+@@ -0,0 +1,14 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { UpgradeManifest } from "document-model";
++import { latestVersion, supportedVersions } from "./versions.js";
++
++export const payrollUpgradeManifest: UpgradeManifest<typeof supportedVersions> =
++  {
++    documentType: "project/payroll",
++    latestVersion,
++    supportedVersions,
++    upgrades: {},
++  };
+diff --git a/document-models/payroll/upgrades/versions.ts b/document-models/payroll/upgrades/versions.ts
+new file mode 100644
+index 0000000000..52ac63efc6
+--- /dev/null
++++ b/document-models/payroll/upgrades/versions.ts
+@@ -0,0 +1,3 @@
++export const supportedVersions = [1] as const;
++
++export const latestVersion = supportedVersions[0];
+diff --git a/document-models/payroll/v1/actions.ts b/document-models/payroll/v1/actions.ts
+new file mode 100644
+index 0000000000..8baf612d7c
+--- /dev/null
++++ b/document-models/payroll/v1/actions.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { baseActions } from "document-model";
++import { payrollDetailsActions } from "./gen/creators.js";
++
++/** Actions for the Payroll document model */
++
++export const actions = { ...baseActions, ...payrollDetailsActions };
+diff --git a/document-models/payroll/v1/gen/actions.ts b/document-models/payroll/v1/gen/actions.ts
+new file mode 100644
+index 0000000000..46bb5459dd
+--- /dev/null
++++ b/document-models/payroll/v1/gen/actions.ts
+@@ -0,0 +1,9 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { PayrollDetailsAction } from "./details/actions.js";
++
++export * from "./details/actions.js";
++
++export type PayrollAction = PayrollDetailsAction;
+diff --git a/document-models/payroll/v1/gen/controller.ts b/document-models/payroll/v1/gen/controller.ts
+new file mode 100644
+index 0000000000..fbfc5696a7
+--- /dev/null
++++ b/document-models/payroll/v1/gen/controller.ts
+@@ -0,0 +1,12 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { PHDocumentController } from "document-model";
++import { Payroll } from "../module.js";
++import type { PayrollAction, PayrollPHState } from "./types.js";
++
++export const PayrollController = PHDocumentController.forDocumentModel<
++  PayrollPHState,
++  PayrollAction
++>(Payroll);
+diff --git a/document-models/payroll/v1/gen/creators.ts b/document-models/payroll/v1/gen/creators.ts
+new file mode 100644
+index 0000000000..b103b8f12c
+--- /dev/null
++++ b/document-models/payroll/v1/gen/creators.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./details/creators.js";
++export * as payrollDetailsActions from "./details/creators.js";
+diff --git a/document-models/payroll/v1/gen/details/actions.ts b/document-models/payroll/v1/gen/details/actions.ts
+new file mode 100644
+index 0000000000..5c818ff446
+--- /dev/null
++++ b/document-models/payroll/v1/gen/details/actions.ts
+@@ -0,0 +1,13 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { Action } from "document-model";
++import type { SetDepartmentInput } from "../types.js";
++
++export type SetDepartmentAction = Action & {
++  type: "SET_DEPARTMENT";
++  input: SetDepartmentInput;
++};
++
++export type PayrollDetailsAction = SetDepartmentAction;
+diff --git a/document-models/payroll/v1/gen/details/creators.ts b/document-models/payroll/v1/gen/details/creators.ts
+new file mode 100644
+index 0000000000..8e4b57fbf8
+--- /dev/null
++++ b/document-models/payroll/v1/gen/details/creators.ts
+@@ -0,0 +1,17 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { createAction } from "document-model";
++import { SetDepartmentInputSchema } from "../schema/zod.js";
++import type { SetDepartmentInput } from "../types.js";
++import type { SetDepartmentAction } from "./actions.js";
++
++export const setDepartment = (input: SetDepartmentInput) =>
++  createAction<SetDepartmentAction>(
++    "SET_DEPARTMENT",
++    { ...input },
++    undefined,
++    SetDepartmentInputSchema,
++    "global",
++  );
+diff --git a/document-models/payroll/v1/gen/details/error.ts b/document-models/payroll/v1/gen/details/error.ts
+new file mode 100644
+index 0000000000..739250dd9a
+--- /dev/null
++++ b/document-models/payroll/v1/gen/details/error.ts
+@@ -0,0 +1 @@
++export const errors = {};
+diff --git a/document-models/payroll/v1/gen/details/operations.ts b/document-models/payroll/v1/gen/details/operations.ts
+new file mode 100644
+index 0000000000..82ab20be59
+--- /dev/null
++++ b/document-models/payroll/v1/gen/details/operations.ts
+@@ -0,0 +1,15 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import { type SignalDispatch } from "document-model";
++import type { PayrollGlobalState } from "../types.js";
++import type { SetDepartmentAction } from "./actions.js";
++
++export interface PayrollDetailsOperations {
++  setDepartmentOperation: (
++    state: PayrollGlobalState,
++    action: SetDepartmentAction,
++    dispatch?: SignalDispatch,
++  ) => void;
++}
+diff --git a/document-models/payroll/v1/gen/document-model.ts b/document-models/payroll/v1/gen/document-model.ts
+new file mode 100644
+index 0000000000..6276c3f39b
+--- /dev/null
++++ b/document-models/payroll/v1/gen/document-model.ts
+@@ -0,0 +1,50 @@
++import type { DocumentModelGlobalState } from "document-model";
++
++export const documentModel: DocumentModelGlobalState = {
++  id: "project/payroll",
++  name: "Payroll",
++  extension: ".payroll",
++  description: "A payroll record.",
++  author: {
++    name: "project",
++    website: "",
++  },
++  specifications: [
++    {
++      version: 1,
++      changeLog: [],
++      state: {
++        global: {
++          schema: "type PayrollState {\n  department: String!\n}",
++          initialValue: '{\n  "department": ""\n}',
++          examples: [],
++        },
++        local: {
++          schema: "",
++          initialValue: "",
++          examples: [],
++        },
++      },
++      modules: [
++        {
++          id: "details",
++          name: "details",
++          description: "",
++          operations: [
++            {
++              id: "set-department",
++              name: "SET_DEPARTMENT",
++              description: "Change the department.",
++              schema: "input SetDepartmentInput {\n  department: String!\n}",
++              template: "",
++              reducer: "state.department = action.input.department;",
++              errors: [],
++              examples: [],
++              scope: "global",
++            },
++          ],
++        },
++      ],
++    },
++  ],
++};
+diff --git a/document-models/payroll/v1/gen/document-schema.ts b/document-models/payroll/v1/gen/document-schema.ts
+new file mode 100644
+index 0000000000..1bf5496c6e
+--- /dev/null
++++ b/document-models/payroll/v1/gen/document-schema.ts
+@@ -0,0 +1,54 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import {
++  BaseDocumentHeaderSchema,
++  BaseDocumentStateSchema,
++} from "document-model";
++import { z } from "zod";
++import { payrollDocumentType } from "./document-type.js";
++import { PayrollStateSchema } from "./schema/zod.js";
++import type { PayrollDocument, PayrollPHState } from "./types.js";
++
++/** Schema for validating the header object of a Payroll document */
++export const PayrollDocumentHeaderSchema = BaseDocumentHeaderSchema.extend({
++  documentType: z.literal(payrollDocumentType),
++});
++
++/** Schema for validating the state object of a Payroll document */
++export const PayrollPHStateSchema = BaseDocumentStateSchema.extend({
++  global: PayrollStateSchema(),
++});
++
++export const PayrollDocumentSchema = z.object({
++  header: PayrollDocumentHeaderSchema,
++  state: PayrollPHStateSchema,
++  initialState: PayrollPHStateSchema,
++});
++
++/** Simple helper function to check if a state object is a Payroll document state object */
++export function isPayrollState(state: unknown): state is PayrollPHState {
++  return PayrollPHStateSchema.safeParse(state).success;
++}
++
++/** Simple helper function to assert that a document state object is a Payroll document state object */
++export function assertIsPayrollState(
++  state: unknown,
++): asserts state is PayrollPHState {
++  PayrollPHStateSchema.parse(state);
++}
++
++/** Simple helper function to check if a document is a Payroll document */
++export function isPayrollDocument(
++  document: unknown,
++): document is PayrollDocument {
++  return PayrollDocumentSchema.safeParse(document).success;
++}
++
++/** Simple helper function to assert that a document is a Payroll document */
++export function assertIsPayrollDocument(
++  document: unknown,
++): asserts document is PayrollDocument {
++  PayrollDocumentSchema.parse(document);
++}
+diff --git a/document-models/payroll/v1/gen/document-type.ts b/document-models/payroll/v1/gen/document-type.ts
+new file mode 100644
+index 0000000000..34831900e0
+--- /dev/null
++++ b/document-models/payroll/v1/gen/document-type.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export const payrollDocumentType = "project/payroll";
+diff --git a/document-models/payroll/v1/gen/index.ts b/document-models/payroll/v1/gen/index.ts
+new file mode 100644
+index 0000000000..b153bdf676
+--- /dev/null
++++ b/document-models/payroll/v1/gen/index.ts
+@@ -0,0 +1,22 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./actions.js";
++export * from "./controller.js";
++export * from "./creators.js";
++export * from "./details/operations.js";
++export * from "./document-model.js";
++export * from "./document-schema.js";
++export * from "./document-type.js";
++export {
++  createPayrollDocument,
++  createState,
++  defaultGlobalState,
++  defaultLocalState,
++  defaultPHState,
++} from "./ph-factories.js";
++export * from "./reducer.js";
++export * from "./schema/index.js";
++export * from "./types.js";
++export * from "./utils.js";
+diff --git a/document-models/payroll/v1/gen/ph-factories.ts b/document-models/payroll/v1/gen/ph-factories.ts
+new file mode 100644
+index 0000000000..24e67f1a08
+--- /dev/null
++++ b/document-models/payroll/v1/gen/ph-factories.ts
+@@ -0,0 +1,86 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ * Factory methods for creating PayrollDocument instances
++ */
++import type { PHAuthState, PHBaseState, PHDocumentState } from "document-model";
++import { createBaseState, defaultBaseState } from "document-model";
++import type {
++  PayrollDocument,
++  PayrollGlobalState,
++  PayrollLocalState,
++  PayrollPHState,
++} from "./types.js";
++import { utils } from "./utils.js";
++
++export function defaultGlobalState(): PayrollGlobalState {
++  return {
++    department: "",
++  };
++}
++
++export function defaultLocalState(): PayrollLocalState {
++  return {};
++}
++
++export function defaultPHState(): PayrollPHState {
++  return {
++    ...defaultBaseState(),
++    global: defaultGlobalState(),
++    local: defaultLocalState(),
++  };
++}
++
++export function createGlobalState(
++  state?: Partial<PayrollGlobalState>,
++): PayrollGlobalState {
++  return {
++    ...defaultGlobalState(),
++    ...(state || {}),
++  };
++}
++
++export function createLocalState(
++  state?: Partial<PayrollLocalState>,
++): PayrollLocalState {
++  return {
++    ...defaultLocalState(),
++    ...(state || {}),
++  } as PayrollLocalState;
++}
++
++export function createState(
++  baseState?: Partial<PHBaseState>,
++  globalState?: Partial<PayrollGlobalState>,
++  localState?: Partial<PayrollLocalState>,
++): PayrollPHState {
++  return {
++    ...createBaseState(baseState?.auth, baseState?.document),
++    global: createGlobalState(globalState),
++    local: createLocalState(localState),
++  };
++}
++
++/**
++ * Creates a PayrollDocument with custom global and local state
++ * This properly handles the PHBaseState requirements while allowing
++ * document-specific state to be set.
++ */
++export function createPayrollDocument(
++  state?: Partial<{
++    auth?: Partial<PHAuthState>;
++    document?: Partial<PHDocumentState>;
++    global?: Partial<PayrollGlobalState>;
++    local?: Partial<PayrollLocalState>;
++  }>,
++): PayrollDocument {
++  const document = utils.createDocument(
++    createState(
++      createBaseState(state?.auth, { version: 1, ...state?.document }),
++      state?.global,
++      state?.local,
++    ),
++  );
++
++  return document;
++}
+diff --git a/document-models/payroll/v1/gen/reducer.ts b/document-models/payroll/v1/gen/reducer.ts
+new file mode 100644
+index 0000000000..87073ed1e6
+--- /dev/null
++++ b/document-models/payroll/v1/gen/reducer.ts
+@@ -0,0 +1,47 @@
++import type { Reducer, StateReducer } from "document-model";
++import { createReducer, isDocumentAction } from "document-model";
++import type { PayrollPHState } from "document-models/payroll/v1";
++import type { SetDepartmentAction } from "./details/actions.js";
++
++import { payrollDetailsOperations } from "../src/reducers/details.js";
++
++import { SetDepartmentInputSchema } from "./schema/zod.js";
++
++const schemaMemo = new Map<() => unknown, unknown>();
++
++function memoizedSchema<T>(makeSchema: () => T): T {
++  let schema = schemaMemo.get(makeSchema) as T | undefined;
++  if (schema === undefined) {
++    schema = makeSchema();
++    schemaMemo.set(makeSchema, schema);
++  }
++  return schema;
++}
++
++const stateReducer: StateReducer<PayrollPHState> = (
++  state,
++  action,
++  dispatch,
++) => {
++  if (isDocumentAction(action)) {
++    return state;
++  }
++  switch (action.type) {
++    case "SET_DEPARTMENT": {
++      memoizedSchema(SetDepartmentInputSchema).parse(action.input);
++
++      payrollDetailsOperations.setDepartmentOperation(
++        state.global,
++        action as SetDepartmentAction,
++        dispatch,
++      );
++
++      break;
++    }
++
++    default:
++      return state;
++  }
++};
++
++export const reducer: Reducer<PayrollPHState> = createReducer(stateReducer);
+diff --git a/document-models/payroll/v1/gen/schema/index.ts b/document-models/payroll/v1/gen/schema/index.ts
+new file mode 100644
+index 0000000000..ac62ce63dd
+--- /dev/null
++++ b/document-models/payroll/v1/gen/schema/index.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./types.js";
++export * from "./zod.js";
+diff --git a/document-models/payroll/v1/gen/schema/types.ts b/document-models/payroll/v1/gen/schema/types.ts
+new file mode 100644
+index 0000000000..928effb62c
+--- /dev/null
++++ b/document-models/payroll/v1/gen/schema/types.ts
+@@ -0,0 +1,71 @@
++export type Maybe<T> = T | null | undefined;
++export type InputMaybe<T> = T | null | undefined;
++export type Exact<T extends { [key: string]: unknown }> = {
++  [K in keyof T]: T[K];
++};
++export type MakeOptional<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]?: Maybe<T[SubKey]>;
++};
++export type MakeMaybe<T, K extends keyof T> = Omit<T, K> & {
++  [SubKey in K]: Maybe<T[SubKey]>;
++};
++export type MakeEmpty<
++  T extends { [key: string]: unknown },
++  K extends keyof T,
++> = { [_ in K]?: never };
++export type Incremental<T> =
++  | T
++  | {
++      [P in keyof T]?: P extends " $fragmentName" | "__typename" ? T[P] : never;
++    };
++/** All built-in and custom scalars, mapped to their actual values */
++export type Scalars = {
++  ID: { input: string; output: string };
++  String: { input: string; output: string };
++  Boolean: { input: boolean; output: boolean };
++  Int: { input: number; output: number };
++  Float: { input: number; output: number };
++  Address: { input: `${string}:0x${string}`; output: `${string}:0x${string}` };
++  Amount: {
++    input: { unit?: string; value?: number };
++    output: { unit?: string; value?: number };
++  };
++  Amount_Crypto: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Currency: {
++    input: { unit: string; value: string };
++    output: { unit: string; value: string };
++  };
++  Amount_Fiat: {
++    input: { unit: string; value: number };
++    output: { unit: string; value: number };
++  };
++  Amount_Money: { input: number; output: number };
++  Amount_Percentage: { input: number; output: number };
++  Amount_Tokens: { input: number; output: number };
++  AttachmentRef: {
++    input: `attachment://v${number}:${string}`;
++    output: `attachment://v${number}:${string}`;
++  };
++  Currency: { input: string; output: string };
++  Date: { input: string; output: string };
++  DateTime: { input: string; output: string };
++  EmailAddress: { input: string; output: string };
++  EthereumAddress: { input: string; output: string };
++  OID: { input: string; output: string };
++  OLabel: { input: string; output: string };
++  PHID: { input: string; output: string };
++  URL: { input: string; output: string };
++  Unknown: { input: unknown; output: unknown };
++  Upload: { input: File; output: File };
++};
++
++export type PayrollState = {
++  department: Scalars["String"]["output"];
++};
++
++export type SetDepartmentInput = {
++  department: Scalars["String"]["input"];
++};
+diff --git a/document-models/payroll/v1/gen/schema/zod.ts b/document-models/payroll/v1/gen/schema/zod.ts
+new file mode 100644
+index 0000000000..dcae40e506
+--- /dev/null
++++ b/document-models/payroll/v1/gen/schema/zod.ts
+@@ -0,0 +1,32 @@
++/* eslint-disable @typescript-eslint/no-empty-object-type */
++/* eslint-disable @typescript-eslint/no-unused-vars */
++import * as z from "zod";
++import type { PayrollState, SetDepartmentInput } from "./types.js";
++
++type Properties<T> = Required<{
++  [K in keyof T]: z.ZodType<T[K]>;
++}>;
++
++type definedNonNullAny = {};
++
++export const isDefinedNonNullAny = (v: any): v is definedNonNullAny =>
++  v !== undefined && v !== null;
++
++export const definedNonNullAnySchema = z
++  .any()
++  .refine((v) => isDefinedNonNullAny(v));
++
++export function PayrollStateSchema(): z.ZodObject<Properties<PayrollState>> {
++  return z.object({
++    __typename: z.literal("PayrollState").optional(),
++    department: z.string(),
++  });
++}
++
++export function SetDepartmentInputSchema(): z.ZodObject<
++  Properties<SetDepartmentInput>
++> {
++  return z.object({
++    department: z.string(),
++  });
++}
+diff --git a/document-models/payroll/v1/gen/types.ts b/document-models/payroll/v1/gen/types.ts
+new file mode 100644
+index 0000000000..f78115aa5a
+--- /dev/null
++++ b/document-models/payroll/v1/gen/types.ts
+@@ -0,0 +1,25 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { PHBaseState, PHDocument } from "document-model";
++import type { PayrollAction } from "./actions.js";
++import type { PayrollState as PayrollGlobalState } from "./schema/types.js";
++
++type PayrollLocalState = Record<PropertyKey, never>;
++
++type PayrollPHState = PHBaseState & {
++  global: PayrollGlobalState;
++  local: PayrollLocalState;
++};
++type PayrollDocument = PHDocument<PayrollPHState>;
++
++export * from "./schema/types.js";
++
++export type {
++  PayrollAction,
++  PayrollDocument,
++  PayrollGlobalState,
++  PayrollLocalState,
++  PayrollPHState,
++};
+diff --git a/document-models/payroll/v1/gen/utils.ts b/document-models/payroll/v1/gen/utils.ts
+new file mode 100644
+index 0000000000..dc4c76fa6d
+--- /dev/null
++++ b/document-models/payroll/v1/gen/utils.ts
+@@ -0,0 +1,65 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils, PHBaseState, Reducer } from "document-model";
++import {
++  baseCreateDocument,
++  baseLoadFromInputVersioned,
++  baseSaveToFileHandle,
++  createBaseState,
++} from "document-model";
++import { payrollUpgradeManifest } from "../../upgrades/upgrade-manifest.js";
++import {
++  assertIsPayrollDocument,
++  assertIsPayrollState,
++  isPayrollDocument,
++  isPayrollState,
++} from "./document-schema.js";
++import { payrollDocumentType } from "./document-type.js";
++import { reducer } from "./reducer.js";
++import type {
++  PayrollGlobalState,
++  PayrollLocalState,
++  PayrollPHState,
++} from "./types.js";
++
++export const initialGlobalState: PayrollGlobalState = {
++  department: "",
++};
++export const initialLocalState: PayrollLocalState = {};
++
++export const utils: DocumentModelUtils<PayrollPHState> = {
++  fileExtension: ".payroll",
++  createState(state) {
++    return {
++      ...createBaseState(state?.auth, { version: 1, ...state?.document }),
++      global: { ...initialGlobalState, ...state?.global },
++      local: { ...initialLocalState, ...state?.local },
++    };
++  },
++  createDocument(state) {
++    return baseCreateDocument(utils.createState, state, payrollDocumentType);
++  },
++  saveToFileHandle(document, input) {
++    return baseSaveToFileHandle(document, input);
++  },
++  loadFromInput(input) {
++    return baseLoadFromInputVersioned(input, {
++      reducers: { 1: reducer as unknown as Reducer<PHBaseState> },
++      upgradeManifest: payrollUpgradeManifest,
++    });
++  },
++  isStateOfType(state) {
++    return isPayrollState(state);
++  },
++  assertIsStateOfType(state) {
++    return assertIsPayrollState(state);
++  },
++  isDocumentOfType(document) {
++    return isPayrollDocument(document);
++  },
++  assertIsDocumentOfType(document) {
++    return assertIsPayrollDocument(document);
++  },
++};
+diff --git a/document-models/payroll/v1/hooks.ts b/document-models/payroll/v1/hooks.ts
+new file mode 100644
+index 0000000000..430693ee31
+--- /dev/null
++++ b/document-models/payroll/v1/hooks.ts
+@@ -0,0 +1,51 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
++import {
++  useDocumentById,
++  useDocumentsInSelectedDrive,
++  useDocumentsInSelectedFolder,
++  useSelectedDocument,
++} from "@powerhousedao/reactor-browser";
++import type {
++  PayrollAction,
++  PayrollDocument,
++} from "document-models/payroll/v1";
++import {
++  assertIsPayrollDocument,
++  isPayrollDocument,
++} from "./gen/document-schema.js";
++
++/** Hook to get a Payroll document by its id */
++export function usePayrollDocumentById(
++  documentId: string | null | undefined,
++): [PayrollDocument, DocumentDispatch<PayrollAction>] | [undefined, undefined] {
++  const [document, dispatch] = useDocumentById(documentId);
++  if (!isPayrollDocument(document)) return [undefined, undefined];
++  return [document, dispatch];
++}
++
++/** Hook to get the selected Payroll document */
++export function useSelectedPayrollDocument(): [
++  PayrollDocument,
++  DocumentDispatch<PayrollAction>,
++] {
++  const [document, dispatch] = useSelectedDocument();
++
++  assertIsPayrollDocument(document);
++  return [document, dispatch] as const;
++}
++
++/** Hook to get all Payroll documents in the selected drive */
++export function usePayrollDocumentsInSelectedDrive() {
++  const documentsInSelectedDrive = useDocumentsInSelectedDrive();
++  return documentsInSelectedDrive?.filter(isPayrollDocument);
++}
++
++/** Hook to get all Payroll documents in the selected folder */
++export function usePayrollDocumentsInSelectedFolder() {
++  const documentsInSelectedFolder = useDocumentsInSelectedFolder();
++  return documentsInSelectedFolder?.filter(isPayrollDocument);
++}
+diff --git a/document-models/payroll/v1/index.ts b/document-models/payroll/v1/index.ts
+new file mode 100644
+index 0000000000..e68ad527ec
+--- /dev/null
++++ b/document-models/payroll/v1/index.ts
+@@ -0,0 +1,10 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export { actions } from "./actions.js";
++export * from "./gen/index.js";
++export * from "./hooks.js";
++export * from "./module.js";
++export * from "./src/index.js";
++export { utils } from "./utils.js";
+diff --git a/document-models/payroll/v1/module.ts b/document-models/payroll/v1/module.ts
+new file mode 100644
+index 0000000000..fc13b65592
+--- /dev/null
++++ b/document-models/payroll/v1/module.ts
+@@ -0,0 +1,20 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelModule } from "document-model";
++import { createState, defaultBaseState } from "document-model";
++import { actions } from "./actions.js";
++import { documentModel } from "./gen/document-model.js";
++import { reducer } from "./gen/reducer.js";
++import type { PayrollPHState } from "./gen/types.js";
++import { utils } from "./utils.js";
++
++/** Document model module for the Payroll document type */
++export const Payroll = {
++  version: 1,
++  reducer,
++  actions,
++  utils,
++  documentModel: createState(defaultBaseState(), documentModel),
++} as const satisfies DocumentModelModule<PayrollPHState>;
+diff --git a/document-models/payroll/v1/schema.graphql b/document-models/payroll/v1/schema.graphql
+new file mode 100644
+index 0000000000..ff49f28ed8
+--- /dev/null
++++ b/document-models/payroll/v1/schema.graphql
+@@ -0,0 +1,30 @@
++scalar Unknown
++scalar DateTime
++scalar Address
++scalar AttachmentRef
++scalar Amount_Tokens
++scalar EthereumAddress
++scalar EmailAddress
++scalar Amount_Percentage
++scalar Date
++scalar URL
++scalar Amount_Money
++scalar OLabel
++scalar Currency
++scalar PHID
++scalar OID
++scalar Amount_Fiat
++scalar Amount_Currency
++scalar Amount_Crypto
++scalar Amount
++scalar Upload
++
++type PayrollState {
++  department: String!
++}
++
++# details
++
++input SetDepartmentInput {
++  department: String!
++}
+diff --git a/document-models/payroll/v1/src/index.ts b/document-models/payroll/v1/src/index.ts
+new file mode 100644
+index 0000000000..cd19c3f41c
+--- /dev/null
++++ b/document-models/payroll/v1/src/index.ts
+@@ -0,0 +1,5 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * from "./utils.js";
+diff --git a/document-models/payroll/v1/src/reducers/details.ts b/document-models/payroll/v1/src/reducers/details.ts
+new file mode 100644
+index 0000000000..7cc3efef67
+--- /dev/null
++++ b/document-models/payroll/v1/src/reducers/details.ts
+@@ -0,0 +1,7 @@
++import type { PayrollDetailsOperations } from "document-models/payroll/v1";
++
++export const payrollDetailsOperations: PayrollDetailsOperations = {
++  setDepartmentOperation(state, action) {
++    state.department = action.input.department;
++  },
++};
+diff --git a/document-models/payroll/v1/src/utils.ts b/document-models/payroll/v1/src/utils.ts
+new file mode 100644
+index 0000000000..cb0ff5c3b5
+--- /dev/null
++++ b/document-models/payroll/v1/src/utils.ts
+@@ -0,0 +1 @@
++export {};
+diff --git a/document-models/payroll/v1/utils.ts b/document-models/payroll/v1/utils.ts
+new file mode 100644
+index 0000000000..110c8cd1fc
+--- /dev/null
++++ b/document-models/payroll/v1/utils.ts
+@@ -0,0 +1,14 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { DocumentModelUtils } from "document-model";
++import type { PayrollPHState } from "./gen/types.js";
++import { utils as genUtils } from "./gen/utils.js";
++import * as customUtils from "./src/utils.js";
++
++/** Utils for the Payroll document model */
++export const utils: DocumentModelUtils<PayrollPHState> = {
++  ...genUtils,
++  ...customUtils,
++};
+diff --git a/document-models/upgrade-manifests.ts b/document-models/upgrade-manifests.ts
+new file mode 100644
+index 0000000000..0852a4d03e
+--- /dev/null
++++ b/document-models/upgrade-manifests.ts
+@@ -0,0 +1,12 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++import type { UpgradeManifest } from "document-model";
++import { invoiceUpgradeManifest } from "document-models/invoice/upgrades";
++import { payrollUpgradeManifest } from "document-models/payroll/upgrades";
++
++export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
++  invoiceUpgradeManifest,
++  payrollUpgradeManifest,
++];
+diff --git a/subgraphs/billing/index.ts b/subgraphs/billing/index.ts
+new file mode 100644
+index 0000000000..decab9d04f
+--- /dev/null
++++ b/subgraphs/billing/index.ts
+@@ -0,0 +1,13 @@
++import { BaseSubgraph } from "@powerhousedao/reactor-api";
++import type { DocumentNode } from "graphql";
++import { getResolvers } from "./resolvers.js";
++import { schema } from "./schema.js";
++
++export class BillingSubgraph extends BaseSubgraph {
++  name = "billing";
++  typeDefs: DocumentNode = schema;
++  resolvers = getResolvers(this);
++  additionalContextFields = {};
++  async onSetup() {}
++  async onDisconnect() {}
++}
+diff --git a/subgraphs/index.ts b/subgraphs/index.ts
+new file mode 100644
+index 0000000000..9a0a2c48aa
+--- /dev/null
++++ b/subgraphs/index.ts
+@@ -0,0 +1,6 @@
++/**
++ * WARNING: DO NOT EDIT
++ * This file is auto-generated and updated by codegen
++ */
++export * as BillingSubgraph from "./billing/index.js";
++export * as WagesSubgraph from "./wages/index.js";
+diff --git a/subgraphs/wages/index.ts b/subgraphs/wages/index.ts
+new file mode 100644
+index 0000000000..5b84afe1ab
+--- /dev/null
++++ b/subgraphs/wages/index.ts
+@@ -0,0 +1,13 @@
++import { BaseSubgraph } from "@powerhousedao/reactor-api";
++import type { DocumentNode } from "graphql";
++import { getResolvers } from "./resolvers.js";
++import { schema } from "./schema.js";
++
++export class WagesSubgraph extends BaseSubgraph {
++  name = "wages";
++  typeDefs: DocumentNode = schema;
++  resolvers = getResolvers(this);
++  additionalContextFields = {};
++  async onSetup() {}
++  async onDisconnect() {}
++}
+diff --git a/powerhouse.manifest.json b/powerhouse.manifest.json
+new file mode 100644
+index 0000000000..238020a87e
+--- /dev/null
++++ b/powerhouse.manifest.json
+@@ -0,0 +1,33 @@
++{
++  "name": "project",
++  "description": "",
++  "category": "",
++  "publisher": {
++    "name": "",
++    "url": ""
++  },
++  "documentModels": [
++    {
++      "id": "project/invoice",
++      "name": "Invoice"
++    },
++    {
++      "id": "project/payroll",
++      "name": "Payroll"
++    }
++  ],
++  "apps": [],
++  "editors": [],
++  "processors": [],
++  "subgraphs": [
++    {
++      "id": "billing",
++      "name": "Billing"
++    },
++    {
++      "id": "wages",
++      "name": "Wages"
++    }
++  ],
++  "config": []
++}

@@ -28,6 +28,7 @@ import {
   read,
   readJson,
   removePackage,
+  schemaFirstSpecPath,
   todo,
   typeCheck,
   tree,
@@ -509,13 +510,7 @@ it("allows the family and its exported manifest to be selected together", async 
 it("refuses a stored schema-first spec with the same document type", async () => {
   mkdirSync(join(dir, "document-models/existing"), { recursive: true });
   const fixture: unknown = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../vetra/document-models/subgraph-module/subgraph-module.json",
-        import.meta.url,
-      ),
-      "utf8",
-    ),
+    readFileSync(schemaFirstSpecPath, "utf8"),
   );
   writeFileSync(
     join(dir, "document-models/existing/existing.json"),
@@ -527,21 +522,15 @@ it("refuses a stored schema-first spec with the same document type", async () =>
   const before = tree(dir);
   await expect(
     scaffoldDocumentModelFiles(todo, buildTsMorphProject(dir)),
-  ).rejects.toThrow("already registered");
+  ).rejects.toThrow(
+    `Document type ${todo.documentType} is already declared by document-models/existing.`,
+  );
   expect(tree(dir)).toEqual(before);
 });
 
-it("refuses a scaffold that shares a directory and aggregate export with a stored model", async () => {
+it("refuses a scaffold that shares a directory with a stored model", async () => {
   const fixture = DocumentModelGlobalStateSchema().parse(
-    JSON.parse(
-      readFileSync(
-        new URL(
-          "../../../vetra/document-models/subgraph-module/subgraph-module.json",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    ),
+    JSON.parse(readFileSync(schemaFirstSpecPath, "utf8")),
   );
   mkdirSync(join(dir, "document-models/todo-list"), { recursive: true });
   writeFileSync(
@@ -555,9 +544,8 @@ it("refuses a scaffold that shares a directory and aggregate export with a store
     .map((file) => file.getFullText());
   const attempt = scaffoldDocumentModelFiles(todo, project);
   await expect(attempt).rejects.toThrow(
-    "scaffold directory document-models/todo-list",
+    "document-models/todo-list already holds a legacy document model",
   );
-  await expect(attempt).rejects.toThrow("already exports TodoListV1");
   expect(tree(dir)).toEqual(before);
   expect(project.getSourceFiles().map((file) => file.getFullText())).toEqual(
     sourceFiles,

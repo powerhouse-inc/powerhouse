@@ -64,7 +64,7 @@ function reviewModel(union: boolean, discriminator: boolean) {
   });
   const entries = review.module("entries", {
     operations: ({ global }) => ({
-      noop: global({ input: ph.input({ fields: {} }), reduce() {} }),
+      touch: global({ input: ph.input({ fields: {} }), reduce() {} }),
     }),
   });
   return materialize(
@@ -72,7 +72,7 @@ function reviewModel(union: boolean, discriminator: boolean) {
   ) as unknown as DocumentModelModule;
 }
 
-const NOOP = `mutation { InterfaceReview { noop(documentIdOrSlug: "doc-1", input: {}) {
+const TOUCH = `mutation { InterfaceReview { touch(documentIdOrSlug: "doc-1", input: {}) {
   state { global { values {
     __typename
     ... on InterfaceReview_Note { label body }
@@ -82,7 +82,7 @@ const NOOP = `mutation { InterfaceReview { noop(documentIdOrSlug: "doc-1", input
 
 const RESOLVED = {
   InterfaceReview: {
-    noop: {
+    touch: {
       state: {
         global: {
           values: [
@@ -111,7 +111,7 @@ describe.each([
     "resolves each member from the definition when the stored SDL is blank (discriminator: %s)",
     async (discriminator) => {
       const model = withBlankStoredSdl(reviewModel(union, discriminator));
-      const result = await hostFor(model).run(NOOP);
+      const result = await hostFor(model).run(TOUCH);
       expect(messages(result)).toEqual([]);
       expect(result.data).toEqual(RESOLVED);
     },

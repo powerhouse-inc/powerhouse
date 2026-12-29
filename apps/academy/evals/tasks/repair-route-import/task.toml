@@ -1,0 +1,16 @@
+[metadata]
+id = "B17"
+tier = "advanced"
+goal = "Identify and retry one failed action through MCP without resending successful ones."
+scope = "docs-next"
+primary = "get-started/work-with-documents"
+pages = ["get-started/work-with-documents", "document-models/operation-errors"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

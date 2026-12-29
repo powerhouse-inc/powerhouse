@@ -1,8 +1,10 @@
+import { ProcessorModuleV1 } from "../../document-models/processor-module/index.js";
 import { render, screen, waitFor } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { utils } from "../../document-models/processor-module/index.js";
 import Editor from "./editor.js";
+
+const { utils } = ProcessorModuleV1;
 
 // What the host passes the editor: its document and dispatch.
 let hosted: [unknown, unknown] = [undefined, undefined];
@@ -16,7 +18,7 @@ const props = () => ({
 
 vi.mock("../hooks/useAvailableDocumentTypes.js", () => ({
   useAvailableDocumentTypes: vi.fn(() => [
-    "powerhouse/document-model",
+    "test/sample",
     "powerhouse/budget-statement",
     "powerhouse/project-tracker",
   ]),
@@ -57,7 +59,7 @@ describe("ProcessorModule Editor", () => {
           type: "analytics",
           status: "DRAFT",
           documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
+            { id: "dt-1", documentType: "test/sample" },
             { id: "dt-2", documentType: "powerhouse/budget-statement" },
           ],
           processorApps: ["connect"],
@@ -74,7 +76,7 @@ describe("ProcessorModule Editor", () => {
       const typeSelect = screen.getByLabelText("Type") as HTMLSelectElement;
       expect(typeSelect.value).toBe("analytics");
 
-      expect(screen.getByText("powerhouse/document-model")).toBeInTheDocument();
+      expect(screen.getByText("test/sample")).toBeInTheDocument();
       expect(
         screen.getByText("powerhouse/budget-statement"),
       ).toBeInTheDocument();
@@ -237,13 +239,13 @@ describe("ProcessorModule Editor", () => {
       render(<Editor {...props()} />);
 
       const select = screen.getByLabelText("Document Types");
-      await user.selectOptions(select, "powerhouse/document-model");
+      await user.selectOptions(select, "test/sample");
 
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "ADD_DOCUMENT_TYPE",
           input: expect.objectContaining({
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             id: expect.any(String),
           }),
         }),
@@ -257,7 +259,7 @@ describe("ProcessorModule Editor", () => {
           type: "analytics",
           status: "DRAFT",
           documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
+            { id: "dt-1", documentType: "test/sample" },
             { id: "dt-2", documentType: "powerhouse/budget-statement" },
           ],
           processorApps: [],
@@ -268,7 +270,7 @@ describe("ProcessorModule Editor", () => {
       const user = userEvent.setup();
       render(<Editor {...props()} />);
 
-      const documentModelText = screen.getByText("powerhouse/document-model");
+      const documentModelText = screen.getByText("test/sample");
       const removeButton =
         documentModelText.parentElement?.querySelector("button");
 
@@ -290,9 +292,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "analytics",
           status: "DRAFT",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: [],
         },
       });
@@ -305,7 +305,7 @@ describe("ProcessorModule Editor", () => {
         (opt) => opt.value,
       );
 
-      expect(options).not.toContain("powerhouse/document-model");
+      expect(options).not.toContain("test/sample");
       expect(options).toContain("powerhouse/budget-statement");
       expect(options).toContain("powerhouse/project-tracker");
     });
@@ -316,14 +316,14 @@ describe("ProcessorModule Editor", () => {
 
       const select = screen.getByLabelText("Document Types");
 
-      await user.selectOptions(select, "powerhouse/document-model");
+      await user.selectOptions(select, "test/sample");
       await user.selectOptions(select, "powerhouse/budget-statement");
 
       expect(mockDispatch).toHaveBeenCalledWith(
         expect.objectContaining({
           type: "ADD_DOCUMENT_TYPE",
           input: expect.objectContaining({
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
           }),
         }),
       );
@@ -345,7 +345,7 @@ describe("ProcessorModule Editor", () => {
           type: "analytics",
           status: "DRAFT",
           documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
+            { id: "dt-1", documentType: "test/sample" },
             { id: "dt-2", documentType: "powerhouse/budget-statement" },
           ],
           processorApps: [],
@@ -355,7 +355,7 @@ describe("ProcessorModule Editor", () => {
 
       render(<Editor {...props()} />);
 
-      expect(screen.getByText("powerhouse/document-model")).toBeInTheDocument();
+      expect(screen.getByText("test/sample")).toBeInTheDocument();
       expect(
         screen.getByText("powerhouse/budget-statement"),
       ).toBeInTheDocument();
@@ -369,9 +369,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "analytics",
           status: "DRAFT",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: ["connect"],
         },
       });
@@ -397,9 +395,7 @@ describe("ProcessorModule Editor", () => {
           name: "",
           type: "analytics",
           status: "DRAFT",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: ["connect"],
         },
       });
@@ -417,9 +413,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "",
           status: "DRAFT",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: ["connect"],
         },
       });
@@ -455,9 +449,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "analytics",
           status: "CONFIRMED",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: ["connect"],
         },
       });
@@ -477,9 +469,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "analytics",
           status: "CONFIRMED",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: ["connect"],
         },
       });
@@ -508,9 +498,7 @@ describe("ProcessorModule Editor", () => {
           name: "test-processor",
           type: "analytics",
           status: "DRAFT",
-          documentTypes: [
-            { id: "dt-1", documentType: "powerhouse/document-model" },
-          ],
+          documentTypes: [{ id: "dt-1", documentType: "test/sample" }],
           processorApps: [],
         },
       });

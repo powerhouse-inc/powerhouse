@@ -84,7 +84,6 @@ export async function loadFixture(
   }
 }
 
-/** A stored schema-first model, as the document model editor saves it. */
 export function storedModel(
   id: string,
   name: string,

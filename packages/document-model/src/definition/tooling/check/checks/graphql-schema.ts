@@ -4,7 +4,7 @@ import type {
   DocumentModelSpecificationDefinition,
 } from "@powerhousedao/shared/document-model";
 import type { DocumentNode, GraphQLError } from "graphql";
-import { scalarCatalog } from "../../../../scalars/catalog.js";
+import { scalarCatalog } from "@powerhousedao/shared/scalars";
 import type { NormalizedDocumentModelArtifact } from "../../adapters/types.js";
 import { type GraphQLModule, loadGraphQL } from "../../graphql/parse-schema.js";
 import {

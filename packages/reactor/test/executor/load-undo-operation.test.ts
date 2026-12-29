@@ -1,17 +1,13 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type { Action, Operation } from "@powerhousedao/shared/document-model";
-import {
-  addModule,
-  deriveOperationId,
-  undo,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { deriveOperationId, undo } from "@powerhousedao/shared/document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { addRelationshipAction } from "../../src/actions/index.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
 
@@ -19,7 +15,7 @@ const builders = {
   "undoV3 on": () => createUndoV3ReactorBuilder(),
   "undoV3 off": () =>
     new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ featureFlags: { undoV3: false } }),
 };
 
@@ -70,7 +66,7 @@ describe.each(Object.entries(builders))(
     async function sentCreation(baseReducer: 1 | 2) {
       const source = await builder().build();
       reactors.push(source);
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -207,7 +203,7 @@ describe.each(Object.entries(builders))(
         const module = asOperation(
           id,
           {
-            ...addModule({ id: "m0", name: "m0" }),
+            ...addItem({ id: "m0", name: "m0" }),
             timestampUtcMs: at(base, 1_000),
           },
           0,
@@ -227,7 +223,7 @@ describe.each(Object.entries(builders))(
             1,
           ),
         ]);
-        expect(await rows(receiver, id, "global")).toEqual(["0:ADD_MODULE"]);
+        expect(await rows(receiver, id, "global")).toEqual(["0:ADD_ITEM"]);
       });
     });
   },

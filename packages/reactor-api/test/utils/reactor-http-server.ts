@@ -18,6 +18,7 @@ import { GraphQLManager } from "../../src/graphql/graphql-manager.js";
 import { ReactorSubgraph } from "../../src/graphql/reactor/subgraph.js";
 import type { AuthService } from "../../src/services/auth.service.js";
 import type { IAuthorizationService } from "../../src/services/authorization.service.js";
+import type { DocumentPermissionService } from "../../src/services/document-permission.service.js";
 
 const silentLogger: ILogger = {
   level: "error" as const,
@@ -58,12 +59,19 @@ export type ReactorHttpServer = {
  * adapter, the default (stitching) gateway, and the auth and drive middleware
  * in front.
  * `clients` is anything carrying the halves: a client module, or the facade.
+ * `sync.syncManager` serves the sync fields (none by default), and
+ * `sync.documentPermissionService` is the store the subgraph writes rows to.
+ * `enableDocumentModelSubgraphs` serves the per-model subgraphs too.
  */
 export async function startReactorHttpServer(
   clients: { read: IReactorReadClient; write: IReactorWriteClient },
   authorizationService: IAuthorizationService,
   driveStore?: DriveStore,
   driveNodes?: IDriveNodeSource,
+  sync: {
+    syncManager?: ISyncManager;
+    documentPermissionService?: DocumentPermissionService;
+  } = {},
   enableDocumentModelSubgraphs = false,
 ): Promise<ReactorHttpServer> {
   const httpAdapter = new ExpressHttpAdapter();
@@ -82,7 +90,8 @@ export async function startReactorHttpServer(
     writeClient: clients.write,
     relationalDb: {} as IRelationalDb,
     analyticsStore: {} as IAnalyticsStore,
-    syncManager: {} as ISyncManager,
+    syncManager: sync.syncManager ?? ({} as ISyncManager),
+    documentPermissionService: sync.documentPermissionService,
     logger: silentLogger,
     httpAdapter,
     gatewayAdapter,

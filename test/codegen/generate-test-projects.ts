@@ -2,23 +2,22 @@ import {
   createProject,
   generateApp,
   generateEditor,
+  modelGeneration,
 } from "@powerhousedao/codegen";
 import { buildTsMorphProject } from "@powerhousedao/codegen/utils";
 import {
   NEW_PROJECT,
-  SPEC_VERSION_1,
-  SPEC_VERSION_2,
   TEST_PROJECTS,
-  WITH_DOCUMENT_MODELS_SPEC_1,
-  WITH_DOCUMENT_MODELS_SPEC_2,
+  WITH_DOCUMENT_MODEL,
   WITH_EDITORS,
+  WITH_LEGACY_MODULES,
 } from "./constants.js";
 import {
   cpForce,
-  loadDocumentModelsInDir,
   mkdirRecursive,
   rmForce,
   runTsc,
+  writeLegacyModules,
 } from "./utils.js";
 
 export async function generateTestProjects() {
@@ -35,17 +34,25 @@ export async function generateTestProjects() {
     skipInstall: true,
   });
   await runTsc(NEW_PROJECT);
-  await cpForce(NEW_PROJECT, WITH_DOCUMENT_MODELS_SPEC_1);
-  await loadDocumentModelsInDir(SPEC_VERSION_1, WITH_DOCUMENT_MODELS_SPEC_1);
-  await runTsc(WITH_DOCUMENT_MODELS_SPEC_1);
 
-  await cpForce(NEW_PROJECT, WITH_DOCUMENT_MODELS_SPEC_2);
+  await cpForce(NEW_PROJECT, WITH_DOCUMENT_MODEL);
+  const modelProject = buildTsMorphProject(WITH_DOCUMENT_MODEL);
+  await modelGeneration.scaffoldDocumentModel(
+    {
+      name: "Test Doc",
+      documentType: "powerhouse/test-doc",
+      author: { name: "Powerhouse", website: null },
+    },
+    modelProject,
+  );
+  await modelProject.save();
+  await runTsc(WITH_DOCUMENT_MODEL);
 
-  await loadDocumentModelsInDir(SPEC_VERSION_2, WITH_DOCUMENT_MODELS_SPEC_2);
+  await cpForce(NEW_PROJECT, WITH_LEGACY_MODULES);
+  await writeLegacyModules(WITH_LEGACY_MODULES);
+  await runTsc(WITH_LEGACY_MODULES);
 
-  await runTsc(WITH_DOCUMENT_MODELS_SPEC_2);
-
-  await cpForce(WITH_DOCUMENT_MODELS_SPEC_2, WITH_EDITORS);
+  await cpForce(WITH_DOCUMENT_MODEL, WITH_EDITORS);
 
   process.chdir(WITH_EDITORS);
   const project = buildTsMorphProject(WITH_EDITORS);

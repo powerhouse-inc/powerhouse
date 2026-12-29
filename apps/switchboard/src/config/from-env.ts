@@ -10,7 +10,6 @@ import {
 import {
   type HostValidationMode,
   reactorApiConfigFromEnv,
-  resolveRenownConfig,
 } from "@powerhousedao/reactor-api";
 import { resolvePgliteMaintenance } from "@powerhousedao/reactor-api/pglite-node";
 import { resolvePgliteWorkerMemoryMb } from "@powerhousedao/reactor-api/pglite-node";
@@ -23,7 +22,6 @@ import {
 import { parseNonNegativeInt } from "../env.mjs";
 import { inspectionThrottleFromEnv } from "../inspection-throttle.mjs";
 import { parseForcePgVersion } from "../pglite-version.js";
-import { pluginHostFromEnv } from "../plugin-host-flag.mjs";
 import { isPostgresUrl } from "../postgres-url.mjs";
 import { privacyTimingsFromEnv } from "../privacy.mjs";
 import { parseOnOff } from "../projection-worker.mjs";
@@ -65,6 +63,12 @@ export function switchboardConfigFromEnv(
     logLevel: logLevelFromEnv(env.LOG_LEVEL, logger),
     server: {
       ...api.server,
+      // PH_SWITCHBOARD_PUBLIC_URL is this switchboard's URL too (its
+      // attachment service is this switchboard): without PUBLIC_URL bearers
+      // and enrolments must name it. Only PUBLIC_URL makes the host an OAuth
+      // issuer on a network, the origin of webhook URLs and a reader of
+      // X-Forwarded-For for its limits.
+      audienceUrl: blankAsUnset(env.PH_SWITCHBOARD_PUBLIC_URL),
       port: options.bin
         ? binPortFromEnv(env.PH_SWITCHBOARD_PORT)
         : portFromEnv(env.PORT, logger),
@@ -149,10 +153,14 @@ export function switchboardConfigFromEnv(
     auth: {
       ...api.auth,
       renown: {
-        source: renownSourceFromEnv(env, logger),
+        source: renownSourceFromEnv(env),
         url: blankAsUnset(env.RENOWN_URL),
         switchboardUrl: blankAsUnset(env.SWITCHBOARD_URL),
       },
+    },
+    sync: {
+      // Checked by the schema, which names an unknown value.
+      session: blankAsUnset(env.PH_SWITCHBOARD_SYNC_SESSION),
     },
     inspection: {
       ...api.inspection,
@@ -194,6 +202,7 @@ export function switchboardConfigFromEnv(
       registryPackages: env.PH_REGISTRY_PACKAGES?.split(",").map((p) =>
         p.trim(),
       ),
+      modelsOnly: packageListFromEnv(env.PH_SWITCHBOARD_PACKAGES_MODELS_ONLY),
       dynamic: flag(env.DYNAMIC_MODEL_LOADING),
       hostValidation: hostValidationFromEnv(env.PH_HOST_VALIDATION),
     },
@@ -203,7 +212,6 @@ export function switchboardConfigFromEnv(
       documentModelSubgraphs: openFeatureFlag(
         env.DOCUMENT_MODEL_SUBGRAPHS_ENABLED,
       ),
-      pluginHost: pluginHostFromEnv(env),
       privacy: {
         enabled: privacyOn,
         deploymentSecret: env.PH_PRIVACY_DEPLOYMENT_SECRET,
@@ -243,17 +251,24 @@ function blankAsUnset(raw: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-// A set but invalid RENOWN_SOURCE still overrides the config file, as "remote".
-function renownSourceFromEnv(
-  env: Env,
-  logger: Logger,
-): "self" | "remote" | "kept" | undefined {
-  if (blankAsUnset(env.RENOWN_SOURCE) === undefined) return undefined;
-  return resolveRenownConfig(undefined, env, logger).source;
+// No longer read: carried into the config only so the boot can say so, once.
+function renownSourceFromEnv(env: Env): "self" | "remote" | "kept" | undefined {
+  const raw = blankAsUnset(env.RENOWN_SOURCE);
+  if (raw === undefined) return undefined;
+  return raw === "self" || raw === "kept" ? raw : "remote";
 }
 
 function isBlank(raw: string | undefined): boolean {
   return raw === undefined || raw.trim() === "";
+}
+
+/** A comma-separated list of packages; blank is unset, empty entries are dropped. */
+function packageListFromEnv(raw: string | undefined): string[] | undefined {
+  if (raw === undefined || isBlank(raw)) return undefined;
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
 // "" names no store: the server falls back to the default dir for it.

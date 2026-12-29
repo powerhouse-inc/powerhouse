@@ -1,3 +1,4 @@
+import { setSampleName } from "document-model/test/sample";
 import type {
   Action,
   Operation,
@@ -10,7 +11,6 @@ import {
   deriveScope,
   redoTarget,
   retract,
-  setModelName,
   undoTarget,
 } from "@powerhousedao/shared/document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -259,14 +259,14 @@ describe("Reactor.resolveUndoRedo", () => {
         await authorRetraction(module.reactor, id, type),
       ]);
     const steps: Array<() => Promise<unknown>> = [
-      () => client.execute(id, "main", [setModelName({ name: "a" })]),
-      () => client.execute(id, "main", [setModelName({ name: "b" })]),
+      () => client.execute(id, "main", [setSampleName({ name: "a" })]),
+      () => client.execute(id, "main", [setSampleName({ name: "b" })]),
       () => press(id),
-      () => client.execute(id, "main", [setModelName({ name: "c" })]),
+      () => client.execute(id, "main", [setSampleName({ name: "c" })]),
       () => press(id),
       () => press(id),
       () => press(id, "REDO"),
-      () => client.execute(id, "main", [setModelName({ name: "d" })]),
+      () => client.execute(id, "main", [setSampleName({ name: "d" })]),
     ];
     for (const step of steps) {
       await step();

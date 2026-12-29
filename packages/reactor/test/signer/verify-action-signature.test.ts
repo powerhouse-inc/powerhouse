@@ -152,7 +152,7 @@ describe("verifyActionSignature", () => {
       const create = {
         ...createDocumentAction({
           documentId: "x",
-          model: "powerhouse/document-model",
+          model: "test/sample",
           version: 0,
         } as never),
         context: { signer: { user, app: { name: "a", key: "k" } } },

@@ -3,7 +3,7 @@ import type {
   FileNode,
   FolderNode,
   Node,
-} from "../gen/schema/types.js";
+} from "../schema/types.js";
 import type {
   GenerateNodesCopyIdGenerator,
   GenerateNodesCopySrc,
@@ -177,7 +177,7 @@ export function insertNodeSorted(
 /**
  * Installs a node list as state.nodes. Every assignment the node reducer makes
  * goes through here, and this is the one place a frozen array crosses into
- * state: the generated DocumentDriveGlobalState types nodes as a mutable
+ * state: the public DocumentDriveGlobalState types nodes as a mutable
  * Node[], so the cast below is where that gap is paid rather than spread over
  * the reducer. Consumers must treat drive.state.global.nodes as read-only --
  * mutating it in place (push, sort, splice) throws in strict mode; copy it

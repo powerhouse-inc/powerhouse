@@ -1,0 +1,20 @@
+[metadata]
+id = "C11"
+tier = "advanced"
+goal = "Persist an offline edit and synchronize it once to the selected depot."
+scope = "docs-next"
+primary = "documents-and-drives/sync-drives"
+pages = [
+  "documents-and-drives/sync-drives",
+  "connect/reactor-and-sign-in-settings",
+  "hosts/compound-hosts",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import {
+  LOCAL_SIGN_IN_SECRET_ENV,
+  newSignInSecret,
+  signInLink,
+} from "@powerhousedao/shared/clis/local-sign-in";
 import { fileURLToPath } from "node:url";
 
 export const CONNECT_URL = "http://localhost:3001";
@@ -20,16 +25,14 @@ const previewProject = {
 };
 
 const previewWebServer = {
-  // Isolated `--outDir dist-connect` so the Connect SPA build does NOT
-  // collide with `pnpm build` (= `ph-cli build`, the *package* build) that
-  // todo-document.spec.ts runs into the default `dist/`. Both commands
-  // write to `dist/` otherwise and the package build trashes the SPA.
-  // Still the classic commands: `ph run connect build` takes no --outDir
-  // (the host file's runner.outDir is the only place for it), and the
-  // preview specs build a second time with --packages-registry.
+  // The connect-preview host builds into `dist-connect` so the Connect SPA
+  // build does NOT collide with `pnpm build` (= `ph-cli build`, the
+  // *package* build) that todo-document.spec.ts runs into the default
+  // `dist/`. Both commands write to `dist/` otherwise and the package build
+  // trashes the SPA.
   command:
     (process.env.PH_COVERAGE_BROWSER_DIR ? "env -u NODE_V8_COVERAGE " : "") +
-    "pnpm exec ph-cli connect build --outDir dist-connect && pnpm exec ph-cli connect preview --outDir dist-connect --port 4173 --strictPort",
+    "pnpm exec ph-cli run connect-preview build && pnpm exec ph-cli run connect-preview serve --port 4173 --strictPort",
   url: PREVIEW_URL,
   stderr: "pipe" as const,
   stdout: "pipe" as const,
@@ -46,8 +49,18 @@ const customConnectProject = {
   use: { ...devices["Desktop Chrome"], baseURL: CUSTOM_CONNECT_URL },
 };
 
+// Standalone Connect has no Vetra run record. Share a per-run secret with
+// Playwright workers so the route test can mint a fresh link when it runs.
+const customConnectSecret = (process.env.PH_E2E_CUSTOM_CONNECT_SECRET ??=
+  newSignInSecret());
+
+export function customConnectSignInLink() {
+  return signInLink(CUSTOM_CONNECT_URL, customConnectSecret);
+}
+
 const customConnectWebServer = {
   command: "pnpm exec ph-cli run connect dev",
+  env: { [LOCAL_SIGN_IN_SECRET_ENV]: customConnectSecret },
   cwd: fileURLToPath(new URL("../versioned-documents", import.meta.url)),
   url: CUSTOM_CONNECT_URL,
   stderr: "pipe" as const,
@@ -147,6 +160,9 @@ export default defineConfig({
       url: CONNECT_URL,
       stderr: "pipe",
       stdout: "pipe",
+      // Over the process env: the host's switchboard re-checks no credential
+      // record at a real Renown in the background.
+      env: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
       reuseExistingServer: !process.env.CI,
       ...(process.env.PH_COVERAGE_BROWSER_DIR
         ? { gracefulShutdown: { signal: "SIGTERM" as const, timeout: 10000 } }

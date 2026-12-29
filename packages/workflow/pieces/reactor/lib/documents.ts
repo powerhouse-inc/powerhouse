@@ -171,7 +171,6 @@ export function plainAction(
   };
 }
 
-// SET_MODEL_NAME -> setModelName, the key codegen gives a creator.
 function creatorKey(type: string): string {
   return type
     .toLowerCase()

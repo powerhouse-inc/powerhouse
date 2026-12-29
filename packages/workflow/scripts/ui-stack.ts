@@ -10,6 +10,18 @@ import {
 } from "@playwright/test";
 import { blockKey } from "@powerhousedao/pieces-framework/block-type";
 import { CORE_PIECE_NAME } from "@powerhousedao/pieces-framework/workflow";
+import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
+import {
+  LOCAL_SIGN_IN_SECRET_ENV,
+  newSignInSecret,
+  signInLink,
+} from "@powerhousedao/shared/clis/local-sign-in";
+import {
+  driveDocumentModelModule,
+  driveDocumentType,
+  type DocumentDriveDocument,
+} from "@powerhousedao/shared/document-drive";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { spawn, type ChildProcess, execSync } from "node:child_process";
 import {
   existsSync,
@@ -21,8 +33,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type * as ConnectionModel from "../document-models/connection/v1/index.js";
-import type * as WorkflowModel from "../document-models/workflow/v1/index.js";
+import type { Connection } from "../document-models/connection/index.js";
+import type { Workflow } from "../document-models/workflow/index.js";
 
 export const PKG = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const ROOT = resolve(PKG, "../..");
@@ -46,6 +58,20 @@ export function connectDev(): boolean {
 const CONSUMER = join(ROOT, "test/test-consumer-project");
 const CONNECT_BUILD = join(CONSUMER, ".ph/connect-build/dist");
 const PH_CLI = join(ROOT, "clis/ph-cli/dist/cli.mjs");
+
+// The workers mint sign-in links from the secret the server was started with.
+const SECRET_ENV = "UI_SHOTS_SIGN_IN_SECRET";
+const signInSecret = (process.env[SECRET_ENV] ??= newSignInSecret());
+
+// Both servers share it, as a project's hosts do: Connect records the
+// credentials it issues there, and the switchboard reads them. The identity is
+// the stack's own, since a link signs nobody in on a computer whose user is
+// logged in with Renown.
+const STACK_DATA = join(PKG, ".ui-shots/stack");
+const STACK_ENV = {
+  PH_USER_DATA_DIR: STACK_DATA,
+  PH_IDENTITY_HOME: join(STACK_DATA, "identity"),
+};
 
 // ─── servers ────────────────────────────────────────────────────────────────
 
@@ -118,6 +144,7 @@ export async function ensureServers(): Promise<ChildProcess[]> {
         ["dist/index.mjs"],
         join(ROOT, "apps/switchboard"),
         {
+          ...STACK_ENV,
           PORT: String(SWITCHBOARD_PORT),
           // Switchboard's .env sets this, and it wins over PORT.
           PH_SWITCHBOARD_PORT: String(SWITCHBOARD_PORT),
@@ -127,6 +154,8 @@ export async function ensureServers(): Promise<ChildProcess[]> {
           PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES: "127.0.0.1/32",
           // Overrides the .env registry, so a release cannot change the catalog.
           PH_REGISTRY_URL: "",
+          // No credential record re-checked at a real Renown in the background.
+          PH_CREDENTIAL_REFRESH_INTERVAL: "0",
         },
       ),
     );
@@ -159,13 +188,18 @@ export async function ensureServers(): Promise<ChildProcess[]> {
           "node",
           [
             PH_CLI,
-            "connect",
-            "preview",
+            "run",
+            "connect-workflows",
+            "serve",
             "--port",
             String(CONNECT_PORT),
             "--strictPort",
           ],
           CONSUMER,
+          {
+            ...STACK_ENV,
+            [LOCAL_SIGN_IN_SECRET_ENV]: signInSecret,
+          },
         ),
       );
     }
@@ -211,7 +245,7 @@ export function buildConnectIfStale(): void {
     return;
   }
   console.log("▶ building Connect");
-  execSync(`node ${PH_CLI} connect build --workflows true`, {
+  execSync(`node ${PH_CLI} run connect-workflows build`, {
     cwd: CONSUMER,
     stdio: process.env.UI_SHOTS_VERBOSE ? "inherit" : "ignore",
   });
@@ -281,8 +315,8 @@ export async function evaluateWithReactor<A, R>(
 
 // Modules tests import on demand; each can make Vite find a new dependency.
 const WARM_MODULES = [
-  "packages/workflow/document-models/workflow/v1/index.ts",
-  "packages/workflow/document-models/connection/v1/index.ts",
+  "packages/workflow/document-models/workflow/index.ts",
+  "packages/workflow/document-models/connection/index.ts",
   "packages/workflow/editors/index.ts",
   "packages/workflow/test/ui/harness/prop-controls.tsx",
 ];
@@ -398,8 +432,19 @@ export async function openHarness<A>(
 // ─── document models in the page ────────────────────────────────────────────
 
 const MODEL_SOURCES = {
-  "powerhouse/workflow": "document-models/workflow/v1/index.ts",
-  "powerhouse/connection": "document-models/connection/v1/index.ts",
+  "powerhouse/workflow": {
+    path: "document-models/workflow/index.ts",
+    name: "Workflow",
+  },
+  "powerhouse/connection": {
+    path: "document-models/connection/index.ts",
+    name: "Connection",
+  },
+};
+
+/** What window.__uiModel(type) gives a test: the model's action creators and its utils. */
+type PageModel<T extends { actions: object; utils: object }> = T["actions"] & {
+  utils: T["utils"];
 };
 
 /**
@@ -413,15 +458,18 @@ function pageHelpersScript(): string {
     : "@powerhousedao/reactor-browser";
   const sources = connectDev()
     ? Object.fromEntries(
-        Object.entries(MODEL_SOURCES).map(([type, path]) => [
+        Object.entries(MODEL_SOURCES).map(([type, { path, name }]) => [
           type,
-          viteFsUrl(join(PKG, path)),
+          { url: viteFsUrl(join(PKG, path)), name },
         ]),
       )
     : null;
   return `window.__uiModel = async (type) => {
   const sources = ${JSON.stringify(sources)};
-  if (sources) return import(sources[type]);
+  if (sources) {
+    const model = (await import(sources[type].url))[sources[type].name];
+    return { ...model.actions, utils: model.utils };
+  }
   for (let attempt = 0; attempt < 40; attempt++) {
     for (const pkg of window.ph?.vetraPackageManager?.packages ?? []) {
       for (const model of pkg.documentModels ?? []) {
@@ -555,13 +603,54 @@ export async function gql<T>(path: string, query: string, variables = {}) {
   return body.data as T;
 }
 
-async function createRemoteDrive(slug: string): Promise<string> {
-  const data = await gql<{ DocumentDrive: { createDocument: { id: string } } }>(
-    "/graphql/document-drive",
-    `mutation($slug: String!) { DocumentDrive { createDocument(name: "Workflows", slug: $slug, preferredEditor: "workflow-studio") { id } } }`,
-    { slug },
+let writer: Promise<GraphQLReactorClient> | undefined;
+
+/** Writes to the switchboard as the tests' own signer: a switchboard signs no
+ * write for its callers. */
+export function switchboardWriter(): Promise<GraphQLReactorClient> {
+  writer ??= testSigner("0x00000000000000000000000000000000000000e5", {
+    app: "workflow-ui-tests",
+  }).then(
+    (signer) =>
+      new GraphQLReactorClient({
+        url: `${SWITCHBOARD}/graphql`,
+        signer,
+        documentModels: [driveDocumentModelModule],
+        realtime: false,
+      }),
   );
-  return data.DocumentDrive.createDocument.id;
+  return writer;
+}
+
+export async function createRemoteDrive(options: {
+  name: string;
+  slug?: string;
+  preferredEditor?: string;
+}): Promise<string> {
+  const client = await switchboardWriter();
+  const drive = await client.newDocument<DocumentDriveDocument>(
+    driveDocumentType,
+    {
+      initialState: {
+        global: { name: options.name, icon: null, nodes: [] },
+      } as Partial<DocumentDriveDocument["state"]>,
+    },
+  );
+  drive.header.name = options.name;
+  if (options.slug) drive.header.slug = options.slug;
+  if (options.preferredEditor) {
+    drive.header.meta = { preferredEditor: options.preferredEditor };
+  }
+  return (await client.create(drive)).header.id;
+}
+
+/** Waits until the switchboard has a document the browser created: the runtime
+ * refuses a caller one it doesn't hold yet. */
+async function waitSynced(documentId: string): Promise<void> {
+  const client = await switchboardWriter();
+  await expect(async () => {
+    await client.get(documentId);
+  }).toPass({ timeout: 60_000, intervals: [250, 500, 1000] });
 }
 
 // Mints a secret for an existing connection or workflow; only it resolves it.
@@ -587,6 +676,7 @@ async function addConnectionSecrets(
   label: string,
   values: Record<string, string>,
 ): Promise<void> {
+  await waitSynced(connectionId);
   const refs: Record<string, string> = {};
   for (const [name, value] of Object.entries(values)) {
     refs[name] = await createSecret(connectionId, value, `${label} · ${name}`);
@@ -596,9 +686,9 @@ async function addConnectionSecrets(
     page,
     async ({ connectionId, refs }) => {
       const w = window as unknown as PhWindow;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
       await w.ph!.reactorClientModule!.client.execute(
         connectionId,
         "main",
@@ -762,12 +852,12 @@ function seedInBrowser(page: Page, input: SeedInput): Promise<Seeded> {
     async ({ drive, blocks, defaults }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const wf = (await w.__uiModel!(
-        "powerhouse/workflow",
-      )) as typeof WorkflowModel;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const wf = (await w.__uiModel!("powerhouse/workflow")) as PageModel<
+        typeof Workflow
+      >;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
 
       // The drive can be readable before it accepts files, so the first add
       // retries; inline because tsx wraps named functions in a missing __name.
@@ -1101,7 +1191,7 @@ export async function openConnect(
   });
 
   const page = await context.newPage();
-  await page.goto(CONNECT);
+  await page.goto(connectDev() ? CONNECT : signInLink(CONNECT, signInSecret));
   const accept = page.getByRole("button", {
     name: "Accept configured cookies",
   });
@@ -1205,7 +1295,11 @@ export async function addSeededDrive(
   } = {},
 ): Promise<{ drive: string; seeded: Seeded }> {
   const driveSlug = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  const drive = await createRemoteDrive(driveSlug);
+  const drive = await createRemoteDrive({
+    name: "Workflows",
+    slug: driveSlug,
+    preferredEditor: "workflow-studio",
+  });
   await attachDrive(page, driveSlug, drive);
   if (options.seed === false) return { drive, seeded: unseeded() };
 
@@ -1328,9 +1422,9 @@ export async function createWorkflowInBrowser(
     async ({ drive, spec }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const wf = (await w.__uiModel!(
-        "powerhouse/workflow",
-      )) as typeof WorkflowModel;
+      const wf = (await w.__uiModel!("powerhouse/workflow")) as PageModel<
+        typeof Workflow
+      >;
       // An unseeded drive may not accept files yet; as in the seed, retry.
       let doc: { header: { id: string } } | undefined;
       for (let attempt = 0; !doc; attempt++) {
@@ -1403,9 +1497,9 @@ export async function createConnectionInBrowser(
     async ({ drive, spec }) => {
       const w = window as unknown as PhWindow;
       const client = w.ph!.reactorClientModule!.client;
-      const cn = (await w.__uiModel!(
-        "powerhouse/connection",
-      )) as typeof ConnectionModel;
+      const cn = (await w.__uiModel!("powerhouse/connection")) as PageModel<
+        typeof Connection
+      >;
       // An unseeded drive may not accept files yet; as in the seed, retry.
       let doc: { header: { id: string } } | undefined;
       for (let attempt = 0; !doc; attempt++) {

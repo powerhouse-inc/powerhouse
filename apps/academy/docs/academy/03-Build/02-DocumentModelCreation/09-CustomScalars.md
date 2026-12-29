@@ -1,5 +1,9 @@
 # Custom scalars
 
+:::warning
+The steps that declare a scalar in a model's SDL and run `ph generate all` describe the legacy workflow. Codegen no longer generates code from a specification. In a model written with `defineDocumentModel`, use the scalar in a field directly, as `Iban({ required: true })`.
+:::
+
 A custom scalar is a GraphQL scalar that your project defines with a zod schema. You declare it in a document model's SDL or use it in a custom subgraph. Codegen generates its TypeScript type and its zod validation from that schema, and the host checks every input value of the scalar against the same schema.
 
 Use a custom scalar when a field needs a format that the built-in scalars don't cover. This page uses an `Iban` scalar for international bank account numbers.
@@ -191,7 +195,7 @@ The parse returns the branded type that the state field expects.
 
 ## Use the scalar in a document model
 
-Declare `scalar Iban` once, in the state schema. The Vetra document-model editor merges the state and operation schemas, so a second declaration is a duplicate type there. Then use `Iban` like any other type, in state types and in operation inputs:
+Declare `scalar Iban` once, in the state schema. Then use `Iban` like any other type, in state types and in operation inputs:
 
 ```graphql title="State schema"
 scalar Iban
@@ -268,7 +272,7 @@ For how to create and run a subgraph, see [Using subgraphs](/academy/Build/WorkW
    ph migrate
    ```
 
-   `ph migrate` adds the `./scalars` export to `package.json` and the `scalars` paths to `tsconfig.json`. It doesn't create or change `scalars/index.ts`. As for any upgrade, it also updates the Powerhouse dependencies and regenerates the code.
+   `ph migrate` adds the `./scalars` export to `package.json` and the `scalars` paths to `tsconfig.json`. It doesn't create or change `scalars/index.ts`. As for any upgrade, it also updates the Powerhouse dependencies.
 
 2. Create `scalars/index.ts` at the project root and define your scalars in it.
 3. Declare them in the model SDL.
@@ -279,7 +283,7 @@ A project without custom scalars generates the same reducers as before. Only ope
 
 ## What the host validates
 
-A host, such as Switchboard or `ph vetra`, loads each package's `./scalars` export before the package's document models and subgraphs. Each exported definition registers its scalar by name.
+A host, such as Switchboard or `ph dev`, loads each package's `./scalars` export before the package's document models and subgraphs. Each exported definition registers its scalar by name.
 
 For each registered scalar, the host checks input values:
 
@@ -348,7 +352,7 @@ A scalar can also take a name that a host subgraph defines as a type, such as `P
 Refusing scalar PHDocument of package @acme/payments: subgraph r defines a type of that name
 ```
 
-In `ph vetra`, saving `scalars/index.ts` rebuilds the GraphQL schema and reloads the project's document models, so the reducers also parse with the new definition. You don't need to restart.
+In `ph dev`, saving `scalars/index.ts` rebuilds the GraphQL schema and reloads the project's document models, so the reducers also parse with the new definition. You don't need to restart.
 
 An object or list default value for an argument or input field of a custom or catalog scalar type breaks GraphQL introspection today.
 

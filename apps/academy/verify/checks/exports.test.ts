@@ -132,11 +132,11 @@ describe("checkExports", () => {
       docsOf(
         fence(
           [
-            'import { useDocumentOperations } from "@powerhousedao/reactor-browser";',
+            'import { createState } from "document-model";',
             "import {",
-            "  buildSignedAction,",
-            "  createState,",
-            '} from "document-model";',
+            "  DEFAULT_SWITCHBOARD_URL,",
+            "  useDocumentOperations,",
+            '} from "@powerhousedao/reactor-browser";',
           ].join("\n"),
         ),
       ),
@@ -147,7 +147,7 @@ describe("checkExports", () => {
         line: 11,
         severity: "error",
         message: expect.stringContaining(
-          "buildSignedAction from document-model is deprecated",
+          "DEFAULT_SWITCHBOARD_URL from @powerhousedao/reactor-browser is deprecated",
         ),
       },
     ]);

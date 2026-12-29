@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "connect-page"
+goal = "Reach /reading-lists from the sidebar and display the available lists."
+scope = "docs-next"
+primary = "connect/add-a-page"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["connect/add-a-page", "connect/list-documents-of-a-type"]

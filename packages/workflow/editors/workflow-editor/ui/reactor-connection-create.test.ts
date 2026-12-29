@@ -1,21 +1,22 @@
-import {
-  parseReactorConnectionConfig,
-  reducer,
-  utils,
-  type ConnectionAction,
-  type ConnectionDocument,
-} from "document-models/connection/v1";
 import { describe, expect, it } from "vitest";
 import { reactorConnections } from "./reactor-access.js";
 import { newReactorConnectionActions } from "./reactor-connection-create.js";
+import {
+  Connection,
+  parseReactorConnectionConfig,
+} from "document-models/connection";
+import type { ActionOf, DocumentOf } from "document-model";
+
+type ConnectionAction = ActionOf<typeof Connection>;
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 function created(requireReactor: "read" | "write"): ConnectionDocument {
-  let document = utils.createDocument();
+  let document = Connection.utils.createDocument();
   for (const action of newReactorConnectionActions(
     "Reactor access",
     requireReactor,
   )) {
-    document = reducer(document, action as ConnectionAction);
+    document = Connection.reducer(document, action as ConnectionAction);
   }
   return document;
 }

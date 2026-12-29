@@ -5,23 +5,19 @@ description: How to recognize a legacy document model and a legacy subgraph, the
 
 # Legacy code
 
-Powerhouse 6.3 has one way to write document models and subgraphs: document models declared with `defineDocumentModel`, and subgraphs that extend the `Subgraph` class. Code written the earlier way gives legacy document models and legacy subgraphs. They still load and run in 6.3, and a project run in development warns about them. 6.4 removes support for them.
+Declare new document models with `defineDocumentModel` and extend `Subgraph` for new subgraphs. In 6.4, `ph generate` no longer regenerates legacy document models or legacy subgraphs.
 
 ## Recognize a legacy document model
 
 A legacy document model is a directory under `document-models/` that holds:
 
 - `<name>.json`, the model's specification;
-- `v<n>/gen/`, code that codegen writes from the specification;
+- `v<n>/gen/`, code that earlier versions of codegen wrote from the specification;
 - `v<n>/src/reducers/`, the reducers you write.
 
 A directory with `gen/` but no `<name>.json` is a legacy document model too. A document model in the current form has `v<n>/definition.ts`, which calls `defineDocumentModel`, and no `gen/` folder.
 
-Legacy document models come from three places:
-
-- models made in Vetra Studio or through `reactor-mcp`, as `powerhouse/document-model` documents in the Vetra drive, which codegen turns into code;
-- `ph generate document-model --document <file>`;
-- models created before 6.3.
+Earlier versions of Vetra Studio stored model specifications as `powerhouse/document-model` documents. Code generation wrote the specification to the project as JSON. Older projects could also import a specification file through the CLI.
 
 ## Recognize a legacy subgraph
 
@@ -29,7 +25,7 @@ A legacy subgraph is a class under `subgraphs/` that extends `BaseSubgraph` but 
 
 ## The warning in development
 
-A host that runs the project in development prints one warning when the project has legacy document models or legacy subgraphs. The hosts are `ph vetra`, `ph run vetra`, `ph switchboard --dev` and `ph run switchboard dev`. The warning names the document type of each legacy document model and the class name of each legacy subgraph:
+A host that runs the project in development prints one warning when the project has legacy document models or legacy subgraphs. The warning names the document type of each legacy document model and the class name of each legacy subgraph:
 
 ```text
 Warning: This project has legacy document models (powerhouse/todo) and legacy subgraphs (SearchSubgraph). 6.4 removes support for them. Run `ph migrate --document-models --subgraphs` to convert them, or write document models with defineDocumentModel (`ph generate document-model --name <name>`) and subgraphs with the Subgraph class (`ph generate subgraph --name <name>`).
@@ -43,7 +39,9 @@ No warning appears in a production host, a production build of Connect, an insta
 
 ## What 6.4 removes
 
-6.4 removes support for legacy document models and legacy subgraphs. Convert the project before you upgrade it to 6.4.
+Core no longer registers `powerhouse/document-model` or its editor. Switchboard no longer serves the `DocumentModel` query or mutation. The specification on each module stays available as `module.documentModel.global`.
+
+To convert project files, run `ph migrate`, then `ph migrate --document-models --subgraphs`. This command reads legacy model specifications from the project. It leaves documents in drives untouched.
 
 ## Where to go next
 

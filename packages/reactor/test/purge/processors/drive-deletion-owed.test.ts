@@ -16,7 +16,7 @@ import {
   type TestDatabase,
 } from "../executor/harness.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 type Recorder = IProcessor & { events: string[]; fail?: boolean };
 

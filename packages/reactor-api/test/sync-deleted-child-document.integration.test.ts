@@ -22,10 +22,7 @@ import {
   setDriveName,
 } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createEmptyDocument,
@@ -35,11 +32,13 @@ import { AuthorizationPolicy } from "../src/services/authorization.service.js";
 import { buildSyncServingGate } from "../src/services/sync-serving-gate.js";
 import type { BridgeTarget } from "./utils/gql-resolver-bridge.js";
 import { createResolverBridge } from "./utils/gql-resolver-bridge.js";
-import { createTestSigner, trustOnly } from "./utils/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
+import { trustOnly } from "./utils/trust-only.js";
 
 const MODULES = [
   driveDocumentModelModule as unknown as DocumentModelModule,
-  documentModelDocumentModelModule as unknown as DocumentModelModule,
+  Sample as unknown as DocumentModelModule,
 ];
 
 type Fixture = {
@@ -105,7 +104,7 @@ async function setup(): Promise<Fixture> {
     pollErrors,
   );
 
-  const signer = await createTestSigner();
+  const signer = await testSigner();
   const models = new DocumentModelRegistry();
   models.registerModules(...MODULES);
 
@@ -266,7 +265,7 @@ describe("syncing a drive after one of its documents is deleted", () => {
   ): Promise<string> {
     // What the createEmptyDocument(parentIdentifier) mutation does.
     const child = await createEmptyDocument(fx.origin.client, {
-      documentType: documentModelDocumentModelModule.documentModel.global.id,
+      documentType: Sample.documentModel.global.id,
       parentIdOrSlug: driveId,
       name: "child",
     });
@@ -334,7 +333,7 @@ describe("syncing a drive after one of its documents is deleted", () => {
     const driveId = drive.header.id;
     const childId = await childUnderDrive(fx, driveId);
     await fx.origin.client.execute(childId, "main", [
-      documentModelDocumentModelModule.actions.setModelName({ name: "named" }),
+      Sample.actions.setSampleName({ name: "named" }),
     ]);
     await deleteDocument(fx.origin.client, { idOrSlug: childId });
 
@@ -349,7 +348,7 @@ describe("syncing a drive after one of its documents is deleted", () => {
       types: entry.operations.map((op) => op.operation.action.type),
     }));
     expect(left).toEqual([
-      { document: "child", scopes: ["global"], types: ["SET_MODEL_NAME"] },
+      { document: "child", scopes: ["global"], types: ["SET_SAMPLE_NAME"] },
     ]);
   }, 40000);
 

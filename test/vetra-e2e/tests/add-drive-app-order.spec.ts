@@ -21,10 +21,10 @@ test.use({
 });
 
 // In studio mode both bundled apps are offered; getCreateDriveAppOptions ranks
-// the generic explorer before vetra, so Drive Explorer App is default and last.
+// the generic explorer before vetra, so Drive Explorer App is the default.
 test.describe.configure({ timeout: DESCRIBE_TIMEOUT });
 
-test("should default to Drive Explorer App and list Vetra Drive App last", async ({
+test("should default to Drive Explorer App and list Vetra Explorer last", async ({
   page,
 }) => {
   await page.goto("/");
@@ -44,9 +44,9 @@ test("should default to Drive Explorer App and list Vetra Drive App last", async
   });
 
   // ConnectSelect hides non-selected items until expanded, so click to reveal
-  // "Vetra Drive App" — the other (last) option.
+  // "Vetra Explorer" — the other (last) option.
   await dialog.getByText("Drive Explorer App").click();
-  await expect(dialog.getByText("Vetra Drive App")).toBeVisible({
+  await expect(dialog.getByText("Vetra Explorer")).toBeVisible({
     timeout: 5_000,
   });
 

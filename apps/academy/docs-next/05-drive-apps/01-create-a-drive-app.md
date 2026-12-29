@@ -36,7 +36,7 @@ Codegen registers the drive app in `editors/editors.ts` and `editors/index.ts`, 
 
 ## Edit the scaffold
 
-All four parts are yours. Codegen generates the drive app again when you run `ph generate app --dir <id>`, `ph generate app --all` or `ph generate all`.
+All four parts are yours. Codegen generates the drive app again when you run `ph generate app --dir <id>`, `ph generate app --all` or `ph migrate`.
 
 - When `editor.tsx` declares a function named `Editor`, codegen leaves `editor.tsx`, `components/`, `config.ts` and `module.ts` as they are. It only registers the drive app again.
 - Without that function, codegen writes `editor.tsx`, `config.ts` and `module.ts` again, and adds any missing file to `components/`.

@@ -1,0 +1,20 @@
+[metadata]
+id = "B15"
+tier = "advanced"
+goal = "Keep a local processor query current when its data or selected drive changes."
+scope = "docs-next"
+primary = "processors/read-processor-data-in-the-browser"
+pages = [
+  "processors/read-processor-data-in-the-browser",
+  "processors/relational-processors",
+  "drive-apps/build-the-drive-app",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

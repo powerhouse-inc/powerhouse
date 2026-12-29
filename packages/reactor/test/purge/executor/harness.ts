@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   generateId,
@@ -7,7 +8,6 @@ import {
   type Operation,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { expect, vi } from "vitest";
@@ -127,7 +127,7 @@ export async function startReactor(
   const builder = new ReactorBuilder()
     .withKysely(database.base)
     .withDocumentModelSources([
-      documentModelDocumentModelModule as never,
+      Sample,
       driveDocumentModelModule as never,
       ...((options.models ?? []) as never[]),
     ])

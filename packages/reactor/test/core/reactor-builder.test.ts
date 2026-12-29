@@ -1,9 +1,13 @@
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { ILogger } from "document-model";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { DriveCollectionId } from "../../src/cache/operation-index-types.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
-import type { DocumentModelSource } from "../../src/core/reactor-builder.js";
+import type {
+  ChannelFactoryContext,
+  DocumentModelSource,
+} from "../../src/core/reactor-builder.js";
 import type {
   IExecutorWorker,
   WorkerExecutionOutcome,
@@ -16,12 +20,18 @@ import type {
   ModelManifestEntry,
 } from "../../src/executor/worker/protocol.js";
 import type { IReadModel } from "../../src/read-models/interfaces.js";
+import { channelFactoryTypes } from "../../src/sync/channels/channel-factory-types.js";
 import { GQL_CHANNEL_TYPE } from "../../src/sync/channels/gql-request-channel-factory.js";
 import { POLLING_CHANNEL_TYPE } from "../../src/sync/channels/gql-response-channel-factory.js";
 import { LOCAL_CHANNEL_TYPE } from "../../src/sync/channels/local-channel-factory.js";
 import type { IChannelFactory } from "../../src/sync/interfaces.js";
 import { SyncBuilder } from "../../src/sync/sync-builder.js";
-import { ChannelScheme } from "../../src/sync/types.js";
+import {
+  ChannelScheme,
+  type ChannelConfig,
+  type JwtHandler,
+  type SyncRefusalHandler,
+} from "../../src/sync/types.js";
 
 /** An ILogger that keeps what it was handed, so the report can be asserted. */
 function recordingLogger(): ILogger & {
@@ -118,14 +128,12 @@ describe("ReactorBuilder", () => {
     });
 
     it("registers live-module sources on the registry without a manifest", async () => {
-      const builder = new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule,
-      ]);
+      const builder = new ReactorBuilder().withDocumentModelSources([Sample]);
 
       const module = await builder.buildModule();
       try {
         const registered = module.documentModelRegistry.getModule(
-          documentModelDocumentModelModule.documentModel.global.id,
+          Sample.documentModel.global.id,
         );
         expect(registered).toBeDefined();
         expect(builder.getResolvedModelManifest()).toBeUndefined();
@@ -186,8 +194,8 @@ describe("ReactorBuilder", () => {
     it("resolves a package source by specifier", async () => {
       const builder = new ReactorBuilder().withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
       ]);
 
@@ -196,8 +204,8 @@ describe("ReactorBuilder", () => {
         const manifest = builder.getResolvedModelManifest();
         expect(manifest).toHaveLength(1);
         expect(manifest![0].spec.module).toEqual({
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         });
         expect(
           module.documentModelRegistry.getModule(manifest![0].documentType),
@@ -209,11 +217,11 @@ describe("ReactorBuilder", () => {
 
     it("dedupes by documentType@version: importable source backfills a live module", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule])
+        .withDocumentModelSources([Sample])
         .withDocumentModelSources([
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
         ]);
 
@@ -257,27 +265,24 @@ describe("ReactorBuilder", () => {
 
     it("rejects models registered only as live modules", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([
-          ...FIXTURE_SOURCES,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([...FIXTURE_SOURCES, Sample])
         .withWorkerPool({
           numWorkers: 1,
           factory: (index) => new FakeWorker(index),
         });
 
       await expect(builder.buildModule()).rejects.toThrow(
-        /only as live modules.*powerhouse\/document-model/,
+        /only as live modules.*test\/sample/,
       );
     });
 
     it("accepts a live module when an importable source covers the same model", async () => {
       const builder = new ReactorBuilder()
         .withDocumentModelSources([
-          documentModelDocumentModelModule,
+          Sample,
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
         ])
         .withWorkerPool({
@@ -294,9 +299,7 @@ describe("ReactorBuilder", () => {
     });
 
     it("does not restrict live modules when no pool is configured", async () => {
-      const builder = new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule,
-      ]);
+      const builder = new ReactorBuilder().withDocumentModelSources([Sample]);
 
       const module = await builder.buildModule();
       module.reactor.kill();
@@ -743,7 +746,7 @@ describe("ReactorBuilder", () => {
 
     // A type the boot sources leave out, so creating one runs the loader.
     async function loadBeta(reactor: IReactor): Promise<void> {
-      const document = documentModelDocumentModelModule.utils.createDocument();
+      const document = Sample.utils.createDocument();
       document.header.documentType = "test/beta";
       await reactor.create(document);
     }
@@ -783,7 +786,7 @@ describe("ReactorBuilder", () => {
 
     it("lists run-time loads without a pool", async () => {
       const builder = new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule])
+        .withDocumentModelSources([Sample])
         .withDocumentModelLoader(betaLoader);
       const module = await builder.buildModule();
       try {
@@ -860,6 +863,71 @@ describe("ReactorBuilder", () => {
       expect(() =>
         builder.withAdditionalChannelFactory(LOCAL_CHANNEL_TYPE, localFactory),
       ).toThrow('A channel factory for the type "local" is already registered');
+    });
+
+    it("refuses a callback for an already registered type too", () => {
+      const builder = new ReactorBuilder().withAdditionalChannelFactory(
+        LOCAL_CHANNEL_TYPE,
+        localFactory,
+      );
+
+      expect(() =>
+        builder.withAdditionalChannelFactory(
+          LOCAL_CHANNEL_TYPE,
+          () => localFactory,
+        ),
+      ).toThrow('A channel factory for the type "local" is already registered');
+    });
+
+    it("composes a callback factory beside the scheme's own, built from the builder's context", async () => {
+      const jwtHandler: JwtHandler = () => Promise.resolve("token");
+      const onRefused: SyncRefusalHandler = () => undefined;
+      const requested: ChannelConfig[] = [];
+      const gqlFactory: IChannelFactory = {
+        channelTypes: [GQL_CHANNEL_TYPE],
+        instance: (_id, _name, config) => {
+          requested.push(config);
+          throw new Error("not built in this test");
+        },
+      };
+      const contexts: ChannelFactoryContext[] = [];
+      const module = await new ReactorBuilder()
+        .withLogger(recordingLogger())
+        .withChannelScheme(ChannelScheme.SWITCHBOARD)
+        .withJwtHandler(jwtHandler)
+        .withSyncRefusalHandler(onRefused)
+        .withAdditionalChannelFactory(GQL_CHANNEL_TYPE, (context) => {
+          contexts.push(context);
+          return gqlFactory;
+        })
+        .buildModule();
+
+      try {
+        expect(contexts).toHaveLength(1);
+        expect(contexts[0]?.jwtHandler).toBe(jwtHandler);
+        expect(contexts[0]?.onRefused).toBe(onRefused);
+        expect(contexts[0]?.queue).toBe(module.queue);
+        expect(contexts[0]?.logger).toBeDefined();
+
+        const channelFactory = module.syncModule!.channelFactory;
+        expect(channelFactoryTypes(channelFactory)).toEqual([
+          POLLING_CHANNEL_TYPE,
+          GQL_CHANNEL_TYPE,
+        ]);
+
+        const gql = { type: GQL_CHANNEL_TYPE, parameters: { url: "x" } };
+        await expect(
+          module.syncModule!.syncManager.add(
+            "remote",
+            DriveCollectionId.forDrive("drive"),
+            gql,
+          ),
+        ).rejects.toThrow("not built in this test");
+        expect(requested).toEqual([gql]);
+      } finally {
+        await module.syncModule?.syncManager.shutdown().completed;
+        await module.reactor.kill().completed;
+      }
     });
   });
 

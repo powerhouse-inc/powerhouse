@@ -6,7 +6,7 @@ import {
 import { pathWithin } from "@powerhousedao/shared/clis/real-paths";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import type { ScalarDefinition } from "../../../scalars/types.js";
+import type { ScalarDefinition } from "@powerhousedao/shared/scalars";
 import type {
   DefinitionProducer,
   DefinitionRelocation,
@@ -148,10 +148,10 @@ function adaptStoredModelFile(
           source,
           path: [],
           message: "The stored document model is not JSON.",
-          expected: "the JSON the document model editor saves",
+          expected: "a valid JSON document model specification",
           received: describeThrown(error),
           repair:
-            "Repair the JSON, or save the model again from the document model editor.",
+            "Fix the JSON syntax or restore the original specification from version control.",
         }),
       ],
     };

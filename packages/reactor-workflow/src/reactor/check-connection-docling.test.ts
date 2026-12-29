@@ -1,10 +1,6 @@
 // The docling piece's auth hooks through the real check path: the built bundle
 // as a package piece, a forked worker, a mini docling-serve, a real reactor.
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
-import {
-  actions,
-  type ConnectionDocument,
-} from "@powerhousedao/workflow/document-models/connection";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import http from "node:http";
@@ -19,6 +15,10 @@ import {
 import { testRuntime } from "../../test/helpers/runtime.js";
 import { packagePieces } from "./piece-registry.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Connection } from "@powerhousedao/workflow/document-models/connection";
+import type { DocumentOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 const PIECE = { name: "@powerhousedao/piece-docling", version: "1.0.0" };
 const FIXED_NOW = "2026-09-08T00:00:00.000Z";
@@ -86,13 +86,20 @@ async function makeDoclingConnection(options: {
     ).create({ value: options.key, label: "docling api key", ownerId: id })
   ).ref;
   await createDocument(reactor, "connection", id, [
-    actions.setConnector({
+    Connection.actions.setConnector({
       connectorId: `${PIECE.name}#docling-serve`,
       authType: "CUSTOM_AUTH",
     }),
-    actions.setConfig({ config: { base_url: options.base_url } }),
-    actions.setSecretRef({ id: "sr-1", name: "api_key", ref: keyRef }),
-    actions.recordCheckResult({ status: "OK", checkedAt: FIXED_NOW }),
+    Connection.actions.setConfig({ config: { base_url: options.base_url } }),
+    Connection.actions.setSecretRef({
+      id: "sr-1",
+      name: "api_key",
+      ref: keyRef,
+    }),
+    Connection.actions.recordCheckResult({
+      status: "OK",
+      checkedAt: FIXED_NOW,
+    }),
   ]);
   return id;
 }

@@ -25,7 +25,6 @@ export {
   reactorDriveDocumentModelModule,
   reactorDriveDocumentReducer,
 } from "./module.js";
-export { reactorDriveStateReducer } from "./reducer/drive.js";
 export type {
   AddFolderActionInput,
   DriveChildFileMetadata,

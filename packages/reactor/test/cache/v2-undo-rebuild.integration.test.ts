@@ -1,9 +1,8 @@
-import type { DocumentModelDocument } from "@powerhousedao/shared/document-model";
+import { type SampleDocument, Sample } from "document-model/test/sample";
 import {
   deriveOperationId,
   generateId,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CollectionMembershipCache } from "../../src/cache/collection-membership-cache.js";
@@ -71,7 +70,7 @@ describe.each(scopeVariants)(
     async function createDocumentWithCreateOperation(
       documentId: string,
       documentType: string,
-      state: DocumentModelDocument["state"],
+      state: SampleDocument["state"],
     ): Promise<void> {
       const createActionId = generateId();
       const createOperation = {
@@ -160,7 +159,7 @@ describe.each(scopeVariants)(
 
     beforeEach(async () => {
       registry = new DocumentModelRegistry();
-      registry.registerModules(documentModelDocumentModelModule);
+      registry.registerModules(Sample);
 
       const setup = await createTestOperationStore();
       db = setup.db;
@@ -231,8 +230,7 @@ describe.each(scopeVariants)(
 
     describe("Single UNDO rebuild", () => {
       it("should correctly rebuild document state when a single UNDO (NOOP with skip=1) exists", async () => {
-        const document =
-          documentModelDocumentModelModule.utils.createDocument();
+        const document = Sample.utils.createDocument();
         await createDocumentWithCreateOperation(
           document.header.id,
           document.header.documentType,
@@ -248,7 +246,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Test Model Name" },
@@ -268,7 +266,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterSetName.state.global.name).toBe("Test Model Name");
 
         const undoJob: Job = {
@@ -300,7 +298,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterUndo.state.global.name).toBe("");
 
         writeCache.invalidate(document.header.id);
@@ -309,15 +307,14 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterRebuild.state.global.name).toBe("");
       });
     });
 
     describe("Consecutive UNDO rebuild", () => {
       it("should correctly rebuild document state when consecutive UNDOs exist", async () => {
-        const document =
-          documentModelDocumentModelModule.utils.createDocument();
+        const document = Sample.utils.createDocument();
         await createDocumentWithCreateOperation(
           document.header.id,
           document.header.documentType,
@@ -333,7 +330,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Name 1" },
@@ -357,7 +354,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Name 2" },
@@ -376,7 +373,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterSets.state.global.name).toBe("Name 2");
 
         const undo1Job: Job = {
@@ -408,7 +405,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterUndo1.state.global.name).toBe("Name 1");
 
         const undo2Job: Job = {
@@ -440,7 +437,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterUndo2.state.global.name).toBe("");
 
         writeCache.invalidate(document.header.id);
@@ -449,13 +446,12 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterRebuild.state.global.name).toBe("");
       });
 
       it("should handle interleaved UNDOs and content operations", async () => {
-        const document =
-          documentModelDocumentModelModule.utils.createDocument();
+        const document = Sample.utils.createDocument();
         await createDocumentWithCreateOperation(
           document.header.id,
           document.header.documentType,
@@ -471,7 +467,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Name 1" },
@@ -493,7 +489,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Name 2" },
@@ -559,7 +555,7 @@ describe.each(scopeVariants)(
           actions: [
             {
               id: generateId(),
-              type: "SET_MODEL_NAME",
+              type: "SET_SAMPLE_NAME",
               scope: "global",
               timestampUtcMs: new Date().toISOString(),
               input: { name: "Name 3" },
@@ -576,7 +572,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docBeforeRebuild.state.global.name).toBe("Name 3");
 
         writeCache.invalidate(document.header.id);
@@ -585,7 +581,7 @@ describe.each(scopeVariants)(
           document.header.id,
           "global",
           "main",
-        )) as DocumentModelDocument;
+        )) as SampleDocument;
         expect(docAfterRebuild.state.global.name).toBe("Name 3");
       });
     });

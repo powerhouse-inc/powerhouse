@@ -974,16 +974,6 @@ function useDocumentsInSelectedDrive(): PHDocument[] | undefined;
 
 ---
 
-### `useDocumentTypesInSelectedDrive`
-
-Returns the document types supported by the selected drive, as defined by the document model documents present in the drive.
-
-```typescript
-function useDocumentTypesInSelectedDrive(): string[] | undefined;
-```
-
----
-
 ### `useNodesInSelectedDriveOrFolder`
 
 Returns the child nodes for the selected drive or folder. If a folder is selected, returns its children. Otherwise, returns the root-level nodes of the drive.
@@ -1204,7 +1194,6 @@ type PHModal =
   | { type: "upgradeDrive"; driveId: string }
   | { type: "deleteDrive"; driveId: string }
   | { type: "driveSettings"; driveId: string }
-  | { type: "settings" }
   | { type: "clearStorage" }
   | { type: "debugSettings" }
   | { type: "disclaimer" }

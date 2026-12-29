@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "seed-drive"
+goal = "Finish writing a readable Summer list to the requested drive before seed returns."
+scope = "docs-next"
+primary = "documents-and-drives/manage-drive-nodes"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [

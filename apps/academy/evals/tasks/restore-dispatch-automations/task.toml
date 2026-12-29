@@ -1,0 +1,21 @@
+[metadata]
+id = "C16"
+tier = "core"
+goal = "Reconnect Workflow Studio to a renamed drive without replacing its data."
+scope = "docs-next"
+primary = "workflows/turn-on-workflows"
+pages = [
+  "get-started/run-the-project",
+  "workflows/turn-on-workflows",
+  "hosts/check-a-host",
+  "connect/troubleshooting",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

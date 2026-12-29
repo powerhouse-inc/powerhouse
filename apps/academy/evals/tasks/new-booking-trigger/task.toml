@@ -1,0 +1,16 @@
+[metadata]
+id = "C01"
+tier = "advanced"
+goal = "Resume a polling trigger across overlapping pages and worker restarts."
+scope = "docs-next"
+primary = "workflows/add-actions-and-triggers"
+pages = ["workflows/add-actions-and-triggers", "workflows/test-a-piece"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

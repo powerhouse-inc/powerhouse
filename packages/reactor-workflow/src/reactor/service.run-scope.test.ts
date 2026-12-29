@@ -1,7 +1,6 @@
 // A run's async context can outlive the run: a timer, a listener or a Node
 // internal may hold on to it. Holding it must not hold the run's output, or a
 // process running workflows grows by whole payloads until it dies.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { AsyncResource } from "node:async_hooks";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +15,7 @@ import { CORE_PIECE_VERSION } from "../pieces/index.js";
 import { packagePieces } from "./piece-registry.js";
 import { runScopeStats } from "./run-scope.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 setFlagsFromString("--expose-gc");
 const gc = runInNewContext("gc") as () => void;
@@ -60,14 +60,14 @@ const pinned: AsyncResource[] = [];
 function workflow(id: string) {
   documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "up",
       key: "up",
       name: "up",
@@ -76,9 +76,11 @@ function workflow(id: string) {
       actionName: "upload",
       config: {},
     }),
-    actions.addEdge({ id: "e0", from: "t1", to: "up", port: "next" }),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e0", from: "t1", to: "up", port: "next" }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 

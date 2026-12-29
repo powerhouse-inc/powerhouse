@@ -1,7 +1,6 @@
 // A completed waitpoint's delivery: redelivered when lost, once across
 // runtimes, `/sync` callers answered when no leg here resumes, the pinned rebuild.
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import type { Operation } from "document-model";
 import { describe, expect, it, vi } from "vitest";
 import { createFreshRelationalDb } from "../../test/helpers/pglite.js";
@@ -19,6 +18,7 @@ import {
 } from "../../test/helpers/waitpoints.js";
 import type { WorkflowRuntimeService } from "./service.js";
 import type { WorkflowRunStore, WorkflowRuntimeDB } from "./store.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const MAX_ISO = "9999-12-31T23:59:59.999Z";
 
@@ -283,8 +283,10 @@ describe("a run resumed on a re-published workflow", () => {
     const runId = fired.runId!;
     const republished = suite.documents.apply(
       "wf-upgraded",
-      actions.setStepConfig({ id: "after", config: { text: "v2" } }),
-      actions.publishWorkflow({ publishedAt: "2026-01-02T00:00:00.000Z" }),
+      Workflow.actions.setStepConfig({ id: "after", config: { text: "v2" } }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-02T00:00:00.000Z",
+      }),
     );
     const upgrade = (
       index: number,

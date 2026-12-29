@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "subgraph-mutation"
+goal = "Register the book mutation with the specified schema and persist its input on the requested list."
+scope = "docs-next"
+primary = "subgraphs/read-and-write-documents"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["subgraphs/read-and-write-documents"]

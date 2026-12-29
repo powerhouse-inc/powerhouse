@@ -29,16 +29,13 @@ import {
   setDriveName,
   type DocumentDriveDocument,
 } from "@powerhousedao/shared/document-drive";
-import type {
-  DocumentModelDocument,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
+import type { PHDocument } from "@powerhousedao/shared/document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { documentModelDocumentModelModule, setModelName } from "document-model";
 import {
   afterAll,
   afterEach,
@@ -49,19 +46,17 @@ import {
   vi,
 } from "vitest";
 import { SWITCHBOARD_COMMAND } from "./switchboard-bin.js";
+import type { ReactorGroupDocument } from "./reactor-group-controller.js";
 
 const SWITCHBOARD_URL =
   process.env.SWITCHBOARD_URL ?? "http://localhost:4001/graphql";
 const BASE_URL = SWITCHBOARD_URL.replace(/\/graphql\/?$/, "");
 const DRIVE_TYPE = "powerhouse/document-drive";
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "powerhouse/reactor-group";
 const SB = "sb";
 
 const sdk = createClient(SWITCHBOARD_URL);
-const models = () => [
-  driveDocumentModelModule,
-  documentModelDocumentModelModule,
-];
+const models = () => [driveDocumentModelModule, ReactorGroupV1];
 
 // A switchboard of this suite's own, to stop mid-test.
 const OWN_PORT = Number(process.env.SWITCHBOARD_ROUTER_PORT ?? 4024);
@@ -81,11 +76,23 @@ function graphqlUrlOfDrive(driveAddress: string): string {
   return `${url.origin}${base}/graphql`;
 }
 
+/** A client of the Switchboard that signs as the suite's signer. */
+function writer(): GraphQLReactorClient {
+  return new GraphQLReactorClient({
+    url: SWITCHBOARD_URL,
+    signer,
+    documentModels: models(),
+    realtime: false,
+  });
+}
+
+/** A drive the signer creates on the Switchboard, which signs no write for it. */
 async function createDrive(): Promise<{ id: string; address: string }> {
-  const created = await sdk.CreateEmptyDocument({ documentType: DRIVE_TYPE });
-  const { id, slug } = created.createEmptyDocument;
+  const client = writer();
+  const created = await client.create(await client.newDocument(DRIVE_TYPE));
+  const { id, slug } = created.header;
   createdDocumentIds.push(id);
-  return { id, address: `${BASE_URL}/d/${slug ?? id}` };
+  return { id, address: `${BASE_URL}/d/${slug || id}` };
 }
 
 function switchboardAt(
@@ -166,6 +173,7 @@ async function startOwnSwitchboard(
     cwd: dir,
     env: { ...process.env, PH_SWITCHBOARD_PORT: String(port) },
     stdio: "ignore",
+    windowsHide: true,
   });
   await vi.waitFor(
     async () => {
@@ -223,9 +231,10 @@ afterEach(() => {
 
 afterAll(async () => {
   local.reactorModule?.reactor.kill();
+  const client = writer();
   for (const id of createdDocumentIds.reverse()) {
     try {
-      await sdk.DeleteDocument({ idOrSlug: id });
+      await client.deleteDocument(id);
     } catch {
       // Already gone.
     }
@@ -248,7 +257,7 @@ describe("a router over a local reactor and a real Switchboard", () => {
     );
     expect(renamed.state.global.name).toBe("Routed");
 
-    const child = await router.createEmpty<DocumentModelDocument>(MODEL_TYPE, {
+    const child = await router.createEmpty<ReactorGroupDocument>(MODEL_TYPE, {
       parentIdentifier: drive.id,
     });
     createdDocumentIds.push(child.header.id);
@@ -261,7 +270,7 @@ describe("a router over a local reactor and a real Switchboard", () => {
           documentId: child.header.id,
           scope: "global",
           branch: "main",
-          actions: [setModelName({ name: "Batched" })],
+          actions: [ReactorGroupV1.actions.setGroupName({ name: "Batched" })],
           dependsOn: [],
         },
         {
@@ -362,7 +371,7 @@ describe("a router over a local reactor and a real Switchboard", () => {
     const remote = switchboardAt(drive.address, recordingFetch(sent));
     const router = await routerOver(remote);
     await router.get(drive.id);
-    await sdk.DeleteDocument({ idOrSlug: drive.id });
+    await writer().deleteDocument(drive.id);
     // The delete returns before every read path drops the drive.
     await vi.waitFor(
       async () => {
@@ -373,7 +382,7 @@ describe("a router over a local reactor and a real Switchboard", () => {
     );
 
     const refused = await remote.config.backend
-      .create(documentModelDocumentModelModule.utils.createDocument(), drive.id)
+      .create(ReactorGroupV1.utils.createDocument(), drive.id)
       .then(
         () => undefined,
         (error: unknown) => error,
@@ -383,7 +392,7 @@ describe("a router over a local reactor and a real Switchboard", () => {
       `expected a 421, got ${String(refused)}`,
     ).toBe(true);
     await remote.config.backend
-      .create(documentModelDocumentModelModule.utils.createDocument(), drive.id)
+      .create(ReactorGroupV1.utils.createDocument(), drive.id)
       .catch(() => undefined);
 
     expect(sent).toHaveLength(2);

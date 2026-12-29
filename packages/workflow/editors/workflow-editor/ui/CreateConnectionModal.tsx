@@ -1,7 +1,6 @@
 // The connection editor's own form over a just-created document, hosted in the
 // host modal so binding a step never leaves the workflow editor.
 import { Modal } from "@powerhousedao/design-system/connect";
-import { actions, useConnectionDocumentById } from "document-models/connection";
 import { useEffect, useState } from "react";
 import { connectionCallbacks } from "../../connection-editor/connection-callbacks.js";
 import { ConnectionForm } from "../../connection-editor/connection-form.js";
@@ -15,6 +14,8 @@ import {
   connectionNameFor,
   type ConnectionDraft,
 } from "./connection-create.js";
+import { Connection } from "document-models/connection";
+import { useConnectionDocumentById } from "../../../document-models/connection/v1/hooks.js";
 
 export function CreateConnectionModal(props: {
   connectionId: string;
@@ -33,14 +34,14 @@ export function CreateConnectionModal(props: {
     if (state.connectorId) return;
     // eslint-disable-next-line react-hooks-extra/set-state-in-effect -- one-shot latch so the prefill dispatches exactly once
     setPrefilled(true);
-    dispatch(actions.setConnectionName({ name: props.draft.name }));
-    dispatch(actions.setName(props.draft.name));
+    dispatch(Connection.actions.setConnectionName({ name: props.draft.name }));
+    dispatch(Connection.actions.setName(props.draft.name));
     const setConnector = (auth: unknown) => {
       const { authType } = planFromAuth(auth);
       // Left unset rather than saved as another type; the form says why.
       if (authType === UNKNOWN_AUTH) return;
       dispatch(
-        actions.setConnector({
+        Connection.actions.setConnector({
           connectorId: props.draft.connectorId,
           authType,
         }),
@@ -58,8 +59,8 @@ export function CreateConnectionModal(props: {
           piece?.displayName,
         );
         if (name !== props.draft.name) {
-          dispatch(actions.setConnectionName({ name }));
-          dispatch(actions.setName(name));
+          dispatch(Connection.actions.setConnectionName({ name }));
+          dispatch(Connection.actions.setName(name));
         }
       },
       // Unreachable catalog: the connector still points at the piece and the

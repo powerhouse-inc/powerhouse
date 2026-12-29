@@ -36,7 +36,7 @@
       }
     },
     "02-document-models/04-add-operations.md": {
-      "28e113bc4851": {
+      "c7baf1edf90e": {
         "mode": "excluded",
         "reason": "an object member: it parses only inside its object"
       },
@@ -452,11 +452,6 @@
     "10-workflows/09-test-a-piece.md": {
       "9fccd1e544db": {
         "mode": "project-specific"
-      }
-    },
-    "13-legacy-and-migration/02-legacy-document-models.md": {
-      "9636ffc74f25": {
-        "mode": "partial"
       }
     },
     "13-legacy-and-migration/04-migrate-to-the-current-form.md": {

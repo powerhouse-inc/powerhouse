@@ -1,0 +1,20 @@
+[metadata]
+id = "C13"
+tier = "advanced"
+goal = "Test the packed model in a clean consumer and block changes after approval."
+scope = "docs-next"
+primary = "get-started/build-and-publish"
+pages = [
+  "get-started/build-and-publish",
+  "get-started/check-your-work",
+  "document-models/use-a-document-model-in-code",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

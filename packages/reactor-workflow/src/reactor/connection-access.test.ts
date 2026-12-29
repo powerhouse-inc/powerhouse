@@ -4,11 +4,6 @@ import type {
   InProcessReactorClientModule,
   IReactorClient,
 } from "@powerhousedao/reactor";
-import {
-  actions as connectionActions,
-  type ConnectionDocument,
-} from "@powerhousedao/workflow/document-models/connection";
-import { actions as workflowActions } from "@powerhousedao/workflow/document-models/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   connectionReactor,
@@ -18,6 +13,11 @@ import {
 } from "../../test/helpers/connection-reactor.js";
 import { testRuntime } from "../../test/helpers/runtime.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Connection } from "@powerhousedao/workflow/document-models/connection";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { DocumentOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 const ME = "0xabc";
 const THEM = "0xdef";
@@ -52,12 +52,12 @@ function reactorWriteGate(module: InProcessReactorClientModule) {
 
 function connectionSetup() {
   return [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: "@acme/piece-slack#slack",
       authType: "SECRET_TEXT",
     }),
-    connectionActions.setConfig({ config: { channel: "general" } }),
-    connectionActions.recordCheckResult({
+    Connection.actions.setConfig({ config: { channel: "general" } }),
+    Connection.actions.recordCheckResult({
       status: "OK",
       checkedAt: CHECKED_AT,
     }),
@@ -66,7 +66,7 @@ function connectionSetup() {
 
 function workflowWithTrigger(connectionId: string) {
   return [
-    workflowActions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t",
       pieceName: BLOCK.pieceName,
       pieceVersion: BLOCK.pieceVersion,

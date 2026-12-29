@@ -11,7 +11,6 @@
         "packages/codegen/src/codegen/migrate-powerhouse-config.ts",
         "packages/codegen/src/codegen/migrate-superseded-config.ts",
         "packages/reactor-mcp/src/**",
-        "packages/vetra/codegen/**",
         "packages/vetra-studio/src/**",
         "packages/powerhouse-vetra-packages/document-models/**",
         "packages/builder-tools/*.ts",
@@ -23,7 +22,6 @@
         "ph-cli init",
         "ph-cli vetra",
         "ph-cli generate",
-        "ph-cli generate all",
         "ph-cli build",
         "ph-cli publish",
         "ph-cli unpublish",
@@ -43,11 +41,11 @@
         "packages/document-model/src/**",
         "packages/document-model/*.ts",
         "packages/shared/document-model/**",
+        "packages/shared/definition/**",
+        "packages/shared/scalars/**",
         "packages/codegen/src/codegen/model-generation*.ts",
         "packages/codegen/src/codegen/document-model-generation.ts",
-        "packages/codegen/src/codegen/project-scalars.ts",
         "packages/codegen/src/templates/scaffold/**",
-        "packages/codegen/src/templates/document-model/**",
         "clis/ph-cli/src/services/generate-document-model.ts",
         "clis/ph-cli/src/services/generate-migration-file.ts",
         "clis/ph-cli/src/services/model/**",
@@ -96,7 +94,7 @@
       "sources": [
         "packages/reactor-api/src/graphql/**",
         "packages/reactor-api/src/http/**",
-        "packages/codegen/src/templates/subgraphs/**",
+        "packages/codegen/src/templates/scaffold/subgraph.ts",
         "packages/codegen/src/codegen/subgraph-generation.ts",
         "clis/ph-cli/src/services/generate-subgraph.ts",
         "clis/ph-cli/src/services/subgraph-*.ts"
@@ -178,7 +176,6 @@
         "packages/codegen/src/codegen/migrate-hosts.ts",
         "clis/ph-cli/src/commands/host.ts",
         "clis/ph-cli/src/commands/run.ts",
-        "clis/ph-cli/src/commands/switchboard.ts",
         "clis/ph-cli/src/commands/keyframes.ts",
         "clis/ph-cli/src/services/host/**",
         "clis/ph-cli/src/services/run/**",
@@ -191,7 +188,6 @@
       "commands": [
         "ph-cli run",
         "ph-cli host",
-        "ph-cli switchboard",
         "ph-cli keyframes",
         "ph-cli generate hosts",
         "ph-cli generate desktop-shell"
@@ -208,7 +204,7 @@
         "packages/codegen/src/codegen/document-model-migration/**",
         "packages/codegen/src/codegen/subgraph-migration*",
         "packages/codegen/src/codegen/subgraph-migration/**",
-        "packages/codegen/src/codegen/schema-first/**",
+        "packages/codegen/src/codegen/legacy-input.ts",
         "clis/ph-cli/src/services/migrate*.ts"
       ],
       "commands": ["ph-cli migrate"]

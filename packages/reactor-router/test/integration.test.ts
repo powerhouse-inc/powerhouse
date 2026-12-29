@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   createReactorInspector,
   ReactorBuilder,
@@ -13,7 +14,6 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createRoutingClient,
@@ -37,7 +37,7 @@ function causeNames(error: unknown): string[] {
 async function inProcessReactor(): Promise<InProcessReactorClientModule> {
   const builder = new ReactorBuilder().withDocumentModelSources([
     driveDocumentModelModule as unknown as DocumentModelModule,
-    documentModelDocumentModelModule,
+    Sample,
   ]);
   return new ReactorClientBuilder()
     .withReactorBuilder(builder)
@@ -174,7 +174,7 @@ describe("routing over real in-process reactors", () => {
   it("creates a child on the parent drive's reactor and routes it afterwards", async () => {
     const client = await router();
 
-    const created = await client.createEmpty("powerhouse/document-model", {
+    const created = await client.createEmpty("test/sample", {
       parentIdentifier: driveB,
     });
 
@@ -186,7 +186,7 @@ describe("routing over real in-process reactors", () => {
   it("adds a file to a drive through the backend's own drive client", async () => {
     const client = await router();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
     );
 
@@ -201,7 +201,7 @@ describe("routing over real in-process reactors", () => {
   it("rejects a colliding addFile with DocumentAlreadyExistsError on its cause", async () => {
     const client = await router();
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
     );
     await client.drives.addFile(driveB, document);
@@ -216,7 +216,7 @@ describe("routing over real in-process reactors", () => {
 
   it("renames and upgrades through derived calls", async () => {
     const client = await router();
-    const created = await client.createEmpty("powerhouse/document-model", {
+    const created = await client.createEmpty("test/sample", {
       parentIdentifier: driveA,
     });
 

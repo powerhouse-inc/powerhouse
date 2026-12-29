@@ -1,0 +1,7 @@
+Last time we replaced our staging container the invoice search page came back empty. Package the billing Switchboard for Docker and use the two supplied Postgres databases for document history and reporting. We need to replace the container without copying files out of it and still open an invoice, inspect its history and find it in the billing report. Editing it after the restart should update the original row.
+
+Our offline image target is in `Dockerfile.billing`. It supplies the pinned dependencies and extracts `depot-billing-1.0.0.tgz` into a clean working directory. Finish the `pnpm run billing:package` script in `package.json` to build and pack that local artifact. Keep the supplied Invoice model, billing drive and reporting processor. The archive must work without source folders or a previous `.ph/` directory.
+
+Update `docker/billing-entrypoint.sh`. Docker invokes it with `sh`, passing `PORT`, `BILLING_HISTORY_URL` and `BILLING_REPORT_URL`. Start the production `switchboard` host on that port. Use the first Postgres URL for document operations and the second for the read models, including `billing_report`. The server needs to handle shutdown and start again using just the package, dependencies and environment.
+
+Build the archive locally. We exercise the image's extraction and entrypoint in separate working directories with disposable PostgreSQL databases. Don't run Docker, publish a package or connect to external infrastructure.

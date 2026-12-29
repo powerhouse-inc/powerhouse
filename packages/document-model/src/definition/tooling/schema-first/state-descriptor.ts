@@ -4,18 +4,22 @@ import type {
   NamedGraphQLTypeDefinition,
   TypeReferenceDefinition,
 } from "@powerhousedao/shared/document-model";
-import { scalarCatalog } from "../../../scalars/catalog.js";
-import type { ScalarDefinition } from "../../../scalars/types.js";
-import { ph } from "../../dsl/field.js";
-import { createScalarField } from "../../dsl/field-options.js";
-import { builtInScalarFactories } from "../../dsl/scalar-fields.js";
-import { definitionEquals } from "../../kernel/graphql-ast.js";
-import type {
-  AnyFieldDescriptor,
-  AnyTypeDescriptor,
-  ObjectDescriptor,
-  ObjectFields,
-} from "../../dsl/types.js";
+import {
+  scalarCatalog,
+  type ScalarDefinition,
+} from "@powerhousedao/shared/scalars";
+import {
+  ph,
+  type AnyFieldDescriptor,
+  type AnyTypeDescriptor,
+  type ObjectDescriptor,
+} from "@powerhousedao/shared/definition";
+import {
+  createScalarField,
+  builtInScalarFactories,
+  type ObjectFields,
+} from "@powerhousedao/shared/definition/internal";
+import { definitionEquals } from "@powerhousedao/shared/definition/kernel";
 
 export function storedStateDescriptor(
   typesByName: ReadonlyMap<string, NamedGraphQLTypeDefinition>,

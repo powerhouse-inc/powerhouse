@@ -1,0 +1,20 @@
+[metadata]
+id = "D01"
+tier = "core"
+goal = "Bootstrap a project a second developer can start from a clean checkout."
+scope = "docs-next"
+primary = "get-started/create-a-project"
+pages = [
+  "get-started/create-a-project",
+  "get-started/project-layout",
+  "get-started/run-the-project",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

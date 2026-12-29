@@ -255,7 +255,9 @@ export class DocumentModelSubgraph extends BaseSubgraph {
     }
     let action: Action;
     try {
-      action = creator(args.input);
+      // GraphQL shares one default value between calls, and a reducer may
+      // change its input.
+      action = creator(structuredClone(args.input));
     } catch (error) {
       throw new GraphQLError(
         error instanceof Error ? error.message : `Failed to ${op.storedName}`,
@@ -585,7 +587,6 @@ export class DocumentModelSubgraph extends BaseSubgraph {
                 preferredEditor,
                 initialState: initialState ?? {},
               },
-              this.graphqlManager.reactorDriveClient,
               this.viewSubject(ctx),
             );
           } else {
@@ -596,7 +597,6 @@ export class DocumentModelSubgraph extends BaseSubgraph {
                 parentIdOrSlug,
                 name,
               },
-              this.graphqlManager.reactorDriveClient,
               this.viewSubject(ctx),
             );
           }
@@ -653,7 +653,6 @@ export class DocumentModelSubgraph extends BaseSubgraph {
               documentType,
               parentIdOrSlug,
             },
-            this.graphqlManager.reactorDriveClient,
             this.viewSubject(ctx),
           );
 

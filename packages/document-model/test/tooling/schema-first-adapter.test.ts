@@ -6,7 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { defineScalar } from "../../scalars.js";
-import { canonicalDigest } from "../../src/definition/kernel/primitives.js";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel/primitives";
 import { adaptDocumentModelSource } from "../../src/definition/tooling/adapters/document-model-source-adapter.js";
 import { adaptSchemaFirstDocumentModelModule } from "../../src/definition/tooling/schema-first/schema-first-document-model-module-adapter.js";
 import {
@@ -144,6 +144,33 @@ describe("adaptSchemaFirstDocumentModelModule", () => {
     expect(
       result.artifacts[0].definition.specifications[0].modules[0].key,
     ).toBe("api1foo");
+  });
+
+  it("keeps an operation's document scope and refuses an unknown one", () => {
+    const inScope = (scope: string) =>
+      adaptSchemaFirstDocumentModelModule(
+        withSpecification((specification) => ({
+          ...specification,
+          modules: specification.modules.map((module) => ({
+            ...module,
+            operations: module.operations.map((operation) => ({
+              ...operation,
+              scope,
+            })),
+          })),
+        })),
+        source,
+      );
+    const { artifacts, diagnostics } = inScope("document");
+    expect(diagnostics).toEqual([]);
+    const [{ operations }] = artifacts[0].definition.specifications[0].modules;
+    expect(new Set(operations.map(({ scope }) => scope))).toEqual(
+      new Set(["document"]),
+    );
+    expect(inScope("header").diagnostics[0]).toMatchObject({
+      code: "PH-DM-SCOPE-UNSUPPORTED",
+      received: "header",
+    });
   });
 
   it("normalizes a project scalar using the package's scalar definition", () => {

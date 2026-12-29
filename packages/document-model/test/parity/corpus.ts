@@ -3,7 +3,7 @@ import type {
   DocumentModelPHState,
 } from "@powerhousedao/shared/document-model";
 import { appModule } from "./corpus/app-module.js";
-import { documentDrive } from "./corpus/document-drive.js";
+import { DocumentDrive } from "@powerhousedao/shared/document-drive/definition";
 import { extensions } from "./corpus/extensions.js";
 import { processorModule } from "./corpus/processor-module.js";
 import { reactorGroup } from "./corpus/reactor-group.js";
@@ -29,8 +29,6 @@ export type ParityPair = {
   readonly versions: readonly ParityVersion[];
 };
 
-const VETRA = "packages/vetra/document-models";
-const VERSIONED_TODO = "test/versioned-documents/document-models/todo";
 const FIXTURES = "packages/document-model/test/parity/fixtures";
 
 function single(
@@ -45,35 +43,43 @@ function single(
 function vetra(name: string, twin: Twin): ParityPair {
   return single(
     name,
-    `${VETRA}/${name}/${name}.json`,
+    `${FIXTURES}/${name}/${name}.json`,
     twin,
-    `${VETRA}/${name}/v1/gen/schema/zod.ts`,
+    `${FIXTURES}/${name}/v1/gen/schema/zod.ts`,
   );
 }
 
 export const PARITY_PAIRS: readonly ParityPair[] = [
   single(
     "document-drive",
-    "packages/shared/document-drive/document-drive.json",
-    documentDrive,
-    "packages/shared/document-drive/gen/schema/zod.ts",
+    `${FIXTURES}/document-drive/document-drive.json`,
+    DocumentDrive,
+    "packages/shared/document-drive/schema/zod.ts",
   ),
   single(
     "reactor-group",
-    "packages/reactor-group/document-models/reactor-group/reactor-group.json",
+    `${FIXTURES}/reactor-group/reactor-group.json`,
     reactorGroup,
-    "packages/reactor-group/document-models/reactor-group/v1/gen/schema/zod.ts",
+    `${FIXTURES}/reactor-group/v1/gen/schema/zod.ts`,
   ),
   vetra("app-module", appModule),
   vetra("processor-module", processorModule),
-  vetra("vetra-package", vetraPackage),
+  {
+    name: "vetra-package",
+    original: `${FIXTURES}/vetra-package/vetra-package.json`,
+    versions: [1, 2].map((version) => ({
+      version,
+      twin: vetraPackage.at(version as 1 | 2),
+      zod: `${FIXTURES}/vetra-package/v${version}/gen/schema/zod.ts`,
+    })),
+  },
   {
     name: "versioned-todo",
-    original: `${VERSIONED_TODO}/todo.json`,
+    original: `${FIXTURES}/versioned-todo/todo.json`,
     versions: [1, 2].map((version) => ({
       version,
       twin: versionedTodo.at(version as 1 | 2),
-      zod: `${VERSIONED_TODO}/v${version}/gen/schema/zod.ts`,
+      zod: `${FIXTURES}/versioned-todo/v${version}/zod.ts`,
     })),
   },
   single("extensions", `${FIXTURES}/extensions.json`, extensions, null),

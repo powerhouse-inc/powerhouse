@@ -1,17 +1,13 @@
+import { addItem, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Grant, Operation } from "@powerhousedao/shared/document-model";
-import {
-  addModule,
-  initializeAuth,
-  setGrant,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { initializeAuth, setGrant } from "@powerhousedao/shared/document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { firstOutOfOrderPair } from "../../src/decision/stream-order.js";
 import { JobStatus, type ConsistencyToken } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 const AUTH_ADMIN_GRANT: Grant = {
   id: "g-auth-admin",
@@ -41,10 +37,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
 
     async function build(authEnforcement: boolean): Promise<IReactor> {
       return new ReactorBuilder()
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-          driveDocumentModelModule as never,
-        ])
+        .withDocumentModelSources([Sample, driveDocumentModelModule])
         .withExecutorConfig({
           featureFlags: { documentDecisions: true, authEnforcement },
         })
@@ -84,7 +77,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       target: IReactor,
       id: string,
     ): Promise<string> {
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id,
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -148,7 +141,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
     it("rejects a batch whose own auth actions share a timestamp", async () => {
       reactor = await build(true);
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "monotonic-batch",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -205,7 +198,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
     it("admits an auth burst built in one millisecond", async () => {
       reactor = await build(true);
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "monotonic-burst",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -240,7 +233,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
     it("denies content made in the millisecond of a grant burst stamped ahead of it", async () => {
       reactor = await build(true);
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "monotonic-overrun",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -251,7 +244,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       vi.setSystemTime(new Date("2026-01-01T00:02:00.000Z"));
       const init = initializeAuth({ version: 1, grants: [AUTH_ADMIN_GRANT] });
       const grant = setGrant({ grant: GLOBAL_GRANT });
-      const content = addModule({ id: "m", name: "m" });
+      const content = addItem({ id: "m", name: "m" });
       expect(content.timestampUtcMs).toBe(init.timestampUtcMs);
       expect(Date.parse(grant.timestampUtcMs)).toBe(
         Date.parse(init.timestampUtcMs) + 1,
@@ -266,7 +259,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
 
       vi.setSystemTime(Date.parse(grant.timestampUtcMs) + 1);
       const later = await reactor.execute(docId, "main", [
-        addModule({ id: "m", name: "m" }),
+        addItem({ id: "m", name: "m" }),
       ]);
       await settle(reactor, later.id);
     });
@@ -313,7 +306,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       reactor = await build(true);
       other = await build(true);
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "monotonic-preflight",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -376,7 +369,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
       reactor = await build(true);
       other = await build(true);
 
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         id: "monotonic-reappend",
         protocolVersions: { "base-reducer": baseReducer },
       });
@@ -417,7 +410,7 @@ describe.each([2, 3])("on base-reducer %i", (baseReducer) => {
 
       vi.advanceTimersByTime(5_000);
       const domain = await other.execute(docId, "main", [
-        addModule({ id: "m", name: "m" }),
+        addItem({ id: "m", name: "m" }),
       ]);
       await settle(other, domain.id);
 

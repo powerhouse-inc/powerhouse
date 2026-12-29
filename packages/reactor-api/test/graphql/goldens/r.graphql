@@ -330,17 +330,6 @@ enum DocumentDrive_TriggerType {
   PullResponder
 }
 
-type DocumentModel implements IDocument {
-  id: String!
-  name: String!
-  documentType: String!
-  operations(skip: Int, first: Int): [Operation!]!
-  revision: Int!
-  createdAtUtcIso: DateTime!
-  lastModifiedAtUtcIso: DateTime!
-  stateJSON: JSONObject
-}
-
 type DocumentModelGlobalState {
   id: String!
   name: String!
@@ -354,70 +343,6 @@ type DocumentModelResultPage {
   hasNextPage: Boolean!
   hasPreviousPage: Boolean!
   cursor: String
-}
-
-type DocumentModel_Author {
-  name: String!
-  website: String
-}
-
-type DocumentModel_CodeExample {
-  id: ID!
-  value: String!
-}
-
-type DocumentModel_DocumentModelGlobalState {
-  name: String!
-  id: String!
-  extension: String!
-  description: String!
-  author: DocumentModel_Author!
-  specifications: [DocumentModel_DocumentSpecification!]!
-}
-
-type DocumentModel_DocumentSpecification {
-  version: Int!
-  state: DocumentModel_ScopeState!
-  modules: [DocumentModel_Module!]!
-  changeLog: [String!]!
-}
-
-type DocumentModel_Module {
-  id: ID!
-  name: String!
-  description: String
-  operations: [DocumentModel_Operation!]!
-}
-
-type DocumentModel_Operation {
-  id: ID!
-  name: String
-  schema: String
-  description: String
-  template: String
-  errors: [DocumentModel_OperationError!]!
-  examples: [DocumentModel_CodeExample!]!
-  reducer: String
-  scope: String
-}
-
-type DocumentModel_OperationError {
-  id: ID!
-  code: String
-  name: String
-  description: String
-  template: String
-}
-
-type DocumentModel_ScopeState {
-  global: DocumentModel_State!
-  local: DocumentModel_State!
-}
-
-type DocumentModel_State {
-  schema: String!
-  initialValue: String!
-  examples: [DocumentModel_CodeExample!]!
 }
 
 input DocumentOperationsFilterInput {
@@ -725,17 +650,23 @@ type Mutation {
     idOrSlug: String
     identifier: String @deprecated(reason: "Use idOrSlug.")
     propagate: PropagationMode
+    signedDelete: ActionInput
   ): Boolean!
   deleteDocuments(
     idsOrSlugs: [String!]
     identifiers: [String!] @deprecated(reason: "Use idsOrSlugs.")
     propagate: PropagationMode
+    signedDeletes: [ActionInput!]
   ): Boolean!
   touchChannel(input: TouchChannelInput!): TouchChannelResult!
   pushSyncEnvelopes(
     envelopes: [SyncEnvelopeInput!]!
     peerManifestRevision: String
   ): Boolean!
+  addRemoteDrive(url: String!): Remote!
+  publishDrive(url: String!): Remote!
+  removeRemoteDrive(name: String!): Boolean!
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 
 scalar OID
@@ -986,6 +917,8 @@ type Query {
   ): PollSyncEnvelopesResult!
   syncHolds(remoteName: String, documentId: String): [SyncHold!]!
   peerAgreement(collectionId: String!): PeerAgreement!
+  remotes: [Remote!]!
+  syncSessionStatus: SyncSession!
   driveNodes(
     driveId: ID!
     parentFolder: ID
@@ -1047,6 +980,20 @@ input ReactorSignerUserInput {
   address: String!
   networkId: String!
   chainId: Int!
+}
+
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  collectionId: String!
+  url: String
+  state: String!
+  lastSyncedAtUtcMs: String
+  peerSeenAtUtcMs: String
+  error: String
+  deadLetters: Int!
 }
 
 type RemoteCursor {
@@ -1145,6 +1092,19 @@ input SyncRefusalInput {
   documentId: String!
   branch: String!
   kind: String
+}
+
+type SyncSession {
+  status: String!
+  label: String!
+  appDid: String
+  address: String
+  expirationDate: String
+  approvalUrl: String
+  code: String
+  host: String
+  reason: String
+  renewal: String
 }
 
 input TouchChannelInput {

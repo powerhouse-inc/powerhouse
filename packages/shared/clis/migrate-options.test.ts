@@ -259,6 +259,30 @@ describe("projectMigrateHint", () => {
   });
 });
 
+describe("the identity options of 6.4", () => {
+  it("asks a 6.3 project to move to 6.4 first", () => {
+    expect(
+      projectMigrateHint({
+        phCliVersion: "6.3.0",
+        unsupported: unsupportedMigrateOptions(
+          ["--dry-run", "--identity", "--renown-url"],
+          "6.3.0",
+        ),
+        runningVersion: "6.4.0-next.17",
+        args: ["--identity", "--renown-url", "https://renown.example"],
+        packageManager: "pnpm",
+      }),
+    ).toBe(
+      [
+        "This project's ph-cli is 6.3.0, which has no --identity or --renown-url; they arrived in 6.4.",
+        "Move the project to 6.4 first, then run the same command again:",
+        "  ph migrate next",
+        "  ph migrate --identity --renown-url https://renown.example",
+      ].join("\n"),
+    );
+  });
+});
+
 describe("handOffMigrateHint", () => {
   it("says nothing ran and how to preview the move", () => {
     expect(

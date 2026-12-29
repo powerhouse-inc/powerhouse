@@ -3,8 +3,8 @@
  * This file is auto-generated and updated by codegen
  */
 import type { UpgradeManifest } from "document-model";
-import { reactorGroupUpgradeManifest } from "document-models/reactor-group/upgrades";
+import * as modelSource0 from "./reactor-group/index.js";
 
 export const upgradeManifests: UpgradeManifest<readonly number[]>[] = [
-  reactorGroupUpgradeManifest,
+  modelSource0.reactorGroupUpgradeManifest,
 ];

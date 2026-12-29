@@ -1,6 +1,6 @@
 import type { DefinitionSource } from "@powerhousedao/shared/clis/definition-sources";
 import { discoverDocumentModelDirectories } from "document-model/tooling";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { capitalize, sortBy, unique, uniqueBy } from "remeda";
 import {
@@ -218,12 +218,18 @@ function schemaFirstModules(
   readonly manifests: readonly { name: string; directory: string }[];
 } {
   // skipAddingFilesFromTsConfig leaves other models out of the project.
-  project.addSourceFilesAtPaths(
-    directories.flatMap((directory) => [
-      join(directory, "v*", "module.ts"),
+  // Named one by one, because a glob does not follow a symlinked directory.
+  for (const directory of directories) {
+    for (const version of readdirSync(directory)) {
+      if (/^v\d+$/.test(version))
+        project.addSourceFileAtPathIfExists(
+          join(directory, version, "module.ts"),
+        );
+    }
+    project.addSourceFileAtPathIfExists(
       join(directory, "upgrades", "upgrade-manifest.ts"),
-    ]),
-  );
+    );
+  }
   const modelDirectories = new Set(directories.map((path) => resolve(path)));
   const modelDirectoryOf = (file: SourceFile) => {
     const directory = file.getDirectory().getParentOrThrow();

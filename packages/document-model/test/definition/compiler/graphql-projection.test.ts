@@ -13,9 +13,9 @@ import {
   materialize,
   ph,
   projectDocumentModelGraphQL,
-} from "../../../src/definition/index.js";
-import { printSchemaSegment } from "../../../src/definition/kernel/printer.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/definition";
+import { printSchemaSegment } from "@powerhousedao/shared/definition/kernel/printer";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import { TaskFamily } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
 import { declaredParity } from "../fixtures/parity-model.js";

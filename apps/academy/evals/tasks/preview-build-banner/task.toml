@@ -1,0 +1,16 @@
+[metadata]
+id = "D11"
+tier = "core"
+goal = "Load the project’s Vite plugin while preserving the Connect runtime."
+scope = "docs-next"
+primary = "connect/use-your-own-vite-config"
+pages = ["connect/use-your-own-vite-config", "connect/troubleshooting"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

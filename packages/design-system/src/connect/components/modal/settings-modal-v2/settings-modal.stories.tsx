@@ -5,9 +5,9 @@ import React from "react";
 // @ts-expect-error - json file needs { with: "json" } but storybook doesn't support it
 import mockPackageJson from "../../../utils/mocks/mock-package-json.json";
 import { About } from "./about.js";
+import { AccessTokens } from "./access-tokens.js";
 import { DangerZone } from "./danger-zone.js";
-import { DefaultEditor } from "./default-editor.js";
-import { mockDocumentModelEditorOptions } from "./mocks.js";
+import { mockAccessTokenHost, mockAccessTokenRows } from "./mocks.js";
 import { PackageManagerWrapper } from "./package-manager/package-manager.stories.js";
 import { SettingsModal } from "./settings-modal.js";
 
@@ -28,19 +28,22 @@ const tabs = [
     },
   },
   {
-    id: "default-editors",
-    icon: <Icon name="Edit" size={12} />,
-    label: "Default Editors",
+    id: "access-tokens",
+    icon: <Icon name="Lock" size={12} />,
+    label: "Access Tokens",
     content() {
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      const [editor, setEditor] = React.useState(
-        mockDocumentModelEditorOptions[0].value,
-      );
       return (
-        <DefaultEditor
-          documentModelEditor={editor}
-          setDocumentModelEditor={setEditor}
-          documentModelEditorOptions={mockDocumentModelEditorOptions}
+        <AccessTokens
+          host={mockAccessTokenHost}
+          list={{ status: "ready", rows: mockAccessTokenRows }}
+          onNew={() => {}}
+          onCreate={() => {}}
+          onApprove={() => {}}
+          onCancel={() => {}}
+          onRetry={() => {}}
+          onWithdraw={() => {}}
+          onConfirmWithdraw={() => {}}
+          onCancelWithdraw={() => {}}
         />
       );
     },

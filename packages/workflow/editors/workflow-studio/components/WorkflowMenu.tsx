@@ -6,14 +6,14 @@ import {
   getPHStore,
   useDispatch,
 } from "@powerhousedao/reactor-browser";
-import {
-  actions as workflowActions,
-  type WorkflowDocument,
-} from "document-models/workflow";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, textInputClass } from "../../shared/controls.js";
 import { Icon } from "../../shared/icons.js";
 import { deletionTarget } from "./workflow-order.js";
+import { Workflow } from "document-models/workflow";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 /** Deletes a workflow with its home folder, reading the drive's nodes now. */
 export async function deleteWorkflow(workflowId: string): Promise<void> {
@@ -200,7 +200,7 @@ export function WorkflowMenu(props: {
                   ? "DISABLED"
                   : "DRAFT"
                 : "ARCHIVED";
-              dispatch(workflowActions.setWorkflowStatus({ status }));
+              dispatch(Workflow.actions.setWorkflowStatus({ status }));
             }}
           />
           <MenuItem

@@ -128,7 +128,7 @@ The main pane shows four numbered phase cards when no section is open. Click a c
 | Phase                                    | What happens there                                                                     |
 | ---------------------------------------- | -------------------------------------------------------------------------------------- |
 | **1 · Ideate** — Problem Definition      | Frame the problem and audience — problem, audience, and brand sheets, a feature, a WBS |
-| **2 · Specify** — Solution Design        | Pin down the data model, workflow, and states — document models grouped by project     |
+| **2 · Specify** — Solution Design        | Define the workflow and the editors, apps, and other modules it needs     |
 | **3 · Build** — Implementation & Testing | Watch the agent generate and test code, with a live preview of the running app         |
 | **4 · Deploy** — Delivery                | Publish the package and run it in your cloud environments                              |
 
@@ -138,27 +138,11 @@ A card's availability depends on progress: BUILD shows a preview only after the 
 
 ## Ideate and Specify
 
-The Ideate and Specify sections hold the documents the agent writes. In Ideate the agent frames the product — a problem sheet, an audience sheet, a brand sheet, a feature, and a work breakdown structure. Specify then groups the **document models** into **projects**: each project is a folder of specs and models.
+In **Ideate**, the agent describes the problem, audience, brand, features, and work breakdown. In **Specify**, you can create specifications for document editors, apps, processors, subgraphs, and [agents](/academy/Reference/HostsAndRunners/AgentSpecifications).
 
-<figure className="image-container">
-  <img
-    src={require("./images/vetra-studio/specify-projects.png").default}
-    alt="Specify section grouping documents into projects"
-  />
-  <figcaption>Specify groups documents into projects. Each project is a folder of specs and document models.</figcaption>
-</figure>
+In Powerhouse 6.4, create a document model in the project with `ph generate document-model --name Invoice`. Edit its TypeScript definition and operations. Once the reactor loads the model, you can select its type in the document editor and app forms.
 
-With **Auto-follow agent** on, a document opens in the main pane as the agent creates it, so you watch each sheet and model take shape without interrupting the run.
-
-A document editor has a **Download** action and a revision-history view. For a **document model** you edit its Document Type, Description, Author, Website, and Model Extension, and its state schema under **Global** / **Local** tabs (with **Show standard library** for reference types).
-
-<figure className="image-container">
-  <img
-    src={require("./images/vetra-studio/document-editor.png").default}
-    alt="Document-model editor in Vetra Studio"
-  />
-  <figcaption>A document-model editor: Global and Local state-schema tabs, initial value, and operations.</figcaption>
-</figure>
+With **Auto-follow agent** on, each new specification opens in the main pane as the agent creates it. The editor offers **Download** and a revision history.
 
 ---
 
@@ -236,7 +220,7 @@ The studio keeps its state in the URL, under `<slug>.vetra.io/d/<drive-id>`:
 
 **Phase cycle** — the four-card home view (Ideate / Specify / Build / Deploy). Each card is a stage of the product-development workflow.
 
-**Project** — a folder of related specs and document models, shown in the Specify section.
+**Project** — a collection of related specifications and source files.
 
 **Reactor project** — a dev-mode process the agent spawns to host a live editor preview. One per active build in a chat session.
 

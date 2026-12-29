@@ -1,9 +1,7 @@
-import { Todo as TodoV1 } from "document-models/todo/v1";
-import { Todo as TodoV2 } from "document-models/todo/v2";
-
 /**
  * WARNING: DO NOT EDIT
  * This file is auto-generated and updated by codegen
  */
+import * as modelSource0 from "./todo/index.js";
 
-export const documentModels = [TodoV1, TodoV2] as const;
+export const documentModels = [modelSource0.Todo, modelSource0.TodoV1] as const;

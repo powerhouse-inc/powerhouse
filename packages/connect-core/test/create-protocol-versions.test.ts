@@ -14,7 +14,8 @@ import {
   type ISigner,
   type Reducer,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule, logger } from "document-model";
+import { logger } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { selectAppReactorClient } from "../src/runtime/app-reactor-client.js";
 import {
@@ -36,7 +37,7 @@ vi.hoisted(() => {
 addFullReactorClientEventHandler();
 addReactorClientEventHandler();
 
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "test/sample";
 
 const signer = {
   user: undefined,
@@ -44,8 +45,7 @@ const signer = {
   signAction: () => Promise.resolve(["1", "0xsig", "", "", ""]),
 } as unknown as ISigner;
 
-const tagged =
-  documentModelDocumentModelModule as unknown as DocumentModelModule;
+const tagged = Sample as unknown as DocumentModelModule;
 const untagged: DocumentModelModule = {
   ...tagged,
   reducer: ((...args) => (tagged.reducer as Reducer)(...args)) as Reducer,

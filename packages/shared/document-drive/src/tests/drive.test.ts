@@ -1,22 +1,17 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import {
   setAvailableOffline,
   setDriveIcon,
   setDriveName,
   setSharingType,
-} from "../../gen/drive/creators.js";
-import { driveDocumentReducer } from "../../gen/reducer.js";
+} from "../../actions.js";
+import { driveDocumentReducer } from "../../module.js";
 import {
   SetAvailableOfflineInputSchema,
   SetDriveNameInputSchema,
   SetSharingTypeInputSchema,
-} from "../../gen/schema/zod.js";
-import { driveCreateDocument } from "../../gen/utils.js";
+} from "../../schema/zod.js";
+import { driveCreateDocument } from "../../utils.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { generateMock } from "../../../document-model/mock.js";
 

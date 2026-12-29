@@ -1,121 +1,160 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
 import {
-  assertIsReactorGroupDocument,
-  assertIsReactorGroupState,
-  initialGlobalState,
-  initialLocalState,
-  isReactorGroupDocument,
-  isReactorGroupState,
-  reactorGroupDocumentType,
-  utils,
-} from "document-models/reactor-group/v1";
+  groupDocumentType,
+  groupMembershipActionTypes,
+} from "@powerhousedao/shared/document-model";
 import { describe, expect, it } from "vitest";
-import { ZodError } from "zod";
+import { ReactorGroup, ReactorGroupV1 } from "../../index.js";
+import * as packageRoot from "../../../../index.js";
 
-describe("ReactorGroup Document Model", () => {
-  it("should create a new ReactorGroup document", () => {
+const { utils } = ReactorGroupV1;
+
+// From the legacy reactor-group.json: module, operation (the stored action
+// type) and scope, which stored and signed histories replay. Error codes are
+// the SCREAMING_SNAKE form of the legacy codes.
+const OPERATIONS: [string, string, string, string[]][] = [
+  ["group", "SET_GROUP_NAME", "global", ["INVALID_GROUP_NAME"]],
+  ["group", "SET_GROUP_DESCRIPTION", "global", ["INVALID_GROUP_DESCRIPTION"]],
+  [
+    "group",
+    "ADD_MEMBER",
+    "global",
+    [
+      "INVALID_MEMBER_ADDRESS",
+      "DUPLICATE_MEMBER",
+      "GROUP_MEMBER_LIMIT_EXCEEDED",
+    ],
+  ],
+  ["group", "REMOVE_MEMBER", "global", ["MEMBER_NOT_FOUND"]],
+];
+
+describe("ReactorGroup v1", () => {
+  it("is the latest version", () => {
+    expect(ReactorGroup).toBe(ReactorGroupV1);
+  });
+
+  it("is what the package root registers", () => {
+    expect(packageRoot.ReactorGroupV1).toBe(ReactorGroupV1);
+    expect(packageRoot.documentModels).toEqual([ReactorGroup]);
+    expect(packageRoot.upgradeManifests.map((m) => m.documentType)).toEqual([
+      groupDocumentType,
+    ]);
+  });
+
+  it("has the document type the auth scope resolves { group } principals by", () => {
+    expect(ReactorGroupV1.documentModel.global.id).toBe(groupDocumentType);
+    expect(utils.createDocument().header.documentType).toBe(groupDocumentType);
+  });
+
+  it("declares its name, extension and author", () => {
+    const model = ReactorGroupV1.documentModel.global;
+    expect(model.name).toBe("Reactor Group");
+    expect(model.extension).toBe(".phrg");
+    expect(model.author).toStrictEqual({
+      name: "Powerhouse",
+      website: "https://powerhouse.inc",
+    });
+  });
+
+  it("keeps the legacy action types and scopes, with SCREAMING_SNAKE error codes", () => {
+    const [specification] = ReactorGroupV1.documentModel.global.specifications;
+    const declared = specification.modules.flatMap((module) =>
+      module.operations.map((operation) => [
+        module.name,
+        operation.name,
+        operation.scope,
+        operation.errors.map((error) => error.code),
+      ]),
+    );
+    expect(declared).toStrictEqual(OPERATIONS);
+  });
+
+  it("declares every membership action type the groups projection reads", () => {
+    const [specification] = ReactorGroupV1.documentModel.global.specifications;
+    const declared = specification.modules.flatMap((module) =>
+      module.operations.map((operation) => operation.name),
+    );
+    expect(declared).toEqual(
+      expect.arrayContaining([...groupMembershipActionTypes]),
+    );
+  });
+
+  it("creates a document with an empty member list", () => {
     const document = utils.createDocument();
-
-    expect(document).toBeDefined();
-    expect(document.header.documentType).toBe(reactorGroupDocumentType);
+    expect(document.state.global).toStrictEqual({
+      name: "",
+      description: "",
+      members: [],
+    });
+    expect(document.state.local).toStrictEqual({});
+    expect(utils.isDocumentOfType(document)).toBe(true);
+    expect(utils.isStateOfType(document.state)).toBe(true);
   });
 
-  it("should create a new ReactorGroup document with a valid initial state", () => {
+  it("refuses a document of another type", () => {
     const document = utils.createDocument();
-    expect(document.state.global).toStrictEqual(initialGlobalState);
-    expect(document.state.local).toStrictEqual(initialLocalState);
-    expect(isReactorGroupDocument(document)).toBe(true);
-    expect(isReactorGroupState(document.state)).toBe(true);
+    document.header.documentType = "powerhouse/other";
+    expect(utils.isDocumentOfType(document)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(document)).toThrow();
   });
-  it("should reject a document that is not a ReactorGroup document", () => {
-    const wrongDocumentType = utils.createDocument();
-    wrongDocumentType.header.documentType = "the-wrong-thing-1234";
-    try {
-      expect(assertIsReactorGroupDocument(wrongDocumentType)).toThrow();
-      expect(isReactorGroupDocument(wrongDocumentType)).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ZodError);
-    }
+
+  it.each([
+    [
+      "members that are not strings",
+      { name: "", description: "", members: [1] },
+    ],
+    ["a null member", { name: "", description: "", members: [null] }],
+    ["no member list", { name: "", description: "" }],
+    ["no name", { description: "", members: [] }],
+    ["no description", { name: "", members: [] }],
+  ])("refuses a state with %s", (_, global) => {
+    const document = utils.createDocument();
+    const state = { ...document.state, global };
+    expect(utils.isStateOfType(state)).toBe(false);
+    expect(() => utils.assertIsStateOfType(state)).toThrow();
+    expect(utils.isDocumentOfType({ ...document, state })).toBe(false);
   });
-  const wrongState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongState.state.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isReactorGroupState(wrongState.state)).toBe(false);
-    expect(assertIsReactorGroupState(wrongState.state)).toThrow();
-    expect(isReactorGroupDocument(wrongState)).toBe(false);
-    expect(assertIsReactorGroupDocument(wrongState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
 
-  const wrongInitialState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongInitialState.initialState.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isReactorGroupState(wrongInitialState.state)).toBe(false);
-    expect(assertIsReactorGroupState(wrongInitialState.state)).toThrow();
-    expect(isReactorGroupDocument(wrongInitialState)).toBe(false);
-    expect(assertIsReactorGroupDocument(wrongInitialState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingIdInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingIdInHeader.header.id;
-  try {
-    expect(isReactorGroupDocument(missingIdInHeader)).toBe(false);
-    expect(assertIsReactorGroupDocument(missingIdInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingNameInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingNameInHeader.header.name;
-  try {
-    expect(isReactorGroupDocument(missingNameInHeader)).toBe(false);
-    expect(assertIsReactorGroupDocument(missingNameInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingCreatedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingCreatedAtUtcIsoInHeader.header.createdAtUtcIso;
-  try {
-    expect(isReactorGroupDocument(missingCreatedAtUtcIsoInHeader)).toBe(false);
-    expect(
-      assertIsReactorGroupDocument(missingCreatedAtUtcIsoInHeader),
-    ).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingLastModifiedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingLastModifiedAtUtcIsoInHeader.header.lastModifiedAtUtcIso;
-  try {
-    expect(isReactorGroupDocument(missingLastModifiedAtUtcIsoInHeader)).toBe(
-      false,
+  it("declares the legacy state and input schemas", () => {
+    const [specification] = ReactorGroupV1.documentModel.global.specifications;
+    expect(specification.state.global.schema).toBe(
+      [
+        '"""',
+        "A member address list gated by the group document's own auth scope. Addresses",
+        "are stored as given and compared case-insensitively, matching how { address }",
+        "principals are compared during auth evaluation.",
+        '"""',
+        "type ReactorGroupState {",
+        '  "Display name of the group."',
+        "  name: String!",
+        '  "Free-text description of the group\'s purpose."',
+        "  description: String!",
+        '  "Member wallet addresses. No duplicates under case-insensitive comparison."',
+        "  members: [String!]!",
+        "}",
+        "",
+      ].join("\n"),
     );
     expect(
-      assertIsReactorGroupDocument(missingLastModifiedAtUtcIsoInHeader),
-    ).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
+      specification.modules[0].operations.map((operation) => operation.schema),
+    ).toEqual([
+      "input SetGroupNameInput {\n  name: String!\n}\n",
+      "input SetGroupDescriptionInput {\n  description: String!\n}\n",
+      "input AddMemberInput {\n  address: String!\n}\n",
+      "input RemoveMemberInput {\n  address: String!\n}\n",
+    ]);
+  });
+
+  it("refuses a document missing a header field", () => {
+    for (const field of [
+      "id",
+      "name",
+      "createdAtUtcIso",
+      "lastModifiedAtUtcIso",
+    ] as const) {
+      const document = utils.createDocument();
+      const header: Partial<typeof document.header> = { ...document.header };
+      delete header[field];
+      expect(utils.isDocumentOfType({ ...document, header })).toBe(false);
+    }
+  });
 });

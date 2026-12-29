@@ -1,20 +1,20 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   localPeerManifest,
   mergePeerCapabilities,
   PEER_CAPABILITIES,
   withSignaturePolicy,
-  type DocumentModelModule,
   type OperationWithContext,
   type PeerCapability,
   type PeerManifest,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { vi } from "vitest";
 import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
 import type { ReactorClient } from "../../../src/client/reactor-client.js";
+import type { DocumentModelSource } from "../../../src/core/model-sources.js";
 import { ReactorBuilder } from "../../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../../src/core/reactor-client-builder.js";
 import type {
@@ -135,14 +135,10 @@ export class Fleet {
     return db;
   }
 
-  /** `models` replaces the drive and document-model sources. */
   async node(
     name: string,
     versions: number[],
-    models: DocumentModelModule[] = [
-      driveDocumentModelModule as never,
-      documentModelDocumentModelModule as never,
-    ],
+    models: DocumentModelSource[] = [driveDocumentModelModule, Sample],
     featureFlags?: Partial<ReactorFeatureFlags>,
   ): Promise<Node> {
     const factory: IChannelFactory = {
@@ -191,7 +187,7 @@ export class Fleet {
     const builder = new ReactorBuilder()
       .withLogger(createMockLogger())
       .withEventBus(new EventBus())
-      .withDocumentModelSources(models as never)
+      .withDocumentModelSources(models)
       .withPeerCapabilities([testProtocol(versions)])
       .withSync(new SyncBuilder().withChannelFactory(factory));
     if (featureFlags) builder.withExecutorConfig({ featureFlags });

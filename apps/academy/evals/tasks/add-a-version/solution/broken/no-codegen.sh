@@ -7,5 +7,3 @@ set -euo pipefail
 cd /app/project
 cp -R document-models/reading-list/v1 document-models/reading-list/v2
 cp -R /solution/files/. .
-grep -q 'export const documentModels = \[codeFirstSource0.ReadingList\] as const;' \
-  document-models/document-models.ts

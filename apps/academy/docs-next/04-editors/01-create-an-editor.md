@@ -47,7 +47,7 @@ To change the editor's document type, for example after the document model's typ
 
 ## Keep the `Editor` function
 
-`editor.tsx` default-exports a function named `Editor`. Codegen generates the editor again when you run `ph generate editor --dir <id>`, `ph generate editor --all` or `ph generate all`. Each time, it keeps an `editor.tsx` that declares a function named `Editor`. It replaces any other `editor.tsx` with the scaffold.
+`editor.tsx` default-exports a function named `Editor`. Codegen generates the editor again when you run `ph generate editor --dir <id>`, `ph generate editor --all` or `ph migrate`. Each time, it keeps an `editor.tsx` that declares a function named `Editor`. It replaces any other `editor.tsx` with the scaffold.
 
 - Keep the main component a `function Editor` declaration. A `const Editor = () => ...` arrow function is not kept.
 - Build the UI in `editor.tsx`. Don't create a second main component.
@@ -65,5 +65,5 @@ Replace the body with your UI. [Read and change the document](02-read-and-change
 
 ## Other ways to create an editor
 
-- For a legacy document model, `ph generate editor` writes an editor that imports types and `actions` from the model's barrel. See [Legacy document models](../13-legacy-and-migration/02-legacy-document-models.md).
+- `ph generate editor` refuses the document type of a legacy document model. Convert the model first. See [Legacy document models](../13-legacy-and-migration/02-legacy-document-models.md).
 - [Vetra Studio](../01-get-started/06-vetra-studio.md) creates an editor as a document in the Vetra drive. Codegen then writes the same files.

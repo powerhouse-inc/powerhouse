@@ -20,7 +20,7 @@ function entry(
   return {
     id: generateId(),
     documentId,
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     branch: "main",
     scope,
     sourceRemote: "",

@@ -1,0 +1,16 @@
+[metadata]
+id = "C02"
+tier = "advanced"
+goal = "Validate a shared connection and resolve its current credentials on every run."
+scope = "docs-next"
+primary = "workflows/connections-and-secrets"
+pages = ["workflows/connections-and-secrets", "workflows/workflow-runtime-api"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

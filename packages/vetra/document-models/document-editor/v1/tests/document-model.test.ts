@@ -1,17 +1,9 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import {
-  addDocumentType,
-  reducer,
-  removeDocumentType,
-  setEditorName,
-  setEditorStatus,
-  utils,
-} from "@powerhousedao/vetra/document-models/document-editor";
+import { DocumentEditorV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = DocumentEditorV1;
+const { addDocumentType, removeDocumentType, setEditorName, setEditorStatus } =
+  DocumentEditorV1.actions;
 
 describe("Document Editor Document Model", () => {
   it("should have correct initial values", () => {

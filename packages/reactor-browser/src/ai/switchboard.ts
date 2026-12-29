@@ -2,7 +2,11 @@ import { getPHStore } from "../hooks/ph-store.js";
 import { DriveCollectionId, type ISyncManager } from "@powerhousedao/reactor";
 import type { PhAiToolContext } from "@powerhousedao/shared/document-model";
 import { z } from "zod";
-import { ambientRenownTokenProvider } from "../graphql-client/auth.js";
+import {
+  ambientRenownTokenProvider,
+  fetchWithBearer,
+  type BearerTokenProvider,
+} from "../graphql-client/auth.js";
 import { GQL_CHANNEL_SUFFIX } from "../utils/gql-channel.js";
 import { resolveSwitchboard } from "../utils/switchboard-directory.js";
 import type { AiToolContext, AiToolDescriptor } from "./types.js";
@@ -263,7 +267,7 @@ export const SWITCHBOARD_SCHEMA_TOOL_NAME = "getSwitchboardSchema";
 
 /** Test seams for {@link createSwitchboardSchemaTool}. */
 export interface SwitchboardToolDeps {
-  tokenProvider?: () => Promise<string | undefined>;
+  tokenProvider?: BearerTokenProvider;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }
@@ -311,20 +315,26 @@ export function createSwitchboardSchemaTool(
       });
       const sb = { switchboardUrl: entry.base, graphqlUrl: entry.graphqlUrl };
 
-      const token = await tokenProvider();
       let response: Response;
       try {
-        response = await fetchImpl(sb.graphqlUrl, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            ...(token ? { authorization: `Bearer ${token}` } : {}),
-          },
-          body: JSON.stringify({ query: SWITCHBOARD_INTROSPECTION_QUERY }),
-          signal: signal
-            ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
-            : AbortSignal.timeout(timeoutMs),
-        });
+        // The bearer names the switchboard (F3g); once more without for a
+        // pre-F3g one.
+        ({ response } = await fetchWithBearer(
+          sb.graphqlUrl,
+          tokenProvider,
+          (token) =>
+            fetchImpl(sb.graphqlUrl, {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                ...(token ? { authorization: `Bearer ${token}` } : {}),
+              },
+              body: JSON.stringify({ query: SWITCHBOARD_INTROSPECTION_QUERY }),
+              signal: signal
+                ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+                : AbortSignal.timeout(timeoutMs),
+            }),
+        ));
       } catch (error) {
         throw new Error(
           `Switchboard at ${sb.graphqlUrl} is not reachable: ${

@@ -14,7 +14,7 @@ import type { ReactorSubscriptionManager } from "../../src/subs/react-subscripti
 import { SubscriptionNotificationReadModel } from "../../src/subs/subscription-notification-read-model.js";
 import { purgeMarker } from "../purge/helpers.js";
 
-const TYPE = "powerhouse/document-model";
+const TYPE = "test/sample";
 
 function managerMock() {
   return {
@@ -60,7 +60,7 @@ function updateItem(documentId: string, ordinal: number): OperationWithContext {
     timestampUtcMs: "2026-09-29T00:00:00.000Z",
     action: {
       id: `action-${ordinal}`,
-      type: "SET_MODEL_NAME",
+      type: "SET_SAMPLE_NAME",
       scope: "global",
       timestampUtcMs: "2026-09-29T00:00:00.000Z",
       input: { name: "renamed" },

@@ -6,15 +6,17 @@
  */
 import {
   createClient,
+  RemoteClient,
   RemoteDocumentController,
 } from "@powerhousedao/reactor-browser";
-import { DocumentModelController } from "document-model";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { createClient as createSseClient } from "graphql-sse";
 import {
   createClient as createWsClient,
   type ExecutionResult,
 } from "graphql-ws";
 import { afterAll, describe, expect, it } from "vitest";
+import { ReactorGroupController } from "./reactor-group-controller.js";
 import WebSocket from "ws";
 
 interface DocumentChangesData {
@@ -42,6 +44,9 @@ const WS_URL =
 const SSE_URL = SWITCHBOARD_URL + "/r/stream";
 
 const gqlClient = createClient(SWITCHBOARD_URL);
+const signer = await testSigner("0x00000000000000000000000000000000000000e6", {
+  app: "e2e-test",
+});
 
 /** Track created document IDs for cleanup. */
 const createdDocumentIds: string[] = [];
@@ -160,12 +165,14 @@ function sseSubscribe(
   };
 }
 
-/** Create a document-model document and push it, returning the document ID. */
+/** Create a group and push it, returning the document ID. */
 async function createAndPushDocument(name: string): Promise<string> {
   const controller = await RemoteDocumentController.pull(
-    DocumentModelController,
+    ReactorGroupController,
     {
       client: gqlClient,
+      // The switchboard signs no write for its callers.
+      signer,
       mode: "batch",
       parentIdentifier: DRIVE_ID,
     },
@@ -179,9 +186,10 @@ async function createAndPushDocument(name: string): Promise<string> {
 
 describe("Subscription e2e", () => {
   afterAll(async () => {
+    const remote = new RemoteClient(gqlClient, undefined, signer);
     for (const id of createdDocumentIds) {
       try {
-        await gqlClient.DeleteDocument({ idOrSlug: id });
+        await remote.deleteDocument(id);
       } catch {
         // ignore cleanup errors
       }
@@ -196,7 +204,7 @@ describe("Subscription e2e", () => {
       });
 
       const sub = wsSubscribe(wsClient, {
-        search: { type: "powerhouse/document-model" },
+        search: { type: "powerhouse/reactor-group" },
       });
 
       try {
@@ -224,7 +232,7 @@ describe("Subscription e2e", () => {
       });
 
       const sub = wsSubscribe(wsClient, {
-        search: { type: "powerhouse/document-model" },
+        search: { type: "powerhouse/reactor-group" },
       });
 
       try {
@@ -236,7 +244,7 @@ describe("Subscription e2e", () => {
         expect(event.documents).toEqual(
           expect.arrayContaining([
             expect.objectContaining({
-              documentType: "powerhouse/document-model",
+              documentType: "powerhouse/reactor-group",
             }),
           ]),
         );
@@ -252,7 +260,7 @@ describe("Subscription e2e", () => {
       const sseClient = createSseClient({ url: SSE_URL });
 
       const sub = sseSubscribe(sseClient, {
-        search: { type: "powerhouse/document-model" },
+        search: { type: "powerhouse/reactor-group" },
       });
 
       try {
@@ -276,7 +284,7 @@ describe("Subscription e2e", () => {
       const sseClient = createSseClient({ url: SSE_URL });
 
       const sub = sseSubscribe(sseClient, {
-        search: { type: "powerhouse/document-model" },
+        search: { type: "powerhouse/reactor-group" },
       });
 
       try {
@@ -288,7 +296,7 @@ describe("Subscription e2e", () => {
         expect(event.documents).toEqual(
           expect.arrayContaining([
             expect.objectContaining({
-              documentType: "powerhouse/document-model",
+              documentType: "powerhouse/reactor-group",
             }),
           ]),
         );

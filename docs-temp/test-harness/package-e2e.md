@@ -21,7 +21,7 @@ From its README, five steps:
 ```mermaid
 graph TD
     s1["1. Start ph-registry<br/>on the host"]
-    s2["2. Scaffold a project in .project/<br/>drop in the todo .zip spec<br/>ph generate (model + editor)<br/>swap stubs for fixtures<br/>build and ph publish"]
+    s2["2. Scaffold a project in .project/<br/>ph generate (model + editor)<br/>swap the scaffolds for fixtures<br/>build and ph publish"]
     s3["3. docker compose up<br/>Switchboard + Connect containers<br/>each installs the published package"]
     s4["4. Playwright drives Connect<br/>add remote drive, create a todo,<br/>dispatch edits"]
     s5["5. Poll Switchboard GraphQL<br/>for the document's operations"]
@@ -29,9 +29,9 @@ graph TD
     s1 --> s2 --> s3 --> s4 --> s5
 ```
 
-Step 2's stub-swapping matters: `ph generate` emits reducer and editor *stubs*, and
-the harness replaces them with the real implementations from `fixtures/editor.tsx`
-and `fixtures/todo.json`. That mirrors what a developer actually does.
+Step 2's stub-swapping matters: `ph generate` scaffolds an example model and
+editor, and the harness replaces them with the real implementations from
+`fixtures/todo` and `fixtures/editor.tsx`. That mirrors what a developer actually does.
 
 ### Layout
 
@@ -41,7 +41,7 @@ and `fixtures/todo.json`. That mirrors what a developer actually does.
 | `scripts/publish-package.ts`, `publish-workspace.ts`, `scripts/lib/` | Publishing to the local registry |
 | `docker/docker-compose.yml`, `Dockerfile`, `nginx.conf`, `connect-entrypoint.sh` | The Switchboard + Connect stack. The entrypoint is where `PH_CONNECT_CONFIG_JSON` is deep-merged into Connect's dist config |
 | `tests/package-flow.spec.ts`, `tests/lib/` | The Playwright spec |
-| `fixtures/editor.tsx`, `todo.json` | Real implementations swapped in |
+| `fixtures/todo/`, `editor.tsx` | Real implementations swapped in |
 | `playwright.config.ts` | Playwright setup |
 
 ---

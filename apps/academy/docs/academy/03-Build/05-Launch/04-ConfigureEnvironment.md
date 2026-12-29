@@ -250,7 +250,7 @@ In **Switchboard** it starts the workflow runtime: trigger watching, runs, step
 execution. In **Connect** it loads Workflow Studio and the workflow and
 connection editors. It defaults to off.
 
-`ph vetra` also seeds a drive named **Workflows** (slug `workflows`) that opens
+`ph dev` also seeds a drive named **Workflows** (slug `workflows`) that opens
 in Workflow Studio, and adds it to Connect's default drives.
 
 To set Connect apart, give it `connect.app.workflowsEnabled`, which wins over
@@ -303,18 +303,65 @@ PH_WORKFLOWS_SECRETS_MASTER_KEY=<64 hex chars>
 PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES=127.0.0.1/32,::1/128
 ```
 
-`ph vetra` and `ph switchboard --dev` add `127.0.0.1/32,::1/128` to
+`ph dev` and `ph switchboard --dev` add `127.0.0.1/32,::1/128` to
 `PH_WORKFLOWS_EGRESS_ALLOW_ADDRESSES` themselves, keeping any addresses already
 in it, so pieces can reach services on your machine during development.
 
 **Webhook origin.** A webhook URL the runtime hands out uses `PUBLIC_URL`, then
 `RENDER_EXTERNAL_URL`, then `HEROKU_APP_DEFAULT_DOMAIN_NAME`, and falls back to
 `http://localhost:<port>`. Set one of them wherever a provider has to reach the
-reactor. This is not `PH_SWITCHBOARD_PUBLIC_URL`, which sets the attachment
-service URL.
+reactor. `PH_SWITCHBOARD_PUBLIC_URL` does not count here.
 
 ```bash
 PUBLIC_URL=https://switchboard.example.com
+```
+
+**What `PUBLIC_URL` turns on.** It is the URL clients reach the host at, and
+with it come:
+
+- bearers and enrolments must name it (or one of `PUBLIC_URL_ALIASES`);
+- host sessions on a network: the host is the OAuth issuer at that URL, so it
+  serves the discovery documents, client registration, the device and code
+  grants and the `/mcp` sign-in challenge to callers beyond its own computer.
+  Without `PUBLIC_URL` it issues host session tokens over loopback only;
+- webhook URLs carry it;
+- the credential and OAuth routes' limits read `X-Forwarded-For` from a proxy
+  inside the deployment.
+
+**`PH_SWITCHBOARD_PUBLIC_URL` names the host for bearers only.** It is the URL
+of Switchboard's attachment service, which is Switchboard itself. When
+`PUBLIC_URL` is unset, bearers and enrolments must name it as they would
+`PUBLIC_URL`, and nothing else in the list above comes with it. To issue host
+sessions on a network, set `PUBLIC_URL`, usually to the same URL.
+
+**Bearers bind to `PUBLIC_URL`.** A bearer names the host it is sent to, and a
+host refuses one that names another host
+([a bearer names its host](/academy/Reference/Authorization/EveryCallerSigns)).
+The host's own name is `PUBLIC_URL`'s (on Switchboard without it,
+`PH_SWITCHBOARD_PUBLIC_URL`'s), plus the loopback names for a client on the
+same computer. Without either it also takes the name each request gives,
+which a caller chooses, so set one on any host reached over a network or
+through a proxy, to the URL its clients use. The host says at boot what it
+runs without. A host that answers under more than one name (`www` and the
+apex, a second domain) lists the others in `PUBLIC_URL_ALIASES`; a bearer may
+name any of them. Each entry is an origin (`https://www.example.com`) or a
+bare `host[:port]`, taken as https: an entry with a wildcard or a path, or
+one that does not parse, stops the boot with a message that names it, as a
+wildcard would match no bearer.
+
+**A proxy on the same computer must say it forwarded.** The host counts a
+request over loopback that names no proxy (no `X-Forwarded-For`, `X-Forwarded-*`
+or `Forwarded` header) as a client on this computer, and takes a bearer for
+`localhost` at its own port from it. A reverse proxy or tunnel on the host's
+own computer (nginx, whose default `proxy_pass` adds no `X-Forwarded-For`, or
+a raw TCP tunnel: frp `tcp`, `ssh -R`, `ngrok tcp`) makes every remote caller
+look local that way. Have it add `X-Forwarded-For` (nginx:
+`proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`), or use a
+tunnel that does (an HTTP one).
+
+```bash
+PUBLIC_URL=https://switchboard.example.com
+PUBLIC_URL_ALIASES=https://www.example.com,https://example.com
 ```
 
 **Pieces from a registry.** The runtime also reads pieces from the registry

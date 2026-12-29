@@ -5,9 +5,9 @@ import {
   defineDocumentModel,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
-import { catalogScalarFactories } from "../../../src/definition/dsl/scalar-fields.js";
-import { documentModelScalars } from "../../../src/scalars/catalog.js";
+} from "@powerhousedao/shared/definition";
+import { catalogScalarFactories } from "@powerhousedao/shared/definition/dsl/scalar-fields";
+import { documentModelScalars } from "@powerhousedao/shared/scalars/catalog";
 import { catalogScalarCases } from "../../scalars/catalog-cases.js";
 
 const names = documentModelScalars.map((definition) => definition.name);

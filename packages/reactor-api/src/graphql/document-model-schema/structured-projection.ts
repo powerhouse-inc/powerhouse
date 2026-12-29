@@ -4,6 +4,7 @@ import type { DocumentModelGraphQLProjection } from "document-model";
 import { type DocumentNode, Kind } from "graphql";
 import { getDocumentModelSchemaName } from "../model-schema-templates.js";
 import {
+  acceptsEmptyInput,
   buildModelProjection,
   type DocumentModelSchemaSource,
   type ModelMutationOperation,
@@ -53,6 +54,7 @@ export function structuredSchemaSource(
           {
             camelName: camelCase(operation.name),
             inputTypeName: `${documentName()}_${input.name.value}`,
+            inputOptional: acceptsEmptyInput(input),
             storedName: operation.name,
             permissionKey: operation.actionType,
             creatorKey: operation.creatorKey,

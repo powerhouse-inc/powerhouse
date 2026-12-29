@@ -1,4 +1,3 @@
-import { VETRA_PROCESSOR_CONFIG_KEY } from "@powerhousedao/config";
 import {
   argsSchema as phRunArgsSchema,
   dev as startDev,
@@ -10,12 +9,9 @@ import {
 import {
   entryActiveForVerb,
   normalizePluginEntries,
-  normalizePluginEntry,
-  projectDriveId,
   resolveDriveDeclaration,
   type RunnerContext,
 } from "@powerhousedao/host-core";
-import { DEFAULT_SWITCHBOARD_PORT } from "@powerhousedao/shared/clis/constants";
 import { ignoreTypeErrorsOf, withBuildArgs } from "./build-args.js";
 
 export * from "@powerhousedao/ph-run/runners/switchboard";
@@ -39,10 +35,10 @@ export async function build(
   ctx: RunnerContext,
 ): Promise<void> {
   const { runBuild } = await import("../services/build.js");
-  const { classicBuildArgs } = await import("../services/classic-args.js");
-  // The classic `ph build` arguments, with the host's output dir and this
+  const { buildServiceArgs } = await import("../services/service-args.js");
+  // The `ph build` arguments, with the host's output dir and this
   // invocation's arguments over them.
-  const classic = await classicBuildArgs();
+  const classic = await buildServiceArgs();
   const ignoreTypeErrors = await ignoreTypeErrorsOf(
     ctx,
     argsSchema,
@@ -55,9 +51,9 @@ export async function build(
   });
 }
 
-// `migrate`, `migrate-status` and `reset` are the classic `ph switchboard`
-// flags of those names as verbs: the SAME services, called with the classic
-// argument shape, against the stores `run` would open for this host. Each
+// `migrate`, `migrate-status` and `reset` were `ph switchboard` flags of
+// those names until 6.4, and are verbs now: the SAME services, called with
+// the same argument shape, against the stores `run` would open for this host. Each
 // does its work and returns nothing; no server starts.
 
 /** The stores `run` would open for this host (host file, then env). */
@@ -95,7 +91,7 @@ async function runMigrations(
   });
 }
 
-/** `ph switchboard --migrate`: run the reactor store's migrations. */
+/** `ph run switchboard migrate`: run the reactor store's migrations. */
 export async function migrate(
   host: SwitchboardHostParsed,
   ctx: RunnerContext,
@@ -103,7 +99,7 @@ export async function migrate(
   await runMigrations(host, ctx, undefined);
 }
 
-/** `ph switchboard --migrate-status`: list them, executed or pending. */
+/** `ph run switchboard migrate-status`: list them, executed or pending. */
 async function migrateStatus(
   host: SwitchboardHostParsed,
   ctx: RunnerContext,
@@ -163,8 +159,8 @@ export async function reset(
 }
 
 // A switchboard whose composition has the Vetra Studio plugin active is the
-// VETRA switchboard (`ph run vetra`): it gets what classic `ph vetra` gives
-// its switchboard, from the same code (services/vetra-switchboard.ts). Any
+// VETRA switchboard (`ph run vetra`): it gets the vetra drive and the studio
+// wiring of services/vetra-switchboard.ts. Any
 // other switchboard starts exactly as the ph-run runner starts it.
 
 const STUDIO_PLUGIN = "@powerhousedao/vetra-studio/switchboard";
@@ -191,34 +187,6 @@ function hasStudioPlugin(
   );
 }
 
-/** The host with `processorConfig` on its studio plugin entry: the plugin
- * hands it to the server (vetra-studio switchboard.ts). */
-function withStudioProcessorConfig(
-  host: SwitchboardHostParsed,
-  processorConfig: Record<string, unknown>,
-): SwitchboardHostParsed {
-  return {
-    ...host,
-    runner: {
-      ...host.runner,
-      plugins: host.runner.plugins?.map((entry) => {
-        const normalized = normalizePluginEntry(entry);
-        if (normalized.module !== STUDIO_PLUGIN) return entry;
-        const authored = normalized.config.processorConfig as
-          | Record<string, unknown>
-          | undefined;
-        return {
-          ...normalized,
-          config: {
-            ...normalized.config,
-            processorConfig: { ...authored, ...processorConfig },
-          },
-        };
-      }),
-    },
-  };
-}
-
 async function startVetraSwitchboard(
   host: SwitchboardHostParsed,
   ctx: RunnerContext,
@@ -235,29 +203,9 @@ async function startVetraSwitchboard(
   const remoteDrive =
     passed.remoteDrive ??
     (vetraDrive?.kind === "remote" ? vetraDrive.remoteUrl : undefined);
-  // The slug the local vetra drive is served under (its project-hashed id).
-  const localDriveId =
-    vetraDrive?.slug ?? projectDriveId(ctx.projectRoot, VETRA_DRIVE);
-  const requestedPort =
-    passed.port ?? host.runner.port ?? DEFAULT_SWITCHBOARD_PORT;
-  const {
-    configureVetraRemoteDrive,
-    printVetraSwitchboardUrls,
-    vetraProcessorConfigOf,
-  } = await import("../services/vetra-switchboard.js");
-  const vetraConfig = vetraProcessorConfigOf({
-    interactive: passed.interactive ?? false,
-    remoteDrive,
-    localDriveUrl: `http://localhost:${requestedPort}/d/${localDriveId}`,
-    localDriveId,
-  });
-
-  const handle = await start(
-    withStudioProcessorConfig(host, {
-      [VETRA_PROCESSOR_CONFIG_KEY]: vetraConfig,
-    }),
-    ctx,
-  );
+  const { configureVetraRemoteDrive, printVetraSwitchboardUrls } =
+    await import("../services/vetra-switchboard.js");
+  const handle = await start(host, ctx);
 
   const { origin, drives } = handle.outputs;
   const port = Number(new URL(origin).port);
@@ -272,7 +220,7 @@ async function startVetraSwitchboard(
       switchboardPort: port,
       // A remote drive is served here under its own id.
       driveUrl: remoteDrive
-        ? `${origin}/d/${vetraConfig.driveId}`
+        ? `${origin}/d/${remoteDrive.split("/").pop()}`
         : urlOf(VETRA_DRIVE),
       previewDriveUrl: urlOf(VETRA_PREVIEW_DRIVE),
       workflowsDriveUrl: urlOf(WORKFLOWS_DRIVE),

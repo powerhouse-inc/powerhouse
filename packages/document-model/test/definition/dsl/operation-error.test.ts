@@ -1,7 +1,7 @@
 import { constantCase, pascalCase } from "change-case";
 import { GraphQLError } from "graphql";
 import { describe, expect, it } from "vitest";
-import { ph } from "../../../src/definition/index.js";
+import { ph } from "@powerhousedao/shared/definition";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 const ItemNotFound = ph.error("ItemNotFound", {

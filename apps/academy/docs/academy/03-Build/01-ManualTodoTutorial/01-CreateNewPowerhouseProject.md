@@ -180,7 +180,7 @@ Once in the project directory, run the `ph run vetra` command to start a Vetra S
 You'll notice "reactor-api" in the terminal output. A **Reactor** is the Powerhouse back-end service that hosts your drives, handles document synchronization, and provides the GraphQL API. When you run `ph run vetra`, a local Reactor starts automatically to power your development environment.
 :::
 
-`ph run vetra` starts the `vetra` host that `ph init` wrote to `hosts/vetra/host.js`. The classic `ph vetra` command is deprecated: see [Moving to hosts and `ph run`](/academy/Reference/HostsAndRunners/MigratingToHosts).
+`ph run vetra`, or `ph dev`, starts the `vetra` host that `ph init` wrote to `hosts/vetra/host.js`. The classic `ph vetra` command started it before 6.4; `ph vetra` now opens Vetra Studio: see [Moving to hosts and `ph run`](/academy/Reference/HostsAndRunners/MigratingToHosts).
 
     ```bash
     ph run vetra
@@ -223,43 +223,7 @@ A new browser window will open when visiting localhost and you will see the Vetr
  <figcaption>The Vetra Studio Drive, a builder app that collects all of the specification of a package.</figcaption>
 </figure>
 
-Create a new document model by clicking the Document Models 'Add new specification' button. Name your document TodoList (PascalCase, no spaces or hyphens). If you've followed the steps correctly, you'll have an empty TodoList document where you can define the 'Document Specifications' in the next step.
-
-<details>
-<summary>Alternatively: Develop a single document model in Connect (legacy)</summary>
-
-:::note
-Running Connect on its own is a legacy workflow. We recommend using `ph run vetra` for all new development, as it provides better tooling and automatic code generation.
-:::
-
-Once in the project directory, run the `ph run connect dev` command to start a local instance of the Connect application. This allows you to start your document model specification document.
-Run the following command to start the Connect application:
-
-   ```bash
-   ph run connect dev
-   ```
-
-The Connect application will start and you will see the following output:
-
-   ```bash
-     ➜  Local:   http://localhost:3000/
-     ➜  Network: http://192.168.5.110:3000/
-     ➜  press h + enter to show help
-   ```
-
-A new browser window will open and you will see the Connect application. If it doesn't open automatically, you can open it manually by navigating to `http://localhost:3000/` in your browser. You will see your local drive and a button to create a new drive.
-
-:::tip
-If you local drive is not present navigate into Settings in the bottom left corner. Settings > Danger Zone > Clear Storage.
-Clear the storage of your localhost application as it might has an old session cached.
-:::
-
-4. Move into your local drive.
-  Create a new document model by clicking the `DocumentModel` button, found in the 'New Document' section at the bottom of the page. Name your document `TodoList` (PascalCase, no spaces or hyphens).
-
-If you've followed the steps correctly, you'll have an empty `TodoList` document where you can define the **'Document Specifications'**.
-
-</details>
+The reference project uses an earlier version of Studio. With Powerhouse 6.4, verify the empty project first, then run `ph generate document-model --name TodoList` from the project root. Edit the model in `document-models/`. The scaffold also creates its editor.
 
 ## Verify your setup
 

@@ -1,6 +1,7 @@
 import { expect, test } from "./helpers/fixtures.js";
 import { DESCRIBE_TIMEOUT, LONG_VISIBLE_TIMEOUT } from "./helpers/timeouts.js";
-import { waitForAppReady } from "./helpers/wait.js";
+import { navigateToVetraDrive, specifications } from "./helpers/document.js";
+import { readFileSync, writeFileSync } from "node:fs";
 
 test.describe.configure({ mode: "serial", timeout: DESCRIBE_TIMEOUT });
 
@@ -25,48 +26,31 @@ test.use({
 test("should not trigger a page reload when editing the manifest", async ({
   page,
 }) => {
-  await page.goto("/");
-  await waitForAppReady(page);
+  await navigateToVetraDrive(page);
+  await specifications(page)
+    .getByRole("button", { name: "Add the package document" })
+    .click();
+  const category = page.locator("select#package-category");
+  await expect(category).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
+  await category.selectOption("Governance");
 
-  await page
-    .locator(".skeleton-loader")
-    .waitFor({ state: "hidden", timeout: 30000 });
-
-  // Click on the Vetra drive (exact match to avoid "Vetra Preview")
-  const vetraDrive = page.getByRole("heading", {
-    name: "Vetra",
-    level: 3,
-    exact: true,
-  });
-  await expect(vetraDrive).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-  await vetraDrive.click();
-  await waitForAppReady(page);
-
-  // Verify we're on the drive page
-  const driveHeading = page.getByRole("heading", {
-    name: "Vetra Studio Drive",
-    level: 1,
-  });
-  await expect(driveHeading).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-
-  // Create the package manifest by clicking the prompt
-  const createManifest = page.getByText("Click to create package manifest");
-  await expect(createManifest).toBeVisible({ timeout: 30000 });
-  await createManifest.click();
-  await waitForAppReady(page);
-
-  // Wait for the package editor to fully load
-  const categorySelect = page.locator("select#package-category");
-  await expect(categorySelect).toBeVisible({ timeout: LONG_VISIBLE_TIMEOUT });
-
-  // Change the category select to trigger codegen (manifest regeneration)
-  await categorySelect.selectOption("Governance");
-
-  // Wait up to 5s for a reload event; treat timeout as "no reload"
-  const reloaded = await page
-    .waitForEvent("load", { timeout: 5000 })
-    .then(() => true)
-    .catch(() => false);
-
-  expect(reloaded).toBe(false);
+  // Editing a specification no longer writes to the project. Exercise the
+  // manifest watcher with the same change a generator would make.
+  const path = "powerhouse.manifest.json";
+  const original = readFileSync(path, "utf8");
+  try {
+    const manifest = {
+      ...(JSON.parse(original) as Record<string, unknown>),
+      category: "Governance",
+    };
+    writeFileSync(path, JSON.stringify(manifest, null, 2));
+    const reloaded = await page.waitForEvent("load", { timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+    expect(reloaded).toBe(false);
+    await expect(category).toHaveValue("Governance");
+  } finally {
+    writeFileSync(path, original);
+  }
 });

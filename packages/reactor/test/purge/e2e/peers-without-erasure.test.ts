@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addRelationshipAction } from "../../../src/actions/index.js";
 import { SyncEventTypes } from "../../../src/sync/types.js";
-import { createDocModelDocument, undoV3Flags } from "../../factories.js";
+import { createSampleDocument, undoV3Flags } from "../../factories.js";
 import {
   buildNode,
   expectPurged,
@@ -87,7 +87,7 @@ describe("peers without erasure [Postgres]", () => {
       host.reactor,
       host.reactor.create(
         // Within the baseline, so neither peer is held from the document itself.
-        createDocModelDocument({
+        createSampleDocument({
           id: "x",
           protocolVersions: { "base-reducer": 2 },
         }),
@@ -230,7 +230,7 @@ describe("base-reducer 3", () => {
       await succeeded(
         host.reactor,
         host.reactor.create(
-          createDocModelDocument({
+          createSampleDocument({
             id: "x",
             protocolVersions: { "base-reducer": 3 },
           }),

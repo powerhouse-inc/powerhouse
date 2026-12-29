@@ -1,6 +1,5 @@
 // Single-step testing: which parts of the run scope a step's config reads, and
 // the draft step in engine shape.
-import type { WorkflowState } from "@powerhousedao/workflow/document-models/workflow";
 import {
   expressionsIn,
   type Expression,
@@ -8,6 +7,10 @@ import {
   type WorkflowStepDef,
 } from "../pieces/index.js";
 import { propertySettings } from "./lib.js";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { GlobalStateOf } from "document-model";
+
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 export interface StepTestResult {
   // Null when the test never started: an upstream sample was missing.

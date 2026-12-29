@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDocumentModelDefinitionShape } from "../../../src/definition/compiler/wire-shape.js";
+import { checkDocumentModelDefinitionShape } from "@powerhousedao/shared/definition/compiler/wire-shape";
 import { TaskV1 } from "../fixtures/family-model.js";
 import { Invoice } from "../fixtures/invoice.js";
 import { declaredParity } from "../fixtures/parity-model.js";
@@ -42,6 +42,21 @@ describe("checkDocumentModelDefinitionShape", () => {
     for (const module of [TaskV1, Invoice, declaredParity]) {
       expect(checkDocumentModelDefinitionShape(module.definition)).toEqual([]);
     }
+  });
+
+  it("accepts a document operation in any model", () => {
+    const scope = [
+      ...SPECIFICATION,
+      "modules",
+      0,
+      "operations",
+      0,
+      "scope",
+    ] as const;
+    expect(refusals(scope, "document")).toEqual([]);
+    expect(refusals(scope, "header")).toEqual([
+      { code: "PH-DM-DECLARATION-INVALID", path: [...scope] },
+    ]);
   });
 
   it("refuses a member outside the closed V1 shape", () => {

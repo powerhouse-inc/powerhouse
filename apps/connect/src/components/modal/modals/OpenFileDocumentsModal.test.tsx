@@ -25,7 +25,8 @@ import {
   RenownCryptoSigner,
 } from "@renown/sdk";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { createZip, documentModelDocumentModelModule } from "document-model";
+import { createZip } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import {
@@ -60,10 +61,7 @@ beforeAll(async () => {
   module = await new ReactorClientBuilder()
     .withReactorBuilder(
       new ReactorBuilder()
-        .withDocumentModelSources([
-          driveDocumentModelModule,
-          documentModelDocumentModelModule,
-        ])
+        .withDocumentModelSources([driveDocumentModelModule, Sample])
         .withKysely(db),
     )
     .withSigner(new RenownCryptoSigner(crypto, "connect-test"))
@@ -85,7 +83,7 @@ async function createDrive(name: string) {
 }
 
 function createModel(name: string) {
-  const document = documentModelDocumentModelModule.utils.createDocument();
+  const document = Sample.utils.createDocument();
   document.header.name = name;
   return document;
 }

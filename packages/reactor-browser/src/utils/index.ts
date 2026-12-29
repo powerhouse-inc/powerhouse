@@ -1,5 +1,4 @@
 export * from "./documents.js";
-export * from "./drive-url.js";
 export * from "./drives.js";
 export * from "./download-document.js";
 export * from "./get-revision-from-date.js";
@@ -10,4 +9,3 @@ export * from "./switchboard-directory.js";
 export * from "./upgrade-preview.js";
 export * from "./url.js";
 export * from "./user.js";
-export * from "./validate-document.js";

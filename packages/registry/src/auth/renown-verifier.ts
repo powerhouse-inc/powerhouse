@@ -1,4 +1,4 @@
-import { verifyAuthCredential } from "@renown/sdk";
+import { bearerAudienceOf, verifyAuthCredential } from "@renown/sdk";
 
 // Resolve a renown bearer token to the owner's pkh DID, or undefined.
 export type RenownVerifier = (token: string) => Promise<string | undefined>;
@@ -35,6 +35,8 @@ export function createRenownVerifier(
 ): RenownVerifier {
   const ttl = config.cacheTtlMs ?? 60_000;
   const maxEntries = 1000;
+  const authority = bearerAudienceOf(config.publicUrl);
+  const audiences = authority ? [authority] : [];
   const cache = new Map<string, { did: string; expiresAt: number }>();
 
   return async (token: string) => {
@@ -51,9 +53,13 @@ export function createRenownVerifier(
       : [undefined];
     let did: string | undefined;
     for (const renownUrl of issuers) {
-      // One issuer being unreachable must not block the others.
+      // One issuer being unreachable must not block the others. The bearer
+      // names this registry (F3g): its `aud` is the registry's URL or its
+      // authority, as every client since 6.0 sends. A 6.4 client's bearer
+      // that names no host (a retry for a host that pretends to be old) is
+      // refused; a 6.3 one without `aud` passes as before.
       const result = await verifyAuthCredential(token, {
-        audience: config.publicUrl,
+        audiences,
         renownUrl,
         switchboardUrl: config.switchboardUrl,
       }).catch(() => undefined);

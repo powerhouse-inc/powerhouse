@@ -28,7 +28,7 @@ The `ph` object from `document-model` declares the types of a document model's s
 | `ph.ref(() => Type, options?)` | `Type` | the same, for a type declared later in the file |
 | `MyScalar(options?)` | a scalar of your own, made with `defineScalar` | the scalar's value type |
 
-`required: true` adds `!` in GraphQL. In TypeScript, a required field has its type and an optional field has `T | null | undefined`. In a state object every field is present. In an input object a caller may omit an optional field.
+`required: true` adds `!` in GraphQL. In TypeScript, a required field has its type. An optional field is `T | null` in a state object, where every field is present. It is `T | null | undefined` in an input object, where a caller may omit it.
 
 ## Field options
 

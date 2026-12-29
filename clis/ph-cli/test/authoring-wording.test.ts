@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
-import { subgraphDiagnostics } from "../../../packages/document-model/src/definition/subgraph/diagnostic-codes.js";
+import { subgraphDiagnostics } from "../../../packages/shared/definition/subgraph/diagnostic-codes.js";
 import { checkDiagnostics } from "../../../packages/document-model/src/definition/tooling/check/diagnostic-codes.js";
 import { inspectDiagnostics } from "../../../packages/document-model/src/definition/tooling/inspect/diagnostic-codes.js";
 import { releaseDiagnostics } from "../../../packages/document-model/src/definition/tooling/release/diagnostic-codes.js";
@@ -65,11 +65,10 @@ const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 /**
  * Where the text `ph migrate --document-models` and `--subgraphs` print and
  * write comes from: the command, the services it loads with their helpers,
- * the argument definitions, and codegen's converter, generators, utilities and
+ * the argument definitions, and codegen's converter, scaffolds, utilities and
  * the templates the converter writes from. Each directory is read whole, tests
  * aside, so a module added under one is covered; add a root when the
- * conversion prints or writes text from somewhere else. The legacy generator
- * is left out: `ph migrate` does not print its text.
+ * conversion prints or writes text from somewhere else.
  */
 const MIGRATE_ROOTS = [
   "clis/ph-cli/src/commands/migrate.ts",
@@ -79,7 +78,6 @@ const MIGRATE_ROOTS = [
   "packages/codegen/src/templates/scaffold",
   "packages/codegen/src/utils",
 ];
-const LEGACY_GENERATOR = "packages/codegen/src/codegen/schema-first/";
 
 const MIGRATE_SOURCES = MIGRATE_ROOTS.flatMap((root) =>
   root.endsWith(".ts")
@@ -87,10 +85,7 @@ const MIGRATE_SOURCES = MIGRATE_ROOTS.flatMap((root) =>
     : readdirSync(`${REPO}${root}`, { recursive: true, encoding: "utf8" })
         .map((name) => `${root}/${name.replaceAll("\\", "/")}`)
         .filter(
-          (file) =>
-            /\.m?tsx?$/.test(file) &&
-            !/\.test\.m?tsx?$/.test(file) &&
-            !file.startsWith(LEGACY_GENERATOR),
+          (file) => /\.m?tsx?$/.test(file) && !/\.test\.m?tsx?$/.test(file),
         ),
 );
 

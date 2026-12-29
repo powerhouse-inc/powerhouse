@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "test-a-model"
+goal = "Reach 95% reducer coverage and catch incorrect state changes and missing errors."
+scope = "docs-next"
+primary = "document-models/test-a-document-model"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["document-models/test-a-document-model", "get-started/check-your-work"]

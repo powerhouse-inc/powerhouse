@@ -1,6 +1,7 @@
 // The document-created / document-deleted triggers are backed by the document's
 // own CREATE_DOCUMENT / DELETE_DOCUMENT operations, with the drive's ADD_FILE /
 // DELETE_NODE kept as a fallback.
+import { Sample } from "document-model/test/sample";
 import {
   REACTOR_SCHEMA,
   ReactorBuilder,
@@ -14,14 +15,8 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import {
-  Workflow,
-  actions,
-} from "@powerhousedao/workflow/document-models/workflow";
-import {
-  documentModelDocumentModelModule,
-  type OperationWithContext,
-} from "document-model";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { OperationWithContext } from "document-model";
 import type { Kysely } from "kysely";
 import {
   afterAll,
@@ -422,7 +417,7 @@ describe("WorkflowRuntimeService document lifecycle triggers", () => {
 });
 
 describe("document lifecycle triggers on an in-process reactor", () => {
-  const MODEL_TYPE = "powerhouse/document-model";
+  const MODEL_TYPE = "test/sample";
   let module: InProcessReactorClientModule;
   let service: WorkflowRuntimeService;
   let driveId: string;
@@ -431,8 +426,8 @@ describe("document lifecycle triggers on an in-process reactor", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
           Workflow as unknown as DocumentModelModule,
         ]),
       )
@@ -481,16 +476,18 @@ describe("document lifecycle triggers on an in-process reactor", () => {
       withSignaturePolicy(Workflow.utils.createDocument(), "legacy", { id }),
     );
     await module.client.execute(id, "main", [
-      actions.setWorkflowName({ name: "Lifecycle watcher" }),
-      actions.setTrigger({
+      Workflow.actions.setWorkflowName({ name: "Lifecycle watcher" }),
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: REACTOR_PIECE,
         pieceVersion: "1.0.0",
         triggerName,
         config,
       }),
-      actions.publishWorkflow({ publishedAt: "2026-10-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-10-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     ]);
     await drain();
   }
@@ -524,10 +521,7 @@ describe("document lifecycle triggers on an in-process reactor", () => {
   const addModelDocument = () =>
     module.client.drives.addFile(
       driveId,
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy"),
     );
 
   it("journals a run for a document added to a drive", async () => {

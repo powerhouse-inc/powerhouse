@@ -1,5 +1,6 @@
+import { addItem } from "document-model/test/sample";
 import type { Operation } from "@powerhousedao/shared/document-model";
-import { addModule, retract } from "@powerhousedao/shared/document-model";
+import { retract } from "@powerhousedao/shared/document-model";
 import { describe, expect, it, vi } from "vitest";
 import { findReferencing } from "../../../src/storage/find-referencing.js";
 import type { IOperationStore } from "../../../src/storage/interfaces.js";
@@ -40,14 +41,14 @@ function storeOf(rows: Operation[]): IOperationStore {
 
 describe("findReferencing without the store member", () => {
   it("scans every page of the stream, rewound rows included", async () => {
-    const a = addModule({ id: "a", name: "a" });
-    const b = addModule({ id: "b", name: "b" });
+    const a = addItem({ id: "a", name: "a" });
+    const b = addItem({ id: "b", name: "b" });
     const store = storeOf([
       row(0, a),
       row(1, b),
       row(2, retract(a.id)),
       row(3, retract("absent")),
-      row(4, addModule({ id: "c", name: "c" }), 2),
+      row(4, addItem({ id: "c", name: "c" }), 2),
     ]);
 
     const found = await findReferencing(store, "doc", "global", "main", [

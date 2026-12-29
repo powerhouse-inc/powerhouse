@@ -8,8 +8,8 @@
   },
   "documentModels": [
     {
-      "name": "Reactor Group",
-      "id": "powerhouse/reactor-group"
+      "id": "powerhouse/reactor-group",
+      "name": "Reactor Group"
     }
   ],
   "apps": [],

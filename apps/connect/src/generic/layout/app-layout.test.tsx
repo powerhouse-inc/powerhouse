@@ -34,7 +34,7 @@ import { AppLayout } from "./app-layout.js";
 import { setPhoneMenu } from "./phone-menu.js";
 import { Sidebar } from "./sidebar.js";
 
-// A declared plugin composition, as `ph run connect` serves it; undefined is classic Connect.
+// A declared plugin composition, as `ph run connect` serves it; undefined is the config as primed.
 const served = vi.hoisted(() => ({
   composition: undefined as { module: string }[] | undefined,
 }));

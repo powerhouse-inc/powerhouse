@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type { PGliteOptions } from "@electric-sql/pglite";
 import { MemoryFS, PGlite } from "@electric-sql/pglite";
 import { NodeFS } from "@electric-sql/pglite/nodefs";
@@ -20,7 +21,6 @@ import {
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
 import type { ILogger } from "document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect, sql } from "kysely";
 import { promises as fsp } from "node:fs";
 import os from "node:os";
@@ -529,7 +529,7 @@ export function createDocumentModelAction(
 /**
  * Factory for creating mock PHDocument objects
  */
-export function createDocModelDocument(
+export function createSampleDocument(
   overrides: {
     id?: string;
     slug?: string;
@@ -541,7 +541,7 @@ export function createDocModelDocument(
   } = {},
 ): PHDocument {
   const { protocolVersions } = overrides;
-  const created = documentModelDocumentModelModule.utils.createDocument();
+  const created = Sample.utils.createDocument();
   // A fixed id cannot be content-addressed, so it defaults to legacy.
   const policy =
     overrides.signaturePolicy ??
@@ -607,7 +607,7 @@ export function createTestRegistry(
     modules.forEach((module) => registry.registerModules(module));
   } else {
     // Register default module
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
   }
 
   return registry;
@@ -664,7 +664,7 @@ export function createMockOperationStore(
       },
       context: {
         documentId: "doc-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "global",
         branch: "main",
       },
@@ -712,7 +712,7 @@ export function createMockDocumentMetaCache(
       version: 1,
       hash: { algorithm: "sha256", encoding: "base64" },
     },
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     protocolVersions: undefined,
     documentScopeRevision: 1,
   };
@@ -875,7 +875,7 @@ export function createTestDocuments(
   } = {},
 ): PHDocument[] {
   return Array.from({ length: count }, (_, i) =>
-    createDocModelDocument({
+    createSampleDocument({
       id: `doc-${i + 1}`,
       slug: `doc-${i + 1}`,
       ...baseOverrides,
@@ -913,6 +913,9 @@ export function createMockDocumentView(): IDocumentView {
     waitForConsistency: vi.fn().mockResolvedValue(undefined),
     exists: vi.fn().mockResolvedValue([]),
     get: vi.fn().mockRejectedValue(new Error("Not implemented")),
+    getIncludingDeleted: vi
+      .fn()
+      .mockRejectedValue(new Error("Not implemented")),
     getMany: vi.fn().mockResolvedValue([]),
     getByIdOrSlug: vi.fn().mockRejectedValue(new Error("Not implemented")),
     findByType: vi.fn().mockResolvedValue({
@@ -1203,13 +1206,13 @@ export const BASE_REDUCER_3_VERSIONS: ProtocolVersions = {
 };
 
 /**
- * A document-model document headed at base-reducer 3. v2-required unless
+ * A sample document headed at base-reducer 3. v2-required unless
  * `signaturePolicy: "legacy"` is passed, which unsigned executes need.
  */
 export function createBaseReducer3Document(
-  overrides: Parameters<typeof createDocModelDocument>[0] = {},
+  overrides: Parameters<typeof createSampleDocument>[0] = {},
 ): PHDocument {
-  return createDocModelDocument({
+  return createSampleDocument({
     ...overrides,
     protocolVersions: {
       ...BASE_REDUCER_3_VERSIONS,
@@ -1261,9 +1264,6 @@ export function createUndoV3ReactorBuilder(
   } = {},
 ): ReactorBuilder {
   return new ReactorBuilder()
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as never,
-      ...((options.modules ?? []) as never[]),
-    ])
+    .withDocumentModelSources([Sample, ...((options.modules ?? []) as never[])])
     .withExecutorConfig({ featureFlags: undoV3Flags(options.featureFlags) });
 }

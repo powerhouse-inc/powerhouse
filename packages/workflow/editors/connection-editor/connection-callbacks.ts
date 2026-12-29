@@ -3,12 +3,10 @@
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
 import { generateId } from "document-model";
 import {
-  actions,
   defaultReactorConnectionConfig,
   parseReactorConnectionConfig,
   REACTOR_CONNECTOR_ID,
-  type ConnectionAction,
-  type ConnectionState,
+  Connection,
 } from "document-models/connection";
 import type { ConnectionCallbacks } from "./connection-form.js";
 import {
@@ -16,6 +14,10 @@ import {
   planFromAuth,
   UNKNOWN_AUTH,
 } from "./piece-auth.js";
+import type { ActionOf, GlobalStateOf } from "document-model";
+
+type ConnectionAction = ActionOf<typeof Connection>;
+type ConnectionState = GlobalStateOf<typeof Connection>;
 
 export function connectionCallbacks(
   state: ConnectionState,
@@ -23,15 +25,15 @@ export function connectionCallbacks(
 ): ConnectionCallbacks {
   return {
     setName: (name) => {
-      dispatch(actions.setConnectionName({ name }));
-      dispatch(actions.setName(name));
+      dispatch(Connection.actions.setConnectionName({ name }));
+      dispatch(Connection.actions.setName(name));
     },
     pickPiece: (piece) => {
       const plan = planFromAuth(piece.auth);
       // An auth type this runtime doesn't know is never stored as another.
       if (plan.authType === UNKNOWN_AUTH) return;
       dispatch(
-        actions.setConnector({
+        Connection.actions.setConnector({
           connectorId: connectorIdForPiece(piece.name),
           authType: plan.authType,
         }),
@@ -41,16 +43,19 @@ export function connectionCallbacks(
     // asks for survive, so a SECRET_TEXT never carries a CUSTOM_AUTH token.
     setAuthType: (authType, keep) => {
       dispatch(
-        actions.setConnector({ connectorId: state.connectorId, authType }),
+        Connection.actions.setConnector({
+          connectorId: state.connectorId,
+          authType,
+        }),
       );
       for (const name of Object.keys(configFields(state.config))) {
         if (!keep.config.includes(name)) {
-          dispatch(actions.removeConfigValue({ name }));
+          dispatch(Connection.actions.removeConfigValue({ name }));
         }
       }
       for (const ref of state.secretRefs) {
         if (!keep.secrets.includes(ref.name)) {
-          dispatch(actions.removeSecretRef({ id: ref.id }));
+          dispatch(Connection.actions.removeSecretRef({ id: ref.id }));
         }
       }
     },
@@ -58,23 +63,28 @@ export function connectionCallbacks(
     setConfigValue: (name, value) => {
       dispatch(
         value === undefined
-          ? actions.removeConfigValue({ name })
-          : actions.setConfigValue({ name, value }),
+          ? Connection.actions.removeConfigValue({ name })
+          : Connection.actions.setConfigValue({ name, value }),
       );
     },
     setSecretRef: (name, ref) => {
       const existing = state.secretRefs.find((entry) => entry.name === name);
       dispatch(
-        actions.setSecretRef({ id: existing?.id ?? generateId(), name, ref }),
+        Connection.actions.setSecretRef({
+          id: existing?.id ?? generateId(),
+          name,
+          ref,
+        }),
       );
     },
     removeSecretRef: (name) => {
       const existing = state.secretRefs.find((entry) => entry.name === name);
-      if (existing) dispatch(actions.removeSecretRef({ id: existing.id }));
+      if (existing)
+        dispatch(Connection.actions.removeSecretRef({ id: existing.id }));
     },
     setStatus: (status) => {
       dispatch(
-        actions.recordCheckResult({
+        Connection.actions.recordCheckResult({
           status,
           checkedAt: new Date().toISOString(),
         }),
@@ -83,14 +93,18 @@ export function connectionCallbacks(
     // Nothing to fill in, so it is ready once picked.
     pickReactor: () => {
       dispatch(
-        actions.setConnector({
+        Connection.actions.setConnector({
           connectorId: REACTOR_CONNECTOR_ID,
           authType: "REACTOR",
         }),
       );
-      dispatch(actions.setConfig({ config: defaultReactorConnectionConfig() }));
       dispatch(
-        actions.recordCheckResult({
+        Connection.actions.setConfig({
+          config: defaultReactorConnectionConfig(),
+        }),
+      );
+      dispatch(
+        Connection.actions.recordCheckResult({
           status: "OK",
           checkedAt: new Date().toISOString(),
         }),
@@ -100,13 +114,16 @@ export function connectionCallbacks(
       if (parseReactorConnectionConfig(state.config).ok) {
         dispatch(
           access === "read"
-            ? actions.setConfigValue({ name: "access", value: "read" })
-            : actions.removeConfigValue({ name: "access" }),
+            ? Connection.actions.setConfigValue({
+                name: "access",
+                value: "read",
+              })
+            : Connection.actions.removeConfigValue({ name: "access" }),
         );
       } else {
         // An invalid config can't take one field; replace it whole.
         dispatch(
-          actions.setConfig({
+          Connection.actions.setConfig({
             config: {
               ...defaultReactorConnectionConfig(),
               ...(access === "read" ? { access } : {}),
@@ -116,7 +133,7 @@ export function connectionCallbacks(
       }
       if (state.status === "UNCONFIGURED") {
         dispatch(
-          actions.recordCheckResult({
+          Connection.actions.recordCheckResult({
             status: "OK",
             checkedAt: new Date().toISOString(),
           }),

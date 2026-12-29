@@ -103,28 +103,30 @@ list per subcommand.
 
 #### Subcommands:
 
-- `document-model` (alias `doc`) — generate from a `.phd`/`.json` spec
+- `document-model` (alias `doc`) — generate a document model
 - `editor` — generate a document editor
 - `app` — generate a drive app
 - `processor` — generate a reactor processor
 - `subgraph` — generate a GraphQL subgraph
 - `migration-file` — generate migrations for a relational-db processor
-- `all` — re-generate every module in the project
 
 Most subcommands share these options:
 
-- `-d, --document <path>`: Path to a document-model spec (`.phd` or `.json`)
-- `--dir <dir>`: Existing module directory to re-generate
-- `-a, --all`: Re-generate every existing module of this type
-- `-x, --extract`: (document-model only) Write a `powerhouse/document-model` spec for each existing model into `specs/document-models/`
+- `-n, --name <name>`: Name of the module to create
+- `--dir <dir>`: Existing module directory whose exports to update
+- `-a, --all`: Update the exports of every existing module of this type
+
+`ph generate` refuses legacy document models (a `<name>.json` specification with
+`gen/`) and legacy subgraphs (a class that extends `BaseSubgraph` but not
+`Subgraph`). Convert them with `ph migrate --document-models --subgraphs`.
 
 #### Examples:
 
 ```bash
-# Generate a document model from a spec file
-ph generate document-model --document path/to/model.phd
+# Create a document model, with its editor
+ph generate document-model --name "Todo List"
 
-# Re-generate all existing document models in the project
+# Update the exports of all document models, such as after you add a version
 ph generate document-model --all
 
 # Generate an editor for a given document type
@@ -141,9 +143,6 @@ ph generate subgraph --name mySubgraph
 
 # Generate migration files for a relational-db processor
 ph generate migration-file --processor myProcessor
-
-# Re-generate everything in the project
-ph generate all
 ```
 
 ### `ph install` (or `ph add`, `ph i`)
@@ -299,7 +298,7 @@ module.exports = {
 
 ## Catch-up and telemetry output
 
-While a reactor catches up, `ph vetra` and `ph switchboard` show progress below the server's output. With processor timing on (see `PH_PROCESSOR_TIMING` in the deployment docs) they also list the busiest processors of the last minute, and one summary when catch-up ends. Without a terminal, the same comes as log lines:
+While a reactor catches up, `ph dev` and `ph switchboard` show progress below the server's output. With processor timing on (see `PH_PROCESSOR_TIMING` in the deployment docs) they also list the busiest processors of the last minute, and one summary when catch-up ends. Without a terminal, the same comes as log lines:
 
 ```
 catch-up: sektar (8 drives) 47% · vetra (10 drives) 0% · priority 4 dynamic

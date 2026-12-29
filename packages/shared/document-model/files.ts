@@ -16,18 +16,14 @@ import {
 import { FileSystemError } from "./errors.js";
 import { sortOperations } from "./operation-order.js";
 import type { DocumentOperations } from "./operations.js";
-import { documentModelReducer } from "./reducers.js";
 import { SIGNATURE_PROTOCOL } from "./signature-policy.js";
 import type { PHBaseState } from "./state.js";
 import type {
   CreateDocumentActionInput,
-  DocumentModelPHState,
   FileInput,
-  LoadFromInput,
   MinimalBackupData,
   Reducer,
   ReplayDocumentOptions,
-  SaveToFileHandle,
 } from "./types.js";
 import { validateOperations } from "./validation.js";
 import {
@@ -398,19 +394,6 @@ export async function zipEntries(
 ): Promise<Uint8Array> {
   return zipAsync(entries);
 }
-
-export const documentModelLoadFromInput: LoadFromInput<DocumentModelPHState> = (
-  input,
-) => {
-  return baseLoadFromInput(input, documentModelReducer);
-};
-
-export const documentModelSaveToFileHandle: SaveToFileHandle = (
-  document,
-  input,
-) => {
-  return baseSaveToFileHandle(document, input);
-};
 
 export function writeFileBrowser(
   path: string,

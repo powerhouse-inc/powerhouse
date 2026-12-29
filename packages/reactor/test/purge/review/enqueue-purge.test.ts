@@ -3,7 +3,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { JobStatus } from "../../../src/shared/types.js";
 import { PURGE_NS } from "../../../src/storage/kysely/document-purges.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import {
   createTestDatabase,
   expectPurged,
@@ -32,7 +32,7 @@ describe("DocumentPurgeService.enqueuePurge [Postgres]", () => {
   });
 
   it("resolves once queued, while the purge job still waits", async () => {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     const documentId = document.header.id;
     await succeeded(host.reactor, (await host.reactor.create(document)).id);
     await succeeded(

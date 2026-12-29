@@ -1,12 +1,12 @@
 import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
-import type { DataSnapshot } from "../../../src/definition/kernel/data-properties.js";
+import type { DataSnapshot } from "@powerhousedao/shared/definition/kernel/data-properties";
 import {
   snapshotDataArray,
   snapshotDataRecord,
   snapshotRecord,
-} from "../../../src/definition/kernel/data-properties.js";
+} from "@powerhousedao/shared/definition/kernel/data-properties";
 
 function accepted<T>(snapshot: DataSnapshot<T>): T {
   if (!snapshot.ok) {

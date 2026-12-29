@@ -1,18 +1,14 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
+import { AppModuleV1 } from "../../index.js";
+import { describe, expect, it } from "vitest";
 
-import {
+const { reducer, utils } = AppModuleV1;
+const {
   addDocumentType,
-  reducer,
   removeDocumentType,
   setAppName,
   setAppStatus,
   setDragAndDropEnabled,
-  utils,
-} from "@powerhousedao/vetra/document-models/app-module";
-import { describe, expect, it } from "vitest";
+} = AppModuleV1.actions;
 
 describe("App Module Document Model", () => {
   it("should have correct initial values", () => {

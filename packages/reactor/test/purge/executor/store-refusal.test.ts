@@ -1,9 +1,9 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   deriveOperationId,
   generateId,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import { setModelName } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { KyselyOperationIndex } from "../../../src/cache/kysely-operation-index.js";
@@ -14,7 +14,7 @@ import { createTestOperationStorePostgres } from "../../factories.js";
 import { purgeMarker, seedPurgedDocument } from "../helpers.js";
 
 function globalOperation(documentId: string, index: number): Operation {
-  const action = setModelName({ name: `name-${index}` });
+  const action = setSampleName({ name: `name-${index}` });
   return {
     id: deriveOperationId(documentId, "global", "main", action.id),
     index,
@@ -60,16 +60,9 @@ describe("append refusal for purged streams [Postgres]", () => {
 
     const operation = globalOperation(documentId, 0);
     await expect(
-      store.apply(
-        documentId,
-        "powerhouse/document-model",
-        "global",
-        "main",
-        0,
-        (txn) => {
-          txn.addOperations(operation);
-        },
-      ),
+      store.apply(documentId, "test/sample", "global", "main", 0, (txn) => {
+        txn.addOperations(operation);
+      }),
     ).rejects.toSatisfy(DocumentPurgedError.isError);
     expect(await operationRows(documentId)).toEqual([marker.id]);
   });
@@ -82,7 +75,7 @@ describe("append refusal for purged streams [Postgres]", () => {
     for (const again of [marker, purgeMarker(documentId)]) {
       const stored = await store.apply(
         documentId,
-        "powerhouse/document-model",
+        "test/sample",
         "document",
         "main",
         0,
@@ -104,7 +97,7 @@ describe("append refusal for purged streams [Postgres]", () => {
       {
         ...globalOperation(documentId, 0),
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "global",
         branch: "main",
         sourceRemote: "",
@@ -124,16 +117,9 @@ describe("append refusal for purged streams [Postgres]", () => {
   it("appends to a stream without a tombstone as before", async () => {
     const documentId = generateId();
     const operation = globalOperation(documentId, 0);
-    await store.apply(
-      documentId,
-      "powerhouse/document-model",
-      "global",
-      "main",
-      0,
-      (txn) => {
-        txn.addOperations(operation);
-      },
-    );
+    await store.apply(documentId, "test/sample", "global", "main", 0, (txn) => {
+      txn.addOperations(operation);
+    });
     expect(await operationRows(documentId)).toEqual([operation.id]);
   });
 });

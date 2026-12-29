@@ -6,8 +6,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { bold, blue, green, red, gray, yellow } from "colorette";
-import type { Action } from "@powerhousedao/shared/document-model";
-import { generateActionId } from "@powerhousedao/shared/document-model";
 import {
   GraphQLClient,
   DOCUMENT_MODEL_TYPE,
@@ -47,24 +45,6 @@ interface RunInfo {
   driveId?: string;
   documentId?: string;
   logDir: string;
-}
-
-function createAddFileAction(
-  documentId: string,
-  documentName: string,
-  documentType: string,
-): Action {
-  return {
-    id: generateActionId(),
-    type: "ADD_FILE",
-    timestampUtcMs: new Date().toISOString(),
-    input: {
-      id: documentId,
-      name: documentName,
-      documentType,
-    },
-    scope: "global",
-  };
 }
 
 function createTimestampedDir(baseDir: string): string {
@@ -182,17 +162,12 @@ async function createDocument(
 
   console.log(blue(`Using drive: ${driveId}`));
 
-  const doc = await client.createEmptyDocument(DOCUMENT_MODEL_TYPE, driveId);
-  const documentName =
-    doc.name ||
-    `TestDoc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-
-  const addFileAction = createAddFileAction(
-    doc.id,
-    documentName,
+  // Created and filed in the drive, every action signed.
+  const doc = await client.createEmptyDocument(
     DOCUMENT_MODEL_TYPE,
+    driveId,
+    `TestDoc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
   );
-  await client.mutateDocument(driveId, [addFileAction]);
 
   return { driveId, documentId: doc.id };
 }
@@ -347,6 +322,8 @@ program
     const switchboardEnv: Record<string, string> = {
       ...process.env,
       PORT: String(port),
+      // No credential record re-checked at a real Renown in the background.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0",
     } as Record<string, string>;
 
     if (maxSkipThreshold !== undefined) {

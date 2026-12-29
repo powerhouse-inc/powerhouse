@@ -1,5 +1,4 @@
 import * as common from "@powerhousedao/powerhouse-vetra-packages";
-import * as vetra from "@powerhousedao/vetra";
 import type { DocumentModelLib, EditorModule } from "document-model";
 import { describe, expect, it } from "vitest";
 import {
@@ -7,11 +6,24 @@ import {
   getCreateDriveAppOptions,
 } from "./create-drive-app-options.js";
 
+const genericApp = () =>
+  common.editors.find((e) => e.config.id === "GenericDriveExplorer")!;
+
+// The Vetra package contributes a single drive app.
+const vetra: DocumentModelLib = {
+  manifest: { name: "@powerhousedao/vetra" },
+  documentModels: [],
+  editors: [
+    {
+      ...genericApp(),
+      config: { id: "vetra-explorer", name: "Vetra Explorer" },
+    },
+  ],
+};
+
 // A project's package with a drive app, as its manifest and module describe it.
 function projectPackage(publisher?: string): DocumentModelLib {
-  const app = common.editors.find(
-    (e) => e.config.id === "GenericDriveExplorer",
-  )!;
+  const app = genericApp();
   return {
     manifest: {
       name: "routes-eval",
@@ -43,8 +55,16 @@ describe("the Create Drive apps' attribution", () => {
     expect(builtBy).toEqual({
       "todo-app": "routes-eval",
       GenericDriveExplorer: "Powerhouse",
-      "vetra-drive-app": "Powerhouse",
+      "vetra-explorer": "Powerhouse",
     });
+  });
+
+  it("offers a project's apps first and Vetra Explorer last", () => {
+    const packages = [vetra, common, projectPackage()] as DocumentModelLib[];
+
+    expect(
+      getCreateDriveAppOptions(appsOf(packages), packages).map((app) => app.id),
+    ).toEqual(["todo-app", "GenericDriveExplorer", "vetra-explorer"]);
   });
 
   it("credits a package's publisher when its manifest names one", () => {

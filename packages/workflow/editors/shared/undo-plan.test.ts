@@ -10,14 +10,6 @@ import {
   undoTarget,
   type PHDocumentHeader,
 } from "@powerhousedao/shared/document-model";
-import {
-  addStep,
-  removeStep,
-  reducer as workflowReducer,
-  setStepConfig,
-  setWorkflowName,
-  utils as workflowUtils,
-} from "document-models/workflow";
 import { describe, expect, it } from "vitest";
 import {
   appliedActionIds,
@@ -38,6 +30,7 @@ import {
   undoGroupOf,
   type UndoPolicy,
 } from "./undo-plan.js";
+import { Workflow } from "document-models/workflow";
 
 function op(
   index: number,
@@ -439,8 +432,8 @@ describe("planRetraction on base-reducer 3", () => {
 
   // The workflow model's own reducer decides which rows apply.
   describe("with the workflow reducer", () => {
-    const stateReducer = stateReducerOf(workflowReducer)!;
-    const created = workflowUtils.createDocument();
+    const stateReducer = stateReducerOf(Workflow.reducer)!;
+    const created = Workflow.utils.createDocument();
     const documentScope = creationActions(created, {
       "base-reducer": 3,
     }).map((action, index) => ({
@@ -457,7 +450,7 @@ describe("planRetraction on base-reducer 3", () => {
       ...extra,
     });
     const step = (id: string) =>
-      addStep({
+      Workflow.actions.addStep({
         id,
         key: id,
         name: id,
@@ -466,10 +459,11 @@ describe("planRetraction on base-reducer 3", () => {
         actionName: "http.sendRequest",
         config: {},
       });
-    const configure = (id: string) => setStepConfig({ id, config: { n: 1 } });
+    const configure = (id: string) =>
+      Workflow.actions.setStepConfig({ id, config: { n: 1 } });
     const threw = { error: "Step not found" };
     const applied = (ops: readonly Operation[]) =>
-      appliedActionIds(created, documentScope, ops, workflowReducer);
+      appliedActionIds(created, documentScope, ops, Workflow.reducer);
     // The target the reactor's UNDO retracts, derived from the same rows.
     const reactorTarget = (ops: readonly Operation[]) =>
       undoRedoTargetsOf(
@@ -482,7 +476,7 @@ describe("planRetraction on base-reducer 3", () => {
     it("retracts a row that threw once a RETRACT lets it apply", () => {
       const ops = [
         stored(0, step("x")),
-        stored(1, removeStep({ id: "x" })),
+        stored(1, Workflow.actions.removeStep({ id: "x" })),
         stored(2, configure("x"), threw),
       ];
       const after = [...ops, retraction(3, ops[1].action.id)];
@@ -506,7 +500,7 @@ describe("planRetraction on base-reducer 3", () => {
     it("retracts every row of the last group, one that threw too", () => {
       const group = newUndoGroup(V3);
       const ops = [
-        stored(0, setWorkflowName({ name: "flow" })),
+        stored(0, Workflow.actions.setWorkflowName({ name: "flow" })),
         stored(1, groupedAction(step("x"), group, V3)),
         stored(2, groupedAction(configure("y"), group, V3), threw),
       ];
@@ -520,12 +514,12 @@ describe("planRetraction on base-reducer 3", () => {
     it("derives from the creation's state, not the cached initial state", () => {
       const ops = [stored(0, step("x"))];
       // The light client caches the current state as the initial one.
-      const cached = workflowReducer(created, step("x"));
+      const cached = Workflow.reducer(created, step("x"));
       const ids = appliedActionIds(
         { ...cached, initialState: cached.state },
         documentScope,
         ops,
-        workflowReducer,
+        Workflow.reducer,
       );
       expect(ids.has(ops[0].action.id)).toBe(true);
     });

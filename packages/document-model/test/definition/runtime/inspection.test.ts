@@ -3,7 +3,7 @@ import {
   inspectDocumentModelDefinition,
   isLegacyDocumentModelModule,
   operationsByActionType,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import { TaskFamily } from "../fixtures/family-model.js";
 import { declaredParity, schemaFirstParity } from "../fixtures/parity-model.js";
 

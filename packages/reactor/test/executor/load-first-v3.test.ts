@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type { Action, Operation } from "@powerhousedao/shared/document-model";
 import {
   compareCanonical,
@@ -11,10 +12,9 @@ import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
 import {
   BASE_REDUCER_3_VERSIONS,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
-import { documentModelDocumentModelModule } from "document-model";
 
 // No stored header yet: the batch's CREATE_DOCUMENT names the version.
 describe("the first load of a document", () => {
@@ -50,7 +50,7 @@ describe("the first load of a document", () => {
   async function sentHistory(baseReducer: 2 | 3) {
     const source = await createUndoV3ReactorBuilder().build();
     reactors.push(source);
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       signaturePolicy: "legacy",
       protocolVersions:
         baseReducer === 3 ? BASE_REDUCER_3_VERSIONS : { "base-reducer": 2 },
@@ -254,7 +254,7 @@ describe("the first load of a document", () => {
   it("refuses a base-reducer 3 creation on a receiver without undoV3", async () => {
     const { id, operations } = await sentHistory(3);
     const receiver = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ featureFlags: { undoV3: false } })
       .build();
     reactors.push(receiver);

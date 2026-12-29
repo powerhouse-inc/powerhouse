@@ -9,6 +9,7 @@ import {
   createAuthorizationService,
 } from "../src/services/authorization.service.js";
 import type { DocumentPermissionService } from "../src/services/document-permission.service.js";
+import { OperatorSet } from "../src/services/operator-set.js";
 import type { PackageManagementService } from "../src/services/package-management.service.js";
 
 const ADMIN = "0xabcdef1111111111111111111111111111111111";
@@ -39,8 +40,6 @@ function host() {
 const as = (address?: string) =>
   ({ user: address ? { address } : undefined }) as unknown as Context;
 
-// Installing a package runs its code on the host, so no policy may hand that to
-// a caller who isn't named in ADMINS.
 describe("who may install and remove packages", () => {
   const policies = [
     AuthorizationPolicy.OPEN,
@@ -72,10 +71,13 @@ describe("who may install and remove packages", () => {
       expect(h.uninstallPackage).not.toHaveBeenCalled();
     });
 
-    it("serves a listed admin, however the address is written", async () => {
+    it.each([
+      [ADMIN, MIXED_CASE_ADMIN],
+      [MIXED_CASE_ADMIN, ADMIN],
+    ])("serves the listed admin %s as %s", async (listed, address) => {
       const h = host();
-      const auth = authorization(policy, [ADMIN]);
-      const caller = as(MIXED_CASE_ADMIN);
+      const auth = authorization(policy, [listed]);
+      const caller = as(address);
 
       await installPackage(h.service, auth, { name: "pkg" }, caller);
       await uninstallPackage(h.service, auth, { name: "pkg" }, caller);
@@ -84,12 +86,29 @@ describe("who may install and remove packages", () => {
     });
   });
 
-  it("refuses everyone on a host without admins", async () => {
+  it("allows the operator named by the launcher under OPEN", async () => {
+    const h = host();
+    const auth = createAuthorizationService({
+      admins: [],
+      operators: new OperatorSet({
+        admins: [],
+        source: { osUser: false, addresses: [OTHER] },
+      }),
+      defaultProtection: false,
+      policy: AuthorizationPolicy.OPEN,
+    });
+    await installPackage(h.service, auth, { name: "pkg" }, as(OTHER));
+    await uninstallPackage(h.service, auth, { name: "pkg" }, as(OTHER));
+    expect(h.installPackage).toHaveBeenCalledOnce();
+    expect(h.uninstallPackage).toHaveBeenCalledOnce();
+  });
+
+  it("refuses package installation on a host without operators", async () => {
     const h = host();
     const auth = authorization(AuthorizationPolicy.OPEN, []);
 
     await expect(
-      installPackage(h.service, auth, { name: "pkg" }, as()),
+      installPackage(h.service, auth, { name: "pkg" }, as(OTHER)),
     ).rejects.toThrow("Admin access required");
     expect(h.installPackage).not.toHaveBeenCalled();
   });

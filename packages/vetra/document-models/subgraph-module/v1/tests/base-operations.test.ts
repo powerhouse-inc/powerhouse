@@ -1,26 +1,14 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import { generateMock } from "@powerhousedao/shared/document-model/mock";
-import type {
-  SetSubgraphNameInput,
-  SubgraphModuleDocument,
-} from "@powerhousedao/vetra/document-models/subgraph-module";
-import {
-  isSubgraphModuleDocument,
-  reducer,
-  setSubgraphName,
-  SetSubgraphNameInputSchema,
-  setSubgraphStatus,
-  SetSubgraphStatusInputSchema,
-  utils,
-} from "@powerhousedao/vetra/document-models/subgraph-module";
+import type { DocumentOf, InputOf } from "document-model";
+import { SubgraphModuleV1 } from "../../index.js";
+import type * as declared from "../definition.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
+type SetSubgraphNameInput = InputOf<typeof declared.SetSubgraphNameInput>;
+const { utils, reducer } = SubgraphModuleV1;
+const { setSubgraphName, setSubgraphStatus } = SubgraphModuleV1.actions;
+
 describe("BaseOperations Operations", () => {
-  let document: SubgraphModuleDocument;
+  let document: DocumentOf<typeof SubgraphModuleV1>;
 
   beforeEach(() => {
     document = utils.createDocument();
@@ -85,11 +73,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setSubgraphName operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetSubgraphNameInputSchema());
+    const input = { name: "Notes" };
 
     const updatedDocument = reducer(document, setSubgraphName(input));
 
-    expect(isSubgraphModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_SUBGRAPH_NAME",
@@ -102,11 +90,11 @@ describe("BaseOperations Operations", () => {
 
   it("should handle setSubgraphStatus operation", () => {
     const document = utils.createDocument();
-    const input = generateMock(SetSubgraphStatusInputSchema());
+    const input = { status: "DRAFT" as const };
 
     const updatedDocument = reducer(document, setSubgraphStatus(input));
 
-    expect(isSubgraphModuleDocument(updatedDocument)).toBe(true);
+    expect(utils.isDocumentOfType(updatedDocument)).toBe(true);
     expect(updatedDocument.operations.global).toHaveLength(1);
     expect(updatedDocument.operations.global[0].action.type).toBe(
       "SET_SUBGRAPH_STATUS",

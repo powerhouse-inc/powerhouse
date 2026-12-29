@@ -1,22 +1,9 @@
-import {
-  addEdge,
-  addStep,
-  clearTrigger,
-  publishWorkflow,
-  reducer,
-  revertToPublished,
-  setLastRun,
-  setLastTest,
-  setPolicy,
-  setStepConfig,
-  setTrigger,
-  setVariable,
-  updateStep,
-  utils,
-  type WorkflowDocument,
-  type WorkflowGlobalState,
-} from "document-models/workflow/v1";
 import { describe, expect, it } from "vitest";
+import { Workflow } from "../../index.js";
+import type { DocumentOf, GlobalStateOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
+type WorkflowGlobalState = GlobalStateOf<typeof Workflow>;
 
 const TRIGGER = "trigger-tttttt";
 const STEP_A = "step-aaaaaaaa";
@@ -24,10 +11,10 @@ const STEP_B = "step-bbbbbbbb";
 const PUBLISHED_AT = "2026-09-28T10:00:00.000Z";
 
 function buildGraph(): WorkflowDocument {
-  let document = utils.createDocument();
-  document = reducer(
+  let document = Workflow.utils.createDocument();
+  document = Workflow.reducer(
     document,
-    setTrigger({
+    Workflow.actions.setTrigger({
       id: TRIGGER,
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: "1.0.0",
@@ -35,9 +22,9 @@ function buildGraph(): WorkflowDocument {
       config: {},
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addStep({
+    Workflow.actions.addStep({
       id: STEP_A,
       key: "fetch",
       name: "Fetch",
@@ -47,9 +34,9 @@ function buildGraph(): WorkflowDocument {
       config: { url: "https://example.com" },
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addStep({
+    Workflow.actions.addStep({
       id: STEP_B,
       key: "notify",
       name: "Notify",
@@ -59,13 +46,23 @@ function buildGraph(): WorkflowDocument {
       config: {},
     }),
   );
-  document = reducer(
+  document = Workflow.reducer(
     document,
-    addEdge({ id: "edge-entry", from: TRIGGER, to: STEP_A, port: "next" }),
+    Workflow.actions.addEdge({
+      id: "edge-entry",
+      from: TRIGGER,
+      to: STEP_A,
+      port: "next",
+    }),
   );
-  return reducer(
+  return Workflow.reducer(
     document,
-    addEdge({ id: "edge-a-b", from: STEP_A, to: STEP_B, port: "next" }),
+    Workflow.actions.addEdge({
+      id: "edge-a-b",
+      from: STEP_A,
+      to: STEP_B,
+      port: "next",
+    }),
   );
 }
 
@@ -76,9 +73,9 @@ function lastError(document: WorkflowDocument) {
 describe("skip", () => {
   it("accepts skip on ADD_STEP", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      addStep({
+      Workflow.actions.addStep({
         id: "step-c",
         key: "later",
         name: "Later",
@@ -100,9 +97,9 @@ describe("property settings", () => {
   ];
 
   it("are written through ADD_STEP", () => {
-    const document = reducer(
+    const document = Workflow.reducer(
       buildGraph(),
-      addStep({
+      Workflow.actions.addStep({
         id: "step-c",
         key: "copy",
         name: "Copy",
@@ -121,28 +118,36 @@ describe("property settings", () => {
 
   it("are written through SET_STEP_CONFIG and kept when omitted", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: STEP_A, config: {}, propertySettings: settings }),
+      Workflow.actions.setStepConfig({
+        id: STEP_A,
+        config: {},
+        propertySettings: settings,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: STEP_A, config: { a: 1 } }),
+      Workflow.actions.setStepConfig({ id: STEP_A, config: { a: 1 } }),
     );
     expect(document.state.global.steps[0].propertySettings).toHaveLength(2);
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({ id: STEP_A, config: {}, propertySettings: null }),
+      Workflow.actions.setStepConfig({
+        id: STEP_A,
+        config: {},
+        propertySettings: null,
+      }),
     );
     expect(document.state.global.steps[0].propertySettings).toBeNull();
   });
 
   it("carry over on SET_TRIGGER for the same binding only", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
@@ -151,13 +156,17 @@ describe("property settings", () => {
         propertySettings: settings,
       }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: TRIGGER, runId: "run-1", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: TRIGGER,
+        runId: "run-1",
+        testedAt: PUBLISHED_AT,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
@@ -168,9 +177,9 @@ describe("property settings", () => {
     expect(document.state.global.trigger?.propertySettings).toHaveLength(2);
     expect(document.state.global.trigger?.lastTest?.runId).toBe("run-1");
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setTrigger({
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
@@ -187,17 +196,29 @@ describe("last test", () => {
   it("records the latest test on a step and the trigger without a version bump", () => {
     let document = buildGraph();
     const version = document.state.global.version;
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: STEP_B, runId: "run-1", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: STEP_B,
+        runId: "run-1",
+        testedAt: PUBLISHED_AT,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: STEP_B, runId: "run-2", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: STEP_B,
+        runId: "run-2",
+        testedAt: PUBLISHED_AT,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: TRIGGER, runId: "run-3", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: TRIGGER,
+        runId: "run-3",
+        testedAt: PUBLISHED_AT,
+      }),
     );
     const state = document.state.global;
     expect(state.steps[1].lastTest).toEqual({
@@ -209,9 +230,13 @@ describe("last test", () => {
   });
 
   it("rejects unknown ids", () => {
-    const document = reducer(
+    const document = Workflow.reducer(
       buildGraph(),
-      setLastTest({ id: "nope", runId: "run-1", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: "nope",
+        runId: "run-1",
+        testedAt: PUBLISHED_AT,
+      }),
     );
     expect(lastError(document)).toBe("Step or trigger not found");
   });
@@ -221,21 +246,24 @@ describe("version", () => {
   it("bumps on every draft edit", () => {
     let document = buildGraph();
     const edits = [
-      setStepConfig({ id: STEP_A, config: { url: "https://x.io" } }),
-      setTrigger({
+      Workflow.actions.setStepConfig({
+        id: STEP_A,
+        config: { url: "https://x.io" },
+      }),
+      Workflow.actions.setTrigger({
         id: TRIGGER,
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: "1.0.0",
         triggerName: "schedule",
         config: { a: 1 },
       }),
-      setVariable({ id: "var-1", key: "limit", value: 10 }),
-      setPolicy({ retainRunsDays: 7 }),
-      updateStep({ id: STEP_B, skip: true }),
+      Workflow.actions.setVariable({ id: "var-1", key: "limit", value: 10 }),
+      Workflow.actions.setPolicy({ retainRunsDays: 7 }),
+      Workflow.actions.updateStep({ id: STEP_B, skip: true }),
     ];
     for (const edit of edits) {
       const before = document.state.global.version;
-      document = reducer(document, edit);
+      document = Workflow.reducer(document, edit);
       expect(lastError(document)).toBeUndefined();
       expect(document.state.global.version).toBe(before + 1);
     }
@@ -244,13 +272,20 @@ describe("version", () => {
   it("does not bump on test or run records", () => {
     let document = buildGraph();
     const version = document.state.global.version;
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: STEP_A, runId: "run-1", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: STEP_A,
+        runId: "run-1",
+        testedAt: PUBLISHED_AT,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastRun({ lastRunAt: PUBLISHED_AT, lastRunStatus: "SUCCEEDED" }),
+      Workflow.actions.setLastRun({
+        lastRunAt: PUBLISHED_AT,
+        lastRunStatus: "SUCCEEDED",
+      }),
     );
     expect(document.state.global.version).toBe(version);
   });
@@ -259,10 +294,13 @@ describe("version", () => {
 describe("publishing", () => {
   it("snapshots the draft at the current version", () => {
     let document = buildGraph();
-    document = reducer(document, setVariable({ id: "v1", key: "k", value: 1 }));
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setVariable({ id: "v1", key: "k", value: 1 }),
+    );
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     const state = document.state.global;
     expect(lastError(document)).toBeUndefined();
@@ -276,7 +314,10 @@ describe("publishing", () => {
       policy: state.policy,
     });
 
-    document = reducer(document, setStepConfig({ id: STEP_A, config: {} }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setStepConfig({ id: STEP_A, config: {} }),
+    );
     const next = document.state.global;
     expect(next.version).not.toBe(next.published?.version);
     expect(next.published?.steps[0].config).toEqual({
@@ -285,17 +326,20 @@ describe("publishing", () => {
   });
 
   it("publishes whatever the draft holds; the editor gates Publish", () => {
-    let document = reducer(
-      utils.createDocument(),
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+    let document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.published?.trigger).toBeNull();
 
-    document = reducer(buildGraph(), updateStep({ id: STEP_B, skip: true }));
-    document = reducer(
+    document = Workflow.reducer(
+      buildGraph(),
+      Workflow.actions.updateStep({ id: STEP_B, skip: true }),
+    );
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.published?.steps[1].skip).toBe(true);
@@ -303,17 +347,26 @@ describe("publishing", () => {
 
   it("reverts the draft to the published snapshot", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     const published = document.state.global.published!;
 
-    document = reducer(document, setStepConfig({ id: STEP_A, config: {} }));
-    document = reducer(document, clearTrigger({}));
-    document = reducer(document, setPolicy({ retainRunsDays: 1 }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setStepConfig({ id: STEP_A, config: {} }),
+    );
+    document = Workflow.reducer(document, Workflow.actions.clearTrigger({}));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setPolicy({ retainRunsDays: 1 }),
+    );
 
-    document = reducer(document, revertToPublished({}));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.revertToPublished({}),
+    );
     const state = document.state.global;
     expect(lastError(document)).toBeUndefined();
     expect(state.trigger).toEqual(published.trigger);
@@ -325,60 +378,78 @@ describe("publishing", () => {
   });
 
   it("rejects reverting when nothing is published", () => {
-    const document = reducer(buildGraph(), revertToPublished({}));
+    const document = Workflow.reducer(
+      buildGraph(),
+      Workflow.actions.revertToPublished({}),
+    );
     expect(lastError(document)).toBe("Workflow has never been published");
   });
 });
 
 describe("variable type", () => {
   it("stores the type, keeps it when omitted and clears it with null", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "limit", value: 10, type: "NUMBER" }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "limit",
+        value: 10,
+        type: "NUMBER",
+      }),
     );
     expect(document.state.global.variables[0].type).toBe("NUMBER");
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "limit", value: 5 }),
+      Workflow.actions.setVariable({ id: "v1", key: "limit", value: 5 }),
     );
     expect(document.state.global.variables[0].type).toBe("NUMBER");
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "limit", value: 5, type: null }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "limit",
+        value: 5,
+        type: null,
+      }),
     );
     expect(document.state.global.variables[0].type).toBeNull();
   });
 
   it("bumps version when only the type changes", () => {
-    let document = reducer(
-      utils.createDocument(),
-      setVariable({ id: "v1", key: "k", value: "x" }),
+    let document = Workflow.reducer(
+      Workflow.utils.createDocument(),
+      Workflow.actions.setVariable({ id: "v1", key: "k", value: "x" }),
     );
     const version = document.state.global.version;
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "k", value: "x", type: "TEXT" }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "k",
+        value: "x",
+        type: "TEXT",
+      }),
     );
     expect(document.state.global.version).toBe(version + 1);
   });
 
   it("accepts a secret reference string or null for SECRET", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setVariable({
+      Workflow.actions.setVariable({
         id: "v1",
         key: "token",
         value: "secret:abc",
         type: "SECRET",
       }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v2", key: "unset", type: "SECRET" }),
+      Workflow.actions.setVariable({ id: "v2", key: "unset", type: "SECRET" }),
     );
     expect(document.operations.global.every((op) => !op.error)).toBe(true);
     expect(document.state.global.variables.map((v) => v.value)).toEqual([
@@ -388,10 +459,10 @@ describe("variable type", () => {
   });
 
   it("rejects a non-string SECRET value, including on an existing SECRET", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Workflow.utils.createDocument();
+    document = Workflow.reducer(
       document,
-      setVariable({
+      Workflow.actions.setVariable({
         id: "v1",
         key: "token",
         value: { raw: 1 },
@@ -403,13 +474,18 @@ describe("variable type", () => {
     );
     expect(document.state.global.variables).toHaveLength(0);
 
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "token", value: "ref", type: "SECRET" }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "token",
+        value: "ref",
+        type: "SECRET",
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "token", value: 42 }),
+      Workflow.actions.setVariable({ id: "v1", key: "token", value: 42 }),
     );
     expect(lastError(document)).toBe(
       "A SECRET variable's value must be a secret reference string",
@@ -419,13 +495,18 @@ describe("variable type", () => {
 
   it("is part of the published snapshot", () => {
     let document = buildGraph();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setVariable({ id: "v1", key: "token", value: "ref", type: "SECRET" }),
+      Workflow.actions.setVariable({
+        id: "v1",
+        key: "token",
+        value: "ref",
+        type: "SECRET",
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     expect(document.state.global.published?.variables[0].type).toBe("SECRET");
   });
@@ -433,7 +514,7 @@ describe("variable type", () => {
 
 describe("documents saved before these fields existed", () => {
   function legacyDocument(): WorkflowDocument {
-    const document = utils.createDocument();
+    const document = Workflow.utils.createDocument();
     const legacy = {
       name: "Old",
       description: null,
@@ -475,21 +556,25 @@ describe("documents saved before these fields existed", () => {
 
   it("apply new operations and publish", () => {
     let document = legacyDocument();
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setStepConfig({
+      Workflow.actions.setStepConfig({
         id: STEP_A,
         config: {},
         propertySettings: [{ prop: "url", mode: "EXPRESSION" }],
       }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      setLastTest({ id: STEP_A, runId: "run-1", testedAt: PUBLISHED_AT }),
+      Workflow.actions.setLastTest({
+        id: STEP_A,
+        runId: "run-1",
+        testedAt: PUBLISHED_AT,
+      }),
     );
-    document = reducer(
+    document = Workflow.reducer(
       document,
-      publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
     );
     expect(document.operations.global.every((op) => !op.error)).toBe(true);
     const state = document.state.global;
@@ -499,15 +584,24 @@ describe("documents saved before these fields existed", () => {
 
   it("apply existing edits", () => {
     let document = legacyDocument();
-    document = reducer(document, updateStep({ id: STEP_A, name: "Get" }));
-    document = reducer(document, setVariable({ id: "v1", key: "k", value: 2 }));
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.updateStep({ id: STEP_A, name: "Get" }),
+    );
+    document = Workflow.reducer(
+      document,
+      Workflow.actions.setVariable({ id: "v1", key: "k", value: 2 }),
+    );
     expect(document.operations.global.every((op) => !op.error)).toBe(true);
     expect(document.state.global.version).toBe(6);
     expect(document.state.global.variables[0].type).toBeNull();
   });
 
   it("reject revert when nothing is published", () => {
-    const document = reducer(legacyDocument(), revertToPublished({}));
+    const document = Workflow.reducer(
+      legacyDocument(),
+      Workflow.actions.revertToPublished({}),
+    );
     expect(lastError(document)).toBe("Workflow has never been published");
   });
 });

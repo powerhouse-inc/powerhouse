@@ -9,7 +9,7 @@ import {
   type DocumentModelModule,
   type Reducer,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import {
   GraphQLOperationNotSupportedError,
   GraphQLWrongBackendError,
@@ -19,7 +19,7 @@ import {
   type DriveIdCall,
 } from "../../src/graphql-client/graphql-reactor-client.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 // Reply bodies are what reactor-api's Apollo gateway and drive middleware send.
 
@@ -140,8 +140,7 @@ describe("GraphQLReactorClient create defaults over the wire", () => {
 });
 
 describe("GraphQLReactorClient create protocol versions", () => {
-  const tagged =
-    documentModelDocumentModelModule as unknown as DocumentModelModule;
+  const tagged = Sample as unknown as DocumentModelModule;
   const untagged: DocumentModelModule = {
     ...tagged,
     reducer: ((...args) => (tagged.reducer as Reducer)(...args)) as Reducer,
@@ -393,7 +392,7 @@ describe("GraphQLReactorClient.isServed over the wire", () => {
 });
 
 const DRIVE_TYPE = "powerhouse/document-drive";
-const MODEL_TYPE = "powerhouse/document-model";
+const MODEL_TYPE = "test/sample";
 
 function wireDocument(id: string, documentType: string) {
   return {
@@ -525,7 +524,7 @@ describe("GraphQLReactorClient Drive-Id", () => {
   it("sends none when creating a document that is not a drive, even under a parent", async () => {
     const { url, received } = await serve(switchboard);
     const document = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
       { id: "doc-new" },
     );
@@ -635,11 +634,9 @@ describe("GraphQLReactorClient on a 421", () => {
 
 describe("GraphQLReactorClient driveIdFor", () => {
   const modelDocument = () =>
-    withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
-      "legacy",
-      { id: "doc-new" },
-    );
+    withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+      id: "doc-new",
+    });
 
   async function everyHintedCall(
     driveIdFor: (call: DriveIdCall) => string | undefined,

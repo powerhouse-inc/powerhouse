@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import {
   driveDocumentModelModule,
@@ -8,7 +9,6 @@ import {
   purgeDocumentAction,
   purgeMarkerOperation,
   withSignaturePolicy,
-  type DocumentModelModule,
   type OperationWithContext,
   type PHDocumentHeader,
 } from "@powerhousedao/shared/document-model";
@@ -17,10 +17,7 @@ import type {
   ProcessorFactory,
   ProcessorFilter,
 } from "@powerhousedao/shared/processors";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import { Kysely, sql } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -350,10 +347,7 @@ describe("ProcessorManager Integration Tests", () => {
   beforeEach(async () => {
     reactorModule = await new ReactorBuilder()
       .withCatchUp({ intervalMs: 20 })
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .buildModule();
   });
 
@@ -667,10 +661,7 @@ describe("ProcessorManager Integration Tests", () => {
     beforeEach(async () => {
       timed = await new ReactorBuilder()
         .withProcessorTiming(new ProcessorTimingSettings({ level: "basic" }))
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-          driveDocumentModelModule as unknown as DocumentModelModule,
-        ])
+        .withDocumentModelSources([Sample, driveDocumentModelModule])
         .buildModule();
     });
 
@@ -1419,7 +1410,7 @@ describe("ProcessorManager Standalone Tests", () => {
             scope: "global",
             branch: "main",
             content: JSON.stringify({}),
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             lastOperationIndex: 0,
             lastOperationHash: "hash-0",
             identifiers: JSON.stringify({}),
@@ -2101,10 +2092,10 @@ describe("ProcessorManager Standalone Tests", () => {
 
       // Child documents project on their own coordinator keys.
       await processorManager.indexOperations([
-        makeOp(generateId(), 3, { documentType: "powerhouse/document-model" }),
+        makeOp(generateId(), 3, { documentType: "test/sample" }),
       ]);
       await processorManager.indexOperations([
-        makeOp(generateId(), 2, { documentType: "powerhouse/document-model" }),
+        makeOp(generateId(), 2, { documentType: "test/sample" }),
       ]);
       await confirm(3);
 
@@ -2200,9 +2191,9 @@ describe("ProcessorManager Standalone Tests", () => {
       const childId = generateId();
       const driveId = generateId();
       const ops = [
-        makeOp(childId, 1, { documentType: "powerhouse/document-model" }),
-        makeOp(childId, 2, { documentType: "powerhouse/document-model" }),
-        makeOp(childId, 3, { documentType: "powerhouse/document-model" }),
+        makeOp(childId, 1, { documentType: "test/sample" }),
+        makeOp(childId, 2, { documentType: "test/sample" }),
+        makeOp(childId, 3, { documentType: "test/sample" }),
         makeDriveCreateOp(driveId, 4),
       ];
       await writeToOperationIndex(operationIndex, ops);
@@ -2217,7 +2208,7 @@ describe("ProcessorManager Standalone Tests", () => {
   });
 
   describe("Backfill outside the lock", () => {
-    const CHILD = "powerhouse/document-model";
+    const CHILD = "test/sample";
 
     // A processor that holds its first call until the test releases it.
     function holdingProcessor() {
@@ -2350,7 +2341,7 @@ describe("ProcessorManager Standalone Tests", () => {
     // lastOrdinal is a cross-document high-water mark, so a lower ordinal
     // that fails or is skipped must pull the cursor back below itself or
     // retry and restart both resume past it.
-    const CHILD = "powerhouse/document-model";
+    const CHILD = "test/sample";
 
     function failingOn(ordinal: number) {
       const processor = createMockProcessor();
@@ -2608,7 +2599,7 @@ describe("ProcessorManager Standalone Tests", () => {
   });
 
   describe("Delivery queues", () => {
-    const CHILD = "powerhouse/document-model";
+    const CHILD = "test/sample";
 
     function hookedManager(): HookedProcessorManager {
       return new HookedProcessorManager(
@@ -3225,8 +3216,8 @@ describe("ProcessorManager Standalone Tests", () => {
 
       const ops = [
         makeDriveCreateOp(driveId, 1),
-        makeOp(generateId(), 2, { documentType: "powerhouse/document-model" }),
-        makeOp(generateId(), 3, { documentType: "powerhouse/document-model" }),
+        makeOp(generateId(), 2, { documentType: "test/sample" }),
+        makeOp(generateId(), 3, { documentType: "test/sample" }),
       ];
       await writeToOperationIndex(operationIndex, ops);
       await processorManager.indexOperations([ops[0]!]);
@@ -3338,7 +3329,7 @@ describe("ProcessorManager Standalone Tests", () => {
   });
 
   describe("Erasure", () => {
-    const CHILD = "powerhouse/document-model";
+    const CHILD = "test/sample";
 
     function markerOp(
       documentId: string,
@@ -3592,10 +3583,7 @@ describe("ProcessorManager Cursor Identity Across Restarts", () => {
       .withCatchUp({ intervalMs: 20 })
       .withKysely(database)
       .withFeatures({ legacyProcessorIds: false })
-      .withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
-      ])
+      .withDocumentModelSources([Sample, driveDocumentModelModule])
       .buildModule();
     started.push(module);
     return module;

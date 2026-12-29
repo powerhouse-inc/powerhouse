@@ -3,12 +3,12 @@ import {
   ReactorClientBuilder,
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
-import type {
-  DocumentModelDocument,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
-import { setModelName } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import type { PHDocument } from "@powerhousedao/shared/document-model";
+import {
+  Sample,
+  type SampleDocument,
+  setSampleName,
+} from "document-model/test/sample";
 import { StrictMode, Suspense, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,7 +99,7 @@ function withGatedGet(client: IReactorBrowserReadClient) {
 type RenderEntry = { id: string; documentId: string | undefined };
 
 function Editor({ id, log }: { id: string; log: RenderEntry[] }) {
-  const document = useDocument(id) as DocumentModelDocument | undefined;
+  const document = useDocument(id) as SampleDocument | undefined;
   const [draft, setDraft] = useState("");
   log.push({ id, documentId: document?.header.id });
   return (
@@ -115,7 +115,7 @@ function Editor({ id, log }: { id: string; log: RenderEntry[] }) {
 }
 
 function List({ ids, names }: { ids: string[]; names: string[] }) {
-  const documents = useDocuments(ids) as DocumentModelDocument[];
+  const documents = useDocuments(ids) as SampleDocument[];
   const [draft, setDraft] = useState("");
   names.push(documents.map((d) => d.state.global.name).join(","));
   return (
@@ -137,7 +137,7 @@ type SafeState = ReturnType<typeof useDocumentSafe>;
 function SafeProbe({ id, states }: { id: string; states: SafeState[] }) {
   const state = useDocumentSafe(id);
   states.push(state);
-  const document = state.data as DocumentModelDocument | undefined;
+  const document = state.data as SampleDocument | undefined;
   return (
     <div data-testid="safe">
       <span data-testid="status">{state.status}</span>
@@ -229,9 +229,7 @@ describe("useDocument under an outer Suspense boundary", () => {
     module = await new ReactorClientBuilder()
       .withSigner(await createP256Signer())
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     gated = withGatedGet(module.client.read);
@@ -257,15 +255,15 @@ describe("useDocument under an outer Suspense boundary", () => {
   }
 
   async function createModel(name: string): Promise<PHDocument> {
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     const created = await module.client.create(document);
     return module.client.execute(created.header.id, "main", [
-      setModelName({ name }),
+      setSampleName({ name }),
     ]);
   }
 
   function rename(id: string, name: string) {
-    return module.client.execute(id, "main", [setModelName({ name })]);
+    return module.client.execute(id, "main", [setSampleName({ name })]);
   }
 
   // Loads the documents into the cache before mounting, so the first render
@@ -575,9 +573,9 @@ describe("useDocument under an outer Suspense boundary", () => {
     expect(last.status).toBe("success");
     expect(last.error).toBeUndefined();
     expect(last.isRefetching).toBe(false);
-    expect(
-      (last.data as DocumentModelDocument | undefined)?.state.global.name,
-    ).toBe("Kept");
+    expect((last.data as SampleDocument | undefined)?.state.global.name).toBe(
+      "Kept",
+    );
     expect(isVisible(query(view.container, "content"))).toBe(true);
     expect(fallbackRenders).toBe(0);
     expect(warn).toHaveBeenCalled();
@@ -587,8 +585,7 @@ describe("useDocument under an outer Suspense boundary", () => {
     await vi.waitFor(() => {
       expect(states.at(-1)?.refetchError).toBeUndefined();
       expect(
-        (states.at(-1)?.data as DocumentModelDocument | undefined)?.state.global
-          .name,
+        (states.at(-1)?.data as SampleDocument | undefined)?.state.global.name,
       ).toBe("Recovered");
     });
     warn.mockRestore();

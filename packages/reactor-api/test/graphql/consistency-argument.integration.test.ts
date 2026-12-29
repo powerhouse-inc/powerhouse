@@ -4,14 +4,13 @@ import {
   type InProcessReactorClientModule,
   type ISyncManager,
 } from "@powerhousedao/reactor";
-import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorSubgraph } from "../../src/graphql/reactor/subgraph.js";
 import { createRequestClients } from "../../src/graphql/request-clients.js";
 import type { Context, SubgraphArgs } from "../../src/graphql/types.js";
 import { openAuthorization } from "../utils/read-gate-fixture.js";
-import { createTestSigner } from "../utils/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 type Resolver = (p: unknown, a: unknown, c: Context) => Promise<unknown>;
 type Served = { document: { name: string } };
@@ -32,15 +31,13 @@ describe("the consistency argument", () => {
 
   it("makes a document query wait for the write its token names", async () => {
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     const created = await (
-      await module.write.createEmpty("powerhouse/document-model")
+      await module.write.createEmpty("test/sample")
     ).readable;
     const before = await module.read.get(created.documentId);
     const subgraph = new ReactorSubgraph({
@@ -83,7 +80,7 @@ describe("the consistency argument", () => {
     expect(await settledWithin(reading, 200)).toBe(false);
 
     const renamed = await module.write.execute(created.documentId, "main", [
-      documentModelDocumentModelModule.actions.setModelName({
+      Sample.actions.setSampleName({
         name: "after the write",
       }),
     ]);
@@ -101,15 +98,13 @@ describe("the consistency argument", () => {
 
   it("answers at once without a token", async () => {
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     const created = await (
-      await module.write.createEmpty("powerhouse/document-model")
+      await module.write.createEmpty("test/sample")
     ).readable;
     const subgraph = new ReactorSubgraph({
       readClient: module.read,

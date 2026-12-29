@@ -1,6 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   DuplicateModuleError,
@@ -12,8 +12,7 @@ describe("DocumentModelRegistry", () => {
   let registry: DocumentModelRegistry;
 
   // Use real document model modules with proper type casting
-  const documentModelModule =
-    documentModelDocumentModelModule as unknown as DocumentModelModule;
+  const documentModelModule = Sample as unknown as DocumentModelModule;
   const driveModule =
     driveDocumentModelModule as unknown as DocumentModelModule;
 

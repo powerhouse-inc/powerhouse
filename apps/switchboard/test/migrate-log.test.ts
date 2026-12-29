@@ -6,6 +6,10 @@ vi.mock("dotenv", () => ({ default: { config: vi.fn() } }));
 vi.mock("@powerhousedao/shared/clis/project-env", () => ({
   isDotenvDisabled: () => true,
 }));
+vi.mock("@powerhousedao/shared/clis/deprecations", () => ({
+  DEPRECATIONS_REMOVED_IN: "6.4.0",
+  presentConfigKeys: () => [],
+}));
 vi.mock("pg", () => ({
   Pool: vi.fn(function () {
     return {};

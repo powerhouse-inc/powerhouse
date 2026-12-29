@@ -4,11 +4,14 @@
 // (grader-kit/ui.ts), as Connect does, on a reading list with two books. It
 // finds the books by the list item role and the form by the labels and the
 // button name the instruction gives, so any element structure passes.
-import { describe, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { ReadingList } from "../document-models/reading-list/index.js";
 import Editor from "../editors/reading-list-editor/editor.js";
 import { apply } from "./grader-kit/model.js";
 import { renderEditor, screen, waitFor } from "./grader-kit/ui.js";
+
+afterEach(cleanup);
 
 const middlemarch = {
   id: "middlemarch",
@@ -44,33 +47,37 @@ describe("the reading list editor", () => {
     expectListed([middlemarch, beloved]);
   });
 
-  it("adds the typed book with the form, and lists it", async () => {
+  it("adds two independently addressable books and lists both", async () => {
     const ui = await renderEditor(Editor, list, ReadingList.reducer);
-    await ui.user.type(screen.getByLabelText(/book title/i), "The Leopard");
-    await ui.user.type(
-      screen.getByLabelText(/author name/i),
-      "Giuseppe Tomasi di Lampedusa",
-    );
-    await ui.user.click(screen.getByRole("button", { name: /add to list/i }));
-
-    const added = ui.dispatched.filter((action) => action.type === "ADD_BOOK");
-    expect(added).toHaveLength(1);
-    expect(added[0]!.input).toMatchObject({
-      title: "The Leopard",
-      author: "Giuseppe Tomasi di Lampedusa",
-    });
-    const books = ui.document().state.global.books;
-    expect(books.map(({ title, author }) => ({ title, author }))).toEqual([
-      { title: "Middlemarch", author: "George Eliot" },
-      { title: "Beloved", author: "Toni Morrison" },
+    const additions = [
       { title: "The Leopard", author: "Giuseppe Tomasi di Lampedusa" },
-    ]);
-    await waitFor(() =>
-      expectListed([
-        middlemarch,
-        beloved,
-        { title: "The Leopard", author: "Giuseppe Tomasi di Lampedusa" },
-      ]),
-    );
+      { title: "Kindred", author: "Octavia Butler" },
+    ];
+    const expected = [middlemarch, beloved];
+    for (const [index, book] of additions.entries()) {
+      const title = screen.getByLabelText(/book title/i);
+      const author = screen.getByLabelText(/author name/i);
+      await ui.user.clear(title);
+      await ui.user.type(title, book.title);
+      await ui.user.clear(author);
+      await ui.user.type(author, book.author);
+      await ui.user.click(screen.getByRole("button", { name: /add to list/i }));
+
+      const added = ui.dispatched.filter(
+        (action) => action.type === "ADD_BOOK",
+      );
+      expect(added).toHaveLength(index + 1);
+      const input = added.at(-1)!.input;
+      expect(input).toMatchObject({ ...book, id: expect.stringMatching(/\S/) });
+      const books = ui.document().state.global.books;
+      const id = books.at(-1)!.id;
+      expect(input).toMatchObject({ id });
+      expected.push({ id, ...book });
+      expect(books).toEqual(expected);
+      expect(books.filter((entry) => entry.id === id)).toEqual([
+        { id, ...book },
+      ]);
+      await waitFor(() => expectListed(expected));
+    }
   });
 });

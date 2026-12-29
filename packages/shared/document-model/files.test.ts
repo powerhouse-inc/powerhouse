@@ -7,7 +7,6 @@ import {
   baseLoadFromInput,
   baseLoadHeaderFromInput,
   createZip,
-  documentModelLoadFromInput,
   isDocumentZip,
   parseBulkArchive,
   zipEntries,
@@ -50,10 +49,10 @@ describe("isDocumentZip", () => {
   });
 });
 
-describe("documentModelLoadFromInput", () => {
+describe("baseLoadFromInput", () => {
   it("rejects with fflate's invalid-zip error for non-zip bytes", async () => {
     await expect(
-      documentModelLoadFromInput(strToU8("this is not a zip")),
+      baseLoadFromInput(strToU8("this is not a zip"), (document) => document),
     ).rejects.toThrow("invalid zip data");
   });
 });

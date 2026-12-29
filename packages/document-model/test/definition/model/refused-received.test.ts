@@ -7,8 +7,8 @@ import {
   defineDocumentModelFamily,
   materialize,
   ph,
-} from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+} from "@powerhousedao/shared/definition";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 function receivedAt(

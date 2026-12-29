@@ -71,7 +71,7 @@ async function withSwitchboard(
 describe("booting Switchboard", () => {
   it("creates v2-required documents and drives by default", async () => {
     await withSwitchboard({}, async ({ reactor }) => {
-      const document = await reactor.createEmpty("powerhouse/document-model");
+      const document = await reactor.createEmpty("powerhouse/reactor-group");
       expect(signaturePolicyOf(document.header)).toBe("v2-required");
       expect(hasDerivedDocumentId(document.header)).toBe(true);
 
@@ -87,7 +87,7 @@ describe("booting Switchboard", () => {
     await withSwitchboard(
       { CREATE_SIGNATURE_POLICY: "legacy" },
       async ({ reactor }) => {
-        const document = await reactor.createEmpty("powerhouse/document-model");
+        const document = await reactor.createEmpty("powerhouse/reactor-group");
         expect(signaturePolicyOf(document.header)).toBe("legacy");
         expect(isDerivedDocumentId(document.header.id)).toBe(false);
 
@@ -100,7 +100,7 @@ describe("booting Switchboard", () => {
         const defaultDrive = await reactor.get("default-drive");
         expect(signaturePolicyOf(defaultDrive.header)).toBe("legacy");
 
-        const asked = await reactor.createEmpty("powerhouse/document-model", {
+        const asked = await reactor.createEmpty("powerhouse/reactor-group", {
           signaturePolicy: "v2-required",
         });
         expect(hasDerivedDocumentId(asked.header)).toBe(true);

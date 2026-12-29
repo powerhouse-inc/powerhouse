@@ -1,0 +1,19 @@
+[metadata]
+id = "B18"
+tier = "core"
+goal = "Convert old operation-error declarations without changing their public identities."
+scope = "docs-next"
+primary = "legacy-and-migration/migrate-to-the-current-form"
+pages = [
+  "legacy-and-migration/migrate-to-the-current-form",
+  "document-models/operation-errors",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

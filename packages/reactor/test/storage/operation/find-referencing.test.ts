@@ -39,7 +39,7 @@ const backends: [string, () => Promise<Setup>][] = [
   ["Postgres", createTestOperationStorePostgres],
 ];
 
-const documentType = "powerhouse/document-model";
+const documentType = "test/sample";
 const chunkSize = Math.floor((32_767 - 3) / 2);
 
 describe.each(backends)("findReferencing on %s", (_name, create) => {

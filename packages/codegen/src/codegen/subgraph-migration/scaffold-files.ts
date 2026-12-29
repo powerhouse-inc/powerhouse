@@ -1,6 +1,5 @@
 /** Removes the scaffold files a legacy subgraph never used. */
 import { Node, type SourceFile } from "ts-morph";
-import { subgraphLibFileTemplate } from "../../templates/subgraphs/lib-file.js";
 import {
   dirnameOf,
   type Input,
@@ -15,10 +14,13 @@ const words = (text: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const SCAFFOLD_LIB = words(subgraphLibFileTemplate());
+const SCAFFOLD_LIB = words(`/**
+ * This is a scaffold file meant for customization.
+ * Delete the file and run the code generator again to have it reset
+ */`);
 
 /**
- * `lib.ts` as `ph generate subgraph` wrote it, when no file of the project
+ * `lib.ts` as `ph generate subgraph` used to write it, when no file of the project
  * reads it: the conversion's files as they end up, the directory's other
  * files, and the readers outside the directory.
  */

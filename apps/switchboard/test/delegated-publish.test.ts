@@ -17,10 +17,7 @@ import {
   type DocumentModelModule,
   type Operation,
 } from "@powerhousedao/shared/document-model";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import {
   buildAndSignCredential,
   createDelegation,
@@ -62,7 +59,7 @@ const newCrypto = (): Promise<IRenownCrypto> =>
   new RenownCryptoBuilder().withKeyPairStorage(new MemoryKeyStorage()).build();
 
 const publish = () =>
-  workflowActions.publishWorkflow({ publishedAt: new Date().toISOString() });
+  Workflow.actions.publishWorkflow({ publishedAt: new Date().toISOString() });
 
 type Trust = Pick<SignerConfig, "trustPolicy" | "workerTrustPolicy">;
 
@@ -204,9 +201,9 @@ describe("delegated publishes", () => {
       const id = await newWorkflow();
       const client = await clientOver(module, hostSigner);
       await client.execute(id, "main", [
-        workflowActions.setWorkflowName({ name: "Mixed" }),
+        Workflow.actions.setWorkflowName({ name: "Mixed" }),
         await signed(publish(), id),
-        workflowActions.setWorkflowStatus({ status: "DISABLED" }),
+        Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
       ]);
 
       const page = await module.client.getOperations(id, {
@@ -247,7 +244,7 @@ describe("delegated publishes", () => {
       const id = await newWorkflow();
       const job = await submit(id, [
         await signed(
-          workflowActions.setWorkflowStatus({ status: "ENABLED" }),
+          Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
           id,
         ),
       ]);

@@ -23,11 +23,11 @@ const RELEASE_MAY_IMPORT = [
   /^tooling\/report\//,
   /^tooling\/adapters\/types\.ts$/,
   /^tooling\/check\/types\.ts$/,
-  /^kernel\//,
 ];
-/** The kernel's shared types, which document-model reads from the shared package. */
+/** The definition types and the kernel layer, which live in the shared package. */
 const RELEASE_MAY_IMPORT_PACKAGES = new Set([
   "@powerhousedao/shared/document-model",
+  "@powerhousedao/shared/definition/kernel",
 ]);
 
 type Edge = {

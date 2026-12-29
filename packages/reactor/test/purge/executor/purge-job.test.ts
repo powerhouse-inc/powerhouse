@@ -1,3 +1,4 @@
+import { setSampleName } from "document-model/test/sample";
 import {
   deriveOperationId,
   generateId,
@@ -5,7 +6,6 @@ import {
   type Operation,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { setModelName } from "document-model";
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Kysely } from "kysely";
@@ -17,7 +17,7 @@ import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
 import { ReactorEventTypes } from "../../../src/events/types.js";
 import { PURGE_NS } from "../../../src/storage/kysely/document-purges.js";
 import { verifyActionSignature } from "../../../src/signer/verify-action-signature.js";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import { TestP256Signer } from "../../utils/p256-signer.js";
 import {
   createTestDatabase,
@@ -79,7 +79,7 @@ describe("purge job [Postgres]", () => {
   });
 
   async function createDocument(document?: PHDocument): Promise<string> {
-    const created = document ?? createDocModelDocument({ id: generateId() });
+    const created = document ?? createSampleDocument({ id: generateId() });
     await succeeded(host.reactor, (await host.reactor.create(created)).id);
     return created.header.id;
   }
@@ -87,8 +87,11 @@ describe("purge job [Postgres]", () => {
   async function rename(documentId: string, name: string): Promise<void> {
     await succeeded(
       host.reactor,
-      (await host.reactor.execute(documentId, "main", [setModelName({ name })]))
-        .id,
+      (
+        await host.reactor.execute(documentId, "main", [
+          setSampleName({ name }),
+        ])
+      ).id,
     );
   }
 
@@ -181,7 +184,7 @@ describe("purge job [Postgres]", () => {
     const marker = await expectPurged(host.db, documentId);
     expect(marker.action.input).toMatchObject({
       documentId,
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       requestId: "request-1",
       purgedAtUtcIso: marker.action.timestampUtcMs,
     });
@@ -202,7 +205,7 @@ describe("purge job [Postgres]", () => {
       .where("documentId", "=", documentId)
       .executeTakeFirstOrThrow();
     expect(twin.opId).toBe(marker.id);
-    expect(twin.documentType).toBe("powerhouse/document-model");
+    expect(twin.documentType).toBe("test/sample");
 
     const tombstone = await host.db
       .selectFrom("document_purges")
@@ -369,7 +372,7 @@ describe("purge job [Postgres]", () => {
       );
       const action = purgeDocumentAction({
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         requestId: "forged",
       });
       const info = await host.reactor.execute(documentId, "main", [action]);
@@ -385,7 +388,7 @@ describe("purge job [Postgres]", () => {
   it("refuses a replayed, validly signed operation of the purged document", async () => {
     const author = await TestP256Signer.create();
     const documentId = await createDocument();
-    const action = setModelName({ name: "signed" });
+    const action = setSampleName({ name: "signed" });
     const signed = author.signed(
       action,
       await author.v2Tuple(action, { documentId, branch: "main" }),
@@ -623,7 +626,7 @@ describe("purge job [Postgres]", () => {
   });
 
   it("refuses to re-create a purged id", async () => {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     const documentId = await createDocument(document);
     await remove(documentId);
     await succeeded(host.reactor, await purgeOne(documentId));

@@ -8,16 +8,15 @@ import {
   isDerivedDocumentId,
   signaturePolicyOf,
   withSignaturePolicy,
-  type DocumentModelModule,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as resolvers from "../src/graphql/reactor/resolvers.js";
-import { createTestSigner, signFor } from "./utils/test-signer.js";
+import { signFor, testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 const createTestDocument = (): PHDocument => {
-  return documentModelDocumentModelModule.utils.createDocument();
+  return Sample.utils.createDocument();
 };
 
 describe("ReactorSubgraph Query Resolvers", () => {
@@ -25,11 +24,11 @@ describe("ReactorSubgraph Query Resolvers", () => {
 
   beforeEach(async () => {
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      driveDocumentModelModule as unknown as DocumentModelModule,
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      driveDocumentModelModule,
+      Sample,
     ]);
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(reactorBuilder)
       .buildModule();
   });
@@ -74,7 +73,7 @@ describe("ReactorSubgraph Query Resolvers", () => {
 
       expect(result.document).toBeDefined();
       expect(result.document.id).toBe(testDoc.header.id);
-      expect(result.document.documentType).toBe("powerhouse/document-model");
+      expect(result.document.documentType).toBe("test/sample");
       expect(result.document.revisionsList).toBeDefined();
       expect(Array.isArray(result.document.revisionsList)).toBe(true);
     });
@@ -221,7 +220,7 @@ describe("ReactorSubgraph Query Resolvers", () => {
 
       const result = await resolvers.findDocuments(module.client, {
         search: {
-          type: "powerhouse/document-model",
+          type: "test/sample",
           parentId: null,
         },
         paging: null,
@@ -229,7 +228,7 @@ describe("ReactorSubgraph Query Resolvers", () => {
       });
 
       expect(result.items.length).toBeGreaterThan(0);
-      expect(result.items[0].documentType).toBe("powerhouse/document-model");
+      expect(result.items[0].documentType).toBe("test/sample");
     });
   });
 
@@ -247,11 +246,11 @@ describe("ReactorSubgraph Mutation Resolvers", () => {
 
   beforeEach(async () => {
     const reactorBuilder = new ReactorBuilder().withDocumentModelSources([
-      driveDocumentModelModule as unknown as DocumentModelModule,
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
+      driveDocumentModelModule,
+      Sample,
     ]);
     module = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(reactorBuilder)
       .buildModule();
   });
@@ -270,7 +269,7 @@ describe("ReactorSubgraph Mutation Resolvers", () => {
       });
 
       expect(result.id).toBe(inputDocument.header.id);
-      expect(result.documentType).toBe("powerhouse/document-model");
+      expect(result.documentType).toBe("test/sample");
     });
 
     it("should reject invalid document input", async () => {
@@ -295,12 +294,12 @@ describe("ReactorSubgraph Mutation Resolvers", () => {
   describe("createEmptyDocument", () => {
     it("should create an empty document of specified type", async () => {
       const result = await resolvers.createEmptyDocument(module, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentIdOrSlug: null,
       });
 
       expect(result.id).toBeDefined();
-      expect(result.documentType).toBe("powerhouse/document-model");
+      expect(result.documentType).toBe("test/sample");
     });
   });
 
@@ -515,7 +514,7 @@ describe("ReactorSubgraph Mutation Resolvers", () => {
       await module.client.create(testDoc);
 
       const actions = [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "New Model Name",
         }),
       ];
@@ -559,16 +558,14 @@ describe("ReactorSubgraph Mutation Resolvers", () => {
 
 describe("execute", () => {
   let module: InProcessReactorClientModule;
-  let server: Awaited<ReturnType<typeof createTestSigner>>;
+  let server: Awaited<ReturnType<typeof testSigner>>;
 
   beforeEach(async () => {
-    server = await createTestSigner("0xserver");
+    server = await testSigner("0xserver");
     module = await new ReactorClientBuilder()
       .withSigner(server)
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
   });
@@ -590,7 +587,7 @@ describe("execute", () => {
     async (policy) => {
       const document = withSignaturePolicy(createTestDocument(), policy);
       await module.client.create(document);
-      const action = documentModelDocumentModelModule.actions.setModelName({
+      const action = Sample.actions.setSampleName({
         name: "claimed",
       });
 
@@ -613,7 +610,7 @@ describe("execute", () => {
 
       const signer = await lastSigner(document.header.id);
       expect(signer?.user.address).toBe("0xserver");
-      expect(signer?.app.key).toBe(server.app.key);
+      expect(signer?.app.key).toBe(server.app?.key);
       expect(signer?.signatures).toHaveLength(1);
     },
   );
@@ -621,10 +618,10 @@ describe("execute", () => {
   it("keeps the signature of an action its author signed", async () => {
     const document = createTestDocument();
     await module.client.create(document);
-    const author = await createTestSigner("0xauthor");
+    const author = await testSigner("0xauthor");
     const signed = await signFor(
       author,
-      documentModelDocumentModelModule.actions.setModelName({ name: "own" }),
+      Sample.actions.setSampleName({ name: "own" }),
       document.header.id,
     );
 
@@ -648,7 +645,7 @@ describe("execute", () => {
 
     const signer = await lastSigner(document.header.id);
     expect(signer?.user.address).toBe("0xauthor");
-    expect(signer?.app.key).toBe(author.app.key);
+    expect(signer?.app.key).toBe(author.app?.key);
     expect(signer?.signatures).toEqual(signed.context!.signer!.signatures);
   });
 });
@@ -666,11 +663,11 @@ describe("create mutations under the client's creation default", () => {
     policy: "legacy" | "v2-required",
   ): Promise<InProcessReactorClientModule> {
     const built = await new ReactorClientBuilder()
-      .withSigner(await createTestSigner())
+      .withSigner(await testSigner())
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
         ]),
       )
       .withCreateSignaturePolicy(policy)
@@ -686,11 +683,11 @@ describe("create mutations under the client's creation default", () => {
       const drive = await client.drives.create({ global: { name: "Drive" } });
 
       const inDrive = await resolvers.createEmptyDocument(client, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentIdOrSlug: drive.header.id,
       });
       const withState = await resolvers.createDocumentWithInitialState(client, {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         initialState: {},
       });
 

@@ -199,7 +199,7 @@ export type ProjectStateScope = {
 export type ProjectOperation = {
   id: string;
   name: string;
-  scope: "global" | "local";
+  scope: "global" | "local" | "document";
   description: string;
   /** The input's SDL. Empty when the operation takes none. */
   schema: string;

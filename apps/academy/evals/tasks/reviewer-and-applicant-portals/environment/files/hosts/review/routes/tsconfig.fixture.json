@@ -1,0 +1,17 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "incremental": false,
+    "paths": {
+      "@powerhousedao/connect/route-tree": [
+        "../../../.ph/hosts/review/routes.gen.ts"
+      ],
+      "@powerhousedao/connect-core/route-tree": [
+        "../../../.ph/hosts/review/routes.gen.ts"
+      ]
+    }
+  },
+  "include": [".", "../../../.ph/hosts/review/routes.gen.ts"],
+  "exclude": []
+}

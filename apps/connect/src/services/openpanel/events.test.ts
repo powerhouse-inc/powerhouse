@@ -50,10 +50,8 @@ describe("loadEvents", () => {
   it("loads the bundled events.json and produces the expected lookup map", () => {
     const { mappings, lookupMap } = loadEvents();
 
-    // Three top-level document types
-    expect(lookupMap.size).toBe(3);
+    expect(lookupMap.size).toBe(2);
     expect(lookupMap.has("powerhouse/document-drive")).toBe(true);
-    expect(lookupMap.has("powerhouse/document-model")).toBe(true);
     expect(lookupMap.has("powerhouse/reactor-drive")).toBe(true);
 
     // Spot-check a few keys in each inner map
@@ -69,10 +67,6 @@ describe("loadEvents", () => {
     // REMOVE_FOLDER was pruned — must not appear
     expect(drive.has("REMOVE_FOLDER")).toBe(false);
 
-    const model = lookupMap.get("powerhouse/document-model")!;
-    expect(model.has("SET_MODEL_NAME")).toBe(true);
-    expect(model.has("ADD_MODULE")).toBe(true);
-
     const reactor = lookupMap.get("powerhouse/reactor-drive")!;
     expect(reactor.has("ADD_FOLDER")).toBe(true);
     expect(reactor.has("REMOVE_FOLDER")).toBe(true);
@@ -81,7 +75,7 @@ describe("loadEvents", () => {
     expect(reactor.has("CREATE_CHILD_DOCUMENT")).toBe(false);
 
     // Mappings array has the same length as unique document types
-    expect(mappings.length).toBe(3);
+    expect(mappings.length).toBe(2);
   });
 
   it("throws on duplicate (documentType, actionType) — across two entries", () => {

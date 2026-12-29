@@ -8,13 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 import { createHash } from "node:crypto";
-import {
-  actions,
-  reducer,
-  utils,
-  type ConnectionDocument,
-} from "@powerhousedao/workflow/document-models/connection";
-import type { Action } from "document-model";
+import type { Action, DocumentOf } from "document-model";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -40,6 +34,9 @@ import {
   type OAuthTokenSet,
 } from "./oauth.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Connection } from "@powerhousedao/workflow/document-models/connection";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 const PIECE = { name: "@activepieces/piece-oauth-app", version: "1.0.0" };
 // The same app without PKCE of its own, so a test sees who turned it on.
@@ -264,7 +261,7 @@ function documentStore() {
   const execute = (id: string, _branch: string, list: Action[]) => {
     let document = documents.get(id)!;
     for (const action of list) {
-      document = reducer(document, action as never);
+      document = Connection.reducer(document, action as never);
     }
     documents.set(id, document);
     return Promise.resolve(document);
@@ -378,23 +375,26 @@ module.exports = { app };
     config: Record<string, unknown>,
     piece = PIECE.name,
   ): Promise<string> {
-    let document = utils.createDocument();
+    let document = Connection.utils.createDocument();
     const clientSecretRef = (
       await (
         await service.secrets()
       ).create({ value: "app-secret", ownerId: document.header.id })
     ).ref;
-    document = reducer(
+    document = Connection.reducer(
       document,
-      actions.setConnector({
+      Connection.actions.setConnector({
         connectorId: `${piece}#oauth-app`,
         authType: "OAUTH2",
       }),
     );
-    document = reducer(document, actions.setConfig({ config }));
-    document = reducer(
+    document = Connection.reducer(
       document,
-      actions.setSecretRef({
+      Connection.actions.setConfig({ config }),
+    );
+    document = Connection.reducer(
+      document,
+      Connection.actions.setSecretRef({
         id: "sr-secret",
         name: "client_secret",
         ref: clientSecretRef,
@@ -499,7 +499,7 @@ module.exports = { app };
       .get(owner)!
       .state.global.secretRefs.find((ref) => ref.name === "client_secret")!;
     await store.client.execute(thief, "main", [
-      actions.setSecretRef({ ...ownerSecret, id: "sr-secret" }),
+      Connection.actions.setSecretRef({ ...ownerSecret, id: "sr-secret" }),
     ]);
     const before = provider.requests.length;
 
@@ -522,7 +522,7 @@ module.exports = { app };
     const before = await secrets.get(ownerToken.ref, ownedBy(owner));
     const thief = await connection({ client_id: "cid", subdomain: "acme" });
     await store.client.execute(thief, "main", [
-      actions.setSecretRef(ownerToken),
+      Connection.actions.setSecretRef(ownerToken),
     ]);
 
     await signIn(thief);
@@ -600,7 +600,9 @@ module.exports = { app };
       redirectUri: REDIRECT,
     });
     await store.client.execute(id, "main", [
-      actions.setConfig({ config: { client_id: "other", subdomain: "acme" } }),
+      Connection.actions.setConfig({
+        config: { client_id: "other", subdomain: "acme" },
+      }),
     ]);
     await expect(
       service.completeOAuth({ state: started.state, code: "code-1" }),

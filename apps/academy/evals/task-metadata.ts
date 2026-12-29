@@ -19,9 +19,7 @@ const metadataTable = (toml: string) =>
   )?.[1];
 
 const quoted = (text: string) =>
-  [...text.matchAll(/"([^"]*)"|'([^']*)'/g)].map(
-    ([, double, single]) => double ?? single,
-  );
+  [...text.matchAll(/"[^"]*"|'[^']*'/g)].map(([quoted]) => quoted.slice(1, -1));
 
 /** The `pages` array of the `[metadata]` table. */
 export function metadataPages(toml: string): string[] | undefined {
@@ -35,4 +33,14 @@ export function metadataTier(toml: string): Tier | undefined {
   const value = metadataTable(toml)?.match(/^tier\s*=\s*(.*)$/m)?.[1];
   const tier = value === undefined ? undefined : quoted(value)[0];
   return TIERS.find((known) => known === tier);
+}
+
+export function metadataField(
+  toml: string,
+  field: "id" | "scope" | "goal" | "primary" | "requires_version",
+) {
+  const line = metadataTable(toml)
+    ?.split("\n")
+    .find((row) => row.split("=")[0]?.trim() === field);
+  return line ? quoted(line)[0] : undefined;
 }

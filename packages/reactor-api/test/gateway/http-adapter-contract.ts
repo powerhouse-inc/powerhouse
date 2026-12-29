@@ -175,7 +175,7 @@ export function runHttpAdapterContractTests(
       // Mirrors production order: the supergraph gateway is mounted first in
       // #createSupergraphGateway(), then per-subgraph handlers in _updateRouter().
       h.adapter.mount("/graphql", echoHandler("gateway"));
-      h.adapter.mount("/graphql/document-model", echoHandler("document-model"));
+      h.adapter.mount("/graphql/reactor-group", echoHandler("reactor-group"));
       h.adapter.mount("/graphql/document-drive", echoHandler("document-drive"));
 
       const post = (path: string) =>
@@ -185,17 +185,17 @@ export function runHttpAdapterContractTests(
           body: "{}",
         });
 
-      const [gatewayRes, modelRes, driveRes] = await Promise.all([
+      const [gatewayRes, groupRes, driveRes] = await Promise.all([
         post("/graphql"),
-        post("/graphql/document-model"),
+        post("/graphql/reactor-group"),
         post("/graphql/document-drive"),
       ]);
 
       expect(((await gatewayRes.json()) as { handler: string }).handler).toBe(
         "gateway",
       );
-      expect(((await modelRes.json()) as { handler: string }).handler).toBe(
-        "document-model",
+      expect(((await groupRes.json()) as { handler: string }).handler).toBe(
+        "reactor-group",
       );
       expect(((await driveRes.json()) as { handler: string }).handler).toBe(
         "document-drive",
@@ -256,10 +256,10 @@ export function runHttpAdapterContractTests(
 
     it("removes a prefix mount together with its sub-paths", async () => {
       const handle = h.adapter.mount("/sse", echoHandler("sse"), {
-        exact: true,
+        prefix: true,
       });
 
-      // exact: true is a prefix route: sub-paths are served too.
+      // A prefix route serves sub-paths too.
       expect((await fetch(`${h.url}/sse/child`)).status).toBe(200);
 
       handle.dispose();

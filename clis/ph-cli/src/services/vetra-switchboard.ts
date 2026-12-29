@@ -1,38 +1,8 @@
-import type { VetraProcessorConfigType } from "@powerhousedao/config";
 import { blue } from "colorette";
 import {
   configureVetraGithubUrl,
   sleep,
 } from "../utils/configure-vetra-github-url.js";
-
-/**
- * What makes a started switchboard the VETRA switchboard, shared by the two
- * ways to start one: classic `ph vetra` (services/vetra.ts) and the vetra
- * host's switchboard member (runners/switchboard.ts). One implementation, so
- * the two cannot drift.
- */
-
-export interface VetraDriveSource {
-  interactive: boolean | undefined;
-  /** `--remote-drive` (or the host's declared remote vetra drive). */
-  remoteDrive: string | undefined;
-  /** The project's own vetra drive, used when no remote one is given. */
-  localDriveUrl: string;
-  localDriveId: string;
-}
-
-/** The codegen processor's config (`VetraConfig`): the drive it generates
- * from is the remote drive when one is given, else the project's own. */
-export function vetraProcessorConfigOf(
-  source: VetraDriveSource,
-): VetraProcessorConfigType {
-  const { interactive, remoteDrive, localDriveUrl, localDriveId } = source;
-  return {
-    interactive,
-    driveUrl: remoteDrive ?? localDriveUrl,
-    driveId: remoteDrive?.split("/").pop() ?? localDriveId,
-  };
-}
 
 export interface VetraSwitchboardUrls {
   verbose: boolean | undefined;

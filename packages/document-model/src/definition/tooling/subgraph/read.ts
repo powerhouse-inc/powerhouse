@@ -3,13 +3,13 @@ import type {
   DefinitionSource,
   SubgraphDefinition,
 } from "@powerhousedao/shared/document-model";
-import { describeReceived } from "../../kernel/diagnostics.js";
+import { describeReceived } from "@powerhousedao/shared/definition/kernel";
 import {
   readSubgraphProtocol,
   type SubgraphDescription,
   type SubgraphProtocol,
   type SubgraphProtocolRead,
-} from "../../subgraph/protocol.js";
+} from "@powerhousedao/shared/definition";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
 
 /** @experimental The definition a `Subgraph` class's `describe()` compiled. */

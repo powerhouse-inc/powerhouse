@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "switchboard-config"
+goal = "Resolve port 4100 and both storage targets from one supplied URL."
+scope = "docs-next"
+primary = "hosts/configure-switchboard"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["hosts/configure-switchboard", "hosts/choose-switchboard-storage"]

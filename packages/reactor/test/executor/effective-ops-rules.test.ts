@@ -1,10 +1,10 @@
-import type {
-  Action,
-  DocumentModelDocument,
-  Operation,
-} from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
+import type { Action, Operation } from "@powerhousedao/shared/document-model";
+import {
   deriveOperationId,
   garbageCollect,
   garbageCollectV2,
@@ -12,13 +12,12 @@ import {
   sortOperations,
   undo,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import type { ReactorFeatureFlags } from "../../src/executor/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
   appliedOperations,
@@ -94,10 +93,10 @@ describe("base-reducer 2", () => {
       featureFlags: Partial<ReactorFeatureFlags> = {},
     ): Promise<void> {
       module = await new ReactorBuilder()
-        .withDocumentModelSources([documentModelDocumentModelModule as never])
+        .withDocumentModelSources([Sample])
         .withExecutorConfig({ featureFlags })
         .buildModule();
-      const document = createDocModelDocument({
+      const document = createSampleDocument({
         signaturePolicy: "legacy",
         protocolVersions: { "base-reducer": 2 },
       });
@@ -123,7 +122,7 @@ describe("base-reducer 2", () => {
     /** Stamped ten minutes back, so it sorts before everything local. */
     function early(id: string, offsetMs = 0): Action {
       return {
-        ...addModule({ id, name: id }),
+        ...addItem({ id, name: id }),
         timestampUtcMs: new Date(Date.now() - 600_000 + offsetMs).toISOString(),
       };
     }
@@ -153,7 +152,7 @@ describe("base-reducer 2", () => {
     }
 
     async function add(id: string): Promise<void> {
-      await execute([addModule({ id, name: id })]);
+      await execute([addItem({ id, name: id })]);
     }
 
     async function load(operations: Operation[]): Promise<void> {
@@ -172,10 +171,8 @@ describe("base-reducer 2", () => {
     }
 
     async function live(): Promise<string[]> {
-      const document = await module!.reactor.get<DocumentModelDocument>(docId);
-      return document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const document = await module!.reactor.get<SampleDocument>(docId);
+      return document.state.global.items.map((entry) => entry.id);
     }
 
     /** A cold write-cache rebuild from the operation store. */
@@ -185,10 +182,8 @@ describe("base-reducer 2", () => {
         docId,
         "global",
         "main",
-      )) as DocumentModelDocument;
-      return document.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      )) as SampleDocument;
+      return document.state.global.items.map((entry) => entry.id);
     }
 
     async function rules(): Promise<Rules> {
@@ -454,7 +449,7 @@ function shapeV3(stream: Operation[]): string {
 
 function addedModules(operations: Operation[]): string[] {
   return operations
-    .filter((operation) => operation.action.type === "ADD_MODULE")
+    .filter((operation) => operation.action.type === "ADD_ITEM")
     .map((operation) => (operation.action.input as { id: string }).id);
 }
 
@@ -509,7 +504,7 @@ describe("base-reducer 3", () => {
     }
 
     function earlyModule(id: string, offsetMs = 0): Action {
-      return early(addModule({ id, name: id }), offsetMs);
+      return early(addItem({ id, name: id }), offsetMs);
     }
 
     function asOperation(action: Action, index: number, skip = 0): Operation {
@@ -548,7 +543,7 @@ describe("base-reducer 3", () => {
     }
 
     async function add(id: string): Promise<Action> {
-      const action = addModule({ id, name: id });
+      const action = addItem({ id, name: id });
       await execute([action]);
       return action;
     }
@@ -565,10 +560,8 @@ describe("base-reducer 3", () => {
     }
 
     async function live(): Promise<string[]> {
-      const served = await module!.reactor.get<DocumentModelDocument>(docId);
-      return served.state.global.specifications[0].modules.map(
-        (entry) => entry.id,
-      );
+      const served = await module!.reactor.get<SampleDocument>(docId);
+      return served.state.global.items.map((entry) => entry.id);
     }
 
     async function agree(): Promise<void> {

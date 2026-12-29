@@ -1,13 +1,6 @@
 // The only file coupling the editor UI to the Powerhouse document: maps the
 // workflow document state to the plain view model and callbacks to actions.
-import { generateId, type Operation } from "document-model";
-import {
-  actions,
-  useSelectedWorkflowDocument,
-  type PropertySetting,
-  type StepTestRecord,
-  type WorkflowState,
-} from "document-models/workflow";
+import { generateId, type GlobalStateOf, type Operation } from "document-model";
 import { useMemo, useRef } from "react";
 import {
   documentCapabilities,
@@ -23,6 +16,16 @@ import {
   type WorkflowEditorCallbacks,
   type WorkflowModel,
 } from "../ui/model.js";
+import { Workflow } from "document-models/workflow";
+import { useSelectedWorkflowDocument } from "../../../document-models/workflow/v1/hooks.js";
+
+type PropertySetting = NonNullable<
+  GlobalStateOf<typeof Workflow>["steps"][number]["propertySettings"]
+>[number];
+type StepTestRecord = NonNullable<
+  GlobalStateOf<typeof Workflow>["steps"][number]["lastTest"]
+>;
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 // How long a follow-up waits for the add it completes to reach the state.
 const FOLLOW_UP_ATTEMPTS = 20;
@@ -180,20 +183,21 @@ export function useWorkflowModel(): {
   const callbacks = useMemo<WorkflowEditorCallbacks>(
     () => ({
       setName: (name) => {
-        dispatch(actions.setWorkflowName({ name }));
+        dispatch(Workflow.actions.setWorkflowName({ name }));
         // Base action keeps the document header name in sync for drive views.
-        dispatch(actions.setName(name));
+        dispatch(Workflow.actions.setName(name));
       },
       setDescription: (description) =>
-        dispatch(actions.setWorkflowDescription({ description })),
-      setStatus: (status) => dispatch(actions.setWorkflowStatus({ status })),
+        dispatch(Workflow.actions.setWorkflowDescription({ description })),
+      setStatus: (status) =>
+        dispatch(Workflow.actions.setWorkflowStatus({ status })),
       setTrigger: (input) => {
         // Keep the trigger id stable so edges from it survive edits.
         const id = state.trigger?.id ?? generateId();
         const group = newUndoGroup(caps);
         dispatch(
           groupedAction(
-            actions.setTrigger({
+            Workflow.actions.setTrigger({
               id,
               pieceName: input.pieceName,
               pieceVersion: input.pieceVersion,
@@ -213,7 +217,7 @@ export function useWorkflowModel(): {
       },
       setTriggerConfig: (config, extras) =>
         dispatch(
-          actions.setTriggerConfig({
+          Workflow.actions.setTriggerConfig({
             config,
             ...(extras?.propertySettings
               ? { propertySettings: settingsInput(extras.propertySettings) }
@@ -221,16 +225,16 @@ export function useWorkflowModel(): {
           }),
         ),
       setTriggerConnection: (input) =>
-        dispatch(actions.setTriggerConnection(input)),
+        dispatch(Workflow.actions.setTriggerConnection(input)),
       setTriggerPieceVersion: (pieceVersion) =>
-        dispatch(actions.setTriggerPieceVersion({ pieceVersion })),
-      clearTrigger: () => dispatch(actions.clearTrigger({})),
+        dispatch(Workflow.actions.setTriggerPieceVersion({ pieceVersion })),
+      clearTrigger: () => dispatch(Workflow.actions.clearTrigger({})),
       addStep: (input) => {
         const id = generateId();
         const group = newUndoGroup(caps);
         dispatch(
           groupedAction(
-            actions.addStep({
+            Workflow.actions.addStep({
               id,
               key: input.key,
               name: input.name,
@@ -246,10 +250,10 @@ export function useWorkflowModel(): {
         );
         return { id, group, block: stepBlock(input) };
       },
-      updateStep: (input) => dispatch(actions.updateStep(input)),
+      updateStep: (input) => dispatch(Workflow.actions.updateStep(input)),
       setStepConfig: (id, config, extras) =>
         dispatch(
-          actions.setStepConfig({
+          Workflow.actions.setStepConfig({
             id,
             config,
             ...(extras?.propertySettings
@@ -259,7 +263,7 @@ export function useWorkflowModel(): {
         ),
       publish: () =>
         new Promise<void>((resolve, reject) => {
-          const publish = actions.publishWorkflow({
+          const publish = Workflow.actions.publishWorkflow({
             publishedAt: new Date().toISOString(),
           });
           // Activepieces turns a flow on when it is published.
@@ -268,7 +272,9 @@ export function useWorkflowModel(): {
               ? [publish]
               : [
                   publish,
-                  actions.setWorkflowStatus({ status: "ENABLED" as const }),
+                  Workflow.actions.setWorkflowStatus({
+                    status: "ENABLED" as const,
+                  }),
                 ];
           dispatch(
             batch,
@@ -276,11 +282,11 @@ export function useWorkflowModel(): {
             () => resolve(),
           );
         }),
-      discardChanges: () => dispatch(actions.revertToPublished({})),
-      removeStep: (id) => dispatch(actions.removeStep({ id })),
+      discardChanges: () => dispatch(Workflow.actions.revertToPublished({})),
+      removeStep: (id) => dispatch(Workflow.actions.removeStep({ id })),
       addEdge: (input) =>
         dispatch(
-          actions.addEdge({
+          Workflow.actions.addEdge({
             id: generateId(),
             from: input.from,
             to: input.to,
@@ -288,17 +294,17 @@ export function useWorkflowModel(): {
             condition: input.condition,
           }),
         ),
-      removeEdge: (id) => dispatch(actions.removeEdge({ id })),
+      removeEdge: (id) => dispatch(Workflow.actions.removeEdge({ id })),
       moveStep: (move) => {
         // Re-parent only: the step keeps its own outgoing edges, and the port
         // it used to hang off simply becomes free again.
         for (const edge of state.edges.filter(
           (entry) => entry.to === move.stepId,
         )) {
-          dispatch(actions.removeEdge({ id: edge.id }));
+          dispatch(Workflow.actions.removeEdge({ id: edge.id }));
         }
         dispatch(
-          actions.addEdge({
+          Workflow.actions.addEdge({
             id: generateId(),
             from: move.toParentId,
             to: move.stepId,
@@ -308,7 +314,7 @@ export function useWorkflowModel(): {
       },
       setVariable: (input) =>
         dispatch(
-          actions.setVariable({
+          Workflow.actions.setVariable({
             id: input.id ?? generateId(),
             key: input.key,
             value: input.value,
@@ -316,7 +322,7 @@ export function useWorkflowModel(): {
             ...(input.type !== undefined ? { type: input.type } : {}),
           }),
         ),
-      removeVariable: (id) => dispatch(actions.removeVariable({ id })),
+      removeVariable: (id) => dispatch(Workflow.actions.removeVariable({ id })),
       insertStepOnEdge: (edgeId, input, port) => {
         const edge = state.edges.find((entry) => entry.id === edgeId);
         if (!edge) return undefined;
@@ -325,7 +331,7 @@ export function useWorkflowModel(): {
         const group = newUndoGroup(caps);
         dispatch(
           [
-            actions.addStep({
+            Workflow.actions.addStep({
               id: stepId,
               key: input.key,
               name: input.name,
@@ -334,15 +340,15 @@ export function useWorkflowModel(): {
               actionName: input.actionName,
               config: input.config,
             }),
-            actions.removeEdge({ id: edgeId }),
-            actions.addEdge({
+            Workflow.actions.removeEdge({ id: edgeId }),
+            Workflow.actions.addEdge({
               id: generateId(),
               from: edge.from,
               to: stepId,
               port: edge.port,
               condition: edge.condition,
             }),
-            actions.addEdge({
+            Workflow.actions.addEdge({
               id: continuing,
               from: stepId,
               to: edge.to,
@@ -361,7 +367,7 @@ export function useWorkflowModel(): {
         const step = state.steps.find((entry) => entry.id === id);
         if (!step) return;
         dispatch(
-          actions.addStep({
+          Workflow.actions.addStep({
             id: generateId(),
             key: uniqueStepKey(
               state.steps.map((entry) => entry.key),
@@ -387,7 +393,7 @@ export function useWorkflowModel(): {
         const group = newUndoGroup(caps);
         dispatch(
           [
-            actions.addStep({
+            Workflow.actions.addStep({
               id: stepId,
               key: input.key,
               name: input.name,
@@ -396,7 +402,7 @@ export function useWorkflowModel(): {
               actionName: input.actionName,
               config: input.config,
             }),
-            actions.addEdge({
+            Workflow.actions.addEdge({
               id: generateId(),
               from: fromId,
               to: stepId,
@@ -421,14 +427,19 @@ export function useWorkflowModel(): {
           const trigger = current.trigger;
           const followUps = [
             ...(plan.config && trigger?.id === added.id
-              ? [actions.setTriggerConfig({ config: plan.config })]
+              ? [Workflow.actions.setTriggerConfig({ config: plan.config })]
               : plan.config
-                ? [actions.setStepConfig({ id: added.id, config: plan.config })]
+                ? [
+                    Workflow.actions.setStepConfig({
+                      id: added.id,
+                      config: plan.config,
+                    }),
+                  ]
                 : []),
             ...(plan.repoint
               ? [
-                  actions.removeEdge({ id: plan.repoint.edge.id }),
-                  actions.addEdge({
+                  Workflow.actions.removeEdge({ id: plan.repoint.edge.id }),
+                  Workflow.actions.addEdge({
                     id: generateId(),
                     from: plan.repoint.edge.from,
                     to: plan.repoint.edge.to,

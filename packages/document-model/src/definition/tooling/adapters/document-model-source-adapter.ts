@@ -5,16 +5,19 @@ import type {
   DocumentModelPHState,
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
-import { definitionModuleMismatch } from "../../compiler/module-definition.js";
-import { checkDocumentModelDefinitionShape } from "../../compiler/wire-shape.js";
+import {
+  definitionModuleMismatch,
+  checkDocumentModelDefinitionShape,
+} from "@powerhousedao/shared/definition/internal";
 import {
   rejectionReceived,
   snapshotArray,
   snapshotRecord,
-} from "../../kernel/data-properties.js";
-import { DefinitionDiagnosticCollector } from "../../kernel/diagnostic-collector.js";
-import { describeReceived } from "../../kernel/diagnostics.js";
-import { canonicalDigest, canonicalJson } from "../../kernel/primitives.js";
+  DefinitionDiagnosticCollector,
+  describeReceived,
+  canonicalDigest,
+  canonicalJson,
+} from "@powerhousedao/shared/definition/kernel";
 import {
   type ToolingDiagnosticCode,
   toolingDiagnostics,

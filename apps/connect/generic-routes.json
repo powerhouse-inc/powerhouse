@@ -3,6 +3,7 @@
     "settings/account",
     "settings/ai-assistant",
     "settings/package-manager",
+    "settings/access-tokens",
     "settings/drives",
     "settings/diagnostics",
     "settings/storage",

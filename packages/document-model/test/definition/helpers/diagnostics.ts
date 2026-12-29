@@ -1,5 +1,5 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
-import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
+import { DefinitionError } from "@powerhousedao/shared/definition/kernel/diagnostics";
 
 export function diagnosticsOf(
   run: () => unknown,

@@ -1,12 +1,6 @@
 // Testing a the core webhook trigger over HTTP: the next real delivery to the
 // workflow's endpoint becomes the trigger's test sample, and runs nothing.
-import {
-  actions,
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "@powerhousedao/workflow/document-models/workflow";
-import type { Action } from "document-model";
+import type { Action, DocumentOf } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   DEFAULT_WORKFLOW,
@@ -14,6 +8,9 @@ import {
   WEBHOOK_TRIGGER,
   type WebhookHost,
 } from "./harness.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 
@@ -21,15 +18,16 @@ let document: WorkflowDocument;
 let host: WebhookHost;
 
 function apply(...list: Action[]): void {
-  for (const action of list) document = reducer(document, action as never);
+  for (const action of list)
+    document = Workflow.reducer(document, action as never);
 }
 
 beforeAll(async () => {
-  document = utils.createDocument();
+  document = Workflow.utils.createDocument();
   document.header.id = DEFAULT_WORKFLOW;
   // A draft, never enabled: nothing is armed but the test's listener.
   apply(
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       ...WEBHOOK_TRIGGER,
       config: { scheme: "none", responseStatus: 202 },

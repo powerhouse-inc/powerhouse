@@ -1,8 +1,17 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { VetraPackageV2 } from "../../document-models/vetra-package/index.js";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
-import { useSetPHDocumentEditorConfig } from "@powerhousedao/reactor-browser";
-import type { EditorProps as PHEditorProps } from "@powerhousedao/shared/document-model";
-import { useCallback } from "react";
 import {
+  renameDriveNode,
+  useSelectedDriveId,
+  useSetPHDocumentEditorConfig,
+} from "@powerhousedao/reactor-browser";
+import type { EditorProps as PHEditorProps } from "@powerhousedao/shared/document-model";
+import { useCallback, useRef } from "react";
+import { MetaForm } from "./components/MetaForm.js";
+import { editorConfig } from "./config.js";
+
+const {
   addPackageKeyword,
   removePackageKeyword,
   setPackageAuthorName,
@@ -12,17 +21,11 @@ import {
   setPackageGithubUrl,
   setPackageName,
   setPackageNpmUrl,
-} from "../../document-models/vetra-package/index.js";
-import type {
-  VetraPackageAction,
-  VetraPackageDocument,
-} from "../../document-models/vetra-package/index.js";
-import { MetaForm } from "./components/MetaForm.js";
-import { editorConfig } from "./config.js";
+} = VetraPackageV2.actions;
 
 export type EditorProps = PHEditorProps<
-  VetraPackageDocument,
-  VetraPackageAction
+  DocumentOf<typeof VetraPackageV2>,
+  ActionOf<typeof VetraPackageV2>
 > & {
   displayToolbar?: boolean;
 };
@@ -30,6 +33,8 @@ export type EditorProps = PHEditorProps<
 export default function Editor(props: EditorProps) {
   const { document, dispatch, displayToolbar = true } = props;
   useSetPHDocumentEditorConfig(editorConfig);
+  const driveId = useSelectedDriveId();
+  const documentId = document.header.id;
 
   const onNameChange = useCallback(
     (name: string) => {
@@ -39,6 +44,31 @@ export default function Editor(props: EditorProps) {
       dispatch(setPackageName({ name }));
     },
     [document.state.global.name, dispatch],
+  );
+
+  // The document is named after the package too, so the drive's row shows it:
+  // once per edit, when the Name field is left, one rename at a time, and only
+  // the latest name (renameDriveNode writes the document and the drive).
+  const renaming = useRef<Promise<void>>(Promise.resolve());
+  const wantedName = useRef<string | null>(null);
+  const documentName = document.header.name;
+  const onNameLeave = useCallback(
+    (typed: string) => {
+      const name = typed.trim();
+      if (!driveId || !name || name === documentName) return;
+      wantedName.current = name;
+      renaming.current = renaming.current.then(async () => {
+        if (wantedName.current !== name) return;
+        try {
+          await renameDriveNode(driveId, documentId, name);
+        } catch (error) {
+          console.warn(
+            `[vetra-package] the document keeps its name: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      });
+    },
+    [driveId, documentId, documentName],
   );
 
   const onDescriptionChange = useCallback(
@@ -126,8 +156,10 @@ export default function Editor(props: EditorProps) {
         publisherUrl={document.state.global.author.website ?? ""}
         githubRepository={document.state.global.githubUrl ?? ""}
         npmPackage={document.state.global.npmUrl ?? ""}
+        appDid={document.state.global.appDid}
         keywords={document.state.global.keywords}
         onNameChange={onNameChange}
+        onNameLeave={onNameLeave}
         onDescriptionChange={onDescriptionChange}
         onCategoryChange={onCategoryChange}
         onPublisherChange={onPublisherChange}

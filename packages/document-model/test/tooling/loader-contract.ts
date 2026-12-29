@@ -17,7 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { sha256 } from "../../src/definition/kernel/hashes.js";
+import { sha256 } from "@powerhousedao/shared/definition/kernel/hashes";
 import { DefinitionSourceLoader } from "../../src/definition/tooling/definition-source-loader.js";
 import type {
   LoadedDefinitionSet,

@@ -6,7 +6,8 @@
  * beside the built-in `r` subgraph's on the supergraph's SSE stream, and
  * `r`'s over the WebSocket endpoint.
  */
-import { documentModelDocumentModelModule, type ILogger } from "document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
+import type { ILogger } from "document-model";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -156,7 +157,7 @@ const until = (events: unknown[], count: number) =>
   });
 
 const DOCUMENT_CHANGES = `subscription {
-  documentChanges(search: { type: "powerhouse/document-model" }) {
+  documentChanges(search: { type: "powerhouse/reactor-group" }) {
     type
     documents { id name documentType }
   }
@@ -171,8 +172,7 @@ async function expectDocumentCreation(events: unknown[], prefix: string) {
   await vi.waitFor(
     async () => {
       if (events.length === 0) {
-        const document =
-          documentModelDocumentModelModule.utils.createDocument();
+        const document = ReactorGroupV1.utils.createDocument();
         document.header.name = `${prefix}-${n++}`;
         const stored = await switchboard!.reactor.create(document);
         created.set(document.header.name, stored.header.id);
@@ -194,7 +194,7 @@ async function expectDocumentCreation(events: unknown[], prefix: string) {
           {
             id: created.get(name),
             name,
-            documentType: "powerhouse/document-model",
+            documentType: "powerhouse/reactor-group",
           },
         ],
       },

@@ -1,6 +1,10 @@
 // Design-time channel to the workflow-runtime subgraph: piece descriptors,
 // option resolution, runs and secrets. Not document-model coupled.
-import { ambientRenownTokenProvider } from "@powerhousedao/reactor-browser/graphql-client";
+import {
+  ambientRenownTokenProvider,
+  fetchWithBearer,
+  type BearerTarget,
+} from "@powerhousedao/reactor-browser/graphql-client";
 import {
   POLL_INTERVAL_PROP,
   type BlockForm,
@@ -29,8 +33,9 @@ export interface Transport {
 
 export interface RuntimeClientOptions {
   fetch?: typeof fetch;
-  // Bearer token source; defaults to the ambient Renown token.
-  token?: () => Promise<string | null | undefined>;
+  // Bearer token source; defaults to the ambient Renown token. The token names
+  // `target.aud`: a 6.4 switchboard refuses one that names no host.
+  token?: (target?: BearerTarget) => Promise<string | null | undefined>;
   // Aborts every request of this client, e.g. when the user stops a turn.
   signal?: AbortSignal;
 }
@@ -72,25 +77,29 @@ export function isSyncingError(error: unknown): boolean {
 async function gql<T>(
   url: string,
   doFetch: typeof fetch,
-  tokenOf: () => Promise<string | null | undefined>,
+  tokenOf: NonNullable<RuntimeClientOptions["token"]>,
   query: string,
   variables: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<T> {
   // Mirrors the reactor-browser switchboard AI tool's auth: attach the
   // Renown bearer token when one is available, else go out anonymously.
-  const token = await tokenOf();
   let response: Response;
   try {
-    response = await doFetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ query, variables }),
-      signal,
-    });
+    ({ response } = await fetchWithBearer(
+      url,
+      async (target) => (await tokenOf(target)) ?? undefined,
+      (token) =>
+        doFetch(url, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+          },
+          body: JSON.stringify({ query, variables }),
+          signal,
+        }),
+    ));
   } catch (error) {
     if (signal?.aborted) throw error;
     // A refused connection, a CORS refusal or a dropped network: the

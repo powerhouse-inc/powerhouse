@@ -44,10 +44,16 @@
       "path": "../../packages/reactor-browser"
     },
     {
+      "path": "../../packages/reactor-group"
+    },
+    {
       "path": "../../packages/registry"
     },
     {
       "path": "../../packages/shared"
+    },
+    {
+      "path": "../../packages/vetra"
     },
     {
       "path": "../../packages/vetra-studio"

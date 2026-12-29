@@ -1,6 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import { PGlite } from "@electric-sql/pglite";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ import {
   GroupCommitPGliteClient,
   type GroupCommitPGliteInstance,
 } from "../../src/storage/kysely/group-commit-pglite-client.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
 type Controlled = GroupCommitPGliteInstance & {
   pg: PGlite;
@@ -70,9 +70,7 @@ function controlled(pg: PGlite): Controlled {
   return instance;
 }
 
-const MODELS = [
-  documentModelDocumentModelModule as unknown as DocumentModelModule,
-];
+const MODELS = [Sample as unknown as DocumentModelModule];
 
 describe("ReactorBuilder.withGroupCommitPGlite", () => {
   const dirs: string[] = [];
@@ -205,7 +203,7 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
         setTimeout(resolve, jobTimeoutMs + 300);
       });
     });
-    const job = await module.reactor.create(createDocModelDocument());
+    const job = await module.reactor.create(createSampleDocument());
 
     const seen = new Set<JobStatus>();
     await vi.waitFor(
@@ -285,7 +283,7 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
         if (event.jobId === startedJobId) writeReadyAt.push(Date.now());
       },
     );
-    const job = await module.reactor.create(createDocModelDocument());
+    const job = await module.reactor.create(createSampleDocument());
 
     const seen = new Set<JobStatus>();
     await vi.waitFor(
@@ -349,7 +347,7 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
     modules.push(module);
 
     const before = pg.syncs;
-    const job = await module.reactor.create(createDocModelDocument());
+    const job = await module.reactor.create(createSampleDocument());
     await settled(module, job.id);
     expect(pg.syncs).toBeGreaterThan(before);
   });
@@ -362,11 +360,9 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
 
     pg.hangNext = /select/i;
     await expect(
-      module.reactor.find({ type: "powerhouse/document-model" }),
+      module.reactor.find({ type: "test/sample" }),
     ).rejects.toThrow();
-    await module.reactor
-      .find({ type: "powerhouse/document-model" })
-      .catch(() => undefined);
+    await module.reactor.find({ type: "test/sample" }).catch(() => undefined);
 
     expect(unrecoverable).toHaveLength(1);
     expect(module.groupCommitStorage?.health.getStorageHealth()).toEqual({
@@ -388,9 +384,7 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
     });
 
     pg.hangNext = /select/i;
-    await module.reactor
-      .find({ type: "powerhouse/document-model" })
-      .catch(() => undefined);
+    await module.reactor.find({ type: "test/sample" }).catch(() => undefined);
 
     expect(await inspector.getStorageHealth()).toEqual({
       tracked: true,

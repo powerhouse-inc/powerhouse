@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ph } from "../../../src/definition/index.js";
-import { defineScalar } from "../../../src/definition/dsl/define-scalar.js";
+import { ph } from "@powerhousedao/shared/definition";
+import { defineScalar } from "@powerhousedao/shared/definition/dsl/define-scalar";
 
 export type Request = { readonly user: string | null };
 export type Info = { readonly path: string };

@@ -15,7 +15,7 @@ import {
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createDocModelDocument } from "../../factories.js";
+import { createSampleDocument } from "../../factories.js";
 import {
   createTestDatabase,
   deleteListCounts,
@@ -113,9 +113,7 @@ describe("purging a group [Postgres]", () => {
   }
 
   async function createReferencer(grants: Grant[]): Promise<string> {
-    const documentId = await create(
-      createDocModelDocument({ id: generateId() }),
-    );
+    const documentId = await create(createSampleDocument({ id: generateId() }));
     await succeeded(
       host.reactor,
       (
@@ -192,7 +190,7 @@ describe("purging a group [Postgres]", () => {
     ).revision.auth;
     await host.module.operationStore.apply(
       referencerId,
-      "powerhouse/document-model",
+      "test/sample",
       "auth",
       "main",
       revision,

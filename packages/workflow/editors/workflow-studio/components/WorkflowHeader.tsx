@@ -2,10 +2,6 @@
 // on/off, open the editor, and archive or delete behind the "…" menu. Stats come from the shared feed.
 import { useDispatch, useDocumentSafe } from "@powerhousedao/reactor-browser";
 import type { FileNode } from "@powerhousedao/shared/document-drive";
-import {
-  actions as workflowActions,
-  type WorkflowDocument,
-} from "document-models/workflow";
 import type { RunRecord } from "../../workflow-editor/runtime-client.js";
 import { DocumentLoadError } from "../../shared/DocumentErrorBoundary.js";
 import {
@@ -25,6 +21,10 @@ import { WorkflowMenu } from "./WorkflowMenu.js";
 import { describeTrigger } from "../../workflow-editor/ui/trigger-text.js";
 import { RunStrip } from "./chain.js";
 import { WorkflowSteps } from "./WorkflowSteps.js";
+import { Workflow } from "document-models/workflow";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const WORKFLOW_TYPE = "powerhouse/workflow";
 
@@ -84,7 +84,7 @@ export function WorkflowHeader(props: {
             published={Boolean(state.published)}
             status={state.status}
             onChange={(status) =>
-              dispatch(workflowActions.setWorkflowStatus({ status }))
+              dispatch(Workflow.actions.setWorkflowStatus({ status }))
             }
           />
           <Button variant="primary" onClick={props.onEdit}>

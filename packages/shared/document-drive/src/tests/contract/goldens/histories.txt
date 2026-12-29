@@ -1,0 +1,144 @@
+## every operation, base-reducer 1, 2, 3
+global 0 skip 0 SET_DRIVE_NAME vG7rc82t6Q0iPo+z8nKvu+0S2Rw=
+global 1 skip 0 SET_DRIVE_ICON S5osfgorWWV07p4r7Cg1FyowS7A=
+global 2 skip 0 ADD_FOLDER SGWMnrAHEMsweLs3tNP0B4NtWiY=
+global 3 skip 0 ADD_FOLDER PTxBXwjkLXyHQ9dhA6tj8iBeT1A=
+global 4 skip 0 ADD_FILE JBLJyJiTFmRBMBQP98rsEbSWe+g=
+global 5 skip 0 UPDATE_FILE qr96ici42cTza+b0WgDSGhMGYb8=
+global 6 skip 0 UPDATE_NODE WiBojs+PppuQXDzdCy/1zLOC6Yc=
+global 7 skip 0 COPY_NODE wGwPIDS60xlS+rVxxEbTOTwSegs=
+global 8 skip 0 MOVE_NODE sMrQYoSzC91oxXj3yJ4gVdKEssY=
+global 9 skip 0 DELETE_NODE RV7hsKiq8x/fbNm+Ujb2wJiA7yM=
+local 0 skip 0 SET_SHARING_TYPE eiQauTbe7i37dZGPpNGxi8NZNdY=
+local 1 skip 0 SET_AVAILABLE_OFFLINE BytegluEaQwAeCPglycIGxwNQA8=
+local 2 skip 0 ADD_LISTENER YXzovXJhIRz119nU/mLq4p3zJPg=
+local 3 skip 0 ADD_TRIGGER gPIkx/Dk5xtkKcI6ibCZAflT0xI=
+local 4 skip 0 REMOVE_LISTENER 9/ghCLV6hIryh4f9slk4BFru+ds=
+local 5 skip 0 REMOVE_TRIGGER BytegluEaQwAeCPglycIGxwNQA8=
+state.global {"name":"Drive","nodes":[{"id":"d2","name":"Jan (copy) 1","kind":"file","parentFolder":"f1","documentType":"test/other","slug":"d2"},{"id":"f1","name":"Reports","kind":"folder","parentFolder":null}],"icon":"icon.svg"}
+state.local {"listeners":[],"triggers":[],"sharingType":"public","availableOffline":true}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d1","documentType":"test/doc"}}
+signal {"type":"COPY_CHILD_DOCUMENT","input":{"id":"d1","newId":"d2"}}
+signal {"type":"DELETE_CHILD_DOCUMENT","input":{"id":"d1"}}
+
+## invalid inputs, base-reducer 1, 2, 3
+global 0 skip 0 ADD_FILE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"documentType\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+global 1 skip 0 ADD_FOLDER ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+global 2 skip 0 DELETE_NODE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+global 3 skip 0 UPDATE_FILE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+global 4 skip 0 UPDATE_NODE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received null\"\n  }\n]"
+global 5 skip 0 COPY_NODE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"targetId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+global 6 skip 0 MOVE_NODE ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"srcFolder\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+global 7 skip 0 SET_DRIVE_NAME ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Invalid input: expected string, received null\"\n  }\n]"
+global 8 skip 0 SET_DRIVE_ICON ufp4PcsrsEbXLBqwQAW6BLAg338= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"icon\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+local 0 skip 0 SET_SHARING_TYPE OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"type\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+local 1 skip 0 SET_AVAILABLE_OFFLINE OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"availableOffline\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received string\"\n  }\n]"
+local 2 skip 0 ADD_LISTENER OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"listener\",\n      \"block\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  },\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"listener\",\n      \"filter\"\n    ],\n    \"message\": \"Invalid input: expected object, received undefined\"\n  },\n  {\n    \"expected\": \"boolean\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"listener\",\n      \"system\"\n    ],\n    \"message\": \"Invalid input: expected boolean, received undefined\"\n  }\n]"
+local 3 skip 0 REMOVE_LISTENER OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"listenerId\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+local 4 skip 0 ADD_TRIGGER OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"PullResponder\"\n    ],\n    \"path\": [\n      \"trigger\",\n      \"type\"\n    ],\n    \"message\": \"Invalid input: expected \\\"PullResponder\\\"\"\n  }\n]"
+local 5 skip 0 REMOVE_TRIGGER OihutisKoog21ID8Kzk19+BOOms= error "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received null\"\n  }\n]"
+state.global {"name":"","nodes":[],"icon":null}
+state.local {"listeners":[],"triggers":[],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## refused or adjusted changes, base-reducer 1, 2, 3
+global 0 skip 0 ADD_FOLDER v6iI8kJ8Pp6r0XlDSnBiM2f+JO0=
+global 1 skip 0 ADD_FOLDER v6iI8kJ8Pp6r0XlDSnBiM2f+JO0= error "Node with id f1 already exists!"
+global 2 skip 0 ADD_FOLDER EtcQ07QYzwTuXUx6PjDTBLqf9q0=
+global 3 skip 0 ADD_FOLDER EtcQ07QYzwTuXUx6PjDTBLqf9q0= error "Invalid name: ''. Names must not be empty or contain control characters."
+global 4 skip 0 ADD_FOLDER pPk3+5wc9ZizeztVcZg0AEk/BFQ=
+global 5 skip 0 ADD_FILE pPk3+5wc9ZizeztVcZg0AEk/BFQ= error "Invalid name: 'tab\t'. Names must not be empty or contain control characters."
+global 6 skip 0 ADD_FILE 0kX3YLRKCq1oPv2l7XcZShiT14g=
+global 7 skip 0 ADD_FILE 0kX3YLRKCq1oPv2l7XcZShiT14g= error "Node with id d1 already exists!"
+global 8 skip 0 UPDATE_FILE aPoLh0arFVNlD6FTWoHiAXtSHRE=
+global 9 skip 0 UPDATE_FILE aPoLh0arFVNlD6FTWoHiAXtSHRE=
+global 10 skip 0 UPDATE_NODE aPoLh0arFVNlD6FTWoHiAXtSHRE=
+global 11 skip 0 UPDATE_NODE Dp+2no/+Xro6Va8pqqWnCIk+kqE=
+global 12 skip 0 UPDATE_NODE Dp+2no/+Xro6Va8pqqWnCIk+kqE=
+global 13 skip 0 MOVE_NODE Dp+2no/+Xro6Va8pqqWnCIk+kqE= error "Circular Reference Error: Attempting to move a node to its current parent folder"
+global 14 skip 0 MOVE_NODE aPoLh0arFVNlD6FTWoHiAXtSHRE=
+global 15 skip 0 MOVE_NODE aPoLh0arFVNlD6FTWoHiAXtSHRE= error "Circular Reference Error: Cannot move a folder to one of its descendants"
+global 16 skip 0 COPY_NODE aPoLh0arFVNlD6FTWoHiAXtSHRE= error "Node with id missing not found"
+global 17 skip 0 COPY_NODE aPoLh0arFVNlD6FTWoHiAXtSHRE= error "Node with id d1 already exists"
+global 18 skip 0 COPY_NODE i2cUlS+c3GXRSBniCuPXOX/bFx8=
+global 19 skip 0 DELETE_NODE i2cUlS+c3GXRSBniCuPXOX/bFx8= error "Node with id missing not found"
+local 0 skip 0 ADD_LISTENER e9dLIPrDyq08Z6yqviSkcL1YggI=
+local 1 skip 0 ADD_LISTENER e9dLIPrDyq08Z6yqviSkcL1YggI= error "A listener with Id: l1 already exists"
+local 2 skip 0 REMOVE_LISTENER e9dLIPrDyq08Z6yqviSkcL1YggI=
+local 3 skip 0 ADD_TRIGGER nRMVUYWun+BSoP1f70Oa9jh20Fk=
+local 4 skip 0 ADD_TRIGGER nRMVUYWun+BSoP1f70Oa9jh20Fk= error "A trigger with Id: t1 already exists"
+local 5 skip 0 REMOVE_TRIGGER nRMVUYWun+BSoP1f70Oa9jh20Fk=
+state.global {"name":"","nodes":[{"id":"d1","name":"A","kind":"file","parentFolder":null,"documentType":"test/doc"},{"id":"d2","name":"A (copy) 1","kind":"file","parentFolder":null,"documentType":"test/doc","slug":"d2"},{"id":"f1","name":"Not a file","kind":"folder","parentFolder":null},{"id":"f2","name":"Reports (copy) 1","kind":"folder","parentFolder":null},{"id":"f4","name":"Child","parentFolder":"f1","kind":"folder"}],"icon":null}
+state.local {"listeners":[{"listenerId":"l1","label":"Listener","block":false,"system":true,"filter":{"documentType":["*"],"documentId":["d1"],"scope":["global"],"branch":["main"]},"callInfo":{"transmitterType":"PullResponder","name":"pull","data":""}}],"triggers":[{"id":"t1","type":"PullResponder","data":{"listenerId":"l1","url":"http://localhost","interval":"3000"}}],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d1","documentType":"test/doc"}}
+signal {"type":"COPY_CHILD_DOCUMENT","input":{"id":"d1","newId":"d2"}}
+
+## optional fields and unknown keys, base-reducer 1, 2, 3
+global 0 skip 0 SET_DRIVE_ICON ufp4PcsrsEbXLBqwQAW6BLAg338=
+global 1 skip 0 SET_DRIVE_ICON ufp4PcsrsEbXLBqwQAW6BLAg338=
+global 2 skip 0 ADD_FOLDER KaKk98qIoUSaH8jJXT8hiPrikUk=
+global 3 skip 0 ADD_FILE j5zTBXs0men1UaKIcHwrcStZVT8=
+local 0 skip 0 ADD_LISTENER 2jLPRm4llXTO17FisMN4MBaOOsw=
+local 1 skip 0 ADD_TRIGGER IHPflO1TzV9csgVTE0mieTrryWw=
+local 2 skip 0 ADD_TRIGGER sTAg4HR3FamlE4bSyL/UGb5wnKI=
+state.global {"name":"","nodes":[{"id":"d1","name":"Extra","kind":"file","parentFolder":null,"documentType":"test/doc"},{"id":"f1","name":"Extra","parentFolder":null,"color":"red","kind":"folder"}],"icon":null}
+state.local {"listeners":[{"listenerId":"l1","label":null,"block":false,"system":false,"filter":{"documentType":null,"documentId":null,"scope":null,"branch":null},"callInfo":null}],"triggers":[{"id":"t1","type":"PullResponder","data":{"listenerId":"l1","url":"http://localhost","interval":"3000","color":"red"}},{"id":"t2","type":"PullResponder","data":null}],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d1","documentType":"test/doc"}}
+
+## a deleted folder, base-reducer 1, 2, 3
+global 0 skip 0 ADD_FOLDER v6iI8kJ8Pp6r0XlDSnBiM2f+JO0=
+global 1 skip 0 ADD_FOLDER nI24v7UTHKID582XfmrLmhOPing=
+global 2 skip 0 ADD_FILE wnM8QaiqRJCDq9Vk1xyUHWO29PI=
+global 3 skip 0 ADD_FILE QcXycXX0W3HPQLBz2ZwGMKHNeTA=
+global 4 skip 0 ADD_FILE 4D4O6Nn4TEacVnZkOBy8m3LpbEw=
+global 5 skip 0 DELETE_NODE ufp4PcsrsEbXLBqwQAW6BLAg338=
+state.global {"name":"","nodes":[],"icon":null}
+state.local {"listeners":[],"triggers":[],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d1","documentType":"test/doc"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d2","documentType":"test/doc"}}
+signal {"type":"CREATE_CHILD_DOCUMENT","input":{"id":"d3","documentType":"test/doc"}}
+signal {"type":"DELETE_CHILD_DOCUMENT","input":{"id":"d1"}}
+signal {"type":"DELETE_CHILD_DOCUMENT","input":{"id":"d3"}}
+signal {"type":"DELETE_CHILD_DOCUMENT","input":{"id":"d2"}}
+
+## undo and redo, base-reducer 1
+global 0 skip 0 SET_DRIVE_NAME ahxGued0nPbHrY2T6KkCaTNtwQc=
+global 3 skip 2 NOOP ahxGued0nPbHrY2T6KkCaTNtwQc=
+global 4 skip 0 ADD_FOLDER QLPjMdYK6UbCPN0PJ/CVfB2FXr8=
+global 5 skip 0 SET_DRIVE_NAME pQKeU1FPtyc40b5YZUd1EwF9ke0=
+local 1 skip 1 NOOP OihutisKoog21ID8Kzk19+BOOms=
+state.global {"name":"Three","nodes":[{"id":"f1","name":"Folder","kind":"folder","parentFolder":null}],"icon":null}
+state.local {"listeners":[],"triggers":[],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## undo and redo, base-reducer 2
+global 0 skip 0 SET_DRIVE_NAME ahxGued0nPbHrY2T6KkCaTNtwQc=
+global 1 skip 0 ADD_FOLDER QLPjMdYK6UbCPN0PJ/CVfB2FXr8=
+global 2 skip 0 SET_DRIVE_NAME nWyJKmzfO/PA5DDm5+psNCFlaYI=
+global 3 skip 1 NOOP 
+global 4 skip 1 NOOP 
+global 5 skip 0 SET_DRIVE_NAME kqIr5UFsgr89HKsmajhpJ5s9zlQ=
+local 0 skip 0 SET_AVAILABLE_OFFLINE eQNkQZGVHx8Gcmsl3LOUjpWzRSw=
+local 1 skip 1 NOOP 
+REDO throws Error: Cannot redo: no operations in the clipboard
+state.global {"name":"Three","nodes":[],"icon":null}
+state.local {"listeners":[],"triggers":[],"sharingType":"private","availableOffline":false}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## undo and redo, base-reducer 3
+global 0 skip 0 SET_DRIVE_NAME ahxGued0nPbHrY2T6KkCaTNtwQc=
+global 1 skip 0 ADD_FOLDER QLPjMdYK6UbCPN0PJ/CVfB2FXr8=
+global 2 skip 0 SET_DRIVE_NAME nWyJKmzfO/PA5DDm5+psNCFlaYI=
+global 3 skip 0 SET_DRIVE_NAME pQKeU1FPtyc40b5YZUd1EwF9ke0=
+local 0 skip 0 SET_AVAILABLE_OFFLINE eQNkQZGVHx8Gcmsl3LOUjpWzRSw=
+UNDO throws SubmittedUndoRefusedError: UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+UNDO throws SubmittedUndoRefusedError: UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+REDO throws SubmittedUndoRefusedError: REDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+UNDO throws SubmittedUndoRefusedError: UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+state.global {"name":"Three","nodes":[{"id":"f1","name":"Folder","kind":"folder","parentFolder":null}],"icon":null}
+state.local {"listeners":[],"triggers":[],"sharingType":"private","availableOffline":true}
+state.document {"hash":{"algorithm":"sha1","encoding":"base64"}}

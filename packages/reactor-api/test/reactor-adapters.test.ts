@@ -4,13 +4,13 @@ import {
   type DocumentModelModule,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { Sample } from "document-model/test/sample";
 import { describe, expect, it, vi } from "vitest";
 import * as adapters from "../src/graphql/reactor/adapters.js";
 import { PropagationMode as GqlPropagationMode } from "../src/graphql/reactor/gen/graphql.js";
 
 const createTestDocument = (): PHDocument => {
-  return documentModelDocumentModelModule.utils.createDocument();
+  return Sample.utils.createDocument();
 };
 
 describe("Reactor Adapters", () => {
@@ -208,12 +208,12 @@ describe("Reactor Adapters", () => {
 
   describe("validateDocumentModelAction", () => {
     it("should validate action against document model successfully", () => {
-      const action = documentModelDocumentModelModule.actions.setModelName({
+      const action = Sample.actions.setSampleName({
         name: "Test",
       });
 
       const result = adapters.validateDocumentModelAction(
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
+        Sample as unknown as DocumentModelModule,
         action,
       );
 
@@ -531,10 +531,10 @@ describe("Reactor Adapters", () => {
   describe("validateActions", () => {
     it("should validate multiple actions successfully", () => {
       const actions = [
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "Name 1",
         }),
-        documentModelDocumentModelModule.actions.setModelName({
+        Sample.actions.setSampleName({
           name: "Name 2",
         }),
       ];
@@ -542,8 +542,8 @@ describe("Reactor Adapters", () => {
       const result = adapters.validateActions(actions);
 
       expect(result).toHaveLength(2);
-      expect(result[0].type).toBe("SET_MODEL_NAME");
-      expect(result[1].type).toBe("SET_MODEL_NAME");
+      expect(result[0].type).toBe("SET_SAMPLE_NAME");
+      expect(result[1].type).toBe("SET_SAMPLE_NAME");
     });
 
     it("should reject when action structure is invalid", () => {

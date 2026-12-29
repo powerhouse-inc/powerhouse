@@ -146,7 +146,7 @@ describe("bounding the entries one remote's outbox holds", () => {
       {
         ...operationFor(documentId),
         documentId,
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         branch: "main",
         scope: "global",
         sourceRemote: "",
@@ -331,7 +331,7 @@ describe("bounding the entries one remote's outbox holds", () => {
           operation: operationFor(documentId),
           context: {
             documentId,
-            documentType: "powerhouse/document-model",
+            documentType: "test/sample",
             scope: "global",
             branch: "main",
             ordinal,

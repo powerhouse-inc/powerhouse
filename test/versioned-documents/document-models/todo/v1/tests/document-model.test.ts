@@ -1,115 +1,29 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import {
-  assertIsTodoDocument,
-  assertIsTodoState,
-  initialGlobalState,
-  initialLocalState,
-  isTodoDocument,
-  isTodoState,
-  todoDocumentType,
-  utils,
-} from "document-models/todo/v1";
 import { describe, expect, it } from "vitest";
-import { ZodError } from "zod";
+import { TodoV1 } from "../../index.js";
 
-describe("Todo Document Model", () => {
-  it("should create a new Todo document", () => {
+const { utils } = TodoV1;
+
+describe("Todo v1", () => {
+  it("creates a version 1 document with an empty list", () => {
     const document = utils.createDocument();
-
-    expect(document).toBeDefined();
-    expect(document.header.documentType).toBe(todoDocumentType);
+    expect(document.header.documentType).toBe("test/todo");
+    expect(document.state.document.version).toBe(1);
+    expect(document.state.global).toStrictEqual({ todos: [] });
+    expect(utils.isDocumentOfType(document)).toBe(true);
+    expect(utils.isStateOfType(document.state)).toBe(true);
   });
 
-  it("should create a new Todo document with a valid initial state", () => {
+  it("refuses a document of another type", () => {
     const document = utils.createDocument();
-    expect(document.state.global).toStrictEqual(initialGlobalState);
-    expect(document.state.local).toStrictEqual(initialLocalState);
-    expect(isTodoDocument(document)).toBe(true);
-    expect(isTodoState(document.state)).toBe(true);
+    document.header.documentType = "test/other";
+    expect(utils.isDocumentOfType(document)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(document)).toThrow();
   });
-  it("should reject a document that is not a Todo document", () => {
-    const wrongDocumentType = utils.createDocument();
-    wrongDocumentType.header.documentType = "the-wrong-thing-1234";
-    try {
-      expect(assertIsTodoDocument(wrongDocumentType)).toThrow();
-      expect(isTodoDocument(wrongDocumentType)).toBe(false);
-    } catch (error) {
-      expect(error).toBeInstanceOf(ZodError);
-    }
+
+  it("refuses a state without the todo list", () => {
+    const document = utils.createDocument();
+    const state = { ...document.state, global: { notWhat: "you want" } };
+    expect(utils.isStateOfType(state)).toBe(false);
+    expect(() => utils.assertIsStateOfType(state)).toThrow();
   });
-  const wrongState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongState.state.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isTodoState(wrongState.state)).toBe(false);
-    expect(assertIsTodoState(wrongState.state)).toThrow();
-    expect(isTodoDocument(wrongState)).toBe(false);
-    expect(assertIsTodoDocument(wrongState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const wrongInitialState = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  wrongInitialState.initialState.global = {
-    ...{ notWhat: "you want" },
-  };
-  try {
-    expect(isTodoState(wrongInitialState.state)).toBe(false);
-    expect(assertIsTodoState(wrongInitialState.state)).toThrow();
-    expect(isTodoDocument(wrongInitialState)).toBe(false);
-    expect(assertIsTodoDocument(wrongInitialState)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingIdInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingIdInHeader.header.id;
-  try {
-    expect(isTodoDocument(missingIdInHeader)).toBe(false);
-    expect(assertIsTodoDocument(missingIdInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingNameInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingNameInHeader.header.name;
-  try {
-    expect(isTodoDocument(missingNameInHeader)).toBe(false);
-    expect(assertIsTodoDocument(missingNameInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingCreatedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingCreatedAtUtcIsoInHeader.header.createdAtUtcIso;
-  try {
-    expect(isTodoDocument(missingCreatedAtUtcIsoInHeader)).toBe(false);
-    expect(assertIsTodoDocument(missingCreatedAtUtcIsoInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
-
-  const missingLastModifiedAtUtcIsoInHeader = utils.createDocument();
-  // @ts-expect-error - we are testing the error case
-  delete missingLastModifiedAtUtcIsoInHeader.header.lastModifiedAtUtcIso;
-  try {
-    expect(isTodoDocument(missingLastModifiedAtUtcIsoInHeader)).toBe(false);
-    expect(assertIsTodoDocument(missingLastModifiedAtUtcIsoInHeader)).toThrow();
-  } catch (error) {
-    expect(error).toBeInstanceOf(ZodError);
-  }
 });

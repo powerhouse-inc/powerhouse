@@ -3,7 +3,7 @@
     {
       "name": "rewind-stamped-before-window",
       "source": "load-rewind: re-appends a live row stamped before the conflict window",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -11,162 +11,102 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.030Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "y",
                 "name": "y"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.010Z",
-              "hash": "g9GX09v7zGIEy1AS1Yrp9LfHhN4=",
+              "hash": "dSTgfTLLlrsCZtip91ioRjtprOU=",
               "error": null
             },
             {
               "index": 2,
               "skip": 2,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "y",
                 "name": "y"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.010Z",
-              "hash": "g9GX09v7zGIEy1AS1Yrp9LfHhN4=",
+              "hash": "dSTgfTLLlrsCZtip91ioRjtprOU=",
               "error": null
             },
             {
               "index": 3,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.020Z",
-              "hash": "J2I2JPRGwHVoKOAwgbweAkGGLPA=",
+              "hash": "G6v1mGqFZd+cFeqeQ7gvAPzZ0kc=",
               "error": null
             },
             {
               "index": 4,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.030Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "y",
-                    "name": "y",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "y",
+                "name": "y"
+              },
+              {
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "x",
+                "name": "x"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "y",
-                    "name": "y",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "y",
+                "name": "y"
+              },
+              {
+                "id": "z",
+                "name": "z"
               }
             ]
           }
@@ -177,7 +117,7 @@
     {
       "name": "rewind-predecessor-rule",
       "source": "load-rewind: re-appends a live row the predecessor rule leaves out",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -185,200 +125,136 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.010Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
               "index": 2,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "c",
                 "name": "c"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.020Z",
-              "hash": "LB1j07Fgk31x+KnqAaatjo1TanA=",
+              "hash": "YoRvVycoCk8emuEAgZ4MjSx8/wk=",
               "error": null
             },
             {
               "index": 3,
               "skip": 3,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 4,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.010Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
               "index": 5,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#4",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#4",
               "input": {
                 "id": "d",
                 "name": "d"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.015Z",
-              "hash": "uWi91/TBc8/hBB0qNHT60SpQbsQ=",
+              "hash": "3EsYKeXG0hMrcr4fRP36SpCRqzQ=",
               "error": null
             },
             {
               "index": 6,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "c",
                 "name": "c"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.020Z",
-              "hash": "LB1j07Fgk31x+KnqAaatjo1TanA=",
+              "hash": "YoRvVycoCk8emuEAgZ4MjSx8/wk=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "b",
-                    "name": "b",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "d",
-                    "name": "d",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "c",
-                    "name": "c",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "a",
+                "name": "a"
+              },
+              {
+                "id": "b",
+                "name": "b"
+              },
+              {
+                "id": "d",
+                "name": "d"
+              },
+              {
+                "id": "c",
+                "name": "c"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "b",
-                    "name": "b",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "c",
-                    "name": "c",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "d",
-                    "name": "d",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "a",
+                "name": "a"
+              },
+              {
+                "id": "b",
+                "name": "b"
+              },
+              {
+                "id": "c",
+                "name": "c"
+              },
+              {
+                "id": "d",
+                "name": "d"
               }
             ]
           }
@@ -389,7 +265,7 @@
     {
       "name": "rewind-earlier-head",
       "source": "load-rewind: re-appends a row stored after the earlier head it rewinds to",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -397,213 +273,149 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "p",
                 "name": "p"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "VDgx/5awTieLo6qcC3Ceus/Mapw=",
+              "hash": "W3cpedWyysXURV9qfGDorznDOtY=",
               "error": null
             },
             {
               "index": 1,
               "skip": 1,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "q",
                 "name": "q"
               },
               "timestampUtcMs": "2026-01-01T00:00:59.990Z",
-              "hash": "zTC9Nh6j8avcSDhtkzpyz5e7u8Q=",
+              "hash": "lLiDA+1vKBY3r/poFluzVAME4i4=",
               "error": null
             },
             {
               "index": 2,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "p",
                 "name": "p"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "VDgx/5awTieLo6qcC3Ceus/Mapw=",
+              "hash": "W3cpedWyysXURV9qfGDorznDOtY=",
               "error": null
             },
             {
               "index": 3,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "r",
                 "name": "r"
               },
               "timestampUtcMs": "2026-01-01T00:00:59.980Z",
-              "hash": "zR7/Ww/dl2ukFZwvUStTJhcX9lw=",
+              "hash": "dlft3sMHPUrn2xdQAH3eY+jpM4o=",
               "error": null
             },
             {
               "index": 4,
               "skip": 4,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "r",
                 "name": "r"
               },
               "timestampUtcMs": "2026-01-01T00:00:59.980Z",
-              "hash": "zR7/Ww/dl2ukFZwvUStTJhcX9lw=",
+              "hash": "dlft3sMHPUrn2xdQAH3eY+jpM4o=",
               "error": null
             },
             {
               "index": 5,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#4",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#4",
               "input": {
                 "id": "s",
                 "name": "s"
               },
               "timestampUtcMs": "2026-01-01T00:00:59.985Z",
-              "hash": "AsHymZeJoRU+orRscVCpPKoq0h4=",
+              "hash": "/bOQumC6DUNDUmHuiqnsa/AsXjs=",
               "error": null
             },
             {
               "index": 6,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "q",
                 "name": "q"
               },
               "timestampUtcMs": "2026-01-01T00:00:59.990Z",
-              "hash": "zTC9Nh6j8avcSDhtkzpyz5e7u8Q=",
+              "hash": "lLiDA+1vKBY3r/poFluzVAME4i4=",
               "error": null
             },
             {
               "index": 7,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "p",
                 "name": "p"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "VDgx/5awTieLo6qcC3Ceus/Mapw=",
+              "hash": "W3cpedWyysXURV9qfGDorznDOtY=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "r",
-                    "name": "r",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "s",
-                    "name": "s",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "q",
-                    "name": "q",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "p",
-                    "name": "p",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "r",
+                "name": "r"
+              },
+              {
+                "id": "s",
+                "name": "s"
+              },
+              {
+                "id": "q",
+                "name": "q"
+              },
+              {
+                "id": "p",
+                "name": "p"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "p",
-                    "name": "p",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "q",
-                    "name": "q",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "r",
-                    "name": "r",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "s",
-                    "name": "s",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "p",
+                "name": "p"
+              },
+              {
+                "id": "q",
+                "name": "q"
+              },
+              {
+                "id": "r",
+                "name": "r"
+              },
+              {
+                "id": "s",
+                "name": "s"
               }
             ]
           }
@@ -614,7 +426,7 @@
     {
       "name": "rewind-moves-local-undo",
       "source": "load-rewind: keeps an undo the reshuffle moves on the operation it undid",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -622,14 +434,14 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2025-12-31T23:59:00.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
@@ -645,14 +457,14 @@
             {
               "index": 2,
               "skip": 2,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2025-12-31T23:59:30.000Z",
-              "hash": "kW2qff6sSozrx7q1GhYoNVHbBLc=",
+              "hash": "kx/e3+HvlHvM9omRIRp46k+7XNc=",
               "error": null
             },
             {
@@ -662,79 +474,27 @@
               "id": "NOOP#2",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "kW2qff6sSozrx7q1GhYoNVHbBLc=",
+              "hash": "kx/e3+HvlHvM9omRIRp46k+7XNc=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "z",
+                "name": "z"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "z",
+                "name": "z"
               }
             ]
           }
@@ -745,7 +505,7 @@
     {
       "name": "rewind-moves-peer-undo",
       "source": "load-rewind: keeps a peer's undo on the operation it undid",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -753,27 +513,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "w",
                 "name": "w"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.020Z",
-              "hash": "CwmC0kYP0vAjDUmf/zNxohBm130=",
+              "hash": "pEr8gMJuWofKPcUBsqIvQvdLr1E=",
               "error": null
             },
             {
@@ -789,98 +549,42 @@
             {
               "index": 3,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "w",
                 "name": "w"
               },
               "timestampUtcMs": "2026-01-01T00:01:00.020Z",
-              "hash": "CwmC0kYP0vAjDUmf/zNxohBm130=",
+              "hash": "pEr8gMJuWofKPcUBsqIvQvdLr1E=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "w",
-                    "name": "w",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "w",
+                "name": "w"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "w",
-                    "name": "w",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "w",
+                "name": "w"
               }
             ]
           }
@@ -891,7 +595,7 @@
     {
       "name": "append-peer-undo",
       "source": "load-append-undo: keeps a peer's undo on the operation it undid",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "undoing",
@@ -899,14 +603,14 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
@@ -921,62 +625,14 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
-              {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [],
-                "version": 1,
-                "changeLog": []
-              }
-            ]
+            "items": [],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
-              {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": []
-              }
-            ]
+            "items": []
           }
         },
         {
@@ -985,27 +641,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "l",
                 "name": "l"
               },
               "timestampUtcMs": "2026-01-01T00:00:02.000Z",
-              "hash": "XqPj7/Tg4Lt2TBD6Y7g/70gzU1A=",
+              "hash": "sdzde7aMsNJy7hgPygDwXbV7LHg=",
               "error": null
             },
             {
@@ -1020,74 +676,22 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "x",
+                "name": "x"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "x",
+                "name": "x"
               }
             ]
           }
@@ -1098,7 +702,7 @@
     {
       "name": "noop-headed-reshuffle-local",
       "source": "load-noop-head: derives the same state on every path as the live op set",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1106,40 +710,40 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:40.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "w",
                 "name": "w"
               },
               "timestampUtcMs": "2026-01-01T00:00:50.000Z",
-              "hash": "CwmC0kYP0vAjDUmf/zNxohBm130=",
+              "hash": "pEr8gMJuWofKPcUBsqIvQvdLr1E=",
               "error": null
             },
             {
               "index": 2,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "y",
                 "name": "y"
               },
               "timestampUtcMs": "2025-12-31T23:59:00.000Z",
-              "hash": "5ojfvt6JTViDM0YwnKqn2cgJNA4=",
+              "hash": "K7sg51NmKdX2Qmp6m3nHXJoDz9Q=",
               "error": null
             },
             {
@@ -1165,136 +769,76 @@
             {
               "index": 5,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#5",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#5",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2026-01-01T00:00:30.000Z",
-              "hash": "X6izJx80QnWn3EV/i4MEArgrCZ4=",
+              "hash": "/hmFHQBruZqDyPO7opqB4yqzeAY=",
               "error": null
             },
             {
               "index": 6,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:40.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
-              "error": "Module \"x\" already exists in the latest specification"
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
+              "error": "Item \"x\" already exists"
             },
             {
               "index": 7,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "w",
                 "name": "w"
               },
               "timestampUtcMs": "2026-01-01T00:00:50.000Z",
-              "hash": "CwmC0kYP0vAjDUmf/zNxohBm130=",
+              "hash": "pEr8gMJuWofKPcUBsqIvQvdLr1E=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "w",
-                    "name": "w",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "w",
+                "name": "w"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "w",
-                    "name": "w",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "w",
+                "name": "w"
               }
             ]
           }
@@ -1305,7 +849,7 @@
     {
       "name": "double-undo",
       "source": "effective-ops-rules (i): two consecutive UNDOs",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1313,27 +857,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
@@ -1358,62 +902,14 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
-              {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [],
-                "version": 1,
-                "changeLog": []
-              }
-            ]
+            "items": [],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
-              {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": []
-              }
-            ]
+            "items": []
           }
         }
       ],
@@ -1422,7 +918,7 @@
     {
       "name": "double-undo-then-reshuffle",
       "source": "effective-ops-rules (i): keeps both undone across a load reshuffle",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1430,27 +926,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
@@ -1476,27 +972,27 @@
             {
               "index": 4,
               "skip": 4,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#5",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#5",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2025-12-31T23:50:08.000Z",
-              "hash": "kW2qff6sSozrx7q1GhYoNVHbBLc=",
+              "hash": "kx/e3+HvlHvM9omRIRp46k+7XNc=",
               "error": null
             },
             {
               "index": 5,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
@@ -1506,91 +1002,35 @@
               "id": "NOOP#4",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:07.000Z",
-              "hash": "ruuODcnFCsYVEB6MuFwpzaSTKXY=",
+              "hash": "ooenWVV0QbKIvAZZGbftBwwi/fE=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "a",
+                "name": "a"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "a",
+                "name": "a"
               }
             ]
           }
@@ -1601,7 +1041,7 @@
     {
       "name": "double-undo-then-backdated-execute",
       "source": "effective-ops-rules (i): keeps both undone across a backdated execute",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1609,27 +1049,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
@@ -1655,40 +1095,40 @@
             {
               "index": 4,
               "skip": 4,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#5",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#5",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2025-12-31T23:50:09.000Z",
-              "hash": "kW2qff6sSozrx7q1GhYoNVHbBLc=",
+              "hash": "kx/e3+HvlHvM9omRIRp46k+7XNc=",
               "error": null
             },
             {
               "index": 5,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "ruuODcnFCsYVEB6MuFwpzaSTKXY=",
+              "hash": "ooenWVV0QbKIvAZZGbftBwwi/fE=",
               "error": null
             },
             {
               "index": 6,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "/TiR1KoQvY5c0lc1r71hqQ2rmi8=",
+              "hash": "eNu5kpY4JQPHOXL1TUDwQa+Pwc0=",
               "error": null
             },
             {
@@ -1698,103 +1138,43 @@
               "id": "NOOP#4",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:07.000Z",
-              "hash": "/TiR1KoQvY5c0lc1r71hqQ2rmi8=",
+              "hash": "eNu5kpY4JQPHOXL1TUDwQa+Pwc0=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "b",
-                    "name": "b",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "a",
+                "name": "a"
+              },
+              {
+                "id": "b",
+                "name": "b"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "b",
-                    "name": "b",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "a",
+                "name": "a"
+              },
+              {
+                "id": "b",
+                "name": "b"
               }
             ]
           }
@@ -1805,7 +1185,7 @@
     {
       "name": "undo-then-redo-refused",
       "source": "effective-ops-rules (ii): REDO is refused once the stream holds a NOOP marker",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1813,27 +1193,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
@@ -1848,74 +1228,22 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "a",
+                "name": "a"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "a",
+                "name": "a"
               }
             ]
           }
@@ -1926,7 +1254,7 @@
     {
       "name": "undo-reexecute-undo",
       "source": "effective-ops-rules (ii): one effective set when the undone action is executed again",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -1934,27 +1262,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "a",
                 "name": "a"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "3xSDpzObSY2G0x9y905d2UAsGww=",
+              "hash": "VOkAO/z2d+iCohe30oz4Zc6qpGo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "b",
                 "name": "b"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "rJp3uLY6e+7DG7NxJSYmF630eoI=",
+              "hash": "iB8hgBGKOkfETWqxtLQlC57X7VE=",
               "error": null
             },
             {
@@ -1970,14 +1298,14 @@
             {
               "index": 3,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#4",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#4",
               "input": {
                 "id": "b2",
                 "name": "b2"
               },
               "timestampUtcMs": "2026-01-01T00:00:07.000Z",
-              "hash": "joXNj1K023sJnpzWEoX660GM+k0=",
+              "hash": "FQ2TAFOvavmoheccrhukNQrwiLA=",
               "error": null
             },
             {
@@ -1992,74 +1320,22 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "a",
+                "name": "a"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "a",
-                    "name": "a",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "a",
+                "name": "a"
               }
             ]
           }
@@ -2070,7 +1346,7 @@
     {
       "name": "reshuffle-reappends-local-noop",
       "source": "effective-ops-rules (iii): an UNDO after a reshuffle re-appended a local NOOP",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2078,14 +1354,14 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2025-12-31T23:51:01.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
@@ -2101,14 +1377,14 @@
             {
               "index": 2,
               "skip": 2,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "m1",
                 "name": "m1"
               },
               "timestampUtcMs": "2025-12-31T23:50:04.000Z",
-              "hash": "oeuy6z7c+WxbWMebH5KyLsTMTVc=",
+              "hash": "FWLlhOAn1zvk+T6Tppsa7YRhCrE=",
               "error": null
             },
             {
@@ -2118,79 +1394,27 @@
               "id": "NOOP#2",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "oeuy6z7c+WxbWMebH5KyLsTMTVc=",
+              "hash": "FWLlhOAn1zvk+T6Tppsa7YRhCrE=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "m1",
+                "name": "m1"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "m1",
+                "name": "m1"
               }
             ]
           }
@@ -2203,7 +1427,7 @@
     {
       "name": "reshuffle-reappends-local-noop-over-two",
       "source": "effective-ops-rules (iii): the later UNDO is accepted and changes nothing",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2211,27 +1435,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2025-12-31T23:51:01.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "mx",
                 "name": "mx"
               },
               "timestampUtcMs": "2025-12-31T23:51:03.010Z",
-              "hash": "ZFm9Tjdzl6HdsCkWCj6Z1uXbF8M=",
+              "hash": "tveFAPOwysK9zy99rZ3h4bsQoy8=",
               "error": null
             },
             {
@@ -2247,27 +1471,27 @@
             {
               "index": 3,
               "skip": 3,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#4",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#4",
               "input": {
                 "id": "m1",
                 "name": "m1"
               },
               "timestampUtcMs": "2025-12-31T23:50:06.000Z",
-              "hash": "oeuy6z7c+WxbWMebH5KyLsTMTVc=",
+              "hash": "FWLlhOAn1zvk+T6Tppsa7YRhCrE=",
               "error": null
             },
             {
               "index": 4,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2025-12-31T23:51:01.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
@@ -2277,7 +1501,7 @@
               "id": "NOOP#3",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:05.000Z",
-              "hash": "N67bNV4JRswsAuY1vfOjLMdPUmg=",
+              "hash": "ilwZ4fAuLmFHBVNG4EFzMoF3hFw=",
               "error": null
             },
             {
@@ -2292,86 +1516,30 @@
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "m0",
-                    "name": "m0",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "m1",
+                "name": "m1"
+              },
+              {
+                "id": "m0",
+                "name": "m0"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m0",
-                    "name": "m0",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "m0",
+                "name": "m0"
+              },
+              {
+                "id": "m1",
+                "name": "m1"
               }
             ]
           }
@@ -2382,7 +1550,7 @@
     {
       "name": "content-headed-reshuffle",
       "source": "effective-ops-rules (iv): a content-headed reshuffle",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2390,124 +1558,68 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             },
             {
               "index": 1,
               "skip": 1,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "z",
                 "name": "z"
               },
               "timestampUtcMs": "2025-12-31T23:50:02.000Z",
-              "hash": "kW2qff6sSozrx7q1GhYoNVHbBLc=",
+              "hash": "kx/e3+HvlHvM9omRIRp46k+7XNc=",
               "error": null
             },
             {
               "index": 2,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "x",
                 "name": "x"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "LPCmj/EEpSlnfS2gzgMFXqf0QSY=",
+              "hash": "n1zfXZ2FLfuXrC41Vp9NvNQnV5o=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "z",
+                "name": "z"
+              },
+              {
+                "id": "x",
+                "name": "x"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "x",
-                    "name": "x",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "z",
-                    "name": "z",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "x",
+                "name": "x"
+              },
+              {
+                "id": "z",
+                "name": "z"
               }
             ]
           }
@@ -2518,7 +1630,7 @@
     {
       "name": "noop-headed-reshuffle-peer",
       "source": "effective-ops-rules (iv): a NOOP-headed reshuffle",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2526,27 +1638,27 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
               "index": 1,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "m1",
                 "name": "m1"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "LOzmNZhH8FX6b7QVnP0tPZdOXsU=",
+              "hash": "Sf6iyJ3RlFGxFG2eGB5rnY1LonU=",
               "error": null
             },
             {
@@ -2562,111 +1674,55 @@
             {
               "index": 3,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
-              "error": "Module \"m0\" already exists in the latest specification"
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
+              "error": "Item \"m0\" already exists"
             },
             {
               "index": 4,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#2",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#2",
               "input": {
                 "id": "m1",
                 "name": "m1"
               },
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "LOzmNZhH8FX6b7QVnP0tPZdOXsU=",
+              "hash": "Sf6iyJ3RlFGxFG2eGB5rnY1LonU=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m0",
-                    "name": "m0",
-                    "operations": [],
-                    "description": ""
-                  },
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "m0",
+                "name": "m0"
+              },
+              {
+                "id": "m1",
+                "name": "m1"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m0",
-                    "name": "m0",
-                    "description": "",
-                    "operations": []
-                  },
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "m0",
+                "name": "m0"
+              },
+              {
+                "id": "m1",
+                "name": "m1"
               }
             ]
           }
@@ -2677,7 +1733,7 @@
     {
       "name": "incoming-noop-sorts-first",
       "source": "load-noop-skip: keeps the reshuffle's skip when the NOOP sorts first",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2685,14 +1741,14 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2026-01-01T00:00:02.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
@@ -2722,67 +1778,19 @@
               "id": "NOOP#2",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "Fd20qtObIUDJwJHse6VqFK8ObWY=",
+              "hash": "7+hlmXJJuyAsdfyC/EvATaAkwV4=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
-              {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [],
-                "version": 1,
-                "changeLog": []
-              }
-            ]
+            "items": [],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
-              {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": []
-              }
-            ]
+            "items": []
           }
         }
       ],
@@ -2791,7 +1799,7 @@
     {
       "name": "local-noop-reappended",
       "source": "load-noop-skip: leaves a re-appended local NOOP's skip at zero",
-      "kind": "document-model",
+      "kind": "sample",
       "replicas": [
         {
           "name": "a",
@@ -2799,14 +1807,14 @@
             {
               "index": 0,
               "skip": 0,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#1",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#1",
               "input": {
                 "id": "m0",
                 "name": "m0"
               },
               "timestampUtcMs": "2026-01-01T00:00:02.000Z",
-              "hash": "aOTOXcXBpia6ygbwMxXOWtaplRk=",
+              "hash": "GwKXs/bP5fZS3k7+g/cTyuIMblo=",
               "error": null
             },
             {
@@ -2822,14 +1830,14 @@
             {
               "index": 2,
               "skip": 2,
-              "type": "ADD_MODULE",
-              "id": "ADD_MODULE#3",
+              "type": "ADD_ITEM",
+              "id": "ADD_ITEM#3",
               "input": {
                 "id": "m1",
                 "name": "m1"
               },
               "timestampUtcMs": "2026-01-01T00:00:01.000Z",
-              "hash": "oeuy6z7c+WxbWMebH5KyLsTMTVc=",
+              "hash": "FWLlhOAn1zvk+T6Tppsa7YRhCrE=",
               "error": null
             },
             {
@@ -2839,79 +1847,27 @@
               "id": "NOOP#2",
               "input": {},
               "timestampUtcMs": "2026-01-01T00:00:03.000Z",
-              "hash": "oeuy6z7c+WxbWMebH5KyLsTMTVc=",
+              "hash": "FWLlhOAn1zvk+T6Tppsa7YRhCrE=",
               "error": null
             }
           ],
           "served": {
-            "id": "",
             "name": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "extension": "",
-            "description": "",
-            "specifications": [
+            "items": [
               {
-                "state": {
-                  "local": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  },
-                  "global": {
-                    "schema": "",
-                    "examples": [],
-                    "initialValue": ""
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "operations": [],
-                    "description": ""
-                  }
-                ],
-                "version": 1,
-                "changeLog": []
+                "id": "m1",
+                "name": "m1"
               }
-            ]
+            ],
+            "description": ""
           },
           "replayDocument": {
-            "id": "",
             "name": "",
-            "extension": "",
             "description": "",
-            "author": {
-              "name": "",
-              "website": ""
-            },
-            "specifications": [
+            "items": [
               {
-                "version": 1,
-                "changeLog": [],
-                "state": {
-                  "global": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  },
-                  "local": {
-                    "schema": "",
-                    "initialValue": "",
-                    "examples": []
-                  }
-                },
-                "modules": [
-                  {
-                    "id": "m1",
-                    "name": "m1",
-                    "description": "",
-                    "operations": []
-                  }
-                ]
+                "id": "m1",
+                "name": "m1"
               }
             ]
           }

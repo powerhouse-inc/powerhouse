@@ -1,51 +1,57 @@
-import {
-  assertIsConnectionDocument,
-  assertIsConnectionState,
-  initialGlobalState,
-  initialLocalState,
-  isConnectionDocument,
-  isConnectionState,
-  utils,
-  connectionDocumentType,
-} from "document-models/connection/v1";
 import { describe, expect, it } from "vitest";
-import { ZodError } from "zod";
+import { Connection } from "../../index.js";
 
-describe("Connection Document Model", () => {
-  it("creates a document with the Connection type and initial state", () => {
+const { documentModel, utils } = Connection;
+
+describe("Connection v1", () => {
+  it("creates a version 1 connection with no connector", () => {
     const document = utils.createDocument();
-    expect(document.header.documentType).toBe(connectionDocumentType);
-    expect(document.state.global).toStrictEqual(initialGlobalState);
-    expect(document.state.local).toStrictEqual(initialLocalState);
-    expect(isConnectionDocument(document)).toBe(true);
-    expect(isConnectionState(document.state)).toBe(true);
-    expect(() => assertIsConnectionDocument(document)).not.toThrow();
+    expect(document.header.documentType).toBe("powerhouse/connection");
+    expect(document.state.document.version).toBe(1);
+    expect(document.state.global).toStrictEqual({
+      name: "",
+      connectorId: "",
+      authType: "NONE",
+      config: {},
+      secretRefs: [],
+      status: "UNCONFIGURED",
+      lastCheckedAt: null,
+      lastError: null,
+      accountLabel: null,
+    });
+    expect(utils.isDocumentOfType(document)).toBe(true);
+    expect(utils.isStateOfType(document.state)).toBe(true);
   });
 
-  it("rejects a document of another type", () => {
-    const document = utils.createDocument();
-    document.header.documentType = "the-wrong-thing-1234";
-    expect(isConnectionDocument(document)).toBe(false);
-    expect(() => assertIsConnectionDocument(document)).toThrow();
+  it("keeps the operation types stored documents hold", () => {
+    const types = documentModel.global.specifications
+      .at(-1)
+      ?.modules.flatMap((module) => module.operations.map(({ name }) => name))
+      .sort();
+    expect(types).toEqual([
+      "RECORD_CHECK_RESULT",
+      "REMOVE_CONFIG_VALUE",
+      "REMOVE_SECRET_REF",
+      "SET_ACCOUNT_LABEL",
+      "SET_CONFIG",
+      "SET_CONFIG_VALUE",
+      "SET_CONNECTION_NAME",
+      "SET_CONNECTOR",
+      "SET_SECRET_REF",
+    ]);
   });
 
-  it("rejects a document whose global state has the wrong shape", () => {
+  it("refuses a document of another type", () => {
     const document = utils.createDocument();
-    // @ts-expect-error - testing the error case
-    document.state.global = { notWhat: "you want" };
-    expect(isConnectionState(document.state)).toBe(false);
-    expect(() => assertIsConnectionState(document.state)).toThrow(ZodError);
-    expect(isConnectionDocument(document)).toBe(false);
-    expect(() => assertIsConnectionDocument(document)).toThrow(ZodError);
+    document.header.documentType = "powerhouse/workflow";
+    expect(utils.isDocumentOfType(document)).toBe(false);
+    expect(() => utils.assertIsDocumentOfType(document)).toThrow();
   });
 
-  it.each(["id", "name", "createdAtUtcIso", "lastModifiedAtUtcIso"] as const)(
-    "rejects a document whose header lacks %s",
-    (field) => {
-      const document = utils.createDocument();
-      delete (document.header as Partial<typeof document.header>)[field];
-      expect(isConnectionDocument(document)).toBe(false);
-      expect(() => assertIsConnectionDocument(document)).toThrow(ZodError);
-    },
-  );
+  it("refuses a state without the connection fields", () => {
+    const document = utils.createDocument();
+    const state = { ...document.state, global: { notWhat: "you want" } };
+    expect(utils.isStateOfType(state)).toBe(false);
+    expect(() => utils.assertIsStateOfType(state)).toThrow();
+  });
 });

@@ -296,6 +296,9 @@ export function migrationProject(input: Input): Project {
       paths: Object.fromEntries(
         input.aliases.map((alias) => [`${alias}/*`, [`/${input.modelsDir}/*`]]),
       ),
+      // Custom code may be JavaScript. Without allowJs it stays out of the
+      // program, and reading a symbol inside one of its class bodies throws.
+      allowJs: true,
     },
   });
   for (const [path, text] of input.files) {
@@ -389,7 +392,7 @@ export function sourceFile(
       path,
       1,
       `${path} does not exist.`,
-      "Restore the file, or regenerate the model with ph generate before migrating it.",
+      "Restore the file, then migrate again. The `ph generate` of the Powerhouse version the project used before the upgrade can write it again from the model's specification.",
     );
   }
   return project.createSourceFile(`/${path}`, text);

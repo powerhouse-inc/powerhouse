@@ -1,0 +1,13 @@
+@layer properties, theme, base, components, external-packages, utilities;
+@import "tailwindcss";
+@import "@powerhousedao/connect/tailwind.css";
+
+:root {
+  --background: rgb(240, 248, 255);
+  --foreground: rgb(8, 47, 73);
+}
+
+.dark {
+  --background: rgb(12, 20, 58);
+  --foreground: rgb(225, 237, 255);
+}

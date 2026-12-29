@@ -496,6 +496,25 @@ describe("filterDomainOperations", () => {
     expect(result).not.toHaveProperty("document");
     expect(result).not.toHaveProperty("auth");
   });
+
+  it("keeps the model's own document rows, and none that was refused", () => {
+    const row = (index: number, type: string, extra?: Partial<Operation>) => {
+      const op = createFakeOperation(index, "document");
+      return { ...op, ...extra, action: { ...op.action, type } };
+    };
+    const added = row(2, "ADD_FOLDER");
+
+    expect(
+      filterDomainOperations({
+        document: [
+          createCreateDocumentOperation(),
+          row(1, "ADD_RELATIONSHIP"),
+          added,
+          row(3, "ADD_FOLDER", { deniedReason: "no grant" }),
+        ],
+      }),
+    ).toEqual({ document: [added] });
+  });
 });
 
 describe("withoutUndoneOperations", () => {
@@ -593,6 +612,21 @@ describe("splitAtUpgradeBoundaries", () => {
 
     expect(segments).toHaveLength(1);
     expect(segments[0].upgradeTo).toBeUndefined();
+  });
+
+  it("does not dispatch denied or failed upgrades on import", () => {
+    const ops: DocumentOperations = {
+      global: [createFakeOperation(0), createFakeOperation(1)],
+      document: [
+        createCreateDocumentOperation(),
+        { ...midHistoryUpgrade(1, 2), deniedReason: "denied" },
+        { ...midHistoryUpgrade(2, 2), error: "failed" },
+      ],
+    };
+
+    expect(splitAtUpgradeBoundaries(ops)).toEqual([
+      { operations: { global: ops.global } },
+    ]);
   });
 
   it("splits at a mid-history upgrade using its revision snapshot", () => {

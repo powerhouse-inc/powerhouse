@@ -21,7 +21,7 @@ to it. `ph-cli` is where the commands actually live.
 
 | Group | Commands |
 |---|---|
-| **Generate** | `generate`, `generate-all`, `generate-document-model`, `generate-editor`, `generate-processor`, `generate-subgraph`, `generate-app`, `generate-migration-file` |
+| **Generate** | `generate`, `generate-document-model`, `generate-editor`, `generate-processor`, `generate-subgraph`, `generate-app`, `generate-migration-file` |
 | **Project** | `init`, `build`, `migrate`, `inspect`, `list` |
 | **Packages** | `install`, `uninstall`, `publish`, `unpublish` |
 | **Services** | `connect`, `switchboard`, `service`, `vetra` |
@@ -79,9 +79,9 @@ This CLI is the entry point for three heavy e2e harnesses:
 
 | Harness | Root script | What it proves |
 |---|---|---|
-| `test/codegen` | `pnpm test:codegen` | 18 bun-test suites that run `ph generate`, then typecheck and build the output |
+| `test/codegen` | `pnpm test:codegen` | 15 bun-test suites that run `ph generate`, then typecheck and build the output |
 | `test/package-e2e` | `pnpm test:e2e:package` | `ph init` → `ph generate` → `ph publish` → `ph install` → run, with a Dockerised registry and Playwright |
-| `test/vetra-e2e` | `pnpm test:e2e:vetra` | Playwright through the full Vetra studio, driven by `ph vetra` |
+| `test/vetra-e2e` | `pnpm test:e2e:vetra` | Playwright through the full Vetra studio, driven by `ph dev` |
 | `test/recipes-e2e` | `pnpm test:e2e:recipes` | Executes the CLI recipes the academy documents |
 
 Plus `.github/workflows/test-package-managers.yml`, which exercises the CLI under
@@ -119,6 +119,6 @@ process. That is why the root `pnpm build` filter list builds `apps/*` **before*
 | `ph-cmd` | The user-facing `ph` binary; finds the project's `ph-cli` and forwards |
 | `codegen` | Every `generate` subcommand delegates to it |
 | `builder-tools` | `ph build`, `ph connect build`, `ph connect preview` use its Vite config and plugins |
-| `vetra` | `ph vetra` boots the studio; the same codegen path runs reactively there |
+| `vetra` | `ph dev` boots the studio; the same codegen path runs reactively there |
 | `registry` | `install` / `publish` / `unpublish` / `registry-login` talk to it over the npm protocol |
 | `test/*` | Depended on as a devDependency by `package-e2e`, `vetra-e2e`, `test-consumer-project`, `versioned-documents`, and as a runtime dep by `test/codegen` |

@@ -1,6 +1,6 @@
 {
   "name": "document-model",
-  "version": "6.3.0-dev.39",
+  "version": "6.4.0-next.19",
   "license": "AGPL-3.0-only",
   "private": false,
   "files": [
@@ -27,6 +27,11 @@
       "source": "./mock.ts",
       "import": "./dist/mock.js",
       "types": "./dist/mock.d.ts"
+    },
+    "./test/sample": {
+      "source": "./test/sample-model.ts",
+      "import": "./dist/test/sample-model.js",
+      "types": "./dist/test/sample-model.d.ts"
     },
     "./test": {
       "source": "./test/index.ts",

@@ -98,8 +98,8 @@ async function buildReactor(signer: ISigner): Promise<State> {
   // both executor modes.
   builder.withDocumentModelSources([
     {
-      packageName: "document-model",
-      exportName: "documentModelDocumentModelModule",
+      packageName: "document-model/test/sample",
+      exportName: "Sample",
     },
     {
       packageName: "@powerhousedao/shared/document-drive",

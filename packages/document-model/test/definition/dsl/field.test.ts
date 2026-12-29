@@ -1,13 +1,13 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { DefinitionError } from "../../../src/definition/kernel/diagnostics.js";
-import { ph } from "../../../src/definition/dsl/field.js";
+import { DefinitionError } from "@powerhousedao/shared/definition/kernel/diagnostics";
+import { ph } from "@powerhousedao/shared/definition/dsl/field";
 import type {
   GraphQLIdentity,
   InputObjectOf,
   OutputOf,
-} from "../../../src/definition/dsl/types.js";
-import { resolveReference } from "../../../src/definition/dsl/zod.js";
+} from "@powerhousedao/shared/definition/dsl/types";
+import { resolveReference } from "@powerhousedao/shared/definition/dsl/zod";
 
 function rejection(action: () => unknown): DefinitionDiagnostic {
   try {

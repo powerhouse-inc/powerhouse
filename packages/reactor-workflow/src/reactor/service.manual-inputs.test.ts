@@ -1,11 +1,11 @@
 // The manual trigger's inputs: a fire's payload is checked and coerced against
 // the published trigger, and the picker reads their types before any run.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Documents } from "../../test/helpers/documents.js";
 import { testRuntime } from "../../test/helpers/runtime.js";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
 import type { WorkflowRuntimeService } from "./service.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 const PUBLISHED_AT = "2026-10-28T10:00:00.000Z";
@@ -34,14 +34,14 @@ describe("manual trigger inputs", () => {
     service = testRuntime({ reactorClient: documents.client() as never });
     documents.apply(
       "wf-inputs",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: { inputs: INPUTS },
       }),
-      actions.addStep({
+      Workflow.actions.addStep({
         id: "a",
         key: "check",
         name: "Check",
@@ -50,9 +50,9 @@ describe("manual trigger inputs", () => {
         actionName: "assert",
         config: { value: "{{trigger.payload.email}}" },
       }),
-      actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.addEdge({ id: "e1", from: "t1", to: "a", port: "next" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
   });
 
@@ -112,15 +112,15 @@ describe("manual trigger inputs", () => {
   it("leaves a scheduled or webhook firing alone", async () => {
     documents.apply(
       "wf-inputs-webhook",
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: { inputs: INPUTS },
       }),
-      actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({ publishedAt: PUBLISHED_AT }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
     const result = await service.fire(
       "wf-inputs-webhook",

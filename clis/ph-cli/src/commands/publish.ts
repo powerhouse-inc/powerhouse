@@ -135,9 +135,9 @@ This command:
           await checkNpmAuth(registryUrl);
         } catch {
           console.error(`Not authenticated with registry: ${registryUrl}`);
-          console.error(
-            `Run: ph login (recommended) or npm adduser --registry ${registryUrl}`,
-          );
+          // Which Renown login is missing (see requireRenownLogin).
+          console.error((err as Error).message);
+          console.error(`Or: npm adduser --registry ${registryUrl}`);
           process.exit(1);
         }
       }

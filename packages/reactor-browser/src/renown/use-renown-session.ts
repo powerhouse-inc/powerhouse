@@ -48,6 +48,10 @@ export function useRenownSessionCookie(
       let cancelled = false;
       void (async () => {
         try {
+          // Names no host (F3g): the cookie goes to this app's own server,
+          // whose verifyRenownSession reads no audience set; an F3g host
+          // refuses it (audience-missing), so a server that holds it cannot
+          // act as the user at one.
           const token = await renown!.getBearerToken({ expiresIn });
           await fetch(endpoint, {
             method: "POST",

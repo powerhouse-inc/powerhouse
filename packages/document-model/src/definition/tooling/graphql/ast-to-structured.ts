@@ -14,7 +14,7 @@ import type {
   NamedGraphQLTypeDefinition,
   TypeReferenceDefinition,
 } from "@powerhousedao/shared/document-model";
-import { foldTypeExtensions } from "../../kernel/graphql-ast.js";
+import { foldTypeExtensions } from "@powerhousedao/shared/definition/kernel";
 
 /** graphql-js's reason for a bare `@deprecated`. */
 const DEFAULT_DEPRECATION_REASON = "No longer supported";

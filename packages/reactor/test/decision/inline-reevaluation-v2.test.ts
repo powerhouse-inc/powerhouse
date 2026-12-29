@@ -1,18 +1,20 @@
+import {
+  type SampleDocument,
+  addItem,
+  Sample,
+} from "document-model/test/sample";
 import type {
   Action,
-  DocumentModelDocument,
   Grant,
   Operation,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   generateId,
   initializeAuth,
   removeGrant,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule, IReactor } from "../../src/core/types.js";
@@ -44,20 +46,16 @@ function stamp(second: number): string {
 
 function builder(featureFlags: Partial<ReactorFeatureFlags> = {}) {
   return new ReactorBuilder()
-    .withDocumentModelSources([
-      documentModelDocumentModelModule as never,
-      driveDocumentModelModule as never,
-    ])
+    .withDocumentModelSources([Sample, driveDocumentModelModule])
     .withExecutorConfig({ featureFlags })
     .withTrustPolicy(TRUST_ANY_SIGNER);
 }
 
 function v2Document() {
-  return withSignaturePolicy(
-    documentModelDocumentModelModule.utils.createDocument(),
-    "legacy",
-    { id: generateId(), protocolVersions: { "base-reducer": 2 } },
-  );
+  return withSignaturePolicy(Sample.utils.createDocument(), "legacy", {
+    id: generateId(),
+    protocolVersions: { "base-reducer": 2 },
+  });
 }
 
 // A write or load that starts a re-evaluation reports the rows it re-appends.
@@ -130,10 +128,8 @@ describe("inline re-evaluation on base-reducer 2", () => {
   }
 
   async function modules(docId: string): Promise<string[]> {
-    const served = await gated.reactor.get<DocumentModelDocument>(docId);
-    return served.state.global.specifications[0].modules.map(
-      (entry) => entry.id,
-    );
+    const served = await gated.reactor.get<SampleDocument>(docId);
+    return served.state.global.items.map((entry) => entry.id);
   }
 
   async function headModules(docId: string): Promise<string[]> {
@@ -141,8 +137,8 @@ describe("inline re-evaluation on base-reducer 2", () => {
       docId,
       "global",
       "main",
-    )) as DocumentModelDocument;
-    return head.state.global.specifications[0].modules.map((entry) => entry.id);
+    )) as SampleDocument;
+    return head.state.global.items.map((entry) => entry.id);
   }
 
   async function deniedModules(docId: string): Promise<string[]> {
@@ -165,12 +161,12 @@ describe("inline re-evaluation on base-reducer 2", () => {
     await execute(
       open,
       docId,
-      await signed(addModule({ id: "m1", name: "m1" }), 2, WRITER, docId),
+      await signed(addItem({ id: "m1", name: "m1" }), 2, WRITER, docId),
     );
     await execute(
       open,
       docId,
-      await signed(addModule({ id: "m2", name: "m2" }), 3, ADMIN, docId),
+      await signed(addItem({ id: "m2", name: "m2" }), 3, ADMIN, docId),
     );
 
     await copy(docId, "document");
@@ -201,7 +197,7 @@ describe("inline re-evaluation on base-reducer 2", () => {
     await execute(
       gated.reactor,
       docId,
-      await signed(addModule({ id: "m1", name: "m1" }), 5, WRITER, docId),
+      await signed(addItem({ id: "m1", name: "m1" }), 5, WRITER, docId),
     );
     expect(await modules(docId)).toEqual(["m1"]);
 

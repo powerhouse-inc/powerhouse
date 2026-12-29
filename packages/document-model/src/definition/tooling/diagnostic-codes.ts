@@ -1,5 +1,5 @@
-import { defineDiagnosticCatalog } from "../kernel/diagnostics.js";
-import { modelDiagnostics } from "../model/diagnostic-codes.js";
+import { defineDiagnosticCatalog } from "@powerhousedao/shared/definition/kernel";
+import { modelDiagnostics } from "@powerhousedao/shared/definition/internal";
 
 export const toolingDiagnostics = defineDiagnosticCatalog(
   {

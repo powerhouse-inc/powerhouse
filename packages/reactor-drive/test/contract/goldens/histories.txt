@@ -1,0 +1,69 @@
+## state operations, base-reducer 1, 2, 3
+global 0 skip 0 SET_DRIVE_NAME {"name":"Drive"} UI/IlBZ1pPvIPFQzGvZP0nPh84A=
+global 1 skip 0 SET_DRIVE_ICON {"icon":"icon.svg"} bS96+ydFBOHkns7p+h+GL3g98vE=
+global 2 skip 0 SET_DRIVE_ICON {"icon":null} UI/IlBZ1pPvIPFQzGvZP0nPh84A=
+global 3 skip 0 SET_DRIVE_ICON {} iKY+mEKpkKs7xntK+NKb7gZpL9k=
+local 0 skip 0 SET_SHARING_TYPE {"sharingType":"PUBLIC"} Drynf+MT5c/WOxgRy+jzGhOKKts=
+local 1 skip 0 SET_AVAILABLE_OFFLINE {"availableOffline":true,"color":"red"} iUHljJdhmcQAFEP91xvGPYTRo5Y=
+local 2 skip 0 SET_AVAILABLE_OFFLINE {"availableOffline":false} Drynf+MT5c/WOxgRy+jzGhOKKts=
+state.global {"name":"Drive","icon":"<undefined>"}
+state.local {"sharingType":"PUBLIC","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## folder operations, base-reducer 1, 2, 3
+document 2 skip 0 ADD_FOLDER {"folderId":"f1","parentFolderId":null,"name":"Reports"} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 3 skip 0 UPDATE_FOLDER {"folderId":"f1","name":"Archive"} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 4 skip 0 REMOVE_FOLDER {"folderId":"f1"} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 5 skip 0 ADD_FOLDER {"id":"f2","name":"Old shape","parentFolder":null} xY7c9LTQetDEgrquYl+LpCjZufE=
+state.global {"name":"","icon":null}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## folder operations with invalid inputs, base-reducer 1, 2, 3
+document 2 skip 0 ADD_FOLDER {"folderId":"f1"} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 3 skip 0 UPDATE_FOLDER {"name":"No id"} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 4 skip 0 REMOVE_FOLDER {} xY7c9LTQetDEgrquYl+LpCjZufE=
+document 5 skip 0 REMOVE_FOLDER null xY7c9LTQetDEgrquYl+LpCjZufE=
+state.global {"name":"","icon":null}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## folder operations sent as global, base-reducer 1, 2, 3
+global 0 skip 0 ADD_FOLDER {"folderId":"f1","parentFolderId":null,"name":"Reports"} EX73iHtaKCGh2xT3bCAuqrBJTtc=
+global 1 skip 0 UPDATE_FOLDER {"folderId":"f1","name":"Archive"} EX73iHtaKCGh2xT3bCAuqrBJTtc=
+global 2 skip 0 REMOVE_FOLDER {"folderId":"f1"} EX73iHtaKCGh2xT3bCAuqrBJTtc=
+global 3 skip 0 ADD_FOLDER {"id":"f2","name":"Old shape","parentFolder":null} EX73iHtaKCGh2xT3bCAuqrBJTtc=
+state.global {"name":"","icon":null}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## undo and redo, base-reducer 1
+global 0 skip 0 SET_DRIVE_NAME {"name":"One"} Mm9nL1f4W32T5pyzbZdekVWmAc4=
+global 2 skip 1 NOOP {} Mm9nL1f4W32T5pyzbZdekVWmAc4=
+global 4 skip 1 NOOP {} Mm9nL1f4W32T5pyzbZdekVWmAc4=
+global 5 skip 0 SET_DRIVE_ICON {"icon":"i"} VwdTjch/cUaF7gKSjq1Hb7Uxbf0=
+state.global {"name":"One","icon":"i"}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## undo and redo, base-reducer 2
+global 0 skip 0 SET_DRIVE_NAME {"name":"One"} Mm9nL1f4W32T5pyzbZdekVWmAc4=
+global 1 skip 0 SET_DRIVE_NAME {"name":"Two"} bCkyIpPBkHX2VWb2yyiDR6eLUuM=
+global 2 skip 1 NOOP {} 
+global 3 skip 1 NOOP {} 
+global 4 skip 0 SET_DRIVE_ICON {"icon":"i"} RC5DmJS1mWJDDqQ8iA3/KYSxXDY=
+REDO throws Error: Cannot redo: no operations in the clipboard
+state.global {"name":"","icon":"i"}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}
+
+## undo and redo, base-reducer 3
+global 0 skip 0 SET_DRIVE_NAME {"name":"One"} Mm9nL1f4W32T5pyzbZdekVWmAc4=
+global 1 skip 0 SET_DRIVE_NAME {"name":"Two"} bCkyIpPBkHX2VWb2yyiDR6eLUuM=
+global 2 skip 0 SET_DRIVE_ICON {"icon":"i"} 9SqTx6X/PMy1NsLcUfJcTe/x4FA=
+UNDO throws SubmittedUndoRefusedError: UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+REDO throws SubmittedUndoRefusedError: REDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+UNDO throws SubmittedUndoRefusedError: UNDO cannot be submitted to document <id>: its base reducer undoes by RETRACT of a target, which IReactorClient.undo and redo resolve and sign
+state.global {"name":"Two","icon":"i"}
+state.local {"sharingType":"private","availableOffline":false}
+state.document {"version":1,"hash":{"algorithm":"sha1","encoding":"base64"}}

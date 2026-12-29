@@ -11,7 +11,7 @@ export {
   type IReactorInspectionSource,
   type ReactorInspectionOptions,
 } from "./source.js";
-export { isListedAdmin } from "../../services/authorization.service.js";
+export { isConfiguredOperator as isListedAdmin } from "../../services/authorization.service.js";
 export { InspectionSubgraph } from "./subgraph.js";
 export {
   DEFAULT_INSPECTION_THROTTLE,

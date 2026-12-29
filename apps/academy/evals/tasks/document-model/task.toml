@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "document-model"
+goal = "Export a working Reading List model and test ADD_BOOK."
+scope = "docs-next"
+primary = "document-models/create-a-document-model"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = [

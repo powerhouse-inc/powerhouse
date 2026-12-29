@@ -1,0 +1,14 @@
+[
+  {
+    "type": "ADD_STOP",
+    "input": { "id": "job-36", "address": "22 Park St", "window": "08:30" }
+  },
+  {
+    "type": "ADD_STOP",
+    "input": { "id": "job-14", "address": "79 Broad Ave", "window": "09:15" }
+  },
+  {
+    "type": "ADD_STOP",
+    "input": { "id": "job-92", "address": "107 Canal St", "window": "11:00" }
+  }
+]

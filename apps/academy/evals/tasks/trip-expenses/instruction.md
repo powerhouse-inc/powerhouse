@@ -1,0 +1,3 @@
+We’re replacing the shared travel spreadsheet. Starting from this empty Powerhouse project, let me create an Expense Report in Connect and add a description and a positive amount in US dollars for each expense. Label the fields “Description” and “Amount (USD)” and the button “Add expense”. Show the total in dollars when I reopen the report.
+
+Our mobile client will send `ADD_EXPENSE` to `project/expense-report` with `description` and integer `amountCents`. Reject zero and negative amounts in the model, even if they bypass the form. Finance needs the Switchboard query `expenseTotalCents(reportId)` to return the total for just that report. A $12.80 train fare and a $35 hotel fee should return 4780. Include tests for the total and rejected expenses.

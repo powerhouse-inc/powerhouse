@@ -1,257 +1,59 @@
-import { generateMock } from "document-model/mock";
-import {
-  addTodo,
-  AddTodoInputSchema,
-  isTodoDocument,
-  reducer,
-  removeTodo,
-  RemoveTodoInputSchema,
-  updateTodo,
-  UpdateTodoInputSchema,
-  utils,
-} from "document-models/todo/v1";
-import { editTitle, EditTitleInputSchema } from "document-models/todo/v2";
 import { describe, expect, it } from "vitest";
+import { TodoV2 } from "../../index.js";
 
-describe("TodoOperationsOperations", () => {
-  it("should handle addTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(AddTodoInputSchema());
+const { actions, reducer, utils } = TodoV2;
 
-    const updatedDocument = reducer(document, addTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("ADD_TODO");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
+describe("Todo v2 operations", () => {
+  it("keeps the version 1 operations", () => {
+    let document = utils.createDocument();
+    document = reducer(
+      document,
+      actions.addTodo({ id: "a", title: "Buy milk", completed: false }),
     );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
+    document = reducer(
+      document,
+      actions.addTodo({ id: "b", title: "Walk the dog", completed: false }),
+    );
+    document = reducer(
+      document,
+      actions.updateTodo({ id: "a", title: "Buy oat milk", completed: true }),
+    );
+    document = reducer(document, actions.removeTodo({ id: "b" }));
+    expect(document.state.global.todos).toStrictEqual([
+      { id: "a", title: "Buy oat milk", completed: true },
+    ]);
+    expect(utils.isDocumentOfType(document)).toBe(true);
   });
 
-  it("should handle removeTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(RemoveTodoInputSchema());
-
-    const updatedDocument = reducer(document, removeTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "REMOVE_TODO",
+  it("edits the title", () => {
+    const document = reducer(
+      utils.createDocument(),
+      actions.editTitle({ title: "Groceries" }),
     );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
+    expect(document.state.global.title).toBe("Groceries");
   });
 
-  it("should handle updateTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(UpdateTodoInputSchema());
-
-    const updatedDocument = reducer(document, updateTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "UPDATE_TODO",
+  it("clears the title to null when it is empty or left out", () => {
+    let document = reducer(
+      utils.createDocument(),
+      actions.editTitle({ title: "" }),
     );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
+    expect(document.state.global.title).toBeNull();
+    document = reducer(
+      reducer(document, actions.editTitle({ title: "Groceries" })),
+      actions.editTitle({}),
     );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
+    expect(document.state.global.title).toBeNull();
   });
 
-  it("should handle addTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(AddTodoInputSchema());
-
-    const updatedDocument = reducer(document, addTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("ADD_TODO");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle removeTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(RemoveTodoInputSchema());
-
-    const updatedDocument = reducer(document, removeTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "REMOVE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle updateTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(UpdateTodoInputSchema());
-
-    const updatedDocument = reducer(document, updateTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "UPDATE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle editTitle operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(EditTitleInputSchema());
-
-    const updatedDocument = reducer(document, editTitle(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("EDIT_TITLE");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle addTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(AddTodoInputSchema());
-
-    const updatedDocument = reducer(document, addTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("ADD_TODO");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle removeTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(RemoveTodoInputSchema());
-
-    const updatedDocument = reducer(document, removeTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "REMOVE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle updateTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(UpdateTodoInputSchema());
-
-    const updatedDocument = reducer(document, updateTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "UPDATE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle editTitle operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(EditTitleInputSchema());
-
-    const updatedDocument = reducer(document, editTitle(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("EDIT_TITLE");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle addTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(AddTodoInputSchema());
-
-    const updatedDocument = reducer(document, addTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("ADD_TODO");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle removeTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(RemoveTodoInputSchema());
-
-    const updatedDocument = reducer(document, removeTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "REMOVE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle updateTodo operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(UpdateTodoInputSchema());
-
-    const updatedDocument = reducer(document, updateTodo(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe(
-      "UPDATE_TODO",
-    );
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
-  });
-
-  it("should handle editTitle operation", () => {
-    const document = utils.createDocument();
-    const input = generateMock(EditTitleInputSchema());
-
-    const updatedDocument = reducer(document, editTitle(input));
-
-    expect(isTodoDocument(updatedDocument)).toBe(true);
-    expect(updatedDocument.operations.global).toHaveLength(1);
-    expect(updatedDocument.operations.global[0].action.type).toBe("EDIT_TITLE");
-    expect(updatedDocument.operations.global[0].action.input).toStrictEqual(
-      input,
-    );
-    expect(updatedDocument.operations.global[0].index).toEqual(0);
+  it("refuses an input without a required field", () => {
+    expect(() =>
+      actions.addTodo({ id: "a", title: "Refused" } as Parameters<
+        typeof actions.addTodo
+      >[0]),
+    ).toThrow();
+    expect(() =>
+      actions.editTitle({ title: 1 as unknown as string }),
+    ).toThrow();
   });
 });

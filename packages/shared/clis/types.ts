@@ -97,8 +97,7 @@ export type PHConnectOpenPanel = z.infer<typeof C.connectOpenPanelSchema>;
  *                  with NO local reactor and NO PGlite download.
  *  - `router`:     the tab's reactor (local) PLUS remote backends, routed.
  * Derived from the host's reactor backends (see reactorClientMode); when
- * unset, Connect falls back to the legacy `reactorWorker`/`multiReactor`
- * booleans.
+ * unset, Connect runs `in-process`.
  */
 export type PHReactorClientMode = z.infer<
   typeof C.connectReactorClientModeSchema
@@ -184,18 +183,6 @@ export type PowerhouseConfig = {
   watch?: boolean;
   reactor?: {
     port?: number;
-    https?:
-      | undefined
-      | boolean
-      | {
-          keyPath: string;
-          certPath: string;
-        };
-    storage?: {
-      type: "filesystem" | "memory" | "postgres" | "browser";
-      filesystemPath?: string;
-      postgresUrl?: string;
-    };
     keyframes?: {
       default?: PHKeyframeRule;
       types?: Record<string, PHKeyframeRule>;
@@ -207,25 +194,18 @@ export type PowerhouseConfig = {
     renown?: PHReactorRenown;
   };
   switchboard?: {
-    database?: {
-      url?: string;
-    };
     port?: number;
   };
   studio?: {
     port?: number;
-    host?: string;
-    https: boolean;
-    openBrowser?: boolean;
   };
   packages?: PowerhousePackage[];
   vetra?: {
-    driveId?: string;
     driveUrl?: string;
     connectPort?: number;
-    /** The Vetra Preview drive `ph vetra` creates in watch mode. */
+    /** The Vetra Preview drive `ph dev` creates in watch mode. */
     previewDrive?: {
-      /** The id of the drive app the drive opens in, set each time `ph vetra` starts. */
+      /** The id of the drive app the drive opens in, set each time `ph dev` starts. */
       app?: string;
     };
   };
@@ -240,9 +220,14 @@ export type PowerhouseConfig = {
   };
   // The Powerhouse block of the project's AGENTS.md.
   agentsMd?: {
-    /** `ph vetra` and `ph run vetra` rewrite the block when it differs from
+    /** `ph dev` and `ph run dev` rewrite the block when it differs from
      * the installed ph-cli's; false leaves it to `ph migrate`. */
     autoUpdate?: boolean;
+  };
+  // The app's identity, minted once at `ph init` (`ph identity app` for older
+  // projects). The founding key's private half is in `.ph/app.key.json`.
+  app?: {
+    did?: string;
   };
   packageRegistryUrl?: string;
   connect?: PHConnectRuntimeConfig;

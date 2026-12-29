@@ -1,14 +1,7 @@
-/**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
- */
-import type { DocumentModelUtils } from "document-model";
-import type { ProcessorModulePHState } from "./gen/types.js";
-import { utils as genUtils } from "./gen/utils.js";
-import * as customUtils from "./src/utils.js";
+/** The processor kinds Vetra's codegen can generate. */
+export const PROCESSOR_TYPES = ["analytics", "relational"] as const;
+export type ProcessorType = (typeof PROCESSOR_TYPES)[number];
 
-/** Utils for the ProcessorModule document model */
-export const utils: DocumentModelUtils<ProcessorModulePHState> = {
-  ...genUtils,
-  ...customUtils,
-};
+export function isProcessorType(type: string): type is ProcessorType {
+  return (PROCESSOR_TYPES as readonly string[]).includes(type);
+}

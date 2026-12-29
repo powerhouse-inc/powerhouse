@@ -2,8 +2,8 @@ import type {
   DefinitionSource,
   Sha256Digest,
 } from "@powerhousedao/shared/document-model";
-import { canonicalDigest } from "../../kernel/primitives.js";
-import { ROOT_TYPES } from "../../subgraph/projection.js";
+import { canonicalDigest } from "@powerhousedao/shared/definition/kernel";
+import { ROOT_TYPES } from "@powerhousedao/shared/definition/internal";
 import type { DefinitionInspectionReport } from "../inspect/types.js";
 import { definitionStatus, sortedUniqueDiagnostics } from "../report/status.js";
 import type { LoadedDefinitionProject } from "../report/types.js";

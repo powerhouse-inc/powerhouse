@@ -19,7 +19,7 @@ function markerItem(ordinal: number, documentId = "purged"): SyncOperation {
     operation: purgeMarker(documentId),
     context: {
       documentId,
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       scope: "document",
       branch: "main",
       ordinal,

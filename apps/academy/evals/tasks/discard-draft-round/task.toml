@@ -1,0 +1,19 @@
+[metadata]
+id = "B05"
+tier = "advanced"
+goal = "Delete only descendants owned exclusively by the cancelled round."
+scope = "docs-next"
+primary = "documents-and-drives/delete-a-document"
+pages = [
+  "documents-and-drives/relate-documents",
+  "documents-and-drives/delete-a-document",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

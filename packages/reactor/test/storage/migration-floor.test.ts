@@ -86,7 +86,7 @@ describe("the migration floor", () => {
         opId: "op-1",
         prevOpId: "",
         documentId: "doc-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         scope: "global",
         branch: "main",
         timestampUtcMs: "2026-01-01T00:00:00.000Z",

@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   hasDerivedDocumentId,
@@ -7,7 +8,6 @@ import {
   type PHDocumentHeader,
   type SignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ReactorClient } from "../../src/client/reactor-client.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
@@ -15,7 +15,7 @@ import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 function expectV2Required(header: PHDocumentHeader): void {
   expect(signaturePolicyOf(header)).toBe("v2-required");
@@ -43,7 +43,7 @@ describe("ReactorClient creation policy", () => {
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
           driveDocumentModelModule as never,
-          documentModelDocumentModelModule,
+          Sample,
         ]),
       )
       .withSigner((await TestP256Signer.create()).asISigner());
@@ -66,16 +66,13 @@ describe("ReactorClient creation policy", () => {
 
     const file = await client.drives.addFile(
       drive.header.id,
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
     );
     expectV2Required(file.header);
 
     const legacyFile = await client.drives.addFile(
       drive.header.id,
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy"),
     );
     expectLegacy(legacyFile.header);
 
@@ -101,10 +98,7 @@ describe("ReactorClient creation policy", () => {
 
     const legacyFile = await client.drives.addFile(
       drive.header.id,
-      withSignaturePolicy(
-        documentModelDocumentModelModule.utils.createDocument(),
-        "legacy",
-      ),
+      withSignaturePolicy(Sample.utils.createDocument(), "legacy"),
     );
     const copied = await client.drives.copyNode(
       drive.header.id,
@@ -136,7 +130,7 @@ describe("ReactorClient creation policy", () => {
       ).header,
     );
 
-    const document = documentModelDocumentModelModule.utils.createDocument();
+    const document = Sample.utils.createDocument();
     const created = await client.create(document);
     expect(created.header.id).toBe(document.header.id);
     expectV2Required(created.header);

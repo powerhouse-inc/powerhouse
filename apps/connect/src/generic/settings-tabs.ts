@@ -11,9 +11,14 @@ import {
   CircleUser,
   Database,
   HardDrive,
+  KeyRound,
   Package,
 } from "lucide-react";
-import { aiAssistantEnabled, settingsTab } from "./settings/tabs.js";
+import {
+  accessTokensEnabled,
+  aiAssistantEnabled,
+  settingsTab,
+} from "./settings/tabs.js";
 
 const tab = (settings: ConnectSettingsTab) => ({ staticData: { settings } });
 
@@ -36,6 +41,12 @@ export const genericSettingsTabs = {
     label: "Packages",
     order: 10,
     icon: Package,
+  }),
+  "access-tokens": tab({
+    label: "Access Tokens",
+    order: 30,
+    icon: KeyRound,
+    enabled: accessTokensEnabled,
   }),
   drives: tab({ label: "Drives", order: 5, icon: HardDrive }),
   diagnostics: tab({
@@ -64,6 +75,7 @@ const VIEWS: Record<GenericSettingsTab, Parameters<typeof settingsTab>[0]> = {
   account: "Account",
   "ai-assistant": "AiAssistant",
   "package-manager": "ConnectPackageManager",
+  "access-tokens": "AccessTokens",
   drives: "Drives",
   diagnostics: "Diagnostics",
   storage: "Storage",

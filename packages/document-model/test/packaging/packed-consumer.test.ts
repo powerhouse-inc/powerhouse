@@ -197,12 +197,20 @@ describe("the packed document-model", () => {
     const { value, packages } = run(`
 const model = await import("document-model");
 const tooling = await import("document-model/tooling");
+const scalars = await import("document-model/scalars");
 return {
   model: typeof model.baseCreateDocument,
+  authoring: typeof model.defineDocumentModel,
+  scalars: typeof scalars.defineScalar,
   tooling: Object.keys(tooling).length > 0,
 };`);
 
-    expect(value).toEqual({ model: "function", tooling: true });
+    expect(value).toEqual({
+      model: "function",
+      authoring: "function",
+      scalars: "function",
+      tooling: true,
+    });
     expect(packages).toContain("document-model");
     expect(packages).toContain("@powerhousedao/shared");
     expect(packages.filter((name) => GRAPHQL.test(name))).toEqual([]);
@@ -226,12 +234,16 @@ return typeof model.baseCreateDocument;`,
   it("typechecks a Node consumer and a browser-bundler consumer against the packed declarations", () => {
     writeFileSync(
       join(consumer, "node-consumer.ts"),
-      `import { baseCreateDocument, type PHDocument } from "document-model";
+      `import { baseCreateDocument, ph, type PHDocument } from "document-model";
+import { defineScalar } from "document-model/scalars";
 import * as tooling from "document-model/tooling";
 
 export const create: typeof baseCreateDocument = baseCreateDocument;
 export type Document = PHDocument;
 export const toolingExports: readonly string[] = Object.keys(tooling);
+export const scalar: typeof defineScalar = defineScalar;
+// @ts-expect-error the authoring types resolve, so a wrong option is refused
+ph.String({ required: "yes" });
 `,
     );
     writeFileSync(

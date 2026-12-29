@@ -1,12 +1,15 @@
 import {
   addDrive,
   addRemoteDrive,
+  bearerTargetOf,
   getFullReactorClient,
   getPHStore,
+  handleSyncRefusal,
   isDriveAuthError,
   ReactorBuilder,
   ReactorClientBuilder,
   setDriveMetadata,
+  syncRefusalRetries,
   trackDriveArrival,
   untilDriveListed,
   waitForDocumentReady,
@@ -67,6 +70,7 @@ export async function createBrowserReactor(
   renownEndpoints: RenownTrustEndpoints = {},
   unsupportedStoredDocuments?: UnsupportedStoredDocuments,
   multiReactor = false,
+  ownBackend?: string,
 ): Promise<BrowserReactorClientModule> {
   const signerConfig = await createConnectSignerConfig(
     renown.signer,
@@ -74,13 +78,14 @@ export async function createBrowserReactor(
     renownEndpoints,
   );
 
-  const jwtHandler: JwtHandler = async (_url: string) => {
+  const jwtHandler: JwtHandler = async (url: string) => {
     if (!renown.user) {
       return undefined;
     }
-    // aud omitted: server verifies without an audience, so aud-bearing tokens
-    // are rejected. Re-enable once both sides support audience restriction.
-    return renown.getBearerToken({ expiresIn: 10 });
+    // It names the switchboard it goes to (F3g), unless that one answered
+    // as pre-F3g (`syncRefusalRetries` below).
+    const aud = bearerTargetOf(url)?.aud;
+    return renown.getBearerToken({ expiresIn: 10, ...(aud ? { aud } : {}) });
   };
 
   const pg = await getReactorPGlite();
@@ -90,6 +95,13 @@ export async function createBrowserReactor(
     .withUpgradeManifests(upgradeManifests)
     .withExecutorConfig({ featureFlags })
     .withJwtHandler(jwtHandler)
+    // Only the app's own backend's refusal opens the full-page gate. A
+    // pre-F3g switchboard's refusal of a bearer that named it is retried
+    // without aud at the next poll.
+    .withSyncRefusalHandler((url, refusal) => {
+      if (syncRefusalRetries(url, refusal)) return;
+      handleSyncRefusal(url, refusal, ownBackend);
+    })
     .withGroupCommitPGlite({
       pg: pg as unknown as GroupCommitPGliteInstance,
       // A poisoned session's unflushed writes, and every position built on

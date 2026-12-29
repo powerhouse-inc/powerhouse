@@ -4,8 +4,8 @@ import {
   DOCUMENT_MODEL_IDENTITY_NAMESPACE,
   definitionIdentityKey,
   deriveDefinitionId,
-} from "../../../src/definition/compiler/identity.js";
-import { uuidV5 } from "../../../src/definition/kernel/hashes.js";
+} from "@powerhousedao/shared/definition/compiler/identity";
+import { uuidV5 } from "@powerhousedao/shared/definition/kernel/hashes";
 
 const DNS_NAMESPACE = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
 const UUID_V5_PATTERN =
@@ -260,9 +260,11 @@ describe("deriveDefinitionId", () => {
 
   it("produces identical IDs across two cold imports of the module", async () => {
     vi.resetModules();
-    const first = await import("../../../src/definition/compiler/identity.js");
+    const first =
+      await import("@powerhousedao/shared/definition/compiler/identity");
     vi.resetModules();
-    const second = await import("../../../src/definition/compiler/identity.js");
+    const second =
+      await import("@powerhousedao/shared/definition/compiler/identity");
     expect(first).not.toBe(second);
     const request: DefinitionIdentityRequest = {
       kind: "operation",

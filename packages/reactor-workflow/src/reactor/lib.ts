@@ -23,11 +23,6 @@ import {
   type SecretProvider,
   type WorkflowDefinition,
 } from "../pieces/index.js";
-import type {
-  ConnectionDocument,
-  ConnectionState,
-} from "@powerhousedao/workflow/document-models/connection";
-import type { WorkflowState } from "@powerhousedao/workflow/document-models/workflow";
 import { childLogger } from "document-model";
 import { readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -46,6 +41,13 @@ import { packageFromConnectorId } from "./connector-id.js";
 import { runnableDefinition, type RunnableDefinition } from "./runnable.js";
 import type { OAuthTokenRefresher } from "./oauth.js";
 import type { WorkflowTelemetry } from "../telemetry.js";
+import type { Connection } from "@powerhousedao/workflow/document-models/connection";
+import type { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { DocumentOf, GlobalStateOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
+type ConnectionState = GlobalStateOf<typeof Connection>;
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 const pieceLogger = childLogger(["workflow", "piece"]);
 

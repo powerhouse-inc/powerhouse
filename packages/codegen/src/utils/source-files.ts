@@ -26,12 +26,11 @@ export function projectPath(project: Project, filePath: string) {
  * editors, processors) re-scaffolded from scratch on every run and hand-written
  * code was lost on `project.save()`.
  *
- * Reading the file in when it is on disk but not yet loaded mirrors what
- * `DirectoryManager.createSourceFile` already does. Files that codegen fully
- * owns are unaffected: they call `replaceWithText` immediately afterwards.
+ * So a file that is on disk but not yet loaded is read in. Files that codegen
+ * fully owns are unaffected: they call `replaceWithText` immediately afterwards.
  *
  * The rule has to hold on the cache-hit path too, which is the other half of
- * the same data loss. `ph vetra` builds one Project per process and reuses it
+ * the same data loss. `ph dev` builds one Project per process and reuses it
  * for every codegen run, and nothing ever refreshes it, so a SourceFile loaded
  * by an earlier run keeps the text it had then: codegen scaffolds a reducer
  * with TODO stubs, the user writes the real body on disk, and the next run in
@@ -120,38 +119,4 @@ export async function ensureDirectoriesExist(
       await newDir.save();
     }
   }
-}
-
-// Either separator: path.join writes backslashes on Windows
-export function previousVersionPath(filePath: string, version: number) {
-  return filePath.replace(
-    new RegExp(`([\\\\/])v${version}([\\\\/])`),
-    `$1v${version - 1}$2`,
-  );
-}
-
-export function getPreviousVersionSourceFile(args: {
-  project: Project;
-  version: number;
-  filePath: string;
-}) {
-  const { project, version } = args;
-  const previousVersion = version - 1;
-  if (previousVersion < 1) return;
-  const previousVersionFilePath = previousVersionPath(
-    projectPath(project, args.filePath),
-    version,
-  );
-
-  // With skipAddingFilesFromTsConfig, the file isn't in the project yet;
-  // add it from disk so getSourceFile can find it instead of returning undefined.
-  try {
-    project.addSourceFileAtPath(previousVersionFilePath);
-  } catch {
-    // previous version file doesn't exist on disk — fall through to getSourceFile
-  }
-
-  const previousVersionFile = project.getSourceFile(previousVersionFilePath);
-
-  return previousVersionFile;
 }

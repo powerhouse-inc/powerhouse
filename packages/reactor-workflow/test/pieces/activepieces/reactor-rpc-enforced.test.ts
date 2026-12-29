@@ -18,12 +18,8 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -117,16 +113,16 @@ beforeAll(async () => {
 
   await create(Connection as never, CONNECTION);
   await module.client.execute(CONNECTION, "main", [
-    connectionActions.setConnector({
+    Connection.actions.setConnector({
       connectorId: REACTOR_CONNECTOR_ID,
       authType: "REACTOR",
     }),
-    connectionActions.setConfig({ config: { endpoint: "local" } }),
+    Connection.actions.setConfig({ config: { endpoint: "local" } }),
   ]);
   await create(Workflow as never, WORKFLOW);
   await module.client.execute(WORKFLOW, "main", [
-    workflowActions.setWorkflowName({ name: WORKFLOW }),
-    workflowActions.setTrigger({
+    Workflow.actions.setWorkflowName({ name: WORKFLOW }),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
@@ -193,7 +189,7 @@ describe("ctx.reactor.write under auth enforcement", () => {
       });
     const before = await read();
     await module.client.execute(WORKFLOW, "main", [
-      workflowActions.addStep({
+      Workflow.actions.addStep({
         id: "s1",
         key: "batch-1",
         name: "batch",

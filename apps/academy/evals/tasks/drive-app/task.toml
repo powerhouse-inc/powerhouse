@@ -2,6 +2,10 @@
 # the project the agent left in /app/project.
 
 [metadata]
+id = "drive-app"
+goal = "Resolve the local drive and its preferred app from the Connect configuration."
+scope = "docs-next"
+primary = "drive-apps/attach-an-app-to-a-drive"
 tier = "core"
 # Docs page IDs the task exercises. `pnpm verify` checks that they exist.
 pages = ["drive-apps/create-a-drive-app", "drive-apps/attach-an-app-to-a-drive"]

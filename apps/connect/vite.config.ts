@@ -131,17 +131,20 @@ export default defineConfig(({ command }) => ({
   // one origin, so no CORS is involved. If you serve this beyond localhost,
   // add your host to `server.allowedHosts`; if you point the AI chat at a
   // local model, proxy its path here too.
+  // The Host header is left as the browser sent it: a bearer names the host
+  // the browser sent it to (F3g), this origin, which the switchboard takes
+  // from a loopback Host.
   server: {
     proxy: {
       "/graphql": {
         target: "http://127.0.0.1:4001",
         ws: true,
-        changeOrigin: true,
+        changeOrigin: false,
       },
       // A page load under /d/<drive> is Connect's own route: serve the app.
       "/d": {
         target: "http://127.0.0.1:4001",
-        changeOrigin: true,
+        changeOrigin: false,
         bypass: (req) =>
           isHtmlNavigation(req.headers.accept) ? req.url : undefined,
       },

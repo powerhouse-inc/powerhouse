@@ -5,8 +5,8 @@ import {
   materialize,
   type OperationErrorClass,
   ph,
-} from "../../../src/definition/index.js";
-import { deriveDefinitionId } from "../../../src/definition/compiler/identity.js";
+} from "@powerhousedao/shared/definition";
+import { deriveDefinitionId } from "@powerhousedao/shared/definition/compiler/identity";
 import { diagnosticsOf } from "../helpers/diagnostics.js";
 
 const ItemNotFound = ph.error("ItemNotFound", {

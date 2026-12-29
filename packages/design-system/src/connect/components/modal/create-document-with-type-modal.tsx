@@ -1,7 +1,13 @@
 import { Icon, Modal } from "#design-system";
 import { isValidName } from "@powerhousedao/shared/document-drive";
 import type { ComponentPropsWithoutRef } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { FormInput } from "../form-input/form-input.js";
 import { Label } from "../form/inputs/label.js";
 import type { ConnectSelectItem } from "../select/select.js";
@@ -92,15 +98,24 @@ export function CreateDocumentWithTypeModal(
     [],
   );
 
+  const resetForm = useCallback(() => {
+    resetTimer.current = undefined;
+    setDocumentName("");
+    setIsNameValid(false);
+    setSelectedKey(PLACEHOLDER_KEY);
+  }, []);
+
+  // A fast reopen must start fresh before the previous close can erase new input.
+  useLayoutEffect(() => {
+    if (!props.open || resetTimer.current === undefined) return;
+    clearTimeout(resetTimer.current);
+    resetForm();
+  }, [props.open, resetForm]);
+
   const resetAfterClose = useCallback(() => {
     if (resetTimer.current !== undefined) clearTimeout(resetTimer.current);
-    resetTimer.current = setTimeout(() => {
-      resetTimer.current = undefined;
-      setDocumentName("");
-      setIsNameValid(false);
-      setSelectedKey(PLACEHOLDER_KEY);
-    }, CLOSE_ANIMATION_DURATION);
-  }, []);
+    resetTimer.current = setTimeout(resetForm, CLOSE_ANIMATION_DURATION);
+  }, [resetForm]);
 
   const handleOpenChange = (open: boolean) => {
     onOpenChange?.(open);

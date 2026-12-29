@@ -33,7 +33,7 @@ describe("KyselyOperationIndex bulk insert limit", () => {
     return {
       id: deriveOperationId(documentId, "global", "main", actionId),
       documentId,
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       branch: "main",
       scope: "global",
       sourceRemote: "",

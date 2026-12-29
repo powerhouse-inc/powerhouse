@@ -1,19 +1,16 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   generateId,
   withSignaturePolicy,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 
-const MODELS = [
-  documentModelDocumentModelModule as never,
-  driveDocumentModelModule as never,
-];
+const MODELS = [Sample, driveDocumentModelModule as never];
 
 describe("loading a document's creation and deletion in one job", () => {
   const reactors: IReactor[] = [];
@@ -42,7 +39,7 @@ describe("loading a document's creation and deletion in one job", () => {
       .withExecutorConfig({ featureFlags: { documentDecisions } })
       .build();
     reactors.push(source, target);
-    const document = withSignaturePolicy(createDocModelDocument(), "legacy", {
+    const document = withSignaturePolicy(createSampleDocument(), "legacy", {
       id: generateId(),
     });
     const id = document.header.id;

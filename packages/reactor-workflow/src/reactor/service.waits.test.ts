@@ -7,7 +7,6 @@ import {
   PeriodicExportingMetricReader,
 } from "@opentelemetry/sdk-metrics";
 import type { IRelationalDb } from "@powerhousedao/shared/processors";
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { createHash, randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { createFreshRelationalDb } from "../../test/helpers/pglite.js";
@@ -31,6 +30,7 @@ import {
 } from "../pieces/index.js";
 import { WorkflowRunStore, type WorkflowRuntimeDB } from "./store.js";
 import { WaitpointPoller } from "./waitpoint-poller.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const suite = waitpointSuite();
 
@@ -113,7 +113,7 @@ describe("Delay", () => {
     expect(fired.status).toBe("WAITING");
     suite.documents.apply(
       "wf-delay-disabled",
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     );
     await backdate(db, fired.runId!, "resume_at");
     service.startTriggerSupervisor();

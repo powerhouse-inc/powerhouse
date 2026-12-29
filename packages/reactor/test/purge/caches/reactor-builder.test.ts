@@ -14,7 +14,7 @@ import type { Database } from "../../../src/storage/kysely/types.js";
 import { REACTOR_SCHEMA } from "../../../src/storage/migrations/migrator.js";
 import { SyncBuilder } from "../../../src/sync/sync-builder.js";
 import {
-  createDocModelDocument,
+  createSampleDocument,
   createTestChannelFactory,
 } from "../../factories.js";
 import { purgeMarker, seedPurgedDocument } from "../helpers.js";
@@ -44,8 +44,8 @@ describe("reactor builder caches for a purged id", () => {
       .withKysely(scratch.db)
       .withDocumentModelSources([
         {
-          packageName: "document-model",
-          exportName: "documentModelDocumentModelModule",
+          packageName: "document-model/test/sample",
+          exportName: "Sample",
         },
       ])
       .withSync(
@@ -61,7 +61,7 @@ describe("reactor builder caches for a purged id", () => {
   });
 
   it("evicts the host caches on a marker and derives the purged versions", async () => {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     const documentId = document.header.id;
     const job = await module.reactor.create(document);
     await vi.waitUntil(
@@ -114,7 +114,7 @@ describe("reactor builder caches for a purged id", () => {
   });
 
   it("stops evicting the host caches once the reactor is killed", async () => {
-    const document = createDocModelDocument({ id: generateId() });
+    const document = createSampleDocument({ id: generateId() });
     const documentId = document.header.id;
     const job = await module.reactor.create(document);
     await vi.waitUntil(

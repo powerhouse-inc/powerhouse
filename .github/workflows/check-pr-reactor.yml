@@ -3,7 +3,7 @@ name: Check PR reactor
 on:
   workflow_dispatch:
   push:
-    branches: ["main"]
+    branches: ["main", "next/**"]
     paths:
       - "packages/reactor/**"
       - "packages/reactor-api/**"
@@ -11,11 +11,13 @@ on:
       - "packages/reactor-attachments/**"
       - "packages/reactor-privacy/**"
       - "packages/reactor-workflow/**"
+      - "packages/shared/definition/**"
+      - "packages/shared/document-model/**"
       - "test/test-connect/**"
       - "test/test-client/**"
       - ".github/workflows/check-pr-reactor.yml"
   pull_request:
-    branches: ["main"]
+    branches: ["main", "next/**"]
     paths:
       - "packages/reactor/**"
       - "packages/reactor-api/**"
@@ -23,6 +25,8 @@ on:
       - "packages/reactor-attachments/**"
       - "packages/reactor-privacy/**"
       - "packages/reactor-workflow/**"
+      - "packages/shared/definition/**"
+      - "packages/shared/document-model/**"
       - "test/test-connect/**"
       - "test/test-client/**"
       - ".github/workflows/check-pr-reactor.yml"
@@ -180,6 +184,9 @@ jobs:
       REACTOR_TEST_PG_USER: postgres
       REACTOR_TEST_PG_PASSWORD: postgres
       PH_REGISTRY_URL: https://registry.vetra.io/
+      # The load test's switchboard re-checks no credential record at a real
+      # Renown in the background.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0"
 
     steps:
       - name: Checkout repository

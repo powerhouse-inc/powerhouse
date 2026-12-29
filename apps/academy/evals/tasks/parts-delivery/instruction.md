@@ -1,0 +1,5 @@
+The parts desk sends one delivery with several lines. Add `RECEIVE_DELIVERY` to Work Order so the importer can save the delivery number and its lines together. Each line has a quantity, a condition of NEW or REFURBISHED and a part code such as `P-01234` (`P-` and exactly five digits). The returns app also needs to import `isPartCode(value)` from our package. Make it return true or false using the same rule. One invalid line should leave the whole delivery out.
+
+In `document-models/work-order/`, make `WorkOrder.actions.receiveDelivery({ number, lines })` accept the supplier format in `scripts/supplier.ts`. Append each accepted payload to `state.global.deliveries` in one operation. Start with an empty list. The importer needs to know when a delivery is invalid, so reject the input or record a rejected operation. Leave earlier deliveries and the assigned technician intact.
+
+The returns app imports `isPartCode(value: unknown): boolean` from `project/parts`. Keep the standalone Node 24 entry point in `parts.ts` and return false for non-strings.

@@ -348,6 +348,18 @@ describe("browserLogin", () => {
     expect(url.searchParams.get("session")).toBe("test-session-id");
     expect(url.searchParams.get("connect")).toBe("did:key:test123");
     expect(url.searchParams.get("app")).toBe("did:key:test123");
+
+    // A label asks the console to sign it instead of the key's own DID.
+    onLoginUrl.mockClear();
+    await browserLogin(mockRenown({ login }), {
+      renownUrl: "https://renown.test",
+      onLoginUrl,
+      label: "ph",
+    });
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+    const labelled = new URL(onLoginUrl.mock.calls[0][0]);
+    expect(labelled.searchParams.get("connect")).toBe("did:key:test123");
+    expect(labelled.searchParams.get("app")).toBe("ph");
   });
 
   it("polls until session is ready", async () => {

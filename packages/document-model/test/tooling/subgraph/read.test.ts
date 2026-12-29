@@ -1,6 +1,6 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
 import { describe, expect, it } from "vitest";
-import { ph, SUBGRAPH_PROTOCOL } from "../../../src/definition/index.js";
+import { ph, SUBGRAPH_PROTOCOL } from "@powerhousedao/shared/definition";
 import { readSubgraphDefinitions } from "../../../src/definition/tooling/subgraph/read.js";
 import { subgraphClass, Subgraph } from "./fixture.js";
 

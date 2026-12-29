@@ -18,12 +18,7 @@ A legacy subgraph's directory holds four files:
 | `subgraphs/<name>/resolvers.ts` | `getResolvers(subgraph)`, which returns the resolver map. |
 | `subgraphs/<name>/lib.ts` | Helpers. |
 
-These commands write a legacy subgraph:
-
-- `ph generate subgraph --name` before 6.3, for a new subgraph.
-- `ph generate subgraph --document <spec>`, which reads a `powerhouse/subgraph` spec file.
-- `ph generate subgraph --name` in 6.3, for a directory that already holds `lib.ts` or `resolvers.ts`.
-- Vetra Studio, for a subgraph created as a document in the Vetra drive.
+Earlier versions of `ph generate subgraph` and Vetra Studio wrote these files. No command writes a legacy subgraph now.
 
 When a project runs in development, Switchboard logs one warning that names its legacy subgraphs by class:
 
@@ -40,13 +35,13 @@ These are not legacy subgraphs:
 
 Until you convert it, a legacy subgraph keeps its own rules:
 
-- Keep the class extending `BaseSubgraph`, and keep `name` a string literal. Codegen finds the subgraph by them, and skips a directory without them. `name` is the route, `/graphql/<name>`.
+- Keep the class extending `BaseSubgraph`, and keep `name` a string literal. `name` is the route, `/graphql/<name>`.
 - Write the SDL in the `gql` template in `schema.ts`, without `${...}` substitutions. `ph generate subgraph` checks the schema for types and root fields that another subgraph already serves, and it skips a schema with substitutions.
 - A resolver takes `(parent, args, ctx)`. Type `ctx` as `Context` from `@powerhousedao/reactor-api`. It has the same `clients`, `user` and `headers` as the `request` of a `Subgraph` resolver. See [Read and write documents in a resolver](../06-subgraphs/03-read-and-write-documents.md).
 - `subgraph.reactorClient` is deprecated. Read through `ctx.clients.read`, and write through `ctx.clients.write` in a mutation.
 - The `assertCan*` checks are the same methods on `subgraph`. See [Check the caller in a subgraph](../06-subgraphs/04-authorization.md).
 
-`ph generate subgraph --dir <name>` writes the files of a legacy subgraph that are missing and registers it again. It keeps the legacy form.
+`ph generate subgraph --dir <name>` and `ph generate subgraph --all` refuse a legacy subgraph. They change no file and name `ph migrate --document-models --subgraphs`.
 
 ## Convert to a `Subgraph` class
 

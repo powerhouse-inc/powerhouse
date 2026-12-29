@@ -1,22 +1,21 @@
+import type { ActionOf, DocumentOf } from "document-model";
+import { SubgraphModuleV1 } from "../../document-models/subgraph-module/index.js";
 import { DocumentToolbar } from "@powerhousedao/design-system/connect";
 import type { EditorProps } from "@powerhousedao/shared/document-model";
-import type {
-  SubgraphModuleAction,
-  SubgraphModuleDocument,
-} from "../../document-models/subgraph-module/index.js";
 import { useSetPHDocumentEditorConfig } from "@powerhousedao/reactor-browser";
-import {
-  setSubgraphName,
-  setSubgraphStatus,
-} from "@powerhousedao/vetra/document-models/subgraph-module";
 import { useCallback } from "react";
 import { SubgraphEditorForm } from "./components/SubgraphEditorForm.js";
 import { editorConfig } from "./config.js";
 
+const { setSubgraphName, setSubgraphStatus } = SubgraphModuleV1.actions;
+
 export default function Editor({
   document,
   dispatch,
-}: EditorProps<SubgraphModuleDocument, SubgraphModuleAction>) {
+}: EditorProps<
+  DocumentOf<typeof SubgraphModuleV1>,
+  ActionOf<typeof SubgraphModuleV1>
+>) {
   useSetPHDocumentEditorConfig(editorConfig);
 
   const onNameChange = useCallback(
@@ -35,7 +34,7 @@ export default function Editor({
     <div className="bg-background p-6">
       <DocumentToolbar document={document} />
       <SubgraphEditorForm
-        subgraphName={document.state.global.name ?? ""}
+        subgraphName={document.state.global.name}
         status={document.state.global.status}
         onNameChange={onNameChange}
         onConfirm={onConfirm}

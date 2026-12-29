@@ -1,30 +1,33 @@
 import type { DocumentDispatch } from "@powerhousedao/reactor-browser";
-import {
-  REACTOR_CONNECTOR_ID,
-  reducer,
-  setConfig,
-  setConnector,
-  setSecretRef,
-  utils,
-  type ConnectionAction,
-  type ConnectionDocument,
-} from "document-models/connection/v1";
 import { describe, expect, it } from "vitest";
 import { connectionCallbacks } from "./connection-callbacks.js";
+import { Connection, REACTOR_CONNECTOR_ID } from "document-models/connection";
+import type { ActionOf, DocumentOf } from "document-model";
+
+type ConnectionAction = ActionOf<typeof Connection>;
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 // A connection set up with a CUSTOM_AUTH method: a config field and a token.
 function customAuthConnection(): ConnectionDocument {
-  let document = utils.createDocument();
+  let document = Connection.utils.createDocument();
   for (const action of [
-    setConnector({
+    Connection.actions.setConnector({
       connectorId: "@acme/piece-multi#multi",
       authType: "CUSTOM_AUTH",
     }),
-    setConfig({ config: { region: "eu" } }),
-    setSecretRef({ id: "ref-token", name: "token", ref: "secret://v1:aa" }),
-    setSecretRef({ id: "ref-value", name: "value", ref: "secret://v1:bb" }),
+    Connection.actions.setConfig({ config: { region: "eu" } }),
+    Connection.actions.setSecretRef({
+      id: "ref-token",
+      name: "token",
+      ref: "secret://v1:aa",
+    }),
+    Connection.actions.setSecretRef({
+      id: "ref-value",
+      name: "value",
+      ref: "secret://v1:bb",
+    }),
   ]) {
-    document = reducer(document, action);
+    document = Connection.reducer(document, action);
   }
   return document;
 }
@@ -35,7 +38,7 @@ describe("setAuthType", () => {
     const dispatch: DocumentDispatch<ConnectionAction> = (action) => {
       if (!action) return;
       for (const one of Array.isArray(action) ? action : [action]) {
-        document = reducer(document, one as ConnectionAction);
+        document = Connection.reducer(document, one as ConnectionAction);
       }
     };
     connectionCallbacks(document.state.global, dispatch).setAuthType(
@@ -57,7 +60,7 @@ describe("reactor connections", () => {
     const dispatch: DocumentDispatch<ConnectionAction> = (action) => {
       if (!action) return;
       for (const one of Array.isArray(action) ? action : [action]) {
-        current = reducer(current, one as ConnectionAction);
+        current = Connection.reducer(current, one as ConnectionAction);
       }
     };
     return {
@@ -84,7 +87,7 @@ describe("reactor connections", () => {
   });
 
   it("saves access the model accepts", () => {
-    const connection = editing(utils.createDocument());
+    const connection = editing(Connection.utils.createDocument());
     connection.callbacks().pickReactor();
     connection.callbacks().setReactorAccess("read");
     expect(connection.errors()).toEqual([]);
@@ -103,7 +106,7 @@ describe("edits made before the first one echoes", () => {
     const dispatch: DocumentDispatch<ConnectionAction> = (action) => {
       if (!action) return;
       for (const one of Array.isArray(action) ? action : [action]) {
-        current = reducer(current, one as ConnectionAction);
+        current = Connection.reducer(current, one as ConnectionAction);
       }
     };
     return {
@@ -130,10 +133,13 @@ describe("edits made before the first one echoes", () => {
   });
 
   it("repairs an invalid reactor config in one write", () => {
-    let document = utils.createDocument();
-    document = reducer(
+    let document = Connection.utils.createDocument();
+    document = Connection.reducer(
       document,
-      setConnector({ connectorId: REACTOR_CONNECTOR_ID, authType: "REACTOR" }),
+      Connection.actions.setConnector({
+        connectorId: REACTOR_CONNECTOR_ID,
+        authType: "REACTOR",
+      }),
     );
     // A config written before its connector became REACTOR skips validation.
     document = {

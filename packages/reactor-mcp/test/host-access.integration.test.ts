@@ -1,13 +1,10 @@
+import { Sample } from "document-model/test/sample";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { InProcessReactorClientModule } from "@powerhousedao/reactor";
 import { ReactorBuilder, ReactorClientBuilder } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type {
-  DocumentModelModule,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type McpAccess } from "../src/index.js";
 import { createP256Signer } from "./utils/p256-signer.js";
@@ -58,8 +55,8 @@ describe("MCP tools behind the host's ACL", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-          driveDocumentModelModule as unknown as DocumentModelModule,
+          Sample,
+          driveDocumentModelModule,
         ]),
       )
       .withSigner(await createP256Signer())
@@ -98,12 +95,12 @@ describe("MCP tools behind the host's ACL", () => {
     };
     const { driveId } = await ok("addDrive", { name: "Shared" });
     const { documentId } = await ok("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       driveId,
       name: "Filed",
     });
     const { documentId: other } = await ok("createDocument", {
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       name: "Other",
     });
     await close?.();
@@ -169,15 +166,15 @@ describe("MCP tools behind the host's ACL", () => {
     const { other } = await fixture();
     const acl = new Acl();
     acl.writable.add(other);
-    acl.deniedTypes.add("SET_MODEL_ID");
+    acl.deniedTypes.add("SET_SAMPLE_DESCRIPTION");
     const call = await connect(acl);
     const before = (await module.client.read.get(other)).header.revision;
 
     const result = await call("addActions", {
       documentId: other,
       actions: [
-        { type: "SET_MODEL_NAME", input: { name: "Kept out" } },
-        { type: "SET_MODEL_ID", input: { id: "kept/out" } },
+        { type: "SET_SAMPLE_NAME", input: { name: "Kept out" } },
+        { type: "SET_SAMPLE_DESCRIPTION", input: { description: "kept/out" } },
       ],
     });
 
@@ -196,7 +193,7 @@ describe("MCP tools behind the host's ACL", () => {
     acl.deniedTypes.clear();
     const applied = await call("addActions", {
       documentId: other,
-      actions: [{ type: "SET_MODEL_NAME", input: { name: "Let in" } }],
+      actions: [{ type: "SET_SAMPLE_NAME", input: { name: "Let in" } }],
     });
     expect(applied.structuredContent).toMatchObject({ success: true });
   });
@@ -209,7 +206,7 @@ describe("MCP tools behind the host's ACL", () => {
     const call = await connect(acl);
     const create = (args: Record<string, unknown> = {}) =>
       call("createDocument", {
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         ...args,
       });
 

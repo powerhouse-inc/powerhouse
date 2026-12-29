@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   GqlResponseChannelFactory,
   JobStatus,
@@ -10,11 +11,7 @@ import {
   type JobInfo,
 } from "@powerhousedao/reactor";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import type {
-  DocumentModelModule,
-  ISigner,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import type { ISigner } from "@powerhousedao/shared/document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { Pool } from "pg";
 import { vi } from "vitest";
@@ -85,10 +82,7 @@ export async function startReactor(
   const db = database.connect();
   const builder = new ReactorBuilder()
     .withKysely(db)
-    .withDocumentModelSources([
-      driveDocumentModelModule as never,
-      documentModelDocumentModelModule as unknown as DocumentModelModule,
-    ]);
+    .withDocumentModelSources([driveDocumentModelModule, Sample]);
   if (options.signer) builder.withSigner(options.signer);
   if (options.maxPurgeOperations !== undefined) {
     builder.withExecutorConfig({

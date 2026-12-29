@@ -1,6 +1,6 @@
 import { expect, test } from "@powerhousedao/coverage-baseline/playwright";
 
-// The documentModels chain end to end: the page passes the REAL generated todo
+// The documentModels chain end to end: the page passes the REAL todo
 // modules (both versions) to `GraphQLReactorProvider`, a StaticPackageManager
 // publishes them into the `window.ph.vetraPackageManager` slot,
 // `useDocumentModelModuleById` resolves the LATEST version (registry
@@ -20,7 +20,7 @@ test("registers the app's document models and drives the flow through them", asy
   );
 
   // The create button is enabled only once useDocumentModelModuleById has
-  // resolved the module, so everything below runs on the generated code.
+  // resolved the module, so everything below runs on the package's code.
   const create = page.getByTestId("create-document");
   await expect(create).toBeEnabled();
   await create.click();

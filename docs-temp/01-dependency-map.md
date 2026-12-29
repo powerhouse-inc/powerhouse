@@ -111,7 +111,6 @@ graph TD
     rbrowser --> aecore
     rbrowser --> aebrowser
 
-    rgroup --> rbrowser
     rgroup --> shared
     rgroup --> dm
 
@@ -211,6 +210,7 @@ graph BT
     end
     subgraph L2["Layer 2 — engine"]
         reactor["reactor"]
+        rgroup["reactor-group"]
     end
     subgraph L3["Layer 3 — engine extensions"]
         rdrive["reactor-drive"]
@@ -223,7 +223,6 @@ graph BT
     subgraph L5["Layer 5 — UI and platform models"]
         ds["design-system"]
         common["common"]
-        rgroup["reactor-group"]
         rmcp["reactor-mcp"]
     end
     subgraph L6["Layer 6 — server surface and builder"]
@@ -239,16 +238,10 @@ graph BT
     L0 --> L1 --> L2 --> L3 --> L4 --> L5 --> L6 --> L7
 ```
 
-**Two edges worth memorising, because they surprise people:**
-
-1. `reactor-group` → `reactor-browser`. `reactor-group` is a *document model
-   package* (it ships the `ReactorGroup` model referenced by `{ group }` principals
-   in the auth scope) but it also ships editor UI, so it depends on the browser
-   hooks. Consequence: `reactor-api` → `reactor-group` → `reactor-browser`, i.e. the
-   **server-side GraphQL package transitively pulls in the React client package.**
-2. `ph-cli` → `apps/switchboard`. The CLI embeds the Switchboard server so that
-   `ph switchboard` and `ph reactor` can boot a local backend. The CLI therefore sits
-   *above* the app in build order, not beside it.
+**An edge worth memorising, because it surprises people:** `ph-cli` →
+`apps/switchboard`. The CLI embeds the Switchboard server so that
+`ph switchboard` and `ph reactor` can boot a local backend. The CLI therefore sits
+*above* the app in build order, not beside it.
 
 ---
 
@@ -407,7 +400,7 @@ Root scripts that drive them: `pnpm test:ci`, `test:codegen`, `test:e2e:vetra`,
 | `shared` | **everything** — it is the one package allowed no intra-repo dependencies, and nearly everything depends on it |
 | `document-model` | reactor, reactor-drive, reactor-browser, reactor-api, reactor-mcp, reactor-group, codegen, builder-tools, vetra, both apps, ph-cli, most of `test/*` |
 | `reactor` | reactor-drive, reactor-attachments, reactor-browser, reactor-mcp, reactor-api, connect, switchboard, ph-cli, otel-instrumentation |
-| `reactor-browser` | design-system, common, reactor-group (therefore reactor-api), vetra, connect, powerhouse-vetra-packages |
+| `reactor-browser` | design-system, common, vetra, connect, powerhouse-vetra-packages |
 | `reactor-api` | switchboard, therefore ph-cli; `test/switchboard`, `test/test-sync-queue` |
 | `design-system` | switchboard-gui, vetra, connect, powerhouse-vetra-packages |
 | `config` | builder-tools, reactor-api, vetra, connect, switchboard, ph-cli |

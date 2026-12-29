@@ -1,9 +1,9 @@
 import {
-  setModelName,
-  setModelDescription,
-} from "@powerhousedao/shared/document-model";
+  setSampleName,
+  setSampleDescription,
+  Sample,
+} from "document-model/test/sample";
 import type { Action } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
 import { SimpleJobExecutor } from "../../src/executor/simple-job-executor.js";
@@ -18,7 +18,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "doc-1";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 /**
  * How many transactions a job's operations arrive in.
@@ -82,7 +82,7 @@ describe("batched applies: transaction count", () => {
 
     return new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       store,
       createTestEventBus(),
       writeCache,
@@ -121,8 +121,8 @@ describe("batched applies: transaction count", () => {
     for (let i = 0; i < count; i++) {
       out.push(
         i % 2 === 0
-          ? setModelName({ name: `n-${i}` })
-          : setModelDescription({ description: `d-${i}` }),
+          ? setSampleName({ name: `n-${i}` })
+          : setSampleDescription({ description: `d-${i}` }),
       );
     }
     return out;

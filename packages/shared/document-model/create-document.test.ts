@@ -19,12 +19,12 @@ describe("genesis action builders", () => {
   it("give CREATE_DOCUMENT and UPGRADE_DOCUMENT increasing UUIDv7 ids", () => {
     const create = createDocumentAction({
       documentId: "doc",
-      model: "powerhouse/document-model",
+      model: "test/sample",
       version: 0,
     });
     const upgrade = upgradeDocumentAction({
       documentId: "doc",
-      model: "powerhouse/document-model",
+      model: "test/sample",
       fromVersion: 0,
       toVersion: 1,
     });
@@ -80,7 +80,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;
@@ -88,7 +88,7 @@ describe("documentFromCreation", () => {
     const document = documentFromCreation(action);
 
     expect(document.header.id).toBe("doc-123");
-    expect(document.header.documentType).toBe("powerhouse/document-model");
+    expect(document.header.documentType).toBe("test/sample");
     expect(document.header.slug).toBe("doc-123");
     expect(document.operations).toEqual({});
     expect(document.clipboard).toEqual([]);
@@ -104,7 +104,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         signing: {
           publicKey: { kty: "test" },
           nonce: "12345",
@@ -134,7 +134,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         slug: "my-custom-slug",
         name: "My Document",
         branch: "feature-branch",
@@ -163,7 +163,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-456",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;
@@ -181,7 +181,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-789",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         slug: "",
         protocolVersions: { "base-reducer": 2 },
       },
@@ -200,7 +200,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;
@@ -221,7 +221,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;
@@ -240,7 +240,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;
@@ -259,7 +259,7 @@ describe("documentFromCreation", () => {
       timestampUtcMs: "2024-01-01T00:00:00.000Z",
       input: {
         documentId: "doc-123",
-        model: "powerhouse/document-model",
+        model: "test/sample",
         protocolVersions: { "base-reducer": 2 },
       },
     } as CreateDocumentAction;

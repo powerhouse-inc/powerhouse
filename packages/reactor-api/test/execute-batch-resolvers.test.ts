@@ -7,12 +7,9 @@ import {
   type JobInfo,
   type WriteReceipt,
 } from "@powerhousedao/reactor";
-import {
-  withSignaturePolicy,
-  type DocumentModelModule,
-} from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
 import type { Action } from "@powerhousedao/shared/document-model";
+import { Sample } from "document-model/test/sample";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -287,14 +284,12 @@ describe("executeBatch against a real reactor client", () => {
   it("returns every job's final state, a failed one with its error name", async () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
-        new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
-        ]),
+        new ReactorBuilder().withDocumentModelSources([Sample]),
       )
       .buildModule();
     // A reused id is only possible on a legacy document.
     const existing = withSignaturePolicy(
-      documentModelDocumentModelModule.utils.createDocument(),
+      Sample.utils.createDocument(),
       "legacy",
     );
     await module.client.create(existing);

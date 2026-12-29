@@ -19,17 +19,12 @@ import {
 } from "../../src/codegen/index.js";
 import { formatFileText } from "../../src/utils/format-with-prettier.js";
 import {
-  boardModel,
-  generateStoredModel,
-  ledgerModel,
-  nestedModel,
-} from "./document-model-migration-fixture.js";
-import {
   createPackage,
   importSource,
   read,
   removePackage,
   typeCheck,
+  writeLegacyModel,
 } from "./package.js";
 
 let dir: string;
@@ -231,7 +226,7 @@ function withoutHooks(version: string) {
 
 /** Reducers written the ways real projects write them. */
 async function implementLedger(dir: string) {
-  await generateStoredModel(dir);
+  await writeLegacyModel(dir, "ledger");
   for (const version of [1, 2]) {
     withoutHooks(model(version));
     write(
@@ -1931,6 +1926,18 @@ describe("migrateDocumentModel", () => {
     );
   }, 120_000);
 
+  it("moves JavaScript custom code a reducer loads, with a call inside a class", async () => {
+    await implementLedger(dir);
+    const marks =
+      'export class Marks {\n  add(mark) {\n    console.log("marking");\n    return mark;\n  }\n}\n\nglobalThis.marks = new Marks();\n';
+    write(`${model(2)}/src/marks.mjs`, marks);
+    write(`${model(2)}/src/utils.ts`, 'import "./marks.mjs";\n');
+    const reducer = `${model(2)}/src/reducers/entries.ts`;
+    write(reducer, `import "../marks.mjs";\n${read(dir, reducer)}`);
+    apply(await migrate());
+    expect(read(dir, `${model(2)}/marks.mjs`)).toBe(marks);
+  }, 120_000);
+
   it("converts custom utils that load setup code an upgrade transition loads too", async () => {
     await implementLedger(dir);
     write(
@@ -1961,10 +1968,9 @@ describe("migrateDocumentModel", () => {
   }, 120_000);
 
   it("refuses a type named like a catalog scalar unless asked to rename it", async () => {
-    const renamed = JSON.parse(
-      JSON.stringify(ledgerModel).replaceAll("LedgerEntry", "Address"),
-    ) as typeof ledgerModel;
-    await generateStoredModel(dir, renamed);
+    await writeLegacyModel(dir, "ledger", (text) =>
+      text.replaceAll("LedgerEntry", "Address"),
+    );
     expectRefusal(await migrate(), {
       reason:
         "declares a type named Address, which is also a Powerhouse catalog scalar",
@@ -2116,6 +2122,17 @@ describe("migrateDocumentModel", () => {
       "scripts/query.ts",
       'export const load = () =>\n  import("../document-models/ledger/v2/gen/index.js?fresh=1");\n',
     );
+    // A call inside a class body of a JavaScript file, outside the model and
+    // in its src/, which the migration moves.
+    const tool = (from: string) =>
+      `import { addEntry } from "${from}";\n\nexport class Tool {\n  add() {\n    console.log("adding");\n    return addEntry({ id: "e1", amount: 1 });\n  }\n}\n`;
+    write(
+      "scripts/tool.mjs",
+      tool("../document-models/ledger/v2/gen/index.js"),
+    );
+    const labeller =
+      'import { label } from "./label.mjs";\n\nexport class Labeller {\n  print() {\n    console.log("printing");\n    return label;\n  }\n}\n';
+    write(`${model(2)}/src/labeller.mjs`, labeller);
     write(`${model(2)}/definition.ts`, "export const kept = true;\n");
     expectRefusal(await migrate(), {
       file: `${model(2)}/definition.ts`,
@@ -2140,6 +2157,10 @@ describe("migrateDocumentModel", () => {
     expect(read(dir, "scripts/consumer.mjs")).toBe(
       'export { addEntry } from "../document-models/ledger/v2/names.js";\n',
     );
+    expect(read(dir, "scripts/tool.mjs")).toBe(
+      tool("../document-models/ledger/v2/names.js"),
+    );
+    expect(read(dir, `${model(2)}/labeller.mjs`)).toBe(labeller);
     // Written without an extension, so rewritten without one.
     expect(read(dir, "scripts/slash.ts")).toBe(
       'export { addEntry } from "../document-models/ledger/v2/names";\n',
@@ -2220,6 +2241,8 @@ describe("migrateDocumentModel", () => {
     const aliased = (target: string) =>
       `import { vi as v } from "vitest";\n\nv.mock("${target}", async () => ({\n  ...(await v.importActual("${target}")),\n  addEntry: () => null,\n}));\n`;
     write("editors/ledger/aliased.test.ts", aliased("document-models/ledger"));
+    // The same mock in a JavaScript test.
+    write("editors/ledger/aliased.test.mjs", aliased("document-models/ledger"));
     // Mocks the migration once refused to move; the model's index.ts keeps
     // its names, so they stay as written.
     const untouched = {
@@ -2363,6 +2386,7 @@ describe("migrateDocumentModel", () => {
       "editors/ledger/template.test.ts",
       "editors/ledger/vitest-actual.test.ts",
       "editors/ledger/aliased.test.ts",
+      "editors/ledger/aliased.test.mjs",
     ]) {
       expect(refusedFiles).not.toContain(file);
     }
@@ -2462,6 +2486,7 @@ describe("migrateDocumentModel", () => {
       "editors/ledger/template.test.ts",
       "editors/ledger/vitest-actual.test.ts",
       "editors/ledger/aliased.test.ts",
+      "editors/ledger/aliased.test.mjs",
       held,
       heldDir,
       dotsCall,
@@ -2553,8 +2578,11 @@ describe("migrateDocumentModel", () => {
     });
   }, 120_000);
 
+  // The state nests five levels deep, each with ten strings, a reference to
+  // the next level and a list of it. Converted without care, its declaration
+  // files exceed what TypeScript serializes.
   it("converts a deeply nested model to code whose declaration files TypeScript can write", async () => {
-    await generateStoredModel(dir, nestedModel);
+    await writeLegacyModel(dir, "nested");
     withoutHooks("document-models/nested/v1");
     apply(await migrate(false, "nested"));
     await regenerateDocumentModelBarrels(dir);
@@ -2562,7 +2590,7 @@ describe("migrateDocumentModel", () => {
   }, 120_000);
 
   it("converts a local scope, enums, interfaces, input defaults, deprecations and a union in a cycle", async () => {
-    await generateStoredModel(dir, boardModel);
+    await writeLegacyModel(dir, "board");
     const version = "document-models/board/v1";
     withoutHooks(version);
     write(
@@ -2718,7 +2746,7 @@ export const boardViewOperations: BoardViewOperations = {
   ])(
     "declares the input of an operation with $case",
     async ({ schema, declared }) => {
-      await generateStoredModel(dir, ledgerModel);
+      await writeLegacyModel(dir, "ledger");
       editSpecification((specification) => {
         specification.modules[0].operations[1].schema = schema;
       });
@@ -2739,7 +2767,34 @@ export const boardViewOperations: BoardViewOperations = {
 const SPEC = "document-models/ledger/ledger.json";
 const REDUCER = `${model(1)}/src/reducers/entries.ts`;
 
-type StoredLedger = typeof ledgerModel;
+type StoredLedger = {
+  specifications: {
+    version: number;
+    state: Record<"global" | "local", { schema: string; initialValue: string }>;
+    modules: {
+      id: string;
+      name: string;
+      description: string;
+      operations: {
+        id: string;
+        name: string;
+        description: string;
+        schema: string;
+        template: string;
+        reducer: string;
+        examples: unknown[];
+        scope: string;
+        errors: {
+          id: string;
+          name: string;
+          code: string;
+          description: string;
+          template: string;
+        }[];
+      }[];
+    }[];
+  }[];
+};
 
 /** Changes version 1 of the stored ledger. */
 function editSpecification(
@@ -2785,9 +2840,9 @@ describe("migrateDocumentModel refusals", () => {
         }),
       file: SPEC,
       reason:
-        'The operation SET_TITLE of version 1 has the scope "document". A document model defined with defineDocumentModel declares only global and local operations, so converting it would move every new SET_TITLE action to the global scope.',
+        'The operation SET_TITLE of version 1 has the scope "document". Only models of the platform itself may declare document operations, so converting it would move every new SET_TITLE action to the global scope.',
       repair:
-        "Keep this model as a legacy document model until 6.4, which adds document-scope operations to defineDocumentModel.",
+        "Set the operation's scope to global or local in the model's specification, then migrate again. Everyone who can read a document can read its document scope.",
     },
     {
       case: "an operation with a scope that is not one",
@@ -2921,7 +2976,7 @@ describe("migrateDocumentModel refusals", () => {
       reason:
         "The operation SET_TITLE of version 1 declares no input SetTitleInput",
       repair:
-        "For an operation without input, write input SetTitleInput { _empty: Boolean }. Then regenerate the model with ph generate all and migrate again.",
+        "For an operation without input, write input SetTitleInput { _empty: Boolean }. Then migrate again.",
     },
     {
       case: "an error without a name",
@@ -3045,6 +3100,15 @@ describe("migrateDocumentModel refusals", () => {
       change: () => rmSync(join(dir, "document-models/ledger/upgrades/v2.ts")),
       file: "document-models/ledger/upgrades/v2.ts",
       reason: "Version 2 has no upgrade transition in upgrades/v2.ts",
+    },
+    {
+      case: "a version that was never generated",
+      change: () => {
+        rmSync(join(dir, `${model(2)}/gen`), { recursive: true });
+        rmSync(join(dir, "document-models/ledger/upgrades/v2.ts"));
+      },
+      file: `${model(2)}/gen/index.ts`,
+      reason: "Version 2 has no generated code",
     },
     {
       case: "an upgrade that does not export its transition",

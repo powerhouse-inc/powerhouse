@@ -86,16 +86,14 @@ Workers open their own Postgres pools: the executor pool takes its connection in
 
 ### Built-in document models
 
-A reactor only knows the document types it was given. Nothing is registered by default. Two built-in modules ship with the platform. Without `driveDocumentModelModule` the reactor cannot create a drive. Without `documentModelDocumentModelModule` the reactor cannot store document-model definitions.
+Register the document types your reactor needs. For example, add `driveDocumentModelModule` to create and load drives alongside your own documents.
 
 ```typescript
 import { ReactorBuilder } from "@powerhousedao/reactor";
-import { documentModelDocumentModelModule } from "document-model";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 
 const reactor = await new ReactorBuilder()
   .withDocumentModelSources([
-    documentModelDocumentModelModule, // powerhouse/document-model
     driveDocumentModelModule, // powerhouse/document-drive
     todoListModule,
   ])
@@ -166,17 +164,13 @@ const job = await reactor.removeRelationship(parentId, childId1, "child");
 
 #### Building the document for `create`
 
-`create` takes a fully formed `PHDocument`. Build the document with the model's creator, which sets the header, type and initial state. The reactor turns the document into a `CREATE_DOCUMENT` and an `UPGRADE_DOCUMENT` action in one `document`-scope job. The built-in models export their creators directly. A codegen'd module exposes the same function as `utils.createDocument`.
+`create` takes a fully formed `PHDocument`. Build the document with the model's creator, which sets the header, type and initial state. The reactor turns the document into a `CREATE_DOCUMENT` and an `UPGRADE_DOCUMENT` action in one `document`-scope job. Use `driveCreateDocument` for a drive or `utils.createDocument` on your own module.
 
 ```typescript
-import { documentModelCreateDocument } from "document-model";
 import { driveCreateDocument } from "@powerhousedao/shared/document-drive";
 
 const drive = driveCreateDocument();
 const driveJob = await reactor.create(drive, signer);
-
-const modelDefinition = documentModelCreateDocument();
-const modelJob = await reactor.create(modelDefinition, signer);
 
 const todoList = todoListModule.utils.createDocument();
 const todoJob = await reactor.create(todoList, signer);
@@ -198,7 +192,7 @@ There is no idempotency key on a job plan, so re-submitting a batch after a part
 
 A job plan carries raw `Action` objects, so a batch that creates a document uses action creators rather than `reactor.create`. `@powerhousedao/reactor` exports `createDocumentAction`, `upgradeDocumentAction` and `deleteDocumentAction` for the `document`-scope lifecycle actions. A model's own actions come from its creators, here `addFile` from the drive model.
 
-The `model` field takes a document type string. Each built-in model exports its own as a constant rather than requiring the literal: `driveDocumentType` (`"powerhouse/document-drive"`) from `@powerhousedao/shared/document-drive`, and `documentModelDocumentType` (`"powerhouse/document-model"`) from `@powerhousedao/shared/document-model`. A codegen'd module exports its own the same way, as `<name>DocumentType`.
+The `model` field takes a document type string. For a drive, use `driveDocumentType` from `@powerhousedao/shared/document-drive`. For your own model, read `todoListModule.documentModel.global.id`.
 
 ```typescript
 import {

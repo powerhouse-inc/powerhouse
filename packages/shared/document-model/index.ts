@@ -24,13 +24,13 @@ export * from "./documents.js";
 export * from "./errors.js";
 export * from "./files.js";
 export * from "./header.js";
+export * from "./module-specification.js";
 export * from "./new-document.js";
 export * from "./operation-errors.js";
 export * from "./operations.js";
 export * from "./peer-agreement.js";
 export * from "./purge.js";
 export * from "./reducer.js";
-export * from "./reducers.js";
 export {
   actionReferences,
   advanceUndoTargets,

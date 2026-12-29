@@ -1,26 +1,19 @@
-import type { Action, PHDocument, UpgradeTransition } from "document-model";
-import type { TodoPHState as StateV1 } from "document-models/todo/v1";
-import type { TodoPHState as StateV2 } from "document-models/todo/v2";
+import type { Action, DocumentOf, UpgradeTransition } from "document-model";
+import type { TodoV1, TodoV2 } from "../index.js";
 
 function upgradeReducer(
-  document: PHDocument<StateV1>,
+  document: DocumentOf<typeof TodoV1>,
   _action: Action,
-): PHDocument<StateV2> {
+): DocumentOf<typeof TodoV2> {
   return {
     ...document,
     state: {
       ...document.state,
-      global: {
-        ...document.state.global,
-        title: "",
-      },
+      global: { ...document.state.global, title: "" },
     },
     initialState: {
       ...document.initialState,
-      global: {
-        ...document.initialState.global,
-        title: "",
-      },
+      global: { ...document.initialState.global, title: "" },
     },
   };
 }

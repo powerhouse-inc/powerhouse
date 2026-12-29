@@ -72,5 +72,8 @@ export default defineConfig({
     // Node 24's V8 double-frees tiered wasm wrappers after a PGlite worker exits (nodejs/node#66366).
     execArgv: ["--wasm-wrapper-tiering-budget=1000000000"],
     include: ["test/**/*.test.ts"],
+    // No test's switchboard re-checks credential records at a real Renown in
+    // the background. A test about the refresh sets its own value.
+    env: { PH_CREDENTIAL_REFRESH_INTERVAL: "0" },
   },
 });

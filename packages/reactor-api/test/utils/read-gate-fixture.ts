@@ -14,14 +14,14 @@ import {
   type ISigner,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { createRequestClients } from "../../src/graphql/request-clients.js";
 import type { Context } from "../../src/graphql/types.js";
 import {
   AuthorizationPolicy,
   type IAuthorizationService,
 } from "../../src/services/authorization.service.js";
-import { createTestSigner } from "./test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
+import { Sample } from "document-model/test/sample";
 
 export const READER = "0xreader";
 export const OUTSIDER = "0xoutsider";
@@ -37,6 +37,7 @@ export const openAuthorization: IAuthorizationService = {
     policy: AuthorizationPolicy.OPEN,
   },
   isSupremeAdmin: () => true,
+  isOperator: () => false,
   canCreate: () => true,
   canRead: () => Promise.resolve(true),
   canWrite: () => Promise.resolve(true),
@@ -72,12 +73,12 @@ export async function buildReadGateReactor(
   signer?: ISigner,
 ): Promise<InProcessReactorClientModule> {
   return new ReactorClientBuilder()
-    .withSigner(signer ?? (await createTestSigner(HOST)))
+    .withSigner(signer ?? (await testSigner(HOST)))
     .withReactorBuilder(
       new ReactorBuilder()
         .withDocumentModelSources([
-          driveDocumentModelModule as unknown as DocumentModelModule,
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          driveDocumentModelModule,
+          Sample,
           ...modules,
         ])
         .withExecutorConfig({
@@ -96,7 +97,7 @@ export async function createFixture(
     parent?: string;
   } = {},
 ): Promise<string> {
-  const source = options.source ?? documentModelDocumentModelModule;
+  const source = options.source ?? Sample;
   const document = withSignaturePolicy(
     source.utils.createDocument(),
     "legacy",

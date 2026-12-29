@@ -1,3 +1,4 @@
+import { addItem, Sample } from "document-model/test/sample";
 import type {
   Action,
   CreateDocumentActionInput,
@@ -6,12 +7,10 @@ import type {
   PHDocument,
 } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
   createPresignedHeader,
   deriveOperationId,
   v2RequiredProtocolVersions,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import {
   addRelationshipAction,
@@ -25,7 +24,7 @@ import {
   type SignatureRefusedEvent,
 } from "../../src/events/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
 const EMPTY_TUPLE_SIGNER = {
@@ -64,9 +63,8 @@ async function scopeOperations(
   return result[scope]?.results ?? [];
 }
 
-/** A document-model document whose header requires v2 signatures. */
 function v2Document(): PHDocument {
-  const document = createDocModelDocument();
+  const document = createSampleDocument();
   return {
     ...document,
     header: createPresignedHeader(
@@ -103,7 +101,7 @@ describe.each([
     refusals: SignatureRefusedEvent[];
   }> {
     const module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ signatureVerification: "enforce", featureFlags })
       .buildModule();
     modules.push(module);
@@ -128,7 +126,7 @@ describe.each([
 
   function moduleAction(id: string, offsetMs = 0): Action {
     return {
-      ...addModule({ id, name: id }),
+      ...addItem({ id, name: id }),
       timestampUtcMs: new Date(base + offsetMs).toISOString(),
     };
   }
@@ -260,7 +258,7 @@ describe.each([
       const { module, refusals } = await build();
       const { reactor } = module;
       const v2 = v2Document();
-      const legacy = createDocModelDocument({ signaturePolicy: "legacy" });
+      const legacy = createSampleDocument({ signaturePolicy: "legacy" });
       expect((await create(reactor, v2, clientSigner)).status).toBe(
         JobStatus.READ_READY,
       );
@@ -372,7 +370,7 @@ describe.each([
     it("refuses a legacy CREATE that claims a content-addressed id", async () => {
       const { module } = await build();
       const squatted = v2Document().header.id;
-      const document = createDocModelDocument({ id: squatted });
+      const document = createSampleDocument({ id: squatted });
 
       const job = await create(module.reactor, document);
 
@@ -385,7 +383,7 @@ describe.each([
     it("accepts unsigned, empty-key and legacy tuples", async () => {
       const { module, refusals } = await build();
       const { reactor } = module;
-      const document = createDocModelDocument({ signaturePolicy: "legacy" });
+      const document = createSampleDocument({ signaturePolicy: "legacy" });
       const documentId = document.header.id;
       expect((await create(reactor, document)).status).toBe(
         JobStatus.READ_READY,

@@ -2198,7 +2198,7 @@ describe("KyselyDocumentView", () => {
       it("should create slug mapping when indexing header with slug", async () => {
         const documentId = generateId();
         const slug = "auto-indexed-slug";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2243,7 +2243,7 @@ describe("KyselyDocumentView", () => {
       it("should not create mapping when slug equals documentId", async () => {
         const documentId = generateId();
         const slug = documentId;
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2292,7 +2292,7 @@ describe("KyselyDocumentView", () => {
       it("should create slug mapping for document with slug", async () => {
         const documentId = generateId();
         const slug = "test-document-slug";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState = {
@@ -2337,7 +2337,7 @@ describe("KyselyDocumentView", () => {
         const doc2Id = generateId();
         const slug1 = "document-one";
         const slug2 = "document-two";
-        const documentType = "powerhouse/document-model";
+        const documentType = "test/sample";
         const branch = "main";
 
         const headerState1 = {
@@ -2410,7 +2410,7 @@ describe("KyselyDocumentView", () => {
 
   describe("DELETE_DOCUMENT", () => {
     const branch = "main";
-    const documentType = "powerhouse/document-model";
+    const documentType = "test/sample";
 
     async function createDocumentInView(documentId: string, slug?: string) {
       const headerState = {
@@ -2539,6 +2539,28 @@ describe("KyselyDocumentView", () => {
       const read = view.get(documentId);
       await expect(read).rejects.toThrow(DocumentNotFoundError);
       await expect(read).rejects.toThrow(`Document not found: ${documentId}`);
+    });
+
+    it("getIncludingDeleted() should read a deleted document as its deletion left it", async () => {
+      const documentId = generateId();
+      await createDocumentInView(documentId);
+      await deleteDocumentInView(documentId);
+
+      const document = await view.getIncludingDeleted(documentId);
+
+      expect(document.header.id).toBe(documentId);
+      expect(
+        (document.state as { document: { isDeleted?: boolean } }).document
+          .isDeleted,
+      ).toBe(true);
+    });
+
+    it("getIncludingDeleted() should throw for a document never written", async () => {
+      const documentId = generateId();
+
+      await expect(view.getIncludingDeleted(documentId)).rejects.toThrow(
+        DocumentNotFoundError,
+      );
     });
 
     /**

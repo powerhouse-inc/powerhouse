@@ -56,6 +56,24 @@ describe("failing", () => {
       failing("names", [finding("error")], { GITHUB_REF_NAME: "release/6.3" }),
     ).toHaveLength(1);
   });
+
+  it("treats a pull request from next/** into main as next/** docs", () => {
+    const env = { GITHUB_HEAD_REF: "next/6.4", GITHUB_BASE_REF: "main" };
+    expect(reportsOnly("names", env)).toBe(true);
+    expect(reportsOnly("structure", env)).toBe(false);
+    expect(
+      reportsOnly("names", {
+        GITHUB_HEAD_REF: "feature",
+        GITHUB_BASE_REF: "main",
+      }),
+    ).toBe(false);
+    expect(
+      reportsOnly("names", {
+        VERIFY_BRANCH: "main",
+        GITHUB_HEAD_REF: "next/6.4",
+      }),
+    ).toBe(false);
+  });
 });
 
 describe("reportedOnly", () => {

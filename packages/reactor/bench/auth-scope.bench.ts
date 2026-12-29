@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import type {
   AuthGroups,
   AuthRequest,
@@ -14,7 +15,6 @@ import {
   MAX_CONDITION_NODES,
 } from "@powerhousedao/shared/document-model";
 import { groupDocumentType } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { describe } from "vitest";
 import { bench } from "./loud-bench.js";
 import type { IWriteCache } from "../src/cache/write/interfaces.js";
@@ -47,7 +47,7 @@ import {
 } from "./fixtures/auth-policies.js";
 
 const DOC_ID = "bench-doc";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 const TARGET: DecisionTarget = { documentId: DOC_ID, branch: BRANCH };
 
@@ -59,7 +59,7 @@ const OUTSIDER: AuthSubject = {
 const EXECUTE_GLOBAL: AuthRequest = {
   verb: "execute",
   scope: "global",
-  operation: "SET_MODEL_NAME",
+  operation: "SET_SAMPLE_NAME",
 };
 
 function shape(overrides: Partial<PolicyShape>): PolicyShape {
@@ -349,7 +349,7 @@ function stubCache(main: PHDocument, groups: PHDocument[]): StubbedCache {
 
 function registryWithDocumentModel(): DocumentModelRegistry {
   const registry = new DocumentModelRegistry();
-  registry.registerModules(documentModelDocumentModelModule as never);
+  registry.registerModules(Sample);
   return registry;
 }
 

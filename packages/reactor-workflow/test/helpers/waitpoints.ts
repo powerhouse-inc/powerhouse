@@ -4,7 +4,6 @@ import type {
   IRelationalDb,
   WebhookRequest,
 } from "@powerhousedao/shared/processors";
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import type { Operation, OperationWithContext } from "document-model";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -23,6 +22,7 @@ import type {
 import { Documents } from "./documents.js";
 import { createFreshRelationalDb } from "./pglite.js";
 import { testRuntime } from "./runtime.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 export const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 export const BASE_URL = "https://switchboard.test/waitpoints";
@@ -159,8 +159,10 @@ export function defineWorkflow(
     ]);
   return documents.apply(
     id,
-    ...(options.policy ? [actions.setPolicy(options.policy as never)] : []),
-    actions.setTrigger({
+    ...(options.policy
+      ? [Workflow.actions.setPolicy(options.policy as never)]
+      : []),
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: CORE_PIECE_NAME,
       pieceVersion: CORE_PIECE_VERSION,
@@ -168,7 +170,7 @@ export function defineWorkflow(
     } as never),
     ...steps.map(([key, action, config = {}]) => {
       const core = action.startsWith("core:");
-      return actions.addStep({
+      return Workflow.actions.addStep({
         id: key,
         key,
         name: key,
@@ -180,10 +182,12 @@ export function defineWorkflow(
       });
     }),
     ...edges.map(([from, to, port], index) =>
-      actions.addEdge({ id: `e${index}`, from, to, port }),
+      Workflow.actions.addEdge({ id: `e${index}`, from, to, port }),
     ),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
 }
 

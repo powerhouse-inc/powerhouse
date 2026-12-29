@@ -1,12 +1,12 @@
 export {
   formatDefinitionDiagnostic,
   formatDefinitionSource,
-} from "./src/definition/kernel/diagnostics.js";
-export { deriveDefinitionId } from "./src/definition/compiler/identity.js";
+} from "@powerhousedao/shared/definition/kernel";
 export {
+  deriveDefinitionId,
   deriveErrorCode,
   isScreamingSnakeCase,
-} from "./src/definition/dsl/operation-error.js";
+} from "@powerhousedao/shared/definition/internal";
 export { adaptDocumentModelSource } from "./src/definition/tooling/adapters/document-model-source-adapter.js";
 export type {
   NormalizedDocumentModelArtifact,
@@ -49,10 +49,7 @@ export type {
   DocumentModelFamilyInspection,
   DocumentModelInspection,
 } from "./src/definition/tooling/inspect/types.js";
-export {
-  modelDeclarationFiles,
-  findUnregisteredDefinitions,
-} from "./src/definition/tooling/project/unregistered-definitions.js";
+export { findUnregisteredDefinitions } from "./src/definition/tooling/project/unregistered-definitions.js";
 export { unregisteredDefinitionDiagnostics } from "./src/definition/tooling/check/checks/unregistered-definitions.js";
 export {
   findLegacyDocumentModels,

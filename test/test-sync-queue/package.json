@@ -24,7 +24,7 @@
   "dependencies": {
     "colorette": "catalog:",
     "commander": "catalog:",
-    "document-model": "workspace:*",
+    "@powerhousedao/reactor-group": "workspace:*",
     "@powerhousedao/reactor": "workspace:*",
     "@powerhousedao/reactor-api": "workspace:*",
     "@powerhousedao/shared": "workspace:*"

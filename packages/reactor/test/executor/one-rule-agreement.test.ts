@@ -1,18 +1,20 @@
-import type { DocumentModelDocument } from "@powerhousedao/shared/document-model";
 import {
-  addModule,
+  type SampleDocument,
+  addItem,
+  sampleStateReducer,
+  Sample,
+} from "document-model/test/sample";
+import {
   baseReducerVersion,
   deriveScope,
-  documentModelStateReducer,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus } from "../../src/shared/types.js";
 import {
   createBaseReducer3Document,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
 import {
@@ -47,10 +49,10 @@ describe("base-reducer 2", () => {
   // A stream without skips or RETRACTs applies whole under either rule.
   it("the one-rule harness agrees on a stream without undo", async () => {
     module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withWriteCacheConfig({ keyframeInterval: 2 })
       .buildModule();
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       signaturePolicy: "legacy",
       protocolVersions: { "base-reducer": 2 },
     });
@@ -60,16 +62,15 @@ describe("base-reducer 2", () => {
     );
     for (const id of ["a", "b", "c"]) {
       const job = await module.reactor.execute(docId, "main", [
-        addModule({ id, name: id }),
+        addItem({ id, name: id }),
       ]);
       expect(await settled(job.id)).toBeUndefined();
     }
 
     const { expected } = await assertOneRuleAgreement({ module, document });
-    expect(
-      (expected as DocumentModelDocument["state"]["global"]).specifications[0]
-        .modules,
-    ).toHaveLength(3);
+    expect((expected as SampleDocument["state"]["global"]).items).toHaveLength(
+      3,
+    );
   });
 });
 
@@ -96,10 +97,10 @@ describe("base-reducer 3", () => {
       const derived = deriveScope(
         document,
         rows,
-        () => documentModelStateReducer as never,
+        () => sampleStateReducer as never,
       ).document;
-      expect((rebuilt as DocumentModelDocument).state.global).toEqual(
-        (derived as DocumentModelDocument).state.global,
+      expect((rebuilt as SampleDocument).state.global).toEqual(
+        (derived as SampleDocument).state.global,
       );
 
       times[count] = await timeColdRebuild(module, docId);

@@ -8,7 +8,7 @@ import {
   optional,
   string,
 } from "cmd-ts";
-import { File, ModuleDir } from "../utils/fs-args.js";
+import { ModuleDir } from "../utils/fs-args.js";
 import { CommaSeparatedStrings } from "../utils/comma-separated.js";
 
 export const generateAppCmd = command({
@@ -28,18 +28,11 @@ export const generateAppCmd = command({
       description:
         "The document types allowed by the new app (repeatable or comma-separated)",
     }),
-    document: option({
-      type: optional(File),
-      long: "document",
-      short: "d",
-      description:
-        "Path to a powerhouse/app spec file (.phd or .json) to drive codegen",
-    }),
     dir: option({
       type: optional(ModuleDir),
       long: "dir",
       description:
-        "Name of the directory of an existing app to re-generate (my-app or editors/my-app)",
+        "Name of the directory of an existing app whose exports and codegen files to update (my-app or editors/my-app)",
     }),
     disableDragAndDrop: flag({
       type: boolean,
@@ -51,13 +44,8 @@ export const generateAppCmd = command({
     all: flag({
       long: "all",
       short: "a",
-      description: "Re-generate all existing apps in the current project",
-    }),
-    extract: flag({
-      long: "extract",
-      short: "x",
       description:
-        "Write a powerhouse/app spec for each existing drive app into specs/apps/",
+        "Update the exports and codegen files of all existing apps in the current project",
     }),
     ...debugArgs,
   },

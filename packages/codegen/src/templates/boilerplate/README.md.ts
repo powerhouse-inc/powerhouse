@@ -12,10 +12,10 @@ The Powerhouse docs that match this project's version are installed with it. Sta
 ## Run the project
 
 ~~~bash
-npm run vetra
+npm run dev
 ~~~
 
-This runs \`ph run vetra\`: Vetra Studio and a Switchboard. The applications this project can run are its hosts, defined under \`hosts/\` and started with \`ph run <host>\` (for example \`ph run vetra\` or \`ph run switchboard\`). See \`hosts/README.md\`.
+This runs \`ph run dev\`: a Switchboard and a Connect that load this project's code. The applications this project can run are its hosts, defined under \`hosts/\` and started with \`ph run <host>\` (for example \`ph run connect\` or \`ph run switchboard\`). See \`hosts/README.md\`.
 
 ## Add a module
 
@@ -31,11 +31,11 @@ This runs \`ph run vetra\`: Vetra Studio and a Switchboard. The applications thi
 
 Without a global install of \`ph\`, run the project's copy through your package manager, such as \`npx ph-cli\` or \`pnpm exec ph-cli\`.
 
-A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgraph class that extends \`BaseSubgraph\` but not \`Subgraph\`, are legacy code. 6.4 removes support for them. See \`13-legacy-and-migration/01-legacy-code.md\` in the docs.
+A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgraph class that extends \`BaseSubgraph\` but not \`Subgraph\`, are legacy code. \`ph generate\` refuses them; convert them with \`ph migrate --document-models --subgraphs\`. See \`13-legacy-and-migration/01-legacy-code.md\` in the docs.
 
 ## npm scripts
 
-- \`vetra\`: runs the \`vetra\` host (\`ph run vetra\`): Vetra Studio and a Switchboard.
+- \`dev\`: runs the \`dev\` host (\`ph run dev\`): a Switchboard and a Connect that load this project's code.
 - \`connect\`: runs the \`connect\` host (\`ph run connect\`).
 - \`build\`: builds the package with \`ph build\`.
 - \`generate\`: runs \`ph generate\`.
@@ -45,7 +45,7 @@ A document model with a \`<name>.json\` file or a \`gen/\` folder, and a subgrap
 - \`lint\`, \`lint:fix\`: check the code with oxlint, with type information. \`lint:fix\` fixes what it can.
 - \`format\`, \`format:check\`: format the code with oxfmt, or report files that need it.
 - \`check-circular-imports\`: lists the circular imports reachable from \`index.ts\`, with dpdm. It exits 0 even when it finds some.
-- \`mcp\`: runs the \`reactor-mcp\` server for coding agents. Its first tool call starts Vetra when it isn't running.
+- \`mcp\`: runs the \`reactor-mcp\` server for coding agents. Its first tool call starts the \`dev\` host when it isn't running.
 
 ## Check your work
 

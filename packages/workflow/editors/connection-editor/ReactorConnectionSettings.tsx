@@ -1,13 +1,14 @@
 // A REACTOR connection's settings: how much it allows, and the Switchboard's
 // grants. It holds no secrets (ADR 0005 §5, §8).
-import {
-  parseReactorConnectionConfig,
-  type ConnectionState,
-} from "document-models/connection";
+import type { Connection } from "document-models/connection";
+import { parseReactorConnectionConfig } from "document-models/connection";
 import { useState } from "react";
 import { FieldError, FieldLabel, Hint, Segmented } from "../shared/controls.js";
 import { SwitchboardGrants } from "../workflow-editor/ui/SwitchboardGrants.js";
 import type { ConnectionCallbacks } from "./connection-form.js";
+import type { GlobalStateOf } from "document-model";
+
+type ConnectionState = GlobalStateOf<typeof Connection>;
 
 export function ReactorConnectionSettings(props: {
   state: ConnectionState;

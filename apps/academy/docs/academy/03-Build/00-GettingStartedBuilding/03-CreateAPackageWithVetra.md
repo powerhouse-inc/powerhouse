@@ -105,7 +105,7 @@ Please be aware that these versions can contain bugs and experimental features t
 You can launch Vetra Studio in two modes:
 
 :::info
-`ph run vetra` starts the `vetra` host from `hosts/vetra/host.js`. The classic `ph vetra` command is deprecated. If your project has no `hosts/` folder, see [Moving to hosts and `ph run`](/academy/Reference/HostsAndRunners/MigratingToHosts).
+`ph run vetra`, or `ph dev`, starts the `vetra` host from `hosts/vetra/host.js`. The classic `ph vetra` command started it before 6.4; `ph vetra` now opens Vetra Studio. If your project has no `hosts/` folder, see [Moving to hosts and `ph run`](/academy/Reference/HostsAndRunners/MigratingToHosts).
 :::
 
 #### Interactive Mode (Recommended for Development)
@@ -142,7 +142,7 @@ In standard mode:
 <details>
 <summary>Alternatively: Use Connect</summary>
 
-Connect is your local development hub. Running it in Studio Mode spins up a local instance with a local Reactor, allowing you to define, build, and test document models.
+Connect is your local development hub. Running it in Studio Mode spins up a local instance with a local Reactor, where you can create documents and test the models that the reactor has loaded.
 
 ```bash
 ph run connect dev
@@ -176,11 +176,7 @@ The **schema definition language** is not only a shared language that bridges th
 
 **Reactor-mcp** is a Model Context Protocol (MCP) server that bridges AI agents with Powerhouse document operations.
 
-- It supports automatic document model creation from natural language descriptions
-- It implements a smart editor based on the underlying document models
-- It automatically triggers code generation when documents reach valid state
-- The MCP server enables the agent to work with both existing and newly created document models
-- Vetra supports integration with custom remote drives, allowing users to create, share and manage documents within these drives
+Use the CLI and TypeScript to define a model. Once the reactor loads the model, use MCP to inspect its schema and work with documents of that type.
 
 **Document Operations:**
 
@@ -196,9 +192,6 @@ The **schema definition language** is not only a shared language that bridges th
 
 - `getDocumentModels` - List available document model types
 - `getDocumentModelSchema` - Get schema for specific models
-
-**Document Model Agent:**
-A specialized AI agent that guides users through document model creation with requirements gathering, design confirmation, and implementation including state schema definition, operation creation, and code generation.
 
 </details>
 :::
@@ -219,7 +212,7 @@ A specialized AI agent that guides users through document model creation with re
 }
 ```
 
-`ph mcp` serves the reactor-mcp tools over stdio from the project's own `ph-cli`. `node --run mcp` runs the project's `mcp` script (`ph-cli mcp`), which works on every platform. On the first tool call it connects to the project's running Vetra, or starts `ph vetra --watch` in the background and writes its output to `.ph/vetra.log`, so you don't need to start Vetra first. A project created before `ph mcp` points reactor-mcp at `http://localhost:4001/mcp`; run `ph migrate` to switch it to the launcher.
+`ph mcp` serves the reactor-mcp tools over stdio from the project's own `ph-cli`. `node --run mcp` runs the project's `mcp` script (`ph-cli mcp`), which works on every platform. On the first tool call it connects to the project's running Vetra, or starts `ph run vetra --strictPort` in the background and writes its output to `.ph/vetra.log`, so you don't need to start Vetra first. A project created before `ph mcp` points reactor-mcp at `http://localhost:4001/mcp`; run `ph migrate` to switch it to the launcher.
 
 #### 1. Start the Reactor MCP:
 
@@ -262,129 +255,34 @@ Connected to MCP successfully! I can see there's a
 
 ### 2.2. Define Document Model (Required)
 
-You can create document models in two ways:
-
-#### Manual Creation
-
-- Define document schema with fields and types as in the **Manual Todo tutorial**
-- Create the necessary operations
-- Add the required modules to your package
-- The document model creation chapter in the Mastery track provides in depth support [here](/academy/Build/DocumentModelCreation/SpecifyTheStateSchema)
-
-→ [Learn more about Document Models](/academy/Build/DocumentModelCreation/WhatIsADocumentModel)
-
-#### Using MCP (AI-Assisted)
-
-- Describe your package, it's functionality and your needs in natural language in great detail.
-- Claude will:
-  - Generate an appropriate schema in the document model
-  - Create the necessary operations
-  - Implement the required reducers
-  - Place the document in the Vetra drive
-
-- Claude will also add the necessary interface in the form of a [document editor](/academy/Build/BuildingUserExperiences/BuildingDocumentEditors) and scaffold the [drive-app functionality](/academy/Build/BuildingUserExperiences/BuildingADriveExplorer) when specified.
-
-→ [Learn more about Building Document Editors](/academy/Build/BuildingUserExperiences/BuildingDocumentEditors)
-→ [Learn more about Building a Drive Explorer](/academy/Build/BuildingUserExperiences/BuildingADriveExplorer)
-
-<details>
-<summary>Alternatively: Use Connect</summary>
-
-Within Connect Studio Mode, navigate to the Document Model Editor. Here, you'll specify the structure of your document model using GraphQL Schema Definition Language (SDL).
-
-- **State Schema:** Describes the data fields and types within your document (e.g., `ToDoItem` with `id`, `text`, `checked` fields).
-- This schema is the blueprint for your document model's data.
-
-In the same editor, specify the operations (state transitions) for your document model. These are also defined using GraphQL, specifically input types.
-
-- **Operations Schema:** Specifies the actions that can be performed on the document (e.g., `AddTodoItemInput`, `UpdateTodoItemInput`, `DeleteTodoItemInput`).
-- Each input type details the parameters required for an operation.
-- **Best Practices:**
-  - Clearly define operations (often aligning with CRUD principles).
-  - Use GraphQL input types for operation parameters.
-  - Ensure operations reflect user intent for a clean API.
-
-Once your schema and operations are defined in Connect, export the specification. This will download a `.phdm.zip` file (e.g., `YourModelName.phdm.zip`). Save this file in the root of your Powerhouse project directory.
-
-Use the Powerhouse CLI to process an exported `.phdm.zip` file and generate the necessary boilerplate code for your document model.
+From the project root, create the model and its editor.
 
 ```bash
-ph generate document-model --document YourModelName.phdm.zip
+ph generate document-model --name Invoice --id acme/invoice
 ```
 
-This command creates a new directory under `document-models/YourModelName/` containing:
+Edit `document-models/invoice/v1/definition.ts` to declare the state with `defineDocumentModel`. Add operations under `v1/modules/`. `document-models/invoice/index.ts` calls `materialize` to expose the module to the reactor.
 
-- A JSON file with the document model specification.
-- A GraphQL file with the state and operation schemas.
-- A `gen/` folder with autogenerated TypeScript types, action creators, and utility functions based on your schema.
-- A `src/` folder where you'll implement your custom logic (reducers, utils).
-
-</details>
+A coding agent can make these edits in your project. Give it the document type, fields, operations, and validation rules.
 
 ### 2.3. Add Document Editor (Required)
 
-#### Manual Creation
+Open the scaffolded editor in `editors/`. Connect its controls to the actions on the `Invoice` module. See [Building document editors](/academy/Build/BuildingUserExperiences/BuildingDocumentEditors).
 
-- Select your target document model
-- Configure the currently limited editor properties
-- Add the editor specification to Vetra Studio drive
-- The system will generate scaffolding code
-
-#### Using MCP (AI-Assisted)
-
-- Request Claude to create an editor for your document. Do this with the help of a detailed description of the user interface, user experience and logic that you wish to generate. Make sure to reference operations from the document model to get the best results
-- Claude will:
-  - Generate editor components
-  - Implement necessary hooks
-  - Create required UI elements
-
-→ [Learn more about Building Document Editors](/academy/Build/BuildingUserExperiences/BuildingDocumentEditors)
-
-<details>
-<summary>Alternatively: Generate command</summary>
-
-A document editor provides the user interface for interacting with your document model. Generate an editor template:
-
-```bash
-ph generate editor --name YourModelName --document-type powerhouse/YourModelName
-```
-
-- The `--name YourModelName` flag specifies the document model this editor is for.
-- The `--document-type powerhouse/YourModelName` flag links the editor to the specific document type defined in your model specification.
-
-This creates a template file, typically at `editors/your-model-name/editor.tsx`.
-
-- Customize this React component to build your UI.
-- You can use standard HTML, Tailwind CSS (available in Connect), or import custom CSS.
-- Utilize components from `@powerhousedao/document-engineering` for consistency and rapid development. Learn more at [Document-Engineering](/academy/Reference/EditorsUI/DocumentEngineering)
-
-</details>
+For a separate editor or drive app, the Vetra Studio form lists document types installed in the reactor. If `acme/invoice` is missing, run `ph model check` and check that the reactor loaded your project.
 
 ## Phase 3: Implementation and testing
 
 ### 3.1. Implement reducer logic
 
-Reducers are pure functions that implement the state transition logic for each operation defined in your schema. Navigate to `document-models/YourModelName/src/reducers/to-do-list.ts` (or similar, based on your model name).
-
-- Implement the functions for each operation (e.g., `addTodoItemOperation`, `updateTodoItemOperation`).
-- These functions take the current state and an action (containing input data) and return the new state.
-- Powerhouse handles immutability behind the scenes.
+Implement each operation's `reduce` function in `document-models/invoice/v1/modules/`. Pass IDs and timestamps as inputs so replay produces the same state.
 
 ### 3.2. Write unit tests for reducers
 
-Test your reducer logic. Write unit tests in the `document-models/YourModelName/src/reducers/tests/` directory.
-
-- Verify that each operation correctly transforms the document state.
-- Use the auto-generated action creators from the `gen/` folder to create operation actions for your tests.
-  Run tests using:
+Add tests under `document-models/invoice/v1/tests/`. Create a document with `Invoice.utils.createDocument()` and apply an action from `Invoice.actions` with `Invoice.reducer`. Check both the resulting state and any expected errors.
 
 ```bash
-pnpm run test
-```
-
-Or with npm:
-
-```bash
+ph model check
 npm test
 ```
 

@@ -1,0 +1,20 @@
+/**
+ * Assembles the @acme/books agent for its Cli (cli/index.ts): the Mastra
+ * helpers, the memory and the main agent from ./main.agent.ts,
+ * wrapped as the Cli's agent provider. Hand code lives here: memory options,
+ * a workspace, logging, extra tools. Codegen writes this file once and never
+ * regenerates it.
+ */
+import type { AgentProvider, AgentSetupContext } from "@powerhousedao/clint";
+import { createMastraHelpers } from "@powerhousedao/clint/mastra";
+import { createMainAgent } from "./main.agent.js";
+
+export async function createAgent(
+  ctx: AgentSetupContext,
+): Promise<AgentProvider> {
+  const m = createMastraHelpers(ctx);
+  // Memory between runs, in .ph/books/mastra/mastra.db.
+  const memory = await m.createMemory();
+  const agent = await createMainAgent(ctx, m, { memory });
+  return m.wrapAgent(agent, { description: "The @acme/books agent." });
+}

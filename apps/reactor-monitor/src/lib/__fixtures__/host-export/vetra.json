@@ -46,7 +46,7 @@
               "slug": "vetra",
               "name": "Vetra",
               "projectHash": true,
-              "preferredEditor": "vetra-drive-app"
+              "preferredEditor": "GenericDriveExplorer"
             },
             {
               "slug": "vetra-preview",

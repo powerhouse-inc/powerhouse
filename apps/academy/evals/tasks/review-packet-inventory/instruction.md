@@ -1,0 +1,3 @@
+We received 37 grant proposals. Only 20 made it into the board packet, and some of the missing ones were filed under regional folders. Fix `listProposalIds(driveId)` so the export includes every proposal in that drive exactly once, at any depth. Skip budgets and supporting letters. An empty round should give us an empty packet.
+
+The board uses `packetBuilder(drives).listProposalIds(driveId)` in `scripts/packet.ts`. Keep that interface and return the file IDs for `project/proposal` in any order. The client exposes `listNodes`, serves up to 20 nodes per page, and can return shorter pages. Different proposals can share a title.

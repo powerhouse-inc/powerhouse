@@ -1,6 +1,7 @@
 import {
   setBackendAuth,
   useBackendAuth,
+  useLocalSignIn,
   useRenownAuthAsync,
   useUser,
 } from "@powerhousedao/reactor-browser";
@@ -10,11 +11,19 @@ import { getConnectRegistry } from "../registry.js";
 import { relistDrives } from "./drive-relist.js";
 
 /**
- * What the gate shows: nothing, a sign-in after the backend refused an
- * anonymous caller, a "not allowed" notice, or a sign-in the site requires
- * before anything (`connect.app.requireSignIn`).
+ * What the gate shows: nothing, a sign-in, a "not allowed" notice, what
+ * sign-in by link needs of the person (a password, a refused link), or that
+ * the page reached its backend under a name the backend does not answer
+ * bearers for (`public-url`: open it at its public URL), or a sign-in the
+ * site requires before anything (`required`: `connect.app.requireSignIn`).
  */
-export type BackendAuthGateMode = "login" | "unauthorized" | "required" | null;
+export type BackendAuthGateMode =
+  | "login"
+  | "unauthorized"
+  | "local-sign-in"
+  | "public-url"
+  | "required"
+  | null;
 
 type RequireSignInConfig = { connect?: { app?: { requireSignIn?: boolean } } };
 
@@ -37,9 +46,7 @@ function siteRequiresSignIn(): boolean {
 
 /**
  * The gate decision for the app's backend: "login" when the backend refused
- * an anonymous caller, "unauthorized" when it refused a signed-in one, and,
- * without a refusal, "required" on a site that requires sign-in while nobody
- * is signed in. A refusal keeps its own gate.
+ * an anonymous caller, "unauthorized" when it refused a signed-in one.
  *
  * A change of identity after the refusal (a sign-in landing, a sign-out)
  * clears it and lists the drives again as the new caller; a refusal that
@@ -50,6 +57,7 @@ function siteRequiresSignIn(): boolean {
  */
 export function useBackendAuthGate(): BackendAuthGateMode {
   const refusal = useBackendAuth();
+  const localSignIn = useLocalSignIn();
   const user = useUser();
   // "unauthenticated" only once Renown has settled: while it restores a
   // session ("resolving") the gate would flash on every reload.
@@ -79,11 +87,16 @@ export function useBackendAuthGate(): BackendAuthGateMode {
       );
     });
   }, [address, refusedAt]);
+  // The person opened a sign-in link: its password, or why it was refused.
+  if (localSignIn && localSignIn.status !== "ended") return "local-sign-in";
   if (!refusal) {
     return siteRequiresSignIn() && authState === "unauthenticated"
       ? "required"
       : null;
   }
+  // The bearer named the host this page reached, which is not one of the
+  // backend's names (F3g): signing in again mints the same bearer.
+  if (refusal.reason === "audience-mismatch") return "public-url";
   // A 403 for a signed-in user is final until they switch account; a 401 for
   // a signed-in user means the token did not reach the backend yet (a stale
   // boot), which signing in again also fixes.

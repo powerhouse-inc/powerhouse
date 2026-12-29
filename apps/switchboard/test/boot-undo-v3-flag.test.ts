@@ -71,7 +71,7 @@ async function withSwitchboard(
 
 /** The base-reducer version a new document is stored with, read back. */
 async function storedBaseReducer({ reactor }: Switchboard) {
-  const created = await reactor.createEmpty("powerhouse/document-model");
+  const created = await reactor.createEmpty("powerhouse/reactor-group");
   const stored = await reactor.get(created.header.id);
   return stored.header.protocolVersions?.["base-reducer"];
 }

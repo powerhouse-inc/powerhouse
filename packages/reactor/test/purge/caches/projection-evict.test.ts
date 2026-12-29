@@ -1,11 +1,9 @@
+import { Sample } from "document-model/test/sample";
 import {
   generateId,
   type OperationWithContext,
 } from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { ConsoleLogger } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KyselyOperationIndex } from "../../../src/cache/kysely-operation-index.js";
@@ -70,7 +68,7 @@ describe("projection worker write cache on a marker", () => {
         onBatchCompleted: () => {},
         onReadModelSwept: () => {},
       },
-      loadFactory: () => Promise.resolve(documentModelDocumentModelModule),
+      loadFactory: () => Promise.resolve(Sample),
     });
   }
 

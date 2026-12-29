@@ -1,0 +1,20 @@
+[metadata]
+id = "B16"
+tier = "advanced"
+goal = "Separate job completion from ordered per-action acceptance and rejection."
+scope = "docs-next"
+primary = "switchboard-api/write-documents-over-graphql"
+pages = [
+  "switchboard-api/write-documents-over-graphql",
+  "documents-and-drives/how-the-reactor-stores-documents",
+  "document-models/operation-errors",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

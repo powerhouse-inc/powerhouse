@@ -11,9 +11,9 @@ import { describe, expect, it } from "vitest";
 import {
   checkGraphQLDocumentAgreement,
   validateLocationFreeDocument,
-} from "../../../src/definition/kernel/graphql-ast.js";
-import { printSchemaSegment } from "../../../src/definition/kernel/printer.js";
-import { canonicalJson } from "../../../src/definition/kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel/graphql-ast";
+import { printSchemaSegment } from "@powerhousedao/shared/definition/kernel/printer";
+import { canonicalJson } from "@powerhousedao/shared/definition/kernel/primitives";
 
 const SDL = [
   "schema {",

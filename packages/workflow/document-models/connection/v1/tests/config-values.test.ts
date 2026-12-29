@@ -1,22 +1,16 @@
-import {
-  REACTOR_CONNECTOR_ID,
-  reducer,
-  removeConfigValue,
-  setConfig,
-  setConfigValue,
-  setConnector,
-  utils,
-  type ConnectionAction,
-  type ConnectionDocument,
-} from "document-models/connection/v1";
 import { describe, expect, it } from "vitest";
+import { Connection, REACTOR_CONNECTOR_ID } from "../../index.js";
+import type { ActionOf, DocumentOf } from "document-model";
+
+type ConnectionAction = ActionOf<typeof Connection>;
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 function apply(
   document: ConnectionDocument,
   ...actions: ConnectionAction[]
 ): ConnectionDocument {
   return actions.reduce(
-    (current, action) => reducer(current, action),
+    (current, action) => Connection.reducer(current, action),
     document,
   );
 }
@@ -26,14 +20,17 @@ function lastError(document: ConnectionDocument): string | undefined {
 }
 
 function withConfig(config: unknown): ConnectionDocument {
-  return apply(utils.createDocument(), setConfig({ config }));
+  return apply(
+    Connection.utils.createDocument(),
+    Connection.actions.setConfig({ config }),
+  );
 }
 
 describe("SET_CONFIG_VALUE", () => {
   it("changes only its own field", () => {
     const document = apply(
       withConfig({ region: "eu", sandbox: false }),
-      setConfigValue({ name: "sandbox", value: true }),
+      Connection.actions.setConfigValue({ name: "sandbox", value: true }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.config).toEqual({
@@ -45,8 +42,8 @@ describe("SET_CONFIG_VALUE", () => {
   it("keeps both of two edits applied in order", () => {
     const document = apply(
       withConfig({ region: "eu" }),
-      setConfigValue({ name: "sandbox", value: true }),
-      setConfigValue({ name: "region", value: "us" }),
+      Connection.actions.setConfigValue({ name: "sandbox", value: true }),
+      Connection.actions.setConfigValue({ name: "region", value: "us" }),
     );
     expect(document.state.global.config).toEqual({
       region: "us",
@@ -57,7 +54,7 @@ describe("SET_CONFIG_VALUE", () => {
   it("starts a fresh object over a config that is not one", () => {
     const document = apply(
       withConfig("legacy"),
-      setConfigValue({ name: "region", value: "eu" }),
+      Connection.actions.setConfigValue({ name: "region", value: "eu" }),
     );
     expect(document.state.global.config).toEqual({ region: "eu" });
   });
@@ -65,7 +62,7 @@ describe("SET_CONFIG_VALUE", () => {
   it("removes the field when the value is undefined", () => {
     const document = apply(
       withConfig({ region: "eu", sandbox: true }),
-      setConfigValue({ name: "sandbox", value: undefined }),
+      Connection.actions.setConfigValue({ name: "sandbox", value: undefined }),
     );
     expect(document.state.global.config).toEqual({ region: "eu" });
   });
@@ -75,7 +72,7 @@ describe("REMOVE_CONFIG_VALUE", () => {
   it("removes only its own field", () => {
     const document = apply(
       withConfig({ region: "eu", sandbox: true }),
-      removeConfigValue({ name: "sandbox" }),
+      Connection.actions.removeConfigValue({ name: "sandbox" }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.config).toEqual({ region: "eu" });
@@ -84,7 +81,7 @@ describe("REMOVE_CONFIG_VALUE", () => {
   it("changes nothing when the field is absent", () => {
     const document = apply(
       withConfig({ region: "eu" }),
-      removeConfigValue({ name: "sandbox" }),
+      Connection.actions.removeConfigValue({ name: "sandbox" }),
     );
     expect(lastError(document)).toBeUndefined();
     expect(document.state.global.config).toEqual({ region: "eu" });
@@ -93,8 +90,8 @@ describe("REMOVE_CONFIG_VALUE", () => {
   it("keeps a set made before it", () => {
     const document = apply(
       withConfig({ region: "eu", sandbox: true }),
-      setConfigValue({ name: "region", value: "us" }),
-      removeConfigValue({ name: "sandbox" }),
+      Connection.actions.setConfigValue({ name: "region", value: "us" }),
+      Connection.actions.removeConfigValue({ name: "sandbox" }),
     );
     expect(document.state.global.config).toEqual({ region: "us" });
   });
@@ -103,22 +100,28 @@ describe("REMOVE_CONFIG_VALUE", () => {
 describe("config fields on a REACTOR connection", () => {
   function reactorConnection(): ConnectionDocument {
     return apply(
-      utils.createDocument(),
-      setConnector({ connectorId: REACTOR_CONNECTOR_ID, authType: "REACTOR" }),
+      Connection.utils.createDocument(),
+      Connection.actions.setConnector({
+        connectorId: REACTOR_CONNECTOR_ID,
+        authType: "REACTOR",
+      }),
     );
   }
 
   it("sets and removes access", () => {
     const readOnly = apply(
       reactorConnection(),
-      setConfigValue({ name: "access", value: "read" }),
+      Connection.actions.setConfigValue({ name: "access", value: "read" }),
     );
     expect(lastError(readOnly)).toBeUndefined();
     expect(readOnly.state.global.config).toEqual({
       endpoint: "local",
       access: "read",
     });
-    const readWrite = apply(readOnly, removeConfigValue({ name: "access" }));
+    const readWrite = apply(
+      readOnly,
+      Connection.actions.removeConfigValue({ name: "access" }),
+    );
     expect(lastError(readWrite)).toBeUndefined();
     expect(readWrite.state.global.config).toEqual({ endpoint: "local" });
   });
@@ -126,16 +129,16 @@ describe("config fields on a REACTOR connection", () => {
   it("refuses a field that leaves the config invalid", () => {
     const unknown = apply(
       reactorConnection(),
-      setConfigValue({ name: "token", value: "x" }),
+      Connection.actions.setConfigValue({ name: "token", value: "x" }),
     );
     expect(lastError(unknown)).toMatch(/Unknown reactor connection field/);
     expect(unknown.state.global.config).toEqual({ endpoint: "local" });
 
     const removed = apply(
       reactorConnection(),
-      removeConfigValue({ name: "endpoint" }),
+      Connection.actions.removeConfigValue({ name: "endpoint" }),
     );
-    expect(lastError(removed)).toBeDefined();
+    expect(lastError(removed)).toMatch(/expected string, received undefined/);
     expect(removed.state.global.config).toEqual({ endpoint: "local" });
   });
 });

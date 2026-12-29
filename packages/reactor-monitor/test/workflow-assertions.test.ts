@@ -2,11 +2,6 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { baseDocumentModels } from "@powerhousedao/reactor-browser/base-document-models";
-// The `./document-models/workflow` subpath, not the package's top-level
-// `./document-models` barrel: that barrel's `upgrade-manifests.ts` re-exports
-// through a bare `"document-models/..."` specifier that only resolves inside
-// the workflow package's own tsconfig path-alias/vite setup, not from an
-// external consumer like this one.
 import { Workflow as WorkflowV1 } from "@powerhousedao/workflow/document-models/workflow";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {

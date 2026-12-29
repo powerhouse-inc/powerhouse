@@ -1,0 +1,38 @@
+// @ts-check
+// The agent host: `ph run agent` runs this package's Cli (cli/index.ts,
+// built by `ph build` into dist/node/cli) in the terminal, with the
+// project's RUNNING switchboard as its reactor: start one first (`ph run
+// switchboard`, `ph dev`). `ph run agent build` compiles agents/ into
+// dist/skills. Codegen writes this file once and never regenerates it.
+export default /** @satisfies {PHHost} */ ({
+  name: "agent",
+
+  runner: {
+    module: "@powerhousedao/clint/cli-runner",
+  },
+
+  config: {
+    // The package whose ./cli export the host runs: this project's own.
+    package: "@acme/books",
+  },
+
+  // A reactor host attached as a remote client to the running switchboard,
+  // by the address of its powerhouse drive (after `ph generate hosts`:
+  // switchboard.drives.powerhouse.url from ../switchboard/outputs.js). A
+  // literal drive address (<switchboard>/d/<slug>) attaches elsewhere.
+  reactor: {
+    backends: {
+      switchboard: {
+        kind: "remote",
+        remote: {
+          url: {
+            $output: {
+              host: "switchboard",
+              path: ["drives", "powerhouse", "url"],
+            },
+          },
+        },
+      },
+    },
+  },
+});

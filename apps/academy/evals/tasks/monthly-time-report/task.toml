@@ -1,0 +1,20 @@
+[metadata]
+id = "B14"
+tier = "advanced"
+goal = "Record each time entry once in the correct client and work month."
+scope = "docs-next"
+primary = "processors/analytics-processors"
+pages = [
+  "processors/analytics-processors",
+  "processors/how-processors-work",
+  "processors/filter-operations",
+]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

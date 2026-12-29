@@ -79,11 +79,17 @@ async function createWithPhMutate(
   graphqlUrl: string,
   options: NewDocument,
 ): Promise<string> {
-  const mutate = async (args: string[]) =>
+  const mutate = async (args: string[], target?: string) =>
     (
       await promisify(execFile)(
         path.join(PROJECT_DIR, "node_modules/.bin/ph-cli"),
-        ["mutate", ...args, "--url", graphqlUrl],
+        [
+          "mutate",
+          ...args,
+          "--url",
+          graphqlUrl,
+          ...(target ? ["--", target] : []),
+        ],
         { cwd: PROJECT_DIR },
       )
     ).stdout;
@@ -102,7 +108,7 @@ async function createWithPhMutate(
       "actions.json",
     );
     writeFileSync(file, JSON.stringify(options.actions));
-    await mutate([id, "--actions", file]);
+    await mutate(["--actions", file], id);
   }
   return id;
 }

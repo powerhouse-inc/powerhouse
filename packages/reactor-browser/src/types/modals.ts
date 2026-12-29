@@ -25,13 +25,10 @@ export type PHModal =
       type: "driveSettings";
       driveId: string;
     }
-  /** @deprecated Open `{ settings: true }` through the navigation instead. */
-  | { type: "settings" }
   | { type: "clearStorage" }
   | { type: "debugSettings" }
   | { type: "disclaimer" }
   | { type: "cookiesPolicy" }
-  | { type: "downloadDocumentWithErrors"; documentId: string }
   | { type: "inspector" }
   | {
       type: "documentVersionUnsupported";

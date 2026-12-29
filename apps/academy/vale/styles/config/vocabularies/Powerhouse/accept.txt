@@ -40,3 +40,5 @@ Vitest
 WebSocket
 Workflow Studio
 Zod
+(?i)CLI$
+(?i)CLI's$

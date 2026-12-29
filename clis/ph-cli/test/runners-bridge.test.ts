@@ -134,6 +134,22 @@ describe("connect bridge runner", () => {
     );
   });
 
+  it("keeps a package's connect host in a Vite cache named after the package", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectStudio } =
+      await import("../src/services/connect-studio.js");
+    vi.mocked(runConnectStudio).mockClear();
+    await runner.dev(connect(connectHost()), {
+      ...ctx,
+      hostPackage: { name: "@acme/tools", root: "/store/tools" },
+    });
+    // In the project's node_modules, apart from a project host's of the
+    // same name (`+` is in no host name).
+    expect(vi.mocked(runConnectStudio).mock.calls[0][3]?.cacheDir).toBe(
+      join(ctx.projectRoot, "node_modules", ".vite-@acme+tools+lab-connect"),
+    );
+  });
+
   it("loads the host's dev-server plugins for the dev verb only", async () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
@@ -182,14 +198,16 @@ describe("connect bridge runner", () => {
     const { runConnectStudio } =
       await import("../src/services/connect-studio.js");
     vi.mocked(runConnectStudio).mockClear();
-    await runner.run(
+    const handle = await runner.run(
       connect(connectHost({ runner: { module: "m", openBrowser: true } })),
       ctx,
     );
+    // Signing in by link, the runner opens the sign-in link, not vite the app.
     expect(vi.mocked(runConnectStudio).mock.calls[0][0]).toMatchObject({
       port: 3000,
-      open: true,
+      open: false,
     });
+    expect(handle.outputs.localSignIn).toEqual({ open: true });
   });
 
   it("passes runner.host to vite as the bind address, and leaves vite's default when unset", async () => {
@@ -255,7 +273,7 @@ describe("connect bridge runner", () => {
       );
       expect(warn).not.toHaveBeenCalled();
 
-      // A classic host (no plugins) still serves the value, until 6.4.
+      // A host without plugins still serves the value, by the default composition.
       await runner.dev(
         connect(connectHost({ config: { drives: { allowAddDrive: true } } })),
         { ...ctx, verb: "dev" },
@@ -263,7 +281,7 @@ describe("connect bridge runner", () => {
       const deprecations = warn.mock.calls.map((call) => String(call[0]));
       expect(deprecations).toHaveLength(1);
       expect(deprecations[0]).toContain(
-        "hosts/lab-connect/host.js: config.drives.allowAddDrive is only read by the classic Connect boot, which 6.4 removes.",
+        "hosts/lab-connect/host.js: config.drives.allowAddDrive is only read while the host has no runner.plugins, by the default composition.",
       );
     } finally {
       warn.mockRestore();
@@ -283,13 +301,15 @@ describe("connect bridge runner", () => {
       verb: "build",
       argv: ["--ignore-type-errors"],
     });
-    // build reads no other argument: a value it would refuse does not stop
-    // it, as a compound's later member must not fail after an earlier built.
+    // Beside the build's own arguments, which keep their values.
     await runner.build(host, {
       ...ctx,
       verb: "build",
-      argv: ["--port", "abc", "--ignore-type-errors=false"],
+      argv: ["--base", "/app/", "--ignore-type-errors=false"],
     });
+    expect(
+      vi.mocked(runConnectBuild).mock.calls.at(-1)?.[0].connectBasePath,
+    ).toBe("/app/");
     expect(
       vi
         .mocked(runConnectBuild)
@@ -353,13 +373,12 @@ describe("switchboard bridge runner", () => {
       },
     });
 
-    const { classicSwitchboardArgs } =
-      await import("@powerhousedao/ph-run/classic-args");
-    const classic = await classicSwitchboardArgs();
+    const { switchboardServiceArgs } =
+      await import("@powerhousedao/ph-run/service-args");
+    const classic = await switchboardServiceArgs();
     // sanity on the classic shape this gate compares against
     expect(classic).toMatchObject({
       mcp: true,
-      useVetraDrive: false,
       remoteDrives: [],
     });
 
@@ -747,42 +766,49 @@ describe("switchboard bridge runner", () => {
     });
   });
 
-  it("turns the plugin host on in the member's config, not the env", async () => {
+  it("checks credentials at the project's Renown, unless RENOWN_URL or the host names one", async () => {
     const runner = await import("../src/runners/switchboard.js");
     const { startSwitchboard } =
       await import("@powerhousedao/ph-run/switchboard");
-    vi.mocked(startSwitchboard).mockClear();
-    await runner.run(
-      switchboard({
-        name: "lab-switchboard",
-        runner: { module: "m", plugins: [] },
-      }),
-      { ...ctx, env: { FEATURE_PLUGIN_HOST_ENABLED: "0" } },
-    );
-    expect(process.env.FEATURE_PLUGIN_HOST_ENABLED).toBeUndefined();
-    expect(vi.mocked(startSwitchboard).mock.calls[0][2]).toMatchObject({
-      features: { pluginHost: true },
-    });
-  });
-
-  it("refuses a config.switchboard key the reactor block sets", () => {
-    const parsed = switchboardHostSchema.safeParse({
-      name: "lab-switchboard",
-      runner: { module: "m" },
-      reactor: { workflows: true },
-      config: { switchboard: { features: { workflows: false } } },
-    });
-    expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues.map((i) => i.message)).toEqual([
-      "config.switchboard.features.workflows is also set by the reactor block; set it in one place.",
-    ]);
+    const project = mkdtempSync(join(tmpdir(), "ph-cli-project-renown-"));
+    try {
+      writeFileSync(
+        join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: "https://renown.acme.test" } },
+        }),
+      );
+      const renownOf = async (
+        env: Record<string, string>,
+        own?: { auth: { renown: { url: string } } },
+      ) => {
+        vi.mocked(startSwitchboard).mockClear();
+        await runner.run(
+          switchboard({
+            name: "lab-switchboard",
+            runner: { module: "m" },
+            ...(own ? { config: { switchboard: own } } : {}),
+          }),
+          { ...ctx, projectRoot: project, env },
+        );
+        return vi.mocked(startSwitchboard).mock.calls[0][2]?.auth?.renown?.url;
+      };
+      expect(await renownOf({})).toBe("https://renown.acme.test");
+      expect(await renownOf({ RENOWN_URL: "https://renown.env.test" })).toBe(
+        "https://renown.env.test",
+      );
+      expect(
+        await renownOf({}, { auth: { renown: { url: "https://own.test" } } }),
+      ).toBe("https://own.test");
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
   });
 
   it("refuses a config.switchboard key the runner or the reactor block owns", () => {
     for (const config of [
       { server: { port: 1 } },
       { drive: {} },
-      { features: { pluginHost: true } },
       { auth: { unknown: true } },
       { protocol: { featureFlags: { authEnforcement: true } } },
       { storage: { reactor: { url: "postgres://host/db" } } },
@@ -799,7 +825,7 @@ describe("switchboard bridge runner", () => {
     }
   });
 
-  it("keeps a readModel-only block's reactor store on readModel.url, with a warning", async () => {
+  it("refuses a readModel-only block: readModel.url no longer holds the reactor store", async () => {
     const runner = await import("../src/runners/switchboard.js");
     const { startSwitchboard } =
       await import("@powerhousedao/ph-run/switchboard");
@@ -818,20 +844,12 @@ describe("switchboard bridge runner", () => {
     });
     try {
       vi.mocked(startSwitchboard).mockClear();
-      await runner.run(readModelOnly, ctx);
-      expect(vi.mocked(startSwitchboard).mock.calls[0][2]).toMatchObject({
-        storage: {
-          reactor: { url: "postgres://host/db" },
-          readModel: { url: "postgres://host/db" },
-        },
-      });
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringMatching(
-          /readModel\.url .*also holds the reactor store.*deprecated/,
-        ),
+      await expect(runner.run(readModelOnly, ctx)).rejects.toThrow(
+        "readModel.url (postgres://host/db) is the only store this host names",
       );
+      expect(startSwitchboard).not.toHaveBeenCalled();
 
-      // An env var that names the store takes it, and nothing is deprecated.
+      // An env var that names the store takes it.
       warn.mockClear();
       vi.mocked(startSwitchboard).mockClear();
       await runner.run(readModelOnly, {
@@ -1097,6 +1115,35 @@ describe("connect bridge runner — serve/build verbs (P3.3)", () => {
     log.mockRestore();
   });
 
+  it("serves the host as it reads at each restart of Studio", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectStudio } =
+      await import("../src/services/connect-studio.js");
+    vi.mocked(runConnectStudio).mockClear();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const declared = (appName: string) =>
+      connect(
+        connectHost({
+          runner: {
+            module: "@powerhousedao/ph-cli/runners/connect",
+            port: 6599,
+            plugins: [],
+          },
+          config: { branding: { appName } },
+        }),
+      );
+    await runner.dev(declared("Before"), {
+      ...ctx,
+      reloadHost: () => Promise.resolve(declared("After")),
+    });
+    const [, , served, options] = vi.mocked(runConnectStudio).mock.calls[0];
+    const serving = () => (typeof served === "function" ? served() : served);
+    expect(serving()).toMatchObject({ branding: { appName: "Before" } });
+    await options?.beforeRestart?.();
+    expect(serving()).toMatchObject({ branding: { appName: "After" } });
+    log.mockRestore();
+  });
+
   it("works the dev default composition out again at each start of Studio", async () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
@@ -1253,6 +1300,50 @@ describe("connect bridge runner — serve/build verbs (P3.3)", () => {
     );
     expect(vi.mocked(runConnectStudio).mock.calls[0][3]).toMatchObject({
       routes: false,
+    });
+  });
+
+  it("hands runner.serveFiles to every server: dev, the built-in and vite preview", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectStudio } =
+      await import("../src/services/connect-studio.js");
+    const { runConnectServer } =
+      await import("@powerhousedao/ph-run/connect-server");
+    const { runConnectPreview } =
+      await import("../src/services/connect-preview.js");
+    const serveFiles = { "/studio.config.json": "/u/.ph/studio.config.json" };
+    const host = connect({
+      name: "lab-connect",
+      runner: { module: "m", serveFiles },
+    });
+    for (const service of [
+      runConnectStudio,
+      runConnectServer,
+      runConnectPreview,
+    ]) {
+      vi.mocked(service).mockClear();
+    }
+    await runner.dev(host, ctx);
+    expect(vi.mocked(runConnectStudio).mock.calls[0][3]).toMatchObject({
+      serveFiles,
+    });
+    await runner.serve(host, ctx);
+    expect(vi.mocked(runConnectServer).mock.calls[0][3]).toEqual({
+      proxy: undefined,
+      serveFiles,
+    });
+    vi.stubEnv("PH_CONNECT_SERVER", "vite");
+    await runner.serve(host, ctx);
+    vi.unstubAllEnvs();
+    expect(vi.mocked(runConnectPreview).mock.calls[0][3]).toEqual({
+      proxy: undefined,
+      serveFiles,
+    });
+    // Without the key, no server is handed any.
+    vi.mocked(runConnectServer).mockClear();
+    await runner.serve(connect({ name: "lab", runner: { module: "m" } }), ctx);
+    expect(vi.mocked(runConnectServer).mock.calls[0][3]).toEqual({
+      proxy: undefined,
     });
   });
 });
@@ -1508,6 +1599,48 @@ describe("connect bridge runner — reactor projection (P2.5)", () => {
     });
   });
 
+  it("serves the project's Renown when neither the env nor the host names one", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectStudio } =
+      await import("../src/services/connect-studio.js");
+    const project = mkdtempSync(join(tmpdir(), "ph-cli-connect-renown-"));
+    try {
+      writeFileSync(
+        join(project, "powerhouse.config.json"),
+        JSON.stringify({
+          auth: { renown: { url: "https://renown.acme.test" } },
+        }),
+      );
+      const renownOf = async (
+        env: Record<string, string>,
+        config?: { renown: { url: string } },
+      ) => {
+        vi.mocked(runConnectStudio).mockClear();
+        await runner.dev(
+          connect({
+            name: "lab-connect",
+            runner: { module: "m", port: 6599 },
+            ...(config ? { config } : {}),
+          }),
+          { ...ctx, projectRoot: project, env },
+        );
+        const override = handed(
+          vi.mocked(runConnectStudio).mock.calls[0][2],
+        ) as { renown?: { url?: string } } | undefined;
+        return override?.renown?.url;
+      };
+      expect(await renownOf({})).toBe("https://renown.acme.test");
+      expect(await renownOf({ RENOWN_URL: "https://renown.env.test" })).toBe(
+        "https://renown.env.test",
+      );
+      expect(await renownOf({}, { renown: { url: "https://own.test" } })).toBe(
+        "https://own.test",
+      );
+    } finally {
+      rmSync(project, { recursive: true, force: true });
+    }
+  });
+
   it("serves a reactor namespace on a host that sets nothing else", async () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
@@ -1525,7 +1658,7 @@ describe("connect bridge runner — reactor projection (P2.5)", () => {
     expect(override).toMatchObject({ instance: { namespace: "copy-1" } });
   });
 
-  it("merges protocol → connect.reactor and workflows into the caller override", async () => {
+  it("merges protocol → connect.reactor into the caller override", async () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
       await import("../src/services/connect-studio.js");
@@ -1537,7 +1670,6 @@ describe("connect bridge runner — reactor projection (P2.5)", () => {
         config: { branding: { appName: "Lab" } },
         reactor: {
           backends: { local: { kind: "worker" } },
-          workflows: true,
           protocol: { createSignaturePolicy: "legacy" },
         },
       }),
@@ -1548,7 +1680,6 @@ describe("connect bridge runner — reactor projection (P2.5)", () => {
       branding: { appName: "Lab" },
       reactor: { createSignaturePolicy: "legacy" },
       instance: { reactorWorker: true },
-      app: { workflowsEnabled: true },
     });
   });
 });
@@ -1588,7 +1719,7 @@ describe("runner arguments (ctx.argv) win over the host file", () => {
   it("the connect runner declares the classic flags it accepts", async () => {
     const runner = await import("../src/runners/connect.js");
     expect(runner.argsSchema).toEqual({
-      options: ["--port", "--host"],
+      options: ["--port", "--host", "--base", "--packages-registry"],
       flags: ["--open", "--cors", "--strictPort", "--ignore-type-errors"],
       memberOptions: { "--connect-port": "--port" },
       retired: {
@@ -1687,11 +1818,13 @@ describe("runner arguments (ctx.argv) win over the host file", () => {
     expect(vi.mocked(runConnectStudio).mock.calls[0][0]).toMatchObject({
       port: 4100,
       host: "0.0.0.0",
-      open: true,
+      // `--open` opens the sign-in link, not the bare app.
+      open: false,
       strictPort: true,
       cors: true,
     });
     expect(handle.outputs.origin).toBe("http://localhost:4100");
+    expect(handle.outputs.localSignIn).toEqual({ open: true });
   });
 
   it("connect serve: --port and --strictPort reach the built-in server, --open takes vite", async () => {
@@ -1720,6 +1853,39 @@ describe("runner arguments (ctx.argv) win over the host file", () => {
       open: true,
     });
   });
+
+  it("connect build: --base and --packages-registry reach the build service", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const { runConnectBuild } =
+      await import("../src/services/connect-build.js");
+    vi.mocked(runConnectBuild).mockClear();
+    await runner.build(
+      connect({ name: "lab-connect", runner: { module: "m" } }),
+      withArgv("--base", "/app", "--packages-registry=https://registry.test"),
+    );
+    const [args, override] = vi.mocked(runConnectBuild).mock.calls[0];
+    expect(args).toMatchObject({
+      connectBasePath: "/app",
+      packagesRegistry: "https://registry.test",
+      outDir: ".ph/connect-build/dist/",
+    });
+    // Over the host's config, as the flag was over powerhouse.config.json.
+    expect(override).toEqual({ app: { basePath: "/app" } });
+  });
+
+  it("each connect verb refuses the arguments of another", async () => {
+    const runner = await import("../src/runners/connect.js");
+    const host = connect({ name: "lab-connect", runner: { module: "m" } });
+    await expect(
+      runner.build(host, withArgv("--port", "4100")),
+    ).rejects.toThrow(/hosts\/lab-connect\/host\.js: /);
+    await expect(runner.dev(host, withArgv("--base", "/app"))).rejects.toThrow(
+      /hosts\/lab-connect\/host\.js: /,
+    );
+    await expect(
+      runner.serve(host, withArgv("--packages-registry", "x")),
+    ).rejects.toThrow(/hosts\/lab-connect\/host\.js: /);
+  });
 });
 
 /** THE PARITY GATE for the Connect runner and the switchboard's `build`, as
@@ -1733,9 +1899,9 @@ describe("the runners hand the services the classic argument shape", () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
       await import("../src/services/connect-studio.js");
-    const { classicConnectStudioArgs } =
-      await import("../src/services/classic-args.js");
-    const classic = await classicConnectStudioArgs();
+    const { connectStudioServiceArgs } =
+      await import("../src/services/service-args.js");
+    const classic = await connectStudioServiceArgs();
     // sanity on the classic shape this gate compares against
     expect(classic).toMatchObject({
       port: 3000,
@@ -1759,10 +1925,15 @@ describe("the runners hand the services the classic argument shape", () => {
       routes: undefined,
       cacheDir: join(ctx.projectRoot, "node_modules", ".vite-lab-connect"),
       proxy: undefined,
-      // As `ph connect studio` and `ph vetra` start Studio.
+      // As `ph connect studio` and `ph dev` start Studio.
       reloadOnConfigChange: true,
       restartWith: expect.any(Function) as unknown,
       exposeStop: expect.any(Function) as unknown,
+      // Sign-in by link, on by default at dev (F3d).
+      localSignIn: {
+        secret: expect.any(String) as unknown,
+        issuer: expect.any(Function) as unknown,
+      },
       devPlugins: { entries: [], where: "hosts/lab-connect/host.js" },
     });
   });
@@ -1771,15 +1942,15 @@ describe("the runners hand the services the classic argument shape", () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectStudio } =
       await import("../src/services/connect-studio.js");
-    const { classicConnectStudioArgs } =
-      await import("../src/services/classic-args.js");
+    const { connectStudioServiceArgs } =
+      await import("../src/services/service-args.js");
     vi.mocked(runConnectStudio).mockClear();
     await runner.dev(
       connect(connectHost()),
       withArgv("--port", "4100", "--host", "0.0.0.0", "--cors"),
     );
     expect(vi.mocked(runConnectStudio).mock.calls[0][0]).toStrictEqual({
-      ...(await classicConnectStudioArgs()),
+      ...(await connectStudioServiceArgs()),
       port: 4100,
       host: "0.0.0.0",
       open: false,
@@ -1853,9 +2024,9 @@ describe("the runners hand the services the classic argument shape", () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectBuild } =
       await import("../src/services/connect-build.js");
-    const { classicConnectBuildArgs } =
-      await import("../src/services/classic-args.js");
-    const classic = await classicConnectBuildArgs();
+    const { connectBuildServiceArgs } =
+      await import("../src/services/service-args.js");
+    const classic = await connectBuildServiceArgs();
     expect(classic).toMatchObject({ outDir: ".ph/connect-build/dist/" });
 
     vi.mocked(runConnectBuild).mockClear();
@@ -1881,9 +2052,9 @@ describe("the runners hand the services the classic argument shape", () => {
     const runner = await import("../src/runners/connect.js");
     const { runConnectServer } =
       await import("@powerhousedao/ph-run/connect-server");
-    const { classicConnectPreviewArgs } =
-      await import("@powerhousedao/ph-run/classic-args");
-    const classic = await classicConnectPreviewArgs();
+    const { connectPreviewServiceArgs } =
+      await import("@powerhousedao/ph-run/service-args");
+    const classic = await connectPreviewServiceArgs();
     expect(classic).toMatchObject({
       port: 4173,
       outDir: ".ph/connect-build/dist/",
@@ -1927,9 +2098,9 @@ describe("the runners hand the services the classic argument shape", () => {
   it("switchboard build: the classic `ph build` args, with the host's outDir over them", async () => {
     const runner = await import("../src/runners/switchboard.js");
     const { runBuild } = await import("../src/services/build.js");
-    const { classicBuildArgs } =
-      await import("../src/services/classic-args.js");
-    const classic = await classicBuildArgs();
+    const { buildServiceArgs } =
+      await import("../src/services/service-args.js");
+    const classic = await buildServiceArgs();
     expect(classic).toMatchObject({ outDir: "dist", release: false });
 
     vi.mocked(runBuild).mockClear();
@@ -1953,7 +2124,7 @@ describe("the runners hand the services the classic argument shape", () => {
 });
 
 /** Connect has no https option on the classic path, so its runner declares
- * none (see the `argsSchema` expectation above); `ph vetra`'s three belong
+ * none (see the `argsSchema` expectation above); `ph dev`'s three belong
  * to its switchboard, and reach it as they do there. */
 describe("https reaches the switchboard, from the arguments and the host file", () => {
   it("--https-key-file and --https-cert-file are carried as `ph switchboard` carries them", async () => {

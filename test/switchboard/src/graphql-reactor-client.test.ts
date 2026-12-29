@@ -1,31 +1,23 @@
-import { createClient } from "@powerhousedao/reactor-browser";
 import { GraphQLReactorClient } from "@powerhousedao/reactor-browser/graphql-client";
 import type {
   Action,
   PHDocument,
   Signature,
 } from "@powerhousedao/shared/document-model";
-import {
-  hashActionV2,
-  setModelDescription,
-  setModelName,
-  setName,
-} from "@powerhousedao/shared/document-model";
+import { hashActionV2, setName } from "@powerhousedao/shared/document-model";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { createSignatureVerifier } from "@renown/sdk/crypto";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const SWITCHBOARD_URL =
   process.env.SWITCHBOARD_URL ?? "http://localhost:4001/graphql";
 
 const DRIVE_ID = process.env.SWITCHBOARD_DRIVE_ID ?? "powerhouse";
-
-const client = createClient(SWITCHBOARD_URL);
 
 /** Track created document IDs for cleanup. */
 const createdDocumentIds: string[] = [];
@@ -76,9 +68,14 @@ describe("GraphQLReactorClient signed batches e2e", () => {
   });
 
   afterAll(async () => {
+    const cleanup = new GraphQLReactorClient({
+      url: SWITCHBOARD_URL,
+      realtime: false,
+      signer,
+    });
     for (const id of createdDocumentIds) {
       try {
-        await client.DeleteDocument({ idOrSlug: id });
+        await cleanup.deleteDocument(id);
       } catch {
         // Ignore cleanup errors
       }
@@ -86,19 +83,20 @@ describe("GraphQLReactorClient signed batches e2e", () => {
   });
 
   it("sends three sequentially signed actions in one mutation", async () => {
-    const created = await client.CreateEmptyDocument({
-      documentType: "powerhouse/document-model",
-      parentIdOrSlug: DRIVE_ID,
-    });
-    const documentId = created.createEmptyDocument.id;
-    createdDocumentIds.push(documentId);
-
     const reactorClient = new GraphQLReactorClient({
       url: SWITCHBOARD_URL,
       realtime: false,
-      documentModels: [documentModelDocumentModelModule],
+      documentModels: [ReactorGroupV1],
       signer,
     });
+    // Created by the signer too: the switchboard signs no write for a caller.
+    const documentId = (
+      await reactorClient.create(
+        await reactorClient.newDocument("powerhouse/reactor-group"),
+        DRIVE_ID,
+      )
+    ).header.id;
+    createdDocumentIds.push(documentId);
 
     // The revision the batch has to chain onto, read the same way the client
     // reads it.
@@ -113,8 +111,10 @@ describe("GraphQLReactorClient signed batches e2e", () => {
 
     const actions: Action[] = [
       setName({ name: "Signed Batch Document" }),
-      setModelName({ name: "SignedBatchModel" }),
-      setModelDescription({ description: "Written as one signed batch" }),
+      ReactorGroupV1.actions.setGroupName({ name: "SignedBatchModel" }),
+      ReactorGroupV1.actions.setGroupDescription({
+        description: "Written as one signed batch",
+      }),
     ];
 
     const { requests } = await countMutations(() =>
@@ -126,8 +126,8 @@ describe("GraphQLReactorClient signed batches e2e", () => {
     const pushed = requests[0].actions as Action[];
     expect(pushed.map((a) => a.type)).toEqual([
       "SET_NAME",
-      "SET_MODEL_NAME",
-      "SET_MODEL_DESCRIPTION",
+      "SET_GROUP_NAME",
+      "SET_GROUP_DESCRIPTION",
     ]);
 
     // Every action individually signed, and chained onto the document's head.
@@ -153,8 +153,8 @@ describe("GraphQLReactorClient signed batches e2e", () => {
     const storedBatch = operations.results.slice(-3);
     expect(storedBatch.map((operation) => operation.action.type)).toEqual([
       "SET_NAME",
-      "SET_MODEL_NAME",
-      "SET_MODEL_DESCRIPTION",
+      "SET_GROUP_NAME",
+      "SET_GROUP_DESCRIPTION",
     ]);
     for (const operation of storedBatch) {
       expect(operation.error).toBeFalsy();

@@ -1,10 +1,18 @@
 import type { SourceFile } from "ts-morph";
 
-export const GENERATE_MOCK_NAME = "generateMock";
-export const GENERATE_MOCK_MODULE_SPECIFIER = "document-model/mock";
+const GENERATE_MOCK_NAME = "generateMock";
+const GENERATE_MOCK_MODULE_SPECIFIER = "document-model/mock";
+/** The modules that the tests codegen wrote imported it from in earlier versions. */
+const OLD_MODULE_SPECIFIERS = new Set([
+  "document-model",
+  "@powerhousedao/codegen",
+  "@powerhousedao/common",
+  "@powerhousedao/common/utils",
+  "@powerhousedao/shared/document-model",
+]);
 
 /**
- * Points every `generateMock` import at its subpath. An import that also
+ * Points `generateMock` imports of earlier versions at its subpath. One that also
  * brings in other names keeps them where they are and gets a separate
  * `generateMock` import added.
  */
@@ -16,8 +24,7 @@ export function fixGenerateMockImports(sourceFile: SourceFile) {
     );
     if (!generateMockSpecifier) continue;
     if (
-      importDeclaration.getModuleSpecifierValue() ===
-      GENERATE_MOCK_MODULE_SPECIFIER
+      !OLD_MODULE_SPECIFIERS.has(importDeclaration.getModuleSpecifierValue())
     ) {
       continue;
     }
@@ -38,14 +45,4 @@ export function fixGenerateMockImports(sourceFile: SourceFile) {
       moduleSpecifier: GENERATE_MOCK_MODULE_SPECIFIER,
     });
   }
-}
-
-export function hasGenerateMockImport(sourceFile: SourceFile) {
-  return sourceFile
-    .getImportDeclarations()
-    .some((importDeclaration) =>
-      importDeclaration
-        .getNamedImports()
-        .some((namedImport) => namedImport.getName() === GENERATE_MOCK_NAME),
-    );
 }

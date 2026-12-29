@@ -1,6 +1,5 @@
 // Block resolution end to end: real runs through the piece worker against
 // an installed piece, a registry, npm and the Activepieces CDN, all local.
-import { actions } from "@powerhousedao/workflow/document-models/workflow";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +18,7 @@ import type { WorkflowRuntimeService } from "./service.js";
 import { configHash } from "./trigger-supervisor.js";
 import type { BlockRef } from "@powerhousedao/pieces-framework/block-type";
 import { CORE_PIECE_NAME, CORE_PIECE_VERSION } from "../pieces/index.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 
 const CTX = { headers: {}, db: {}, user: { address: "0xabc" } } as never;
 
@@ -62,14 +62,14 @@ function workflowRunning(block: BlockRef): string {
   const id = `wf-${++workflows}`;
   documents.apply(
     id,
-    actions.setTrigger({
+    Workflow.actions.setTrigger({
       id: "t1",
       pieceName: "@powerhousedao/piece-core",
       pieceVersion: CORE_PIECE_VERSION,
       triggerName: "manual",
       config: {},
     }),
-    actions.addStep({
+    Workflow.actions.addStep({
       id: "s1",
       key: "step",
       name: "Step",
@@ -78,9 +78,11 @@ function workflowRunning(block: BlockRef): string {
       actionName: block.name,
       config: {},
     }),
-    actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
-    actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-    actions.setWorkflowStatus({ status: "ENABLED" }),
+    Workflow.actions.addEdge({ id: "e1", from: "t1", to: "s1", port: "next" }),
+    Workflow.actions.publishWorkflow({
+      publishedAt: "2026-01-01T00:00:00.000Z",
+    }),
+    Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
   );
   return id;
 }
@@ -413,15 +415,17 @@ describe("trigger arming", () => {
     const id = "wf-trigger";
     documents.apply(
       id,
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: REGISTRY,
         pieceVersion: "1.1.0",
         triggerName: "tick",
         config: {},
       }),
-      actions.publishWorkflow({ publishedAt: "2026-01-01T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-01-01T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     );
 
     await service.onOperations([workflowOp(id)]);
@@ -451,7 +455,7 @@ describe("the editor's view of a draft", () => {
   beforeAll(() => {
     documents.apply(
       id,
-      actions.setTrigger({
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: "@powerhousedao/piece-core",
         pieceVersion: CORE_PIECE_VERSION,
@@ -465,7 +469,7 @@ describe("the editor's view of a draft", () => {
         action(CORE_PIECE_NAME, CORE_PIECE_VERSION, "branch"),
         action(LOCAL, "1.0.0", "report"),
       ].map((block, index) =>
-        actions.addStep({
+        Workflow.actions.addStep({
           id: `s${index + 1}`,
           key: `s${index + 1}`,
           name: `Step ${index + 1}`,

@@ -13,9 +13,9 @@ import {
   type Unsubscribe,
 } from "@powerhousedao/reactor";
 import { HttpPackageLoader } from "@powerhousedao/reactor-api";
+import { ReactorGroupV1 } from "@powerhousedao/reactor-group";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import type {
   DriverState,
   EnvelopeSummary,
@@ -54,7 +54,7 @@ export class SyncDriver {
     const driveInfo = await this.resolveDriveInfo(this.config.url);
 
     const baseDocumentModels: DocumentModelModule<any>[] = [
-      documentModelDocumentModelModule,
+      ReactorGroupV1,
       driveDocumentModelModule,
     ];
 
@@ -241,6 +241,7 @@ export class SyncDriver {
     } catch (err) {
       throw new Error(
         `Failed to fetch drive info from ${url}: ${(err as Error).message}`,
+        { cause: err },
       );
     }
     if (!response.ok) {
@@ -254,6 +255,7 @@ export class SyncDriver {
     } catch (err) {
       throw new Error(
         `Drive info response was not valid JSON: ${(err as Error).message}`,
+        { cause: err },
       );
     }
     if (

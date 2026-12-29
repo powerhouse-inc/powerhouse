@@ -29,26 +29,23 @@ import {
 import {
   Connection,
   REACTOR_CONNECTOR_ID,
-  actions as connectionActions,
-  type ConnectionDocument,
 } from "@powerhousedao/workflow/document-models/connection";
-import {
-  Workflow,
-  actions as workflowActions,
-} from "@powerhousedao/workflow/document-models/workflow";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import {
   MemoryKeyStorage,
   RenownCryptoBuilder,
   RenownCryptoSigner,
 } from "@renown/sdk/node";
-import type { ILogger } from "document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import type { ILogger, DocumentOf } from "document-model";
+import { Sample } from "document-model/test/sample";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   composeWorkflowRuntime,
   type ComposedWorkflowRuntime,
 } from "../src/workflow-runtime.mjs";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
 
 const PIECE = "@powerhousedao/piece-switchboard-docs";
 const PIECE_VERSION = "1.0.0";
@@ -76,7 +73,7 @@ module.exports = {
       create_doc: {
         ...action("create_doc", "write"),
         run: async (ctx) => {
-          const doc = await ctx.reactor.createEmpty("powerhouse/document-model");
+          const doc = await ctx.reactor.createEmpty("test/sample");
           return { id: doc.header.id };
         },
       },
@@ -90,7 +87,7 @@ module.exports = {
             refreshers: [],
             options: async (_values, ctx) => {
               const page = await ctx.reactor.find({
-                type: "powerhouse/document-model",
+                type: "test/sample",
               });
               return {
                 options: page.results.map((d) => ({
@@ -148,6 +145,7 @@ const OPEN: IAuthorizationService = {
     policy: AuthorizationPolicy.OPEN,
   },
   isSupremeAdmin: () => true,
+  isOperator: () => false,
   canCreate: () => true,
   canRead: () => Promise.resolve(true),
   canWrite: () => Promise.resolve(true),
@@ -204,7 +202,7 @@ describe.each([
           .withDocumentModelSources([
             Workflow as unknown as DocumentModelModule,
             Connection as unknown as DocumentModelModule,
-            documentModelDocumentModelModule as unknown as DocumentModelModule,
+            Sample as unknown as DocumentModelModule,
           ])
           .withExecutorConfig({
             featureFlags: enforcement
@@ -231,29 +229,24 @@ describe.each([
       { address: PUBLISHER },
       { can: "execute" },
     );
-    await createDocument(
-      publisher,
-      documentModelDocumentModelModule as never,
-      "doc-publisher",
-      [publisherOnly],
-    );
-    await createDocument(
-      publisher,
-      documentModelDocumentModelModule as never,
-      "doc-shared",
-      [publisherOnly, grant("host", { address: HOST }, { can: "execute" })],
-    );
+    await createDocument(publisher, Sample as never, "doc-publisher", [
+      publisherOnly,
+    ]);
+    await createDocument(publisher, Sample as never, "doc-shared", [
+      publisherOnly,
+      grant("host", { address: HOST }, { can: "execute" }),
+    ]);
     await createDocument(publisher, Connection as never, "conn-open");
     await publisher.execute("conn-open", "main", [
-      connectionActions.setConnector({
+      Connection.actions.setConnector({
         connectorId: REACTOR_CONNECTOR_ID,
         authType: "REACTOR",
       }),
-      connectionActions.setConfig({ config: { endpoint: "local" } }),
+      Connection.actions.setConfig({ config: { endpoint: "local" } }),
     ]);
     await createDocument(publisher, Workflow as never, "wf-create");
     await publisher.execute("wf-create", "main", [
-      workflowActions.addStep({
+      Workflow.actions.addStep({
         id: "create",
         key: "create",
         name: "create",
@@ -360,7 +353,7 @@ describe.each([
     );
     // The host signs this write; under enforcement it lands only with its grant.
     const renamed = await module.client.execute(id, "main", [
-      documentModelDocumentModelModule.actions.setModelName({ name: "Host" }),
+      Sample.actions.setSampleName({ name: "Host" }),
     ]);
     expect(
       (renamed.state as unknown as { global: { name: string } }).global.name,

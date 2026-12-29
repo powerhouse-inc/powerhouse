@@ -9,7 +9,6 @@ import {
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { generateDocumentModelCmd } from "../src/commands/generate-document-model.js";
-import { startGenerateAll } from "../src/services/generate-all.js";
 import { startGenerateDocumentModel } from "../src/services/generate-document-model.js";
 import { startGenerateEditor } from "../src/services/generate-editor.js";
 import type { GenerateDocumentModelArgs } from "../src/types.js";
@@ -24,10 +23,8 @@ import {
 const modelArgs = (
   overrides: Partial<GenerateDocumentModelArgs>,
 ): GenerateDocumentModelArgs => ({
-  document: undefined,
   dir: undefined,
   all: false,
-  extract: false,
   name: undefined,
   id: undefined,
   extension: undefined,
@@ -39,10 +36,8 @@ const modelArgs = (
 const editorArgs = {
   name: undefined,
   documentType: undefined,
-  document: undefined,
   dir: undefined,
   all: true,
-  extract: false,
   debug: undefined,
 };
 
@@ -139,7 +134,7 @@ describe("--name", () => {
     expect(read(dir, "editors/editors.ts")).toContain("todo-list-editor");
   });
 
-  it("keeps the model and editor when everything regenerates, from discovery alone", async () => {
+  it("keeps the model and editor when each kind is updated, from discovery alone", async () => {
     const files = [
       "document-models/index.ts",
       "document-models/document-models.ts",
@@ -151,7 +146,10 @@ describe("--name", () => {
     const before = files.map((path) => read(dir, path));
     expect(before[1]).toContain("TodoList");
 
-    await printed(() => startGenerateAll({}, dir));
+    await printed(() =>
+      startGenerateDocumentModel(modelArgs({ all: true }), dir),
+    );
+    await printed(() => startGenerateEditor(editorArgs, dir));
 
     expect(files.map((path) => read(dir, path))).toEqual(before);
   }, 120_000);
@@ -163,7 +161,7 @@ describe("--name", () => {
       ),
     ).toEqual(['Updated the exports of document model "Todo List"']);
     expect(await printed(() => startGenerateEditor(editorArgs, dir))).toEqual([
-      'Regenerated editor "Todo List Editor" in editors/todo-list-editor',
+      'Updated editor "Todo List Editor" in editors/todo-list-editor',
     ]);
   }, 120_000);
 
@@ -261,7 +259,7 @@ describe("--name with --id and --extension", () => {
     });
   });
 
-  it("keeps the id and extension when everything regenerates", async () => {
+  it("keeps the id and extension when each kind is updated", async () => {
     const files = [
       "document-models/todo-list/v1/definition.ts",
       "document-models/todo-list/upgrades/index.ts",
@@ -269,7 +267,10 @@ describe("--name with --id and --extension", () => {
       "powerhouse.manifest.json",
     ];
     const before = files.map((path) => read(dir, path));
-    await printed(() => startGenerateAll({}, dir));
+    await printed(() =>
+      startGenerateDocumentModel(modelArgs({ all: true }), dir),
+    );
+    await printed(() => startGenerateEditor(editorArgs, dir));
     expect(files.map((path) => read(dir, path))).toEqual(before);
   }, 120_000);
 
@@ -417,9 +418,7 @@ describe("a package without models", () => {
     writeJson(dir, "powerhouse.config.json", { documentModelsDir: 42 });
     expect(
       await printed(() => startGenerateDocumentModel(modelArgs({}), dir)),
-    ).toEqual([
-      "Please specify one of `name`, `document`, `dir`, `all`, or `extract`.",
-    ]);
+    ).toEqual(["Please specify one of `name`, `dir`, or `all`."]);
   });
 });
 
@@ -446,7 +445,7 @@ it("refuses malformed config before generating anything", async () => {
     const barrel = read(dir, "document-models/index.ts");
     await expect(
       startGenerateDocumentModel(modelArgs({ all: true }), dir),
-    ).rejects.toThrow(/could not be loaded[\s\S]*parse-failed/);
+    ).rejects.toThrow(/Cannot read .*powerhouse\.config\.json\. Fix its JSON/);
     expect(read(dir, "document-models/index.ts")).toBe(barrel);
   } finally {
     rmSync(dir, { recursive: true, force: true });

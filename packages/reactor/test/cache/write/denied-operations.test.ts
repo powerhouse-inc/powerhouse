@@ -1,5 +1,5 @@
-import { addModule, generateId } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
+import { addItem, Sample } from "document-model/test/sample";
+import { generateId } from "@powerhousedao/shared/document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../../src/actions/index.js";
@@ -13,7 +13,7 @@ import {
   createTestOperationStore,
 } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 /**
@@ -36,7 +36,7 @@ describe("denied operations", () => {
     cleanup = setup.cleanup;
 
     const registry = new DocumentModelRegistry();
-    registry.registerModules(documentModelDocumentModelModule);
+    registry.registerModules(Sample);
     cache = new KyselyWriteCache(keyframeStore, store, registry, {
       maxDocuments: 10,
       ringBufferSize: 30,
@@ -60,7 +60,7 @@ describe("denied operations", () => {
           model: DOC_TYPE,
           fromVersion: 0,
           toVersion: 1,
-          initialState: documentModelDocumentModelModule.utils.createState(),
+          initialState: Sample.utils.createState(),
         }) as never,
       });
     });
@@ -89,7 +89,7 @@ describe("denied operations", () => {
         ).toISOString(),
         hash: `h${index}`,
         skip: 0,
-        action: addModule({ id: `mod-${index}`, name: `m${index}` }) as never,
+        action: addItem({ id: `mod-${index}`, name: `m${index}` }) as never,
         ...(deniedReason === undefined ? {} : { deniedReason }),
       });
     });
@@ -98,9 +98,9 @@ describe("denied operations", () => {
   function moduleIds(document: { state: unknown }): string[] {
     const scopes = document.state as Record<
       string,
-      { specifications?: { modules?: { id: string }[] }[] }
+      { items?: { id: string }[] }
     >;
-    return (scopes.global.specifications?.[0]?.modules ?? []).map((m) => m.id);
+    return (scopes.global.items ?? []).map((m) => m.id);
   }
 
   it("round-trips the reason through the operation store", async () => {

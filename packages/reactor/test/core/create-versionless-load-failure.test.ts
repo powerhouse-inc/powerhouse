@@ -1,16 +1,16 @@
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import {
   createPresignedHeader,
   type PHDocument,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import { ReactorClientBuilder } from "../../src/core/reactor-client-builder.js";
 import type { IReactor } from "../../src/core/types.js";
 import { TestP256Signer } from "../utils/p256-signer.js";
 
-const DOCUMENT_MODEL = "powerhouse/document-model";
+const DOCUMENT_MODEL = "test/sample";
 
 describe("a versionless create whose model fails to load", () => {
   const reactors: IReactor[] = [];
@@ -35,7 +35,7 @@ describe("a versionless create whose model fails to load", () => {
       .buildModule();
     reactors.push(built.reactor);
     const document = {
-      ...documentModelDocumentModelModule.utils.createDocument(),
+      ...Sample.utils.createDocument(),
       header: createPresignedHeader(undefined, DOCUMENT_MODEL),
     } as PHDocument;
 

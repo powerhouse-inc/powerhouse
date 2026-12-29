@@ -1,6 +1,5 @@
-import { addModule } from "@powerhousedao/shared/document-model";
+import { addItem, Sample } from "document-model/test/sample";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentModelDocumentModelModule } from "document-model";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import {
@@ -11,7 +10,7 @@ import type { InProcessReactorModule } from "../../src/core/types.js";
 import { JobStatus, type JobInfo } from "../../src/shared/types.js";
 import {
   createBaseReducer3Document,
-  createDocModelDocument,
+  createSampleDocument,
   createUndoV3ReactorBuilder,
 } from "../factories.js";
 
@@ -93,22 +92,22 @@ describe("an unreadable stored header", () => {
 
     const job = await settle(
       await module.reactor.execute(docId, "main", [
-        addModule({ id: "a", name: "a" }),
+        addItem({ id: "a", name: "a" }),
       ]),
     );
 
     expect(read.failures()).toBeLessThan(1);
     expect(job.error?.message ?? job.status).toBe(JobStatus.READ_READY);
     expect(read.runs(job.id)).toBe(2);
-    expect(await globalTypes(docId)).toEqual(["ADD_MODULE"]);
+    expect(await globalTypes(docId)).toEqual(["ADD_ITEM"]);
   });
 
   it("lets a base-reducer 2 mutation's own reads decide, as before", async () => {
     module = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({ featureFlags: { documentDecisions: true } })
       .buildModule();
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       signaturePolicy: "legacy",
       protocolVersions: { "base-reducer": 2 },
     });
@@ -126,13 +125,13 @@ describe("an unreadable stored header", () => {
 
     const job = await settle(
       await module.reactor.execute(docId, "main", [
-        addModule({ id: "a", name: "a" }),
+        addItem({ id: "a", name: "a" }),
       ]),
     );
 
     expect(read.failures()).toBeLessThan(1);
     expect(job.error?.message ?? job.status).toBe(JobStatus.READ_READY);
     expect(read.runs(job.id)).toBe(1);
-    expect(await globalTypes(docId)).toEqual(["ADD_MODULE"]);
+    expect(await globalTypes(docId)).toEqual(["ADD_ITEM"]);
   });
 });

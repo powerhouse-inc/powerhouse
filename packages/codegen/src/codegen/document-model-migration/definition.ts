@@ -292,7 +292,7 @@ export function initialValueOf(
       context.specFile,
       undefined,
       `The ${scope} initial value of version ${context.version} is not JSON.`,
-      "Fix the initial state in the document model editor, then migrate again.",
+      `Fix the initial state in ${context.specFile}, then migrate again.`,
     );
   }
 }

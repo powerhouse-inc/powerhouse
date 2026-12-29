@@ -1,4 +1,3 @@
-import { type DocumentModelGlobalState } from "@powerhousedao/shared/document-model";
 import type { ProcessorApps } from "@powerhousedao/shared/processors";
 import { kebabCase } from "change-case";
 import type {
@@ -12,8 +11,6 @@ import {
   syncPiecesRegistration,
   syncProjectAiToolsExport,
   tsMorphGenerateApp,
-  tsMorphGenerateDocumentEditor,
-  tsMorphGenerateDocumentModel,
   tsMorphGeneratePiece,
   tsMorphGeneratePieceAction,
   tsMorphGeneratePieceTrigger,
@@ -26,7 +23,6 @@ import { readPackage } from "read-pkg";
 import { filter, isIncludedIn, isTruthy, map, pipe } from "remeda";
 import type { Project } from "ts-morph";
 import {
-  assertNoReservedOperationNames,
   getAppMetadata,
   getEditorDirNames,
   getEditorMetadata,
@@ -34,57 +30,8 @@ import {
   getOrCreateDirectory,
   getProcessorDirNames,
   getProcessorMetadata,
-  loadDocumentModelInDir,
-  projectPath,
   readPiecesList,
 } from "utils";
-import { loadDocumentModel } from "./utils.js";
-
-/**
- * Writes one stored model's generated files. It writes no barrel: the
- * package's `generateDocumentModel` finishes through the shared writer.
- */
-export async function generateDocumentModel(
-  documentModelState: DocumentModelGlobalState,
-  project: Project,
-) {
-  assertNoReservedOperationNames(documentModelState);
-  await tsMorphGenerateDocumentModel(documentModelState, project);
-}
-
-type GenerateEditorArgs = {
-  editorName: string;
-  documentTypes: string[];
-  editorId?: string;
-  editorDirName?: string;
-};
-export async function generateEditor(
-  args: GenerateEditorArgs,
-  project: Project,
-) {
-  const {
-    editorName,
-    documentTypes,
-    editorId: editorIdArg,
-    editorDirName,
-  } = args;
-
-  if (documentTypes.length > 1) {
-    throw new Error("Multiple document types are not supported yet");
-  }
-
-  const documentModelId = documentTypes[0];
-  const editorId = editorIdArg || kebabCase(editorName);
-  const editorDir = editorDirName || kebabCase(editorName);
-
-  await tsMorphGenerateDocumentEditor({
-    project,
-    editorDir,
-    documentModelId,
-    editorName,
-    editorId,
-  });
-}
 
 type GenerateAppArgs = {
   appName: string;
@@ -178,6 +125,14 @@ export async function generateProcessor(
   });
 }
 
+/* The agent stub (`ph generate agent`) and its `--all` re-sync, from file-builders. */
+export {
+  generateAgent,
+  generateAllAgents,
+  type GenerateAgentArgs,
+  type GeneratedAgent,
+} from "../file-builders/agent.js";
+
 /* Runs generate for each processor found in the project's `processors` directory.
  * Folders that hold no processor, such as shared helpers, are left alone. */
 export async function generateAllProcessors(project: Project) {
@@ -212,8 +167,8 @@ function piecesProjectDir(project: Project) {
   return directory.getParentOrThrow().getPath();
 }
 
-// Tolerant of a project with no package.json: `generateAll` runs over whatever
-// is on disk, and only a piece id derived from the package name needs it.
+// Tolerant of a project with no package.json: `generateAllPieces` runs over
+// whatever is on disk, and only a piece id derived from the package name needs it.
 async function readProjectPackage(project: Project) {
   const projectDir = piecesProjectDir(project);
   try {

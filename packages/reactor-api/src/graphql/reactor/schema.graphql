@@ -635,6 +635,59 @@ type TouchChannelResult {
   manifest: JSONObject
 }
 
+"""
+A sync remote of this host: one drive collection synced with one peer.
+"""
+type Remote {
+  name: String!
+  # The drive collection's key
+  collectionId: String!
+  # The peer's GraphQL endpoint; null for a remote a peer opened by polling
+  # this host
+  url: String
+  # connecting, live, error or refused (the peer refused this host's
+  # credential)
+  state: String!
+  # The later of the inbox and outbox cursors' last sync
+  lastSyncedAtUtcMs: String
+  # When the peer's manifest last arrived
+  peerSeenAtUtcMs: String
+  # Why the state is error or refused
+  error: String
+  # Operations of this remote's channel that failed for good (its dead-letter
+  # mailbox); inspection { deadLetters(remoteName) } lists them
+  deadLetters: Int!
+}
+
+# What this switchboard signs its outgoing sync as (sync.session: data-folder):
+# the app's founding key, under a credential a person signed at Renown
+type SyncSession {
+  # no-app-identity, none, pending, approved, expired, withdrawn or error (an
+  # approval landed, but this host could not keep its credential)
+  status: String!
+  # The label the credential signs ("sync")
+  label: String!
+  # The app's DID: the founding key's, the credential's subject
+  appDid: String
+  # The wallet that approved it
+  address: String
+  # When the issued credential ends
+  expirationDate: String
+  # Renown's console page to approve it on, while an approval waits
+  approvalUrl: String
+  # The console session that page reports to, while an approval waits
+  code: String
+  # The install (host[:port]) the waiting approval names
+  host: String
+  # Why Renown's answer was not kept: a credential not labelled "sync" (the
+  # approval stays pending), one this host withdrew (withdrawn), or a failure
+  # to keep it (error)
+  reason: String
+  # "console-cannot-renew-yet": a renewal was asked and Renown's console
+  # returned the credential held, which still ends at expirationDate
+  renewal: String
+}
+
 type Query {
   # Get document models for a namespace
   documentModels(
@@ -791,6 +844,16 @@ type Query {
 
   # Supreme admin, or an address bound to a channel in the collection
   peerAgreement(collectionId: String!): PeerAgreement!
+
+  # Operators only: this host's sync remotes, with the ones that did not
+  # connect
+  remotes: [Remote!]!
+
+  # Operators only: what this host signs its outgoing sync as, and the state
+  # of the person's credential for it. A waiting approval is asked at Renown
+  # once, and the credential is kept in the data folder when it lands: a read
+  # with a side effect, so never cache it.
+  syncSessionStatus: SyncSession!
 
   # A drive's nodes, for every drive document type. Omit parentFolder for every
   # node in the drive; pass null for the root level. A drive the caller may not
@@ -965,18 +1028,24 @@ type Mutation {
     branch: String
   ): MoveRelationshipResult!
 
-  # Delete a single document
+  # Delete a single document. signedDelete is the caller's own signed
+  # DELETE_DOCUMENT of it: the host completes that delete as its own work (the
+  # relationships into the document, its drive's node and, with CASCADE, the
+  # orphaned descendants).
   deleteDocument(
     idOrSlug: String
     identifier: String @deprecated(reason: "Use idOrSlug.")
     propagate: PropagationMode
+    signedDelete: ActionInput
   ): Boolean!
 
-  # Delete multiple documents
+  # Delete multiple documents. signedDeletes, when given, holds the caller's
+  # signed DELETE_DOCUMENT of each, in the order of idsOrSlugs.
   deleteDocuments(
     idsOrSlugs: [String!]
     identifiers: [String!] @deprecated(reason: "Use idsOrSlugs.")
     propagate: PropagationMode
+    signedDeletes: [ActionInput!]
   ): Boolean!
 
   # Touch (create or update) a channel for sync
@@ -988,6 +1057,29 @@ type Mutation {
     # The server's manifest revision the client gated these envelopes under
     peerManifestRevision: String
   ): Boolean!
+
+  # Operators only: syncs a peer's drive (url is its /d/<drive> address,
+  # read with this host's sync bearer). A remote whose first contact fails
+  # is kept and returned in state error or refused.
+  addRemoteDrive(url: String!): Remote!
+
+  # Operators only: pushes a drive of this host to a peer that may not hold
+  # it yet (url is the drive's /d/<drive> address on the peer).
+  publishDrive(url: String!): Remote!
+
+  # Operators only: stops syncing with a remote and forgets it.
+  removeRemoteDrive(name: String!): Boolean!
+
+  # Operators only: starts the approval, at Renown's console, of the app's
+  # founding key acting for the person who approves (label "sync"), naming
+  # the install at host (any URL on it); the credential is asked for
+  # expiresInDays days (default 30). Returns the page to approve it on. A
+  # credential that signs and has more than a week left is returned as it is,
+  # and so is an approval that waits for the same host and days; a project
+  # without a founding key gets status no-app-identity. Renown's console does
+  # not renew yet: it returns the credential held (renewal
+  # "console-cannot-renew-yet") until that one ends.
+  syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
 }
 
 type Subscription {

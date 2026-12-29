@@ -1,0 +1,325 @@
+{
+  "AppModuleV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "Package Hub",
+        "status": "DRAFT",
+        "allowedDocumentTypes": ["example/note"],
+        "isDragAndDropEnabled": true
+      },
+      "local": {}
+    },
+    "hashes": [
+      "73jLlCfws98XHirIY407dVK/yRU=",
+      "nzO22tom6kwmZDnWRZJ7ddm6Cow=",
+      "nzO22tom6kwmZDnWRZJ7ddm6Cow="
+    ]
+  },
+  "AudienceSheetV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "segments": [
+          {
+            "id": "s1",
+            "name": "Writers",
+            "description": "Authors",
+            "roles": [],
+            "outcomePriorities": [],
+            "evidence": []
+          }
+        ],
+        "agentFeedback": {
+          "readyForFeedback": false,
+          "suggestions": []
+        }
+      },
+      "local": {}
+    },
+    "hashes": ["UhD4Wxx6BGu1VS40taDxIsQrm/4=", "3AuoBKYvSmkTvPPtlcf73VzVRbA="]
+  },
+  "BrandSheetV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "Paper",
+        "maxim": null,
+        "concept": null,
+        "logos": [],
+        "colors": [],
+        "typography": [],
+        "voice": null,
+        "imagery": null,
+        "agentFeedback": {
+          "readyForFeedback": false,
+          "suggestions": []
+        }
+      },
+      "local": {}
+    },
+    "hashes": ["w60yvJSXqh3T4Mnwocv9G0bmFVo=", "+e0gwXKPduxbCYjf7IzIClZbgq8="]
+  },
+  "DocumentEditorV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "NoteEditor",
+        "documentTypes": [
+          {
+            "id": "d1",
+            "documentType": "example/note"
+          }
+        ],
+        "status": "DRAFT"
+      },
+      "local": {}
+    },
+    "hashes": ["eUbdG7OqXR7qW5wKRyrsh+4S0Rg=", "QwwTOpa7+4LLNrsgkKtVpJukp7I="]
+  },
+  "FeatureV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "Profile",
+        "summary": null,
+        "scope": "MICRO_MVP",
+        "premise": null,
+        "expectedEffect": null,
+        "reasoning": null,
+        "targets": [],
+        "segments": [],
+        "role": null,
+        "relatedStep": null,
+        "confidence": null,
+        "effort": null,
+        "impact": null,
+        "targetRelease": null,
+        "evidence": [],
+        "notes": null,
+        "status": "PROPOSED",
+        "promotion": null,
+        "parentFeature": null,
+        "wbs": null,
+        "agentFeedback": {
+          "readyForFeedback": false,
+          "suggestions": []
+        }
+      },
+      "local": {}
+    },
+    "hashes": ["60P/MynY1ZB0ailsy3Kk4FdpMLY=", "vnGbH6OOWKW6uI4u7OANIeMw8j0="]
+  },
+  "ProblemSheetV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "context": "Editor",
+        "coreJob": null,
+        "coreJobSteps": [],
+        "roles": [],
+        "outcomes": [],
+        "constraints": [],
+        "agentFeedback": {
+          "readyForFeedback": false,
+          "suggestions": []
+        }
+      },
+      "local": {}
+    },
+    "hashes": ["fhB2xgDVvPZbx3SI0wUjyu9DRW4=", "R+aU+QULoQ2Is0JKhZ0BsVeStuA="]
+  },
+  "ProcessorModuleV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "CountNotes",
+        "type": "relational",
+        "documentTypes": [],
+        "status": "DRAFT",
+        "processorApps": []
+      },
+      "local": {}
+    },
+    "hashes": ["+4QAp+fAZOYIcdjmbDBrUOysoHA=", "PzkQY8XIEnqQpYzqYc1ZH7cBdno="]
+  },
+  "SubgraphModuleV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "Notes",
+        "status": "CONFIRMED"
+      },
+      "local": {}
+    },
+    "hashes": ["lINKdVCRkc5ipE4rmRoorSZ6Z3g=", "LNgjtdolgC6SXBusS0//Mm6xpdc="]
+  },
+  "VetraPackageV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 1,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "paper",
+        "description": "Draft",
+        "category": null,
+        "author": {
+          "name": null,
+          "website": null
+        },
+        "keywords": [],
+        "githubUrl": null,
+        "npmUrl": null
+      },
+      "local": {}
+    },
+    "hashes": ["HNTZFX6MNONX0sZ0Yv2cfywYGXE=", "nuUF41iaxt0dsla54eUIrR9ypdY="]
+  },
+  "VetraPackageV2": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 2,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "name": "paper",
+        "description": null,
+        "category": null,
+        "author": {
+          "name": null,
+          "website": null
+        },
+        "keywords": [],
+        "githubUrl": "https://github.com/example/paper",
+        "npmUrl": null,
+        "appDid": "did:key:zSample"
+      },
+      "local": {}
+    },
+    "hashes": [
+      "tZInsR1LIRLLJLrLMwG9zjk2XEQ=",
+      "TWRbtY8U4Cnv18xcPJ+4uBVLgDc=",
+      "aWS7WK7+oK0WuZeFI4o3rQSb5IQ="
+    ]
+  },
+  "WorkBreakdownStructureV1": {
+    "state": {
+      "auth": {
+        "version": 0,
+        "grants": []
+      },
+      "document": {
+        "version": 0,
+        "hash": {
+          "algorithm": "sha1",
+          "encoding": "base64"
+        }
+      },
+      "global": {
+        "feature": null,
+        "name": "Draft",
+        "description": "First version",
+        "packages": [],
+        "tasks": [],
+        "status": "DRAFT"
+      },
+      "local": {}
+    },
+    "hashes": ["kSLtoEzFiIk71ieaJJeDDdNglJk=", "uxD0rExNgt3RfrU1jbZv4TQuSpU="]
+  }
+}

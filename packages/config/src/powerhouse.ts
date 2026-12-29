@@ -31,12 +31,6 @@ export type {
   Publisher,
 } from "@powerhousedao/shared";
 
-export type VetraProcessorConfigType = {
-  interactive?: boolean;
-  driveUrl: string;
-  driveId: string;
-};
-
 export function resolveRegistryConfig(
   config: PowerhouseConfig,
   env: Record<string, string | undefined> = {},
@@ -62,5 +56,3 @@ export function resolveRegistryConfig(
 
   return { registryUrl, packageNames };
 }
-
-export const VETRA_PROCESSOR_CONFIG_KEY = "VetraConfig";

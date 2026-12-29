@@ -10,7 +10,7 @@ import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
 import type { Database } from "../../../src/storage/kysely/types.js";
 import { createTestSyncStorage } from "../../factories.js";
 
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 const BRANCH = "main";
 
 describe("operation index ordering when protocol v1 undo reuses an index", () => {
@@ -77,11 +77,11 @@ describe("operation index ordering when protocol v1 undo reuses an index", () =>
 
   it("lists operations by ordinal, in write order, not by index", async () => {
     await commit([
-      entry(docA, 0, 0, "SET_MODEL_NAME"),
-      entry(docA, 1, 0, "SET_MODEL_NAME"),
+      entry(docA, 0, 0, "SET_SAMPLE_NAME"),
+      entry(docA, 1, 0, "SET_SAMPLE_NAME"),
       entry(docA, 2, 1, "NOOP"),
       entry(docA, 2, 2, "NOOP"),
-      entry(docB, 0, 0, "SET_MODEL_NAME"),
+      entry(docB, 0, 0, "SET_SAMPLE_NAME"),
     ]);
 
     expect(await listed()).toStrictEqual([
@@ -95,14 +95,14 @@ describe("operation index ordering when protocol v1 undo reuses an index", () =>
 
   it("neither rejects nor renumbers a reused index written later", async () => {
     await commit([
-      entry(docA, 0, 0, "SET_MODEL_NAME"),
-      entry(docA, 1, 0, "SET_MODEL_NAME"),
+      entry(docA, 0, 0, "SET_SAMPLE_NAME"),
+      entry(docA, 1, 0, "SET_SAMPLE_NAME"),
       entry(docA, 2, 1, "NOOP"),
     ]);
-    await commit([entry(docB, 0, 0, "SET_MODEL_NAME")]);
+    await commit([entry(docB, 0, 0, "SET_SAMPLE_NAME")]);
     await commit([
       entry(docA, 2, 2, "NOOP"),
-      entry(docA, 3, 0, "SET_MODEL_NAME"),
+      entry(docA, 3, 0, "SET_SAMPLE_NAME"),
     ]);
 
     expect(await listed()).toStrictEqual([

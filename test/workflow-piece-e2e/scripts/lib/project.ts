@@ -128,6 +128,8 @@ export function startSwitchboard(options: {
       ...process.env,
       PH_SWITCHBOARD_PORT: String(port),
       PH_WORKFLOWS_ENABLED: "1",
+      // No credential record re-checked at a real Renown in the background.
+      PH_CREDENTIAL_REFRESH_INTERVAL: "0",
       ...options.env,
     },
   });

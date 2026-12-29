@@ -1,24 +1,23 @@
 // The workflow editor's undo, planned from and applied to a real document.
 import { undo, type Action } from "@powerhousedao/shared/document-model";
-import {
-  actions,
-  reducer,
-  utils,
-  type WorkflowDocument,
-} from "document-models/workflow";
 import { describe, expect, it } from "vitest";
 import { effectiveOperations, planUndo } from "../shared/undo-plan.js";
 import { WORKFLOW_UNDO } from "./undo-policy.js";
+import { Workflow } from "document-models/workflow";
+import type { DocumentOf } from "document-model";
+
+type WorkflowDocument = DocumentOf<typeof Workflow>;
 
 const CORE = "@powerhousedao/piece-core";
 
 function apply(document: WorkflowDocument, ...list: Action[]) {
-  for (const action of list) document = reducer(document, action as never);
+  for (const action of list)
+    document = Workflow.reducer(document, action as never);
   return document;
 }
 
 const addStep = (id: string) =>
-  actions.addStep({
+  Workflow.actions.addStep({
     id,
     key: id,
     name: id,
@@ -29,7 +28,7 @@ const addStep = (id: string) =>
   });
 
 const setTrigger = (id: string) =>
-  actions.setTrigger({
+  Workflow.actions.setTrigger({
     id,
     pieceName: CORE,
     pieceVersion: "1.0.0",
@@ -38,7 +37,7 @@ const setTrigger = (id: string) =>
   });
 
 const tested = (id: string) =>
-  actions.setLastTest({
+  Workflow.actions.setLastTest({
     id,
     runId: `run-${id}`,
     testedAt: "2026-09-29T12:00:00.000Z",
@@ -67,7 +66,7 @@ function undoOnce(document: WorkflowDocument) {
 describe("the workflow editor's undo", () => {
   it("drops the test of a step the undo removes", () => {
     const document = apply(
-      utils.createDocument(),
+      Workflow.utils.createDocument(),
       setTrigger("t1"),
       addStep("s1"),
       tested("s1"),
@@ -83,7 +82,7 @@ describe("the workflow editor's undo", () => {
 
   it("drops the test of a trigger the undo takes back", () => {
     const document = apply(
-      utils.createDocument(),
+      Workflow.utils.createDocument(),
       setTrigger("t1"),
       tested("t1"),
     );
@@ -96,7 +95,7 @@ describe("the workflow editor's undo", () => {
 
   it("keeps the test of a block the undo leaves in place", () => {
     const document = apply(
-      utils.createDocument(),
+      Workflow.utils.createDocument(),
       setTrigger("t1"),
       addStep("s1"),
       addStep("s2"),

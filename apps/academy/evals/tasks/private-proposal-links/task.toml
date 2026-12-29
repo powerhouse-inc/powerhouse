@@ -1,0 +1,16 @@
+[metadata]
+id = "A07"
+tier = "advanced"
+goal = "Enforce the same read permission before loading content by ID or slug."
+scope = "docs-next"
+primary = "subgraphs/authorization"
+pages = ["subgraphs/read-and-write-documents", "subgraphs/authorization"]
+
+[agent]
+timeout_sec = 1800.0
+
+[verifier]
+timeout_sec = 600.0
+
+[environment]
+build_timeout_sec = 900.0

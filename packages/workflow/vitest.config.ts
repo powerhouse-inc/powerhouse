@@ -32,7 +32,7 @@ export default defineConfig({
     },
     coverage: {
       provider: "v8",
-      include: ["document-models/**/src/reducers/**"],
+      include: ["document-models/*/v*/modules/**"],
       thresholds: {
         lines: 95,
         branches: 95,

@@ -1,12 +1,7 @@
+import { setSampleName, Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
-import {
-  setModelName,
-  withSignaturePolicy,
-} from "@powerhousedao/shared/document-model";
-import {
-  ConsoleLogger,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { withSignaturePolicy } from "@powerhousedao/shared/document-model";
+import { ConsoleLogger } from "document-model";
 import { Kysely, PostgresDialect } from "kysely";
 import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
@@ -27,7 +22,7 @@ import type { IChannelFactory } from "../../src/sync/interfaces.js";
 import { SyncBuilder } from "../../src/sync/sync-builder.js";
 import type { ChannelConfig, SyncEnvelope } from "../../src/sync/types.js";
 import { holdIndexCommit } from "../catch-up/helpers.js";
-import { createDocModelDocument, undoV3Flags } from "../factories.js";
+import { createSampleDocument, undoV3Flags } from "../factories.js";
 import { TestChannel } from "./channels/test-channel.js";
 
 const PG_TEST_URL =
@@ -149,8 +144,8 @@ describe("sync outbox across a transient ordinal gap [Postgres]", () => {
       builder
         .withDocumentModelSources([
           {
-            packageName: "document-model",
-            exportName: "documentModelDocumentModelModule",
+            packageName: "document-model/test/sample",
+            exportName: "Sample",
           },
           {
             packageName: "@powerhousedao/shared/document-drive",
@@ -180,10 +175,7 @@ describe("sync outbox across a transient ordinal gap [Postgres]", () => {
         });
     } else {
       builder
-        .withDocumentModelSources([
-          documentModelDocumentModelModule as never,
-          driveDocumentModelModule as never,
-        ])
+        .withDocumentModelSources([Sample, driveDocumentModelModule])
         .withExecutorConfig({ maxConcurrency: 2, featureFlags });
     }
 
@@ -241,7 +233,7 @@ describe("sync outbox across a transient ordinal gap [Postgres]", () => {
       await settled(
         (
           await reactor.create(
-            createDocModelDocument({
+            createSampleDocument({
               id,
               protocolVersions: { "base-reducer": version },
             }),
@@ -283,14 +275,14 @@ describe("sync outbox across a transient ordinal gap [Postgres]", () => {
     try {
       // Submission can wait on the job itself, so it is not awaited here.
       const submittedA = reactor.execute(docX, "main", [
-        setModelName({ name: "written-first-committed-last" }),
+        setSampleName({ name: "written-first-committed-last" }),
       ]);
       await hold.waitUntilHeld();
 
       // B's batch has been derived once sync calls find after it settles.
       const find = vi.spyOn(reactorModule.operationIndex, "find");
       const jobB = await reactor.execute(docY, "main", [
-        setModelName({ name: "committed-first" }),
+        setSampleName({ name: "committed-first" }),
       ]);
       await settled(jobB.id);
       await vi.waitUntil(() => find.mock.calls.length > 0, {

@@ -1,15 +1,8 @@
-/**
- * This is a scaffold file meant for customization:
- * - change it by adding new tests or modifying the existing ones
- */
-
-import {
-  reducer,
-  setSubgraphName,
-  setSubgraphStatus,
-  utils,
-} from "@powerhousedao/vetra/document-models/subgraph-module";
+import { SubgraphModuleV1 } from "../../index.js";
 import { describe, expect, it } from "vitest";
+
+const { reducer, utils } = SubgraphModuleV1;
+const { setSubgraphName, setSubgraphStatus } = SubgraphModuleV1.actions;
 
 describe("Subgraph Module Document Model", () => {
   it("should have correct initial values", () => {

@@ -1,5 +1,239 @@
 # Release Changelog
 
+## 🚀 **Unreleased** — Define document models in code
+
+**Breaking change in 6.4.** Core no longer registers `powerhouse/document-model`, the document type that stored a model's specification. Switchboard drops the `DocumentModel` query and mutation fields. Vetra removes the model editor and the **Document model** choice in **Specify**. It leaves existing folders and documents in place.
+
+Run `ph generate document-model --name Invoice` to scaffold a model and its editor. Edit the TypeScript definition and operations. `defineDocumentModel` declares the model and `materialize` builds its module.
+
+For legacy JSON specifications, preview the conversion with `ph migrate --document-models --dry-run`, then run `ph migrate --document-models`. This converts project files. It does not migrate documents stored in drives.
+
+The model exports below came from `document-model` or `@powerhousedao/shared/document-model`. The last row covers the React hook.
+
+| Removed API | Replacement |
+| --- | --- |
+| `documentModelDocumentModelModule` | Register your own module, such as `Invoice`. |
+| `documentModelReducer` | `Invoice.reducer` |
+| `documentModelActions` and its action creators, such as `setModelName` | Edit the model definition in code. Use `Invoice.actions` for operations on invoices. |
+| `documentModelCreateDocument` | `Invoice.utils.createDocument()` |
+| `documentModelDocumentType` | `Invoice.documentModel.global.id` |
+| `DocumentModelController` | `PHDocumentController.forDocumentModel` with your module |
+| `useDocumentTypesInSelectedDrive` from `@powerhousedao/reactor-browser` | `useSupportedDocumentTypesInReactor` lists all installed types, even when the selected drive is empty. |
+
+You can still read a module's specification at `module.documentModel.global`. `DocumentModelGlobalState` and `DocumentModelGlobalStateSchema` are unchanged.
+
+## 🚀 **Unreleased** — `ph generate` no longer writes legacy document models and legacy subgraphs
+
+Codegen now only scaffolds. You write a document model with `defineDocumentModel`, a subgraph as a class that extends `Subgraph`, and a new model version in code. `ph generate` creates the first files with `--name`, and keeps the exports and the manifest up to date.
+
+### ⚠️ `ph generate` refuses legacy input
+
+A legacy document model has a `<name>.json` specification or a `gen/` folder. A legacy subgraph extends `BaseSubgraph` but not `Subgraph`. When a command needs one, it changes no file, exits with 1 and names it:
+
+```
+ph generate no longer supports legacy document models and subgraphs, so nothing was written. This project has: document-models/todo, subgraphs/search.
+Convert them with `ph migrate --document-models --subgraphs`, then run this command again.
+```
+
+- `ph generate document-model` and `ph generate subgraph`, with `--dir` for a legacy directory or with `--all` in a project that has one
+- `ph generate subgraph --name`, for the name of a legacy subgraph. It used to restore the subgraph's missing files
+- `ph generate editor`, for the document type of a legacy document model
+
+You can still create a new document model, editor, subgraph, processor or app beside legacy code.
+
+✅ **What to do:** commit your work, run `ph migrate` to upgrade the project, then `ph migrate --document-models --subgraphs` (add `--dry-run` to see the changes first). The converter still reads the `<name>.json` specification, or the generated code when that file is gone. Until you convert them, installed and local legacy document models and subgraphs load and run as before.
+
+### ⚠️ `ph migrate` leaves legacy code as it is
+
+`ph migrate` without flags regenerated `gen/`. It now updates the packages, the project files, the exports and the manifest, leaves legacy document models and subgraphs unconverted, and prints a warning that names them. In their `tests/` folders it only changes old imports of `generateMock` to `document-model/mock`. The entries below that say `ph generate` or `ph migrate` regenerates a legacy document model describe 6.3.
+
+### ⚠️ `ph generate all` is removed
+
+It regenerated every module at once, and codegen now only scaffolds. `--name` registers what it creates.
+
+✅ **What to do:** after you delete, rename or copy a module's directory, run `ph generate <kind> --all` for that kind, such as `ph generate editor --all`. For the files in `hosts/`, run `ph generate hosts`. After you add `ai/tools.ts`, export it from the project's `index.ts` yourself: `export { aiTools } from "./ai/tools.js";`. `ph migrate` still does all of this in one run, except for the files of an existing `hosts/`. Remove `ph generate all` from your scripts and CI.
+
+### ⚡ `--dir` and `--all` update exports
+
+For current document models, subgraphs, editors, processors and apps, these options work as before, and their help text now says what they do. `ph generate document-model --dir <name>` now also takes a model written with `defineDocumentModel`. It refused one before.
+
+### ⚠️ Removed exports of `@powerhousedao/codegen`
+
+A tool that generated models or subgraphs from a specification has no replacement here. Scaffold with `modelGeneration.scaffoldDocumentModel` and `generateSubgraph`, and convert with `ph migrate`.
+
+- `@powerhousedao/codegen`: `CodeGeneratorOptions`, `CodegenOperation`, `CommonMakeEditorComponentArgs`, `DeclarationManager`, `DirectoryManager`, `DocumentModelDocumentTypeMetadata`, `DocumentModelFileMakerArgs`, `DocumentModelModuleFileMakerArgs`, `DocumentModelStateValidationResult`, `DocumentModelVariableNames`, `EditorVariableNames`, `GenerateDocumentModelArgs`, `GenerateSubgraphOptions`, `GenerationContext`, `ImportManager`, `ImportSpec`, `PHProjectDirectories`, `ReducerGenerator`, `TSMorphCodeGenerator`, `assertNoReservedOperationNames`, `generateAll`, `generateDocumentModel`, `generateDocumentModelZodSchemas`, `generateFromFile`, `generateTypesAndZodSchemasFromGraphql`, `getDateLikeFieldNames`, `getInputFieldNames`, `getMockOverrideFieldNames`, `loadDocumentModel`, `scalars`, `scalarsValidation`, `validateDocumentModelState`
+- `/file-builders`: `CommonMakeEditorComponentArgs`, `DocumentModelDocumentTypeMetadata`, `DocumentModelFileMakerArgs`, `DocumentModelModuleFileMakerArgs`, `DocumentModelVariableNames`, `EditorVariableNames`, `GenerateDocumentModelArgs`, `MigrationPlan`, `ScopeFill`, `buildMigrationPlan`, `fillToTsLiteral`, `operationHasEmptyInput`, `operationHasInput`, `tsMorphGenerateDocumentEditor`, `tsMorphGenerateDocumentModel`, `tsMorphGenerateSubgraph`
+- `/name-builders`: `getActionInputName`, `getActionInputTypeNames`, `getActionType`, `getActionTypeName`, `getDocumentModelDirName`, `getDocumentModelSpecByVersionNumber`, `getDocumentModelVariableNames`, `getEditorVariableNames`, `getLatestDocumentModelSpec`, `getLatestDocumentModelSpecVersionNumber`
+- `/templates`: `ModuleError`, `customSubgraphResolversTemplate`, `customSubgraphSchemaTemplate`, `documentEditorEditorFileTemplate`, `documentModelDocumentSchemaFileTemplate`, `documentModelDocumentTypeTemplate`, `documentModelGenActionsFileTemplate`, `documentModelGenControllerFileTemplate`, `documentModelGenCreatorsFileTemplate`, `documentModelGenIndexFileTemplate`, `documentModelGenReducerFileTemplate`, `documentModelGenTypesTemplate`, `documentModelGenUtilsTemplate`, `documentModelHooksFileTemplate`, `documentModelIndexTemplate`, `documentModelModuleFileTemplate`, `documentModelOperationModuleActionsFileTemplate`, `documentModelOperationsModuleCreatorsFileTemplate`, `documentModelOperationsModuleErrorFileTemplate`, `documentModelOperationsModuleOperationsFileTemplate`, `documentModelOperationsModuleTestFileTemplate`, `documentModelPhFactoriesFileTemplate`, `documentModelRootActionsFileTemplate`, `documentModelSchemaIndexTemplate`, `documentModelSrcIndexFileTemplate`, `documentModelSrcUtilsTemplate`, `documentModelTestFileTemplate`, `documentModelUtilsTemplate`, `getModuleExportType`, `makeOperationImportNames`, `makeOperationsImports`, `makeTestCaseForOperation`, `resolveModuleErrors`, `subgraphIndexFileTemplate`, `subgraphLibFileTemplate`, `upgradeManifestTemplate`, `upgradeTransitionTemplate`
+- `/utils`: `DocumentModelStateValidationResult`, `GENERATE_MOCK_MODULE_SPECIFIER`, `GENERATE_MOCK_NAME`, `assertNoReservedOperationNames`, `buildObjectLiteral`, `buildStringLiteral`, `documentModelDocumentTypeMetadata`, `getAllImportModuleSpecifiers`, `getDocumentTypeMetadata`, `getInitialStates`, `getObjectLiteral`, `getObjectProperty`, `getPreviousVersionSourceFile`, `hasGenerateMockImport`, `previousVersionPath`, `updateVersionedImports`, `validateDocumentModelState`
+
+Some exports stay but changed. `modelGeneration.generateDocumentModel` and `modelGeneration.generateAll` are gone. `modelGeneration.generateAllDocumentModels` now returns the current document models as `{ id, name }` in `documentModels`, and no longer returns `declaredDocumentModels`. `generateSubgraph` no longer takes options. `documentEditorModuleFileTemplate` and `makeEditorModuleFile` write only a drive app's `module.ts` and take no document types.
+
+`document-model/tooling` no longer exports `modelDeclarationFiles`, which only the generator used.
+
+The packages `@graphql-codegen/*`, `@graphql-tools/merge` and `graphql-codegen-typescript-validation-schema` are no longer dependencies of codegen.
+
+---
+
+## 🚀 **Unreleased** — operations without `input`, and stricter model types
+
+### ✨ An operation that takes no input leaves `input` out
+
+In a `defineDocumentModel` model:
+
+```typescript
+clearItems: global({
+  reduce(state) {
+    state.items = [];
+  },
+}),
+```
+
+`actions.clearItems()` creates the action, with `{}` as its input. The model is stored and served exactly as with `input: ph.input({ fields: {} })`, which still works.
+
+**Packages for 6.3 and 6.4.** A 6.3 host refuses a whole package that holds such an operation. A package that must run on both writes `ph.input({ fields: {} })` and gives `document-model` a peer range that covers both. A package that leaves `input` out raises that peer to 6.4.
+
+### ✨ GraphQL callers can leave out an input that needs no values
+
+A model's own mutations now take `input: X! = {}` when `{}` is a valid input: when no field is required, or each required one has a default. Calls that send `input`, and clients that declare `$input: X!`, work as before. Leaving `input` out is the same as sending `{}`, so the fields' defaults apply. `null` is refused, as before. A 6.3 host still requires the argument, so a client of both sends `input: {}`.
+
+### ⚠️ State fields and `initialValue` no longer take `undefined`
+
+An optional state field is now `T | null`, at every depth. It was `T | null | undefined`, so a reducer could store `undefined` where every host serves `null`. Only the types change: stored documents and reducers run as before. Code that puts `undefined` into the state stops compiling. Add `?? null`:
+
+| Stops compiling | Write |
+| --- | --- |
+| `state.name = input.name`, when `name` is optional or has a default | `state.name = input.name ?? null` |
+| `state.items.push({ id: input.id, label: input.label })` | `label: input.label ?? null` |
+| `state.current = { ...item, label: input.label }` | `label: input.label ?? null` |
+| `state.city = input.address?.city` | `input.address?.city ?? null` |
+| `state.current = state.items.find(...)`, or the result of `pop()`, `at(-1)` or `Map.get()` | `state.items.find(...) ?? null` |
+| `state.tags = input.tags`, when the list's items are optional | `state.tags = input.tags?.map((tag) => tag ?? null) ?? null` |
+| `if (input.name !== null) state.name = input.name` | `if (input.name != null) state.name = input.name` |
+| `state.name = undefined`, `delete state.name` | `state.name = null` |
+| `const name: typeof state.name = input.name` | `input.name ?? null` |
+| `let found: typeof state.current;`, read before it is set | `let found: typeof state.current = null;` |
+| A state built with `undefined`, for example in an `upgradeReducer`, or from a type whose fields are optional or `Maybe` | `name: value ?? null` |
+| A hand-written state type with `name: string \| null \| undefined`, passed as the model's state | `name: string \| null` |
+
+A document saved before a field existed can still lack it, and so can one whose model left the field out of `initialValue`. An editor or a reducer that reads such a field keeps comparing with `!= null`.
+
+### ⚠️ The creator of an operation without fields takes no argument
+
+`actions.clearItems` accepted any object, so `onClick={actions.clearItems}` recorded the click event as the input. It is now a type error, for operations that leave `input` out and for those with `input: {}`. Write `onClick={() => dispatch(actions.clearItems())}`. The same goes for `ids.map(actions.clearItems)`.
+
+### ⚠️ `setSlug` and `noop` are reserved operation names
+
+`SET_SLUG` and `NOOP` are actions of the platform. An operation named `setSlug` never ran its reducer, and one named `noop` ran it only in documents on base-reducer 1 and 2. `defineDocumentModel` now refuses both names, and a package that holds one stops loading. Rename the operation. A `NOOP` action that a document already stores then no longer changes its state, so send the renamed action to a document that needs the change. `ph model check` reports both names in a legacy model too.
+
+### ⚡ `reduce` gets the exact action
+
+Inside `addItem`, `action.type` is `"ADD_ITEM"` and `action.scope` is the operation's scope. Both were `string`.
+
+---
+
+## 🚀 **Unreleased** — the drive models use `defineDocumentModel`, and an action must name its operation's scope
+
+`powerhouse/document-drive` and `powerhouse/reactor-drive` are now written with `defineDocumentModel`. Stored drives, their history and the served GraphQL schemas keep working. Upgrade Connect and its Switchboard together, so that both apply the rules below.
+
+### ⚠️ An action that names another scope than its operation is refused
+
+Each operation belongs to one scope. An action that named another one could change the state of the scope it named.
+
+- `execute`, `executeAsync`, `executeBatch`, `mutateDocument` and `mutateDocumentAsync` refuse it with `BAD_USER_INPUT`, for every document model, and store nothing. They can't check the scope while the document is still being created, before its model is loaded, or when the same batch upgrades the document. The reactor then decides, by the next rule.
+- A model written with `defineDocumentModel` stores it with an error and doesn't change its state. This covers actions that reach the reactor another way, such as sync, and actions a document already stores.
+
+`ph mutate` sends `global` unless told otherwise, so an operation of the local scope needs `--scope local`. In a workflow, an entry of a document step's action list also defaults to `global`, so give it `"scope": "local"`. The folder operations of `reactor-drive` (`ADD_FOLDER`, `UPDATE_FOLDER` and `REMOVE_FOLDER`) still take any scope.
+
+### ⚠️ `reactor-drive` validates its inputs
+
+`powerhouse/reactor-drive` accepted any input. Its action creators now throw on an invalid one, and an invalid action is stored with an error and doesn't change the drive.
+
+The rule also applies to the actions a drive already stores. Connect's sharing dialog wrote such an action: it sent `{ type }`, where `reactor-drive` takes `{ sharingType }`, so the drive lost its sharing type. The dialog and `setDriveSharingType` now send the right field. An affected drive shows its previous sharing type again once its state is computed again, usually at the next change in that scope. If ten or more changes in that scope followed the action, the drive can stay without a sharing type. To repair a drive, set the value again:
+
+```bash
+ph mutate <drive> SET_SHARING_TYPE --scope local --input '{"sharingType":"LOCAL"}'
+```
+
+The sharing type is only shown in the interface. It doesn't decide who can open a drive.
+
+### ⚠️ `reactorDriveStateReducer` is removed
+
+`@powerhousedao/reactor-drive` no longer exports it. Use `reactorDriveDocumentReducer`, which takes the document and an action.
+
+### 🐛 Drive files with folders or child documents open
+
+Loading or importing the file of a drive with folders or child documents failed. It now works, and an imported `reactor-drive` keeps its folders. The child documents aren't inside a drive file, so an import doesn't restore them.
+
+### ⚡ Smaller changes in the drives
+
+- A new drive starts at document version 1. It was 0. Both use version 1 of the model.
+- `loadFromInput` of a drive refuses a file written by a later version of the model.
+- `isStateOfType` and `isDocumentOfType` of the `reactor-drive` module refuse a state whose `name` is missing or isn't a string.
+- In the stored models of both drives, an operation without a description, reducer or template holds `null`. It held `""`.
+- `@powerhousedao/reactor-mcp` no longer exports `latestSpecification`. Use `moduleSpecification` from `@powerhousedao/shared/document-model`, which returns the specification of the module's own version.
+- An app that uses the drives, the reactor, `reactor-browser` or the design system, and doesn't use `document-model` itself, grows by 30 to 45 KB (gzip). Connect doesn't grow.
+
+---
+
+## 🚀 **Unreleased** — `ph generate agent`, the agent scaffolder
+
+`ph generate agent --name <name>` writes the stub of one agent into a project: the files a `Cli` host needs to run a Mastra agent, with placeholders where the spec-driven generator later fills in the real content from an Agent document. The agent id is the kebab-case name (`^[a-z][a-z0-9-]*$`, refused otherwise with the pattern shown). It writes the agent's factory `agents/<name>.agent.ts` (refused when it exists), its instruction stub `agents/agent-profiles/<name>.md`, an entry in `agents/profiles.json` (merged by name; a taken name is refused) and in the manifest's new `agents` list; and, once per project, the Cli `cli/index.ts` (its `prompts.agents` come from `profiles.json`, the one profile list), the assembly `agents/agent.ts` (where hand code lives: memory, workspace, logging, extra tools) and the host `hosts/agent/host.js` (`@powerhousedao/clint/cli-runner` over the running switchboard). `--role sub` writes a sub-agent without memory or workspace of its own, and `--parent <agent>` adds it to the parent's `agents` record by key, or says what to paste when the record is not found and writes nothing. `--all` re-syncs `profiles.json` and the manifest from the `agents/*.agent.ts` files and rewrites no agent file. The new `agent` feature adds the Mastra peers (`@mastra/core`, `@mastra/memory`, `@mastra/libsql`, `@mastra/mcp`) to package.json beside the `cli` feature's `@powerhousedao/clint`, and installs them unless `--skip-install`. `ph build` builds the Cli; `ph run agent` runs it in the terminal, `ph run agent build` compiles the profiles. The factory reads its model from `PH_AGENT_MODEL` (default `openrouter/anthropic/claude-sonnet-4.6`, an OpenRouter router id like the other hosts') and the key from `OPENROUTER_API_KEY`; `ph migrate` re-syncs the agents too.
+
+✨ **New:** `@powerhousedao/codegen` exports the agent templates (`agentCliTemplate`, `agentAssemblyTemplate`, `agentFactoryTemplate`, `agentProfileTemplate`, `agentHostTemplate` over `AgentTemplateArgs`, a superset of the Agent document's state) and the builders `generateAgent` and `generateAllAgents`, so the spec-driven generator writes the same files. `@powerhousedao/clint/mastra` exports `mastraModelConfig`. The manifest schema takes an optional `agents: [{ id, name }]` list.
+
+✅ **What to try:** in a project, `ph generate agent --name main`, then `ph generate agent --name helper --role sub --parent main`; read `agents/main.agent.ts`; `pnpm build`; with a switchboard running, `ph run agent build` and `ph run agent`.
+
+---
+
+## 🚀 **Unreleased** — agent specifications in Vetra Studio
+
+A sixth Specify kind: an **Agent** document (`powerhouse/agent`) describes one agent a package will run: who it is (name, agent id `^[a-z][a-z0-9-]*$`, role, description, image), which model it uses (id, provider, API-key variable), what it is told (ordered markdown instruction sections), which tools and skills it may use (tool patterns, skill ids), which sub-agents it delegates to, and how it runs (memory, workspace, max steps). A sub-agent is its own Agent document with the role **Sub-agent**; a main agent's Sub-agents section picks them from the drive and gives each a key, the delegation tool `agent-<key>`. **Confirm** checks completeness (a name, a valid agent id, an instruction section, a description for a sub-agent) and says what is missing; **Reopen** sets Draft again. Nothing is generated from the document yet: when the code generation resumes it is the source for a `Cli` host's `prompts.agents`, `agents/agent-profiles/*.md` and `agents/agent.ts`, or a `mastra-runner` host. The reference page is [Agent specifications](https://academy.vetra.io/academy/Reference/HostsAndRunners/AgentSpecifications).
+
+✨ **New:** `@powerhousedao/vetra` ships the model (`document-models/agent-module`, the package's first model declared with `defineDocumentModel`, beside its legacy document models) and the editor `agent-editor`. The Specify stage of the explorer gets the row **Agent**, filed under `specify/agents`, and Connect's generic drive hides the type from its create list like the other builder kinds. The Studio agent and the `spec-*` commands learn the type with the next `vetra-cli` release.
+
+🐛 **Fixed:** a `Cli` one-shot command (`ph run <host> -- read-doc <id>`) now takes an id that starts with `-` as its positional argument, as the Cli's shell already did; one base64url document id in 64 starts so, and the one-shot parser refused it as an unknown option.
+
+✅ **What to try:** in Vetra Studio, open Specify, click **+**, pick **Agent**, fill it in, add a second Agent with the role Sub-agent, reference it from the first, and **Confirm** both.
+
+---
+
+## 🚀 **Unreleased** — access tokens in Connect's settings
+
+Connect's **Settings, Access Tokens** lists, makes and withdraws your access tokens (host session tokens) at a switchboard Connect is configured for, where that switchboard issues them. A new token runs the switchboard's device grant (`client_id=connect`), shows what you allow, and is approved in place: by this browser's pseudonym, by the server that serves the page for a page signed in by link (`ph dev`, `ph vetra`), or on the switchboard's own page with Renown, with a Renown that signs the token's label (below). The token is shown once, with a `curl` example. Connect takes a switchboard only when the issuer its OAuth metadata names is a plain http(s) URL on the origin Connect reaches it at (RFC 8414 3.3; one that is not is left out, with a warning in the console), and a token only in the `phs_<id>_<secret>` form; the `curl` example single-quotes the URL and the token, and is not shown for anything else.
+
+✨ **New:** the server that serves Connect on your computer answers `POST __ph/approve { hostUrl, userCode, sessionDid, label, days }` with the page's bearer, as `__ph/renew` does: it reads the grant from the switchboard, approves only for a switchboard the served config names, and signs the session's credential with your pseudonym. It takes only grants whose client says it is Connect (`client_id=connect`), but that is hygiene, not protection: any client may say so. What binds a token to its switchboard is the label (below). While it runs, any code on Connect's origin can ask it for a token, so it prints a line as it signs, `Signing access token "<label>" for <switchboard> (<n> days)`, before the switchboard has the credential, then the outcome (`Approved access token …`, or `Not approved: …` with the switchboard's answer): the sign outside the page, also for a switchboard that keeps the credential and answers an error. Signed out on a hosted Connect, the tab shows the consent before this browser's pseudonym is made, enrolled or signed in, which now happens at Approve. The endpoint reads the grant outside the identity's queue (a slow switchboard holds no sign-in, renewal or unlock), follows no redirect, and reads no switchboard answer past 64 KB. On `__ph/renew`, `__ph/unlock` and `__ph/approve` wrong passwords are counted per page session: each slows the next try (429 `slow-down`), and five refuse more (429 `too-many-tries`) until the page signs in again by a link. Tries still running count too, so of many sent at once at most five reach the key; a sign-in code's password tries count the same way. A page signs in only by a credential recorded as a page's (`source: "browser"`): a host session labelled `connect`, which a local switchboard records in the same data folder, does not pass as one. A switchboard takes `device/deny` from the client that started the grant, from any origin, with its `device_code`: Connect's Cancel now drops a pending grant, and withdraws an approved one whose token it never collected. The signer decides what it signs: every signer of a host session's credential (this endpoint, a browser's pseudonym, `ph token approve`) refuses days outside 1 to 30 and a label outside the label rules, whatever the switchboard says, and so does a pseudonym's own `issueSessionCredential` (`@renown/sdk/identity`), whoever calls it, and `__ph/approve` refuses (`grant-changed`) when the switchboard now describes the grant otherwise than the page showed it (`sessionDid`, `label`, `days`). The tab shows a grant only as the switchboard's issuer it found, and refuses one whose `host` names another (`other-host`), as `__ph/approve` does. `ph token approve` prints a host's fields, and `ph token list --url` its rows, without control or format characters. A host builds its issuer from `PUBLIC_URL` as a URL writes it (lower case, no default port or trailing slash), so a switchboard whose `PUBLIC_URL` is written `HTTPS://SB.example.com:443` is no longer left out of the tab. `ph mcp` keeps an MCP client's session label within the label rules. reactor-browser exports the page's side (`discoverAccessTokenHosts`, `createAccessTokenService`, `useAccessTokens`), and `connectConfigSwitchboards` (`@powerhousedao/shared/host-tokens`) names the switchboards a Connect config is set up for.
+
+⚠️ **Changed (6.4 dev channel): a host session's label names its host.** A host appends its own authority (`host[:port]` of its issuer) to the label of every grant it makes: `<label> · <authority>`, such as `billing · sb.example.com`. That full label is what the person signs, what `ph_label`, `oauth/sessions`, `ph token list` and the operations' `app.name` carry, and what Renown's console is sent. A label a client asks for may not hold `·` (`invalid_request`). A host refuses a credential whose label does not end in its own authority. Every pseudonym signer (`__ph/approve`, a browser's pseudonym, `ph token approve`) refuses a label naming another host than the one it read the grant from, naming both, so a configured switchboard that relays another host's grant gets nothing from a pseudonym. That binding covers the pseudonym signers only: with a Renown login, Renown signs and the switchboard builds the console link, so the person must check that Renown's console names the switchboard they meant and the token's label. A switchboard's name in a label is `host[:port]`, without the scheme or a path: one origin is one trust domain (two switchboards under path prefixes of one origin share a name; give each its own host name, as Vetra Cloud does per tenant). Without `PUBLIC_URL` a host names itself by a loopback request's `Host`, so a process on the same computer can choose the port a label names: set `PUBLIC_URL` on a host others reach. Connect opens a switchboard's consent page (`verification_uri_complete`) only on that switchboard's origin, and so does `ph token create`. `ph token withdraw` and `--replace` take a label as asked (`billing`) as well as whole. A session approved before this keeps its label. `LocalSignInHostGrant` carries the switchboard's `authority`, and `BrowserIdentity.credentialFor` takes the switchboard's `host`.
+
+⚠️ **Changed (6.4 dev channel): a Renown login approves a host session only with a Renown that signs the token's label.** A host no longer takes Renown's own `renown-app` label, from any path. Anyone with the user code can drive the console poll a host starts at `device/renown` (`device/pending` hands out the nonce, and a server sends any `Origin`), and renown.id before its console change signs `renown-app` without a click: another host could get a token for a grant it started itself. Such a credential is now refused and the grant denied with the reason: the token endpoint answers `access_denied` with `ph_refused: true` and the reason, and the consent page shows it. Until the Renown a switchboard uses signs the asked label (renown.id's console change), a Renown login approves with a pseudonym instead; Connect's tab, the consent page, `ph token create`, `ph token approve` and the `/mcp` sign-in say so.
+
+⚠️ **Changed (6.4 dev channel): the label rules match Renown's console.** A grant's whole label, `<label> · <host>`, is at most 64 characters, what Renown's console shows: a host refuses a longer `ph_label`, naming how many characters fit on it, and cuts a default label (the client id, a registered client's name) to fit. A label holds no control, format or line-break character (`\p{Cc}`, `\p{Cf}`, `\p{Zl}`, `\p{Zp}`: C1 controls, zero-width and bidi characters included) and no character that looks like the separator `·` (U+0387, U+2022, U+2219, U+22C5, U+30FB, U+FF65), and every signer checks the same rules. A host refuses control and format characters in `client_id`, and drops them from a registered client's name.
+
+✨ **New: a host re-checks its credential records at Renown in the background.** A host answers a recorded credential (`.ph/credentials/`, a login's, an enrolled session's or a host session's) from the record, with no call to Renown at the door; now it also asks the Renown that holds each credential, about every minute (`PH_CREDENTIAL_REFRESH_INTERVAL`, milliseconds or `30s`/`5m`/`1h`; `0` turns it off), whether it is still held, at most 25 records a pass. A credential Renown's switchboard read model lists, by its id, as revoked is withdrawn here, as `ph credentials withdraw` withdraws one, and refused from the next request (`withdrawn-at-renown`); a Renown that does not answer, or has no read model (REST only), leaves the record as it is until the next pass. No request is delayed or refused because the refresh has not run or Renown is unreachable. A record names its Renown when its writer knew it (a `ph login` that recorded its Renown, a host session Renown's console approved); a record no Renown can hold (a pseudonym's, a page's, the desktop's, an enrolled one, a host session a pseudonym approved) is never asked about; a `ph-cli` login's record from before its Renown was recorded is asked at the host's own Renown and `www.renown.id`, and when neither holds it, again only after ten passes, doubling, a day at most. The boot says `Recorded credentials are re-checked at their Renown every <interval>.`
+
+⚠️ **Changed (6.4 dev channel):** `LocalSignInIssuer` (`@powerhousedao/shared/clis/local-sign-in`) has a new method, `hostSessionCredential`; an issuer of your own must add it. A pseudonym's `issueSessionCredential` throws for days outside 1 to 30 (unset is still 7) and for a label outside the rules; code that signed longer or already ended credentials with it (a test's expired one) signs with `buildAndSignCredential` instead. A settings tab's `enabled` may read the router's store: Connect's settings read the tabs again when the store changes.
+
+✅ **What to try:** `ph vetra`, open Connect by its sign-in link, Settings, Access Tokens, New token. Then `curl` the token against the switchboard's `/graphql`, withdraw it in the tab, and the next request answers 401.
+
+---
+
+## 🚀 **Unreleased** — a bearer names the host it is for
+
+A bearer a 6.4 client sends names its host: `aud` is the authority of the URL it goes to, and the claim `phAud` marks it. A host refuses a bearer that names another host (`audience-mismatch`) or, marked, none (`audience-missing`), and says why in `WWW-Authenticate`, the body's `reason` and the GraphQL error's `extensions.reason`; an enrolment signs the host's `origin`, and a host refuses one signed for another. So a host you send a bearer or an enrolment to cannot use it at another host. A host knows its name from `PUBLIC_URL`: set it on any host reached over a network or through a proxy. Without `PUBLIC_URL`, Switchboard takes `PH_SWITCHBOARD_PUBLIC_URL` (its attachment service's URL) as the name bearers and enrolments must give, and nothing more. What else `PUBLIC_URL` turns on stays keyed on `PUBLIC_URL` alone, as before: host sessions for a network host (the OAuth issuer with its client registration, device and code grants and `/mcp` sign-in challenge, which without it answer over loopback only), the origin of webhook URLs, and `X-Forwarded-For` for the credential and OAuth routes' limits. So a switchboard that sets only `PH_SWITCHBOARD_PUBLIC_URL` binds bearers to that name and opens nothing new; set `PUBLIC_URL` to issue host sessions on a network. A host without `PUBLIC_URL` says at boot what it runs without, at `warn` when it listens beyond loopback. A host that answers under more names (`www` and the apex, a second domain) lists them in `PUBLIC_URL_ALIASES`, comma-separated origins. Renown's switchboard is a host too: the SDK's profile writes and login withdrawals name it, with the same one retry for a Renown older than this.
+
+⚠️ **Breaking (6.4 dev channel):** an enrolment without `origin` is refused. Clients on 6.4.0-next.7 or older cannot enrol at a host of this release: vetra-cli must bump with next.8. It runs the other way too: a host on 6.4.0-next.7 or older refuses an enrolment from a client of this release as signed by someone else, and the client now says the host may be older and must be updated. `ph access-token` needs `--audience <url>` (or `--no-audience`, for a host older than 6.4).
+
+⚠️ **Breaking (no compile-time sign):** a custom `BearerTokenProvider` must pass `target.aud` on (`(target) => renown.getBearerToken({ expiresIn, aud: target?.aud })`, or `session.bearer({ aud: target?.aud })`). Its parameter is optional, so a provider that takes none still type-checks, and a bare `renown.getBearerToken({ expiresIn })` names no host: every 6.4 host refuses it (`audience-missing`). The GraphQL client, its subscriptions and `fetchWithBearer` warn once in the console when they see such a bearer for a target that named a host.
+
+✅ **Compatible:** a 6.3 client's bearer (no marker, no `aud`) is accepted as before. A host older than this refuses any `aud`; a 6.4 client then sends the request once more without it, with a bearer that lives a minute at most. A client that keeps such a bearer for a while (`ph keyframes` following a run, a command forwarded to clint) mints a new one shortly before it ends. The package registry and every 6.4 host refuse that bearer, also when a host verifies without a request (`AuthService.verifyBearer(header)`).
+
+⚠️ **Changed:** with `PUBLIC_URL` set, a host takes a loopback name (`localhost`, `127.0.0.1`, `[::1]`) only at its own port, and only from a request that names no proxy: a proxy or tunnel on the host's computer must add `X-Forwarded-For`, or its callers count as local. A WebSocket whose bearer is refused for anything but the host it names closes `bearer-refused`, no longer `bearer-rejected` (a pre-6.4 host's answer, on which a client retries without `aud`); a client older than this reads `bearer-refused` as a passing close and uses up its few default reconnects. Connect opened under a name its backend takes no bearers for says where to open it instead of asking to sign in again: an `audience-mismatch` refusal now names what the host takes (`publicUrl`, its `PUBLIC_URL`, else `expected`, its `PH_SWITCHBOARD_PUBLIC_URL`; a host with neither names nothing, so no proxy's upstream or cluster service name is handed out), and Connect names `PUBLIC_URL` only for a backend that has one, else tells the operator that a proxy in front must forward the host or the server set `PUBLIC_URL`. A `PUBLIC_URL_ALIASES` entry with a wildcard or a path, or one that does not parse as an origin, stops the boot, naming it.
+
+✅ **What to try:** `TOKEN=$(ph access-token --audience other.example)`, then send it to your switchboard (`curl -i -H "Authorization: Bearer $TOKEN" http://localhost:4001/graphql`): it answers 401 with `error_description="audience-mismatch"`. With `--audience http://localhost:4001` it is taken.
+
+---
+
 ## 🚀 **Unreleased** — shortcuts for an operation's `ph.input`
 
 ### ✨ Pass the fields of an operation's input directly
@@ -88,7 +322,7 @@ removeItem: global({
 
 The dev releases declared errors as a record in each operation: `errors: { ItemNotFound: { code: "ITEM_NOT_FOUND" } }`. That form no longer compiles, and a model that uses it doesn't load. The load error names the fix.
 
-✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph generate all`. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
+✅ **What to do:** run `ph migrate --document-models` (add `--dry-run` to see the changes first). It writes a `ph.error` declaration for each error in the `errors.ts` beside the version's definition, turns the plain error classes there into declarations, and lists each operation's errors on it. A class that no operation declared isn't listed, and `ph migrate` prints a note for it. Then it loads each model and keeps the change only when every version has the same definition and the same error ids. If `ph migrate` stopped at "Re-generating code..." because of such a model, run `ph migrate --document-models` and then `ph migrate` again. A package published from a dev release with this form has to be migrated, built and published again, and a project that installs it needs that new version. A 6.2 project doesn't have this form.
 
 ### ⚡ What `ph migrate --document-models` refuses
 
@@ -260,7 +494,7 @@ Connect's development server prints the same warning once per page load in the b
 
 Nothing else changes in 6.3: legacy document models and legacy subgraphs load and run as before. A production host, a production build of Connect, an installed package and the CLI commands print no such warning, and neither does a subgraph made with `defineIndexSubgraph`. A host built on `@powerhousedao/reactor-api` turns the warning on with the new `devProject` option.
 
-✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. Before you move to 6.4, convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
+✅ **What to do:** write new document models and subgraphs with `ph generate document-model --name <name>` and `ph generate subgraph --name <name>`. To move to 6.4, upgrade with `ph migrate`, then convert the ones the warning names with `ph migrate --document-models` and `ph migrate --subgraphs` (add `--dry-run` to see the changes first), or rewrite them. `ph migrate` converts a legacy document model even when its `<name>.json` is gone, by reading the specification from its generated code. A model written by hand has no generated code to convert from, so `ph migrate` names it and leaves it to you to rewrite with `defineDocumentModel`. `ph migrate --subgraphs` leaves a subgraph made with `defineIndexSubgraph` as it is.
 
 ---
 

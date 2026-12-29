@@ -1,7 +1,5 @@
-import {
-  DocumentModelController,
-  documentModelDocumentModelModule,
-} from "document-model";
+import { type ActionOf, PHDocumentController } from "document-model";
+import { Sample, type SampleState } from "document-model/test/sample";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
   creationActions,
@@ -9,6 +7,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { describe, expect, it, vi } from "vitest";
 import type {
+  ActionInput,
   GetDocumentOperationsQuery,
   GetDocumentQuery,
   PagingInput,
@@ -20,6 +19,11 @@ import type {
   RemoteOperation,
 } from "../../src/remote-controller/types.js";
 import { ConflictError } from "../../src/remote-controller/utils.js";
+
+const SampleDocumentController = PHDocumentController.forDocumentModel<
+  SampleState,
+  ActionOf<typeof Sample>
+>(Sample);
 
 /** Helper to make a document data response matching the PHDocumentFields fragment. */
 function makeDocData(
@@ -34,7 +38,7 @@ function makeDocData(
     id: overrides.id ?? "doc-1",
     slug: "test-doc",
     name: overrides.name ?? "Test Doc",
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     state: overrides.state ?? { global: {}, local: {} },
     createdAtUtcIso: "2024-01-01T00:00:00Z",
     lastModifiedAtUtcIso: "2024-01-01T00:00:00Z",
@@ -170,16 +174,53 @@ function createMockClient(
     DeleteDocument: vi.fn().mockResolvedValue({
       deleteDocument: true,
     }),
+    DeleteDocumentSigned: vi.fn().mockResolvedValue({
+      deleteDocument: true,
+    }),
+    // A signed create's one job, settled.
+    ExecuteBatch: vi
+      .fn()
+      .mockImplementation(({ jobs }: { jobs: { key: string }[] }) =>
+        Promise.resolve({
+          executeBatch: {
+            jobs: jobs.map((job) => ({
+              key: job.key,
+              job: { status: "READ_READY" },
+            })),
+          },
+        }),
+      ),
     BatchGetDocumentOperations: overrides.BatchGetDocumentOperations,
     BatchGetDocumentWithOperations: batchGetDocWithOps,
     ...overrides,
   } as unknown as RemoteControllerGraphQLClient;
 }
 
-/** The document the controller created the remote from. */
+/**
+ * The document the controller created the remote from: the one it asked the
+ * remote to create, or the creation it signed itself (with a signer).
+ */
 function createdDocument(client: RemoteControllerGraphQLClient): PHDocument {
-  return vi.mocked(client.CreateDocument).mock.calls[0][0]
-    .document as PHDocument;
+  const asked = vi.mocked(client.CreateDocument).mock.calls.at(0)?.[0];
+  if (asked) return asked.document as PHDocument;
+  const [{ jobs }] = vi.mocked(client.ExecuteBatch!).mock.calls[0];
+  const actions = (jobs as readonly { actions: readonly ActionInput[] }[])[0]
+    .actions;
+  const input = (type: string) =>
+    actions.find((action) => action.type === type)!.input as Record<
+      string,
+      unknown
+    >;
+  const create = input("CREATE_DOCUMENT");
+  return {
+    header: {
+      id: create.documentId,
+      documentType: create.model,
+      protocolVersions: create.protocolVersions,
+    },
+    state: input("UPGRADE_DOCUMENT").initialState,
+    operations: {},
+  } as unknown as PHDocument;
 }
 
 describe("RemoteDocumentController", () => {
@@ -187,7 +228,7 @@ describe("RemoteDocumentController", () => {
     it("creates controller from remote document", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -204,7 +245,7 @@ describe("RemoteDocumentController", () => {
     it("creates empty controller when documentId is empty", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -222,7 +263,7 @@ describe("RemoteDocumentController", () => {
   describe("from (static factory)", () => {
     it("wraps an existing controller", () => {
       const client = createMockClient();
-      const local = new DocumentModelController();
+      const local = new SampleDocumentController();
       local.setName({ name: "Local Name" });
 
       const remote = RemoteDocumentController.from(local, {
@@ -242,7 +283,7 @@ describe("RemoteDocumentController", () => {
     it("applies actions locally and tracks them", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -259,7 +300,7 @@ describe("RemoteDocumentController", () => {
     it("supports chaining", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -276,7 +317,7 @@ describe("RemoteDocumentController", () => {
     it("applies setPreferredEditor through the dynamic proxy", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -300,7 +341,7 @@ describe("RemoteDocumentController", () => {
     it("creates document on remote when documentId is empty", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -324,7 +365,7 @@ describe("RemoteDocumentController", () => {
     it("pushes actions to existing document", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -345,7 +386,7 @@ describe("RemoteDocumentController", () => {
     it("sends actions with prevOpHash context", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -370,7 +411,7 @@ describe("RemoteDocumentController", () => {
     it("pulls after push to reconcile with remote", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -392,7 +433,7 @@ describe("RemoteDocumentController", () => {
     it("throws when no documentId is set", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -415,7 +456,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -444,7 +485,7 @@ describe("RemoteDocumentController", () => {
 
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -479,7 +520,7 @@ describe("RemoteDocumentController", () => {
       };
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client: createMockClient(),
           documentId: "my-slug",
@@ -513,7 +554,7 @@ describe("RemoteDocumentController", () => {
       const mockSigner = slugSigner();
       const client = createMockClient();
       const controller = RemoteDocumentController.from(
-        new DocumentModelController(),
+        new SampleDocumentController(),
         {
           client,
           documentId: "my-slug",
@@ -540,7 +581,7 @@ describe("RemoteDocumentController", () => {
         GetDocument: vi.fn().mockResolvedValue({ document: null }),
       });
       const controller = RemoteDocumentController.from(
-        new DocumentModelController(),
+        new SampleDocumentController(),
         {
           client,
           documentId: "missing-slug",
@@ -565,7 +606,7 @@ describe("RemoteDocumentController", () => {
         GetDocument: vi.fn().mockRejectedValue(new Error("offline")),
       });
       const controller = RemoteDocumentController.from(
-        new DocumentModelController(),
+        new SampleDocumentController(),
         {
           client,
           documentId: "my-slug",
@@ -588,7 +629,7 @@ describe("RemoteDocumentController", () => {
     it("auto-pushes after actions in streaming mode", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -624,7 +665,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -685,7 +726,7 @@ describe("RemoteDocumentController", () => {
                 id: "remote-op",
                 action: {
                   id: "remote-action",
-                  type: "SET_MODEL_DESCRIPTION",
+                  type: "SET_SAMPLE_DESCRIPTION",
                   timestampUtcMs: "1000",
                   input: { description: "remote change" },
                   scope: "global",
@@ -704,7 +745,7 @@ describe("RemoteDocumentController", () => {
     it("reject strategy throws ConflictError", async () => {
       const client = createConflictClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -721,7 +762,7 @@ describe("RemoteDocumentController", () => {
     it("reject strategy preserves pending actions after failure", async () => {
       const client = createConflictClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -745,7 +786,7 @@ describe("RemoteDocumentController", () => {
     it("rebase strategy pulls and replays actions", async () => {
       const client = createConflictClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -767,7 +808,7 @@ describe("RemoteDocumentController", () => {
       let receivedConflict: unknown;
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -808,7 +849,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -826,7 +867,7 @@ describe("RemoteDocumentController", () => {
     it("skips conflict check when onConflict is not set", async () => {
       const client = createConflictClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -851,7 +892,7 @@ describe("RemoteDocumentController", () => {
     it("returns the underlying PHDocument", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -867,7 +908,7 @@ describe("RemoteDocumentController", () => {
     it("reflects state changes after actions", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -884,7 +925,7 @@ describe("RemoteDocumentController", () => {
     it("fires listener with source 'action' when action is applied", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -904,7 +945,7 @@ describe("RemoteDocumentController", () => {
     it("fires listener with source 'pull' after pull", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -924,7 +965,7 @@ describe("RemoteDocumentController", () => {
     it("provides the document in the event", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -948,7 +989,7 @@ describe("RemoteDocumentController", () => {
     it("returns an unsubscribe function that stops notifications", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -971,7 +1012,7 @@ describe("RemoteDocumentController", () => {
     it("supports multiple listeners", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "",
@@ -1013,7 +1054,7 @@ describe("RemoteDocumentController", () => {
       const client = createMockClient();
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -1071,7 +1112,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -1141,7 +1182,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -1167,7 +1208,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -1191,7 +1232,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           documentId: "doc-1",
@@ -1213,7 +1254,7 @@ describe("RemoteDocumentController", () => {
       });
 
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
+        SampleDocumentController,
         {
           client,
           mode: "batch",
@@ -1248,7 +1289,7 @@ describe("RemoteDocumentController", () => {
       id: `op-${index}`,
       action: {
         id: `action-${index}`,
-        type: "SET_MODEL_NAME",
+        type: "SET_SAMPLE_NAME",
         timestampUtcMs: new Date(
           Date.UTC(2026, 0, 1, 0, 0, index),
         ).toISOString(),
@@ -1261,7 +1302,7 @@ describe("RemoteDocumentController", () => {
     function remoteAt(baseReducer: number) {
       const docData = {
         ...makeDocData({
-          state: documentModelDocumentModelModule.utils.createState(),
+          state: Sample.utils.createState(),
           revisionsList: [{ scope: "global", revision: 1 }],
         }),
         protocolVersions: { "base-reducer": baseReducer },
@@ -1281,8 +1322,11 @@ describe("RemoteDocumentController", () => {
 
     it("pulls the remote header's protocol versions", async () => {
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client: remoteAt(3), documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client: remoteAt(3),
+          documentId: "doc-1",
+        },
       );
 
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
@@ -1292,12 +1336,16 @@ describe("RemoteDocumentController", () => {
       const client = remoteAt(3);
       const author = signer();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1", signer: author },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+          signer: author,
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
       controller.undo();
 
@@ -1305,7 +1353,7 @@ describe("RemoteDocumentController", () => {
       await controller.push();
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
       expect(actions[1].input).toEqual({ target: local });
@@ -1317,12 +1365,16 @@ describe("RemoteDocumentController", () => {
       const client = remoteAt(7);
       const author = signer();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1", signer: author },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+          signer: author,
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(7);
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
       controller.undo();
 
@@ -1330,17 +1382,17 @@ describe("RemoteDocumentController", () => {
       await controller.push();
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
       expect(actions[1].input).toEqual({ target: local });
     });
 
     it("still applies the model's undo with no base-reducer version", () => {
-      const created = documentModelDocumentModelModule.utils.createDocument();
+      const created = Sample.utils.createDocument();
       const { "base-reducer": _, ...versions } =
         created.header.protocolVersions ?? {};
-      const local = new DocumentModelController({
+      const local = new SampleDocumentController({
         ...created,
         header: { ...created.header, protocolVersions: versions },
       });
@@ -1363,8 +1415,11 @@ describe("RemoteDocumentController", () => {
     it("redoes by retracting the retraction on base-reducer 3", async () => {
       const client = remoteAt(3);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
@@ -1386,8 +1441,11 @@ describe("RemoteDocumentController", () => {
 
     it("refuses an undo with nothing to retract on base-reducer 3", async () => {
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client: remoteAt(3), documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client: remoteAt(3),
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
       controller.undo();
@@ -1400,11 +1458,11 @@ describe("RemoteDocumentController", () => {
       "finds no target in the %s scope on base-reducer 3",
       async (scope) => {
         const controller = await RemoteDocumentController.pull(
-          DocumentModelController,
+          SampleDocumentController,
           { client: remoteAt(3), documentId: "doc-1" },
         );
         expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
-        controller.setModelName({ name: "local" });
+        controller.setSampleName({ name: "local" });
 
         expect(() => controller.undo(1, scope)).toThrow(NoUndoRedoTargetError);
         expect(() => controller.redo(1, scope)).toThrow(NoUndoRedoTargetError);
@@ -1427,10 +1485,10 @@ describe("RemoteDocumentController", () => {
       "still fails a local undo below base-reducer 3 (v%s %s)",
       async (baseReducer, scope, undoError, redoError) => {
         const controller = await RemoteDocumentController.pull(
-          DocumentModelController,
+          SampleDocumentController,
           { client: remoteAt(baseReducer), documentId: "doc-1" },
         );
-        controller.setModelName({ name: "local" });
+        controller.setSampleName({ name: "local" });
 
         expect(() => controller.undo(1, scope)).toThrow(undoError);
         expect(() => controller.redo(1, scope)).toThrow(redoError);
@@ -1441,7 +1499,7 @@ describe("RemoteDocumentController", () => {
     it("replays a pending RETRACT on rebase", async () => {
       const v3 = (revision: number) => ({
         ...makeDocData({
-          state: documentModelDocumentModelModule.utils.createState(),
+          state: Sample.utils.createState(),
           revisionsList: [{ scope: "global", revision }],
         }),
         protocolVersions: { "base-reducer": 3 },
@@ -1473,8 +1531,12 @@ describe("RemoteDocumentController", () => {
         }),
       });
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1", onConflict: "rebase" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+          onConflict: "rebase",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
@@ -1489,7 +1551,7 @@ describe("RemoteDocumentController", () => {
     it("replays a pending RETRACT of a pending action on rebase", async () => {
       const v3 = (revision: number) => ({
         ...makeDocData({
-          state: documentModelDocumentModelModule.utils.createState(),
+          state: Sample.utils.createState(),
           revisionsList: [{ scope: "global", revision }],
         }),
         protocolVersions: { "base-reducer": 3 },
@@ -1525,19 +1587,23 @@ describe("RemoteDocumentController", () => {
         }),
       });
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1", onConflict: "rebase" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+          onConflict: "rebase",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
       controller.undo();
       await controller.push();
 
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
       expect(actions[0].id).not.toBe(local);
@@ -1552,8 +1618,8 @@ describe("RemoteDocumentController", () => {
       hostGlobal: Record<string, unknown>,
       baseReducer = 3,
     ) {
-      const created = documentModelDocumentModelModule.utils.createDocument({
-        global: initialGlobal as never,
+      const created = Sample.utils.createDocument({
+        global: { ...Sample.utils.createState().global, ...initialGlobal },
       });
       const row = (
         index: number,
@@ -1585,8 +1651,8 @@ describe("RemoteDocumentController", () => {
       ];
       const docData = {
         ...makeDocData({
-          state: documentModelDocumentModelModule.utils.createState({
-            global: hostGlobal as never,
+          state: Sample.utils.createState({
+            global: { ...Sample.utils.createState().global, ...hostGlobal },
           }),
           revisionsList: [
             { scope: "document", revision: 2 },
@@ -1607,12 +1673,15 @@ describe("RemoteDocumentController", () => {
     it("re-derives an undo from the state the document was created with", async () => {
       const client = remoteCreatedWith(
         { name: "Team" },
-        [{ type: "SET_MODEL_DESCRIPTION", input: { description: "d" } }],
+        [{ type: "SET_SAMPLE_DESCRIPTION", input: { description: "d" } }],
         { name: "Team", description: "d" },
       );
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
@@ -1627,13 +1696,16 @@ describe("RemoteDocumentController", () => {
     it("undoes below base-reducer 3 from the state the document was created with", async () => {
       const client = remoteCreatedWith(
         { name: "Team" },
-        [{ type: "SET_MODEL_DESCRIPTION", input: { description: "d" } }],
+        [{ type: "SET_SAMPLE_DESCRIPTION", input: { description: "d" } }],
         { name: "Team", description: "d" },
         2,
       );
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
 
       controller.undo();
@@ -1643,34 +1715,30 @@ describe("RemoteDocumentController", () => {
     });
 
     it("resolves the undo target against the state the document was created with", async () => {
-      const withModule = (name: string) => {
-        const global = structuredClone(
-          documentModelDocumentModelModule.utils.createState().global,
-        ) as unknown as { specifications: { modules: unknown[] }[] };
-        global.specifications[0].modules = [
-          { id: "m1", name, description: "", operations: [] },
-        ];
-        return global;
-      };
+      const withItem = (name: string) => ({
+        ...Sample.utils.createState().global,
+        items: [{ id: "m1", name }],
+      });
       const client = remoteCreatedWith(
-        withModule("before"),
+        withItem("before"),
         [
-          { type: "SET_MODEL_DESCRIPTION", input: { description: "d" } },
-          { type: "SET_MODULE_NAME", input: { id: "m1", name: "after" } },
+          { type: "SET_SAMPLE_DESCRIPTION", input: { description: "d" } },
+          { type: "SET_ITEM_NAME", input: { id: "m1", name: "after" } },
         ],
-        { ...withModule("after"), description: "d" },
+        { ...withItem("after"), description: "d" },
       );
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
       controller.undo();
 
-      expect(controller.state.global.specifications[0].modules[0].name).toBe(
-        "before",
-      );
+      expect(controller.state.global.items[0].name).toBe("before");
       expect(controller.state.global.description).toBe("d");
       await controller.push();
       expect(pushedActions(client)[0].input).toEqual({ target: "action-1" });
@@ -1688,7 +1756,7 @@ describe("RemoteDocumentController", () => {
           makeDocWithOpsResponse({
             ...makeDocData({
               id: created.header.id,
-              state: documentModelDocumentModelModule.utils.createState(),
+              state: Sample.utils.createState(),
             }),
             protocolVersions: created.header.protocolVersions,
           } as never),
@@ -1700,14 +1768,17 @@ describe("RemoteDocumentController", () => {
     it("heads a new document with the host's versions for its type", async () => {
       const client = newDocumentHostAt(3);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, parentIdentifier: "drive-1" },
+        SampleDocumentController,
+        {
+          client,
+          parentIdentifier: "drive-1",
+        },
       );
 
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
       expect(client.GetCreateProtocolVersions).toHaveBeenCalledWith(
         {
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           parentIdOrSlug: "drive-1",
         },
         undefined,
@@ -1719,12 +1790,15 @@ describe("RemoteDocumentController", () => {
       const client = newDocumentHostAt(3);
       const author = signer();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, signer: author },
+        SampleDocumentController,
+        {
+          client,
+          signer: author,
+        },
       );
       const headed = structuredClone(controller.document.state);
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
       controller.undo();
       expect(controller.state.global.name).toBe("");
@@ -1737,7 +1811,7 @@ describe("RemoteDocumentController", () => {
       expect(created.state).toEqual(headed);
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
       expect(actions[1].input).toEqual({ target: local });
@@ -1747,19 +1821,22 @@ describe("RemoteDocumentController", () => {
     it("undoes a new document inside the streaming push delay", async () => {
       const client = newDocumentHostAt(3);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, mode: "streaming" },
+        SampleDocumentController,
+        {
+          client,
+          mode: "streaming",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       controller.undo();
 
       await vi.waitFor(() => {
         expect(client.MutateDocument).toHaveBeenCalledTimes(1);
       });
       expect(pushedActions(client).map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
     });
@@ -1767,20 +1844,22 @@ describe("RemoteDocumentController", () => {
     it("undoes with a RETRACT after the first push", async () => {
       const client = newDocumentHostAt(3);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client },
+        SampleDocumentController,
+        {
+          client,
+        },
       );
       await controller.push();
 
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
       controller.undo();
       await controller.push();
 
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
       ]);
       expect(actions[1].input).toEqual({ target: local });
@@ -1788,10 +1867,10 @@ describe("RemoteDocumentController", () => {
 
     it("creates a wrapped new document under its own header", async () => {
       const client = newDocumentHostAt(3);
-      const local = new DocumentModelController();
+      const local = new SampleDocumentController();
       const controller = RemoteDocumentController.from(local, { client });
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       controller.undo();
       await controller.push();
 
@@ -1800,7 +1879,7 @@ describe("RemoteDocumentController", () => {
       );
       expect(client.GetCreateProtocolVersions).not.toHaveBeenCalled();
       expect(pushedActions(client).map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "NOOP",
       ]);
     });
@@ -1809,18 +1888,21 @@ describe("RemoteDocumentController", () => {
     it("still undoes locally below base-reducer 3", async () => {
       const client = remoteAt(2);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
 
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       controller.undo();
 
       expect(controller.state.global.name).toBe("remote");
       await controller.push();
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "NOOP",
       ]);
     });
@@ -1828,22 +1910,22 @@ describe("RemoteDocumentController", () => {
     // As the action method did on main: the model's UNDO/REDO with the count.
     // `twin` runs main's path, the model action method through its interceptor.
     it.each([
-      [1, ["SET_MODEL_NAME", "SET_MODEL_NAME"]],
-      [2, ["SET_MODEL_NAME", "SET_MODEL_NAME", "NOOP"]],
+      [1, ["SET_SAMPLE_NAME", "SET_SAMPLE_NAME"]],
+      [2, ["SET_SAMPLE_NAME", "SET_SAMPLE_NAME", "NOOP"]],
     ] as const)(
       "undoes with a count below base-reducer 3 as the model's action method did (v%s)",
       async (baseReducer, pushedTypes) => {
         const pulled = async () => {
           const client = remoteAt(baseReducer);
           const controller = await RemoteDocumentController.pull(
-            DocumentModelController,
+            SampleDocumentController,
             { client, documentId: "doc-1" },
           );
           expect(controller.header.protocolVersions?.["base-reducer"]).toBe(
             baseReducer,
           );
-          controller.setModelName({ name: "a" });
-          controller.setModelName({ name: "b" });
+          controller.setSampleName({ name: "a" });
+          controller.setSampleName({ name: "b" });
           return { client, controller };
         };
         const subject = await pulled();
@@ -1881,11 +1963,14 @@ describe("RemoteDocumentController", () => {
     it("undoes and redoes `count` steps on base-reducer 3", async () => {
       const client = remoteAt(3);
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
-      controller.setModelName({ name: "local" });
+      controller.setSampleName({ name: "local" });
       const local = controller.operations.global.at(-1)!.action.id;
 
       controller.undo(2);
@@ -1899,7 +1984,7 @@ describe("RemoteDocumentController", () => {
       await controller.push();
       const actions = pushedActions(client);
       expect(actions.map((action) => action.type)).toEqual([
-        "SET_MODEL_NAME",
+        "SET_SAMPLE_NAME",
         "RETRACT",
         "RETRACT",
         "RETRACT",
@@ -1916,8 +2001,11 @@ describe("RemoteDocumentController", () => {
 
     it("changes nothing when one of `count` targets is missing on base-reducer 3", async () => {
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client: remoteAt(3), documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client: remoteAt(3),
+          documentId: "doc-1",
+        },
       );
       expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
       const before = structuredClone(controller.document);
@@ -1931,7 +2019,7 @@ describe("RemoteDocumentController", () => {
       "refuses a count of %s on base-reducer 3",
       async (count) => {
         const controller = await RemoteDocumentController.pull(
-          DocumentModelController,
+          SampleDocumentController,
           { client: remoteAt(3), documentId: "doc-1" },
         );
         expect(controller.header.protocolVersions?.["base-reducer"]).toBe(3);
@@ -1961,8 +2049,11 @@ describe("RemoteDocumentController", () => {
     it("heads a new document with the host's versions for its type", async () => {
       const client = createMockClient();
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, parentIdentifier: "drive-1" },
+        SampleDocumentController,
+        {
+          client,
+          parentIdentifier: "drive-1",
+        },
       );
 
       expect(controller.header.protocolVersions).toEqual({
@@ -1971,7 +2062,7 @@ describe("RemoteDocumentController", () => {
       });
       expect(client.GetCreateProtocolVersions).toHaveBeenCalledWith(
         {
-          documentType: "powerhouse/document-model",
+          documentType: "test/sample",
           parentIdOrSlug: "drive-1",
         },
         undefined,
@@ -1995,15 +2086,18 @@ describe("RemoteDocumentController", () => {
           .mockRejectedValue(noCreateDefaults()),
       });
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, parentIdentifier: "drive-1" },
+        SampleDocumentController,
+        {
+          client,
+          parentIdentifier: "drive-1",
+        },
       );
 
       controller.setName({ name: "New Doc" });
       const result = await controller.push();
 
       expect(client.CreateEmptyDocument).toHaveBeenCalledExactlyOnceWith({
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         parentIdOrSlug: "drive-1",
       });
       expect(client.CreateDocument).not.toHaveBeenCalled();
@@ -2023,13 +2117,13 @@ describe("RemoteDocumentController", () => {
       });
 
       await expect(
-        RemoteDocumentController.pull(DocumentModelController, { client }),
+        RemoteDocumentController.pull(SampleDocumentController, { client }),
       ).rejects.toBe(refused);
     });
 
     it("creates a wrapped new document under its own header", async () => {
       const client = createMockClient();
-      const local = new DocumentModelController();
+      const local = new SampleDocumentController();
       const controller = RemoteDocumentController.from(local, { client });
 
       controller.setName({ name: "local" });
@@ -2051,8 +2145,11 @@ describe("RemoteDocumentController", () => {
         ),
       });
       const controller = await RemoteDocumentController.pull(
-        DocumentModelController,
-        { client, documentId: "doc-1" },
+        SampleDocumentController,
+        {
+          client,
+          documentId: "doc-1",
+        },
       );
 
       expect(controller.header.protocolVersions).toEqual({ "base-reducer": 1 });
@@ -2070,7 +2167,7 @@ describe("RemoteDocumentController.from without a documentId", () => {
         },
       }),
     });
-    const local = new DocumentModelController();
+    const local = new SampleDocumentController();
     expect(local.header.protocolVersions).toHaveProperty("signature", 2);
     const controller = RemoteDocumentController.from(local, { client });
 
@@ -2086,7 +2183,7 @@ describe("RemoteDocumentController.from without a documentId", () => {
 
   it("keeps the wrapped header under a host whose policy it already has", async () => {
     const client = createMockClient();
-    const local = new DocumentModelController();
+    const local = new SampleDocumentController();
     const controller = RemoteDocumentController.from(local, { client });
 
     controller.setName({ name: "signed" });
@@ -2103,9 +2200,9 @@ describe("RemoteDocumentController.from without a documentId", () => {
     const { withSignaturePolicy } =
       await import("@powerhousedao/shared/document-model");
     const client = createMockClient();
-    const local = new DocumentModelController(
+    const local = new SampleDocumentController(
       withSignaturePolicy(
-        new DocumentModelController().module.utils.createDocument(),
+        new SampleDocumentController().module.utils.createDocument(),
         "legacy",
       ) as never,
     );
@@ -2138,15 +2235,18 @@ describe("RemoteDocumentController.from without a documentId", () => {
       ),
     });
     const controller = RemoteDocumentController.from(
-      new DocumentModelController(),
-      { client, parentIdentifier: "drive-1" },
+      new SampleDocumentController(),
+      {
+        client,
+        parentIdentifier: "drive-1",
+      },
     );
 
     controller.setName({ name: "old host" });
     await controller.push();
 
     expect(client.CreateEmptyDocument).toHaveBeenCalledExactlyOnceWith({
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       parentIdOrSlug: "drive-1",
     });
     expect(client.CreateDocument).not.toHaveBeenCalled();

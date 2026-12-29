@@ -1,12 +1,11 @@
 # @powerhousedao/builder-tools
 
-A comprehensive toolkit for building and managing Powerhouse DAO applications. This package provides essential tools and utilities for development, including document model editing, connection management, and various editor utilities.
+A comprehensive toolkit for building and managing Powerhouse DAO applications. This package provides essential tools and utilities for development, including connection management and editor utilities.
 
 ## Features
 
 - **Connect Studio**: Tools for managing and configuring connections
 - **Connect Build**: Build utilities for connection management
-- **Document Model Editor**: A powerful editor for document models
 - **Editor Utils**: Common utilities for editor functionality
 - **Connect Utils**: Shared utilities for connection management
 
@@ -24,7 +23,6 @@ The package provides several modules that can be imported as needed:
 // Import specific modules
 import { ... } from '@powerhousedao/builder-tools/connect-studio';
 import { ... } from '@powerhousedao/builder-tools/connect-build';
-import { ... } from '@powerhousedao/builder-tools/document-model-editor';
 import { ... } from '@powerhousedao/builder-tools/editor-utils';
 
 // Import styles

@@ -11,20 +11,14 @@ export default defineConfig({
     hookTimeout: 30_000,
     globals: true,
     environment: "node",
-    // Scoped include. The two suites under src/templates/document-model/tests
-    // predate this config and have never been wired into the workspace runner;
-    // folding them in is a separate effort from this change.
     include: [
-      "src/codegen/scalar-codegen-golden.test.ts",
-      "src/codegen/project-scalar-codegen.test.ts",
       "src/codegen/migrate-package-json.test.ts",
       "src/codegen/features.test.ts",
-      "src/utils/validation.test.ts",
-      "src/utils/source-files.test.ts",
       "src/create-lib/initial-commit.test.ts",
+      "src/create-lib/create-project-app-identity.test.ts",
+      "src/create-lib/create-project-labs-release.test.ts",
       "src/codegen/generate-apps.test.ts",
       "src/codegen/generate-processors.test.ts",
-      "src/codegen/generate.test.ts",
       "src/codegen/project-dir.test.ts",
       "src/codegen/migrate-tsconfig.test.ts",
       "src/codegen/migrate-powerhouse-config.test.ts",
@@ -45,6 +39,7 @@ export default defineConfig({
       "src/file-builders/boilerplate/generated-project-files.test.ts",
       "src/file-builders/boilerplate/generated-hosts.test.ts",
       "src/file-builders/hosts/outputs-file.test.ts",
+      "src/file-builders/clis/generate-cli-docs.test.ts",
       "src/file-builders/boilerplate/migrate-style.test.ts",
       "test/authoring/*.test.ts",
     ],

@@ -1,3 +1,4 @@
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -11,7 +12,6 @@ import {
   actions,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createRoutingClient,
@@ -24,7 +24,7 @@ import { IN_PROCESS, memoryInfo, silent } from "./stubs.js";
 async function inProcessReactor(): Promise<InProcessReactorClientModule> {
   const builder = new ReactorBuilder().withDocumentModelSources([
     driveDocumentModelModule as unknown as DocumentModelModule,
-    documentModelDocumentModelModule,
+    Sample,
   ]);
   return new ReactorClientBuilder()
     .withReactorBuilder(builder)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ambientRenownTokenProvider,
+  fetchWithBearer,
   type BearerTokenProvider,
 } from "../graphql-client/auth.js";
 import { useUser } from "../hooks/renown.js";
@@ -45,11 +46,21 @@ export interface AiGatewayOptions {
 export function gatewayFetch(options: AiGatewayOptions = {}): typeof fetch {
   const tokenProvider = options.tokenProvider ?? ambientRenownTokenProvider;
   return async (input, init) => {
-    const token = await tokenProvider();
-    const headers = new Headers(init?.headers);
-    if (token) headers.set("authorization", `Bearer ${token}`);
     const fetchImpl = options.fetchImpl ?? fetch;
-    return fetchImpl(input, { ...init, headers });
+    const url =
+      typeof input === "string"
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    // The bearer names the gateway's host (F3g), and once more without for a
+    // pre-F3g host.
+    const { response } = await fetchWithBearer(url, tokenProvider, (token) => {
+      const headers = new Headers(init?.headers);
+      if (token) headers.set("authorization", `Bearer ${token}`);
+      return fetchImpl(input, { ...init, headers });
+    });
+    return response;
   };
 }
 

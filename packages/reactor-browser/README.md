@@ -184,10 +184,6 @@ Returns the folder nodes in the selected drive.
 
 Returns the documents in the selected drive.
 
-### `useDocumentTypesInSelectedDrive`
-
-Returns the document types supported by the selected drive, as defined by the document model documents present in the drive.
-
 ---
 
 ## Items in Selected Folder
@@ -272,10 +268,6 @@ Returns whether revision history is visible.
 
 Sets revision history visibility.
 
-### `addRevisionHistoryVisibleEventHandler`
-
-Adds event handler for revision history visibility.
-
 ### `showRevisionHistory`
 
 Shows the revision history.
@@ -307,14 +299,6 @@ Returns the selected document of a specific type, throws an error if the found d
 ### `useSelectedDriveId`
 
 Returns the selected drive id.
-
-### `setSelectedDriveId`
-
-Sets the selected drive id.
-
-### `addSelectedDriveIdEventHandler`
-
-Adds an event handler for the selected drive id.
 
 ### `useSelectedDrive`
 

@@ -108,9 +108,8 @@ import {
   type OperationWithContext,
 } from "document-model";
 import {
-  actions as connectionActions,
   parseReactorConnectionConfig,
-  type ConnectionDocument,
+  Connection,
 } from "@powerhousedao/workflow/document-models/connection";
 import { idTokenEmail } from "./id-token.js";
 import {
@@ -126,13 +125,6 @@ import {
   type OAuthStart,
   type OAuthTokenRefresher,
 } from "./oauth.js";
-import {
-  actions as workflowActions,
-  reducer as workflowReducer,
-  utils as workflowUtils,
-  type WorkflowDocument,
-  type WorkflowState,
-} from "@powerhousedao/workflow/document-models/workflow";
 import {
   DOCUMENT_CREATE_BLOCK,
   DOCUMENT_CREATED_BLOCK,
@@ -382,6 +374,12 @@ import {
   WAITPOINT_NOT_LIVE_ERROR_NAME,
 } from "./waitpoint-types.js";
 import { tracedSteps, WorkflowTelemetry } from "../telemetry.js";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
+import type { DocumentOf, GlobalStateOf } from "document-model";
+
+type ConnectionDocument = DocumentOf<typeof Connection>;
+type WorkflowDocument = DocumentOf<typeof Workflow>;
+type WorkflowState = GlobalStateOf<typeof Workflow>;
 
 /** Why a firing was journaled CANCELLED without running, when it was. */
 export type FiringRefusal =
@@ -1315,7 +1313,7 @@ export class WorkflowRuntimeService {
     if (state.status === "ERROR" && state.lastError === error.message) return;
     await (
       await this.host.reactorClient.write.execute(connectionId, "main", [
-        connectionActions.recordCheckResult({
+        Connection.actions.recordCheckResult({
           status: "ERROR",
           checkedAt: new Date().toISOString(),
           error: error.message,
@@ -4138,7 +4136,7 @@ export class WorkflowRuntimeService {
             document.header.id,
             "main",
             [
-              connectionActions.setSecretRef({
+              Connection.actions.setSecretRef({
                 id: existing?.id ?? generateId(),
                 name: OAUTH_TOKEN,
                 ref,
@@ -4156,7 +4154,7 @@ export class WorkflowRuntimeService {
             document.header.id,
             "main",
             [
-              connectionActions.setConfigValue({
+              Connection.actions.setConfigValue({
                 name: OAUTH_GRANTED_SCOPES,
                 value: granted,
               }),
@@ -4187,7 +4185,7 @@ export class WorkflowRuntimeService {
     result: ConnectionCheckResult,
   ): Promise<ConnectionCheckResult> {
     const actionList: Action[] = [
-      connectionActions.recordCheckResult({
+      Connection.actions.recordCheckResult({
         status: result.ok ? "OK" : "ERROR",
         checkedAt: new Date().toISOString(),
         error: result.ok ? undefined : (result.detail ?? undefined),
@@ -4197,7 +4195,7 @@ export class WorkflowRuntimeService {
     const label = result.accountLabel;
     if (label && label !== (document.state.global.accountLabel ?? null)) {
       actionList.push(
-        connectionActions.setAccountLabel({ accountLabel: label }),
+        Connection.actions.setAccountLabel({ accountLabel: label }),
       );
     }
     await (
@@ -5039,7 +5037,7 @@ export class WorkflowRuntimeService {
     try {
       await (
         await this.host.reactorClient.write.execute(workflowId, "main", [
-          workflowActions.setLastTest({ id: record.stepId, runId, testedAt }),
+          Workflow.actions.setLastTest({ id: record.stepId, runId, testedAt }),
         ])
       ).document();
     } catch (error) {
@@ -7201,7 +7199,7 @@ export class WorkflowRuntimeService {
       )
       .filter((state) => state?.global !== undefined)
       .at(-1);
-    let document = workflowUtils.createDocument(seed as never);
+    let document = Workflow.utils.createDocument(seed as never);
     const global = sortOperations(
       operations.filter(
         (operation) =>
@@ -7210,7 +7208,7 @@ export class WorkflowRuntimeService {
     );
     // Undone operations drop out first, as a replay of the document does.
     for (const operation of garbageCollect(global).filter(applied)) {
-      document = workflowReducer(document, operation.action as never);
+      document = Workflow.reducer(document, operation.action as never);
     }
     const state = document.state.global;
     if (

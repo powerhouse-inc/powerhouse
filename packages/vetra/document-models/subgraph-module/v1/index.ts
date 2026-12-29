@@ -1,10 +1,11 @@
 /**
- * WARNING: DO NOT EDIT
- * This file is auto-generated and updated by codegen
+ * Version 1 of the Subgraph Module model. To add version 2, copy this
+ * directory to `v2`, set `version: 2` in its `definition.ts`, and list the
+ * new version in `../index.ts` and in `../upgrades/index.ts`.
  */
-export { actions } from "./actions.js";
-export * from "./gen/index.js";
-export * from "./hooks.js";
-export * from "./module.js";
-export * from "./src/index.js";
-export { utils } from "./utils.js";
+import { subgraphModuleModel } from "./definition.js";
+import { subgraphModuleBaseOperations } from "./modules/base-operations.js";
+
+export const subgraphModuleV1 = subgraphModuleModel.version({
+  modules: [subgraphModuleBaseOperations],
+});

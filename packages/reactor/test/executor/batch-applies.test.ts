@@ -1,6 +1,6 @@
+import { Sample } from "document-model/test/sample";
 import type { Action, Operation } from "@powerhousedao/shared/document-model";
 import { initializeAuth } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterEach, describe, expect, it } from "vitest";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { IReactor } from "../../src/core/types.js";
@@ -10,7 +10,7 @@ import {
   buildGrants,
   MINIMAL_SHAPE,
 } from "../../bench/fixtures/auth-policies.js";
-import { createDocModelDocument } from "../factories.js";
+import { createSampleDocument } from "../factories.js";
 import { signedAs, TRUST_ANY_SIGNER } from "../utils/signed-as.js";
 
 function signed<A extends Action>(action: A, documentId: string): Promise<A> {
@@ -39,7 +39,7 @@ describe("batched applies", () => {
 
   async function build(batchApplies: boolean): Promise<IReactor> {
     const reactor = await new ReactorBuilder()
-      .withDocumentModelSources([documentModelDocumentModelModule as never])
+      .withDocumentModelSources([Sample])
       .withExecutorConfig({
         batchApplies,
         featureFlags: { documentDecisions: true, authEnforcement: true },
@@ -87,14 +87,14 @@ describe("batched applies", () => {
   }
 
   async function actions(count: number, documentId: string): Promise<Action[]> {
-    const creators = documentModelDocumentModelModule.actions;
+    const creators = Sample.actions;
     const out: Action[] = [];
     for (let i = 0; i < count; i++) {
       out.push(
         await signed(
           i % 2 === 0
-            ? creators.setModelName({ name: `name-${i}` })
-            : creators.setModelDescription({ description: `desc-${i}` }),
+            ? creators.setSampleName({ name: `name-${i}` })
+            : creators.setSampleDescription({ description: `desc-${i}` }),
           documentId,
         ),
       );
@@ -112,7 +112,7 @@ describe("batched applies", () => {
     revision: number | undefined;
   }> {
     const reactor = await build(batchApplies);
-    const document = createDocModelDocument({
+    const document = createSampleDocument({
       id: `batch-${count}-${policied}`,
     });
     await settle(reactor, (await reactor.create(document)).id);

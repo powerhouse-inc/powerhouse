@@ -3,9 +3,9 @@
  * acknowledgment boundaries: a sync cursor write and a job's write-ready. No
  * cursor and no durable-success announcement may point past unflushed data.
  */
+import { Sample } from "document-model/test/sample";
 import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { Operation } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { PGlite } from "@electric-sql/pglite";
 import { Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -294,10 +294,7 @@ describe("durability boundary 2: a job's durable success waits for the flush", (
       unregisterModules: vi.fn(),
       getAllModules: vi
         .fn()
-        .mockReturnValue([
-          driveDocumentModelModule,
-          documentModelDocumentModelModule,
-        ]),
+        .mockReturnValue([driveDocumentModelModule, Sample]),
     } as unknown as IDocumentModelRegistry;
 
     const operationStore = createMockOperationStore() as IOperationStore;

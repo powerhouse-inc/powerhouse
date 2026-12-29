@@ -1,5 +1,6 @@
 // Trigger runs read the workflow from the runtime's cache, kept current by the
 // operation feed; manual fires always load it from the reactor.
+import { Sample } from "document-model/test/sample";
 import {
   REACTOR_SCHEMA,
   ReactorBuilder,
@@ -13,11 +14,7 @@ import {
   withSignaturePolicy,
   type DocumentModelModule,
 } from "@powerhousedao/shared/document-model";
-import {
-  Workflow,
-  actions,
-} from "@powerhousedao/workflow/document-models/workflow";
-import { documentModelDocumentModelModule } from "document-model";
+import { Workflow } from "@powerhousedao/workflow/document-models/workflow";
 import type { Kysely } from "kysely";
 import {
   afterAll,
@@ -54,7 +51,7 @@ describe("workflow cache", () => {
     module = await new ReactorClientBuilder()
       .withReactorBuilder(
         new ReactorBuilder().withDocumentModelSources([
-          documentModelDocumentModelModule as unknown as DocumentModelModule,
+          Sample,
           Workflow as unknown as DocumentModelModule,
         ]),
       )
@@ -94,16 +91,18 @@ describe("workflow cache", () => {
     );
     workflowId = created.header.id;
     await module.client.execute(workflowId, "main", [
-      actions.setWorkflowName({ name: "Cached" }),
-      actions.setTrigger({
+      Workflow.actions.setWorkflowName({ name: "Cached" }),
+      Workflow.actions.setTrigger({
         id: "t1",
         pieceName: CORE_PIECE_NAME,
         pieceVersion: CORE_PIECE_VERSION,
         triggerName: "manual",
         config: {},
       }),
-      actions.publishWorkflow({ publishedAt: "2026-10-12T00:00:00.000Z" }),
-      actions.setWorkflowStatus({ status: "ENABLED" }),
+      Workflow.actions.publishWorkflow({
+        publishedAt: "2026-10-12T00:00:00.000Z",
+      }),
+      Workflow.actions.setWorkflowStatus({ status: "ENABLED" }),
     ]);
     await drain();
     get.mockClear();
@@ -128,7 +127,7 @@ describe("workflow cache", () => {
   it("gives trigger runs an edit through the operation feed", async () => {
     await service.fire(workflowId, {}, "schedule");
     await module.client.execute(workflowId, "main", [
-      actions.setWorkflowStatus({ status: "DISABLED" }),
+      Workflow.actions.setWorkflowStatus({ status: "DISABLED" }),
     ]);
     await drain();
 

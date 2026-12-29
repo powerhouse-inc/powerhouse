@@ -25,7 +25,7 @@ function identity(
     documentId: "doc-1",
     branch: "main",
     slug: "my-slug",
-    documentType: "powerhouse/document-model",
+    documentType: "test/sample",
     isDeleted: false,
     createdAtUtcIso: "2026-10-25T00:00:00.000Z",
     updatedAtUtcIso: "2026-10-25T00:00:00.000Z",
@@ -90,7 +90,7 @@ describe("ReactorWriteClient.describe", () => {
 
     expect(described).toEqual({
       documentId: "doc-1",
-      documentType: "powerhouse/document-model",
+      documentType: "test/sample",
       slug: "my-slug",
       branch: "main",
       revision: { document: 2, global: 5 },
@@ -129,7 +129,7 @@ describe("ReactorWriteClient.describe", () => {
     vi.mocked(view.get).mockResolvedValue({
       header: {
         id: "doc-1",
-        documentType: "powerhouse/document-model",
+        documentType: "test/sample",
         slug: "my-slug",
         branch: "main",
         revision: { global: 1 },

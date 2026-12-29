@@ -1,5 +1,6 @@
 // Decide on documents and Propose actions against a real in-process reactor;
 // only the model is a test double.
+import { Sample } from "document-model/test/sample";
 import {
   ReactorBuilder,
   ReactorClientBuilder,
@@ -10,12 +11,10 @@ import { driveDocumentModelModule } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import type { Experimental_DecisionModel } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { documentModelDocumentModelModule } from "document-model";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Connection } from "../../document-models/connection/v1/module.js";
 import { documentCreateAction } from "../reactor/lib/actions/document-create.js";
 import { documentDispatchAction } from "../reactor/lib/actions/document-dispatch.js";
-import { testSigner } from "../reactor/test-signer.js";
+import { testSigner } from "@powerhousedao/shared/testing";
 import { buildActionsSchema, allowedOperations } from "./lib/action-schema.js";
 import { decideOnDocuments } from "./lib/actions/decide-on-documents.js";
 import {
@@ -24,6 +23,7 @@ import {
 } from "./lib/actions/propose-actions.js";
 import { decideOnDocumentsAction } from "./lib/actions/decide-on-documents.js";
 import { parseDocumentIds } from "./lib/documents.js";
+import { Connection } from "../../document-models/connection/index.js";
 
 const CONNECTION = "powerhouse/connection";
 
@@ -35,8 +35,8 @@ beforeAll(async () => {
     .withSigner(await testSigner("0xai"))
     .withReactorBuilder(
       new ReactorBuilder().withDocumentModelSources([
-        documentModelDocumentModelModule as unknown as DocumentModelModule,
-        driveDocumentModelModule as unknown as DocumentModelModule,
+        Sample,
+        driveDocumentModelModule,
         Connection as unknown as DocumentModelModule,
       ]),
     )

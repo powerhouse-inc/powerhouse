@@ -1,5 +1,5 @@
+import { Sample } from "document-model/test/sample";
 import type { Operation } from "@powerhousedao/shared/document-model";
-import { documentModelDocumentModelModule } from "document-model";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_DRIVE_CONTAINER_TYPES } from "../../src/core/drive-container-types.js";
 import { SimpleJobExecutor } from "../../src/executor/simple-job-executor.js";
@@ -15,7 +15,7 @@ import {
 } from "../factories.js";
 
 const DOC_ID = "shuffle-doc";
-const DOC_TYPE = "powerhouse/document-model";
+const DOC_TYPE = "test/sample";
 
 function at(seconds: number): string {
   return new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
@@ -35,7 +35,7 @@ function storedOp(
     timestampUtcMs: at(seconds),
     action: {
       id: actionId,
-      type: "ADD_MODULE",
+      type: "ADD_ITEM",
       scope: "global",
       timestampUtcMs: at(seconds),
       input: { id: actionId, name: actionId },
@@ -97,7 +97,7 @@ describe("the excessive reshuffle guard", () => {
 
     return new SimpleJobExecutor(
       createMockLogger(),
-      createTestRegistry([documentModelDocumentModelModule]),
+      createTestRegistry([Sample]),
       mockOperationStore,
       createTestEventBus(),
       writeCache,

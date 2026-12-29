@@ -10,7 +10,7 @@ import {
   isEnumValueName,
   isGraphQLName,
   isNFC,
-} from "../../../src/definition/kernel/primitives.js";
+} from "@powerhousedao/shared/definition/kernel/primitives";
 
 function nodeSha256(input: string | Uint8Array): string {
   return `sha256:${createHash("sha256").update(input).digest("hex")}`;

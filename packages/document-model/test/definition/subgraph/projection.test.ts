@@ -8,7 +8,7 @@ import {
   ph,
   projectSubgraphGraphQL,
   type SubgraphEntry,
-} from "../../../src/definition/index.js";
+} from "@powerhousedao/shared/definition";
 import {
   Card,
   Filter,

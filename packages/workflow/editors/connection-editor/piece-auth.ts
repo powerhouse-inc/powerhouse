@@ -1,9 +1,10 @@
 // Turns a piece's PieceAuth descriptor into a concrete field plan that maps
 // onto powerhouse/connection state: config fields vs secret refs.
-import {
-  isReactorConnectorId,
-  type ConnectionAuthType,
-} from "document-models/connection";
+import type { Connection } from "document-models/connection";
+import { isReactorConnectorId } from "document-models/connection";
+import type { GlobalStateOf } from "document-model";
+
+type ConnectionAuthType = GlobalStateOf<typeof Connection>["authType"];
 
 export interface AuthField {
   name: string;

@@ -1,0 +1,5 @@
+Dispatch copies the address and appointment window from every booking into a technician’s route. Give the dispatcher a published workflow called “Send to route” that they can run from the booking screen. The button sends `routeId`, `jobId`, `address` and `window`. Append one stop with those details to the selected route. Keep the other stops in order.
+
+The booking screen calls `sendToRoute` in `dispatch/booking.ts`. Its manual trigger is already in the draft. The publisher calls `routeActions` in `dispatch/workflow.ts` and applies the returned workflow actions in order. Complete that function. It receives the trigger ID, the installed version of the reactor piece and a writable local reactor connection ID. Use the workflow model from `@powerhousedao/workflow/document-models/workflow`.
+
+The Route model in `document-models/route/index.ts` takes `ADD_STOP` with three strings, `{ jobId, address, window }`. The booking's `routeId` identifies the document. Dispatch will run the published workflow for different bookings on two routes with existing stops. Each booking needs its own successful manual run.
