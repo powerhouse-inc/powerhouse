@@ -1,14 +1,19 @@
 import { GraphQLError } from "graphql";
-import type { IAuthorizationService } from "../../services/authorization.service.js";
+import {
+  isListedAdmin,
+  type IAuthorizationService,
+} from "../../services/authorization.service.js";
 import type { PackageManagementService } from "../../services/package-management.service.js";
 import type { InstalledPackageInfo } from "../../services/package-storage.js";
 import type { Context } from "../types.js";
 
+// Installing a package runs its code on this host, so it takes a listed admin
+// even where everything else is open.
 function requireAdmin(
   authorizationService: IAuthorizationService,
   ctx: Context,
 ): void {
-  if (!authorizationService.isSupremeAdmin(ctx.user?.address)) {
+  if (!isListedAdmin(authorizationService.config, ctx.user?.address)) {
     throw new GraphQLError("Admin access required");
   }
 }
