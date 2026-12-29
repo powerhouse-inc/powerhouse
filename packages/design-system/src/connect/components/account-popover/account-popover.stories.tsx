@@ -1,4 +1,5 @@
 import { Icon } from "#design-system";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import type { Meta, StoryObj } from "@storybook/react";
 import { AccountPopoverLogin } from "./account-popover-login.js";
 import { AccountPopoverUser } from "./account-popover-user.js";
@@ -48,7 +49,7 @@ export const LoggedIn: Story = {
       <AccountPopoverUser
         address={address as `0x${string}`}
         onDisconnect={() => console.log("Disconnect clicked")}
-        profileUrl={`https://www.renown.id/profile/${address}`}
+        profileUrl={`${DEFAULT_RENOWN_URL}/profile/${address}`}
       />
     ),
   },
