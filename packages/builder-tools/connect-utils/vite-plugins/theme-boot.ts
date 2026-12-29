@@ -21,10 +21,15 @@ const THEME_BOOT_SCRIPT =
   `var s=localStorage.getItem('ph:theme');` +
   `var m=matchMedia('(prefers-color-scheme: dark)');` +
   `var d=s==='dark'||((!s||s==='system')&&m.matches);` +
-  `document.documentElement.classList.toggle('dark',d);` +
+  // Connect's default backgrounds, for the page and a phone's bars around it;
+  // the app follows the theme from there (connect's utils/page-color.ts).
+  `var r=document.documentElement,c=document.createElement('meta');` +
+  `c.name='theme-color';document.head.appendChild(c);` +
+  `var a=function(d){r.classList.toggle('dark',d);` +
+  `c.content=r.style.backgroundColor=d?'#151819':'#fcfcfc';};a(d);` +
   // Some browsers settle the OS preference after boot; follow it until the app does.
   `if(!s||s==='system'){var f=function(){var t=localStorage.getItem('ph:theme');` +
-  `if(!t||t==='system')document.documentElement.classList.toggle('dark',m.matches);};` +
+  `if(!t||t==='system')a(m.matches);};` +
   `m.addEventListener('change',f);requestAnimationFrame(f);}` +
   `}catch(e){}})();`;
 

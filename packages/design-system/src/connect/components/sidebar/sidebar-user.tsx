@@ -6,15 +6,16 @@ export interface SidebarUserProps {
   address: `0x${string}`;
   ensName?: string;
   avatarUrl?: string;
-  etherscanUrl: string;
+  profileUrl: string;
   onDisconnect: (() => void) | undefined;
 }
 
+/** @deprecated Connect shows `AccountMenu`. */
 export const SidebarUser: React.FC<SidebarUserProps> = ({
   address,
   ensName,
   avatarUrl,
-  etherscanUrl,
+  profileUrl,
   onDisconnect,
 }) => {
   const content = (
@@ -22,7 +23,7 @@ export const SidebarUser: React.FC<SidebarUserProps> = ({
       address={address}
       username={ensName}
       onDisconnect={onDisconnect}
-      etherscanUrl={etherscanUrl}
+      profileUrl={profileUrl}
     />
   );
 

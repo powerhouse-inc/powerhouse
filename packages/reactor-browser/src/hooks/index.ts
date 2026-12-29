@@ -46,6 +46,7 @@ export * from "./package-discovery.js";
 export * from "./parent-folder.js";
 export * from "./reactor.js";
 export * from "./renown.js";
+export * from "./renown-profile.js";
 export * from "./revision-history.js";
 export * from "./selected-document.js";
 export * from "./navigation.js";

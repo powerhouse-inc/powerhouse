@@ -245,8 +245,9 @@ export function runGatewayAdapterContractTests(
 
   // ── createSupergraphHandler + updateSupergraph ────────────────────────────
   //
-  // These tests require real HTTP subgraph servers because the federation
-  // gateway uses RemoteGraphQLDataSource to route requests by URL.
+  // Each subgraph definition carries both forms GraphQLManager fills in: a
+  // real HTTP server at `url`, which a federation gateway (Mercurius) calls,
+  // and the in-process `resolvers`, which the stitching gateway merges.
   //
   // Helper: wrap a FetchHandler in a real Node HTTP server so the gateway
   // can reach it via a localhost URL.
@@ -317,16 +318,14 @@ export function runGatewayAdapterContractTests(
           ${fieldName}: String
         }
       `;
+      const resolvers = { Query: { [fieldName]: () => returnValue } };
       const schema: GraphQLSchema = buildSubgraphSchema([
-        {
-          typeDefs,
-          resolvers: { Query: { [fieldName]: () => returnValue } },
-        },
+        { typeDefs, resolvers },
       ]);
       const handler = await h.adapter.createHandler(schema, noopCtx);
       const sub = await serveHandler(handler);
       subServers.push(sub);
-      return { name: fieldName, typeDefs, url: sub.url };
+      return { name: fieldName, typeDefs, url: sub.url, resolvers };
     }
 
     it("returns a callable FetchHandler", async () => {
@@ -339,7 +338,7 @@ export function runGatewayAdapterContractTests(
       expect(typeof handler).toBe("function");
     });
 
-    it("the supergraph handler executes a federated query", async () => {
+    it("the supergraph handler executes a query", async () => {
       const sub = await makeSubServer("hello", "world");
       const handler = await h.adapter.createSupergraphHandler(
         () => [sub],
@@ -449,18 +448,16 @@ export function runGatewayAdapterContractTests(
           hello: String
         }
       `;
+      const resolvers = { Query: { hello: () => "world" } };
       const schema: GraphQLSchema = buildSubgraphSchema([
-        {
-          typeDefs,
-          resolvers: { Query: { hello: () => "world" } },
-        },
+        { typeDefs, resolvers },
       ]);
       const handler = await h.adapter.createHandler(schema, noopCtx);
       const sub = await serveHandler(handler);
       subServers.push(sub);
 
       await h.adapter.createSupergraphHandler(
-        () => [{ name: "hello", typeDefs, url: sub.url }],
+        () => [{ name: "hello", typeDefs, url: sub.url, resolvers }],
         httpServer.server,
         noopCtx,
       );

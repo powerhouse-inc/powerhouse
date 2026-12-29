@@ -48,7 +48,7 @@ export const LoggedIn: Story = {
       <AccountPopoverUser
         address={address as `0x${string}`}
         onDisconnect={() => console.log("Disconnect clicked")}
-        etherscanUrl={`https://etherscan.io/address/${address}`}
+        profileUrl={`https://www.renown.id/profile/${address}`}
       />
     ),
   },

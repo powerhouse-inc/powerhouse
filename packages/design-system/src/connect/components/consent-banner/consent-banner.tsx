@@ -43,7 +43,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = (props) => {
     );
   };
 
-  const buttonStyles = "min-w-64 h-8 text-base";
+  const buttonStyles = "h-8 w-full text-base sm:w-auto sm:min-w-64";
 
   return (
     <div
@@ -54,7 +54,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = (props) => {
       {...divProps}
     >
       <div className="text-center">{children}</div>
-      <div className="my-8 flex gap-x-16 text-sm font-medium">
+      <div className="my-8 flex flex-wrap justify-center gap-x-16 gap-y-2 text-sm font-medium">
         {cookiesValue.map((cookie, i) => (
           <div className="cursor-pointer" key={i}>
             <input
@@ -73,7 +73,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = (props) => {
           </div>
         ))}
       </div>
-      <div className="flex gap-x-8">
+      <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:gap-x-8">
         <PowerhouseButton
           className={buttonStyles}
           color="light"

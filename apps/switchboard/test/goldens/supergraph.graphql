@@ -1839,6 +1839,9 @@ type InstalledPackage {
   documentTypes: [String!]!
 }
 
+"""
+The `JSONObject` scalar type represents JSON objects as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
 scalar JSONObject
 
 """
@@ -1910,17 +1913,6 @@ input MultiCurrencyConversions {
 }
 
 type Mutation {
-  Connection: ConnectionMutations!
-  DocumentDrive: DocumentDriveMutations!
-  Packages: PackagesMutations!
-  """
-  deadline is an ISO 8601 timestamp
-  """
-  requestErasure(
-    ids: [ID!]!
-    deadline: String
-    allowLarge: [ID!]
-  ): PrivacyErasureRequest!
   createDocument(
     document: JSONObject!
     parentIdOrSlug: String
@@ -2071,10 +2063,21 @@ type Mutation {
   publishDrive(url: String!): Remote!
   removeRemoteDrive(name: String!): Boolean!
   syncSessionApproval(host: String!, expiresInDays: Int): SyncSession!
+  DocumentDrive: DocumentDriveMutations!
   ReactorDrive: ReactorDriveMutations!
   ReactorGroup: ReactorGroupMutations!
+  Connection: ConnectionMutations!
   Workflow: WorkflowMutations!
+  """
+  deadline is an ISO 8601 timestamp
+  """
+  requestErasure(
+    ids: [ID!]!
+    deadline: String
+    allowLarge: [ID!]
+  ): PrivacyErasureRequest!
   workflowRuntime: WorkflowRuntimeMutations!
+  Packages: PackagesMutations!
 }
 
 type OAuthAttempt {
@@ -2362,13 +2365,7 @@ enum PropagationMode {
 
 type Query {
   analytics: AnalyticsQuery
-  Connection: ConnectionQueries!
-  DocumentDrive: DocumentDriveQueries!
-  inspection: ReactorInspection!
-  Packages: PackagesQueries!
-  disclose(identifier: String!): PrivacyDisclosure!
-  erasurePlan(ids: [ID!]!): PrivacyErasurePlan!
-  erasureRequest(requestId: ID!): PrivacyErasureRequest!
+  system: SystemInfo!
   documentModels(
     namespace: String
     paging: PagingInput
@@ -2492,14 +2489,20 @@ type Query {
   ): DriveNodePage!
   driveNode(driveId: ID!, id: ID!): DriveNode
   driveDescendants(driveId: ID!, root: ID!): [DriveNode!]!
+  inspection: ReactorInspection!
+  DocumentDrive: DocumentDriveQueries!
   ReactorDrive: ReactorDriveQueries!
+  ReactorGroup: ReactorGroupQueries!
+  Connection: ConnectionQueries!
+  Workflow: WorkflowQueries!
+  disclose(identifier: String!): PrivacyDisclosure!
+  erasurePlan(ids: [ID!]!): PrivacyErasurePlan!
+  erasureRequest(requestId: ID!): PrivacyErasureRequest!
+  workflowRuntime: WorkflowRuntimeQueries!
+  Packages: PackagesQueries!
   reactorDrive(id: ID!): ReactorDriveInfo
   reactorDriveNode(driveId: ID!, id: ID!): ReactorDriveNode
   reactorDriveDescendants(driveId: ID!, root: ID!): [ReactorDriveNode!]!
-  ReactorGroup: ReactorGroupQueries!
-  system: SystemInfo!
-  Workflow: WorkflowQueries!
-  workflowRuntime: WorkflowRuntimeQueries!
 }
 
 type ReactorDrive implements IDocument {
@@ -3429,6 +3432,9 @@ type UndoRedoTargets {
   redoTarget: String
 }
 
+"""
+The `JSON` scalar type represents JSON values as specified by [ECMA-404](http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf).
+"""
 scalar Unknown
 
 scalar Upload

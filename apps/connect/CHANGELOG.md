@@ -329,6 +329,117 @@ This was a version bump only for @powerhousedao/connect to align it with other p
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** arrange drives by dragging, with a menu on right-click or hold ([#3562](https://github.com/powerhouse-inc/powerhouse/pull/3562))
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+- **connect,design-system:** the account menu links to the Renown profile, not Etherscan ([#3559](https://github.com/powerhouse-inc/powerhouse/pull/3559))
+- **connect,design-system,reactor-browser:** names and pictures come from Renown, no more ENS lookup ([#3557](https://github.com/powerhouse-inc/powerhouse/pull/3557))
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.37 (2026-12-27)
+
+### 🩹 Fixes
+
+- **reactor,connect:** keep a change the remote refused for not knowing the caller ([#3549](https://github.com/powerhouse-inc/powerhouse/pull/3549))
+- **connect,reactor,reactor-api:** a refused sync channel recovers by itself ([#3546](https://github.com/powerhouse-inc/powerhouse/pull/3546))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.35 (2026-12-25)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([#3533](https://github.com/powerhouse-inc/powerhouse/pull/3533))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([#3533](https://github.com/powerhouse-inc/powerhouse/pull/3533))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** push notifications for drive apps, and a badge total ([#3529](https://github.com/powerhouse-inc/powerhouse/pull/3529))
+- **connect:** drive apps can badge their drives on the home page and sidebar ([#3528](https://github.com/powerhouse-inc/powerhouse/pull/3528))
+- **connect:** choose home tile size and app name in Settings ([9858f3688c](https://github.com/powerhouse-inc/powerhouse/commit/9858f3688c))
+- **connect:** remember each person's home tile choice ([bc5567cba2](https://github.com/powerhouse-inc/powerhouse/commit/bc5567cba2))
+
+### 🩹 Fixes
+
+- **connect:** dark mode reaches a phone's bars and dropdown lists ([#3530](https://github.com/powerhouse-inc/powerhouse/pull/3530))
+- **connect:** every tab follows home tile changes made in another tab ([45bf6bad95](https://github.com/powerhouse-inc/powerhouse/commit/45bf6bad95))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Frank Pfeift
+
+## 6.3.0-dev.32 (2026-12-22)
+
+### 🩹 Fixes
+
+- **connect:** a package the deployment configures is not first reloaded at the version an earlier visit stored ([#3523](https://github.com/powerhouse-inc/powerhouse/pull/3523))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.30 (2026-12-20)
+
+This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 This was a version bump only for @powerhousedao/connect to align it with other projects, there were no code changes.

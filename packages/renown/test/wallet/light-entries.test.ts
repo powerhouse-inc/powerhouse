@@ -4,12 +4,7 @@ import { describe, expect, it } from "vitest";
 
 // The point of the adapter split: importing `@renown/sdk/wallet/<id>` must not
 // require the adapter's wallet library, only make it a build-time dependency.
-const WALLET_PEERS = [
-  "@privy-io/react-auth",
-  "@rainbow-me/rainbowkit",
-  "@tanstack/react-query",
-  "wagmi",
-];
+const WALLET_PEERS = ["@privy-io/react-auth", "@tanstack/react-query", "wagmi"];
 
 const ADAPTERS = ["rainbow", "privy", "mock"] as const;
 const PACKAGE_ROOT = resolve(import.meta.dirname, "../..");

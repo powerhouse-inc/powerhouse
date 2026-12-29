@@ -53,7 +53,7 @@ export const Expanded: Story = {
   args: {
     onLogin: fn(),
     onDisconnect: fn(),
-    etherscanUrl: "https://etherscan.io/",
+    profileUrl: "https://www.renown.id/",
   },
 };
 
@@ -64,6 +64,6 @@ export const WithLoggedInUser: Story = {
     // implent an storybook action here
     onLogin: fn(),
     onDisconnect: fn(),
-    etherscanUrl: `https://etherscan.io/address/${user.address}`,
+    profileUrl: `https://www.renown.id/profile/${user.address}`,
   },
 };

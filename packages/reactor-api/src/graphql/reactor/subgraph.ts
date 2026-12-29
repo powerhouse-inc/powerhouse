@@ -507,6 +507,7 @@ export class ReactorSubgraph extends BaseSubgraph {
     for (const envelope of envelopes) {
       const creates = (envelope.operations ?? []).filter(
         (op) =>
+          op.operation.index === 0 &&
           op.operation.action.type === "CREATE_DOCUMENT" &&
           writtenDocumentId(
             "CREATE_DOCUMENT",

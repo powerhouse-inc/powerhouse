@@ -32,6 +32,8 @@ export type PurgeStream = { scope: string; branch: string };
 /** A document of a drive's collection, and whether the drive's purge needs it gone. */
 export type CollectionMember = {
   documentId: string;
+  /** Its deletion applied here. */
+  deleted: boolean;
   openElsewhere: boolean;
   /** Not open elsewhere, and still open here or deleted; a live former member lives on. */
   required: boolean;
@@ -172,11 +174,71 @@ export class KyselyDocumentPurger {
       const openElsewhere = Boolean(row.openElsewhere);
       return {
         documentId: row.documentId,
+        deleted: Boolean(row.deleted),
         openElsewhere,
         required:
           !openElsewhere && (Boolean(row.openHere) || Boolean(row.deleted)),
       };
     });
+  }
+
+  /** Whether the document's deletion applied here, on `branch`. */
+  async isDeleted(documentId: string, branch: string): Promise<boolean> {
+    const row = await this.db
+      .selectFrom("Operation")
+      .select("opId")
+      .where("documentId", "=", documentId)
+      .where("branch", "=", branch)
+      .where("scope", "=", "document")
+      .where(appliedDelete)
+      .limit(1)
+      .executeTakeFirst();
+    return row !== undefined;
+  }
+
+  /** Every document ever in the collection, and those whose deletion applied. */
+  async deletedMembers(
+    collectionId: string,
+    branch: string,
+  ): Promise<{ all: string[]; deleted: string[] }> {
+    const members = await this.collectionMembers(
+      collectionId,
+      collectionId,
+      branch,
+    );
+    return {
+      all: members.map((member) => member.documentId),
+      deleted: members
+        .filter((member) => member.deleted)
+        .map((member) => member.documentId),
+    };
+  }
+
+  /** The collections the document has not left. */
+  async openCollections(documentId: string): Promise<string[]> {
+    const rows = await this.db
+      .selectFrom("document_collections")
+      .select("collectionId")
+      .where("documentId", "=", documentId)
+      .where("leftOrdinal", "is", null)
+      .execute();
+    return rows.map((row) => row.collectionId);
+  }
+
+  /** Drops the documents' memberships, and every membership of the collections. */
+  async deleteMemberships(
+    documentIds: string[],
+    collectionIds: string[],
+  ): Promise<void> {
+    await this.db
+      .deleteFrom("document_collections")
+      .where((eb) =>
+        eb.or([
+          eb("documentId", "in", documentIds),
+          eb("collectionId", "in", collectionIds),
+        ]),
+      )
+      .execute();
   }
 
   async remoteCollection(remoteName: string): Promise<string | undefined> {

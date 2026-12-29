@@ -3,10 +3,10 @@ import type { DocumentNode, GraphQLSchema } from "graphql";
 import { describe, expect, it, vi } from "vitest";
 import { filterBuildableSubgraphs } from "../src/graphql/gateway/adapter-gateway-stitching.js";
 import type { SubgraphDefinition } from "../src/graphql/gateway/types.js";
+import { withoutFederationDirectives } from "../src/graphql/gateway/federation-directives.js";
 import {
   createGraphQLSSEHandler,
   mergeStreamSubgraphs,
-  withoutFederationDirectives,
 } from "../src/graphql/sse.js";
 import type { Context } from "../src/graphql/types.js";
 

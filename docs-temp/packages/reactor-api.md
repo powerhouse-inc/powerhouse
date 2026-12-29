@@ -41,7 +41,7 @@ graph LR
     req["Fetch Request"]
     http["IHttpAdapter<br/>Express or Fastify"]
     auth["auth-middleware<br/>WeakMap&lt;Request, AuthContext&gt;"]
-    gw["IGatewayAdapter<br/>Apollo / Mercurius / Stitching"]
+    gw["IGatewayAdapter<br/>Stitching (default) / Mercurius"]
     resolvers["Resolvers"]
 
     req --> http --> auth --> gw --> resolvers
@@ -59,8 +59,8 @@ escape hatch. `listen` supports three TLS modes: `true` (devcert),
 
 `start(httpServer)`, `createHandler(schema, contextFactory)`,
 `createSupergraphHandler(getSubgraphs, httpServer, contextFactory)`,
-`updateSupergraph()` (re-composes federation SDL and hot-reloads the running
-gateway), `stop()`.
+`updateSupergraph()` (re-composes the supergraph from the current subgraphs and
+swaps it into the running gateway), `stop()`.
 
 ### `FetchHandler` — the boundary
 
@@ -86,7 +86,7 @@ extra arguments. See `src/graphql/gateway/auth-middleware.ts` and
 
 | Area | Files |
 |---|---|
-| **Gateway adapters** | `src/graphql/gateway/`: `adapter-gateway-apollo.ts`, `adapter-gateway-mercurius.ts`, `adapter-gateway-stitching.ts`, `adapter-http-express.ts`, `adapter-http-fastify.ts`, `factory.ts`, `auth-middleware.ts`, `require-auth-middleware.ts`, `drive-middleware.ts`, `drive-ownership-cache.ts`, `path-normalize.ts` |
+| **Gateway adapters** | `src/graphql/gateway/`: `adapter-gateway-stitching.ts`, `adapter-gateway-mercurius.ts`, `apollo-fetch-handler.ts`, `adapter-http-express.ts`, `adapter-http-fastify.ts`, `factory.ts`, `auth-middleware.ts`, `require-auth-middleware.ts`, `drive-middleware.ts`, `drive-ownership-cache.ts`, `path-normalize.ts` |
 | **Subgraphs** | `graphql/reactor/` (the core reactor subgraph: schema, resolvers, `operations.graphql`, generated `gen/`, `pubsub.ts`, `requester.ts`, `validation.ts`, `adapters.ts`), `graphql/auth/`, `graphql/packages/`, `graphql/system/` (env, version), `document-model-subgraph.ts`, `analytics-subgraph.ts`, `base-subgraph.ts` |
 | **Orchestration** | `graphql/graphql-manager.ts`, `graphql/websocket.ts`, `graphql/sse.ts`, `graphql/playground.ts`, `server.ts` |
 | **HTTP** | `src/http/`: `route-service.ts`, `namespace.ts`, `node-response.ts`, `webhook-service.ts`, `webhook-store.ts`, `webhook-verify.ts` |
@@ -132,7 +132,7 @@ held to the same behaviour:
 
 | Contract file | Applied to |
 |---|---|
-| `test/gateway/gateway-adapter-contract.ts` | `adapter-gateway-apollo.test.ts`, `adapter-gateway-mercurius.test.ts`, `adapter-gateway-stitching.test.ts` |
+| `test/gateway/gateway-adapter-contract.ts` | `adapter-gateway-stitching.test.ts`, `adapter-gateway-mercurius.test.ts` |
 | `test/gateway/http-adapter-contract.ts` | `adapter-http-express.test.ts`, `adapter-http-fastify.test.ts` |
 | `test/http/route-scope-contract.ts` | `route-scope-express.test.ts`, `route-scope-fastify.test.ts` |
 

@@ -126,6 +126,7 @@ function harness(
     backfillSlots?: IBackfillSlots;
     betweenPages?: (closing: AbortSignal) => Promise<void>;
     pageSize?: () => number;
+    quickReplay?: boolean;
     stats?: ProcessorStats;
   } = {},
 ): Harness {
@@ -170,12 +171,69 @@ function harness(
     backfillSlots: options.backfillSlots,
     betweenPages: options.betweenPages,
     pageSize: options.pageSize,
+    quickReplay: options.quickReplay,
     logger: createMockLogger(),
   });
   return { queue, cursor, progress, delivered, persisted, processor };
 }
 
 describe("ProcessorQueue", () => {
+  describe("quick replays", () => {
+    const four = [op(1), op(2), op(3), op(4)];
+    /** Two replays on one slot; the second is queued during the first's page 1. */
+    async function share(first: boolean, second: boolean) {
+      const slots = new BackfillSlots(1);
+      const order: string[] = [];
+      const replay = (name: string, quickReplay: boolean, start?: () => void) =>
+        harness({
+          readSince: pagedIndex(four, 2),
+          backfillSlots: slots,
+          quickReplay,
+          onOperations: (ops) => {
+            order.push(`${name} ${ordinals(ops).join(",")}`);
+            start?.();
+            return Promise.resolve();
+          },
+        });
+      const b = replay("b", second);
+      let other: Promise<unknown> | undefined;
+      const a = replay("a", first, () => {
+        other ??= b.queue.backfill();
+      });
+      await a.queue.backfill();
+      await other;
+      expect(a.delivered).toEqual([
+        [1, 2],
+        [3, 4],
+      ]);
+      expect(a.cursor.lastOrdinal).toBe(4);
+      expect(b.cursor.lastOrdinal).toBe(4);
+      return order;
+    }
+
+    it("lets a quick replay in between the pages of a slow one, which then goes on", async () => {
+      expect(await share(false, true)).toEqual([
+        "a 1,2",
+        "b 1,2",
+        "b 3,4",
+        "a 3,4",
+      ]);
+    });
+
+    it.each([
+      ["slow", false, false],
+      ["quick", true, true],
+      ["quick, with a slow one waiting,", true, false],
+    ])("lets a %s replay finish first otherwise", async (_, first, second) => {
+      expect(await share(first, second)).toEqual([
+        "a 1,2",
+        "a 3,4",
+        "b 1,2",
+        "b 3,4",
+      ]);
+    });
+  });
+
   describe("confirmed cursor", () => {
     it("never raises the cursor past the manager's", async () => {
       let confirmed = 2;
@@ -1460,6 +1518,7 @@ describe("ProcessorQueue timing", () => {
       backfillSlots: {
         acquire: () => slow(11, () => undefined),
         oversubscribed: () => false,
+        quickWaiting: () => false,
       } as unknown as IBackfillSlots,
     });
 

@@ -25,10 +25,10 @@ test("sidebar login opens the Renown modal with the configured methods", async (
     page.getByRole("heading", { name: "Create New Drive" }),
   ).toBeVisible({ timeout: 60_000 });
 
-  // Sidebar account button (shown while signed out) opens a popover whose
-  // "Connect" entry opens the Renown login modal.
+  // The sidebar's account button opens a menu; signing in from it opens the
+  // Renown login modal.
   await page.locator('button[aria-label="Open Account"]').click();
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await page.getByRole("button", { name: "Sign in with Renown" }).click();
 
   // Methods derived from connect.renown.adapters via useRenownLoginMethods.
   await expect(

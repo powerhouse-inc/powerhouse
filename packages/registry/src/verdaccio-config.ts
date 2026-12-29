@@ -40,6 +40,9 @@ export function buildVerdaccioConfig(config: RegistryConfig) {
                   : {}),
               }
             : {}),
+          ...(config.publishPolicy
+            ? { publishPolicy: config.publishPolicy }
+            : {}),
         },
       }
     : { htpasswd: { file: htpasswdPath } };

@@ -24,6 +24,9 @@ import { useDriveRouteData } from "@powerhousedao/connect-core/router";
 import { getRuntimeConfig } from "@powerhousedao/connect-core/runtime-config";
 import { useDriveAuthGate, useVisibleDrives } from "./use-drive-auth-gate.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
+import { useHomeTilesPreferences } from "@powerhousedao/connect/hooks";
+import { useAppDriveBadge } from "../drive-badge.js";
+import { DriveLauncher } from "../launcher/drive-launcher.js";
 
 /** Connect's home: the drives, and adding one. A custom home builds on its
  * parts: ConnectHomeScreen, HomeDriveItem, HomeAddDriveItem, useVisibleDrives. */
@@ -31,23 +34,31 @@ export function Home() {
   const drives = useVisibleDrives();
   return (
     <ConnectHomeScreen>
-      {drives?.map((drive) => (
-        <HomeDriveItem key={drive.header.id} drive={drive} />
-      ))}
+      <DriveLauncher drives={drives ?? []}>
+        {(drive) => <HomeDriveItem drive={drive} />}
+      </DriveLauncher>
       <HomeAddDriveItem />
     </ConnectHomeScreen>
   );
 }
 
-/** The home's grid, on the configured `home.background`. */
+/** The home's grid, on the configured `home.background`, spaced for the tile
+ * size the person chose in Settings. */
 export function ConnectHomeScreen({ children }: { children?: ReactNode }) {
   const homeBackground = getRuntimeConfig().connect.home?.background;
-  return <HomeScreen homeBackground={homeBackground}>{children}</HomeScreen>;
+  const [{ iconSize }] = useHomeTilesPreferences();
+  return (
+    <HomeScreen homeBackground={homeBackground} tileSize={iconSize}>
+      {children}
+    </HomeScreen>
+  );
 }
 
 /** The add-drive tile, or nothing where adding drives is turned off. */
 export function HomeAddDriveItem() {
-  return useIsAddDriveEnabled() ? <HomeScreenAddDriveItem /> : null;
+  const [{ iconSize }] = useHomeTilesPreferences();
+  const enabled = useIsAddDriveEnabled();
+  return enabled ? <HomeScreenAddDriveItem size={iconSize} /> : null;
 }
 
 /** Connect's drive layout: the drive app around the open document, or the
@@ -79,22 +90,31 @@ export function NodeView() {
   ) : null;
 }
 
-/** A drive's card: its name, its app and a link that opens it. */
+/** A drive's card: its name, its app and a link that opens it, at the size
+ * the person chose in Settings, and without the app when they turned it off.
+ * The app can put a badge on it, such as unread messages. */
 export function HomeDriveItem({ drive }: { drive: DocumentDriveDocument }) {
+  const [{ iconSize, showDriveApp }] = useHomeTilesPreferences();
   const editorModule = useAppModuleById(drive.header.meta?.preferredEditor);
   const description = editorModule?.config.name || "Drive Explorer App";
   const link = useLinkProps({ driveSlug: makeDriveSlug(drive) }, () =>
     setSelectedDrive(drive),
   );
+  const { badge, probe } = useAppDriveBadge(drive, editorModule);
   return (
-    <HomeScreenItem
-      title={getDriveName(drive)}
-      description={description}
-      icon={<DriveIcon drive={drive} />}
-      href={link.href}
-      aria-current={link["aria-current"]}
-      onClick={link.onClick}
-      onPreload={() => preloadDrive(drive)}
-    />
+    <>
+      {probe}
+      <HomeScreenItem
+        title={getDriveName(drive)}
+        description={showDriveApp ? description : undefined}
+        size={iconSize}
+        icon={<DriveIcon drive={drive} />}
+        badge={badge}
+        href={link.href}
+        aria-current={link["aria-current"]}
+        onClick={link.onClick}
+        onPreload={() => preloadDrive(drive)}
+      />
+    </>
   );
 }

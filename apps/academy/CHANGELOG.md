@@ -373,6 +373,108 @@ This was a version bump only for @powerhousedao/academy to align it with other p
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.37 (2026-12-27)
+
+### 🩹 Fixes
+
+- **reactor,connect:** keep a change the remote refused for not knowing the caller ([#3549](https://github.com/powerhouse-inc/powerhouse/pull/3549))
+- **connect,reactor,reactor-api:** a refused sync channel recovers by itself ([#3546](https://github.com/powerhouse-inc/powerhouse/pull/3546))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/academy to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.35 (2026-12-25)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **reactor:** replays that need no state go first ([#3536](https://github.com/powerhouse-inc/powerhouse/pull/3536))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **reactor:** replays that need no state go first ([#3536](https://github.com/powerhouse-inc/powerhouse/pull/3536))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** push notifications for drive apps, and a badge total ([#3529](https://github.com/powerhouse-inc/powerhouse/pull/3529))
+- **connect:** drive apps can badge their drives on the home page and sidebar ([#3528](https://github.com/powerhouse-inc/powerhouse/pull/3528))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.32 (2026-12-22)
+
+This was a version bump only for @powerhousedao/academy to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/academy to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.30 (2026-12-20)
+
+### 🚀 Features
+
+- **academy:** record and triage the core docs eval baseline ([#3513](https://github.com/powerhouse-inc/powerhouse/pull/3513))
+- **academy:** add editor, GraphQL client and reactor-mcp core docs eval tasks ([#3512](https://github.com/powerhouse-inc/powerhouse/pull/3512))
+- **academy:** add add-a-version, connect-page and switchboard-config core docs eval tasks ([#3511](https://github.com/powerhouse-inc/powerhouse/pull/3511))
+
+### ❤️ Thank You
+
+- Claude Opus 5.5
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 ### 🚀 Features

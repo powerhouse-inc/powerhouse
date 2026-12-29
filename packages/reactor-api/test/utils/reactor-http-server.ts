@@ -10,7 +10,7 @@ import type { ILogger } from "document-model";
 import type http from "node:http";
 import { vi } from "vitest";
 import { WebSocketServer } from "ws";
-import { ApolloGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { StitchingGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-stitching.js";
 import { ExpressHttpAdapter } from "../../src/graphql/gateway/adapter-http-express.js";
 import { createAuthFetchMiddleware } from "../../src/graphql/gateway/auth-middleware.js";
 import type { DriveStore } from "../../src/graphql/gateway/drive-ownership-cache.js";
@@ -56,7 +56,8 @@ export type ReactorHttpServer = {
 
 /**
  * The reactor subgraph served the way a Switchboard serves it: a real HTTP
- * adapter, the Apollo gateway, and the auth and drive middleware in front.
+ * adapter, the default (stitching) gateway, and the auth and drive middleware
+ * in front.
  * `clients` is anything carrying the halves: a client module, or the facade.
  * `sync.syncManager` serves the sync fields (none by default), and
  * `sync.documentPermissionService` is the store the subgraph writes rows to.
@@ -80,7 +81,7 @@ export async function startReactorHttpServer(
     "127.0.0.1",
   )) as http.Server;
   const { port } = server.address() as { port: number };
-  const gatewayAdapter = new ApolloGatewayAdapter(silentLogger);
+  const gatewayAdapter = new StitchingGatewayAdapter(silentLogger);
   const manager = new GraphQLManager({
     path: "/",
     httpServer: server,

@@ -278,6 +278,108 @@ This was a version bump only for @powerhousedao/design-system to align it with o
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** one account menu, home at the top, and a phone row or dock ([#3563](https://github.com/powerhouse-inc/powerhouse/pull/3563))
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+- **connect,design-system:** the account menu links to the Renown profile, not Etherscan ([#3559](https://github.com/powerhouse-inc/powerhouse/pull/3559))
+- **connect,design-system,reactor-browser:** names and pictures come from Renown, no more ENS lookup ([#3557](https://github.com/powerhouse-inc/powerhouse/pull/3557))
+
+### 🩹 Fixes
+
+- **connect:** a phone's menu is the bar at the bottom again, and stays put ([#3564](https://github.com/powerhouse-inc/powerhouse/pull/3564))
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.37 (2026-12-27)
+
+### 🩹 Fixes
+
+- **connect,reactor,reactor-api:** a refused sync channel recovers by itself ([#3546](https://github.com/powerhouse-inc/powerhouse/pull/3546))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.35 (2026-12-25)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([#3533](https://github.com/powerhouse-inc/powerhouse/pull/3533))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **connect:** app icons keep their size on phones, and the page reaches behind the gesture bar ([#3533](https://github.com/powerhouse-inc/powerhouse/pull/3533))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** drive apps can badge their drives on the home page and sidebar ([#3528](https://github.com/powerhouse-inc/powerhouse/pull/3528))
+- **design-system:** home screen tiles take a size ([9b40f38e7e](https://github.com/powerhouse-inc/powerhouse/commit/9b40f38e7e))
+
+### 🩹 Fixes
+
+- **connect:** dark mode reaches a phone's bars and dropdown lists ([#3530](https://github.com/powerhouse-inc/powerhouse/pull/3530))
+- **design-system:** the Create New Drive plus scales with its tile ([4118f2dd1a](https://github.com/powerhouse-inc/powerhouse/commit/4118f2dd1a))
+- **design-system:** grown home tiles scale inline-sized icons and wrap long names ([23f339721d](https://github.com/powerhouse-inc/powerhouse/commit/23f339721d))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Frank Pfeift
+
+## 6.3.0-dev.32 (2026-12-22)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.30 (2026-12-20)
+
+This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 This was a version bump only for @powerhousedao/design-system to align it with other projects, there were no code changes.

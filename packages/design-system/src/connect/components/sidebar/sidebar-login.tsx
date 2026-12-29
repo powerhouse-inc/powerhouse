@@ -13,8 +13,11 @@ export interface SidebarLoginProps {
   onLogin: (() => void) | undefined;
 }
 
-// Anchored popover with a Connect entry point; clicking Connect closes the
-// popover and hands off to the caller's login modal (onLogin).
+/**
+ * Anchored popover with a Connect entry point; clicking Connect closes the
+ * popover and hands off to the caller's login modal (onLogin).
+ * @deprecated Connect shows `AccountMenu`.
+ */
 export const SidebarLogin: React.FC<SidebarLoginProps> = ({ onLogin }) => {
   const [open, setOpen] = useState(false);
   const { theme } = useTheme();

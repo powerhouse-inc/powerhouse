@@ -21,6 +21,9 @@ export type OpenPanelProcessorFactoryConfig = {
   /** Replay window. Defaults to `"current"` (no historical replay). */
   startFrom?: "current" | "beginning";
 
+  /** Which operations to report; every mapped one when omitted. */
+  shouldTrack?: (op: OperationWithContext) => boolean;
+
   /** Error handler; defaults to `console.warn`. */
   onError?: (err: unknown, op?: OperationWithContext) => void;
 };
@@ -42,6 +45,7 @@ export function createOpenPanelProcessorFactory(
       config.client,
       config.events.lookupMap,
       config.onError,
+      config.shouldTrack,
     );
 
     const record: ProcessorRecord = {

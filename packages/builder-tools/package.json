@@ -49,6 +49,7 @@
     "workbox-strategies": "catalog:"
   },
   "devDependencies": {
+    "@renown/sdk": "workspace:*",
     "@sentry/vite-plugin": "^4.3.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",

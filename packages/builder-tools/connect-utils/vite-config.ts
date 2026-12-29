@@ -66,7 +66,9 @@ import { connectPwaPlugins, staticFilesIn } from "./vite-plugins/pwa.js";
 import { reactSelfHostPlugin } from "./vite-plugins/react-self-host.js";
 import { reactorWorkerDevPlugin } from "./vite-plugins/reactor-worker-dev.js";
 import { connectThemeBootPlugin } from "./vite-plugins/theme-boot.js";
+import { connectViewportFitPlugin } from "./vite-plugins/viewport-fit.js";
 import { vendorImportMapPlugin } from "./vite-plugins/vendor-import-map.js";
+import { walletConnectStubPlugin } from "./vite-plugins/walletconnect-stub.js";
 
 export function getConnectHtmlTags(
   options: {
@@ -583,6 +585,9 @@ export function getConnectBaseViteConfig(options: IConnectOptions) {
         packages: localPackagesFromConfig,
         projectRoot: options.dirname,
       }),
+      // Privy's sign-in ships without WalletConnect, whose licence does not
+      // allow shipping it with Connect.
+      walletConnectStubPlugin(),
       // Dev-only: rewrite the importmap to Vite's pre-bundled React so Connect
       // and CDN editors share one instance (build uses reactSelfHostPlugin).
       devReactImportmapPlugin(options.dirname, mountedRoutesDir),
@@ -633,6 +638,7 @@ export function getConnectBaseViteConfig(options: IConnectOptions) {
       // Pre-paint theme boot in every emitted index.html (marker-idempotent
       // with the serve-time injection in the ph-clint connect proxy).
       connectThemeBootPlugin(),
+      connectViewportFitPlugin(),
       // Connect's prerendered app shell for the composition in #root, critical CSS inline.
       connectAppShellPlugin(options.dirname, {
         composition: servedConnect.composition,

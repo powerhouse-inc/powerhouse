@@ -11,7 +11,7 @@ import { createClient } from "graphql-ws";
 import type http from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { BaseSubgraph } from "../../src/graphql/base-subgraph.js";
-import { ApolloGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { StitchingGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-stitching.js";
 import { ExpressHttpAdapter } from "../../src/graphql/gateway/adapter-http-express.js";
 import { createAuthFetchMiddleware } from "../../src/graphql/gateway/auth-middleware.js";
 import { GraphQLManager } from "../../src/graphql/graphql-manager.js";
@@ -69,8 +69,9 @@ const bearerIsAddress = {
 
 /**
  * A GraphQLManager served the way a Switchboard serves it: a real Express
- * server, the Apollo gateway, one WebSocket endpoint for subscriptions and
- * an SSE stream per subgraph. The reactor and its services are stubs.
+ * server, the default (stitching) gateway, one WebSocket endpoint for
+ * subscriptions and an SSE stream per subgraph. The reactor and its services
+ * are stubs.
  */
 export async function startSubgraphHost(options: SubgraphHostOptions = {}) {
   const logger = options.logger ?? makeHarnessLogger();
@@ -93,7 +94,7 @@ export async function startSubgraphHost(options: SubgraphHostOptions = {}) {
     syncManager: {} as ISyncManager,
     logger,
     httpAdapter,
-    gatewayAdapter: new ApolloGatewayAdapter(logger),
+    gatewayAdapter: new StitchingGatewayAdapter(logger),
     featureFlags: { enableDocumentModelSubgraphs: false },
     port,
     authorizationService:

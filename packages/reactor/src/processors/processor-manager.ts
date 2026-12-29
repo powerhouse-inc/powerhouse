@@ -1140,6 +1140,7 @@ export class ProcessorManager
       backfillSlots: this.catchUpPriority.slots,
       pageSize: () => this.catchUpPriority.pageSize(),
       betweenPages: (closing) => this.catchUpPriority.betweenPages(closing),
+      quickReplay: record.replayState === "operations",
       replayState: () =>
         startReplayState(record.replayState ?? "latest", {
           snapshots: (ids, branches) => this.readSnapshots(ids, branches),

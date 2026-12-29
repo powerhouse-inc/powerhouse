@@ -24,7 +24,7 @@ import { useMemo } from "react";
 import type { ConnectRouterBundle } from "./connect-router.js";
 import { markNavigationClick } from "./perf-marks.js";
 import { definedSearch } from "./search.js";
-import { keepOpenedFrom, settingsTabs } from "./settings.js";
+import { isSettingsPhone, keepOpenedFrom, settingsTabs } from "./settings.js";
 
 // Hover intent: a pointer passing over cards doesn't preload each of them.
 const PRELOAD_DELAY_MS = 50;
@@ -50,8 +50,10 @@ export function createConnectNavigation(
     };
   };
 
-  // `true` is the first tab, so the URL names a tab without a redirect.
+  // `true` is the first tab, so the URL names a tab without a redirect; on a
+  // phone it is the list of tabs.
   const settingsPath = ({ settings }: PHSettingsTarget) => {
+    if (settings === true && isSettingsPhone()) return settingsRoute.fullPath;
     const tab =
       settings === true ? settingsTabs(anyRouter).at(0)?.id : settings;
     return tab ? `${settingsRoute.fullPath}/${tab}` : settingsRoute.fullPath;

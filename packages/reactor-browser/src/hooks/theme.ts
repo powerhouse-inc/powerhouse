@@ -95,15 +95,18 @@ export function initTheme() {
   if (isServer) return;
 
   useEffect(() => {
-    window.addEventListener(UPDATE_STORED_THEME, handleUpdateStoredTheme);
+    // Listeners of its own: the same function added twice is one listener, so
+    // the loading screen leaving would take the app's with it.
+    const onUpdate = (event: UpdateStoredThemeEvent) =>
+      handleUpdateStoredTheme(event);
+    const onSystemChange = (event: MediaQueryListEvent) =>
+      handleSystemThemeChange(event);
+    window.addEventListener(UPDATE_STORED_THEME, onUpdate);
     const prefersDarkMediaQuery = getPrefersDarkMediaQuery();
-    prefersDarkMediaQuery?.addEventListener("change", handleSystemThemeChange);
+    prefersDarkMediaQuery?.addEventListener("change", onSystemChange);
     return () => {
-      window.removeEventListener(UPDATE_STORED_THEME, handleUpdateStoredTheme);
-      prefersDarkMediaQuery?.removeEventListener(
-        "change",
-        handleSystemThemeChange,
-      );
+      window.removeEventListener(UPDATE_STORED_THEME, onUpdate);
+      prefersDarkMediaQuery?.removeEventListener("change", onSystemChange);
     };
   }, []);
 }
