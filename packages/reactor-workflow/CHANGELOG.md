@@ -1,3 +1,13 @@
+## 6.3.19-staging.1 (2026-12-29)
+
+### 🩹 Fixes
+
+- **reactor-api:** installing a package takes a listed admin, whatever the policy ([#3570](https://github.com/powerhouse-inc/powerhouse/pull/3570))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.18 (2026-12-27)
 
 This was a version bump only for @powerhousedao/reactor-workflow to align it with other projects, there were no code changes.
