@@ -392,6 +392,102 @@ This was a version bump only for @powerhousedao/shared to align it with other pr
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.39 (2026-12-29)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **connect:** settings and cookie banner on phones, false shared-dep warnings, analytics replay ([#3556](https://github.com/powerhouse-inc/powerhouse/pull/3556))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.37 (2026-12-27)
+
+This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.35 (2026-12-25)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.33 (2026-12-23)
+
+### 🚀 Features
+
+- **connect:** drive apps can badge their drives on the home page and sidebar ([#3528](https://github.com/powerhouse-inc/powerhouse/pull/3528))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.32 (2026-12-22)
+
+### 🚀 Features
+
+- **connect:** connect.app.requireSignIn shows the sign-in gate while nobody is signed in ([#3525](https://github.com/powerhouse-inc/powerhouse/pull/3525))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.30 (2026-12-20)
+
+This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 This was a version bump only for @powerhousedao/shared to align it with other projects, there were no code changes.

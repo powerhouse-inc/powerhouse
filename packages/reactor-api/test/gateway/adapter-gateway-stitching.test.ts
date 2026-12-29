@@ -11,9 +11,14 @@ import {
   mergeSubgraphTypeDefs,
   StitchingGatewayAdapter,
 } from "../../src/graphql/gateway/adapter-gateway-stitching.js";
-import { createApolloFetchHandler } from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { createApolloFetchHandler } from "../../src/graphql/gateway/apollo-fetch-handler.js";
 import type { SubgraphDefinition } from "../../src/graphql/gateway/types.js";
 import type { Context } from "../../src/graphql/types.js";
+import {
+  runGatewayAdapterContractTests,
+  type GatewayAdapterHarness,
+} from "./gateway-adapter-contract.js";
+
 // ─── helpers ────────────────────────────────────────────────────────────────
 
 const noopCtx = () => Promise.resolve({ headers: {}, db: null } as Context);
@@ -254,6 +259,50 @@ describe("mergeSubgraphTypeDefs", () => {
 // ─── mergeSubgraphSchemas (pure) ────────────────────────────────────────────
 
 describe("mergeSubgraphSchemas", () => {
+  it("merges types named like Object.prototype members without touching Object", () => {
+    const schema = mergeSubgraphSchemas(
+      [
+        {
+          name: "core",
+          typeDefs: gql`
+            type Query {
+              hello: String
+            }
+          `,
+          url: "http://core",
+          resolvers: { Query: { hello: () => "world" } },
+        },
+        {
+          name: "prototype-names",
+          typeDefs: gql`
+            type constructor {
+              id: String
+              computed: String
+            }
+            union toString = constructor
+            extend type Query {
+              item: toString
+            }
+          `,
+          url: "http://prototype-names",
+          resolvers: {
+            Query: { item: () => ({ id: "1" }) },
+            constructor: { computed: () => "correct" },
+            toString: { __resolveType: () => "constructor" },
+          },
+        },
+      ],
+      "last",
+    );
+
+    expect(Object.hasOwn(Object, "computed")).toBe(false);
+    expect(Object.hasOwn(Object.prototype.toString, "__resolveType")).toBe(
+      false,
+    );
+    const type = schema.getType("constructor");
+    expect(type && "getFields" in type).toBe(true);
+  });
+
   it("executes queries that resolve through merged resolvers", async () => {
     const schema = mergeSubgraphSchemas(
       [
@@ -372,6 +421,16 @@ describe("mergeSubgraphSchemas", () => {
     );
   });
 });
+
+// ─── the shared IGatewayAdapter contract ─────────────────────────────────────
+
+runGatewayAdapterContractTests(
+  "StitchingGatewayAdapter",
+  (): Promise<GatewayAdapterHarness> => {
+    const adapter = new StitchingGatewayAdapter(makeCapturingLogger().logger);
+    return Promise.resolve({ adapter, close: () => adapter.stop() });
+  },
+);
 
 // ─── filterBuildableSubgraphs (pure) ───────────────────────────────────────
 
@@ -529,11 +588,9 @@ describe("StitchingGatewayAdapter", () => {
     // The clash is logged, not fatal.
     expect(lines.some((l) => l.includes("field type clash"))).toBe(true);
 
-    // Both subgraph root fields survived the merge (neither dropped). With
-    // federation neither would have: a cross-subgraph type conflict is not
-    // caught by filterComposableSubgraphs (each subgraph builds fine on its
-    // own) - LocalCompose.initialize() throws on it and the whole supergraph
-    // build fails.
+    // Both subgraph root fields survived the merge (neither dropped). Under
+    // federation composition a cross-subgraph type conflict fails the whole
+    // supergraph build instead.
     const { res, body } = await post(handler, "{ other }");
     expect(res.status).toBe(200);
     expect(body.data).toEqual({ other: "two" });
@@ -933,5 +990,172 @@ describe("StitchingGatewayAdapter", () => {
     const { body } = await post(handler, "{ when owned }");
     expect(body.data).toEqual({ when: "2020-01-01", owned: "owned" });
     await shared.stop();
+  });
+});
+
+// ─── package subgraphs written for Apollo Federation ────────────────────────
+
+describe("StitchingGatewayAdapter – subgraphs written for Apollo Federation", () => {
+  let adapter: StitchingGatewayAdapter;
+  let lines: string[];
+  let httpServer: ServedHttpServer;
+
+  beforeEach(async () => {
+    const capture = makeCapturingLogger();
+    lines = capture.lines;
+    adapter = new StitchingGatewayAdapter(capture.logger);
+    httpServer = makeHttpServer();
+    await adapter.start(httpServer.server);
+  });
+  afterEach(async () => {
+    await httpServer.close();
+    await adapter.stop();
+  });
+
+  const core: SubgraphDefinition = {
+    name: "core",
+    typeDefs: gql`
+      type Query {
+        hello: String
+      }
+    `,
+    url: "http://core",
+    resolvers: { Query: { hello: () => "world" } },
+  };
+
+  const invoices: SubgraphDefinition = {
+    name: "invoices",
+    // What a typed subgraph's schema.entity emits: a Federation 1 @key.
+    typeDefs: gql`
+      type Invoice @key(fields: "id") {
+        id: ID!
+        total: Int
+      }
+      extend type Query {
+        invoice: Invoice
+      }
+    `,
+    url: "http://invoices",
+    resolvers: {
+      Query: { invoice: () => ({ id: "inv-1", total: 42 }) },
+      Invoice: { __resolveReference: (ref: { id: string }) => ref },
+    },
+  };
+
+  it("serves an entity declared with a Federation 1 @key", async () => {
+    const handler = await adapter.createSupergraphHandler(
+      () => [core, invoices],
+      httpServer.server,
+      noopCtx,
+    );
+
+    const { body } = await post(handler, "{ hello invoice { id total } }");
+    expect(body).toEqual({
+      data: { hello: "world", invoice: { id: "inv-1", total: 42 } },
+    });
+    expect(lines.filter((line) => line.includes("excluding"))).toEqual([]);
+  });
+
+  it("serves a subgraph that links Federation 2 and imports its directives", async () => {
+    const products: SubgraphDefinition = {
+      name: "products",
+      typeDefs: gql`
+        extend schema
+          @link(
+            url: "https://specs.apollo.dev/federation/v2.3"
+            import: ["@key", "@shareable"]
+          )
+        type Product @key(fields: "sku") @shareable {
+          sku: String!
+        }
+        extend type Query {
+          product: Product
+        }
+      `,
+      url: "http://products",
+      resolvers: { Query: { product: () => ({ sku: "p-1" }) } },
+    };
+    const handler = await adapter.createSupergraphHandler(
+      () => [core, products],
+      httpServer.server,
+      noopCtx,
+    );
+
+    const { body } = await post(handler, "{ product { sku } }");
+    expect(body).toEqual({ data: { product: { sku: "p-1" } } });
+  });
+
+  it("resolves a field another subgraph adds to an entity", async () => {
+    const payments: SubgraphDefinition = {
+      name: "payments",
+      typeDefs: gql`
+        extend type Invoice @key(fields: "id") {
+          id: ID! @external
+          paid: Boolean
+        }
+      `,
+      url: "http://payments",
+      resolvers: {
+        Invoice: { paid: (invoice: { id: string }) => invoice.id === "inv-1" },
+      },
+    };
+    const handler = await adapter.createSupergraphHandler(
+      () => [core, invoices, payments],
+      httpServer.server,
+      noopCtx,
+    );
+
+    const { body } = await post(handler, "{ invoice { id total paid } }");
+    expect(body).toEqual({
+      data: { invoice: { id: "inv-1", total: 42, paid: true } },
+    });
+  });
+});
+
+// ─── shutdown with a request that never ends (an SSE stream) ────────────────
+
+describe("StitchingGatewayAdapter – stop() with an open stream", () => {
+  it("closes the shared server within the grace period", async () => {
+    const adapter = new StitchingGatewayAdapter(makeCapturingLogger().logger, {
+      stopGracePeriodMs: 200,
+    });
+    // A route that answers headers and never ends, like an SSE stream.
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(": open\n\n");
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, "127.0.0.1", resolve),
+    );
+    const { port } = server.address() as { port: number };
+    await adapter.createSupergraphHandler(
+      () => [
+        {
+          name: "core",
+          typeDefs: gql`
+            type Query {
+              hello: String
+            }
+          `,
+          url: "http://core",
+          resolvers: { Query: { hello: () => "world" } },
+        },
+      ],
+      server,
+      noopCtx,
+    );
+    const stream = await fetch(`http://127.0.0.1:${port}/graphql/stream`);
+    const reader = stream.body!.getReader();
+    await reader.read();
+
+    const outcome = await Promise.race([
+      adapter.stop().then(() => "stopped"),
+      new Promise((resolve) => setTimeout(() => resolve("hung"), 3_000)),
+    ]);
+
+    expect(outcome).toBe("stopped");
+    expect(server.listening).toBe(false);
+    await reader.read().catch(() => undefined);
+    server.closeAllConnections();
   });
 });

@@ -52,7 +52,8 @@ the workflow runtime, which runs them in a forked worker.
 
 ### GraphQL Manager
 
-Handles GraphQL operations, subgraph management, and schema composition using Apollo Server.
+Handles GraphQL operations and subgraph management, and composes the subgraphs into one
+supergraph in-process with graphql-tools (served by Apollo Server).
 
 The GraphQL and HTTP layers are decoupled behind `IGatewayAdapter` and `IHttpAdapter`
 interfaces, making it straightforward to swap the underlying HTTP framework or GraphQL

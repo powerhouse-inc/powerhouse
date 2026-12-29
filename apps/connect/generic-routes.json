@@ -1,9 +1,12 @@
 {
   "appRoutes": [
+    "settings/account",
     "settings/ai-assistant",
     "settings/package-manager",
     "settings/access-tokens",
-    "settings/danger-zone",
+    "settings/drives",
+    "settings/diagnostics",
+    "settings/storage",
     "settings/about"
   ]
 }

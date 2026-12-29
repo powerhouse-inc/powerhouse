@@ -138,7 +138,7 @@ export const AppSkeleton: React.FC<PropsWithChildren> = (props) => {
     );
   }
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
+    <div className="flex h-screen overflow-hidden bg-background max-sm:flex-col-reverse">
       {!isEmbedded && (
         <ConnectSidebar
           className="animate-pulse motion-reduce:animate-none"

@@ -1,7 +1,7 @@
 import { ApolloServer } from "@apollo/server";
 import { ApolloServerPluginInlineTraceDisabled } from "@apollo/server/plugin/disabled";
 import { ApolloServerPluginLandingPageLocalDefault } from "@apollo/server/plugin/landingPage/default";
-import { mergeResolvers, mergeTypeDefs } from "@graphql-tools/merge";
+import { mergeTypeDefs } from "@graphql-tools/merge";
 import { makeExecutableSchema } from "@graphql-tools/schema";
 import type { IResolvers } from "@graphql-tools/utils";
 import {
@@ -21,7 +21,8 @@ import {
 import type http from "node:http";
 import type { ILogger } from "document-model";
 import type { Context } from "../types.js";
-import { createApolloFetchHandler } from "./adapter-gateway-apollo.js";
+import { createApolloFetchHandler } from "./apollo-fetch-handler.js";
+import { withoutFederationDirectives } from "./federation-directives.js";
 import type {
   FetchHandler,
   GatewayContextFactory,
@@ -48,7 +49,36 @@ export type StitchConflictPolicy = "first" | "last";
 
 export type StitchingGatewayOptions = {
   onFieldTypeConflict?: StitchConflictPolicy;
+  /**
+   * On stop(), how long requests still running on the shared HTTP server may
+   * take before their sockets are destroyed. Default 10 seconds, the default
+   * of Apollo's ApolloServerPluginDrainHttpServer.
+   */
+  stopGracePeriodMs?: number;
 };
+
+const DEFAULT_STOP_GRACE_PERIOD_MS = 10_000;
+
+/**
+ * Stops the server accepting connections, closes the idle ones, and lets the
+ * requests still running finish for up to `graceMs` before destroying their
+ * sockets. A request that never ends - an SSE subscription - would otherwise
+ * hold `close()` open until its client goes away, and with it the host's
+ * shutdown.
+ */
+async function drainHttpServer(
+  server: http.Server,
+  graceMs: number,
+): Promise<void> {
+  const closed = new Promise<void>((resolve) => server.close(() => resolve()));
+  server.closeIdleConnections();
+  const timer = setTimeout(() => server.closeAllConnections(), graceMs);
+  try {
+    await closed;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Root operation types, which a subgraph may extend without defining. */
 const ROOT_TYPE_NAMES = ["Query", "Mutation", "Subscription"];
@@ -89,8 +119,7 @@ function stubDeclaration(
  * one malformed subgraph is excluded instead of failing the whole supergraph
  * build (which, since GraphQLManager.init() does not guard the supergraph
  * gateway, would be a boot failure). Each excluded subgraph is logged; the
- * rest are merged. This is the stitching counterpart of the federation path's
- * `filterComposableSubgraphs`.
+ * rest are merged.
  *
  * A stitching subgraph is not self-contained the way a federation subgraph is:
  * it may extend a root type it never defines (`analytics` only does
@@ -103,9 +132,9 @@ function stubDeclaration(
  * reference no subgraph declares, a duplicated field, an invalid implements
  * clause.
  *
- * Scope: like the federation filter, this only catches per-subgraph failures.
- * Errors that appear only once subgraphs are merged (a field type or type kind
- * clash) are reported by `mergeSubgraphTypeDefs`, not here.
+ * Scope: this only catches per-subgraph failures. Errors that appear only
+ * once subgraphs are merged (a field type or type kind clash) are reported by
+ * `mergeSubgraphTypeDefs`, not here.
  */
 export function filterBuildableSubgraphs(
   subgraphs: SubgraphDefinition[],
@@ -286,22 +315,62 @@ export function mergeSubgraphTypeDefs(
   return { typeDefs, conflicts };
 }
 
+/** A resolver map of fields (or enum values), as opposed to a scalar instance. */
+function isPlainMap(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object") return false;
+  const prototype: unknown = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+/** Sets an own property, even one named `__proto__` or `constructor`. */
+function defineOwn(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
 /**
- * Merges the subgraph resolver maps in the order the conflict policy implies.
- * `mergeResolvers` is unconditionally last-wins, so under `"first"` the array
- * is reversed: the first-registered subgraph's resolver ends up applied last
- * and wins, matching the field type the merged schema advertises. Without
- * this the schema would advertise one subgraph's type while another
- * subgraph's resolver ran.
+ * Merges the subgraph resolver maps in the order the conflict policy implies:
+ * per type, the fields of every subgraph, and for a field two subgraphs both
+ * resolve, the last one's. Under `"first"` the array is reversed, so the
+ * first-registered subgraph's resolver is applied last and wins, matching the
+ * field type the merged schema advertises. Without this the schema would
+ * advertise one subgraph's type while another subgraph's resolver ran.
+ *
+ * Not graphql-tools' `mergeResolvers`: its deep merge follows inherited
+ * properties, so a type named `constructor` or `toString` (valid GraphQL
+ * names) merged its fields into the global `Object` function and
+ * `Object.prototype.toString`. Only own properties are read and written here.
  */
 function mergeSubgraphResolvers(
   subgraphs: SubgraphDefinition[],
   policy: StitchConflictPolicy,
 ): IResolvers {
   const ordered = policy === "first" ? [...subgraphs].reverse() : subgraphs;
-  return mergeResolvers(
-    ordered.map((s) => s.resolvers as IResolvers | undefined),
-  );
+  const merged: Record<string, unknown> = {};
+  for (const { resolvers } of ordered) {
+    if (resolvers === undefined) continue;
+    for (const [typeName, entry] of Object.entries(resolvers)) {
+      const previous = Object.hasOwn(merged, typeName)
+        ? merged[typeName]
+        : undefined;
+      if (isPlainMap(previous) && isPlainMap(entry)) {
+        const fields: Record<string, unknown> = {};
+        for (const source of [previous, entry]) {
+          for (const [field, value] of Object.entries(source)) {
+            defineOwn(fields, field, value);
+          }
+        }
+        defineOwn(merged, typeName, fields);
+      } else {
+        defineOwn(merged, typeName, entry);
+      }
+    }
+  }
+  return merged as IResolvers;
 }
 
 /**
@@ -393,7 +462,8 @@ function buildMergedSchema(
  * This is the "Guild" (graphql-tools) composition path: instead of federation
  * (which hard-fails on cross-subgraph type conflicts and executes subgraph
  * fields over loopback HTTP), the type definitions are merged with an
- * explicit conflict policy and the resolvers run in-process.
+ * explicit conflict policy and the resolvers run in-process. It is the
+ * default gateway.
  */
 export function mergeSubgraphSchemas(
   subgraphs: SubgraphDefinition[],
@@ -408,11 +478,11 @@ export function mergeSubgraphSchemas(
 }
 
 /**
- * A stitching gateway adapter: the supergraph is one merged schema executed
- * in-process. Subgraph routes (`/graphql/<name>`) are served exactly like the
- * Apollo adapter, so direct subgraph access is unchanged.
+ * A stitching gateway adapter, the default: the supergraph is one merged
+ * schema executed in-process. Each subgraph route (`/graphql/<name>`) is its
+ * own Apollo Server over that subgraph's schema.
  *
- * Note: unlike the Apollo adapter, the supergraph ApolloServer is NOT given
+ * Note: the supergraph Apollo Server is NOT given
  * ApolloServerPluginDrainHttpServer. The plugin closes the (shared) HTTP
  * server on stop, which would kill every mounted subgraph route when
  * updateSupergraph() swaps the supergraph server. The shared server is drained
@@ -421,6 +491,7 @@ export function mergeSubgraphSchemas(
 export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
   readonly #logger: ILogger;
   readonly #policy: StitchConflictPolicy;
+  readonly #stopGracePeriodMs: number;
 
   readonly #servers: ApolloServer<Context>[] = [];
   #supergraphServer: ApolloServer<Context> | null = null;
@@ -432,6 +503,8 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
   constructor(logger: ILogger, options: StitchingGatewayOptions = {}) {
     this.#logger = logger;
     this.#policy = options.onFieldTypeConflict ?? "last";
+    this.#stopGracePeriodMs =
+      options.stopGracePeriodMs ?? DEFAULT_STOP_GRACE_PERIOD_MS;
   }
 
   async start(_httpServer: http.Server): Promise<void> {
@@ -489,19 +562,19 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
       this.#supergraphServer = null;
     }
     this.#handler = null;
-    // Same as the Apollo adapter: clearing these makes a later
-    // updateSupergraph() a no-op instead of resurrecting a stopped adapter.
+    // Clearing these makes a later updateSupergraph() a no-op instead of
+    // resurrecting a stopped adapter.
     this.#getSubgraphs = null;
     this.#contextFactory = null;
 
-    // Drain the shared HTTP server ourselves (the Apollo adapter gets this
-    // from ApolloServerPluginDrainHttpServer, which we cannot use here - see
-    // class comment). Only close a server that is still accepting connections
+    // Drain the shared HTTP server ourselves (ApolloServerPluginDrainHttpServer
+    // cannot be used here - see class comment), with the plugin's bounded
+    // grace period. Only close a server that is still accepting connections
     // so a later close by the owner is a no-op instead of an error.
     const httpServer = this.#httpServer;
     this.#httpServer = null;
     if (httpServer?.listening) {
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      await drainHttpServer(httpServer, this.#stopGracePeriodMs);
     }
   }
 
@@ -512,8 +585,12 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
       schema,
       logger: this.#logger,
       introspection: true,
-      // Same rationale as the Apollo adapter: the reactor drives shutdown
-      // end-to-end; per-subgraph servers must not re-emit SIGINT.
+      // Each Apollo Server otherwise registers its own SIGINT/SIGTERM handler
+      // that re-emits the signal via process.kill after server.stop()
+      // resolves. With many subgraph servers that re-emit lands while the
+      // reactor's graceful-shutdown chain is mid-flight, looking like a
+      // "second SIGINT" and aborting cleanup. The reactor drives shutdown
+      // end-to-end (see ReactorBuilder.attachSignalHandlers), so opt out.
       stopOnTerminationSignals: false,
       plugins: [
         ApolloServerPluginInlineTraceDisabled(),
@@ -527,15 +604,18 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
   async #buildSupergraphServer(
     all: SubgraphDefinition[],
   ): Promise<ApolloServer<Context>> {
-    let subgraphs = filterBuildableSubgraphs(all, this.#logger);
-    if (subgraphs.length === 0 && all.length > 0) {
+    // Subgraphs written for Apollo Federation (`@key`, `@link`, ...) carry
+    // directives no SDL declares; the merge drops them first.
+    const merged = withoutFederationDirectives(all);
+    let subgraphs = filterBuildableSubgraphs(merged, this.#logger);
+    if (subgraphs.length === 0 && merged.length > 0) {
       // Excluding every subgraph would trade one subgraph's error for a
       // supergraph with no root type at all; keep the original set so the
       // build fails with the underlying error instead.
       this.#logger.error(
         "Stitching gateway: every subgraph failed its isolation build; merging the unfiltered set so the underlying error surfaces",
       );
-      subgraphs = all;
+      subgraphs = merged;
     }
     const { typeDefs, conflicts } = mergeSubgraphTypeDefs(
       subgraphs,

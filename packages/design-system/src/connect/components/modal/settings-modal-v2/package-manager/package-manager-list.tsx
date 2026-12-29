@@ -8,9 +8,10 @@ import {
   parseInstallSpec,
 } from "@powerhousedao/shared/registry/updates";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { twMerge } from "tailwind-merge";
 import { ConnectDropdownMenu } from "../../../dropdown-menu/dropdown-menu.js";
+import { ConnectConfirmationModal } from "../../confirmation-modal.js";
 import { buildPackageSpec } from "./parse-package-spec.js";
 import type { VersionSelection } from "./version-picker.js";
 import {
@@ -19,17 +20,40 @@ import {
   resolveInstalledVersionSelection,
 } from "./version-picker.js";
 
-const PackageDetail: React.FC<{ label: string; value: ReactNode }> = ({
-  label,
-  value,
-}) => {
-  return (
-    <div className="flex items-start gap-2 text-sm">
-      <p className="text-foreground">{label}:</p>
-      <p className="text-foreground">{value}</p>
-    </div>
+/** The update of the stream a package is on (its tag, else `latest`), and the
+ * spec that installs it. Undefined when up to date or not from the registry. */
+export function getPackageUpdate(
+  pkg: RegistryPackage,
+): { version: string; spec: string } | undefined {
+  if (pkg.status !== "registry-install") return undefined;
+  const version = getUpdateTarget(
+    { version: pkg.version, spec: pkg.spec },
+    { distTags: pkg.distTags, latestVersion: pkg.latestVersion },
   );
-};
+  if (!version) return undefined;
+  // A tag install follows its tag; a bare or pinned one moves to the version.
+  const parsed = parseInstallSpec(pkg.spec);
+  return {
+    version,
+    spec: buildPackageSpec(
+      pkg.name,
+      parsed.kind === "tag" ? parsed.value : version,
+    ),
+  };
+}
+
+const hasText = (value: string | null | undefined): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
+const PackageDetail: React.FC<{ label: string; children: ReactNode }> = ({
+  label,
+  children,
+}) => (
+  <>
+    <dt className="text-muted-foreground">{label}</dt>
+    <dd className="min-w-0 wrap-anywhere text-foreground">{children}</dd>
+  </>
+);
 
 export const PackageManagerListItem = (props: {
   registryPackage: RegistryPackage;
@@ -45,6 +69,10 @@ export const PackageManagerListItem = (props: {
   const { registryPackage, onInstall, onUninstall, preferredTag, className } =
     props;
   const [isDropdownMenuOpen, setIsDropdownMenuOpen] = useState(false);
+  const [isConfirmingUninstall, setIsConfirmingUninstall] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
+  const detailsId = useId();
 
   const isInstalled = registryPackage.status === "registry-install";
   const hasVersionMetadata =
@@ -111,19 +139,7 @@ export const PackageManagerListItem = (props: {
     registryPackage.versions,
   ]);
 
-  // Newer version on the stream the user is on (the installed tag, or
-  // `latest` for bare/pinned installs — the latter resolves from the
-  // registry's reported newest version even when the full dist-tag map is
-  // absent). Undefined when up to date or the target is unknown.
-  const updateTarget = isInstalled
-    ? getUpdateTarget(
-        { version: registryPackage.version, spec: registryPackage.spec },
-        {
-          distTags: registryPackage.distTags,
-          latestVersion: registryPackage.latestVersion,
-        },
-      )
-    : undefined;
+  const update = getPackageUpdate(registryPackage);
 
   // Version the picker currently points at, resolved through dist-tags
   // when a tag is selected.
@@ -137,186 +153,215 @@ export const PackageManagerListItem = (props: {
     resolvedSelected !== undefined &&
     resolvedSelected !== registryPackage.version;
 
-  // What the Update action installs: the user's explicit picker choice when
-  // they changed it, otherwise the stream target — the installed tag
-  // (advances the stream) for tag installs, the target version (re-pins)
-  // for bare/pinned installs.
-  const updateSpec = isInstalled
-    ? selectionChanged
-      ? buildPackageSpec(registryPackage.name, selected.value)
-      : (() => {
-          if (!updateTarget) return undefined;
-          const parsed = parseInstallSpec(registryPackage.spec);
-          return parsed.kind === "tag"
-            ? buildPackageSpec(registryPackage.name, parsed.value)
-            : buildPackageSpec(registryPackage.name, updateTarget);
-        })()
-    : undefined;
-
-  const installDropdownItem = {
-    id: "install",
-    label: "Install",
-    icon: <Icon name="DownloadFile" />,
-    className: "text-foreground",
-  } as const;
-
-  const updateDropdownItem =
-    isInstalled && updateSpec !== undefined
+  // One visible action: install, switch to the picked version, or update.
+  const isAvailable =
+    registryPackage.status === "available" ||
+    registryPackage.status === "dismissed";
+  const picks = canPickVersion && hasVersionMetadata;
+  const action = isAvailable
+    ? {
+        label: "Install",
+        busyLabel: "Installing…",
+        spec: picks
+          ? buildPackageSpec(registryPackage.name, selected.value)
+          : registryPackage.name,
+      }
+    : selectionChanged && resolvedSelected !== update?.version
       ? {
-          id: "update",
-          label: updateTarget !== undefined ? "Update" : "Reinstall",
-          icon: <Icon name="Reload" />,
-          className: "text-foreground",
+          label: `Switch to ${resolvedSelected}`,
+          busyLabel: "Switching…",
+          spec: buildPackageSpec(registryPackage.name, selected.value),
         }
-      : undefined;
+      : update
+        ? {
+            label: `Update to ${update.version}`,
+            busyLabel: "Updating…",
+            spec: update.spec,
+          }
+        : undefined;
 
-  const uninstallDropdownItem = {
-    id: "uninstall",
-    label: "Uninstall",
-    icon: <Icon name="Trash" />,
-    className: "text-destructive",
-  } as const;
-
-  function getDropdownItems() {
-    return [
-      registryPackage.status === "available" ||
-      registryPackage.status === "dismissed"
-        ? installDropdownItem
-        : undefined,
-      updateDropdownItem,
-      isInstalled ? uninstallDropdownItem : undefined,
-    ].filter((item) => item !== undefined);
+  function runAction() {
+    if (!action) return;
+    setIsBusy(true);
+    onInstall(action.spec)
+      .catch(console.error)
+      .finally(() => setIsBusy(false));
   }
 
-  const dropdownItems = getDropdownItems();
+  const { description, category, publisher } = registryPackage.manifest ?? {};
+  const warnings = registryPackage.sharedDepWarnings ?? [];
+  const hasDetails =
+    warnings.length > 0 ||
+    [description, category, publisher?.name, publisher?.url].some(hasText);
+
   return (
     <li
       className={twMerge(
-        "relative flex flex-col items-start rounded-md border border-border bg-background p-3 text-sm/5 shadow-sm",
+        "border-b border-border text-sm/5 last:border-b-0",
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-2 pr-8">
-        <h3 className="font-semibold text-foreground">
-          {registryPackage.name}
-        </h3>
-        {canPickVersion && hasVersionMetadata && (
-          <VersionPicker
-            distTags={registryPackage.distTags}
-            versions={registryPackage.versions}
-            selected={selected}
-            onChange={setSelected}
-            installedVersion={registryPackage.version ?? undefined}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={detailsId}
+          disabled={!hasDetails}
+          onClick={() => setIsOpen((open) => !open)}
+          className="flex min-w-0 flex-1 basis-60 items-center gap-2 text-left"
+        >
+          <Icon
+            name="ChevronDown"
+            size={14}
+            className={twMerge(
+              "shrink-0 text-muted-foreground transition-transform",
+              !isOpen && "-rotate-90",
+              !hasDetails && "invisible",
+            )}
           />
-        )}
-        {updateTarget && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
-            <Icon name="ArrowUp" size={10} className="text-muted-foreground" />
-            Update available → v{updateTarget}
+          <span className="min-w-0 flex-1 lg:flex lg:items-baseline lg:gap-4">
+            <span className="block truncate font-semibold text-foreground lg:w-72 lg:shrink-0">
+              {registryPackage.name}
+            </span>
+            {hasText(description) && (
+              <span className="block truncate text-muted-foreground">
+                {description}
+              </span>
+            )}
           </span>
-        )}
-        {registryPackage.sharedDepWarnings &&
-          registryPackage.sharedDepWarnings.length > 0 && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-medium text-warning"
-              title={registryPackage.sharedDepWarnings.join("\n")}
+        </button>
+        <div className="flex w-full items-center gap-2 pl-6 sm:w-auto sm:pl-0">
+          {warnings.length > 0 && (
+            <button
+              type="button"
+              aria-label={`${registryPackage.name}: ${mismatchLabel(warnings.length)}`}
+              onClick={() => setIsOpen(true)}
+              className="inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-warning"
             >
               <Icon name="Exclamation" size={10} />
-              Shared deps out of date
-            </span>
+              {mismatchLabel(warnings.length)}
+            </button>
           )}
-        {!(canPickVersion && hasVersionMetadata) && registryPackage.version && (
-          <span className="text-xs font-normal text-muted-foreground">
-            v{registryPackage.version}
-          </span>
-        )}
+          <div className="sm:w-32">
+            {picks ? (
+              <VersionPicker
+                distTags={registryPackage.distTags}
+                versions={registryPackage.versions}
+                selected={selected}
+                onChange={setSelected}
+                installedVersion={registryPackage.version ?? undefined}
+              />
+            ) : (
+              registryPackage.version && (
+                <span className="text-muted-foreground">
+                  {registryPackage.version}
+                </span>
+              )
+            )}
+          </div>
+          <div className="ml-auto flex justify-end sm:w-44">
+            {action && (
+              <button
+                type="button"
+                aria-label={`${action.label}: ${registryPackage.name}`}
+                disabled={isBusy}
+                onClick={runAction}
+                className="max-w-full truncate rounded-md bg-primary px-3 py-1 text-xs font-medium text-primary-foreground transition-colors hover:hover-effect disabled:disabled-effect"
+              >
+                {isBusy ? action.busyLabel : action.label}
+              </button>
+            )}
+          </div>
+          <div className="flex w-6 justify-end">
+            {isInstalled && (
+              <ConnectDropdownMenu
+                items={[
+                  {
+                    id: "uninstall",
+                    label: "Uninstall",
+                    icon: <Icon name="Trash" />,
+                    className: "text-destructive",
+                  },
+                ]}
+                onItemClick={() => setIsConfirmingUninstall(true)}
+                onOpenChange={setIsDropdownMenuOpen}
+                open={isDropdownMenuOpen}
+              >
+                <button
+                  type="button"
+                  aria-label={`More actions: ${registryPackage.name}`}
+                  className="group"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsDropdownMenuOpen(true);
+                  }}
+                >
+                  <Icon
+                    className="text-foreground group-hover:hover-effect"
+                    name="VerticalDots"
+                  />
+                </button>
+              </ConnectDropdownMenu>
+            )}
+          </div>
+        </div>
       </div>
-      {registryPackage.manifest !== null &&
-        (() => {
-          const { description, category, publisher } = registryPackage.manifest;
-          const publisherName = publisher?.name;
-          const publisherUrl = publisher?.url;
-          // Treat empty / whitespace-only strings as absent so we don't render
-          // bare "Description:" / "Category:" labels with no value.
-          const hasText = (value: string | null | undefined): boolean =>
-            typeof value === "string" && value.trim() !== "";
-          const showDescription = hasText(description);
-          const showCategory = hasText(category);
-          const showPublisher = hasText(publisherName);
-          const showPublisherUrl = hasText(publisherUrl);
-          if (
-            !showDescription &&
-            !showCategory &&
-            !showPublisher &&
-            !showPublisherUrl
-          ) {
-            return null;
-          }
-          return (
-            <>
-              {showDescription && (
-                <PackageDetail label="Description" value={description} />
-              )}
-              {showCategory && (
-                <PackageDetail label="Category" value={category} />
-              )}
-              {showPublisher && (
-                <PackageDetail label="Publisher" value={publisherName} />
-              )}
-              {showPublisherUrl && (
-                <PackageDetail
-                  label="Publisher URL"
-                  value={
-                    <a className="underline" href={publisherUrl}>
-                      {publisherUrl}
-                    </a>
-                  }
-                />
-              )}
-            </>
-          );
-        })()}
-      {dropdownItems.length > 0 && (
-        <ConnectDropdownMenu
-          items={dropdownItems}
-          onItemClick={(id) => {
-            if (id === "install") {
-              const spec =
-                canPickVersion && hasVersionMetadata
-                  ? buildPackageSpec(registryPackage.name, selected.value)
-                  : registryPackage.name;
-              onInstall(spec).catch(console.error);
-              return;
-            }
-            if (id === "update") {
-              if (updateSpec !== undefined) {
-                onInstall(updateSpec).catch(console.error);
-              }
-              return;
-            }
-            onUninstall(registryPackage.name);
-          }}
-          onOpenChange={setIsDropdownMenuOpen}
-          open={isDropdownMenuOpen}
+      {isOpen && (
+        <dl
+          id={detailsId}
+          className="grid max-w-3xl grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pb-4 pl-6"
         >
-          <button
-            aria-label="Package actions"
-            className="group absolute top-3 right-3"
-            onClick={(e) => {
-              e.stopPropagation();
-              setIsDropdownMenuOpen(true);
-            }}
-          >
-            <Icon
-              className="text-foreground group-hover:hover-effect"
-              name="VerticalDots"
-            />
-          </button>
-        </ConnectDropdownMenu>
+          {hasText(description) && (
+            <PackageDetail label="Description">{description}</PackageDetail>
+          )}
+          {hasText(category) && (
+            <PackageDetail label="Category">{category}</PackageDetail>
+          )}
+          {hasText(publisher?.name) && (
+            <PackageDetail label="Publisher">{publisher.name}</PackageDetail>
+          )}
+          {hasText(publisher?.url) && (
+            <PackageDetail label="Website">
+              <a
+                className="underline"
+                href={publisher.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {publisher.url}
+              </a>
+            </PackageDetail>
+          )}
+          {warnings.length > 0 && (
+            <PackageDetail label="Mismatches">
+              <ul>
+                {warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </PackageDetail>
+          )}
+        </dl>
       )}
+      <ConnectConfirmationModal
+        open={isConfirmingUninstall}
+        onOpenChange={setIsConfirmingUninstall}
+        header="Uninstall package?"
+        body={`Documents of ${registryPackage.name} stay, but cannot be opened here until it is installed again.`}
+        cancelLabel="Cancel"
+        continueLabel="Uninstall"
+        onCancel={() => setIsConfirmingUninstall(false)}
+        onContinue={() => {
+          setIsConfirmingUninstall(false);
+          onUninstall(registryPackage.name);
+        }}
+      />
     </li>
   );
 };
+
+const mismatchLabel = (count: number) =>
+  count === 1 ? "1 mismatch" : `${count} mismatches`;
 
 /**
  * Scroll region shared by both Package Manager tab panels. Fills the space
@@ -363,13 +408,11 @@ export const PackagePanelScrollArea: React.FC<{
   return (
     <div
       ref={scrollRef}
-      // Scroller is full-bleed to the card's right and bottom edges
-      // (PackageManager has no right/bottom padding). Content keeps pr-3/pb-3
-      // so cards align with the search above and stay inset from the border;
-      // the scrollbar sits in that outer strip.
+      // Reaches the page's right and bottom edges, so the scrollbar sits there;
+      // the content keeps the page's inset.
       className={twMerge("min-h-0 flex-1 overflow-y-auto", className)}
     >
-      <div className="pr-3 pb-3">{children}</div>
+      <div className="pr-4 pb-4 md:pr-6 md:pb-6">{children}</div>
       {hasHandler && (
         <div ref={sentinelRef} aria-hidden className="h-px w-full" />
       )}
@@ -384,11 +427,9 @@ export const PackageSubSection: React.FC<{
 }> = ({ title, count, children }) => {
   return (
     <div>
-      <h4 className="mb-2 flex items-baseline gap-2 text-xs font-semibold tracking-wide text-foreground uppercase">
+      <h4 className="mb-2 flex items-baseline gap-2 text-sm font-semibold text-foreground">
         <span>{title}</span>
-        <span className="font-medium tracking-normal text-muted-foreground normal-case">
-          ({count})
-        </span>
+        <span className="font-normal text-muted-foreground">{count}</span>
       </h4>
       {children}
     </div>
@@ -402,7 +443,7 @@ export const PackageList: React.FC<{
   preferredTag?: string;
 }> = ({ packages, onInstall, onUninstall, preferredTag }) => {
   return (
-    <ul className="flex flex-col items-stretch gap-4">
+    <ul className="flex flex-col items-stretch border-t border-border">
       {packages.map((pkg) => (
         <PackageManagerListItem
           key={pkg.name}

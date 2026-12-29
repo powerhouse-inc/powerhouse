@@ -31,16 +31,6 @@ import {
   it,
   vi,
 } from "vitest";
-
-/**
- * A wait for a settings tab to render. Each tab's route loads lazily, which
- * on a busy Windows runner takes longer than vi.waitFor's and findBy's
- * default second (the Access Tokens test timed out there on 9 December).
- */
-const ROUTE_LOAD = { timeout: 5_000 };
-function waitForRoute<T>(check: () => T) {
-  return vi.waitFor(check, ROUTE_LOAD);
-}
 import {
   addConnectRoutes,
   bindConnectRouter,
@@ -56,6 +46,16 @@ import type { ComponentType } from "react";
 import type * as GenericUiModule from "../ui.js";
 import { SettingsPage } from "./settings-page.js";
 
+/**
+ * A wait for a settings tab to render. Each tab's route loads lazily, which
+ * on a busy Windows runner takes longer than vi.waitFor's and findBy's
+ * default second (the Access Tokens test timed out there on 9 December).
+ */
+const ROUTE_LOAD = { timeout: 5_000 };
+function waitForRoute<T>(check: () => T) {
+  return vi.waitFor(check, ROUTE_LOAD);
+}
+
 let store: PHStore;
 let unbind: (() => void) | undefined;
 let routeTree: typeof RouteTreeModule.routeTree;
@@ -63,9 +63,14 @@ let routeTree: typeof RouteTreeModule.routeTree;
 // Each mount picks the views of the generic plugin's tab routes; a tab without one is hidden.
 let tabViews: Record<string, ComponentType> = {};
 const CONNECT_TABS = [
+  "account",
+  "diagnostics",
   "ai-assistant",
   "package-manager",
-  "danger-zone",
+  // Core's route, which the generic plugin fills with its own view.
+  "appearance",
+  "drives",
+  "storage",
   "about",
 ];
 
@@ -152,7 +157,9 @@ function mount(
   path: string,
   views: Record<string, ComponentType> = {
     "package-manager": tab("packages"),
-    "danger-zone": tab("danger"),
+    account: tab("account"),
+    appearance: tab("appearance"),
+    drives: tab("drives"),
     about: tab("about"),
   },
 ) {
@@ -200,8 +207,8 @@ const tabLink = (name: string) => screen.getByRole("link", { name });
 describe("Connect settings page", () => {
   it("redirects bare /settings to the first tab, in place", async () => {
     const { history } = mount("/settings");
-    await waitForRoute(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await waitForRoute(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     expect(history.length).toBe(1);
   });
 
@@ -214,39 +221,92 @@ describe("Connect settings page", () => {
     );
     // No ai-assistant component from the shell, so no AI tab.
     expect(labels).toEqual([
-      "Package Manager",
+      "Account",
+      "Appearance",
+      "Drives",
+      "Packages",
       "Reports",
-      "Danger Zone",
       "About",
     ]);
     expect(tabLink("Reports").getAttribute("href")).toBe("/settings/reports");
   });
 
-  it("lists the ai assistant first when the shell provides it, and redirects from it when not", async () => {
+  it("lists a tab under its group, and a project's own under Workspace", async () => {
+    mount("/settings/about");
+    await waitForRoute(() => expect(shownTab()).toBe("about"));
+    const groups = screen
+      .getAllByRole("group")
+      .map((group) => [
+        group.getAttribute("aria-label"),
+        Array.from(group.querySelectorAll("a")).map((a) => a.textContent),
+      ]);
+    expect(groups).toEqual([
+      ["You", ["Account", "Appearance"]],
+      ["Workspace", ["Drives", "Packages", "Reports"]],
+      ["Developer", ["About"]],
+    ]);
+  });
+
+  it("lists the ai assistant when the shell provides it, and redirects from it when not", async () => {
     const { history } = mount("/settings/ai-assistant");
-    await waitForRoute(() => expect(shownTab()).toBe("packages"));
-    expect(history.location.pathname).toBe("/settings/package-manager");
+    await waitForRoute(() => expect(shownTab()).toBe("account"));
+    expect(history.location.pathname).toBe("/settings/account");
     cleanup();
     unbind?.();
 
-    mount("/settings", { "ai-assistant": tab("ai"), about: tab("about") });
+    mount("/settings/ai-assistant", {
+      "ai-assistant": tab("ai"),
+      about: tab("about"),
+    });
     await waitForRoute(() => expect(shownTab()).toBe("ai"));
     expect(tabLink("AI Assistant").getAttribute("aria-current")).toBe("page");
+  });
+
+  it("sends old Danger Zone links to Drives", async () => {
+    const { history } = mount("/settings/danger-zone");
+    await waitForRoute(() => expect(shownTab()).toBe("drives"));
+    expect(history.location.pathname).toBe("/settings/drives");
+  });
+
+  it("opens on a phone as the list of tabs, with a way back to it", async () => {
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query) =>
+        ({
+          matches: query === "(max-width: 767px)",
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const { history } = mount("/");
+      await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
+      click(screen.getByTestId("settings-link"));
+      await waitForRoute(() => expect(tabLink("Drives")).toBeTruthy());
+      expect(history.location.pathname).toBe("/settings");
+      expect(screen.queryByTestId("tab")).toBeNull();
+
+      click(tabLink("Drives"));
+      await waitForRoute(() => expect(shownTab()).toBe("drives"));
+      click(tabLink("All settings"));
+      await waitForRoute(() =>
+        expect(history.location.pathname).toBe("/settings"),
+      );
+    } finally {
+      matchMedia.mockRestore();
+    }
   });
 
   it("switches tabs through links that mark the current one", async () => {
     const { history } = mount("/settings/package-manager");
     await waitForRoute(() => expect(shownTab()).toBe("packages"));
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBe(
-      "page",
-    );
+    expect(tabLink("Packages").getAttribute("aria-current")).toBe("page");
     expect(tabLink("About").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("About"));
     await waitForRoute(() => expect(shownTab()).toBe("about"));
     expect(history.location.pathname).toBe("/settings/about");
     expect(tabLink("About").getAttribute("aria-current")).toBe("page");
-    expect(tabLink("Package Manager").getAttribute("aria-current")).toBeNull();
+    expect(tabLink("Packages").getAttribute("aria-current")).toBeNull();
 
     click(tabLink("Reports"));
     await waitForRoute(() => expect(shownTab()).toBe("reports"));
@@ -255,11 +315,11 @@ describe("Connect settings page", () => {
   it("titles each tab", async () => {
     mount("/settings/package-manager");
     await waitForRoute(() =>
-      expect(document.title).toBe("Settings · Package Manager · Connect"),
+      expect(document.title).toBe("Settings · Packages · Connect"),
     );
-    click(tabLink("Danger Zone"));
+    click(tabLink("Drives"));
     await waitForRoute(() =>
-      expect(document.title).toBe("Settings · Danger Zone · Connect"),
+      expect(document.title).toBe("Settings · Drives · Connect"),
     );
     click(tabLink("Reports"));
     await waitForRoute(() =>
@@ -271,22 +331,20 @@ describe("Connect settings page", () => {
     const { history } = mount("/?theme=dark");
     await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     const link = screen.getByTestId("settings-link");
-    expect(link.getAttribute("href")).toBe(
-      "/settings/package-manager?theme=dark",
-    );
+    expect(link.getAttribute("href")).toBe("/settings/account?theme=dark");
     expect(link.getAttribute("aria-current")).toBeNull();
 
     click(link);
-    await waitForRoute(() => expect(shownTab()).toBe("packages"));
+    await waitForRoute(() => expect(shownTab()).toBe("account"));
     expect(
       screen.getByTestId("settings-link").getAttribute("aria-current"),
     ).toBe("page");
     click(tabLink("About"));
-    click(tabLink("Danger Zone"));
-    await waitForRoute(() => expect(shownTab()).toBe("danger"));
+    click(tabLink("Drives"));
+    await waitForRoute(() => expect(shownTab()).toBe("drives"));
     // Already on settings: the sidebar link keeps the open tab.
     click(screen.getByTestId("settings-link"));
-    expect(history.location.pathname).toBe("/settings/danger-zone");
+    expect(history.location.pathname).toBe("/settings/drives");
 
     click(screen.getByRole("button", { name: "Close" }));
     await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
@@ -295,7 +353,7 @@ describe("Connect settings page", () => {
     expect(history.location.state.__TSR_index).toBe(0);
   });
 
-  it("closes to home, not to a drive deleted from the danger zone", async () => {
+  it("closes to home, not to a drive removed in settings", async () => {
     const drive = driveDocumentModelModule.utils.createDocument();
     drive.header.slug = "doomed";
     drive.header.name = "Doomed";
@@ -314,11 +372,11 @@ describe("Connect settings page", () => {
     }
     const { history } = mount("/d/doomed", {
       "package-manager": tab("packages"),
-      "danger-zone": DeletingTab,
+      drives: DeletingTab,
     });
     await waitForRoute(() => expect(screen.getByTestId("home")).toBeTruthy());
     click(screen.getByTestId("settings-link"));
-    click(await screen.findByRole("link", { name: "Danger Zone" }, ROUTE_LOAD));
+    click(await screen.findByRole("link", { name: "Drives" }, ROUTE_LOAD));
     click(await screen.findByRole("button", { name: "Delete" }, ROUTE_LOAD));
     await waitForRoute(() =>
       expect(
@@ -363,16 +421,17 @@ describe("Connect settings page", () => {
       act(() => {
         store.accessTokens = service;
       });
-      // Found after boot: the tab joins the others, before Danger Zone.
       const nav = screen.getByRole("navigation", { name: "Settings" });
       await waitForRoute(() =>
         expect(
           Array.from(nav.querySelectorAll("a")).map((a) => a.textContent),
         ).toEqual([
-          "Package Manager",
+          "Account",
+          "Appearance",
+          "Drives",
+          "Packages",
           "Access Tokens",
           "Reports",
-          "Danger Zone",
           "About",
         ]),
       );

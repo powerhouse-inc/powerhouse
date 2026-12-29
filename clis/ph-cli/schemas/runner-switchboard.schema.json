@@ -125,7 +125,7 @@
                 },
                 "gatewayAdapter": {
                   "type": "string",
-                  "enum": ["apollo", "mercurius", "stitching"]
+                  "enum": ["mercurius", "stitching"]
                 },
                 "https": {
                   "anyOf": [

@@ -7,9 +7,11 @@ import type { ErrorInfo, JobMeta } from "../shared/types.js";
  * because a read-set stream elsewhere (a group document) changed. A
  * reevaluation job carries no actions or operations; its work is derived
  * from what is already stored. A purge job erases a deleted document and
- * writes its PURGE_DOCUMENT marker; only DocumentPurgeService enqueues one.
+ * writes its PURGE_DOCUMENT marker; only DocumentPurgeService enqueues one. A
+ * forget job erases a deleted drive and its deleted documents from this reactor
+ * alone and writes nothing, so they can arrive again as if for the first time.
  */
-export type JobKind = "mutation" | "load" | "reevaluation" | "purge";
+export type JobKind = "mutation" | "load" | "reevaluation" | "purge" | "forget";
 
 /** What a purge job carries beyond its document id. */
 export type PurgeJobOptions = {

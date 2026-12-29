@@ -262,6 +262,107 @@ This was a version bump only for @powerhousedao/reactor to align it with other p
   the classic commands need a hosts/ folder; run ph migrate.
   Co-Authored-By: Claude <noreply@anthropic.com>
 
+## 6.3.0-dev.39 (2026-12-29)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **reactor,reactor-browser:** a removed drive comes back when it is added again, and is not deleted on the server ([#3560](https://github.com/powerhouse-inc/powerhouse/pull/3560))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.38 (2026-12-28)
+
+### 🚀 Features
+
+- **connect:** rewritten settings page ([#3561](https://github.com/powerhouse-inc/powerhouse/pull/3561))
+
+### 🩹 Fixes
+
+- **reactor,reactor-browser:** a removed drive comes back when it is added again, and is not deleted on the server ([#3560](https://github.com/powerhouse-inc/powerhouse/pull/3560))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.37 (2026-12-27)
+
+### 🩹 Fixes
+
+- **reactor,connect:** keep a change the remote refused for not knowing the caller ([#3549](https://github.com/powerhouse-inc/powerhouse/pull/3549))
+- **connect,reactor,reactor-api:** a refused sync channel recovers by itself ([#3546](https://github.com/powerhouse-inc/powerhouse/pull/3546))
+- **reactor:** handle idle PostgreSQL client errors on instrumented pools ([#3543](https://github.com/powerhouse-inc/powerhouse/pull/3543))
+- **reactor:** never settle or hold cursors above the operation index head ([#3542](https://github.com/powerhouse-inc/powerhouse/pull/3542))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.36 (2026-12-26)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.35 (2026-12-25)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **reactor:** replays that need no state go first ([#3536](https://github.com/powerhouse-inc/powerhouse/pull/3536))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.34 (2026-12-24)
+
+### 🚀 Features
+
+- ⚠️  **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- ⚠️  **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### 🩹 Fixes
+
+- **reactor:** replays that need no state go first ([#3536](https://github.com/powerhouse-inc/powerhouse/pull/3536))
+
+### ⚠️  Breaking Changes
+
+- **renown:** wallet sign-in without RainbowKit, WalletConnect or the MetaMask SDK  ([#3537](https://github.com/powerhouse-inc/powerhouse/pull/3537))
+- **reactor-api:** the stitching gateway is the default; the Apollo federation gateway is removed  ([#3535](https://github.com/powerhouse-inc/powerhouse/pull/3535))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
+## 6.3.0-dev.33 (2026-12-23)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.32 (2026-12-22)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.31 (2026-12-21)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
+## 6.3.0-dev.30 (2026-12-20)
+
+This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.29 (2026-12-19)
 
 This was a version bump only for @powerhousedao/reactor to align it with other projects, there were no code changes.

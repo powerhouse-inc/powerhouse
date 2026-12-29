@@ -13,6 +13,9 @@
       "path": "../document-model"
     },
     {
+      "path": "../renown"
+    },
+    {
       "path": "../shared"
     }
   ]

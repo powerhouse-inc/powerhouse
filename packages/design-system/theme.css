@@ -248,7 +248,7 @@
   --secondary: var(--color-gray-200);
   --secondary-foreground: var(--color-gray-700);
   --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
+  --muted-foreground: var(--color-gray-600);
   --accent: var(--color-gray-100);
   --accent-foreground: var(--color-gray-800);
   --border: var(--color-gray-200);
@@ -305,6 +305,19 @@
 
   /* Lighter red reads better on the dark surface than the darkened light-theme value. */
   --destructive: var(--color-red-900);
+}
+
+/*
+ * The list a browser draws for a <select>. It starts out white, also in dark
+ * mode, while its text takes the theme's light color: unreadable in every app
+ * that sets no background itself. Both colors together stay readable, and
+ * unlike `color-scheme: dark` leave the fields of light-only apps alone.
+ */
+@layer base {
+  .dark :is(option, optgroup) {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
+  }
 }
 
 @theme inline {

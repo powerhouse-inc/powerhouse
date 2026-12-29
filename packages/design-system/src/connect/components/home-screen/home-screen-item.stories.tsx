@@ -69,3 +69,28 @@ const TemplateLongName: Story = {
 export const LongName: Story = {
   ...TemplateLongName,
 };
+
+/** The tile sizes a person picks in Connect's Appearance settings. */
+const sizeStory = (size: "medium" | "large"): Story => ({
+  args: {
+    title: "Frank Inc.",
+    icon: <Icon name="Drive" />,
+    size,
+  },
+  decorators: [
+    (Story) => (
+      <div className="grid h-72 w-96 place-items-center bg-background">
+        <Story />
+      </div>
+    ),
+  ],
+});
+
+export const Medium: Story = sizeStory("medium");
+
+export const Large: Story = sizeStory("large");
+
+export const LargeLetterFallback: Story = {
+  ...sizeStory("large"),
+  args: { title: "Frank Inc.", size: "large" },
+};

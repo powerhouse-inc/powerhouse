@@ -1,4 +1,4 @@
-import { satisfies, validRange } from "semver";
+import { satisfies, valid, validRange } from "semver";
 
 export type SharedDep = { specifier: string; package: string };
 
@@ -186,7 +186,8 @@ export type PackageDeps = {
  * Compare a package's declared ranges against the host's version table.
  * `hostVersions` defines the checked set (only deps present in it are
  * checked). `*`, non-semver protocols (workspace:, file:, git:, npm:, URLs)
- * and unparseable ranges never mismatch.
+ * and unparseable ranges never mismatch, nor does a dep whose host version is
+ * not known (the table holds "unknown" or "missing"): there is nothing to compare.
  */
 export function checkSharedDeps(
   pkgJson: PackageDeps,
@@ -200,6 +201,7 @@ export function checkSharedDeps(
   for (const [dep, range] of entries) {
     const provided = hostVersions[dep];
     if (provided === undefined || typeof range !== "string") continue;
+    if (!valid(provided)) continue;
     if (range === "*" || /^[a-z]+:/i.test(range)) continue;
     if (!validRange(range)) continue;
     if (!satisfies(provided, range, { includePrerelease: true })) {

@@ -2334,6 +2334,7 @@ describe("ReactorSubgraph Permission Checks", () => {
       type: string,
       ordinal = 0,
       input: Record<string, unknown> = {},
+      index = ordinal,
     ) => ({
       operation: {
         action: {
@@ -2344,7 +2345,7 @@ describe("ReactorSubgraph Permission Checks", () => {
           scope: "global",
         },
         hash: "hash",
-        index: ordinal,
+        index,
         skip: 0,
         timestampUtcMs: "0",
       },
@@ -2929,7 +2930,7 @@ describe("ReactorSubgraph Permission Checks", () => {
       const NO_ROWS = { protection: [], grants: [] };
 
       const create = (documentId: string, ordinal = 0) =>
-        operationFor(documentId, "CREATE_DOCUMENT", ordinal, { documentId });
+        operationFor(documentId, "CREATE_DOCUMENT", ordinal, { documentId }, 0);
 
       const edge = (sourceId: string, targetId: string, ordinal = 0) =>
         operationFor(sourceId, "ADD_RELATIONSHIP", ordinal, {
@@ -3000,6 +3001,20 @@ describe("ReactorSubgraph Permission Checks", () => {
           expect(await storedRows("doc-new")).toEqual(NO_ROWS);
         },
       );
+
+      it("refuses a write to a missing document without a creation at index zero", async () => {
+        for (const operation of [
+          operationFor("doc-new", "SET_NAME"),
+          operationFor("doc-new", "CREATE_DOCUMENT", 3, {
+            documentId: "doc-new",
+          }),
+        ]) {
+          await expect(pushAs(BUILDER, [operation])).rejects.toThrow(
+            "Forbidden",
+          );
+          expect(await storedRows("doc-new")).toEqual(NO_ROWS);
+        }
+      });
 
       it("writes nothing for an anonymous push", async () => {
         const claim = vi.spyOn(permissions, "claimNewDocument");

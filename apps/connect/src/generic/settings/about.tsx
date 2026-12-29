@@ -5,164 +5,89 @@ import {
   packageJson,
   shortGitSha,
 } from "@powerhousedao/connect/utils";
-import { Icon } from "@powerhousedao/design-system";
-import { About as BaseAbout } from "@powerhousedao/design-system/connect";
-import {
-  closePHModal,
-  DriveCollectionId,
-  showPHModal,
-  useDrives,
-  useDriveSystemInfo,
-  useSyncList,
-  getDriveName,
-} from "@powerhousedao/reactor-browser";
-import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
-import { useMemo } from "react";
+import { CopyButton } from "./copy-button.js";
 
-export const About: React.FC = () => {
-  const onOpenInspector = () => {
-    closePHModal();
-    showPHModal({ type: "inspector" });
-  };
+type Fact = { label: string; value: string; short?: string; href?: string };
 
-  return (
-    <div>
-      <BaseAbout
-        packageJson={packageJson}
-        phCliVersion={
-          typeof connectConfig.phCliVersion === "string"
-            ? connectConfig.phCliVersion
-            : undefined
-        }
-      />
-      <AppGitHash />
-      <ConnectedDrives />
-      <div className="bg-background p-3">
-        <h2 className="mb-2 font-semibold text-foreground">Inspector</h2>
-        <p className="mb-3 text-sm font-normal text-foreground">
-          Explore the local database and sync state for debugging.
-        </p>
-        <button
-          className="flex items-center gap-x-2 rounded-md border border-border bg-transparent px-3 py-1 text-sm font-medium text-foreground transition-colors hover:hover-effect"
-          onClick={onOpenInspector}
-          type="button"
-        >
-          Open Inspector <Icon name="CircleInfo" size={16} />
-        </button>
-      </div>
-    </div>
-  );
-};
-
-function AppGitHash() {
+function getFacts(): Fact[] {
   const sha = getGitSha();
-  if (sha === "unknown") return null;
-  const url = getGitUrl();
-  const label = shortGitSha(sha);
-  return (
-    <div className="bg-background p-3 text-sm">
-      <span className="font-semibold">Git hash: </span>
-      {url ? (
-        <a
-          className="font-mono underline"
-          href={url}
-          target="_blank"
-          rel="noreferrer noopener"
-          title={sha}
-        >
-          {label}
-        </a>
-      ) : (
-        <span className="font-mono" title={sha}>
-          {label}
-        </span>
-      )}
-    </div>
-  );
+  const { phCliVersion } = connectConfig;
+  return [
+    { label: "Connect", value: packageJson.version },
+    ...(sha === "unknown"
+      ? []
+      : [
+          {
+            label: "Build",
+            value: sha,
+            short: shortGitSha(sha),
+            href: getGitUrl() ?? undefined,
+          },
+        ]),
+    ...(typeof phCliVersion === "string"
+      ? [{ label: "CLI", value: phCliVersion }]
+      : []),
+  ];
 }
 
-function ConnectedDrives() {
-  const drives = useDrives() ?? [];
-  const remotes = useSyncList();
-
-  const remoteDrives = useMemo(
-    () =>
-      drives.filter((d) =>
-        remotes.some((r) =>
-          r.meta.collectionId.equals(DriveCollectionId.forDrive(d.header.id)),
-        ),
-      ),
-    [drives, remotes],
-  );
+/** Which Connect this is, ready to paste into a bug report. */
+export const About: React.FC = () => {
+  const facts = getFacts();
+  const report = [
+    ...facts.map(({ label, value }) => `${label}: ${value}`),
+    `Browser: ${navigator.userAgent}`,
+  ].join("\n");
+  const dependencies = Object.entries({
+    ...packageJson.dependencies,
+    ...packageJson.devDependencies,
+  }).filter(([name]) => /^(@powerhousedao\/|document-model$)/.test(name));
 
   return (
-    <div className="my-4 bg-background p-3">
-      <h2 className="mb-2 font-semibold text-foreground">Connected drives</h2>
-      {remoteDrives.length === 0 ? (
-        <p className="text-sm font-normal text-foreground">
-          No connected remote drives.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {remoteDrives.map((drive) => (
-            <DriveAboutEntry key={drive.header.id} drive={drive} />
+    <section className="max-w-2xl">
+      <h2 className="mb-1 hidden text-lg font-semibold text-foreground md:block">
+        About
+      </h2>
+      <p className="mb-5 text-sm text-muted-foreground">
+        Connect is the hub for your most important documents and processes
+        translated into software.
+      </p>
+      <dl className="mb-5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-6 gap-y-1 text-sm">
+        {facts.map(({ label, value, short, href }) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="flex items-center gap-1 text-foreground">
+              {href ? (
+                <a
+                  className="font-mono underline"
+                  href={href}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  title={value}
+                >
+                  {short ?? value}
+                </a>
+              ) : (
+                <span title={value}>{short ?? value}</span>
+              )}
+              <CopyButton value={value} label={`Copy ${label} version`} />
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <CopyButton value={report} label="Copy all for a bug report" showLabel />
+      <details className="mt-8 text-sm">
+        <summary className="cursor-pointer font-semibold text-foreground">
+          Powerhouse packages
+        </summary>
+        <ul className="mt-2 space-y-1 text-muted-foreground">
+          {dependencies.map(([name, version]) => (
+            <li key={name} className="flex justify-between gap-4">
+              <span className="wrap-anywhere">{name}</span>
+              <span>{version}</span>
+            </li>
           ))}
         </ul>
-      )}
-    </div>
+      </details>
+    </section>
   );
-}
-
-function DriveAboutEntry({ drive }: { drive: DocumentDriveDocument }) {
-  const info = useDriveSystemInfo(drive);
-  const name = getDriveName(drive);
-
-  return (
-    <li className="text-sm text-foreground">
-      <div className="flex items-baseline gap-2">
-        <span className="font-medium">{name}</span>
-        {info.status === "ready" && (
-          <span className="text-xs text-muted-foreground">{info.host}</span>
-        )}
-      </div>
-      {info.status === "loading" && (
-        <div className="mt-1 text-xs text-muted-foreground">Loading…</div>
-      )}
-      {info.status === "error" && (
-        <div className="mt-1 text-xs text-destructive">
-          Could not load system info
-        </div>
-      )}
-      {info.status === "ready" && (
-        <div className="mt-1 text-xs text-foreground">
-          <div>
-            <span className="font-medium">Version:</span> {info.version}
-          </div>
-          <div>
-            <span className="font-medium">Git hash: </span>
-            {info.gitUrl ? (
-              <a
-                className="font-mono hover:underline"
-                href={info.gitUrl}
-                target="_blank"
-                rel="noreferrer noopener"
-                title={info.gitHash}
-              >
-                {shortGitSha(info.gitHash)}
-              </a>
-            ) : (
-              <span className="font-mono" title={info.gitHash}>
-                {shortGitSha(info.gitHash)}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-      {info.status === "local" && (
-        <div className="mt-1 text-xs text-muted-foreground">
-          Local drive — N/A
-        </div>
-      )}
-    </li>
-  );
-}
+};

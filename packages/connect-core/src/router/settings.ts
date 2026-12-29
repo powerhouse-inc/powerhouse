@@ -18,10 +18,21 @@ import { useRoutesById } from "./route-tree.js";
 import type { ConnectRouterContext } from "./drive-route-loader.js";
 import { appTitle } from "./titles.js";
 
+/** The groups of the settings page, in order. */
+export const SETTINGS_GROUPS = [
+  { id: "you", label: "You" },
+  { id: "workspace", label: "Workspace" },
+  { id: "developer", label: "Developer" },
+] as const;
+
+export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]["id"];
+
 /** A settings tab, as a child route of /settings declares it in `staticData`. */
 export type ConnectSettingsTab = {
   label: string;
-  /** Ascending; Connect's own tabs use multiples of 10. */
+  /** Where the tab is listed; `workspace` when absent. */
+  group?: SettingsGroupId;
+  /** Ascending within the group; Connect's own tabs use multiples of 10. */
   order: number;
   icon?: ComponentType<{ size?: number; className?: string }>;
   /** Marks the tab as destructive, e.g. the danger zone. */
@@ -45,11 +56,15 @@ type SettingsMatch = { routeId: string; staticData: StaticDataRouteOption };
 /** A listed tab: its id is its path below /settings. */
 export type SettingsTabEntry = ConnectSettingsTab & {
   id: string;
+  group: SettingsGroupId;
   routeId: string;
   to: string;
 };
 
-/** The enabled tabs below `settingsRoute`, in order. */
+const groupRank = ({ group }: SettingsTabEntry) =>
+  SETTINGS_GROUPS.findIndex(({ id }) => id === group);
+
+/** The enabled tabs below `settingsRoute`, by group and order. */
 export function settingsTabsOf(
   settingsRoute: AnyRoute,
   context: ConnectRouterContext,
@@ -67,9 +82,15 @@ export function settingsTabsOf(
         fullPath: string;
       };
       const to = fullPath.replace(/\/$/, "");
-      return [{ ...tab, id: to.slice(prefix.length), routeId, to }];
+      const group = tab.group ?? "workspace";
+      return [{ ...tab, group, id: to.slice(prefix.length), routeId, to }];
     })
-    .sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+    .sort(
+      (a, b) =>
+        groupRank(a) - groupRank(b) ||
+        a.order - b.order ||
+        a.label.localeCompare(b.label),
+    );
 }
 
 /** The settings tabs of `router`'s tree; empty without a settings route. */
@@ -135,7 +156,15 @@ export function setSettingsRoute(route?: AnyRoute) {
   routerSettingsRoute = route;
 }
 
-/** Sends bare /settings and a disabled tab to the first tab. */
+/** Whether the settings page shows its tab list or a tab, not both. */
+export const SETTINGS_PHONE_QUERY = "(max-width: 767px)";
+
+export const isSettingsPhone = () =>
+  typeof window !== "undefined" &&
+  window.matchMedia(SETTINGS_PHONE_QUERY).matches;
+
+/** Sends bare /settings and a disabled tab to the first tab. On a phone bare
+ * /settings is the list of tabs, so it stays. */
 export function redirectToSettingsTab({
   matches,
   context,
@@ -144,6 +173,8 @@ export function redirectToSettingsTab({
   context: ConnectRouterContext;
 }): void {
   if (showsSettingsTab(matches, context)) return;
+  if (matches.at(-1)?.routeId === SETTINGS_ROUTE_ID && isSettingsPhone())
+    return;
   const first =
     routerSettingsRoute && settingsTabsOf(routerSettingsRoute, context).at(0);
   // oxlint-disable-next-line typescript/only-throw-error -- router control flow

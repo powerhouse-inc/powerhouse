@@ -1,3 +1,4 @@
+import { sortDrives, useDriveOrder } from "../launcher/drive-order.js";
 import {
   setSelectedDrive,
   useConnectionStates,
@@ -133,14 +134,20 @@ export function useHiddenDriveIds(): readonly string[] {
   );
 }
 
-/** `useDrives()` minus the drives dismissed from the auth gate this session. */
+/** `useDrives()` in the person's order, minus the drives dismissed from the
+ * auth gate this session. */
 export function useVisibleDrives(): DocumentDriveDocument[] | undefined {
   const drives = useDrives();
   const hidden = useHiddenDriveIds();
+  const order = useDriveOrder();
   return useMemo(() => {
-    if (!drives || hidden.length === 0) return drives;
-    return drives.filter((drive) => !hidden.includes(drive.header.id));
-  }, [drives, hidden]);
+    if (!drives) return drives;
+    const shown =
+      hidden.length === 0
+        ? drives
+        : drives.filter((drive) => !hidden.includes(drive.header.id));
+    return sortDrives(shown, order);
+  }, [drives, hidden, order]);
 }
 
 /**

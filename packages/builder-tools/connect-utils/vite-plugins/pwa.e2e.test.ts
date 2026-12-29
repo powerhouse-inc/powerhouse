@@ -136,6 +136,29 @@ describe("connectPwaPlugins e2e build", () => {
     expect(sw).toContain("ph-shell");
   }, 60000);
 
+  it("ships the push worker beside the main one, outside its precache", async () => {
+    const outDir = join(root, "dist");
+    const buildWith = (offlineEnabled: boolean) =>
+      build({
+        root,
+        logLevel: "silent",
+        build: { outDir, emptyOutDir: true },
+        plugins: [...connectPwaPlugins({ offlineEnabled })],
+      });
+    await buildWith(true);
+    expect(readdirSync(outDir)).toContain("push-worker.js");
+    expect(readdirSync(outDir)).toContain("push-badge.png");
+    expect(readFileSync(join(outDir, "push-worker.js"), "utf-8")).toContain(
+      "notificationclick",
+    );
+    expect(
+      readFileSync(join(outDir, "service-worker.js"), "utf-8"),
+    ).not.toContain('"url":"push-worker.js"');
+
+    await buildWith(false);
+    expect(readdirSync(outDir)).not.toContain("push-worker.js");
+  }, 60000);
+
   it("appends a contributed file handler after the built-in one", async () => {
     const outDir = join(root, "dist");
     await build({

@@ -9,9 +9,10 @@ export interface PHRenownChain {
 
 // Config slice this adapter consumes; operators pass the same shape from
 // powerhouse.config.json. No `methods`: this adapter only does wallet login.
+// The adapter is named `rainbow` from when it used RainbowKit, so existing
+// configs keep working; it now offers browser wallets (EIP-6963) and Safe.
 export interface PHRenownRainbowAdapterConfig {
-  // Optional, but without it only an installed browser wallet (or a Safe App
-  // iframe) can sign in — every other wallet needs it. See buildWagmiConfig.
+  /** @deprecated No longer used: WalletConnect is not part of Connect, whose licence it does not allow. Setting it logs a warning. */
   walletConnectProjectId?: string;
   infuraProjectId?: string;
   appName?: string;

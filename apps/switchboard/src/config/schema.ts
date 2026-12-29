@@ -48,9 +48,7 @@ const serverSchema = z.object({
   publicUrlAliases: z.array(z.string().min(1)).optional(),
   /** Address to bind; unset binds every interface. */
   host: z.string().min(1).optional(),
-  gatewayAdapter: z
-    .enum(["apollo", "mercurius", "stitching"])
-    .default("apollo"),
+  gatewayAdapter: z.enum(["mercurius", "stitching"]).default("stitching"),
   https: z
     .union([
       z.boolean(),

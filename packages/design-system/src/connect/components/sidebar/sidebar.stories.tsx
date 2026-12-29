@@ -1,5 +1,6 @@
 import { Icon } from "#design-system";
 import { initTheme } from "@powerhousedao/reactor-browser";
+import { DEFAULT_RENOWN_URL } from "@powerhousedao/shared/constants";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import type { Meta, StoryObj } from "@storybook/react";
 import { fn } from "@storybook/test";
@@ -53,7 +54,7 @@ export const Expanded: Story = {
   args: {
     onLogin: fn(),
     onDisconnect: fn(),
-    etherscanUrl: "https://etherscan.io/",
+    profileUrl: DEFAULT_RENOWN_URL,
   },
 };
 
@@ -64,6 +65,6 @@ export const WithLoggedInUser: Story = {
     // implent an storybook action here
     onLogin: fn(),
     onDisconnect: fn(),
-    etherscanUrl: `https://etherscan.io/address/${user.address}`,
+    profileUrl: `${DEFAULT_RENOWN_URL}/profile/${user.address}`,
   },
 };

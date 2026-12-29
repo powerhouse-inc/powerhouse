@@ -3,8 +3,9 @@
 `reactor-api` separates GraphQL and HTTP concerns into two independent interfaces,
 `IGatewayAdapter` and `IHttpAdapter`, with authentication threaded between them
 using the Fetch API `Request` object as a shared key. This makes it possible to
-swap the underlying HTTP framework (currently Express) or GraphQL execution engine
-(currently Apollo) without touching application logic.
+swap the underlying HTTP framework (currently Express) or the supergraph gateway
+(by default the in-process stitching gateway, which serves through Apollo Server)
+without touching application logic.
 
 ---
 
@@ -32,7 +33,7 @@ src/graphql/gateway/types.ts
 ### `IGatewayAdapter<TContext>`: GraphQL execution
 
 Handles GraphQL-specific concerns: compiling schemas into request handlers,
-composing a federation supergraph, and attaching WebSocket subscription support.
+composing the supergraph, and attaching WebSocket subscription support.
 
 ```
 src/graphql/gateway/types.ts
@@ -42,8 +43,8 @@ src/graphql/gateway/types.ts
 | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `start(httpServer)`                                                 | One-time startup (e.g. drain-on-close plugin).                                                                                                                          |
 | `createHandler(schema, contextFactory)`                             | Returns a `FetchHandler` for a single subgraph schema.                                                                                                                  |
-| `createSupergraphHandler(getSubgraphs, httpServer, contextFactory)` | Composes all subgraphs via federation and returns a single `FetchHandler` for the supergraph. `getSubgraphs` is called eagerly and again on every `updateSupergraph()`. |
-| `updateSupergraph()`                                                | Re-composes the supergraph SDL from the current subgraph list and hot-reloads the running gateway. No-op before `createSupergraphHandler` is called.                    |
+| `createSupergraphHandler(getSubgraphs, httpServer, contextFactory)` | Composes all subgraphs and returns a single `FetchHandler` for the supergraph. `getSubgraphs` is called eagerly and again on every `updateSupergraph()`.                |
+| `updateSupergraph()`                                                | Re-composes the supergraph from the current subgraph list and swaps it into the running gateway. No-op before `createSupergraphHandler` is called.                      |
 | `stop()`                                                            | Graceful shutdown.                                                                                                                                                      |
 
 ### `FetchHandler`: the boundary
@@ -417,7 +418,7 @@ ExpressHttpAdapter.#serveFetchHandler()
         └── graphqlHandler(request)
               │
               ▼
-            ApolloGatewayAdapter FetchHandler
+            StitchingGatewayAdapter FetchHandler
               ├── contextFactory(request)
               │     └── getAuthContext(request)  → AuthContext
               │         → Context { user, isAdmin, headers, db }
@@ -445,28 +446,32 @@ parsed when the Fetch `Request` is constructed.
 The `handle` getter returns the Express `app`, which is needed at a small number of
 call sites for Express-specific integrations (Vite dev server, SSE handlers).
 
-### `ApolloGatewayAdapter`
+### `StitchingGatewayAdapter` (default)
 
 ```
-src/graphql/gateway/adapter-gateway-apollo.ts
+src/graphql/gateway/adapter-gateway-stitching.ts
 ```
 
-Wraps Apollo Server and Apollo Gateway. `createHandler()` starts an `ApolloServer`
-for a single subgraph schema and exposes it as a `FetchHandler` via
-`expressMiddleware`. `createSupergraphHandler()` wires up an `ApolloGateway` using
-`LocalCompose` and returns a `FetchHandler` for the composed supergraph.
-`AuthenticatedDataSource` forwards the `authorization` header to each federated
-subgraph. To the host's own mount (a loopback URL) it also hands the front
-request's verdict on: the context factory records the door's `AuthContext` on
-the GraphQL context (`withContextAuth`), and the data source sends a handle to
-it in `x-powerhouse-handed-auth` (`handOverContextAuth`, 32 random bytes, good
-once, for a minute, in this process). The subgraph's door takes that verdict
-instead of verifying the bearer again: the sub-request comes over loopback as
-`localhost`, so a second check would judge the bearer by that name and not by
-the one the client used (F3g). The door strips the header from every request,
-so no resolver reads a handle, and an unknown one is verified as any request
-is. Node's `fetch` sends the URL's own `Host`, so forwarding the front
-request's `Host` instead would not reach the sub-request.
+`createHandler()` starts an `ApolloServer` for a single subgraph schema and
+exposes it as a `FetchHandler` (`createApolloFetchHandler` in
+`apollo-fetch-handler.ts`). `createSupergraphHandler()` merges every subgraph's
+type definitions and resolvers into one schema with graphql-tools
+(`mergeTypeDefs`, `mergeResolvers`, `makeExecutableSchema`) and serves it from
+its own `ApolloServer`; supergraph fields run in-process, not over loopback HTTP.
+A field that two subgraphs declare with different types is resolved by a
+conflict policy (`"last"` by default) and logged; a subgraph whose own SDL does
+not build is excluded and logged. `updateSupergraph()` builds a new server and
+swaps it in; requests already running finish on the old one.
+
+### `MercuriusGatewayAdapter`
+
+```
+src/graphql/gateway/adapter-gateway-mercurius.ts
+```
+
+A federation gateway for the Fastify HTTP adapter (`GATEWAY_ADAPTER=mercurius`).
+It calls each subgraph over HTTP at its `url` and ignores the in-process
+resolvers.
 
 ---
 
@@ -478,8 +483,8 @@ src/graphql/gateway/factory.ts
 
 ```typescript
 // Create a gateway adapter
-const gatewayAdapter = createGatewayAdapter("apollo", logger);
-// → ApolloGatewayAdapter
+const gatewayAdapter = await createGatewayAdapter("stitching", logger);
+// → StitchingGatewayAdapter
 
 // Create an HTTP adapter (optionally wrapping an existing Express app)
 const { adapter: httpAdapter } = createHttpAdapter("express", existingApp);

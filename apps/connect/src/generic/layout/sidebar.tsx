@@ -3,7 +3,7 @@ import {
   ConnectTooltipProvider,
   SidebarAddDriveItem,
   SidebarItem,
-  useEns,
+  useConnectBranding,
 } from "@powerhousedao/design-system/connect";
 
 import {
@@ -13,22 +13,29 @@ import {
   preloadDrive,
   setSelectedDrive,
   showPHModal,
+  useAppModuleById,
   useIsAddDriveEnabled,
   useLinkProps,
   useSelectedDriveSafe,
-  useUser,
   getDriveName,
 } from "@powerhousedao/reactor-browser";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import type { AnyRouter } from "@tanstack/react-router";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { usePerson } from "../hooks/use-person.js";
 import { useOpenRenownLogin } from "../hooks/use-renown-login.js";
 import type { NavRouteEntry } from "@powerhousedao/connect-core/router";
-import { useNavRoutes } from "@powerhousedao/connect-core/router";
+import {
+  SETTINGS_ROUTE_ID,
+  useNavRoutes,
+} from "@powerhousedao/connect-core/router";
 import { DriveIcon } from "@powerhousedao/connect/components/shared";
 import { ErrorBoundary } from "@powerhousedao/connect/components/shared";
 import { useVisibleDrives } from "../pages/use-drive-auth-gate.js";
+import { DriveLauncher } from "../launcher/drive-launcher.js";
+import { useAppDriveBadge } from "../drive-badge.js";
+import { usePhoneMenu } from "./phone-menu.js";
 
 function DriveSidebarItem(props: {
   drive: DocumentDriveDocument;
@@ -38,16 +45,22 @@ function DriveSidebarItem(props: {
   const link = useLinkProps({ driveSlug: makeDriveSlug(drive) }, () =>
     setSelectedDrive(drive),
   );
+  const app = useAppModuleById(drive.header.meta?.preferredEditor);
+  const { badge, probe } = useAppDriveBadge(drive, app);
   return (
-    <SidebarItem
-      title={getDriveName(drive)}
-      href={link.href}
-      aria-current={link["aria-current"]}
-      onClick={link.onClick}
-      onPreload={() => preloadDrive(drive)}
-      active={active}
-      icon={<DriveIcon drive={drive} />}
-    />
+    <>
+      {probe}
+      <SidebarItem
+        title={getDriveName(drive)}
+        href={link.href}
+        aria-current={link["aria-current"]}
+        onClick={link.onClick}
+        onPreload={() => preloadDrive(drive)}
+        active={active}
+        icon={<DriveIcon drive={drive} />}
+        badge={badge}
+      />
+    </>
   );
 }
 
@@ -58,13 +71,14 @@ export function SidebarDriveItems() {
   const [selectedDrive] = useSelectedDriveSafe();
   return (
     <>
-      {drives?.map((drive) => (
-        <DriveSidebarItem
-          key={drive.header.id}
-          drive={drive}
-          active={selectedDrive?.header.id === drive.header.id}
-        />
-      ))}
+      <DriveLauncher drives={drives ?? []} contained>
+        {(drive) => (
+          <DriveSidebarItem
+            drive={drive}
+            active={selectedDrive?.header.id === drive.header.id}
+          />
+        )}
+      </DriveLauncher>
       {isAddDriveEnabled && (
         <SidebarAddDriveItem
           onClick={() => showPHModal({ type: "addDrive" })}
@@ -119,25 +133,47 @@ export type SidebarProps = {
   collapsed?: boolean;
 };
 
-/** Connect's sidebar: drives, nav routes, settings and the user. */
+/** What shows, as the row on a phone names it. */
+function useShownPage() {
+  const [drive] = useSelectedDriveSafe();
+  const { appName } = useConnectBranding();
+  const router = useRouter() as unknown as AnyRouter;
+  const navRoutes = useNavRoutes();
+  // The nav route's id or a flag, not the matches: those change as pages load.
+  const shown = useRouterState({
+    select: ({ matches }) => {
+      if (matches.some(({ routeId }) => routeId === SETTINGS_ROUTE_ID))
+        return "settings";
+      return navRoutes.find(
+        ({ to }) => !!router.matchRoute({ to }, { fuzzy: true }),
+      )?.routeId;
+    },
+  });
+  const isSettings = shown === "settings";
+  const nav = navRoutes.find(({ routeId }) => routeId === shown);
+  return {
+    drive,
+    isSettings,
+    isHome: !drive && !isSettings && !nav,
+    title: drive ? getDriveName(drive) : (nav?.label ?? appName ?? "Connect"),
+    hasPages: navRoutes.length > 0,
+  };
+}
+
+/** Connect's sidebar: home, drives, nav routes, and the person's menu. On a
+ * phone it is a bar under the page, or a row above it for who chose that. */
 export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
-  const user = useUser();
+  const { drive, isSettings, isHome, title, hasPages } = useShownPage();
+  const phoneMenu = usePhoneMenu();
+  // The bar is on every page. The row leaves settings the one they have.
+  const phone = phoneMenu === "bottom" ? "dock" : isSettings ? "none" : "top";
   const openLogin = useOpenRenownLogin();
   const connectDebug =
     typeof localStorage !== "undefined" &&
     localStorage.getItem("CONNECT_DEBUG") === "true";
 
-  const ensName = user?.ens?.name || user?.profile?.username || undefined;
-  const avatarUrl =
-    user?.ens?.avatarUrl || user?.profile?.userImage || undefined;
-
-  const ensInfo = useEns(!avatarUrl ? user?.address : undefined);
-
+  const person = usePerson();
   const settingsLink = useLinkProps({ settings: true });
-
-  const etherscanUrl = user?.address
-    ? `https://etherscan.io/address/${user.address}`
-    : "";
 
   return (
     <ConnectTooltipProvider>
@@ -145,22 +181,22 @@ export function Sidebar({ extraItems, collapsed }: SidebarProps = {}) {
         id="sidebar"
         data-collapsed={collapsed ? "" : undefined}
         onClick={() => setSelectedDrive(undefined)}
+        homeCurrent={isHome}
+        phone={phone}
+        phoneTitle={title}
+        phoneIcon={drive && <DriveIcon drive={drive} />}
+        phoneItems={!collapsed && (!isHome || hasPages || !!extraItems)}
         onClickSettings={settingsLink.onClick}
         settingsHref={settingsLink.href}
         settingsCurrent={settingsLink["aria-current"]}
-        address={user?.address}
+        address={person?.address}
         onLogin={openLogin}
         onDisconnect={() => {
           void logout();
         }}
-        ensName={ensName || ensInfo.data?.ens}
-        avatarUrl={
-          avatarUrl ||
-          ensInfo.data?.avatar_small ||
-          ensInfo.data?.avatar_url ||
-          undefined
-        }
-        etherscanUrl={etherscanUrl}
+        ensName={person?.name}
+        avatarUrl={person?.avatarUrl}
+        profileUrl={person?.profileUrl ?? ""}
         showDebug={connectDebug}
         onDebugClick={() => showPHModal({ type: "debugSettings" })}
       >

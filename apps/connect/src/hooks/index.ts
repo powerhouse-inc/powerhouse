@@ -1,5 +1,6 @@
 export * from "./useCheckLatestVersion.js";
 export * from "./useFailedInstallations.js";
+export * from "./home-tiles-preferences.js";
 export * from "./useInitSentry.js";
 export * from "./useOpenPanelAnalytics.js";
 export * from "./usePendingInstallations.js";
@@ -7,3 +8,5 @@ export * from "./useRegistryPackages.js";
 export * from "./useUndoRedoShortcuts.js";
 export * from "./useWindowSize.js";
 export * from "./utils.js";
+export { useDrivePlacement } from "../store/drive-placements.js";
+export { useAcceptedCookies } from "./preferences-store.js";

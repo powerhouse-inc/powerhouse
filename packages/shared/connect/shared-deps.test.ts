@@ -184,6 +184,15 @@ describe("checkSharedDeps", () => {
     ).toEqual([]);
   });
 
+  it("says nothing about a dep whose host version is not known", () => {
+    expect(
+      checkSharedDeps(
+        { peerDependencies: { kysely: "^0.28", "document-model": "~6.3.0" } },
+        { kysely: "unknown", "document-model": "missing" },
+      ),
+    ).toEqual([]);
+  });
+
   it("skips deps absent from the host version table and non-string ranges", () => {
     expect(
       checkSharedDeps(

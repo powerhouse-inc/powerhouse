@@ -3,6 +3,7 @@ import { connectConfig } from "@powerhousedao/connect/config";
 import { useAcceptedCookies } from "../hooks/preferences-store.js";
 import {
   createOpenPanelProcessorFactory,
+  createOwnChangeFilter,
   eventLookupMap,
   eventMappings,
   getOpenPanelClient,
@@ -102,6 +103,10 @@ export function OpenPanel(): null {
               client: builtClient,
               events: { mappings: eventMappings, lookupMap: eventLookupMap },
               startFrom: "current",
+              shouldTrack: createOwnChangeFilter(
+                Date.now(),
+                () => window.ph?.renown?.did,
+              ),
             }),
           );
           // Guard against teardown happening while registerFactory was in flight.

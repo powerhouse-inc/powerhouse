@@ -16,7 +16,7 @@ export function ENSAvatar(props: Props) {
 
   return (
     <img
-      alt="ENS Avatar"
+      alt=""
       className="flex-none rounded-full object-contain"
       src={avatarUrl}
       style={style}

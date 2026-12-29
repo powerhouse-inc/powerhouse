@@ -250,6 +250,22 @@ Two authentication paths are supported:
    `adduser` with an existing user's correct password as a login. Without a
    database, Verdaccio's htpasswd file is used.
 
+### Who may publish
+
+By default every Renown account may publish, and the first publisher of a name owns it. `PH_REGISTRY_PUBLISH_POLICY` narrows that; it needs Renown auth and a database.
+
+| Mode      | Effect                                                                                         |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `off`     | Default: any Renown account may publish                                                        |
+| `report`  | Nobody is refused; the log names every publish that `enforce` would refuse                     |
+| `enforce` | Publishing needs a valid licence. While licences can't be checked, nobody unlisted may publish |
+
+- `PH_REGISTRY_LICENCE_CHECK_URL` is asked with `POST {"address"}` and the bearer token `PH_REGISTRY_LICENCE_CHECK_TOKEN`, and answers `{"allowed": boolean}`. A yes is remembered for one minute.
+- `PH_REGISTRY_PUBLISH_ALLOW` lists addresses that need no licence, such as release accounts.
+- `PH_REGISTRY_RESERVED_SCOPES` lists scopes that only those addresses, and the licensed ones in `PH_REGISTRY_RESERVED_ALLOW`, publish under.
+
+Package ownership applies as before. Installing never needs a licence, and owners can always unpublish.
+
 ## Migrations
 
 `ph-registry migrate` applies the database migrations; production runs it once per release, before the new pods start. With `--database-url` set, the registry and the worker only check the schema at startup, and refuse to start while a migration is missing. Without one, the embedded PGlite is migrated at startup, so tests and local `ph` use need no separate step. `--migrate-on-boot true` migrates at startup with Postgres as well; any number of processes may migrate at once.

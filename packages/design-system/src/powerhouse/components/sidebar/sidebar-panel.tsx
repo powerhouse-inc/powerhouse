@@ -43,7 +43,7 @@ export function SidebarPanel({
     <>
       <div
         className={twMerge(
-          "scrollbar-none flex-1 overflow-auto text-foreground transition-shadow",
+          "flex-1 overflow-auto text-foreground transition-shadow [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
           className,
         )}
         onScroll={(e) => checkContentScroll(e.currentTarget)}
@@ -54,7 +54,8 @@ export function SidebarPanel({
       </div>
       {hasScroll ? (
         <div
-          className="pointer-events-none z-10 -mt-12 h-12 w-full"
+          // Under a strip beside the page; in a phone's row it would take the room.
+          className="pointer-events-none z-10 -mt-12 h-12 w-full max-sm:hidden"
           style={{
             boxShadow: "inset 0px -33px 32px -16px rgba(0,0,0,0.1)",
           }}

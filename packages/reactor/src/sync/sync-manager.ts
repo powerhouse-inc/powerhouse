@@ -64,6 +64,7 @@ import {
 } from "./delivery-tracking.js";
 import {
   ChannelError,
+  DriveRemovedHereError,
   GraphQLRequestError,
   InvalidDeadLetterCursorError,
   isDriveAuthError,
@@ -353,6 +354,7 @@ export class SyncManager
   private readonly purges?: PurgeLookup;
   private readonly delivery?: DeliveryLookup;
   private readonly forgetDocument?: (documentId: string) => void;
+  private readonly forgetDrive?: LocalPeer["forgetDrive"];
   private readonly backfillAbortControllers = new Map<
     string,
     AbortController
@@ -456,6 +458,7 @@ export class SyncManager
     this.purges = purges;
     this.delivery = delivery;
     this.forgetDocument = localPeer.forgetDocument;
+    this.forgetDrive = localPeer.forgetDrive;
     this.capabilities = localPeer.capabilities;
     // A restart always moves the start time forward, which is all ordering needs.
     this.manifest = localPeerManifest(
@@ -1322,7 +1325,7 @@ export class SyncManager
     collectionId: DriveCollectionId,
     channelConfig: ChannelConfig,
     filter: RemoteFilter = { documentId: [], scope: [], branch: "" },
-    options: RemoteOptions = { sinceTimestampUtcMs: "0" },
+    requested: RemoteOptions = { sinceTimestampUtcMs: "0" },
     id?: string,
     peer?: PeerManifest | null,
   ): Promise<Remote> {
@@ -1341,7 +1344,7 @@ export class SyncManager
     ) {
       throw new Error(`Remote with name '${name}' already exists`);
     }
-    this.adding.add(name);
+    const { forgetRemovedDrive, ...options } = requested;
 
     this.logger.debug(
       "Adding remote (@name, @collectionId, @channelConfig, @filter, @options, @id)",
@@ -1373,7 +1376,20 @@ export class SyncManager
     // persisted: a config the factory rejects must not leave a durable remote
     // behind that every later startup would then try (and fail) to rehydrate.
     let channel: IChannel;
+    this.adding.add(name);
     try {
+      const branch = filter.branch || "main";
+      if (
+        forgetRemovedDrive &&
+        (await this.wasDeletedHere(collectionId.driveId, branch))
+      ) {
+        // Never connect it as it is: the first backfill would send the deletion.
+        if (!this.forgetDrive) {
+          throw new DriveRemovedHereError(collectionId.driveId);
+        }
+        await this.forgetDrive(collectionId.driveId, branch);
+      }
+
       channel = this.channelFactory.instance(
         remoteId,
         name,
@@ -1416,6 +1432,20 @@ export class SyncManager
 
     await this.activateRemote(remote, unheard, 0);
     return remote;
+  }
+
+  private async wasDeletedHere(
+    documentId: string,
+    branch: string,
+  ): Promise<boolean> {
+    const operations = await this.reactor.getOperations(
+      documentId,
+      { branch, scopes: ["document"] },
+      { actionTypes: ["DELETE_DOCUMENT"] },
+    );
+    return Object.values(operations).some(({ results }) =>
+      results.some(({ error, deniedReason }) => !error && !deniedReason),
+    );
   }
 
   triggerPull(name: string): void {

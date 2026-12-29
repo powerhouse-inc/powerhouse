@@ -26,6 +26,10 @@ const mockDrives = vi.hoisted(() => ({
 
 // Only the gate decision is stubbed; `useVisibleDrives` and the hidden-drive
 // store stay real so the home screen filters for real.
+vi.mock(
+  "@powerhousedao/connect/utils",
+  () => import("../../utils/drive-badge-total.js"),
+);
 vi.mock("./use-drive-auth-gate.js", async (importOriginal) => ({
   ...(await importOriginal<typeof UseDriveAuthGateModule>()),
   useDriveAuthGate: () => mockGate,
@@ -47,6 +51,12 @@ vi.mock("@powerhousedao/design-system/connect", () => ({
   HomeScreenItem: ({ title }: { title: string }) => <div>{title}</div>,
 }));
 
+// Only the home tiles store from the app's hooks: the barrel's other hooks
+// bring Sentry and the registry.
+vi.mock(
+  "@powerhousedao/connect/hooks",
+  () => import("../../hooks/home-tiles-preferences.js"),
+);
 vi.mock("../editors/app-container.js", () => ({
   AppContainer: () => <div data-testid="app-container" />,
 }));
@@ -58,6 +68,8 @@ vi.mock("@powerhousedao/connect/components/shared", () => ({
 }));
 
 vi.mock("@powerhousedao/connect/config", () => ({
+  // The home tiles keep their size choice under the deployment's base path.
+  connectConfig: { routerBasename: "" },
   defaultPHAppConfig: {},
   defaultPHDocumentEditorConfig: {},
 }));

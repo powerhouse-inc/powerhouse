@@ -29,25 +29,32 @@ export class OpenPanelProcessor implements IProcessor {
       op?: OperationWithContext,
     ) => void = (err) =>
       console.warn("[OpenPanelProcessor] Error tracking event:", err),
+    private readonly shouldTrack: (op: OperationWithContext) => boolean = () =>
+      true,
   ) {}
 
-  async onOperations(operations: OperationWithContext[]): Promise<void> {
+  // Not awaited: a slow or retrying analytics request must not hold up the
+  // delivery of operations.
+  onOperations(operations: OperationWithContext[]): Promise<void> {
     for (const op of operations) {
       const inner = this.lookupMap.get(op.context.documentType);
       if (!inner) continue;
 
       const mapping = inner.get(op.operation.action.type);
-      if (!mapping) continue;
+      if (!mapping || !this.shouldTrack(op)) continue;
 
       const name = deriveEventName(mapping, op);
       const payload = buildDefaultProperties(op);
 
       try {
-        await this.client.track(name, payload);
+        void Promise.resolve(this.client.track(name, payload)).catch(
+          (err: unknown) => this.onError(err, op),
+        );
       } catch (err) {
         this.onError(err, op);
       }
     }
+    return Promise.resolve();
   }
 
   onDisconnect(): Promise<void> {

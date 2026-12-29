@@ -59,6 +59,7 @@ import {
 } from "./late-header-guard.js";
 import { installUplinkWrappers } from "./uplink-miss-cache.js";
 import { buildVerdaccioConfig, S3_STORAGE_PLUGIN } from "./verdaccio-config.js";
+import { publishPolicyFrom } from "./auth/publish-policy.js";
 import { parseRenownUrls } from "./auth/renown-verifier.js";
 import {
   enqueueSweep,
@@ -284,6 +285,14 @@ export async function runRegistry(args: RegistryCommandArgs) {
     );
   }
 
+  const publishPolicy = publishPolicyFrom(args);
+  // Only the auth plugin applies it: without Renown accounts it would do nothing
+  if (publishPolicy && (!renownEnabled || (!databaseUrl && !authStore))) {
+    throw new Error(
+      "publish-policy requires Renown auth (--auth-renown, --public-url) and a database (--database-url)",
+    );
+  }
+
   const localPackagePatterns = localPackages
     ?.split(",")
     .map((p) => p.trim())
@@ -331,6 +340,7 @@ export async function runRegistry(args: RegistryCommandArgs) {
           },
         }
       : {}),
+    ...(publishPolicy ? { publishPolicy } : {}),
     ...(s3 ? { s3 } : {}),
     ...(databaseUrl ? { databaseUrl } : {}),
     ...(args.storagePoolMax ? { storagePoolMax: args.storagePoolMax } : {}),

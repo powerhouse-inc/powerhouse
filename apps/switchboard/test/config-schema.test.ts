@@ -14,7 +14,7 @@ describe("switchboardConfigSchema", () => {
       port: 4001,
       strictPort: false,
       basePath: "/",
-      gatewayAdapter: "apollo",
+      gatewayAdapter: "stitching",
       dev: false,
     });
     expect(config.storage).toEqual({
