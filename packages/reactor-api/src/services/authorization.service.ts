@@ -121,6 +121,22 @@ export interface IAuthorizationService {
   ): Promise<boolean>;
 }
 
+/**
+ * Whether the address is in the ADMINS list, whatever the policy. For what must
+ * never be open to everybody. Not isSupremeAdmin: under OPEN that admits every
+ * caller, anonymous included.
+ */
+export function isListedAdmin(
+  config: AuthorizationConfig,
+  address: string | undefined,
+): boolean {
+  if (!address) {
+    return false;
+  }
+  const caller = address.toLowerCase();
+  return config.admins.some((admin) => admin.toLowerCase() === caller);
+}
+
 /** Shared config holder and admin-list check for the policy strategies. */
 abstract class BaseAuthorizationService implements IAuthorizationService {
   constructor(readonly config: AuthorizationConfig) {}

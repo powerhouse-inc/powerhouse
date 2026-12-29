@@ -179,7 +179,7 @@ jobs:
       REACTOR_TEST_PG_PORT: "5432"
       REACTOR_TEST_PG_USER: postgres
       REACTOR_TEST_PG_PASSWORD: postgres
-      PH_REGISTRY_URL: https://registry.dev.vetra.io/
+      PH_REGISTRY_URL: https://registry.vetra.io/
 
     steps:
       - name: Checkout repository
