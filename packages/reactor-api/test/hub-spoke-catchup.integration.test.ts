@@ -57,9 +57,9 @@ const DEFAULT_BRANCH = "main";
 const CONVERGENCE_TIMEOUT_MS = 60_000;
 const TEST_TIMEOUT_MS = 300_000;
 const REGISTRY_URL =
-  process.env.PH_REGISTRY_URL ?? "https://registry.dev.vetra.io/";
+  process.env.PH_REGISTRY_URL ?? "https://registry.vetra.io/";
 
-const PINNED_KNOWLEDGE_NOTE_SPEC = "@powerhousedao/knowledge-note@1.0.39";
+const PINNED_KNOWLEDGE_NOTE_SPEC = "@powerhousedao/knowledge-note@1.0.43";
 
 const KNOWLEDGE_VAULT_DRIVE_ID = "8fbe8789-796a-46a4-ae7f-7afcd1c5bacf";
 
