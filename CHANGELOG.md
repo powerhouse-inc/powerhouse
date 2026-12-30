@@ -1,3 +1,13 @@
+## 6.3.20 (2026-12-30)
+
+### 🩹 Fixes
+
+- **registry:** a publish names the file of its own version ([875089217b](https://github.com/powerhouse-inc/powerhouse/commit/875089217b))
+
+### ❤️ Thank You
+
+- Frank Pfeift
+
 ## 6.3.19 (2026-12-30)
 
 This was a version bump only, there were no code changes.

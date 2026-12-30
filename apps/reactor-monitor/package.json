@@ -1,6 +1,6 @@
 {
   "name": "@powerhousedao/reactor-monitor-app",
-  "version": "6.3.19",
+  "version": "6.3.20",
   "description": "Observable lab bench SPA for provisioning and inspecting reactors outside Connect.",
   "keywords": [],
   "author": "",
