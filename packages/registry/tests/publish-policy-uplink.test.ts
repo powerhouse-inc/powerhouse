@@ -151,6 +151,20 @@ describe.each(["report", "enforce"])("npm releases in %s mode", (mode) => {
     60_000,
   );
 
+  it.each(["GET", "POST", "DELETE"])(
+    "lets nobody %s webhooks over HTTP",
+    async (method) => {
+      const res = await fetch(`${URL_}/-/webhooks`, {
+        method,
+        headers: { "content-type": "application/json" },
+        ...(method === "GET"
+          ? {}
+          : { body: JSON.stringify({ endpoint: "http://localhost:1/x" }) }),
+      });
+      expect(res.status).toBe(403);
+    },
+  );
+
   it("takes no publish without a sign-in", async () => {
     const res = await fetch(`${URL_}/${encodeURIComponent(NAMES[0])}`, {
       method: "PUT",
