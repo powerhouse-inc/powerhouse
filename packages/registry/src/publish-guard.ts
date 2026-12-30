@@ -45,7 +45,10 @@ export type PublishSnapshot = Packument | null;
 // mid-way (a restart, a lost connection) rather than one still uploading
 export const ABANDONED_AFTER_MS = 15 * 60_000;
 
-/** The version and tarball a publish body carries, read as Verdaccio reads them. */
+/**
+ * The version and tarball a publish body carries, read as Verdaccio reads them.
+ * Null when the file isn't the one npm makes for that version.
+ */
 export function publishTarget(
   name: string,
   body: unknown,
@@ -55,7 +58,9 @@ export function publishTarget(
   const version = Object.keys(versions ?? {}).at(0);
   const attachment = Object.keys(_attachments ?? {}).at(0);
   if (!version || !attachment) return null;
-  return { name, version, file: path.basename(attachment) };
+  const file = path.basename(attachment);
+  if (file !== `${path.posix.basename(name)}-${version}.tgz`) return null;
+  return { name, version, file };
 }
 
 function isNotFound(err: unknown): boolean {

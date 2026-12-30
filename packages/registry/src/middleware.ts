@@ -298,7 +298,13 @@ export function createPowerhouseRouter(
     sse.addClient(res);
   });
 
-  // Webhook management
+  // Webhook management, for a registry on your own machine. One that others
+  // reach signs people in with Renown; there the operator sets the webhooks
+  // (PH_REGISTRY_WEBHOOKS), and nobody lists or changes them over HTTP.
+  router.use("/-/webhooks", (_req: Request, res: Response, next) => {
+    if (!config.renown) return next();
+    res.status(403).json({ error: "Webhooks are set by the operator" });
+  });
   router.get(
     "/-/webhooks",
     route(async (_req, res) => {
