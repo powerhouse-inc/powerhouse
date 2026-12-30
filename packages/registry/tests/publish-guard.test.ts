@@ -74,6 +74,20 @@ describe("publishTarget", () => {
     ).toEqual({ name: "@scope/pkg", version: "1.0.0", file: "pkg-1.0.0.tgz" });
     expect(publishTarget("pkg", { versions: { "1.0.0": {} } })).toBeNull();
   });
+
+  it("is nothing when the file isn't the one of that version", () => {
+    const body = (file: string) => ({
+      versions: { "9.9.9": {} },
+      _attachments: { [file]: { data: "" } },
+    });
+    for (const file of ["pkg-1.0.0.tgz", "package.json", "../pkg-1.0.0.tgz"]) {
+      expect(publishTarget("pkg", body(file))).toBeNull();
+      expect(publishTarget("@scope/pkg", body(file))).toBeNull();
+    }
+    expect(publishTarget("pkg", body("pkg-9.9.9.tgz"))?.file).toBe(
+      "pkg-9.9.9.tgz",
+    );
+  });
 });
 
 describe("dropVersion", () => {
@@ -297,6 +311,25 @@ describe("a publish whose tarball upload fails", () => {
 
   it("leaves no version behind and lets the retry succeed", async () => {
     expect((await publish("1.0.0")).status).toBe(201);
+
+    // A publish naming another file than its own is refused and changes nothing
+    const published = `${url}/${PKG}/-/${PKG}-1.0.0.tgz`;
+    for (const file of [`${PKG}-1.0.0.tgz`, "package.json"]) {
+      const refused = await fetch(`${url}/${PKG}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          _id: PKG,
+          name: PKG,
+          "dist-tags": {},
+          versions: { "9.9.9": { name: PKG, version: "9.9.9" } },
+          _attachments: { [file]: { data: "" } },
+        }),
+      });
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      expect((await fetch(published)).status).toBe(200);
+      expect(Object.keys((await packument()).versions)).toEqual(["1.0.0"]);
+    }
 
     const proto = localStoragePrototype(path.join(workDir, "probe"));
     const writeTarball = vi
