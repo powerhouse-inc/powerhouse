@@ -1,3 +1,13 @@
+## 6.3.0-dev.40 (2026-12-30)
+
+### 🩹 Fixes
+
+- **reactor-api:** installing a package takes a listed admin, whatever the policy ([#3570](https://github.com/powerhouse-inc/powerhouse/pull/3570))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.39 (2026-12-29)
 
 ### 🚀 Features
