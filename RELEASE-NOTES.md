@@ -1,5 +1,25 @@
 # Release Changelog
 
+## 🚀 **v6.3.19**
+
+A patch release for everybody who runs a Switchboard. Installing a package on a running Switchboard now always takes an administrator.
+
+---
+
+### 🔒 Installing packages (#3570)
+
+- **Only an administrator can install or remove a package over GraphQL**: a signed-in caller whose address is in `ADMINS`. A package's code runs on the host, so this no longer depends on whether sign-in is on.
+- **With sign-in on, nothing changes.** This was already the rule there.
+
+### ⚠️ For everybody who hosts a Switchboard
+
+- **With sign-in off (`AUTH_ENABLED` not set), nobody can install or remove packages over GraphQL any more.** Use `ph install` and restart Switchboard, or turn on sign-in and add your address to `ADMINS`.
+- We recommend this update for every Switchboard that others can reach.
+
+✅ **What to try:** call `installPackage` without signing in. The answer is `Admin access required`.
+
+---
+
 ## 🚀 **v6.3.18**
 
 A patch release for Connect on a phone. 6.3.17 moved the menu to the top, which did not fit the apps: they are built around a bar at the bottom.
