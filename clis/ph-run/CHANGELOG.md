@@ -1,3 +1,7 @@
+## 6.3.19 (2026-12-30)
+
+This was a version bump only for @powerhousedao/ph-run to align it with other projects, there were no code changes.
+
 ## 6.3.19-staging.1 (2026-12-29)
 
 ### 🩹 Fixes

@@ -1,7 +1,7 @@
 {
   "name": "compat",
   "private": true,
-  "version": "6.3.19-staging.1",
+  "version": "6.3.19",
   "publishConfig": {
     "access": "restricted"
   },
