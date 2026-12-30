@@ -1,5 +1,22 @@
 # Release Changelog
 
+## 🚀 **v6.3.20**
+
+A patch release for everybody who runs a package registry.
+
+---
+
+### 🔒 Registry (#3571)
+
+- **A publish has to name the file of its own version**, `<name>-<version>.tgz`. npm and `ph publish` always do.
+- **With Renown sign-in on, webhooks are the operator's to set.** `/-/webhooks` answers 403 there; a registry on your own machine works as before.
+
+### ⚠️ For everybody who hosts a registry
+
+- Update soon if others can reach your registry, and look at the webhooks it has.
+
+---
+
 ## 🚀 **v6.3.19**
 
 A patch release for everybody who runs a Switchboard. Installing a package on a running Switchboard now always takes an administrator.
