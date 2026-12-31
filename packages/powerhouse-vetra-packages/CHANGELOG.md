@@ -1,3 +1,13 @@
+## 6.3.21 (2026-12-31)
+
+### 🩹 Fixes
+
+- **powerhouse-vetra-packages:** the drive explorer shows its documents on a phone ([#3572](https://github.com/powerhouse-inc/powerhouse/pull/3572))
+
+### ❤️ Thank You
+
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.20 (2026-12-30)
 
 This was a version bump only for @powerhousedao/powerhouse-vetra-packages to align it with other projects, there were no code changes.
