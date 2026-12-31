@@ -1,3 +1,15 @@
+## 6.3.0-dev.41 (2026-12-31)
+
+### 🩹 Fixes
+
+- **powerhouse-vetra-packages:** the drive explorer shows its documents on a phone ([#3572](https://github.com/powerhouse-inc/powerhouse/pull/3572))
+- **registry:** a publish names the file of its own version ([#3571](https://github.com/powerhouse-inc/powerhouse/pull/3571))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+- Yasiel Cabrera @YasielCabrera
+
 ## 6.3.0-dev.40 (2026-12-30)
 
 ### 🩹 Fixes

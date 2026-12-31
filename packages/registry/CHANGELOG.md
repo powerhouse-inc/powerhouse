@@ -1,3 +1,13 @@
+## 6.3.0-dev.41 (2026-12-31)
+
+### 🩹 Fixes
+
+- **registry:** a publish names the file of its own version ([#3571](https://github.com/powerhouse-inc/powerhouse/pull/3571))
+
+### ❤️ Thank You
+
+- Frank @froid1911
+
 ## 6.3.0-dev.40 (2026-12-30)
 
 ### 🩹 Fixes

@@ -1,3 +1,7 @@
+## 6.3.0-dev.41 (2026-12-31)
+
+This was a version bump only for ph-cmd to align it with other projects, there were no code changes.
+
 ## 6.3.0-dev.40 (2026-12-30)
 
 ### 🩹 Fixes
