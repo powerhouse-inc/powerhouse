@@ -1,5 +1,20 @@
 # Release Changelog
 
+## 🚀 **v6.3.21**
+
+A patch release for everybody who opens Connect on a phone.
+
+---
+
+### 🐞 Bug Fixes (#3572)
+
+- **A drive without an app of its own opens on a phone.** In a window narrower than 420 pixels, the generic drive explorer failed with "Something went wrong" as soon as the drive had a document. It now shows the documents in one column.
+- **The same fix covers a drive whose app isn't installed**, which falls back to the generic drive explorer, and a wide window made narrow.
+
+**✅ What to try:** open "My local drive" with a document in it on your phone.
+
+---
+
 ## 🚀 **v6.3.20**
 
 A patch release for everybody who runs a package registry.
