@@ -19,7 +19,10 @@ export function FileContentView() {
   const availableWidth = windowSize.innerWidth - USED_SPACE;
   const nodes = useNodesInSelectedDriveOrFolder();
   const fileNodes = nodes.filter((n) => isFileNodeKind(n));
-  const columnCount = Math.floor(availableWidth / (ITEM_WIDTH + GAP)) || 1;
+  const columnCount = Math.max(
+    1,
+    Math.floor(availableWidth / (ITEM_WIDTH + GAP)),
+  );
   const rowCount = Math.ceil(fileNodes.length / columnCount);
 
   const rowVirtualizer = useVirtualizer({
