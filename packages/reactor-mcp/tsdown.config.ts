@@ -12,7 +12,7 @@ export default defineConfig({
   outDir: "dist",
   platform: "node",
   clean: true,
-  dts: { generator: "tsgo" },
+  dts: { generator: "tsgo", tsconfig: "tsconfig.dts.json" },
   plugins: [dtsExportList()],
   sourcemap: true,
 });

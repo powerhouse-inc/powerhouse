@@ -92,6 +92,7 @@ function makeMockResponse() {
     headers: {},
     body: "",
   };
+  res.setHeader = vi.fn().mockReturnValue(res);
   res.writeHead = vi.fn((status: number, headers?: Record<string, string>) => {
     written.status = status;
     if (headers) Object.assign(written.headers, headers);
@@ -242,6 +243,49 @@ describe("setupMcpServer", () => {
       await postRoute.handler(fakeReq, res, body);
       return { req: fakeReq, res };
     }
+
+    it("preserves streaming for ordinary tools and no-store for managed responses", async () => {
+      const { Transport, createTransport } = makeTransportMock();
+      const { adapter, routes } = makeMockAdapter();
+      await setupMcpServer(
+        {
+          client: mockClient,
+          authorizeRequest: () =>
+            Promise.resolve({
+              authorized: true,
+              subject: {},
+              indexRead: () => Promise.resolve(undefined),
+            }),
+        },
+        adapter,
+        Transport,
+      );
+      const read = { method: "tools/call", params: { name: "queryIndex" } };
+      const ordinary = {
+        method: "tools/call",
+        params: { name: "getDocument" },
+      };
+      for (const body of [
+        read,
+        [ordinary, read],
+        { method: "tools/list" },
+        undefined,
+      ]) {
+        const { res } = await invokePost(routes, body);
+        expect(res.setHeader).toHaveBeenCalledWith(
+          "Cache-Control",
+          "private, no-store",
+        );
+        expect(createTransport).toHaveBeenLastCalledWith({
+          sessionIdGenerator: undefined,
+          enableJsonResponse: true,
+        });
+      }
+      await invokePost(routes, ordinary);
+      expect(createTransport).toHaveBeenLastCalledWith({
+        sessionIdGenerator: undefined,
+      });
+    });
 
     it("calls transport.handleRequest with (req, res, body)", async () => {
       const { Transport, handleRequest } = makeTransportMock();

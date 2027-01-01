@@ -21,9 +21,16 @@ import {
 } from "./host-access.js";
 import { SubjectScopedClient } from "./subject-client.js";
 import { ReactorToolError } from "./tools/errors.js";
-import { codegenStatusTool, reactorTools, toMcpTool } from "./tools/index.js";
+import {
+  codegenStatusTool,
+  reactorTools,
+  toMcpTool,
+  indexTools,
+  type IndexToolRead,
+} from "./tools/index.js";
 
 export interface CreateServerOptions {
+  indexRead?: IndexToolRead;
   client: IReactorClient;
   /**
    * The write half the reactor tools and the drive tools write through;
@@ -113,8 +120,15 @@ function refusingUnsignedWrites<T extends { name: string }>(
 }
 
 export function createServer(options: CreateServerOptions): Promise<McpServer> {
-  const { client, syncManager, subject, access, remoteDriveUrls, label } =
-    options;
+  const {
+    client,
+    syncManager,
+    subject,
+    access,
+    remoteDriveUrls,
+    label,
+    indexRead,
+  } = options;
   const codegenStatus = options.codegenStatus ?? getCodegenStatusRegistry();
   const server = new McpServer(
     {
@@ -168,6 +182,9 @@ export function createServer(options: CreateServerOptions): Promise<McpServer> {
     ? { address: subject.address, ...(label ? { label } : {}) }
     : null;
   const tools = [
+    ...(indexRead
+      ? indexTools.map((tool) => toMcpTool(tool, { client: indexRead }))
+      : []),
     ...[
       ...reactorTools({ codegenStatus }),
       codegenStatusTool(codegenStatus),

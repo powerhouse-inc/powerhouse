@@ -1,4 +1,5 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { isIndexError, indexFailure } from "document-model";
 import type { z } from "zod";
 import type { ReactorToolClient } from "./client.js";
 import { ReactorToolError, toReactorToolError } from "./errors.js";
@@ -103,6 +104,19 @@ export function toMcpTool<D extends AnyToolDefinition<C>, C>(
           structuredContent: result,
         };
       } catch (error) {
+        if (isIndexError(error)) {
+          const failure = indexFailure(error).toJSON();
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: `Error: ${failure.code}: ${failure.message} Repair: ${failure.repair}`,
+              },
+            ],
+            _meta: { error: failure },
+          };
+        }
         const toolError = toReactorToolError(error);
         return {
           isError: true,
@@ -152,6 +166,7 @@ export function toAiSdkTools<D extends AnyToolDefinition<C>, C>(
             signal: options?.abortSignal ?? ctx.signal,
           })) as z.infer<D["outputSchema"]>;
         } catch (error) {
+          if (isIndexError(error)) throw indexFailure(error);
           const toolError = toReactorToolError(error);
           throw new ReactorToolError(
             toolError.code,

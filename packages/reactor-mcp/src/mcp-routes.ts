@@ -27,6 +27,7 @@ import type { RemoteDriveAllowlist } from "./admin-tools.js";
 import type { McpAccess } from "./host-access.js";
 import { logger } from "./logger.js";
 import { createServer } from "./server.js";
+import { indexTools, type IndexToolRead } from "./tools/indexes.js";
 
 /**
  * How a host that issues tokens answers a request it turns away (RFC 6750 3,
@@ -44,6 +45,7 @@ export type McpChallenge = {
  * credential was seen.
  */
 export type McpGrant = {
+  indexRead?: IndexToolRead;
   subject: AuthSubject;
   access?: McpAccess;
   label?: string;
@@ -80,6 +82,23 @@ export const DOCUMENT_WRITE_TOOLS: ReadonlySet<string> = new Set([
   "addDrive",
   "deleteDrive",
 ]);
+
+function indexRequest(body: unknown): boolean {
+  const messages: unknown[] = Array.isArray(body) ? body : [body];
+  return messages.some((message) => {
+    if (!message || typeof message !== "object" || !("method" in message))
+      return false;
+    if (message.method === "tools/list") return true;
+    if (message.method !== "tools/call" || !("params" in message)) return false;
+    const { params } = message;
+    return (
+      !!params &&
+      typeof params === "object" &&
+      "name" in params &&
+      indexTools.some((tool) => tool.name === params.name)
+    );
+  });
+}
 
 /** The document-writing tool a JSON-RPC message (or batch) calls, if any. */
 function documentWriteCall(
@@ -161,6 +180,7 @@ const INTERNAL_SERVER_ERROR = jsonRpcError("Internal server error", -32603);
 /** @internal Injected in tests to avoid relying on constructor mock semantics. */
 type TransportFactory = (opts: {
   sessionIdGenerator: undefined;
+  enableJsonResponse?: boolean;
 }) => InstanceType<typeof StreamableHTTPServerTransport>;
 
 type NodeRouteHandler = (
@@ -187,6 +207,7 @@ function withAuthorization(
   signsWrites: SetupMcpServerOptions["signsWrites"],
 ): NodeRouteHandler {
   return async (req: IncomingMessage, res: ServerResponse, body?: unknown) => {
+    res.setHeader("Cache-Control", "private, no-store");
     let result: McpAuthorizationResult;
     try {
       result = await authorize(req);
@@ -270,10 +291,18 @@ export function setupMcpServer(
             syncManager: options.syncManager,
             subject: grant.subject,
             access: grant.access,
+            ...(grant.indexRead && { indexRead: grant.indexRead }),
             ...(grant.label ? { label: grant.label } : {}),
             remoteDriveUrls: options.remoteDriveUrls,
           });
-          const transport = createTransport({ sessionIdGenerator: undefined });
+          // The SDK replaces Cache-Control on SSE responses. Managed reads
+          // return one JSON result and keep the host's no-store directive.
+          const managed =
+            grant.indexRead && (body === undefined || indexRequest(body));
+          const transport = createTransport({
+            sessionIdGenerator: undefined,
+            ...(managed && { enableJsonResponse: true }),
+          });
           res.on("close", () => {
             void transport.close();
             void server.close();
