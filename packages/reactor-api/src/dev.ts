@@ -41,12 +41,13 @@ async function main() {
 
   const initializeClient = async (
     documentModels: DocumentModelModule[],
-    _dependencies: ClientInitializerDependencies,
+    { indexPackages }: ClientInitializerDependencies,
   ) => {
     const eventBus = new EventBus();
     const builder = new ReactorBuilder()
       .withEventBus(eventBus)
       .withDocumentModelSources(documentModels)
+      .withModelIndexes(...indexPackages)
       .withChannelScheme(ChannelScheme.SWITCHBOARD);
 
     const module = await new ReactorClientBuilder()

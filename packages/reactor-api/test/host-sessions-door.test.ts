@@ -15,6 +15,7 @@ import {
 import {
   hostSessionFile,
   hostSessionUsedFile,
+  hostSessionsDir,
   mintHostSessionToken,
   newHostSession,
   parseHostSessionToken,
@@ -30,7 +31,7 @@ import {
   type PowerhouseVerifiableCredential,
 } from "@renown/sdk/node";
 import { childLogger } from "document-model";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import fs, { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -392,6 +393,84 @@ describe("a host session token at the door", () => {
         authorization: `Bearer ${token}`,
       }),
     ).rejects.toThrow(/withdrawn/);
+  });
+
+  it.each(["silent", "unavailable"])(
+    "reports removal once when the folder watcher is %s",
+    async (mode) => {
+      const { session, token } = await approved();
+      const watchFolder = fs.watch;
+      const watch = vi.spyOn(fs, "watch");
+      if (mode === "silent") {
+        // A real handle without a callback models a dropped notification.
+        watch.mockReturnValueOnce(watchFolder(dataDir));
+      } else {
+        watch.mockImplementationOnce(() => {
+          throw new Error("No file events on this volume");
+        });
+      }
+      const claims: string[] = [];
+      sessions.onGone((claim) => claims.push(claim.sessionDid));
+      expect(watch).toHaveBeenCalledOnce();
+      expect((await sessions.verify(token)).ok).toBe(true);
+      rmSync(hostSessionFile(dataDir, session.id));
+      await vi.waitFor(() => expect(claims).toEqual([session.did]), {
+        timeout: 5000,
+      });
+      expect((await sessions.verify(token)).ok).toBe(false);
+      expect(claims).toEqual([session.did]);
+    },
+  );
+
+  it.each(["file", "directory"])(
+    "stops watching after the last subscriber and reconciles a missing %s on resubscribe",
+    async (missing) => {
+      const { session, token } = await approved();
+      expect((await sessions.verify(token)).ok).toBe(true);
+      vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      try {
+        const first = sessions.onGone(() => {});
+        const second = sessions.onGone(() => {});
+        expect(vi.getTimerCount()).toBe(1);
+        first();
+        expect(vi.getTimerCount()).toBe(1);
+        second();
+        expect(vi.getTimerCount()).toBe(0);
+        if (missing === "file") rmSync(hostSessionFile(dataDir, session.id));
+        else rmSync(hostSessionsDir(dataDir), { recursive: true });
+        const claims: string[] = [];
+        sessions.onGone((claim) => claims.push(claim.sessionDid));
+        vi.advanceTimersByTime(2000);
+        expect(claims).toEqual([session.did]);
+        sessions.close();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        sessions.close();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("respects disabled folder watching and still rechecks the file on use", async () => {
+    const { session, token } = await approved();
+    const manual = new HostSessions({ dataDir, verifier, watch: false });
+    const claims: string[] = [];
+    expect((await manual.verify(token)).ok).toBe(true);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const watch = vi.spyOn(fs, "watch");
+      manual.onGone((claim) => claims.push(claim.sessionDid));
+      rmSync(hostSessionFile(dataDir, session.id));
+      vi.advanceTimersByTime(5000);
+      expect(claims).toEqual([]);
+      expect(watch).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      expect((await manual.verify(token)).ok).toBe(false);
+      expect(claims).toEqual([session.did]);
+    } finally {
+      manual.close();
+      vi.useRealTimers();
+    }
   });
 
   it("closes what a removed session file held open", async () => {

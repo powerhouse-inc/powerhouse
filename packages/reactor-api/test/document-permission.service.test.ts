@@ -31,6 +31,25 @@ describe("DocumentPermissionService", () => {
     const userAddress = "0xUser1";
     const adminAddress = "0xAdmin";
 
+    it("advances the permission revision before listeners observe each change", async () => {
+      const observed: string[] = [];
+      const start = service.revision;
+      const stop = service.onChange(() => observed.push(service.revision));
+      await service.grantPermission(
+        documentId,
+        userAddress,
+        "READ",
+        adminAddress,
+      );
+      const allowed = service.revision;
+      await service.getUserPermission(documentId, userAddress);
+      expect(service.revision).toBe(allowed);
+      await service.revokePermission(documentId, userAddress);
+      stop();
+      expect(observed).toEqual([allowed, service.revision]);
+      expect(new Set([start, ...observed]).size).toBe(3);
+    });
+
     describe("grantPermission", () => {
       it("should grant READ permission to a user", async () => {
         const result = await service.grantPermission(

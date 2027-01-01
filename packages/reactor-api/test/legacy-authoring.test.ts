@@ -1,9 +1,7 @@
 import { DEPRECATIONS_WARNED_ENV } from "@powerhousedao/shared/clis/deprecations";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
-import { gql } from "graphql-tag";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BaseSubgraph } from "../src/graphql/base-subgraph.js";
-import { defineIndexSubgraph } from "../src/graphql/index-subgraph.js";
 import type { SubgraphClass } from "../src/graphql/types.js";
 import {
   isLegacySubgraphClass,
@@ -45,23 +43,10 @@ class SearchSubgraph extends BaseSubgraph {
   override name = "search";
 }
 
-const MailIndexSubgraph = defineIndexSubgraph({
-  name: "mail",
-  typeDefs: gql`
-    type MailQueries {
-      version: String!
-    }
-    type Query {
-      mail: MailQueries!
-    }
-  `,
-  index: () => ({}),
-  access: {
-    scope: { drive: "driveId" },
-    fields: { "MailQueries.version": { public: true } },
-  },
-  queries: { "MailQueries.version": () => "1" },
-}) as SubgraphClass;
+const retiredIndex = Symbol.for("powerhouse.subgraph.index");
+class MailIndexSubgraph extends BaseSubgraph {
+  static readonly [retiredIndex] = true;
+}
 
 function makeLoader() {
   const documentModels = new Map<string, DocumentModelModule[]>();
@@ -114,10 +99,10 @@ describe("isLegacySubgraphClass", () => {
     expect(isLegacySubgraphClass(value)).toBe(false);
   });
 
-  it("is false for the class defineIndexSubgraph returns and for a class that extends it", () => {
+  it("includes retired index classes and their subclasses", () => {
     class Extended extends MailIndexSubgraph {}
-    expect(isLegacySubgraphClass(MailIndexSubgraph)).toBe(false);
-    expect(isLegacySubgraphClass(Extended)).toBe(false);
+    expect(isLegacySubgraphClass(MailIndexSubgraph)).toBe(true);
+    expect(isLegacySubgraphClass(Extended)).toBe(true);
   });
 });
 
@@ -266,11 +251,13 @@ describe("the package manager's development warning for legacy authoring", () =>
     expect(warnings()).toEqual([]);
   });
 
-  it("is silent for an index subgraph", async () => {
+  it("warns about a bundled legacy index class", async () => {
     const fake = makeLoader();
     fake.subgraphs.set(PROJECT, [MailIndexSubgraph]);
     await devHost(fake).init();
-    expect(warnings()).toEqual([]);
+    expect(warnings()).toEqual([
+      SUBGRAPHS_ONLY.replace("SearchSubgraph", "MailIndexSubgraph"),
+    ]);
   });
 
   it("is silent on reloads of the same project, also when its legacy modules change", async () => {

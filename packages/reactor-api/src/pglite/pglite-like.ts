@@ -1,3 +1,5 @@
+/// <reference types="emscripten" preserve="true" />
+
 import type { QueryOptions, Results } from "@electric-sql/pglite";
 
 /**

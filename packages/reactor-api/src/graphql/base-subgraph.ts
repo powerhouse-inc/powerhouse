@@ -8,11 +8,8 @@ import type {
 } from "@powerhousedao/reactor";
 import type { IAttachmentClient } from "@powerhousedao/reactor-attachments/client";
 import type { AuthSubject } from "@powerhousedao/shared/document-model";
-import type {
-  GraphQLManager,
-  ISubgraph,
-  SubgraphArgs,
-} from "@powerhousedao/reactor-api";
+import type { GraphQLManager } from "./graphql-manager.js";
+import type { Context, ISubgraph, SubgraphArgs } from "./types.js";
 import type { DocumentNode } from "graphql";
 import { ForbiddenError, AuthenticationRequiredError } from "./errors.js";
 import { gql } from "graphql-tag";
@@ -26,12 +23,6 @@ import { createCanonicalDocumentIdResolver } from "../services/canonical-documen
 import type { IAttachmentClientProvider } from "../services/authorized-attachment.service.js";
 import type { DocumentPermissionService } from "../services/document-permission.service.js";
 import {
-  isDocumentListed,
-  type ReadableDocumentsLike,
-  type ReadableFilter,
-} from "../services/readable-documents.js";
-import type { Kysely } from "kysely";
-import {
   createCredentialInvalidator,
   type ICredentialInvalidator,
 } from "../services/auth.service.js";
@@ -40,25 +31,8 @@ import {
   readOnlyClients,
   type RequestClients,
 } from "./request-clients.js";
-import type { Context } from "./types.js";
 
-/**
- * Stands in for a client the subgraph was not given: any use names what to
- * use instead rather than failing on `undefined`.
- */
-function missingClient<TClient extends object>(
-  name: string,
-  hint: string,
-): TClient {
-  return new Proxy({} as TClient, {
-    get(_target, property) {
-      if (property === "then" || typeof property === "symbol") {
-        return undefined;
-      }
-      throw new Error(`${name}.${String(property)}: ${hint}`);
-    },
-  });
-}
+import { missingClient } from "./missing-client.js";
 
 /**
  * The subject a request reads as: its address and the app key its token
@@ -102,13 +76,6 @@ export class BaseSubgraph implements ISubgraph {
   documentPermissionService?: DocumentPermissionService;
   authorizationService: IAuthorizationService;
   syncServingGate?: SyncScopeGate;
-  /**
-   * The readable-documents read model (`services/readable-documents.ts`):
-   * the host ACL's read closure as rows an index table joins on. Absent on
-   * a host that does not serve it; `readableFilter` then fails closed for
-   * every caller but a listed admin.
-   */
-  readableDocuments?: ReadableDocumentsLike;
   /**
    * The host's credential cache, for a package that revokes credentials:
    * call `this.credentials.invalidateCredential(address, chainId?, appDid?)`
@@ -163,7 +130,6 @@ export class BaseSubgraph implements ISubgraph {
     this.documentPermissionService = args.documentPermissionService;
     this.authorizationService = args.authorizationService;
     this.syncServingGate = args.syncServingGate;
-    this.readableDocuments = args.readableDocuments;
     this.path = args.path ?? "";
     this.#attachments = args.attachments;
     this.credentials =
@@ -341,39 +307,6 @@ export class BaseSubgraph implements ISubgraph {
    */
   isListedAdmin(ctx: Context): boolean {
     return this.authorizationService.isOperator(ctx.user?.address);
-  }
-
-  /**
-   * The readable-documents filter for this request's caller, for a query
-   * over an index table keyed by document (`applyReadableFilter`). Without
-   * the read model only a listed admin reads anything: an index must never
-   * serve more than the host would.
-   */
-  readableFilter(ctx: Context): ReadableFilter {
-    if (this.readableDocuments) {
-      return this.readableDocuments.filterFor(ctx.user?.address);
-    }
-    return this.isListedAdmin(ctx) ? { kind: "all" } : { kind: "none" };
-  }
-
-  /**
-   * The row filter for an index query scoped to one document (its drive or
-   * folder): `none` when the caller may not read the scope itself, the
-   * caller's `readableFilter` otherwise. One call per resolver, then
-   * `applyReadableFilter` on every query it runs.
-   */
-  async indexAccess(
-    ctx: Context,
-    scopeDocumentId: string,
-  ): Promise<ReadableFilter> {
-    const filter = this.readableFilter(ctx);
-    if (filter.kind !== "ids") return filter;
-    const listed = await isDocumentListed(
-      this.relationalDb as unknown as Kysely<unknown>,
-      filter,
-      scopeDocumentId,
-    );
-    return listed ? filter : { kind: "none" };
   }
 
   /**

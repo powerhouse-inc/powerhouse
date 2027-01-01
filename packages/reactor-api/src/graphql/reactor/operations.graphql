@@ -270,6 +270,63 @@ query GetJobStatus($jobId: String!) {
   }
 }
 
+query GetConsistencyTokenFields {
+  __type(name: "ConsistencyToken") {
+    fields {
+      name
+    }
+  }
+  mutations: __type(name: "Mutation") {
+    fields {
+      name
+    }
+  }
+}
+
+fragment JobInfoWithBarrier on JobInfo {
+  ...JobInfoFields
+  consistencyToken {
+    indexBarrier
+  }
+}
+
+query GetJobStatusWithBarrier($jobId: String!) {
+  jobStatus(jobId: $jobId) {
+    ...JobInfoWithBarrier
+  }
+}
+
+query InspectIndexes($formatVersion: Int!) {
+  inspectIndexes(formatVersion: $formatVersion)
+}
+
+query ExplainIndex($request: ReactorIndexRequest!, $probe: ReactorIndexProbe) {
+  explainIndex(request: $request, probe: $probe)
+}
+
+fragment ReactorIndexPageFields on ReactorIndexPage {
+  results
+  coverage
+  partial
+  nextCursor
+  ranking
+}
+
+query QueryIndex($request: ReactorIndexRequest!) {
+  queryIndex(request: $request) {
+    ...ReactorIndexPageFields
+  }
+}
+
+subscription SubscribeIndex($request: ReactorIndexRequest!) {
+  subscribeIndex(request: $request) {
+    invalidated
+    page {
+      ...ReactorIndexPageFields
+    }
+  }
+}
+
 query GetDocumentServed($idOrSlug: String!, $view: ViewFilterInput) {
   documentServed(idOrSlug: $idOrSlug, view: $view)
 }
@@ -375,6 +432,41 @@ query EvaluateActions(
 }
 
 # Mutation operations
+mutation CreateDocumentWithBarrier(
+  $document: JSONObject!
+  $parentIdOrSlug: String
+) {
+  createDocumentWithBarrier(
+    document: $document
+    parentIdOrSlug: $parentIdOrSlug
+  ) {
+    document {
+      ...PHDocumentFields
+    }
+    indexBarrier
+  }
+}
+
+mutation DeleteDocumentWithBarrier(
+  $idOrSlug: String!
+  $propagate: PropagationMode
+  $signedDelete: ActionInput
+) {
+  deleteDocumentWithBarrier(
+    idOrSlug: $idOrSlug
+    propagate: $propagate
+    signedDelete: $signedDelete
+  ) {
+    indexBarrier
+  }
+}
+
+mutation CombineIndexBarriers($formatVersion: Int!, $references: [String!]!) {
+  combineIndexBarriers(formatVersion: $formatVersion, references: $references) {
+    indexBarrier
+  }
+}
+
 mutation CreateDocument($document: JSONObject!, $parentIdOrSlug: String) {
   createDocument(document: $document, parentIdOrSlug: $parentIdOrSlug) {
     ...PHDocumentFields
@@ -424,6 +516,31 @@ mutation ExecuteBatch($jobs: [ExecutionJobInput!]!) {
       key
       job {
         ...JobInfoFields
+      }
+    }
+  }
+}
+
+mutation MutateDocumentAsyncWithBarrier(
+  $documentIdOrSlug: String!
+  $actions: [ActionInput!]!
+  $branch: String
+) {
+  mutateDocumentAsync: executeAsync(
+    documentIdOrSlug: $documentIdOrSlug
+    actions: $actions
+    branch: $branch
+  ) {
+    ...JobInfoWithBarrier
+  }
+}
+
+mutation ExecuteBatchWithBarrier($jobs: [ExecutionJobInput!]!) {
+  executeBatch(jobs: $jobs) {
+    jobs {
+      key
+      job {
+        ...JobInfoWithBarrier
       }
     }
   }

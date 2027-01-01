@@ -231,6 +231,10 @@ type ConsistencyToken {
   version: Int!
   createdAtUtcIso: String!
   coordinates: [ConsistencyCoordinate!]!
+  """
+  An opaque proof for managed reads by the writer.
+  """
+  indexBarrier: String
 }
 
 """
@@ -2540,6 +2544,19 @@ type Mutation {
   way to do that, it answers with what to do by hand.
   """
   inspectionReclaimKeyframeSpace: InspectionKeyframeReclaim!
+  createDocumentWithBarrier(
+    document: JSONObject!
+    parentIdOrSlug: String
+  ): ReactorCreateReceipt!
+  deleteDocumentWithBarrier(
+    idOrSlug: String!
+    propagate: PropagationMode
+    signedDelete: ActionInput
+  ): ReactorWriteBarrier!
+  combineIndexBarriers(
+    formatVersion: Int!
+    references: [String!]!
+  ): ReactorWriteBarrier!
   createDocument(
     document: JSONObject!
     parentIdOrSlug: String
@@ -2873,6 +2890,12 @@ type Query {
   The running or latest reclaim of the Keyframe table's disk space.
   """
   inspectionKeyframeReclaim: InspectionKeyframeReclaim
+  inspectIndexes(formatVersion: Int!): JSONObject!
+  explainIndex(
+    request: ReactorIndexRequest!
+    probe: ReactorIndexProbe
+  ): JSONObject!
+  queryIndex(request: ReactorIndexRequest!): ReactorIndexPage!
   documentModels(
     namespace: String
     paging: PagingInput
@@ -2999,6 +3022,54 @@ type Query {
   system: SystemInfo!
 }
 
+type ReactorCreateReceipt {
+  document: PHDocument!
+  indexBarrier: String
+}
+
+"""
+Exactly one owner: a model version or a package.
+"""
+input ReactorIndexId {
+  documentType: String
+  version: Int
+  packageName: String
+  name: String!
+}
+
+type ReactorIndexPage {
+  results: [JSONObject!]!
+  coverage: String!
+  partial: Boolean!
+  nextCursor: String
+  ranking: JSONObject
+}
+
+input ReactorIndexProbe {
+  documentId: String!
+  arm: Int
+}
+
+"""
+The host resolves the public ID. Options must match its admitted signature.
+"""
+input ReactorIndexRequest {
+  formatVersion: Int!
+  id: ReactorIndexId!
+  planDigest: String!
+  kind: String!
+  options: JSONObject!
+  consistencyToken: String
+}
+
+"""
+An initial authorized page, then at most one data-free invalidation.
+"""
+type ReactorIndexUpdate {
+  page: ReactorIndexPage
+  invalidated: Boolean!
+}
+
 """
 What this reactor reports about itself. access is null unless the caller is
 one of the host's admins.
@@ -3111,6 +3182,10 @@ type ReactorStorageFacts {
   selfHeal: Boolean!
 }
 
+type ReactorWriteBarrier {
+  indexBarrier: String
+}
+
 """
 A sync remote of this host: one drive collection synced with one peer.
 """
@@ -3173,6 +3248,7 @@ type SignerUser {
 }
 
 type Subscription {
+  subscribeIndex(request: ReactorIndexRequest!): ReactorIndexUpdate!
   documentChanges(
     search: SearchFilterInput
     view: ViewFilterInput

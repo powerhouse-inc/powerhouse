@@ -3,7 +3,7 @@ import type {
   GqlDriveDocument,
   GqlOperation,
   SubgraphClass,
-} from "@powerhousedao/reactor-api";
+} from "./types.js";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import type {
   Operation,

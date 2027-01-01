@@ -50,4 +50,9 @@ describe("document-model module acceptance", () => {
 
     expect(extractDocumentModels(namespace)).toEqual([model]);
   });
+
+  it("does not install a package plan map as a model", () => {
+    const indexes = { documentModel: { name: "documentModel" } };
+    expect(extractDocumentModels({ indexes, Ticket: model })).toEqual([model]);
+  });
 });

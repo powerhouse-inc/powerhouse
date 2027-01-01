@@ -19,6 +19,7 @@ import type {
   AdapterRouteHandle,
   TlsOptions,
 } from "./types.js";
+import { disconnectSignal } from "./disconnect.js";
 import { bindNodeRequest } from "../../http/node-request.js";
 import { normalizePath } from "./path-normalize.js";
 import { runNodeHandler, type NodeHandler } from "./run-node-handler.js";
@@ -389,7 +390,12 @@ async function serveFetchHandler(
   }
   const response = await handler(
     bindNodeRequest(
-      new Request(url, { method: req.method, headers, body }),
+      new Request(url, {
+        method: req.method,
+        headers,
+        body,
+        signal: disconnectSignal(reply.raw),
+      }),
       req.raw,
     ),
   );

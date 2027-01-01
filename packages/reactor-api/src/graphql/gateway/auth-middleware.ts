@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { AuthContext, AuthService } from "../../services/auth.service.js";
 import { runAsCaller } from "../../services/host-session-scope.js";
+import { scopeOf, setRequestScope } from "../indexes/context.js";
+import type { IndexRequest } from "../indexes/request.js";
 import type { FetchHandler } from "./types.js";
 
 export type AuthFetchMiddleware = (handler: FetchHandler) => FetchHandler;
@@ -27,6 +29,17 @@ export function setAuthContext(
   authContextMap.set(request, context);
 }
 
+const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** Whether a sub-request to `url` stays on this computer (the host's own mount). */
+export function loopbackUrl(url: string | undefined): boolean {
+  try {
+    return url !== undefined && LOOPBACK_HOSTNAMES.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The header a supergraph's sub-request to this host's own subgraph mount
  * carries the front request's verdict in: a handle, made for that one
@@ -42,7 +55,10 @@ export const HANDED_AUTH_HEADER = "x-powerhouse-handed-auth";
 const HANDOVER_TTL_MS = 60_000;
 
 /** Handles in the order they were made, so the oldest expire first. */
-const handovers = new Map<string, { auth: AuthContext; expiresAt: number }>();
+const handovers = new Map<
+  string,
+  { auth: AuthContext; expiresAt: number; scope?: IndexRequest }
+>();
 
 /** The door's verdict a request context was built with (enumerable, so a cloned context keeps it). */
 const CONTEXT_AUTH = Symbol("powerhouse.contextAuth");
@@ -75,7 +91,11 @@ export function handOverContextAuth(context: object): string | undefined {
     handovers.delete(handle);
   }
   const handle = randomBytes(32).toString("base64url");
-  handovers.set(handle, { auth, expiresAt: now + HANDOVER_TTL_MS });
+  handovers.set(handle, {
+    auth,
+    expiresAt: now + HANDOVER_TTL_MS,
+    scope: scopeOf(context),
+  });
   return handle;
 }
 
@@ -91,7 +111,9 @@ function takeHandedAuth(request: globalThis.Request): AuthContext | undefined {
   const entry = handovers.get(handle);
   if (!entry) return undefined;
   handovers.delete(handle);
-  return entry.expiresAt > Date.now() ? entry.auth : undefined;
+  if (entry.expiresAt <= Date.now()) return;
+  if (entry.scope) setRequestScope(request, entry.scope);
+  return entry.auth;
 }
 
 /**

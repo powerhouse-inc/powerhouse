@@ -1,7 +1,5 @@
-import type {
-  ProcessorFactoryBuilder,
-  SubgraphClass,
-} from "@powerhousedao/reactor-api";
+import type { ProcessorFactoryBuilder } from "../types.js";
+import type { SubgraphClass } from "../graphql/types.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -210,7 +208,7 @@ export function debounce<R>(func: () => Promise<R>, delay = 250) {
     }
   };
 
-  return (immediate = false): Promise<R> => {
+  const schedule = (immediate = false): Promise<R> => {
     clearTimeout(timer);
     return new Promise<R>((resolve, reject) => {
       waiting.push({ resolve, reject });
@@ -221,6 +219,16 @@ export function debounce<R>(func: () => Promise<R>, delay = 250) {
       }
     });
   };
+
+  return Object.assign(schedule, {
+    cancel(value: R) {
+      clearTimeout(timer);
+      timer = undefined;
+      const callers = waiting;
+      waiting = [];
+      for (const caller of callers) caller.resolve(value);
+    },
+  });
 }
 
 export function isSubpath(parent: string, dir: string) {

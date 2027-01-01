@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import { RouteLease } from "../../src/http/route-service.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ExpressHttpAdapter } from "../../src/graphql/gateway/adapter-http-express.js";
 import { createRelationalDb } from "@powerhousedao/shared/processors";
@@ -744,6 +745,36 @@ describe("WebhookService", () => {
     // every provider — but nothing on this host can serve it yet.
     const res = await fetch(`${url}/webhooks/${token}`, { method: "POST" });
     expect(res.status).toBe(503);
+  });
+
+  it("keeps the active registration when another owner or a late hook tries to claim it", async () => {
+    const spec = (body: string) => ({
+      name: "events",
+      onRequest: () => ({ status: 200, body }),
+    });
+    const first = new RouteLease(scope());
+    first.stage();
+    const endpoints = await first.http.webhooks.register(spec("first"));
+    const { token } = await endpoints.endpointFor("doc");
+    first.commit();
+    const contender = new RouteLease(scope());
+    contender.stage();
+    await expect(
+      contender.http.webhooks.register(spec("other")),
+    ).rejects.toThrow(/already registered/);
+    await expect(scope().webhooks.register(spec("unscoped"))).rejects.toThrow(
+      /already registered/,
+    );
+    contender.close();
+    const late = first.http.webhooks.register(spec("late"));
+    first.close();
+    await late;
+    const result = await fetch(`${url}/webhooks/${token}`, { method: "POST" });
+    expect(result.status).toBe(503);
+    await result.text();
+    await scope().webhooks.register(spec("processor"));
+    const last = await fetch(`${url}/webhooks/${token}`, { method: "POST" });
+    expect(await last.text()).toBe("processor");
   });
 
   it("keeps the same token after the package re-registers", async () => {

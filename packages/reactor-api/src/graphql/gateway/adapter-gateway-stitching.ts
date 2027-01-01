@@ -21,6 +21,7 @@ import {
 import type http from "node:http";
 import type { ILogger } from "document-model";
 import type { Context } from "../types.js";
+import { SubgraphHandlers } from "./subgraph-handlers.js";
 import { createApolloFetchHandler } from "./adapter-gateway-apollo.js";
 import type {
   FetchHandler,
@@ -420,9 +421,16 @@ export function mergeSubgraphSchemas(
  */
 export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
   readonly #logger: ILogger;
+  #lifetime = 0;
   readonly #policy: StitchConflictPolicy;
 
-  readonly #servers: ApolloServer<Context>[] = [];
+  readonly #servers = new SubgraphHandlers();
+  #schema?: GraphQLSchema;
+
+  supergraphSchema(): GraphQLSchema | undefined {
+    return this.#schema;
+  }
+
   #supergraphServer: ApolloServer<Context> | null = null;
   #handler: FetchHandler | null = null;
   #httpServer: http.Server | null = null;
@@ -443,9 +451,16 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
     schema: GraphQLSchema,
     contextFactory: GatewayContextFactory<Context>,
   ): Promise<FetchHandler> {
+    const lifetime = this.#lifetime;
     const server = await this.#makeServer(schema);
-    this.#servers.push(server);
-    return createApolloFetchHandler(server, contextFactory);
+    if (lifetime !== this.#lifetime) {
+      await server.stop();
+      throw new Error("Gateway stopped while starting a subgraph.");
+    }
+    return this.#servers.track(
+      createApolloFetchHandler(server, contextFactory),
+      () => server.stop(),
+    );
   }
 
   async createSupergraphHandler(
@@ -461,18 +476,31 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
     this.#httpServer = httpServer;
     this.#contextFactory = contextFactory;
 
-    const server = await this.#buildSupergraphServer(getSubgraphs());
-    return this.#installSupergraphServer(server);
+    const lifetime = this.#lifetime;
+    const { server, schema } =
+      await this.#buildSupergraphServer(getSubgraphs());
+    if (lifetime !== this.#lifetime) {
+      await server.stop();
+      throw new Error("Gateway stopped while starting the supergraph.");
+    }
+    return this.#installSupergraphServer(server, schema);
   }
 
   async updateSupergraph(): Promise<void> {
+    const lifetime = this.#lifetime;
     if (!this.#getSubgraphs || !this.#contextFactory) {
       // Not yet initialized - no-op.
       return;
     }
-    const server = await this.#buildSupergraphServer(this.#getSubgraphs());
+    const { server, schema } = await this.#buildSupergraphServer(
+      this.#getSubgraphs(),
+    );
+    if (lifetime !== this.#lifetime) {
+      await server.stop();
+      return;
+    }
     const old = this.#supergraphServer;
-    this.#installSupergraphServer(server);
+    this.#installSupergraphServer(server, schema);
     // The handler swap above is atomic: new requests use the new server,
     // in-flight requests on the old one finish normally.
     if (old) {
@@ -481,13 +509,14 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
   }
 
   async stop(): Promise<void> {
-    await Promise.all(this.#servers.map((s) => s.stop()));
-    this.#servers.length = 0;
+    this.#lifetime++;
+    await this.#servers.stop();
 
     if (this.#supergraphServer) {
       await this.#supergraphServer.stop();
       this.#supergraphServer = null;
     }
+    this.#schema = undefined;
     this.#handler = null;
     // Same as the Apollo adapter: clearing these makes a later
     // updateSupergraph() a no-op instead of resurrecting a stopped adapter.
@@ -524,9 +553,7 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
     return server;
   }
 
-  async #buildSupergraphServer(
-    all: SubgraphDefinition[],
-  ): Promise<ApolloServer<Context>> {
+  async #buildSupergraphServer(all: SubgraphDefinition[]) {
     let subgraphs = filterBuildableSubgraphs(all, this.#logger);
     if (subgraphs.length === 0 && all.length > 0) {
       // Excluding every subgraph would trade one subgraph's error for a
@@ -557,13 +584,18 @@ export class StitchingGatewayAdapter implements IGatewayAdapter<Context> {
     }
     const resolvers = mergeSubgraphResolvers(subgraphs, this.#policy);
     const schema = buildMergedSchema(typeDefs, resolvers, this.#logger);
-    return this.#makeServer(schema);
+    const server = await this.#makeServer(schema);
+    return { server, schema };
   }
 
-  #installSupergraphServer(server: ApolloServer<Context>): FetchHandler {
+  #installSupergraphServer(
+    server: ApolloServer<Context>,
+    schema: GraphQLSchema,
+  ): FetchHandler {
     if (this.#contextFactory === null) {
       throw new Error("Supergraph context factory not set");
     }
+    this.#schema = schema;
     this.#supergraphServer = server;
     const handler = createApolloFetchHandler(server, this.#contextFactory);
     this.#handler = handler;

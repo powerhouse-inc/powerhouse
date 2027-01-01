@@ -2,7 +2,14 @@ import {
   parseAttachmentStorageConfig,
   type AttachmentStorageConfig,
 } from "@powerhousedao/reactor-attachments";
-import { childLogger, type ILogger } from "document-model";
+import type { GraphQLCaller } from "./graphql/types.js";
+import {
+  childLogger,
+  type ILogger,
+  type IndexDependency,
+  type IndexHandle,
+  type IndexId,
+} from "document-model";
 import type { GatewayAdapterType } from "./graphql/gateway/factory.js";
 import { resolveWsCredentialRecheckIntervalMs } from "./graphql/ws-credential-monitor.js";
 import {
@@ -13,8 +20,54 @@ import { DEFAULT_PERMISSION_CACHE_TTL_MS } from "./services/permission-cache.js"
 
 type Env = Readonly<Record<string, string | undefined>>;
 
+export type IndexAudienceReference = {
+  readonly policy: string;
+  readonly version: number;
+};
+export type IndexRoute =
+  | {
+      readonly kind: "graphql";
+      readonly fields: readonly (readonly [
+        subgraph: string,
+        coordinate: string,
+      ])[];
+    }
+  | {
+      readonly kind: "typed" | "workflow" | "tool" | "routed";
+      readonly plans: readonly IndexId[];
+    };
+type IndexPolicyDecision = boolean | Promise<boolean>;
+
+export type IndexRoutesConfig = {
+  /** A synchronous, monotonic revision covering mutable route, field and source decisions. */
+  readonly authorizationRevision?: (
+    user: GraphQLCaller | undefined,
+  ) => string | number;
+  readonly routes?: readonly IndexRoute[];
+  readonly audiences?: Readonly<Record<string, IndexAudienceReference>>;
+  readonly resolvePolicy?: (
+    ref: IndexAudienceReference,
+  ) => ((user: GraphQLCaller | undefined) => IndexPolicyDecision) | undefined;
+  readonly admit?: (
+    user: GraphQLCaller | undefined,
+    handle: IndexHandle,
+  ) => IndexPolicyDecision;
+  readonly authorize?: (
+    user: GraphQLCaller | undefined,
+    documentId: string,
+    branch: string,
+    source: IndexDependency,
+  ) => IndexPolicyDecision;
+  readonly limits?: {
+    readonly pageSize?: number;
+    readonly fields?: number;
+    readonly timeoutMs?: number;
+  };
+};
+
 /** reactor-api settings env can supply; an unset key means "not configured here". */
 export type ReactorApiConfig = {
+  indexes?: IndexRoutesConfig;
   server?: {
     /** Route prefix for GraphQL, the explorer, package routes and webhooks. */
     basePath?: string;

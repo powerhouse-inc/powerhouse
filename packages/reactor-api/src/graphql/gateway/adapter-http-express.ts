@@ -21,6 +21,7 @@ import type {
   AdapterRouteHandle,
   TlsOptions,
 } from "./types.js";
+import { disconnectSignal } from "./disconnect.js";
 import { bindNodeRequest } from "../../http/node-request.js";
 import { normalizePath } from "./path-normalize.js";
 import { runNodeHandler, type NodeHandler } from "./run-node-handler.js";
@@ -325,6 +326,7 @@ export class ExpressHttpAdapter implements IHttpAdapter {
     const fetchRequest = bindNodeRequest(
       new Request(url, {
         method: req.method,
+        signal: disconnectSignal(res),
         headers,
         body,
       }),

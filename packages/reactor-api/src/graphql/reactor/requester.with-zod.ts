@@ -1,3 +1,8 @@
+import {
+  decodeIndexCatalog,
+  decodeIndexExplanation,
+  IndexQueryError,
+} from "document-model";
 import type { DocumentNode, OperationDefinitionNode } from "graphql";
 import { Kind } from "graphql";
 import type {
@@ -13,6 +18,8 @@ import {
   ActionEvaluationsDTO,
   BatchExecutionResultDTO,
   CreateDefaultsDTO,
+  CreateReceiptDTO,
+  WriteBarrierDTO,
   DocumentChangeEventDTO,
   DocumentModelResultPageDTO,
   DocumentRelationshipResultPageDTO,
@@ -21,6 +28,9 @@ import {
   DriveNodeDTO,
   DriveNodeListDTO,
   DriveNodePageDTO,
+  ConsistencyTokenFieldsDTO,
+  IndexPageDTO,
+  IndexUpdateDTO,
   JobChangeEventDTO,
   JobInfoFieldsDTO,
   MoveRelationshipResultDTO,
@@ -31,7 +41,10 @@ import {
 } from "./validation.js";
 
 type OperationName = keyof Sdk;
-type OperationHandler = (data: Record<string, unknown>) => void;
+type OperationHandler = (
+  data: Record<string, unknown>,
+  variables?: unknown,
+) => void;
 
 // This type enforces that ALL operations from Sdk must have a handler
 // TypeScript will error if any operation is missing
@@ -100,6 +113,30 @@ const operationValidators: OperationValidators = {
       JobInfoFieldsDTO.parse(data.jobStatus as JobInfo);
     }
   },
+  GetConsistencyTokenFields: (data) => {
+    ConsistencyTokenFieldsDTO.parse(data.__type);
+    ConsistencyTokenFieldsDTO.parse(data.mutations);
+  },
+  GetJobStatusWithBarrier: (data) => operationValidators.GetJobStatus(data),
+  InspectIndexes: (data) => {
+    data.inspectIndexes = decodeIndexCatalog(data.inspectIndexes);
+  },
+  ExplainIndex: (data, variables) => {
+    const probe =
+      typeof variables === "object" &&
+      variables !== null &&
+      "probe" in variables &&
+      variables.probe !== undefined;
+    data.explainIndex = decodeIndexExplanation(data.explainIndex, probe);
+  },
+  QueryIndex: (data) => {
+    if (!IndexPageDTO.safeParse(data.queryIndex).success)
+      throw new IndexQueryError("INDEX_UNAVAILABLE");
+  },
+  SubscribeIndex: (data) => {
+    if (!IndexUpdateDTO.safeParse(data.subscribeIndex).success)
+      throw new IndexQueryError("INDEX_UNAVAILABLE");
+  },
   GetDocumentServed: () => {
     // Returns a boolean
   },
@@ -141,6 +178,19 @@ const operationValidators: OperationValidators = {
     }
   },
   // Mutations
+  CreateDocumentWithBarrier: (data) => {
+    if (!CreateReceiptDTO.safeParse(data.createDocumentWithBarrier).success)
+      throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+  },
+  DeleteDocumentWithBarrier: (data) => {
+    if (!WriteBarrierDTO.safeParse(data.deleteDocumentWithBarrier).success)
+      throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+  },
+  CombineIndexBarriers: (data) => {
+    const result = WriteBarrierDTO.safeParse(data.combineIndexBarriers);
+    if (!result.success || !result.data.indexBarrier)
+      throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+  },
   CreateDocument: (data) => {
     if (data.createDocument) {
       PHDocumentDTO.parse(data.createDocument);
@@ -161,11 +211,11 @@ const operationValidators: OperationValidators = {
       BatchExecutionResultDTO.parse(data.executeBatch);
     }
   },
-  MutateDocumentAsync: (data) => {
-    if (data.mutateDocumentAsync) {
-      // Returns a job ID string
-    }
-  },
+  ExecuteBatchWithBarrier: (data) => operationValidators.ExecuteBatch(data),
+  MutateDocumentAsync: (data) =>
+    JobInfoFieldsDTO.parse(data.mutateDocumentAsync),
+  MutateDocumentAsyncWithBarrier: (data) =>
+    operationValidators.MutateDocumentAsync(data),
   RenameDocument: (data) => {
     if (data.renameDocument) {
       PHDocumentDTO.parse(data.renameDocument);
@@ -232,7 +282,7 @@ export function createValidatingRequester(
   url: string,
   fetchImpl: FetchLike,
   headers?: Record<string, string>,
-): Requester {
+): Requester<Pick<RequestInit, "signal">> {
   const base = createFetchRequester(url, fetchImpl, headers);
   return async <R, V>(
     document: DocumentNode,
@@ -251,7 +301,7 @@ export function createValidatingRequester(
     // Validate based on operation name
     if (data && operationName && operationName in operationValidators) {
       const validator = operationValidators[operationName as OperationName];
-      validator(data as Record<string, unknown>);
+      validator(data as Record<string, unknown>, variables);
     }
 
     return data;

@@ -1,8 +1,9 @@
 import type {
   DocumentModelSource,
+  FileModelSource,
   IDocumentModelLoader,
 } from "@powerhousedao/reactor";
-import type { SubgraphClass } from "@powerhousedao/reactor-api";
+import type { SubgraphClass } from "../graphql/types.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -10,7 +11,10 @@ import type {
 import { childLogger } from "document-model";
 import { pathToFileURL } from "node:url";
 import type { IPackageLoader, ProcessorFactoryBuilder } from "../types.js";
-import { extractDocumentModels } from "./document-model-detection.js";
+import {
+  extractDocumentModelEntry,
+  IndexPackageError,
+} from "./document-model-detection.js";
 import { piecesFromCdnList } from "./pieces.js";
 import {
   EXACT_VERSION,
@@ -24,7 +28,7 @@ import {
 } from "./registry-cache.js";
 import { type ScalarExport, scalarExportsOf } from "./scalar-exports.js";
 import { extractSubgraphs } from "./subgraph-extraction.js";
-import type { PackagePieceEntry } from "./types.js";
+import type { DocumentModelEntry, PackagePieceEntry } from "./types.js";
 import { extractUpgradeManifests } from "./util.js";
 
 export interface HttpPackageLoaderOptions {
@@ -269,14 +273,20 @@ export class HttpPackageLoader implements IPackageLoader {
   async loadDocumentModels(
     packageSpec: string,
   ): Promise<DocumentModelModule[]> {
+    return (await this.loadDocumentModelEntry(packageSpec)).documentModels;
+  }
+
+  async loadDocumentModelEntry(
+    packageSpec: string,
+  ): Promise<DocumentModelEntry> {
     const { name: packageName } = this.parsePackageSpec(packageSpec);
     const { module } = await this.importDocumentModels(packageSpec);
-    const models = extractDocumentModels(module);
+    const entry = extractDocumentModelEntry(packageName, module);
 
     this.logger.verbose(
-      `Loaded ${models.length} document models from ${packageName}`,
+      `Loaded ${entry.documentModels.length} document models from ${packageName}`,
     );
-    return models;
+    return entry;
   }
 
   async loadUpgradeManifests(
@@ -443,14 +453,10 @@ export class HttpDocumentModelLoader implements IDocumentModelLoader {
   // Cache: documentType -> packageName
   private readonly documentTypeCache = new Map<string, string>();
 
-  // Cache: packageName -> DocumentModelModule[]
   private readonly packageModulesCache = new Map<
     string,
-    DocumentModelModule[]
+    { models: DocumentModelModule[]; source?: FileModelSource }
   >();
-
-  // Cache: packageName -> cached entry file, when the package was cached
-  private readonly packageFileCache = new Map<string, string>();
 
   private onModelLoaded?: (model: DocumentModelModule) => void;
 
@@ -465,20 +471,29 @@ export class HttpDocumentModelLoader implements IDocumentModelLoader {
   clearCache(): void {
     this.documentTypeCache.clear();
     this.packageModulesCache.clear();
-    this.packageFileCache.clear();
   }
 
   async load(documentType: string): Promise<DocumentModelSource> {
     const packageName = await this.findPackageByDocumentType(documentType);
 
-    let models = this.packageModulesCache.get(packageName);
-    if (!models) {
+    let cached = this.packageModulesCache.get(packageName);
+    if (!cached) {
       const { module, filePath } =
         await this.loader.importDocumentModels(packageName);
-      models = extractDocumentModels(module);
-      this.packageModulesCache.set(packageName, models);
-      if (filePath) this.packageFileCache.set(packageName, filePath);
+      const entry = extractDocumentModelEntry(packageName, module);
+      if (entry.indexPackage && !filePath)
+        throw new IndexPackageError(
+          "PH-DM-INDEX-EXPORT: no importable package entry for " + packageName,
+        );
+      cached = {
+        models: entry.documentModels,
+        ...(filePath && {
+          source: { filePath, ...(entry.indexPackage && { packageName }) },
+        }),
+      };
+      this.packageModulesCache.set(packageName, cached);
     }
+    const { models, source } = cached;
 
     const model = models.find(
       (m) => m.documentModel.global.id === documentType,
@@ -501,8 +516,7 @@ export class HttpDocumentModelLoader implements IDocumentModelLoader {
     }
 
     // The whole file, so every version of the type registers together.
-    const filePath = this.packageFileCache.get(packageName);
-    return filePath ? { filePath } : model;
+    return source ? { ...source } : model;
   }
 
   private async findPackageByDocumentType(
@@ -543,12 +557,11 @@ export class HttpDocumentModelLoader implements IDocumentModelLoader {
   }
 
   getPackageModules(packageName: string): DocumentModelModule[] | undefined {
-    return this.packageModulesCache.get(packageName);
+    return this.packageModulesCache.get(packageName)?.models;
   }
 
   removeFromCache(packageName: string): void {
     this.packageModulesCache.delete(packageName);
-    this.packageFileCache.delete(packageName);
     for (const [docType, pkg] of this.documentTypeCache) {
       if (pkg === packageName) {
         this.documentTypeCache.delete(docType);

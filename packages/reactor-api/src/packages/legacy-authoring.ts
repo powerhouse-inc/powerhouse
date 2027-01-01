@@ -11,26 +11,10 @@ import {
 import type { SubgraphClass } from "../graphql/types.js";
 import { isSubgraphClass } from "../graphql/utils.js";
 
-/**
- * The static member of the class `defineIndexSubgraph` returns. `Symbol.for`
- * makes it the same key in every copy of the package.
- */
-export const INDEX_SUBGRAPH: unique symbol = Symbol.for(
-  "powerhouse.subgraph.index",
-);
-
-/**
- * Whether a value a package loader returned is a legacy subgraph the
- * development warning names: a class that extends `BaseSubgraph` and carries
- * no subgraph protocol. A class `defineIndexSubgraph` returns is a legacy
- * subgraph too, but 6.3 has nothing to convert it to, so the warning leaves
- * it out.
- */
 export function isLegacySubgraphClass(candidate: unknown): boolean {
   return (
     isSubgraphClass(candidate) &&
-    readSubgraphProtocol(candidate).kind === "absent" &&
-    !(INDEX_SUBGRAPH in candidate)
+    readSubgraphProtocol(candidate).kind === "absent"
   );
 }
 

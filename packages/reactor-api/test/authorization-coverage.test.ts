@@ -102,7 +102,6 @@ const NOT_A_READ: Record<string, Record<string, string>> = {
     "Mutation.executeAsync": "Returns a job, not a document.",
     "Mutation.executeBatch": "Returns per-job JobInfo, not a document.",
     "Mutation.mutateDocumentAsync": "Returns a job id, not a document.",
-    "Mutation.deleteDocument": "Returns a boolean.",
     "Mutation.deleteDocuments": "Returns a boolean.",
   },
 };
@@ -128,8 +127,29 @@ function exemptByPattern(name: string, field: string): boolean {
   );
 }
 
+const INDEX_READS = [
+  {
+    reads:
+      /\.(?:inspectIndexes|queryIndex|explainIndex|subscribeIndex)\(|\b(?:queryIndexFor(?:Check|Delivery|List)|subscribeIndexFor(?:Check|Delivery))\)?\(/,
+    asCaller: /\basCaller\(ctx,\s*async\b/,
+  },
+  {
+    reads: /\.#indexBarrier\(/,
+    asCaller: /this\.#indexBarrier\([\s\S]+,\s*ctx\)/,
+  },
+  {
+    reads: /\.combineBarriers\(/,
+    asCaller: /\bscope\s*=\s*[^;]*\bindexRequest\)?\(ctx\)/,
+  },
+  {
+    reads: /\.#(?:create|delete)Document\(/,
+    asCaller: /this\.#(?:create|delete)Document\(args,\s*ctx\)/,
+  },
+];
+
 /** Each way a resolver reaches document content, and its proof of reading as the caller. */
 const READ_RULES: { reads: RegExp; asCaller: RegExp }[] = [
+  ...INDEX_READS,
   // The reactor client, itself or handed on: the deprecated facade, or the
   // halves on the context.
   {
@@ -155,6 +175,18 @@ function readsAsHost(source: string): boolean {
 
 /** Reads the backstop must see, so a pattern drift cannot pass vacuously. */
 const EXPECTED_READS: Record<string, string[]> = {
+  reactor: [
+    "Query.inspectIndexes",
+    "Query.queryIndex",
+    "Query.explainIndex",
+    "Subscription.subscribeIndex",
+    "ConsistencyToken.indexBarrier",
+    "Mutation.combineIndexBarriers",
+    "Mutation.createDocument",
+    "Mutation.deleteDocument",
+    "Mutation.createDocumentWithBarrier",
+    "Mutation.deleteDocumentWithBarrier",
+  ],
   inspection: ["ReactorInspection.drives", "ReactorInspection.driveIntegrity"],
 };
 
@@ -168,6 +200,15 @@ const EXPECTED_READS: Record<string, string[]> = {
  */
 const GUARD_PATTERN =
   /\bassertCan(Read|Write|Create|ExecuteOperation|ApplyActions|LinkTo)(Canonical)?\b|\bassertMayDelete\b|\bauthorizationService\b|\bcanReadDocument\b|\bservesDocument\b|\blistsDocument\b|\brequireAdmin\b|\bassertCanReadAnalytics\b|\breadableItems\b|\bauthorizedAction\b|\breadableByHost\b|\bisOperator\b|\bservedDocument\b|\breadableIds\b/;
+
+function guarded(source: string) {
+  return (
+    GUARD_PATTERN.test(source) ||
+    INDEX_READS.some(
+      ({ reads, asCaller }) => reads.test(source) && asCaller.test(source),
+    )
+  );
+}
 
 function resolverSource(value: unknown): string {
   if (typeof value === "function") return value.toString();
@@ -250,6 +291,24 @@ const SUBGRAPHS: Record<string, () => BaseSubgraph> = {
 };
 
 describe("resolver authorization coverage (default-deny backstop)", () => {
+  it.each([
+    "client.queryIndex(handle, args)",
+    "queryIndexForCheck(client, handle, args)",
+    "queryIndexForDelivery(client, handle, args)",
+    "(0, reactor.queryIndexForList)(client, handle, args)",
+    "subscribeIndexForCheck(client, handle, args, handlers)",
+    "subscribeIndexForDelivery(client, handle, args, handlers)",
+    "asCaller(other, async client => client.explainIndex(handle, args))",
+    "client.subscribeIndex(handle, args, handlers)",
+    "client.inspectIndexes()",
+    "this.#indexBarrier(token, host)",
+    "const scope = indexRequest(other); scope.combineBarriers(tokens)",
+    "this.#createDocument(args, host)",
+    "this.#deleteDocument(args, host)",
+  ])("detects a resolver that reads as the host through %s", (source) => {
+    expect(readsAsHost(source)).toBe(true);
+    expect(guarded(source)).toBe(false);
+  });
   for (const [name, build] of Object.entries(SUBGRAPHS)) {
     describe(`${name} subgraph`, () => {
       const exemptions = EXEMPT[name] ?? {};
@@ -261,7 +320,7 @@ describe("resolver authorization coverage (default-deny backstop)", () => {
 
       it("every resolver is guarded or explicitly exempted", () => {
         const unguarded = fields
-          .filter(({ source }) => !GUARD_PATTERN.test(source))
+          .filter(({ source }) => !guarded(source))
           .map(({ field }) => field)
           .filter((field) => !(field in exemptions));
 
@@ -314,7 +373,7 @@ describe("resolver authorization coverage (default-deny backstop)", () => {
       it("every exemption still matches an unguarded resolver", () => {
         const unguardedSet = new Set(
           fields
-            .filter(({ source }) => !GUARD_PATTERN.test(source))
+            .filter(({ source }) => !guarded(source))
             .map(({ field }) => field),
         );
         const stale = Object.keys(exemptions).filter(

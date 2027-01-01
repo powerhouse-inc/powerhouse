@@ -68,6 +68,8 @@ const MUTATIONS_WITHOUT_WRITE_CLIENT = [
   "Mutation.removeRemoteDrive",
   // Starts an approval at Renown's console: no document, no write.
   "Mutation.syncSessionApproval",
+  // Combines caller-scoped proofs for existing jobs without submitting a write.
+  "Mutation.combineIndexBarriers",
 ];
 
 /** `Query.<field>` coordinates bound to the write half. */

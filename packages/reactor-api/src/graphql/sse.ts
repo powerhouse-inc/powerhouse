@@ -4,6 +4,7 @@ import {
   type DocumentNode,
   type ExecutionArgs,
   type GraphQLSchema,
+  subscribe,
   type ObjectValueNode,
   isTypeDefinitionNode,
   Kind,
@@ -13,7 +14,8 @@ import {
 import type { Request as SSERequest } from "graphql-sse";
 import { createHandler } from "graphql-sse/lib/use/fetch";
 import { mergeSubgraphSchemas } from "./gateway/adapter-gateway-stitching.js";
-import type { SubgraphDefinition } from "./gateway/types.js";
+import type { FetchHandler, SubgraphDefinition } from "./gateway/types.js";
+import { releaseIndexDelivery, usesTypedIndexes } from "./indexes/endpoint.js";
 import type { Context } from "./types.js";
 
 /**
@@ -39,37 +41,108 @@ export interface SSEHandlerOptions {
 /** Open SSE operations; `end()` completes them, and any that start later. */
 export class SSEStreams {
   readonly #running = new Map<AsyncGenerator<unknown>, ReadonlySet<string>>();
-  readonly #retired = new Set<string>();
+  #retired = new Set<string>();
+  readonly #starting = new Map<PromiseWithResolvers<Response>, Set<string>>();
+  readonly #subscribing = new Map<() => void, ReadonlySet<string>>();
   #ended = false;
+
+  get ended() {
+    return this.#ended;
+  }
+
+  /** A request may still be authenticating or awaiting subscribe() when
+   * shutdown begins. Release its HTTP connection even before an iterator
+   * exists, and cancel any response that arrives after that. */
+  serve(handler: FetchHandler): FetchHandler {
+    const retired = this.#retired;
+    return async (request) => {
+      if (this.#ended || retired !== this.#retired) return unavailable();
+      const pending = Promise.withResolvers<Response>();
+      this.#starting.set(pending, retired);
+      try {
+        void handler(request).then((response) => {
+          if (this.#ended) {
+            void response.body?.cancel().catch(() => undefined);
+          } else pending.resolve(response);
+        }, pending.reject);
+        return await pending.promise;
+      } finally {
+        this.#starting.delete(pending);
+      }
+    };
+  }
+
+  // A merged route can reopen while an older request is authenticating
+  // or waiting for its producer. Remember retirements for that mount.
+  get retiredTags(): ReadonlySet<string> {
+    return this.#retired;
+  }
+
+  async open(
+    args: ExecutionArgs,
+    tags: ReadonlySet<string>,
+    retired: ReadonlySet<string>,
+  ) {
+    if (this.#ended || [...tags].some((tag) => retired.has(tag)))
+      return completed;
+    const stop = Promise.withResolvers<void>();
+    const cancel = () => stop.resolve();
+    this.#subscribing.set(cancel, tags);
+    try {
+      const opening = subscribe(args);
+      const result = await Promise.race([opening, stop.promise]);
+      if (result) return result;
+      void opening
+        .then(async (late) => {
+          if (isAsyncGenerator(late)) await late.return(undefined);
+        })
+        .catch(() => undefined);
+      return completed;
+    } finally {
+      this.#subscribing.delete(cancel);
+    }
+  }
 
   track<T>(
     result: AsyncGenerator<T>,
     tags: ReadonlySet<string> = new Set(),
+    retired: ReadonlySet<string> = this.#retired,
   ): AsyncGenerator<T> {
     const running = this.#running;
-    const done = () => running.delete(tracked);
+    const finished = { done: true as const, value: undefined };
+    let pending: PromiseWithResolvers<IteratorResult<T>> | undefined;
+    const done = () => {
+      pending?.resolve(finished);
+      return running.delete(tracked);
+    };
     const tracked: AsyncGenerator<T> = {
       [Symbol.asyncIterator]: () => tracked,
       next: async (...args) => {
-        const step = await result.next(...args);
-        if (step.done) done();
-        return step;
+        if (!running.has(tracked)) return finished;
+        // graphql-sse pulls one result at a time. An async generator may
+        // queue return() behind a next() waiting on an event that never
+        // arrives. Wake the transport independently of producer cleanup.
+        pending = Promise.withResolvers<IteratorResult<T>>();
+        try {
+          void result.next(...args).then(pending.resolve, pending.reject);
+          const step = await pending.promise;
+          if (step.done) done();
+          return step;
+        } catch (error) {
+          void this.#end([tracked]);
+          throw error;
+        } finally {
+          pending = undefined;
+        }
       },
-      return: (value) => {
-        done();
-        return result.return(value);
-      },
-      throw: (error) => {
-        done();
-        return result.throw(error);
-      },
+      return: async (value) => (done() ? result.return(value) : finished),
+      throw: async (error) => (done() ? result.throw(error) : finished),
       [Symbol.asyncDispose]: async () => {
-        done();
-        await result.return(undefined);
+        await tracked.return(undefined);
       },
     };
     running.set(tracked, tags);
-    if (this.#ended || [...tags].some((tag) => this.#retired.has(tag))) {
+    if (this.#ended || [...tags].some((tag) => retired.has(tag))) {
       void this.#end([tracked]);
     }
     return tracked;
@@ -80,8 +153,16 @@ export class SSEStreams {
    * until `reopen()`. graphql-sse sends `complete` and closes each stream.
    */
   async end(tag?: string): Promise<void> {
-    if (tag === undefined) this.#ended = true;
-    else this.#retired.add(tag);
+    if (tag === undefined) {
+      this.#ended = true;
+      for (const pending of this.#starting.keys())
+        pending.resolve(unavailable());
+    } else {
+      this.#retired.add(tag);
+      for (const retired of this.#starting.values()) retired.add(tag);
+    }
+    for (const [cancel, tags] of this.#subscribing)
+      if (tag === undefined || tags.has(tag)) cancel();
     const results = [...this.#running]
       .filter(([, tags]) => tag === undefined || tags.has(tag))
       .map(([result]) => result);
@@ -90,12 +171,25 @@ export class SSEStreams {
 
   /** Stop completing new streams for retired tags: the handler was rebuilt. */
   reopen(): void {
-    this.#retired.clear();
+    this.#retired = new Set();
   }
 
   async #end(results: AsyncGenerator<unknown>[]): Promise<void> {
     await Promise.allSettled(results.map((result) => result.return(undefined)));
   }
+}
+
+const completed: AsyncIterable<never> = {
+  [Symbol.asyncIterator]: () => ({
+    next: () => Promise.resolve({ done: true, value: undefined }),
+  }),
+};
+
+function unavailable() {
+  return new Response(null, {
+    status: 503,
+    headers: { "cache-control": "private, no-store" },
+  });
 }
 
 /**
@@ -119,18 +213,35 @@ export function createGraphQLSSEHandler(
 ): (req: Request) => Promise<Response> {
   const { schema, contextFactory, streams, tagsOf } = options;
 
-  return createHandler<Context>({
+  const retired = streams?.retiredTags;
+  const managed = new WeakSet<Request>();
+  const handler = createHandler<Context>({
     schema,
     // Returning null disables single-connection mode. All clients use
     // "distinct connections mode" (one POST per subscription).
     // Auth is handled upstream by authFetchMiddleware.
     authenticate: () => null,
     context: (req: SSERequest<Request>) => contextFactory(req.raw),
-    onOperation: (_ctx, _req, args, result) =>
-      streams && isAsyncGenerator(result)
-        ? streams.track(result, tagsOf?.(args))
-        : undefined,
+    subscribe:
+      streams && retired && tagsOf
+        ? (args) => streams.open(args, tagsOf(args), retired)
+        : subscribe,
+    onOperation: (_ctx, req, args, result) => {
+      if (usesTypedIndexes(args.document)) managed.add(req.raw);
+      return streams && isAsyncGenerator(result)
+        ? streams.track(result, tagsOf?.(args), retired)
+        : undefined;
+    },
+    onNext: (context, req, result) =>
+      managed.has(req.raw) ? releaseIndexDelivery(context, result) : undefined,
   });
+  return async (request) => {
+    // Authentication may have finished after this handler was retired.
+    if (streams?.ended) return unavailable();
+    const response = await handler(request);
+    response.headers.set("cache-control", "private, no-store");
+    return response;
+  };
 }
 
 const STREAM_ROOTS = ["Query", "Mutation", "Subscription"];

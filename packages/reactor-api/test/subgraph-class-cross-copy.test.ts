@@ -67,6 +67,40 @@ function fromCopyB() {
 }
 
 describe("a Subgraph class from another copy of reactor-api", () => {
+  it("serves a v2 publication and refuses a downgraded copy with identical SDL", async () => {
+    class Published extends copyB.Subgraph {
+      static override readonly subgraphName = "from-copy-b";
+      static override getSchema(schema: SchemaBuilder<Published>) {
+        return schema.indexQueries("reports", {
+          typeName: "Reports",
+          fields: { version: { public: true, constant: "1" } },
+        });
+      }
+    }
+    class Downgraded extends Published {}
+    const protocol = Published[SUBGRAPH_PROTOCOL];
+    expect(protocol.version).toBe(2);
+    Object.defineProperty(Downgraded, SUBGRAPH_PROTOCOL, {
+      value: { ...protocol, version: 1 },
+    });
+    host = await startSubgraphHost({
+      indexes: {
+        routes: [
+          { kind: "graphql", fields: [["from-copy-b", "Reports.version"]] },
+        ],
+      },
+    });
+    await expect(
+      host.manager.registerSubgraph(Downgraded, "graphql"),
+    ).rejects.toThrow();
+    await host.manager.registerSubgraph(Published, "graphql");
+    await host.manager.updateRouter(true);
+    host.manager.validateIndexRoutes();
+    expect(await host.post("/graphql", "{ reports { version } }")).toEqual({
+      data: { reports: { version: "1" } },
+    });
+  });
+
   it("is described, constructed and served by its own copy on this host", async () => {
     const FromCopyB = fromCopyB();
     host = await startSubgraphHost();

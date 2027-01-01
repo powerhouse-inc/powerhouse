@@ -179,6 +179,10 @@ type ConsistencyToken {
   version: Int!
   createdAtUtcIso: String!
   coordinates: [ConsistencyCoordinate!]!
+  """
+  An opaque proof for managed reads by the writer.
+  """
+  indexBarrier: String
 }
 
 """
@@ -592,6 +596,19 @@ type MoveRelationshipResult {
 }
 
 type Mutation {
+  createDocumentWithBarrier(
+    document: JSONObject!
+    parentIdOrSlug: String
+  ): ReactorCreateReceipt!
+  deleteDocumentWithBarrier(
+    idOrSlug: String!
+    propagate: PropagationMode
+    signedDelete: ActionInput
+  ): ReactorWriteBarrier!
+  combineIndexBarriers(
+    formatVersion: Int!
+    references: [String!]!
+  ): ReactorWriteBarrier!
   createDocument(
     document: JSONObject!
     parentIdOrSlug: String
@@ -879,6 +896,12 @@ enum PropagationMode {
 }
 
 type Query {
+  inspectIndexes(formatVersion: Int!): JSONObject!
+  explainIndex(
+    request: ReactorIndexRequest!
+    probe: ReactorIndexProbe
+  ): JSONObject!
+  queryIndex(request: ReactorIndexRequest!): ReactorIndexPage!
   documentModels(
     namespace: String
     paging: PagingInput
@@ -1005,6 +1028,54 @@ type Query {
   _service: _Service!
 }
 
+type ReactorCreateReceipt {
+  document: PHDocument!
+  indexBarrier: String
+}
+
+"""
+Exactly one owner: a model version or a package.
+"""
+input ReactorIndexId {
+  documentType: String
+  version: Int
+  packageName: String
+  name: String!
+}
+
+type ReactorIndexPage {
+  results: [JSONObject!]!
+  coverage: String!
+  partial: Boolean!
+  nextCursor: String
+  ranking: JSONObject
+}
+
+input ReactorIndexProbe {
+  documentId: String!
+  arm: Int
+}
+
+"""
+The host resolves the public ID. Options must match its admitted signature.
+"""
+input ReactorIndexRequest {
+  formatVersion: Int!
+  id: ReactorIndexId!
+  planDigest: String!
+  kind: String!
+  options: JSONObject!
+  consistencyToken: String
+}
+
+"""
+An initial authorized page, then at most one data-free invalidation.
+"""
+type ReactorIndexUpdate {
+  page: ReactorIndexPage
+  invalidated: Boolean!
+}
+
 type ReactorOperation {
   index: Int!
   timestampUtcMs: String!
@@ -1055,6 +1126,10 @@ input ReactorSignerUserInput {
   address: String!
   networkId: String!
   chainId: Int!
+}
+
+type ReactorWriteBarrier {
+  indexBarrier: String
 }
 
 """
@@ -1119,6 +1194,7 @@ type SignerUser {
 }
 
 type Subscription {
+  subscribeIndex(request: ReactorIndexRequest!): ReactorIndexUpdate!
   documentChanges(
     search: SearchFilterInput
     view: ViewFilterInput

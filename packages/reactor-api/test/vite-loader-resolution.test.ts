@@ -4,7 +4,7 @@ import { packageJsonExports } from "@powerhousedao/shared/clis/constants";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ViteDevServer } from "vite";
+import { createServer, type ViteDevServer } from "vite";
 import type { MockInstance } from "vitest";
 import {
   afterAll,
@@ -241,6 +241,45 @@ describe("VitePackageLoader resolution", () => {
     expect(status.loadFailures().map((failure) => failure.package)).toEqual([
       BROKEN,
     ]);
+  });
+
+  it("reads the final save after a second loader cached the intermediate file", async () => {
+    const project = join(base, "coalesced");
+    const index = join(project, "document-models", "index.ts");
+    const helper = join(project, "lib", "name.ts");
+    await write(join(project, "package.json"), '{"name":"@acme/coalesced"}');
+    await write(
+      index,
+      'import { id } from "../lib/name.js"; export const Model = {documentModel:{global:{id}}};',
+    );
+    await write(helper, 'export const id = "demo/first";');
+    const server = await createServer({
+      root: project,
+      configFile: false,
+      server: { middlewareMode: true, hmr: false, watch: null },
+    });
+    try {
+      const loader = VitePackageLoader.build(server);
+      const read = async () =>
+        (await loader.loadDocumentModels(project))[0].documentModel.global.id;
+      expect(await read()).toBe("demo/first");
+      const ready = Promise.withResolvers<string[]>();
+      const unsubscribe = loader.onDocumentModelsChange(
+        project,
+        (entries) =>
+          ready.resolve(entries.map((e) => e.documentModel.global.id)),
+        { debounce: 350 },
+      );
+      await write(helper, 'export const id = "demo/second";');
+      server.watcher.emit("change", helper);
+      expect(await read()).toBe("demo/second");
+      // Chokidar can coalesce the last save into the preceding event.
+      await write(helper, 'export const id = "demo/final";');
+      expect(await ready.promise).toEqual(["demo/final"]);
+      unsubscribe();
+    } finally {
+      await server.close();
+    }
   });
 
   it("reports a reload that fails to load as a load failure, until a reload loads", async () => {

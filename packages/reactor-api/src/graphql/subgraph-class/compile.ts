@@ -21,7 +21,7 @@ export type SubgraphBindings = ReadonlyMap<
 export type CompiledSubgraph = {
   readonly kind: "compiled";
   readonly name: string;
-  readonly definition: SubgraphDefinition;
+  readonly definition: SubgraphDefinition & { readonly schemaKind: "typed" };
   readonly diagnostics: readonly DefinitionDiagnostic[];
   readonly sdl: string;
   readonly bindings: SubgraphBindings;

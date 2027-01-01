@@ -36,10 +36,24 @@ export function recordAssigned(
 export function subgraphProtocol(cls: typeof Subgraph): SubgraphProtocol {
   let protocol = protocols.get(cls);
   if (protocol === undefined) {
+    const compilation = compileSubgraphClass(cls);
     protocol = Object.freeze({
-      version: 1 as const,
+      ...(compilation.kind === "compiled" &&
+      compilation.definition.formatVersion === 2
+        ? {
+            version: 2 as const,
+            indexBindings: () =>
+              new Map(
+                Array.from(compilation.bindings).flatMap(
+                  ([coordinate, binding]) =>
+                    binding.kind === "index"
+                      ? [[coordinate, binding.binding] as const]
+                      : [],
+                ),
+              ),
+          }
+        : { version: 1 as const }),
       describe() {
-        const compilation = compileSubgraphClass(cls);
         const { name, diagnostics } = compilation;
         return {
           ...(name !== undefined && { name }),

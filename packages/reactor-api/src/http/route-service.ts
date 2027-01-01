@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { childLogger } from "document-model";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import posix from "node:path/posix";
@@ -74,7 +75,252 @@ export interface HttpRouteServiceOptions {
   trustProxy?: boolean;
 }
 
-type Registration = { path: string; handles: AdapterHandle[] };
+export type Registration = {
+  readonly key: string;
+  current(): Registration | undefined;
+  mount(): void;
+  dispose(): void;
+};
+
+function duplicate(key: string) {
+  return new Error(`Route ${key} is already registered`);
+}
+
+// All changes, including a partial mount of an encoded alias, are reversible
+// until the entire set has mounted. Do not remount unaffected methods.
+function swapRoutes(
+  previous: ReadonlySet<Registration>,
+  next: ReadonlySet<Registration>,
+) {
+  for (const route of previous) if (!next.has(route)) route.dispose();
+  try {
+    for (const route of next) if (!previous.has(route)) route.mount();
+  } catch (error) {
+    for (const route of next) if (!previous.has(route)) route.dispose();
+    for (const route of previous) if (!next.has(route)) route.mount();
+    throw error;
+  }
+}
+
+// A failed replacement can restart the very same instance. Identify detached
+// work by the hook that scheduled it, without retaining the whole instance.
+type RouteHook = { owner: symbol; renew?: Set<string> };
+const invoking = new AsyncLocalStorage<RouteHook>();
+
+/**
+ * A package shares its namespace with processors and other subgraphs. Give
+ * each instance its own view from construction until disconnect. An async
+ * callback retains that view, even after the hook that started it returns.
+ */
+export class RouteLease {
+  readonly http: IHttpScope;
+  readonly retiring = new Set<Registration>();
+  #groups = new Map<string, Registration[]>();
+  #pending = new Map<string, Registration>();
+  #active = new Set<Registration>();
+  #phase: "constructing" | "staged" | "live" | "frozen" | "closed" =
+    "constructing";
+  #batch?: RouteBatch;
+  readonly #owner = Symbol();
+  #hook?: RouteHook;
+
+  constructor(scope: IHttpScope) {
+    this.http = scope instanceof HttpScope ? scope.forInstance(this) : scope;
+  }
+
+  get active(): ReadonlySet<Registration> {
+    return this.#active;
+  }
+
+  get pending(): ReadonlyMap<string, Registration> {
+    return this.#pending;
+  }
+
+  /** Constructor registrations can only be checked once admission is known. */
+  stage(previous: Iterable<RouteLease> = [], batch?: RouteBatch) {
+    this.#batch = batch;
+    this.#phase = "staged";
+    for (const lease of previous)
+      for (const route of lease.active) this.retiring.add(route);
+    for (const route of this.#pending.values()) this.#check(route);
+  }
+
+  #check(route: Registration) {
+    const held = route.current();
+    if (held && !this.retiring.has(held) && !this.#batch?.includes(held))
+      throw duplicate(route.key);
+  }
+
+  runHook<T>(hook: () => T) {
+    this.#hook = {
+      owner: this.#owner,
+      renew:
+        this.#phase === "staged" && this.#active.size
+          ? new Set(this.#groups.keys())
+          : undefined,
+    };
+    return invoking.run(this.#hook, hook);
+  }
+
+  #writable() {
+    if (this.#phase === "closed" || this.#phase === "frozen") return false;
+    const hook = invoking.getStore();
+    return hook?.owner !== this.#owner || hook === this.#hook;
+  }
+
+  register(routes: Registration[]) {
+    if (!this.#writable()) return;
+    const group = routes
+      .map((route) => route.key)
+      .sort()
+      .join("\0");
+    if (this.#groups.has(group)) {
+      const hook = invoking.getStore();
+      if (hook?.owner !== this.#owner || !hook.renew?.delete(group))
+        throw duplicate(routes[0].key);
+    }
+    if (this.#phase === "staged")
+      for (const route of routes) this.#check(route);
+    this.#update(new Map(this.#groups).set(group, routes));
+    return () => {
+      if (!this.#writable() || this.#groups.get(group) !== routes) return;
+      const groups = new Map(this.#groups);
+      groups.delete(group);
+      this.#update(groups);
+    };
+  }
+
+  // As with the adapters, the last declaration wins per method. Removing it
+  // reveals any still-live broader registration by this same instance.
+  #update(groups: Map<string, Registration[]>) {
+    const pending = new Map<string, Registration>();
+    for (const routes of groups.values())
+      for (const route of routes) pending.set(route.key, route);
+    if (this.#phase === "live") {
+      const next = new Set(pending.values());
+      swapRoutes(this.#active, next);
+      this.#active = next;
+    }
+    this.#groups = groups;
+    this.#pending = pending;
+  }
+
+  dispose() {
+    if (this.#writable()) this.#update(new Map());
+  }
+
+  /** Ignore disconnect-time mutations while the old handlers still serve. */
+  freeze() {
+    if (this.#phase !== "closed") this.#phase = "frozen";
+  }
+
+  /** Re-setup may renew handles. Keep constructor and runtime registrations
+   * that the setup hook cannot be expected to recreate. */
+  restore() {
+    this.stage([this]);
+  }
+
+  close() {
+    this.#phase = "closed";
+    for (const route of this.#active) route.dispose();
+    this.#active.clear();
+    this.#pending.clear();
+    this.#groups.clear();
+    this.retiring.clear();
+    this.#batch = undefined;
+    this.#hook = undefined;
+  }
+
+  commit() {
+    RouteLease.commitAll([this]);
+  }
+
+  static commitAll(leases: RouteLease[]) {
+    const previous = new Set<Registration>();
+    const next = new Set<Registration>();
+    for (const lease of leases) {
+      for (const route of lease.retiring) previous.add(route);
+      for (const route of lease.pending.values()) next.add(route);
+    }
+    swapRoutes(previous, next);
+    for (const lease of leases) {
+      lease.#active = new Set(lease.pending.values());
+      lease.#phase = "live";
+      lease.retiring.clear();
+      lease.#batch = undefined;
+    }
+  }
+}
+
+type RouteChange = {
+  routes: RouteLease;
+  dependencies?: ReadonlySet<RouteLease>;
+  accept(): void;
+  reject(error: unknown): Promise<void>;
+};
+
+/** A route may move between siblings in a single save. Keep all old handlers
+ * live until the new hooks have declared which methods they still need. */
+export class RouteBatch {
+  readonly #changes = new Map<RouteLease, RouteChange>();
+
+  constructor(private readonly previous: readonly RouteLease[]) {}
+
+  includes(route: Registration) {
+    return this.previous.some((lease) => lease.active.has(route));
+  }
+
+  stage(change: RouteChange) {
+    this.#changes.set(change.routes, change);
+  }
+
+  #conflict() {
+    // The current owner has first refusal. A failed sibling keeps its keys.
+    const released = new Set<Registration>();
+    const claimed = new Set<string>();
+    for (const routes of this.#changes.keys())
+      for (const route of routes.retiring)
+        if (!routes.pending.has(route.key)) released.add(route);
+    for (const change of this.#changes.values()) {
+      for (const required of change.dependencies ?? [])
+        if (!this.#changes.has(required))
+          return {
+            change,
+            error: new Error("A sibling used during setup was rejected"),
+          };
+      for (const [key, route] of change.routes.pending) {
+        const held = route.current();
+        if (
+          claimed.has(key) ||
+          (held && !released.has(held) && !change.routes.retiring.has(held))
+        )
+          return { change, error: duplicate(key) };
+        claimed.add(key);
+      }
+    }
+  }
+
+  async commit(cancelled: () => boolean) {
+    // Rejecting a change can reclaim a key another sibling wanted.
+    for (
+      let conflict = this.#conflict();
+      conflict;
+      conflict = this.#conflict()
+    ) {
+      const { change, error } = conflict;
+      this.#changes.delete(change.routes);
+      await change.reject(error);
+    }
+    try {
+      if (cancelled()) throw new Error("Shutting down");
+      RouteLease.commitAll([...this.#changes.keys()]);
+    } catch (error) {
+      for (const change of this.#changes.values()) await change.reject(error);
+      return;
+    }
+    for (const change of this.#changes.values()) change.accept();
+  }
+}
 
 /** Owns the URL space packages serve from, handing each a scope bound to its own namespace. The prefix nests inside
  * the host's base path (`<basePath>/api`), so core collisions are prevented by URL shape, not a reserved-name list. */
@@ -120,7 +366,7 @@ export class HttpRouteService {
       base: posix.join(this.#prefix, namespace),
       encodedBase: encoded ? posix.join(this.#prefix, encoded) : undefined,
       claim: `the route namespace "${namespace}"`,
-      webhooks: this.#webhooks?.scopeFor(packageName),
+      webhooks: this.#webhooks,
       onDispose: () => this.#webhooks?.disposeScope(packageName),
     });
   }
@@ -152,7 +398,7 @@ export class HttpRouteService {
     base: string;
     encodedBase: string | undefined;
     claim: string;
-    webhooks: IWebhookScope | undefined;
+    webhooks: WebhookService | undefined;
     onDispose: () => void;
   }): IHttpScope {
     const { owner, base } = options;
@@ -228,7 +474,7 @@ interface HttpScopeOptions {
   trustProxy: boolean;
   adapter: IHttpAdapter;
   authService: AuthService | undefined;
-  webhooks: IWebhookScope | undefined;
+  webhooks: WebhookService | undefined;
   onDispose: () => void;
 }
 
@@ -241,10 +487,19 @@ class HttpScope implements IHttpScope {
   readonly #adapter: IHttpAdapter;
   readonly #authService: AuthService | undefined;
   readonly #onDispose: () => void;
-  readonly #registrations = new Map<string, Registration>();
+  readonly #registrations: Map<string, Registration>;
+  readonly #lease?: RouteLease;
+  readonly #options: HttpScopeOptions;
   readonly #webhooks: IWebhookScope;
 
-  constructor(options: HttpScopeOptions) {
+  constructor(
+    options: HttpScopeOptions,
+    registrations = new Map<string, Registration>(),
+    lease?: RouteLease,
+  ) {
+    this.#options = options;
+    this.#registrations = registrations;
+    this.#lease = lease;
     this.owner = options.owner;
     this.#base = options.base;
     this.#publicUrl = options.publicUrl;
@@ -253,7 +508,15 @@ class HttpScope implements IHttpScope {
     this.#adapter = options.adapter;
     this.#authService = options.authService;
     this.#onDispose = options.onDispose;
-    this.#webhooks = options.webhooks ?? unavailableWebhooks(options.owner);
+    this.#webhooks =
+      options.webhooks?.scopeFor(
+        options.owner,
+        lease && ((route) => lease.register([route])),
+      ) ?? unavailableWebhooks(options.owner);
+  }
+
+  forInstance(lease: RouteLease) {
+    return new HttpScope(this.#options, this.#registrations, lease);
   }
 
   get baseUrl(): string {
@@ -309,10 +572,9 @@ class HttpScope implements IHttpScope {
   }
 
   dispose(): void {
-    for (const registration of this.#registrations.values()) {
-      for (const handle of registration.handles) handle.dispose();
-    }
-    this.#registrations.clear();
+    if (this.#lease) return this.#lease.dispose();
+    for (const registration of this.#registrations.values())
+      registration.dispose();
     this.#onDispose();
   }
 
@@ -333,43 +595,57 @@ class HttpScope implements IHttpScope {
     ) => void | Promise<void>,
   ): ScopedRouteHandle {
     const relative = assertRelativeRoutePath(spec.path);
-    const methods = Array.isArray(spec.method) ? spec.method : [spec.method];
+    const methods = Array.isArray(spec.method)
+      ? [...new Set(spec.method)]
+      : [spec.method];
+    if (!methods.length)
+      throw new Error("A route requires at least one method.");
     const routePath = relative ? posix.join(this.#base, relative) : this.#base;
-
-    const key = `${methods.join(",")} ${routePath}`;
-    if (this.#registrations.has(key)) {
-      // Silent shadowing is how a route disappears without anyone noticing;
-      // for a security-relevant surface that has to be loud.
-      throw new Error(`Route ${key} is already registered by "${this.owner}"`);
-    }
-
-    const handles: AdapterHandle[] = [];
     const paths = [routePath];
     if (this.#encodedBase) {
       paths.push(
         relative ? posix.join(this.#encodedBase, relative) : this.#encodedBase,
       );
     }
-
-    for (const path of paths) {
-      for (const method of methods) {
-        handles.push(
-          this.#adapter.mountNodeRoute(
-            method,
-            path,
-            (req, res) => {
-              void this.#guard(spec, req, res, run);
-            },
-            // The service owns body handling for every route it registers, so
-            // it always takes the unparsed stream from the adapter.
-            { rawBody: true, prefix: spec.prefix },
-          ),
-        );
-      }
-    }
-
-    this.#registrations.set(key, { path: routePath, handles });
-    logger.debug("Registered @route for @package", key, this.owner);
+    const registrations = methods.map((method) => {
+      const key = `${method} ${routePath}`;
+      const handles: AdapterHandle[] = [];
+      const registration: Registration = {
+        key,
+        current: () => this.#registrations.get(key),
+        mount: () => {
+          if (registration.current()) throw duplicate(key);
+          this.#registrations.set(key, registration);
+          try {
+            for (const path of paths) {
+              handles.push(
+                this.#adapter.mountNodeRoute(
+                  method,
+                  path,
+                  (req, res) => {
+                    void this.#guard(spec, req, res, run);
+                  },
+                  // The service owns body handling, so it takes the unparsed stream.
+                  { rawBody: true, prefix: spec.prefix },
+                ),
+              );
+            }
+          } catch (error) {
+            registration.dispose();
+            throw error;
+          }
+          logger.debug("Registered @route for @package", key, this.owner);
+        },
+        dispose: () => {
+          if (registration.current() !== registration) return;
+          for (const handle of handles.splice(0)) handle.dispose();
+          this.#registrations.delete(key);
+        },
+      };
+      return registration;
+    });
+    const release = this.#lease?.register(registrations);
+    if (!this.#lease) swapRoutes(new Set(), new Set(registrations));
 
     const publicUrl = this.#publicUrl;
     return {
@@ -377,10 +653,8 @@ class HttpScope implements IHttpScope {
         return `${readPublicOrigin(publicUrl)}${routePath}`;
       },
       dispose: () => {
-        const registration = this.#registrations.get(key);
-        if (!registration) return;
-        for (const handle of registration.handles) handle.dispose();
-        this.#registrations.delete(key);
+        if (this.#lease) release?.();
+        else for (const route of registrations) route.dispose();
       },
     };
   }

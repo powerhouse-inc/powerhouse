@@ -135,7 +135,9 @@ describe("ThreadedPGlite over DurableNodeFs", () => {
 
       await expect(pg.query("select 1")).rejects.toThrow(/PGlite aborted/);
       expect(aborts).toHaveLength(1);
-      await expect(pg.close()).rejects.toThrow(/PGlite aborted/);
+      const closing = pg.close();
+      await expect(closing).rejects.toThrow(/PGlite aborted/);
+      expect(pg.close()).toBe(closing);
       expect(pg.closed).toBe(true);
     },
     BOOT_TIMEOUT_MS,

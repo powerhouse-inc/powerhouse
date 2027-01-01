@@ -4,7 +4,7 @@ import type {
   IReactorProcessorHostModuleBase,
   ProcessorFactoryBuilder as BaseProcessorFactoryBuilder,
 } from "@powerhousedao/reactor";
-import type { GraphQLManager } from "@powerhousedao/reactor-api";
+import type { GraphQLManager } from "./graphql/graphql-manager.js";
 import type {
   AttachmentBuildResult,
   AttachmentReferenceIndexBuildResult,
@@ -15,15 +15,15 @@ import type {
   RouteHostSession,
 } from "@powerhousedao/shared/processors";
 import type { IReactorInspectionSource } from "./graphql/inspection/source.js";
-import type { HttpRouteService, IHttpScope } from "./http/index.js";
+import type { HttpRouteService } from "./http/index.js";
 import type { IHttpAdapter } from "./graphql/gateway/types.js";
 import type { IPackageManager } from "./packages/types.js";
 import type { IAttachmentAccessService } from "./services/attachment-access.service.js";
 import type { IAttachmentClientProvider } from "./services/authorized-attachment.service.js";
 import type { IAuthorizationService } from "./services/authorization.service.js";
 import type { AuthService } from "./services/auth.service.js";
-import type { ReadableDocumentsLike } from "./services/readable-documents.js";
 export type {
+  DocumentModelEntry,
   IPackageLoader,
   IPackageLoaderOptions,
   IPackagePieceSource,
@@ -80,12 +80,6 @@ export type API = {
   /** The read-model relational store, for the same host-composed component:
    * its tables belong in this database and nothing else hands one over. */
   relationalDb: IRelationalDb;
-  /**
-   * The readable-documents read model: the host ACL's read closure in the
-   * relational store, for index subgraphs to join on. Maintained by the API
-   * and stopped with it.
-   */
-  readableDocuments: ReadableDocumentsLike;
   /**
    * The host session `key` (a did:key) was the key of, when this host
    * approved one for it, also after the session ended: what it signed acts in

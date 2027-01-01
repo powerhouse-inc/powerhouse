@@ -40,6 +40,7 @@ function makePackageManager() {
   } = {};
   const pkgManager = {
     getDocumentModels: vi.fn(() => new Map()),
+    getIndexPackages: () => [],
     onDocumentModelsChange: vi.fn(
       (handler: (models: Record<string, unknown[]>) => void) => {
         handlers.documentModels = handler;
@@ -298,6 +299,58 @@ describe("package listeners do not leak rejections", () => {
     await expect(factory({ id: "drive-1" } as never)).resolves.toEqual([
       healthyRecord,
     ]);
+    expect(unhandled).toEqual([]);
+  });
+
+  it("removes a registered factory without waiting for pending drive creation", async () => {
+    const processorManager = makeProcessorManager();
+    const { pkgManager, handlers } = makePackageManager();
+    const creating = Promise.withResolvers<void>();
+    processorManager.registerFactory.mockReturnValueOnce(creating.promise);
+    setupEventListeners(
+      pkgManager,
+      makeGraphQLManager({} as IReactorClient),
+      processorManager,
+      moduleFor,
+    );
+    const build: ProcessorFactoryBuilder = () => () => Promise.resolve([]);
+    try {
+      handlers.processors!(new Map<string, Processor>([["slow", [build]]]));
+      await nextMacrotask();
+      expect(processorManager.registerFactory).toHaveBeenCalledOnce();
+      processorManager.unregisterFactory.mockClear();
+      handlers.processors!(new Map());
+      await nextMacrotask();
+      expect(processorManager.unregisterFactory).toHaveBeenCalledWith("slow");
+      handlers.processors!(new Map<string, Processor>([["slow", [build]]]));
+      await nextMacrotask();
+      expect(processorManager.registerFactory).toHaveBeenCalledTimes(2);
+    } finally {
+      creating.resolve();
+      await nextMacrotask();
+    }
+    expect(unhandled).toEqual([]);
+  });
+
+  it("drops the result of a builder whose package was removed before it finished", async () => {
+    const processorManager = makeProcessorManager();
+    const { pkgManager, handlers } = makePackageManager();
+    const pending = Promise.withResolvers<ProcessorFactory>();
+    const start = vi.fn(() => pending.promise);
+    setupEventListeners(
+      pkgManager,
+      makeGraphQLManager({} as IReactorClient),
+      processorManager,
+      moduleFor,
+    );
+    handlers.processors!(new Map<string, Processor>([["slow", [start]]]));
+    await nextMacrotask();
+    expect(start).toHaveBeenCalledOnce();
+    handlers.processors!(new Map());
+    await nextMacrotask();
+    pending.resolve(() => Promise.resolve([]));
+    await nextMacrotask();
+    expect(processorManager.registerFactory).not.toHaveBeenCalled();
     expect(unhandled).toEqual([]);
   });
 

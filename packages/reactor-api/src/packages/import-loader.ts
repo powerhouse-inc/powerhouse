@@ -1,4 +1,4 @@
-import type { SubgraphClass } from "@powerhousedao/reactor-api";
+import type { SubgraphClass } from "../graphql/types.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -13,10 +13,10 @@ import {
   pieceListLocation,
   piecesFromListModule,
 } from "./pieces.js";
-import { extractDocumentModels } from "./document-model-detection.js";
+import { extractDocumentModelEntry } from "./document-model-detection.js";
 import { type ScalarExport, scalarExportsOf } from "./scalar-exports.js";
 import { extractSubgraphs } from "./subgraph-extraction.js";
-import type { PackagePieceEntry } from "./types.js";
+import type { DocumentModelEntry, PackagePieceEntry } from "./types.js";
 import {
   extractUpgradeManifests,
   loadDocumentModels as loadDocumentModelsUtil,
@@ -41,6 +41,12 @@ export class ImportPackageLoader implements IPackageLoader {
   private readonly reportedUnbuilt = new Set<string>();
 
   async loadDocumentModels(identifier: string): Promise<DocumentModelModule[]> {
+    return (await this.loadDocumentModelEntry(identifier)).documentModels;
+  }
+
+  async loadDocumentModelEntry(
+    identifier: string,
+  ): Promise<DocumentModelEntry> {
     this.logger.verbose(`Loading document models from package: ${identifier}`);
 
     const pkgModule = await loadDocumentModelsUtil(identifier);
@@ -48,14 +54,14 @@ export class ImportPackageLoader implements IPackageLoader {
     if (pkgModule) {
       // The namespace also carries non-module exports such as the
       // upgradeManifests aggregate; the shared predicate drops those.
-      const models = extractDocumentModels(pkgModule);
+      const entry = extractDocumentModelEntry(identifier, pkgModule);
       this.logger.verbose(
-        `  ➜  Loaded ${models.length} Document Models from: ${identifier}`,
+        `  ➜  Loaded ${entry.documentModels.length} Document Models from: ${identifier}`,
       );
-      return models;
+      return entry;
     } else {
       this.logger.verbose(`  ➜  No Document Models found: ${identifier}`);
-      return [];
+      return { documentModels: [] };
     }
   }
 

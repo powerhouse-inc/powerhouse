@@ -10,8 +10,10 @@ import {
 } from "document-model";
 import {
   DriveCollectionId,
+  filterIndexBarrier,
   parseDriveUrl,
   type DeleteAuthorizer,
+  type ConsistencyToken,
 } from "@powerhousedao/reactor";
 import { logAdministration } from "@powerhousedao/shared/processors";
 import { GraphQLError } from "graphql";
@@ -26,6 +28,7 @@ import {
 } from "../../services/authorization.service.js";
 import { INHERITING_RELATIONSHIP } from "../../services/get-parent-ids.js";
 import { BaseSubgraph } from "../base-subgraph.js";
+import { scopeOf } from "../indexes/context.js";
 import { isNotFoundError } from "./resolvers.js";
 import type { Context, RemoteSyncSource, SubgraphArgs } from "../types.js";
 import {
@@ -37,6 +40,12 @@ import {
 import { newEdge, writtenDocumentId } from "./action-targets.js";
 import { isDriveContainerType } from "./constants.js";
 import {
+  combineIndexBarriers,
+  indexQueries,
+  resolveIndexUpdate,
+  subscribeIndex,
+} from "./index-transport.js";
+import {
   driveNodeTypeName,
   getServedDescendants,
   getServedNode,
@@ -46,6 +55,8 @@ import {
 } from "./drive-nodes.js";
 import type {
   ActionInput,
+  MutationCreateDocumentArgs,
+  MutationDeleteDocumentArgs,
   Resolvers,
   SyncEnvelopeInput,
 } from "./gen/graphql.js";
@@ -680,9 +691,117 @@ export class ReactorSubgraph extends BaseSubgraph {
     return drive.header.id;
   }
 
+  async #createDocument(args: MutationCreateDocumentArgs, ctx: Context) {
+    this.logger.debug("createDocument(@args)", args);
+    try {
+      const parentIdOrSlug = optionalOneOf<string>(
+        args,
+        "parentIdOrSlug",
+        "parentIdentifier",
+      );
+      if (parentIdOrSlug) {
+        const parent = await resolvers.document(this.clientsOf(ctx).read, {
+          idOrSlug: parentIdOrSlug,
+        });
+
+        await this.assertCanWriteCanonical(
+          parent.document.id as CanonicalDocumentId,
+          ctx,
+        );
+      } else {
+        this.assertCanCreate(ctx);
+      }
+      const result = await resolvers.createDocument(
+        this.clientsOf(ctx),
+        { document: args.document, parentIdOrSlug },
+        this.viewSubject(ctx),
+      );
+
+      if (result.id && isDriveContainerType(result.documentType)) {
+        this.graphqlManager.driveOwnershipCache.add(result.id);
+      }
+
+      if (ctx.user?.address && result.id) {
+        await this.documentPermissionService?.initializeDocumentProtection(
+          result.id,
+          ctx.user.address,
+          this.authorizationService.config.defaultProtection,
+        );
+      }
+
+      return result;
+    } catch (error) {
+      this.logFailure("Error in createDocument(@args): @Error", args, error);
+      throw error;
+    }
+  }
+
+  async #deleteDocument(args: MutationDeleteDocumentArgs, ctx: Context) {
+    this.logger.debug("deleteDocument(@args)", args);
+    try {
+      const handle = await this.assertMayDelete(
+        requireOneOf<string>(args, "idOrSlug", "identifier"),
+        ctx,
+      );
+      const idOrSlug = handle.fetchIdentifier;
+      if (args.signedDelete) {
+        await this.#assertSignedDeleteOf(idOrSlug, args.signedDelete, ctx);
+      }
+
+      const driveIdToInvalidate = await this.#resolveDriveId(idOrSlug, ctx);
+
+      const result = await resolvers.deleteDocumentReceipt(
+        this.clientsOf(ctx),
+        {
+          idOrSlug,
+          propagate: args.propagate,
+          signedDelete: args.signedDelete,
+          mayDelete: this.#documentRulesMayDelete,
+        },
+      );
+
+      if (driveIdToInvalidate) {
+        this.graphqlManager.driveOwnershipCache.remove(driveIdToInvalidate);
+      }
+
+      return result;
+    } catch (error) {
+      this.logFailure("Error in deleteDocument(@args): @Error", args, error);
+      throw error;
+    }
+  }
+
+  #jobReader(ctx: Context) {
+    const scope = scopeOf(ctx);
+    return scope
+      ? { getJobStatus: (jobId: string) => scope.readJob(jobId) }
+      : this.clientsOf(ctx).read;
+  }
+
+  #indexBarrier(token: ConsistencyToken | undefined, ctx: Context | undefined) {
+    if (!ctx || !token?.indexBarrier) return null;
+    return (
+      filterIndexBarrier(token, this.viewSubject(ctx)).indexBarrier ?? null
+    );
+  }
+
   override typeDefs = gql(schemaSource);
 
   override resolvers: Resolvers = {
+    ConsistencyToken: {
+      indexBarrier: (token, _args, ctx) => {
+        if (token.version !== 1 || !token.indexBarrier) return null;
+        return this.#indexBarrier(
+          {
+            ...token,
+            version: 1,
+            coordinates: [...token.coordinates],
+            indexBarrier: token.indexBarrier,
+          },
+          ctx,
+        );
+      },
+    },
     DriveNode: {
       __resolveType: (node) => driveNodeTypeName(node),
     },
@@ -728,6 +847,7 @@ export class ReactorSubgraph extends BaseSubgraph {
     },
 
     Query: {
+      ...indexQueries,
       documentModels: async (_parent, args, ctx: Context) => {
         this.logger.debug("documentModels(@args)", args);
         try {
@@ -931,7 +1051,7 @@ export class ReactorSubgraph extends BaseSubgraph {
             return decision;
           };
           return await resolvers.jobStatus(
-            this.clientsOf(ctx).read,
+            this.#jobReader(ctx),
             args,
             readable,
             readable,
@@ -1290,55 +1410,18 @@ export class ReactorSubgraph extends BaseSubgraph {
     },
 
     Mutation: {
-      createDocument: async (_parent, args, ctx: Context) => {
-        this.logger.debug("createDocument(@args)", args);
-        try {
-          const parentIdOrSlug = optionalOneOf<string>(
-            args,
-            "parentIdOrSlug",
-            "parentIdentifier",
-          );
-          // If creating under a parent, check write permission on parent
-          if (parentIdOrSlug) {
-            const parent = await resolvers.document(this.clientsOf(ctx).read, {
-              idOrSlug: parentIdOrSlug,
-            });
-
-            await this.assertCanWriteCanonical(
-              parent.document.id as CanonicalDocumentId,
-              ctx,
-            );
-          } else {
-            this.assertCanCreate(ctx);
-          }
-          const result = await resolvers.createDocument(
-            this.clientsOf(ctx),
-            { document: args.document, parentIdOrSlug },
-            this.viewSubject(ctx),
-          );
-
-          if (result?.id && isDriveContainerType(result.documentType)) {
-            this.graphqlManager.driveOwnershipCache.add(result.id);
-          }
-
-          // Auto-ownership: set creator as document owner
-          if (ctx.user?.address && result?.id) {
-            await this.documentPermissionService?.initializeDocumentProtection(
-              result.id,
-              ctx.user.address,
-              this.authorizationService.config.defaultProtection,
-            );
-          }
-
-          return result;
-        } catch (error) {
-          this.logFailure(
-            "Error in createDocument(@args): @Error",
-            args,
-            error,
-          );
-          throw error;
-        }
+      combineIndexBarriers,
+      createDocument: (_parent, args, ctx: Context) =>
+        this.#createDocument(args, ctx),
+      createDocumentWithBarrier: async (_parent, args, ctx: Context) => {
+        const document = await this.#createDocument(args, ctx);
+        return {
+          document,
+          indexBarrier: this.#indexBarrier(
+            resolvers.readBackOf(document)?.token,
+            ctx,
+          ),
+        };
       },
 
       createEmptyDocument: async (_parent, args, ctx: Context) => {
@@ -1438,11 +1521,15 @@ export class ReactorSubgraph extends BaseSubgraph {
             args.branch,
           );
 
-          return await resolvers.executeAsync(this.clientsOf(ctx), {
-            documentIdOrSlug: handle.fetchIdentifier,
-            actions: args.actions,
-            branch: args.branch,
-          });
+          return await resolvers.executeAsync(
+            this.clientsOf(ctx),
+            {
+              documentIdOrSlug: handle.fetchIdentifier,
+              actions: args.actions,
+              branch: args.branch,
+            },
+            this.#jobReader(ctx),
+          );
         } catch (error) {
           this.logFailure("Error in executeAsync(@args): @Error", args, error);
           throw error;
@@ -1802,42 +1889,13 @@ export class ReactorSubgraph extends BaseSubgraph {
       },
 
       deleteDocument: async (_parent, args, ctx: Context) => {
-        this.logger.debug("deleteDocument(@args)", args);
-        try {
-          const handle = await this.assertMayDelete(
-            requireOneOf<string>(args, "idOrSlug", "identifier"),
-            ctx,
-          );
-          const idOrSlug = handle.fetchIdentifier;
-          if (args.signedDelete) {
-            await this.#assertSignedDeleteOf(idOrSlug, args.signedDelete, ctx);
-          }
+        await this.#deleteDocument(args, ctx);
+        return true;
+      },
 
-          // Resolve identifier (id or slug) to detect drive deletes for cache
-          // invalidation. Only one read; no-op for non-drive callers via the
-          // catch.
-          const driveIdToInvalidate = await this.#resolveDriveId(idOrSlug, ctx);
-
-          const result = await resolvers.deleteDocument(this.clientsOf(ctx), {
-            idOrSlug,
-            propagate: args.propagate,
-            signedDelete: args.signedDelete,
-            mayDelete: this.#documentRulesMayDelete,
-          });
-
-          if (result && driveIdToInvalidate) {
-            this.graphqlManager.driveOwnershipCache.remove(driveIdToInvalidate);
-          }
-
-          return result;
-        } catch (error) {
-          this.logFailure(
-            "Error in deleteDocument(@args): @Error",
-            args,
-            error,
-          );
-          throw error;
-        }
+      deleteDocumentWithBarrier: async (_parent, args, ctx: Context) => {
+        const receipt = await this.#deleteDocument(args, ctx);
+        return { indexBarrier: this.#indexBarrier(receipt.token, ctx) };
       },
 
       deleteDocuments: async (_parent, args, ctx: Context) => {
@@ -2165,6 +2223,10 @@ export class ReactorSubgraph extends BaseSubgraph {
     },
 
     Subscription: {
+      subscribeIndex: {
+        subscribe: subscribeIndex,
+        resolve: resolveIndexUpdate,
+      },
       documentChanges: {
         // Each subscriber reads the reactor's feed as its own subject, so the
         // client withholds what the policy refuses it. The predicate adds the

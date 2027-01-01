@@ -17,7 +17,7 @@ export default defineConfig({
   platform: "node",
   outDir: "dist",
   clean: true,
-  dts: { generator: "tsgo" },
+  dts: { generator: "tsgo", tsconfig: "tsconfig.dts.json" },
   plugins: [dtsExportList()],
   sourcemap: true,
   loader: { ".graphql": "text" },

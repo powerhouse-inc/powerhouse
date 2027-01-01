@@ -86,9 +86,17 @@ export const MoveRelationshipResultDTO = z
   })
   .strip();
 
+export const WriteBarrierDTO = z.object({
+  indexBarrier: z.string().min(1).nullable(),
+});
+export const CreateReceiptDTO = WriteBarrierDTO.extend({
+  document: PHDocumentDTO,
+});
+
 export const ConsistencyTokenDTO = z
   .object({
     version: z.number().int(),
+    indexBarrier: z.string().min(1).nullish(),
     createdAtUtcIso: z.string(),
     coordinates: z.array(
       z
@@ -102,6 +110,25 @@ export const ConsistencyTokenDTO = z
     ),
   })
   .strip();
+
+export const IndexPageDTO = z.object({
+  results: z.array(z.record(z.string(), z.unknown())),
+  coverage: z.enum(["eventual", "complete"]),
+  partial: z.boolean(),
+  nextCursor: z.string().min(1).nullable(),
+  ranking: z.record(z.string(), z.unknown()).nullish(),
+});
+
+export const IndexUpdateDTO = z.discriminatedUnion("invalidated", [
+  z.object({ invalidated: z.literal(false), page: IndexPageDTO }),
+  z.object({ invalidated: z.literal(true), page: z.null() }),
+]);
+
+export const ConsistencyTokenFieldsDTO = z
+  .object({
+    fields: z.array(z.object({ name: z.string().min(1) })).nullable(),
+  })
+  .nullable();
 
 export const JobInfoDTO = z
   .object({

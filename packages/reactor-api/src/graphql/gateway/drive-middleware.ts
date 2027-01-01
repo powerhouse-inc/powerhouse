@@ -3,9 +3,11 @@ import {
   Kind,
   OperationTypeNode,
   parse,
+  print,
   valueFromASTUntyped,
   type OperationDefinitionNode,
 } from "graphql";
+import { GetConsistencyTokenFieldsDocument } from "../reactor/gen/graphql.js";
 import type { DriveOwnershipCache } from "./drive-ownership-cache.js";
 import type { FetchHandler } from "./types.js";
 
@@ -23,6 +25,8 @@ const CACHE_BYPASS_OPERATIONS = new Set([
   "createDocument",
   "createEmptyDocument",
 ]);
+
+const receiptDiscovery = print(GetConsistencyTokenFieldsDocument);
 
 const driveIdMap = new WeakMap<globalThis.Request, string>();
 
@@ -44,8 +48,8 @@ export function getRequestDriveId(
  *   `context.driveId`) and pass through. A failed lookup passes through.
  * - Header present, drive missing, but the operation is named
  *   `createDocument` or `createEmptyDocument`, or it creates, with no
- *   parent, the very drive the header names → pass through. The drive is
- *   being created.
+ *   parent, the very drive the header names → pass through. Allow the
+ *   client to discover receipt support on the same shard before creation.
  * - Otherwise → return `421 Misdirected Request` with a structured body.
  *   The client (or LB) can surface this as a wrong-shard signal.
  */
@@ -106,7 +110,7 @@ async function isCacheBypassOperation(
     }
     return (
       typeof body.query === "string" &&
-      createsTheNamedDrive(
+      preparesOrCreatesDrive(
         body.query,
         operationName,
         isRecord(body.variables) ? body.variables : {},
@@ -144,18 +148,19 @@ function batchCreatesTheNamedDrive(jobs: unknown, driveId: string): boolean {
 }
 
 /**
- * Whether the operation does nothing but create, with no parent, the drive the
+ * Whether the operation negotiates receipts or creates, with no parent, the drive the
  * Drive-Id names: whatever the client named it (reactor-browser sends
  * `CreateDocument`, or an `executeBatch` its signer signed), and with the
  * document resolved through its variables.
  */
-function createsTheNamedDrive(
+function preparesOrCreatesDrive(
   query: string,
   operationName: string | undefined,
   variables: Record<string, unknown>,
   driveId: string,
 ): boolean {
-  const operations = parse(query).definitions.filter(
+  const document = parse(query);
+  const operations = document.definitions.filter(
     (definition): definition is OperationDefinitionNode =>
       definition.kind === Kind.OPERATION_DEFINITION,
   );
@@ -165,6 +170,14 @@ function createsTheNamedDrive(
         ? operations[0]
         : undefined
       : operations.find((candidate) => candidate.name?.value === operationName);
+  // The SDK negotiates receipts before creating the drive. Only its complete
+  // schema query is independent of ownership.
+  if (operation?.operation === OperationTypeNode.QUERY) {
+    return (
+      operation.name?.value === "GetConsistencyTokenFields" &&
+      print(document) === receiptDiscovery
+    );
+  }
   if (
     !operation ||
     operation.operation !== OperationTypeNode.MUTATION ||
@@ -181,7 +194,11 @@ function createsTheNamedDrive(
   if (field.name.value === "executeBatch") {
     return batchCreatesTheNamedDrive(argument("jobs"), driveId);
   }
-  if (field.name.value !== "createDocument") return false;
+  if (
+    field.name.value !== "createDocument" &&
+    field.name.value !== "createDocumentWithBarrier"
+  )
+    return false;
   if (
     PARENT_ARGUMENTS.some((name) => {
       const parent = argument(name);

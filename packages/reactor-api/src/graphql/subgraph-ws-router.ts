@@ -10,6 +10,7 @@ import {
 } from "graphql";
 import type { WebSocketServer } from "ws";
 import type { WsDisposer, WsHandlers } from "./gateway/types.js";
+import { releaseIndexDelivery, usesTypedIndexes } from "./indexes/endpoint.js";
 import { useServer } from "./websocket.js";
 
 type Route<TOwner> = {
@@ -63,6 +64,10 @@ export class SubgraphWsRouter<TOwner, TContext> {
           operation.route.running.add(result);
           if (operation.route.ended) void this.#end([result]);
         },
+        onNext: (_ctx, _id, _payload, args, result) =>
+          usesTypedIndexes(args.document)
+            ? releaseIndexDelivery(args.contextValue, result)
+            : undefined,
         onComplete: (ctx, id) => {
           const operations = this.#operations.get(ctx);
           const operation = operations?.get(id);

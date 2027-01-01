@@ -168,6 +168,9 @@ export function toGqlJobInfo(job: ClientJobInfo): GqlJobInfo {
     consistencyToken: {
       version: job.consistencyToken.version,
       createdAtUtcIso: job.consistencyToken.createdAtUtcIso,
+      ...(job.consistencyToken.indexBarrier && {
+        indexBarrier: job.consistencyToken.indexBarrier,
+      }),
       coordinates: job.consistencyToken.coordinates.map((coordinate) => ({
         documentId: coordinate.documentId,
         scope: coordinate.scope,

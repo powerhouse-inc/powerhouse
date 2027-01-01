@@ -29,16 +29,10 @@ interface TrackedStream {
   flags: number;
 }
 
-interface TrackedMod {
-  FS: {
-    filesystems: {
-      NODEFS: {
-        stream_ops: {
-          open(stream: TrackedStream): void;
-          close(stream: TrackedStream): void;
-        };
-      };
-    };
+interface TrackedNodeFS extends Emscripten.FileSystemType {
+  stream_ops: {
+    open(stream: TrackedStream): void;
+    close(stream: TrackedStream): void;
   };
 }
 
@@ -61,9 +55,10 @@ function spyHostFs(): HostFsSpy {
   class Base extends NodeFS {
     override async init(pg: PGlite, opts: Parameters<NodeFS["init"]>[1]) {
       const { emscriptenOpts } = await super.init(pg, opts);
-      const base = emscriptenOpts as { preRun?: ((mod: TrackedMod) => void)[] };
-      const track = (mod: TrackedMod) => {
-        const ops = mod.FS.filesystems.NODEFS.stream_ops;
+      const track: NonNullable<typeof emscriptenOpts.preRun>[number] = (
+        mod,
+      ) => {
+        const ops = (mod.FS.filesystems.NODEFS as TrackedNodeFS).stream_ops;
         const { open, close } = ops;
         ops.open = (stream) => {
           open(stream);
@@ -78,9 +73,9 @@ function spyHostFs(): HostFsSpy {
       };
       return {
         emscriptenOpts: {
-          ...base,
-          preRun: [...(base.preRun ?? []), track],
-        } as typeof emscriptenOpts,
+          ...emscriptenOpts,
+          preRun: [...(emscriptenOpts.preRun ?? []), track],
+        },
       };
     }
   }

@@ -131,9 +131,9 @@ async function removeNodeFromDrive(
   clients: RequestClients,
   driveId: string,
   nodeId: string,
-): Promise<void> {
+): Promise<WriteReceipt> {
   const handle = await clients.write.drives.removeNode(driveId, nodeId);
-  await handle.readable;
+  return handle.readable;
 }
 
 /**
@@ -752,7 +752,7 @@ function unknownJob(jobId: string): JobInfo {
 }
 
 export async function jobStatus(
-  read: IReactorReadClient,
+  read: Pick<IReactorReadClient, "getJobStatus">,
   args: {
     jobId: string;
   },
@@ -1279,6 +1279,7 @@ export async function executeAsync(
     actions: readonly ActionInput[];
     branch?: string | null;
   },
+  read: Pick<IReactorReadClient, "getJobStatus"> = clients.read,
 ): Promise<GqlJobInfo> {
   const actions = toSubmittableActions(args.actions);
   const branch = fromInputMaybe(args.branch) ?? DEFAULT_BRANCH;
@@ -1299,7 +1300,7 @@ export async function executeAsync(
 
   let job: JobInfo;
   try {
-    job = await clients.read.getJobStatus(jobId);
+    job = await read.getJobStatus(jobId);
   } catch (error) {
     throw new GraphQLError(
       `Failed to read the submitted job: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1834,15 +1835,22 @@ export async function deleteDocument(
     mayDelete?: DeleteAuthorizer;
   },
 ): Promise<boolean> {
+  await deleteDocumentReceipt(clients, args);
+  return true;
+}
+
+export async function deleteDocumentReceipt(
+  clients: RequestClients,
+  args: Parameters<typeof deleteDocument>[1],
+): Promise<WriteReceipt> {
   const propagate = toReactorPropagationMode(args.propagate);
   if (args.signedDelete) {
-    await deleteSigned(
+    return deleteSigned(
       clients.write,
       args.signedDelete,
       propagate,
       args.mayDelete,
     );
-    return true;
   }
 
   try {
@@ -1856,15 +1864,18 @@ export async function deleteDocument(
     );
     if (driveParent) {
       const documentId = await clients.read.resolveIdOrSlug(args.idOrSlug);
-      await removeNodeFromDrive(clients, driveParent.header.id, documentId);
+      return await removeNodeFromDrive(
+        clients,
+        driveParent.header.id,
+        documentId,
+      );
     } else {
       const handle = await clients.write.deleteDocument(
         args.idOrSlug,
         propagate,
       );
-      await handle.readable;
+      return await handle.readable;
     }
-    return true;
   } catch (error) {
     throw new GraphQLError(
       `Failed to delete document: ${error instanceof Error ? error.message : "Unknown error"}`,
@@ -1878,7 +1889,7 @@ async function deleteSigned(
   signedDelete: ActionInput,
   propagate: PropagationMode | undefined,
   mayDelete: DeleteAuthorizer | undefined,
-): Promise<void> {
+): Promise<WriteReceipt> {
   if (!completesSignedDeletes(write)) {
     throw new GraphQLError("This host cannot complete a signed delete", {
       extensions: { code: "BAD_USER_INPUT" },
@@ -1891,7 +1902,7 @@ async function deleteSigned(
       ...(propagate === undefined ? {} : { propagate }),
       ...(mayDelete ? { mayDelete } : {}),
     });
-    await handle.readable;
+    return await handle.readable;
   } catch (error) {
     throw new GraphQLError(
       `Failed to delete document: ${error instanceof Error ? error.message : "Unknown error"}`,

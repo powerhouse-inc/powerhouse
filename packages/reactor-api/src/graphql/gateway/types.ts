@@ -90,6 +90,9 @@ export type WsDisposer = { dispose: () => void | Promise<void> };
 // A Fetch API handler - framework agnostic
 export type FetchHandler = (request: Request) => Promise<Response>;
 
+/** Disposed after the last mount and its outstanding requests have drained. */
+export type SubgraphHandler = FetchHandler & { dispose?: () => Promise<void> };
+
 /**
  * Handle to a route registered directly on the adapter. Packages hot-reload,
  * so every registration is reversible; disposing a route that is already gone
@@ -130,6 +133,8 @@ export type SubgraphDefinition = {
 };
 
 export interface IGatewayAdapter<TContext = unknown> {
+  /** The active client schema, for caller-specific publication checks. */
+  supergraphSchema?(): GraphQLSchema | undefined;
   /** One-time startup. */
   start(httpServer: http.Server): Promise<void>;
 
@@ -140,7 +145,7 @@ export interface IGatewayAdapter<TContext = unknown> {
   createHandler(
     schema: GraphQLSchema,
     contextFactory: GatewayContextFactory<TContext>,
-  ): Promise<FetchHandler>;
+  ): Promise<SubgraphHandler>;
 
   /**
    * Create a handler that composes all subgraphs into a supergraph (a

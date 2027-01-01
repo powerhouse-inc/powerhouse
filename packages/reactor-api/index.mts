@@ -1,8 +1,16 @@
 export * from "./src/api-config.js";
+export {
+  indexAdminForOperator,
+  type IndexOperatorContext,
+} from "./src/services/index-admin.js";
 export * from "./src/graphql/index.js";
 export * from "./src/graphql/errors.js";
 export * from "./src/http/index.js";
 export * from "./src/graphql/types.js";
+export {
+  createIndexReplayHost,
+  type IndexReplayOptions,
+} from "./src/graphql/subgraph-class/replay.js";
 export { SubgraphError } from "./src/graphql/subgraph-class/errors.js";
 export { Subgraph } from "./src/graphql/subgraph-class/subgraph.js";
 export type {

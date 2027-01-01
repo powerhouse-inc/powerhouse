@@ -337,12 +337,26 @@ describe("challenges, on a host that issues host session tokens", () => {
           defaultProtection: false,
           policy: AuthorizationPolicy.OPEN,
         }),
-        { requireAuthenticatedCaller: false, resolveDocumentId, oauth },
+        {
+          requireAuthenticatedCaller: false,
+          resolveDocumentId,
+          oauth,
+          indexRead: (user) => () => Promise.resolve(user),
+        },
       );
     const reader = await authorizer("documents:read")(request("Bearer phs_x"));
     expect(reader).toMatchObject({
       authorized: true,
       writeChallenge: { status: 403, headers: header("insufficient_scope") },
+    });
+    if (!reader.authorized) throw new Error("Missing read grant");
+    expect(
+      await reader.indexRead?.({ method: "inspectIndexes" }),
+    ).toMatchObject({
+      via: "host-session",
+      appKey: "did:key:zSession",
+      address: USER,
+      hostSession: { scope: "documents:read", grant: "device" },
     });
     const writer = await authorizer("documents:write")(request("Bearer phs_x"));
     expect(writer).not.toHaveProperty("writeChallenge");

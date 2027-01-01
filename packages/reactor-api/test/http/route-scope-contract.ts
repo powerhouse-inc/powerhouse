@@ -7,6 +7,7 @@ import type { IncomingMessage } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IHttpAdapter } from "../../src/graphql/gateway/types.js";
 import { HttpRouteService, type PublicOrigin } from "../../src/http/index.js";
+import { RouteBatch, RouteLease } from "../../src/http/route-service.js";
 import type { AuthService } from "../../src/services/auth.service.js";
 
 export type ScopeHarness = {
@@ -418,6 +419,139 @@ export function runRouteScopeTests(
     it("returns the same scope for the same package", () => {
       const svc = service();
       expect(svc.scopeFor("pkg")).toBe(svc.scopeFor("pkg"));
+    });
+
+    it("reserves each method of a sibling route when handing over the subgraph", async () => {
+      const scope = service().scopeFor("pkg");
+      const url = h.url + "/api/pkg/status";
+      const old = new RouteLease(scope);
+      const previous = old.http.get("status", () => new Response("old"));
+      old.commit();
+      const sibling = scope.route({
+        method: ["POST", "PATCH"],
+        path: "status",
+        handler: () => new Response("processor"),
+      });
+      const change = new RouteLease(scope);
+      old.freeze();
+      previous.dispose();
+      change.stage([old]);
+      expect(() =>
+        change.http.route({
+          method: ["GET", "POST"],
+          path: "status",
+          handler: () => new Response("conflict"),
+        }),
+      ).toThrow(/already registered/);
+      change.http.route({
+        method: ["GET", "PUT"],
+        path: "status",
+        handler: () => new Response("new"),
+      });
+      expect(() =>
+        change.http.route({
+          method: ["PUT", "GET"],
+          path: "status",
+          handler: () => new Response("duplicate"),
+        }),
+      ).toThrow(/already registered/);
+      expect(await (await fetch(url)).text()).toBe("old");
+      change.commit();
+      old.close();
+      previous.dispose();
+      for (const method of ["POST", "PATCH", "GET", "PUT"]) {
+        const response = await fetch(url, { method });
+        expect(await response.text()).toBe(
+          ["GET", "PUT"].includes(method) ? "new" : "processor",
+        );
+      }
+      sibling.dispose();
+      expect((await fetch(url, { method: "POST" })).status).toBe(404);
+      expect(await (await fetch(url)).text()).toBe("new");
+    });
+
+    it("swaps sibling methods together and rolls back both on a mount failure", async () => {
+      const scope = service().scopeFor("pkg");
+      const url = h.url + "/api/pkg/status";
+      const read = async (method: string) =>
+        (await fetch(url, { method })).text();
+      scope.patch("status", () => new Response("processor"));
+      const first = new RouteLease(scope);
+      const second = new RouteLease(scope);
+      first.http.get("status", () => new Response("first"));
+      second.http.post("status", () => new Response("second"));
+      first.commit();
+      second.commit();
+      const leases = [first, second];
+      const base = h.adapter.mountNodeRoute.bind(h.adapter);
+      for (const fail of [true, false]) {
+        const batch = new RouteBatch(leases);
+        const accept = vi.fn();
+        const reject = vi.fn(() => Promise.resolve());
+        const swap = (owner: number, method: "GET" | "POST", value: string) => {
+          const routes = new RouteLease(scope);
+          routes.stage([leases[owner]], batch);
+          routes.http.route({
+            method,
+            path: "status",
+            handler: () => new Response(value),
+          });
+          batch.stage({ routes, accept, reject });
+        };
+        swap(0, "POST", "new first");
+        swap(1, "GET", "new second");
+        expect(await read("GET")).toBe("first");
+        expect(await read("POST")).toBe("second");
+        const mount = vi.spyOn(h.adapter, "mountNodeRoute");
+        if (fail)
+          mount.mockImplementationOnce(base).mockImplementationOnce(() => {
+            throw new Error("second route failed");
+          });
+        try {
+          await batch.commit(() => false);
+        } finally {
+          mount.mockRestore();
+        }
+        expect(accept).toHaveBeenCalledTimes(fail ? 0 : 2);
+        expect(reject).toHaveBeenCalledTimes(fail ? 2 : 0);
+        expect(await read("PATCH")).toBe("processor");
+        expect(await read("GET")).toBe(fail ? "first" : "new second");
+        expect(await read("POST")).toBe(fail ? "second" : "new first");
+      }
+    });
+
+    it("restores both spellings of a scoped route after a partial adapter mount", async () => {
+      const scope = service().scopeFor("@acme/pkg");
+      const old = new RouteLease(scope);
+      const previous = old.http.get("status", () => new Response("old"));
+      old.commit();
+      const base = h.adapter.mountNodeRoute.bind(h.adapter);
+      const fail = vi
+        .spyOn(h.adapter, "mountNodeRoute")
+        .mockImplementationOnce(base)
+        .mockImplementationOnce(() => {
+          throw new Error("encoded path unavailable");
+        });
+      try {
+        const change = new RouteLease(scope);
+        old.freeze();
+        previous.dispose();
+        change.stage([old]);
+        change.http.get("status", () => new Response("rejected"));
+        const pending = await fetch(h.url + "/api/%40acme/pkg/status");
+        expect(await pending.text()).toBe("old");
+        expect(() => change.commit()).toThrow("encoded path unavailable");
+        old.restore();
+        old.commit();
+      } finally {
+        fail.mockRestore();
+      }
+      for (const owner of ["@acme/pkg", "%40acme/pkg"]) {
+        const response = await fetch(h.url + "/api/" + owner + "/status");
+        expect(await response.text()).toBe("old");
+      }
+      previous.dispose();
+      expect((await fetch(h.url + "/api/@acme/pkg/status")).status).toBe(404);
     });
 
     it("refuses a duplicate method and path within one scope", () => {

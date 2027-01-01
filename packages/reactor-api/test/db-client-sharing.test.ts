@@ -63,7 +63,7 @@ describe("getDbClient sharing", () => {
     const attachments = getDbClient(dir, factory);
 
     // Slow Windows runners can spend Knex's 30s pool-acquire budget on the cold boot.
-    await analytics.pglite?.ready;
+    await analytics.pglite?.waitReady;
 
     await analytics.knex.raw('create schema if not exists "analytics"');
     await analytics.knex.raw('create table "analytics"."t" (v text)');
@@ -81,7 +81,7 @@ describe("getDbClient sharing", () => {
     await destroy(attachments);
 
     const fresh = getDbClient(dir, factory);
-    await fresh.pglite?.ready;
+    await fresh.pglite?.waitReady;
     const aRows = await fresh.knex.raw(
       `select v from "analytics"."t" order by v`,
     );

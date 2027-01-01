@@ -60,6 +60,12 @@ export class DocumentPermissionService {
    */
   readonly permissionCache: PermissionCache;
   readonly #listeners = new Set<(documentId: string) => void>();
+  #revision = 0n;
+
+  /** Advances on writes through this service, before observers can read the change. */
+  get revision(): string {
+    return this.#revision.toString();
+  }
 
   constructor(
     private readonly db: Kysely<DocumentPermissionDatabase>,
@@ -86,6 +92,7 @@ export class DocumentPermissionService {
 
   /** The one place a write ends: the cache entry goes, the listeners hear. */
   #touched(documentId: string): void {
+    this.#revision++;
     this.permissionCache.invalidate(documentId);
     for (const listener of this.#listeners) {
       try {

@@ -12,8 +12,9 @@ import type {
 import type {
   Context,
   ISubgraph,
+  RemoteSyncSource,
   SubgraphClass,
-} from "@powerhousedao/reactor-api";
+} from "./types.js";
 import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import type { ILogger } from "document-model";
@@ -23,8 +24,6 @@ import {
   getOperationAST,
   type GraphQLSchema,
   Kind,
-  OperationTypeNode,
-  parse,
   print,
   visit,
 } from "graphql";
@@ -46,7 +45,11 @@ import {
   validateDocumentModelsForHost,
 } from "../packages/host-validation.js";
 import { debounce } from "../packages/util.js";
-import { isHostSessionUser } from "../services/host-session-scope.js";
+import {
+  executeHostedQuery,
+  type HostedQuery,
+  type HostedResult,
+} from "./execute-hosted-query.js";
 import {
   reportFailure,
   runDetached,
@@ -66,7 +69,7 @@ import type {
   IAuthorizationService,
 } from "../services/authorization.service.js";
 import type { DocumentPermissionService } from "../services/document-permission.service.js";
-import type { ReadableDocumentsLike } from "../services/readable-documents.js";
+import type { IndexRoutesConfig } from "../api-config.js";
 import {
   EMPTY_SCALAR_REGISTRY,
   type RegisteredScalar,
@@ -89,7 +92,6 @@ import {
 } from "../utils/create-schema.js";
 import { callerSubject } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
-import type { RemoteSyncSource } from "./types.js";
 import { DocumentModelSubgraph } from "./document-model-subgraph.js";
 // Type only: the class's module imports its `.graphql` schema, which a
 // runner without a `.graphql` loader (ph-cli's vitest) cannot parse.
@@ -135,7 +137,28 @@ import {
   type DriveStore,
 } from "./gateway/drive-ownership-cache.js";
 import type { RequireAuthFetchMiddleware } from "./gateway/require-auth-middleware.js";
-import { checkSubgraphClass } from "./subgraph-class/admission.js";
+import {
+  checkSubgraphClass,
+  hasSubgraphProtocol,
+} from "./subgraph-class/admission.js";
+import { RouteBatch, RouteLease } from "../http/route-service.js";
+import {
+  bindIndexContext,
+  requestCaller,
+  IndexHost,
+  IndexPublicationUnavailable,
+  type IndexPublication,
+  withoutStandaloneIndexes,
+} from "./indexes/request.js";
+import { handlerLifetime } from "./gateway/subgraph-handlers.js";
+import { samePublications } from "./indexes/coordinate.js";
+import { indexToolsFor } from "./indexes/tools.js";
+import {
+  checkedIssue,
+  SubgraphQueryError,
+  type QueryIssue,
+} from "./indexes/errors.js";
+import { indexEndpoint, subscriptionSchema } from "./indexes/endpoint.js";
 import { rootFields, SubgraphWsRouter } from "./subgraph-ws-router.js";
 import {
   DEFAULT_WS_CREDENTIAL_RECHECK_INTERVAL_MS,
@@ -161,6 +184,9 @@ import {
   mergeStreamSubgraphs,
   withoutFederationDirectives,
 } from "./sse.js";
+
+// Match the grace period for a busy processor when stopping the reactor.
+const GRAPHQL_SHUTDOWN_GRACE_MS = 5_000;
 
 const NON_MODEL_TYPE_NAMES = new Set([
   "String",
@@ -234,8 +260,8 @@ export type GraphQLManagerOptions = {
   /** Defaults to 4001. */
   port?: number;
   authorizationService: IAuthorizationService;
-  /** The readable-documents read model, handed to every subgraph. */
-  readableDocuments?: ReadableDocumentsLike;
+  /** Explicit plan and field allowlists for remote index access. */
+  indexes?: IndexRoutesConfig;
   /** Resolvers dispatch to it for reactor-drive parents. */
   reactorDriveClient?: IDriveClient;
   /**
@@ -277,6 +303,14 @@ type TrackedOrigin = Exclude<
   SubgraphOrigin,
   typeof CORE_ORIGIN | typeof HOST_ORIGIN
 >;
+
+type PackageBatch = {
+  routes: RouteBatch;
+  staged: Map<string, { instance: ISubgraph; routes: RouteLease }>;
+  restore: Map<ISubgraph, () => Promise<void>>;
+};
+
+type SiblingLookup = (name: string) => ISubgraph | undefined;
 
 // Returning `false` closes 4403 with the reason `Forbidden`, so every refusal
 // looks alike and a client cannot tell "sign in" from "that token is no good".
@@ -400,6 +434,8 @@ export class GraphQLManager {
     string,
     {
       handler: FetchHandler;
+      release: () => void;
+      schema: GraphQLSchema;
       subgraph: ISubgraph;
       generated: GeneratedDocumentModelTypes;
     }
@@ -411,6 +447,7 @@ export class GraphQLManager {
   /** Mounted SSE routes, keyed by path: the supergraph's and each subgraph's. */
   private readonly sseRouteHandles = new Map<string, AdapterRouteHandle>();
   readonly #sseStreams = new Map<string, SSEStreams>();
+  readonly #subscriptionStop = new AbortController();
 
   /**
    * Origin → the subgraph instances registered from it. Core and host
@@ -421,6 +458,7 @@ export class GraphQLManager {
   private readonly packageSubgraphs = new Map<TrackedOrigin, Set<ISubgraph>>();
 
   readonly #origins = new WeakMap<ISubgraph, SubgraphOrigin>();
+  readonly #routeLeases = new WeakMap<ISubgraph, RouteLease>();
 
   /**
    * Package → the supergraph and subgraph classes (by subgraph name) it last
@@ -435,6 +473,7 @@ export class GraphQLManager {
       supergraph: string;
       classes: Map<string, SubgraphClass>;
       refused: Map<string, ISubgraph>;
+      awaitingIndexes: Set<string>;
     }
   >();
 
@@ -447,7 +486,10 @@ export class GraphQLManager {
    * the hook detaches, such as a timer, enqueues as usual once the hook has
    * settled; while the hook is pending it cannot be told from awaited work
    * and runs inline too. */
-  readonly #inHook = new AsyncLocalStorage<{ active: boolean }>();
+  readonly #inHook = new AsyncLocalStorage<{
+    active: boolean;
+    lookup?: SiblingLookup;
+  }>();
 
   #generatedTypes:
     | {
@@ -546,7 +588,12 @@ export class GraphQLManager {
   private readonly featureFlags: GraphqlManagerFeatureFlags;
   private readonly port: number;
   private readonly syncServingGate?: SyncScopeGate;
-  private readonly readableDocuments?: ReadableDocumentsLike;
+  readonly #indexes: IndexHost;
+  #routeWarnings = new Set<string>();
+  readonly #publications = new WeakMap<ISubgraph, IndexPublication>();
+  #servedPublications: readonly IndexPublication[] = [];
+  #servedSchema?: GraphQLSchema;
+  #composingPublications?: readonly IndexPublication[];
   private readonly httpRoutes?: HttpRouteService;
   private readonly attachments?: IAttachmentClientProvider;
   private readonly inspection?: IReactorInspectionSource;
@@ -557,10 +604,11 @@ export class GraphQLManager {
     this.path = options.path;
     this.httpServer = options.httpServer;
     this.wsServer = options.wsServer;
-    this.#readClient = options.readClient;
-    this.#facade = options.reactorClient;
+    this.#readClient = withoutStandaloneIndexes(options.readClient);
+    this.#facade =
+      options.reactorClient && withoutStandaloneIndexes(options.reactorClient);
     this.#clients = new RequestClientBinder(
-      options.readClient,
+      this.#readClient,
       options.writeClient,
       options.delegatedSigner,
     );
@@ -572,6 +620,15 @@ export class GraphQLManager {
     this.httpAdapter = options.httpAdapter;
     this.gatewayAdapter = options.gatewayAdapter;
     this.authService = options.authService;
+    this.#indexes = new IndexHost(
+      {
+        read: options.readClient,
+        authorization: options.authorizationService,
+        permissions: options.documentPermissionService,
+        auth: options.authService,
+      },
+      options.indexes,
+    );
     if (options.authService) {
       this.#credentialMonitor = new WsCredentialMonitor({
         authService: options.authService,
@@ -593,7 +650,6 @@ export class GraphQLManager {
     this.reactorDriveClient = options.reactorDriveClient;
     this.driveNodes = options.driveNodes;
     this.syncServingGate = options.syncServingGate;
-    this.readableDocuments = options.readableDocuments;
     this.httpRoutes = options.httpRoutes;
     this.attachments = options.attachments;
     this.inspection = options.inspection;
@@ -787,6 +843,7 @@ export class GraphQLManager {
   /** Admit the scalars against the registered subgraphs and, once models are
    * served, rebuild against them if they changed. */
   async #syncScalars(): Promise<void> {
+    if (this.#isClosing()) return;
     const admitted = this.#admitScalars();
     if (admitted === this.#scalars) return;
     const previous = this.#scalars;
@@ -860,10 +917,61 @@ export class GraphQLManager {
    * Fetches current modules from reactor client (source of truth).
    */
   async regenerateDocumentModelSubgraphs(): Promise<void> {
-    if (!this.featureFlags.enableDocumentModelSubgraphs) {
-      return;
+    await this.#serialize(async () => {
+      this.#checkInstalledPublications();
+      if (this.featureFlags.enableDocumentModelSubgraphs) {
+        await this.#regenerateDocumentModelSubgraphs();
+      } else if (
+        Array.from(this.#packageClasses.values()).some(
+          (p) => p.awaitingIndexes.size,
+        )
+      ) {
+        await this.#restorePackageSubgraphs();
+        this.#scheduleRouterUpdate();
+      }
+    });
+  }
+
+  #checkInstalledPublications() {
+    try {
+      const warnings = this.#indexes.planRouteIssues();
+      for (const issue of warnings)
+        if (!this.#routeWarnings.has(issue))
+          this.logger.warn("PH-DM-INDEX-BINDING: @issue", issue);
+      this.#routeWarnings = warnings;
+    } catch (error) {
+      this.logger.error(
+        "Unable to validate configured index routes: @error",
+        error,
+      );
     }
-    await this.#serialize(() => this.#regenerateDocumentModelSubgraphs());
+
+    for (const instance of new Set(this.#getAllSubgraphs().values())) {
+      const publication = this.#publications.get(instance);
+      if (!publication) continue;
+      const origin = this.#originOf(instance);
+      if (
+        typeof origin === "string" &&
+        this.#packageClasses.get(origin)?.awaitingIndexes.has(instance.name)
+      )
+        continue;
+      try {
+        this.#indexes.validatePublication(publication);
+      } catch (error) {
+        if (!this.#indexes.suspended(publication))
+          this.logger.error(
+            "Suspending index fields on @subgraph: @error",
+            publication.name,
+            error,
+          );
+        this.#indexes.suspend(
+          publication,
+          error instanceof IndexPublicationUnavailable
+            ? error.publication
+            : undefined,
+        );
+      }
+    }
   }
 
   async #regenerateDocumentModelSubgraphs(): Promise<void> {
@@ -1010,7 +1118,6 @@ export class GraphQLManager {
             documentPermissionService: this.documentPermissionService,
             authorizationService: this.authorizationService,
             syncServingGate: this.syncServingGate,
-            readableDocuments: this.readableDocuments,
             attachments: this.attachments,
             inspection: this.inspection,
           },
@@ -1062,15 +1169,8 @@ export class GraphQLManager {
    */
   async executeSubgraph(
     name: string,
-    request: {
-      query: string;
-      variables?: Record<string, unknown>;
-      user?: Context["user"];
-    },
-  ): Promise<{
-    data?: Record<string, unknown> | null;
-    errors?: { message: string }[];
-  }> {
+    request: HostedQuery,
+  ): Promise<HostedResult> {
     const entry = this.#internalSubgraphHandlers.get(name);
     if (!entry) {
       throw new Error(
@@ -1082,57 +1182,14 @@ export class GraphQLManager {
     if (this.#requireAuthMiddleware !== undefined && !request.user) {
       throw new AuthenticationRequiredError();
     }
-    const operation = getOperationAST(parse(request.query), undefined);
-    if (operation?.operation !== OperationTypeNode.QUERY) {
-      throw new Error(
-        `executeSubgraph runs queries only; ${operation?.operation ?? "no operation"} refused`,
-      );
-    }
-    // The subgraph's own handler at its real mount path, as
-    // `executeSubgraphQuery` addresses it; the principal is recorded on the
-    // request as the auth middleware would have recorded a bearer's.
-    const url = new URL(entry.path, `http://localhost:${this.port}/`);
-    const http = new Request(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify({
-        query: request.query,
-        variables: request.variables ?? {},
-      }),
-    });
-    if (request.user) {
-      setAuthContext(http, {
-        user: request.user,
-        // A host session's user administers nothing, as at the door.
-        admins: isHostSessionUser(request.user)
-          ? []
-          : this.authorizationService.config.admins,
-        auth_enabled: this.authService !== undefined,
-      });
-    }
-    const response = await entry.handler(http);
-    const body = (await response.json().catch(() => undefined)) as
-      | {
-          data?: Record<string, unknown> | null;
-          errors?: { message: string }[];
-        }
-      | undefined;
-    if (!response.ok && !body?.errors?.length) {
-      throw new Error(
-        `Subgraph "${name}" query failed: ${response.status}${
-          body ? ` ${JSON.stringify(body)}` : ""
-        }`,
-      );
-    }
-    return {
-      data: body?.data ?? null,
-      ...(body?.errors?.length
-        ? { errors: body.errors.map((e) => ({ message: e.message })) }
-        : {}),
-    };
+    return executeHostedQuery(
+      name,
+      new URL(entry.path, `http://localhost:${this.port}/`),
+      entry.handler,
+      request,
+      this.authorizationService.config.admins,
+      this.authService !== undefined,
+    );
   }
 
   /** Every registered subgraph named `name`, core or not, in any bucket: the
@@ -1354,11 +1411,14 @@ export class GraphQLManager {
     supergraph = "",
     core = false,
     origin: SubgraphOrigin = HOST_ORIGIN,
+    batch?: PackageBatch,
   ) {
+    if (this.#isClosing()) return;
     if (core) origin = CORE_ORIGIN;
     // A `Subgraph` instance is checked here too: registerSubgraphInstance
     // and restoring a refused instance construct nothing.
-    checkSubgraphClass(subgraphInstance, "construction");
+    const checked = checkSubgraphClass(subgraphInstance, "construction");
+    this.#checkReplacement(checked, origin);
     // Rejections log rather than throw - package registration runs from a
     // detached async closure in server.ts, where a throw is an unhandled
     // rejection that takes the host down.
@@ -1372,8 +1432,29 @@ export class GraphQLManager {
     }
 
     const { replaces, evicts } = admission;
+    const routes = this.#routeLeases.get(subgraphInstance);
+    // Typed subgraphs have their schema and resolvers fixed at construction.
+    // Build the replacement while the last checked instance is still active.
+    const staged = new Set<ISubgraph>();
+    const mountedBuckets = new Set<string>();
     for (const replaced of replaces) {
-      await this.#removeSubgraphInstance(replaced);
+      if (routes && this.#originOf(replaced) === origin && !evicts.length) {
+        // Setup can have registered HTTP routes even before the first
+        // debounced router refresh mounted a GraphQL handler.
+        staged.add(replaced);
+        if (
+          !hasSubgraphProtocol(subgraphInstance) ||
+          !hasSubgraphProtocol(replaced)
+        )
+          continue;
+        for (const bucket of this.#mountBuckets(supergraph)) {
+          const path = this.#getSubgraphPath(replaced, bucket);
+          if (this.subgraphHandlerCache.get(path)?.subgraph === replaced) {
+            mountedBuckets.add(bucket);
+          }
+        }
+      }
+      if (!staged.has(replaced)) await this.#removeSubgraphInstance(replaced);
     }
     if (typeof origin === "string") {
       const refused = this.#packageClasses.get(origin)?.refused;
@@ -1382,11 +1463,59 @@ export class GraphQLManager {
       }
     }
 
-    // Inside the hook, so a `Subgraph` instance that onSetup changed fails
-    // the way a failed setup does.
-    await this.#runHook(async () => {
-      await subgraphInstance.onSetup?.();
-      checkSubgraphClass(subgraphInstance, "setup");
+    if (this.#isClosing()) return;
+    if (checked) this.#publications.set(subgraphInstance, checked);
+    const prepared = mountedBuckets.size
+      ? await this.#prepareSubgraph(subgraphInstance, origin, true).catch(
+          (error: unknown) => {
+            this.logger.error(
+              "Failed to prepare replacement for @name, keeping the previous handler: @error",
+              subgraphInstance.name,
+              error,
+            );
+            return undefined;
+          },
+        )
+      : undefined;
+    if (mountedBuckets.size && !prepared) {
+      routes?.close();
+      return staged.values().next().value;
+    }
+    if (this.#isClosing()) {
+      prepared?.release();
+      routes?.close();
+      return;
+    }
+
+    const reject = async (error: unknown) => {
+      prepared?.release();
+      if (routes) {
+        await this.#disconnect(subgraphInstance);
+        routes.close();
+        const restore = () =>
+          this.#restoreReplacement(staged, subgraphInstance, error);
+        if (batch) batch.restore.set(subgraphInstance, restore);
+        else await restore();
+      } else if (typeof origin === "string") {
+        await this.#disconnect(subgraphInstance);
+      }
+    };
+    // Earlier siblings may still be awaiting a route handoff. A setup that
+    // captured such an instance must roll back if the handoff is rejected.
+    const dependencies = new Set<RouteLease>();
+    const lookup = (name: string) => {
+      const sibling = batch?.staged.get(name);
+      if (sibling) dependencies.add(sibling.routes);
+      return sibling?.instance;
+    };
+    const setup = async () => {
+      for (const previous of staged) await this.#disconnect(previous);
+      routes?.stage(this.#leasesFor(staged), batch?.routes);
+      return this.#setupSubgraph(subgraphInstance, origin, lookup);
+    };
+    const pending = await setup().catch(async (error: unknown) => {
+      await reject(error);
+      throw error;
     });
 
     // After setup, so a subgraph that fails to set up leaves the holder.
@@ -1400,30 +1529,151 @@ export class GraphQLManager {
       await this.#removeSubgraphInstance(evicted);
     }
 
-    const subgraphsMap = core ? this.coreSubgraphsMap : this.subgraphs;
-    for (const bucket of this.#mountBuckets(supergraph)) {
-      const subgraphs = subgraphsMap.get(bucket);
-      if (subgraphs) {
-        subgraphs.push(subgraphInstance);
-      } else if (bucket === supergraph) {
-        subgraphsMap.set(bucket, [subgraphInstance]);
-      }
+    if (this.#isClosing()) {
+      if (routes) await reject(new Error("Shutting down"));
+      else await this.#removeSubgraphInstance(subgraphInstance);
+      return;
     }
 
-    this.#origins.set(subgraphInstance, origin);
-    this.#registrationOrder.record(origin, subgraphInstance.name);
-    if (origin !== HOST_ORIGIN && origin !== CORE_ORIGIN) {
-      let instances = this.packageSubgraphs.get(origin);
-      if (!instances) {
-        instances = new Set();
-        this.packageSubgraphs.set(origin, instances);
+    const register = () => {
+      // Route disposal, registration and mount must complete in one turn.
+      for (const previous of staged) this.#forgetSubgraph(previous);
+      const active = this.#publications.get(subgraphInstance);
+      if (active && pending.length) {
+        for (const change of pending) {
+          this.logger.error(
+            "Suspending index field during replacement: @error",
+            change,
+          );
+        }
+        this.#indexes.suspend(active, active);
       }
-      instances.add(subgraphInstance);
+      const subgraphsMap = core ? this.coreSubgraphsMap : this.subgraphs;
+      for (const bucket of this.#mountBuckets(supergraph)) {
+        const subgraphs = subgraphsMap.get(bucket);
+        if (subgraphs) {
+          subgraphs.push(subgraphInstance);
+        } else if (bucket === supergraph) {
+          subgraphsMap.set(bucket, [subgraphInstance]);
+        }
+      }
+
+      this.#origins.set(subgraphInstance, origin);
+      this.#registrationOrder.record(origin, subgraphInstance.name);
+      if (origin !== HOST_ORIGIN && origin !== CORE_ORIGIN) {
+        let instances = this.packageSubgraphs.get(origin);
+        if (!instances) {
+          instances = new Set();
+          this.packageSubgraphs.set(origin, instances);
+        }
+        instances.add(subgraphInstance);
+      }
+      if (prepared) {
+        try {
+          for (const bucket of mountedBuckets) prepared.mount(bucket);
+        } finally {
+          prepared.release();
+        }
+      }
+      this.logger.info(
+        `${replaces.length + evicts.length > 0 ? "Replaced" : "Registered"} ${this.path.endsWith("/") ? this.path : this.path + "/"}${supergraph ? supergraph + "/" : ""}${subgraphInstance.name} subgraph.`,
+      );
+    };
+
+    if (
+      routes &&
+      batch &&
+      (routes.pending.size || routes.retiring.size || dependencies.size)
+    ) {
+      batch.staged.set(subgraphInstance.name, {
+        instance: subgraphInstance,
+        routes,
+      });
+      batch.routes.stage({
+        routes,
+        dependencies,
+        accept: register,
+        reject: async (error) => {
+          await reject(error);
+          if (this.#isClosing()) return;
+          this.logger.error(
+            "Failed to register subgraph @name from @package: @error",
+            subgraphInstance.name,
+            origin,
+            error,
+          );
+        },
+      });
+    } else {
+      try {
+        routes?.commit();
+      } catch (error) {
+        await reject(error);
+        throw error;
+      }
+      register();
     }
-    this.logger.info(
-      `${replaces.length + evicts.length > 0 ? "Replaced" : "Registered"} ${this.path.endsWith("/") ? this.path : this.path + "/"}${supergraph ? supergraph + "/" : ""}${subgraphInstance.name} subgraph.`,
-    );
     return subgraphInstance;
+  }
+
+  async #setupSubgraph(
+    instance: ISubgraph,
+    origin: SubgraphOrigin,
+    lookup?: SiblingLookup,
+  ) {
+    await this.#runHook(instance, "onSetup", lookup);
+    if (this.#isClosing()) return [];
+    const publication = checkSubgraphClass(instance, "setup");
+    const prepared = this.#publications.get(instance);
+    if (prepared?.signature !== publication?.signature) {
+      throw new Error("PH-DM-INDEX-BINDING: Publication changed during setup.");
+    }
+    if (publication && !this.gatewayAdapter.supergraphSchema) {
+      throw new Error(
+        "PH-DM-INDEX-BINDING: this gateway cannot enforce caller-specific discovery.",
+      );
+    }
+    return this.#checkReplacement(publication, origin);
+  }
+
+  *#leasesFor(instances: Iterable<ISubgraph>) {
+    for (const instance of instances) {
+      const lease = this.#routeLeases.get(instance);
+      if (lease?.active.size) yield lease;
+    }
+  }
+
+  async #restoreReplacement(
+    previous: ReadonlySet<ISubgraph>,
+    next: ISubgraph,
+    error: unknown,
+  ) {
+    if (this.#isClosing()) {
+      for (const instance of previous) this.#forgetSubgraph(instance);
+      return;
+    }
+    try {
+      for (const instance of previous) {
+        const lease = this.#routeLeases.get(instance);
+        lease?.restore();
+        await this.#runHook(instance, "onSetup");
+        const verified = checkSubgraphClass(instance, "setup");
+        if (verified?.signature !== this.#publications.get(instance)?.signature)
+          throw new Error(
+            "PH-DM-INDEX-BINDING: Restored publication changed during setup.",
+            { cause: error },
+          );
+        lease?.commit();
+      }
+    } catch (restoreError) {
+      for (const instance of previous)
+        await this.#removeSubgraphInstance(instance);
+      this.logger.error(
+        "Failed to restore @name after a rejected update: @error",
+        next.name,
+        restoreError,
+      );
+    }
   }
 
   /**
@@ -1458,10 +1708,10 @@ export class GraphQLManager {
    * open WebSocket and SSE subscriptions; otherwise they complete. */
   #unmountSubgraph(instance: ISubgraph, bucket: string, rebuild = false): void {
     const subgraphPath = this.#getSubgraphPath(instance, bucket);
-    if (this.subgraphHandlerCache.get(subgraphPath)?.subgraph !== instance) {
-      return;
-    }
+    const cached = this.subgraphHandlerCache.get(subgraphPath);
+    if (cached?.subgraph !== instance) return;
     this.subgraphHandlerCache.delete(subgraphPath);
+    cached.release();
 
     const routeHandle = this.subgraphRouteHandles.get(subgraphPath);
     if (routeHandle !== undefined) {
@@ -1491,8 +1741,14 @@ export class GraphQLManager {
    * is removed; #setupSubgraphs then never re-mounts it.
    */
   async #removeSubgraphInstance(instance: ISubgraph) {
+    await this.#disconnect(instance);
+    this.#forgetSubgraph(instance);
+  }
+
+  async #disconnect(instance: ISubgraph) {
+    this.#routeLeases.get(instance)?.freeze();
     try {
-      await this.#runHook(() => instance.onDisconnect?.());
+      await this.#runHook(instance, "onDisconnect");
     } catch (error) {
       this.logger.error(
         "Error disconnecting subgraph @name: @error",
@@ -1500,7 +1756,13 @@ export class GraphQLManager {
         error,
       );
     }
+  }
 
+  #forgetSubgraph(instance: ISubgraph) {
+    this.#routeLeases.get(instance)?.close();
+    this.#routeLeases.delete(instance);
+    const publication = this.#publications.get(instance);
+    if (publication) this.#indexes.clearSuspension(publication);
     for (const subgraphsMap of [this.coreSubgraphsMap, this.subgraphs]) {
       for (const [bucket, subgraphs] of subgraphsMap.entries()) {
         if (!subgraphs.includes(instance)) {
@@ -1544,6 +1806,7 @@ export class GraphQLManager {
     supergraph = "",
     core = false,
   ) {
+    if (this.#isClosing()) return;
     return this.#serialize(() =>
       this.#addSubgraphInstance(subgraphInstance, supergraph, core),
     );
@@ -1577,12 +1840,21 @@ export class GraphQLManager {
     return run;
   }
 
-  async #runHook(hook: () => Promise<void> | undefined): Promise<void> {
-    const scope = { active: true };
+  async #runHook(
+    instance: ISubgraph,
+    method: "onSetup" | "onDisconnect",
+    lookup?: SiblingLookup,
+  ): Promise<void> {
+    const scope = { active: true, lookup };
+    const routes = this.#routeLeases.get(instance);
+    const hook = () => instance[method]?.();
     try {
-      await this.#inHook.run(scope, hook);
+      await this.#inHook.run(scope, () =>
+        routes ? routes.runHook(hook) : hook(),
+      );
     } finally {
       scope.active = false;
+      scope.lookup = undefined;
     }
   }
 
@@ -1672,16 +1944,34 @@ export class GraphQLManager {
   #recordPackageClass(
     packageName: string,
     supergraph: string,
-    instance: ISubgraph,
+    instance: ISubgraph | IndexPublicationUnavailable,
     subgraph: SubgraphClass,
   ): void {
     let entry = this.#packageClasses.get(packageName);
     if (!entry) {
-      entry = { supergraph, classes: new Map(), refused: new Map() };
+      entry = {
+        supergraph,
+        classes: new Map(),
+        refused: new Map(),
+        awaitingIndexes: new Set(),
+      };
       this.#packageClasses.set(packageName, entry);
     }
-    entry.classes.set(instance.name, subgraph);
-    entry.refused.set(instance.name, instance);
+    if (instance instanceof IndexPublicationUnavailable) {
+      const { name } = instance.publication;
+      entry.classes.set(name, subgraph);
+      entry.awaitingIndexes.add(name);
+      entry.refused.delete(name);
+      for (const previous of this.packageSubgraphs.get(packageName) ?? []) {
+        const publication = this.#publications.get(previous);
+        if (publication?.name === name)
+          this.#indexes.suspend(publication, instance.publication);
+      }
+    } else {
+      entry.classes.set(instance.name, subgraph);
+      entry.refused.set(instance.name, instance);
+      entry.awaitingIndexes.delete(instance.name);
+    }
   }
 
   /** Register package subgraphs that are missing because their name was
@@ -1689,27 +1979,35 @@ export class GraphQLManager {
   async #restorePackageSubgraphs(): Promise<void> {
     for (const [
       packageName,
-      { supergraph, classes, refused },
+      { supergraph, classes, refused, awaitingIndexes },
     ] of this.#packageClasses) {
-      const registered = Array.from(
-        this.packageSubgraphs.get(packageName) ?? [],
-        (it) => it.name,
-      );
       for (const [name, subgraph] of classes) {
-        if (registered.includes(name)) continue;
-        if (this.#holdersOf(name).size > 0) continue;
+        const holders = this.#holdersOf(name);
+        if (
+          holders.size &&
+          (!awaitingIndexes.has(name) ||
+            [...holders].some(
+              (holder) => this.#originOf(holder) !== packageName,
+            ))
+        )
+          continue;
         try {
           const instance =
             refused.get(name) ??
             this.#createSubgraphInstance(subgraph, packageName);
           refused.set(name, instance);
-          await this.#addSubgraphInstance(
+          const registered = await this.#addSubgraphInstance(
             instance,
             supergraph,
             false,
             packageName,
           );
+          if (registered) awaitingIndexes.delete(name);
         } catch (error) {
+          if (error instanceof IndexPublicationUnavailable) {
+            this.#recordPackageClass(packageName, supergraph, error, subgraph);
+            continue;
+          }
           this.logger.error(
             "Failed to restore subgraph @name from @package: @error",
             name,
@@ -1721,42 +2019,74 @@ export class GraphQLManager {
     }
   }
 
+  #mountedPackageInstance(origin: SubgraphOrigin | undefined, name: unknown) {
+    if (typeof origin !== "string" || typeof name !== "string") return;
+    for (const holder of this.packageSubgraphs.get(origin) ?? []) {
+      if (holder.name === name) return holder;
+    }
+  }
+
+  // Do not suspend the installed handler for an edit that may still fail.
+  #checkReplacement(
+    publication: IndexPublication | undefined,
+    origin: SubgraphOrigin | undefined,
+  ) {
+    if (!publication) return [];
+    const previous = this.#mountedPackageInstance(origin, publication.name);
+    // Approvals survive an edit removing all managed fields. The previous
+    // typed instance may have ordinary resolvers only.
+    return this.#indexes.validatePublication(
+      publication,
+      !!previous && hasSubgraphProtocol(previous),
+    );
+  }
+
   #createSubgraphInstance(
     subgraph: SubgraphClass,
     packageName?: string,
   ): ISubgraph {
-    checkSubgraphClass(subgraph, "registration");
-    const instance = new subgraph({
-      // Left undefined, the subgraph is core rather than contributed, and its
-      // routes hang off reactor-api's own namespace. Not defaulted in the
-      // parameter, because `undefined` is what keeps a core subgraph out of
-      // `packageSubgraphs` and so out of package teardown.
-      http: this.scopeForPackage(packageName ?? CORE_PACKAGE_NAME),
-      relationalDb: this.relationalDb,
-      analyticsStore: this.analyticsStore,
-      readClient: this.#readClient,
-      reactorClient: this.#facade,
-      graphqlManager: this,
-      syncManager: this.syncManager,
-      path: this.path,
-      documentPermissionService: this.documentPermissionService,
-      authorizationService: this.authorizationService,
-      syncServingGate: this.syncServingGate,
-      readableDocuments: this.readableDocuments,
-      attachments: this.attachments,
-      inspection: this.inspection,
-      // A token minter for any audience: the core reactor subgraph's
-      // remote-drive fields need it; no package subgraph is given it, nor a
-      // subclass of the reactor subgraph (the marker is the class's own
-      // static, which a subclass inherits but does not own).
-      remoteSync:
-        packageName === undefined && isCoreRemoteSyncSubgraph(subgraph)
-          ? this.remoteSync
-          : undefined,
-      credentials: createCredentialInvalidator(this.authService),
-    });
-    checkSubgraphClass(instance, "construction");
-    return instance;
+    this.#checkReplacement(
+      checkSubgraphClass(subgraph, "registration"),
+      packageName,
+    );
+    const scope = this.scopeForPackage(packageName ?? CORE_PACKAGE_NAME);
+    const routes =
+      packageName === undefined ? undefined : new RouteLease(scope);
+    try {
+      const instance = new subgraph({
+        http: routes?.http ?? scope,
+        relationalDb: this.relationalDb,
+        analyticsStore: this.analyticsStore,
+        readClient: this.#readClient,
+        reactorClient: this.#facade,
+        graphqlManager: this,
+        syncManager: this.syncManager,
+        path: this.path,
+        documentPermissionService: this.documentPermissionService,
+        authorizationService: this.authorizationService,
+        syncServingGate: this.syncServingGate,
+        attachments: this.attachments,
+        inspection: this.inspection,
+        // A token minter for any audience: the core reactor subgraph's
+        // remote-drive fields need it; no package subgraph is given it, nor a
+        // subclass of the reactor subgraph (the marker is the class's own
+        // static, which a subclass inherits but does not own).
+        remoteSync:
+          packageName === undefined && isCoreRemoteSyncSubgraph(subgraph)
+            ? this.remoteSync
+            : undefined,
+        credentials: createCredentialInvalidator(this.authService),
+      });
+      this.#checkReplacement(
+        checkSubgraphClass(instance, "construction"),
+        packageName,
+      );
+      if (routes) this.#routeLeases.set(instance, routes);
+      return instance;
+    } catch (error) {
+      routes?.close();
+      throw error;
+    }
   }
 
   /**
@@ -1793,15 +2123,28 @@ export class GraphQLManager {
         await this.#teardownPackage(packageName);
       }
     }
+    const previousClasses = this.#packageClasses;
     this.#packageClasses = new Map();
 
-    const incoming = new Map<string, ISubgraph[]>();
+    const incoming = new Map<
+      string,
+      { instances: ISubgraph[]; keep: Set<string> }
+    >();
     for (const [packageName, classes] of packaged) {
       const instances: ISubgraph[] = [];
+      const keep = new Set<string>();
+      const candidates = new Map<
+        string,
+        {
+          subgraph: SubgraphClass;
+          instance: ISubgraph | IndexPublicationUnavailable;
+        }
+      >();
+      let duplicate: string | undefined;
       for (const subgraph of classes) {
+        let instance: ISubgraph | IndexPublicationUnavailable;
         try {
-          const instance = this.#createSubgraphInstance(subgraph, packageName);
-          this.#recordPackageClass(packageName, supergraph, instance, subgraph);
+          instance = this.#createSubgraphInstance(subgraph, packageName);
           instances.push(instance);
         } catch (error) {
           this.logger.error(
@@ -1810,17 +2153,70 @@ export class GraphQLManager {
             packageName,
             error,
           );
+          if (!(error instanceof IndexPublicationUnavailable)) {
+            // A broken name getter cannot identify a replacement.
+            try {
+              if ("subgraphName" in subgraph) {
+                const last = this.#mountedPackageInstance(
+                  packageName,
+                  subgraph.subgraphName,
+                );
+                if (last && hasSubgraphProtocol(last)) keep.add(last.name);
+              }
+            } catch {
+              // Ignore the invalid name.
+            }
+            continue;
+          }
+          instance = error;
         }
+        const name =
+          instance instanceof IndexPublicationUnavailable
+            ? instance.publication.name
+            : instance.name;
+        if (candidates.has(name)) {
+          duplicate = name;
+          break;
+        }
+        candidates.set(name, { subgraph, instance });
       }
-      incoming.set(packageName, instances);
+      // Validate before pruning names or suspending any previous publication.
+      if (duplicate !== undefined) {
+        for (const instance of instances)
+          this.#routeLeases.get(instance)?.close();
+        const previous = previousClasses.get(packageName);
+        if (previous) this.#packageClasses.set(packageName, previous);
+        this.logger.error(
+          "Duplicate subgraph @name in @package, keeping the previous package",
+          duplicate,
+          packageName,
+        );
+        continue;
+      }
+      for (const { instance, subgraph } of candidates.values())
+        this.#recordPackageClass(packageName, supergraph, instance, subgraph);
+      for (const name of this.#packageClasses.get(packageName)
+        ?.awaitingIndexes ?? [])
+        keep.add(name);
+      incoming.set(packageName, { instances, keep });
       await this.#pruneOrigin(
         packageName,
-        new Set(instances.map((it) => it.name)),
+        new Set([...instances.map((it) => it.name), ...keep]),
       );
     }
 
-    for (const [packageName, instances] of incoming) {
-      const registered = new Set<string>();
+    for (const [packageName, { instances, keep }] of incoming) {
+      const leases = [
+        ...this.#leasesFor(this.packageSubgraphs.get(packageName) ?? []),
+      ];
+      const batch: PackageBatch | undefined =
+        leases.length && instances.length > 1
+          ? {
+              routes: new RouteBatch(leases),
+              staged: new Map(),
+              restore: new Map(),
+            }
+          : undefined;
       for (const instance of instances) {
         try {
           const result = await this.#addSubgraphInstance(
@@ -1828,9 +2224,12 @@ export class GraphQLManager {
             supergraph,
             false,
             packageName,
+            batch,
           );
-          if (result) registered.add(result.name);
+          if (result) keep.add(result.name);
         } catch (error) {
+          if (this.#mountedPackageInstance(packageName, instance.name))
+            keep.add(instance.name);
           this.logger.error(
             "Failed to register subgraph @name from @package: @error",
             instance.name,
@@ -1839,10 +2238,32 @@ export class GraphQLManager {
           );
         }
       }
-      // A refused subgraph must not shield a stale same-named one.
-      await this.#pruneOrigin(packageName, registered);
+      if (batch) {
+        try {
+          await batch.routes.commit(() => this.#isClosing());
+        } finally {
+          // A restored setup must see the siblings that actually won the
+          // handoff. Reconnect them in package order, including early failures.
+          for (const instance of instances) {
+            const restore = batch.restore.get(instance);
+            if (restore) await restore();
+          }
+        }
+      }
+      // A failed edit names its last working publication explicitly. Dropping
+      // the export, losing admission or unloading the package still unmounts it.
+      await this.#pruneOrigin(packageName, keep);
     }
 
+    // Make first publications discoverable to the same pending-read check
+    // as replacements before the debounced gateway composition begins.
+    if (this.#servedSchema) {
+      const updated = new Set(
+        [...incoming.values()].flatMap((p) => p.instances),
+      );
+      if ([...updated].some((instance) => this.#publications.has(instance)))
+        await this.#setupSubgraphs(this.subgraphs, updated);
+    }
     if (refresh) this.#scheduleRouterUpdate();
   }
 
@@ -1854,10 +2275,8 @@ export class GraphQLManager {
    * package has no registered subgraphs.
    */
   async unregisterPackage(packageName: string): Promise<void> {
-    // Routes and webhooks belong to the package, not to its subgraphs, so this
-    // runs before the early return below: a package may contribute a processor
-    // that registers routes and no subgraph at all, and its routes still have
-    // to go. A route that outlives its package answers against unloaded code.
+    // Release the shared namespace even for a package that contributes only
+    // processor routes or webhooks.
     const removed = await this.#serialize(async () => {
       if (!(await this.#teardownPackage(packageName))) return false;
       await this.#restorePackageSubgraphs();
@@ -1870,10 +2289,13 @@ export class GraphQLManager {
 
   /** Release the package's routes and subgraphs; whether any subgraph went. */
   async #teardownPackage(packageName: string): Promise<boolean> {
+    const instances = this.packageSubgraphs.get(packageName);
+    // A sibling callback can run while the first disconnect is awaiting I/O.
+    for (const instance of instances ?? [])
+      this.#routeLeases.get(instance)?.freeze();
     this.#disposeHttpScope(packageName);
     this.#packageClasses.delete(packageName);
 
-    const instances = this.packageSubgraphs.get(packageName);
     if (!instances || instances.size === 0) return false;
     for (const instance of Array.from(instances)) {
       await this.#removeSubgraphInstance(instance);
@@ -1910,10 +2332,14 @@ export class GraphQLManager {
     keepNames: ReadonlySet<string>,
   ): Promise<void> {
     const removed = await this.#serialize(async () => {
-      const classes = this.#packageClasses.get(packageName)?.classes;
-      for (const name of Array.from(classes?.keys() ?? [])) {
-        if (!keepNames.has(name)) classes?.delete(name);
-      }
+      const entry = this.#packageClasses.get(packageName);
+      if (entry)
+        for (const name of entry.classes.keys()) {
+          if (keepNames.has(name)) continue;
+          entry.classes.delete(name);
+          entry.refused.delete(name);
+          entry.awaitingIndexes.delete(name);
+        }
       const pruned = await this.#pruneOrigin(packageName, keepNames);
       if (pruned > 0) await this.#restorePackageSubgraphs();
       return pruned;
@@ -1942,8 +2368,10 @@ export class GraphQLManager {
 
   /** Find a registered subgraph by name, core or package-contributed. */
   getSubgraphByName(name: string): ISubgraph | undefined {
+    const hook = this.#inHook.getStore();
     return (
       this.#findByName(this.coreSubgraphsMap, name) ??
+      (hook?.active ? hook.lookup?.(name) : undefined) ??
       this.#findByName(this.subgraphs, name)
     );
   }
@@ -1970,6 +2398,12 @@ export class GraphQLManager {
       );
     }
 
+    if (
+      this.#requireAuthMiddleware &&
+      (this.#publications.has(entry.subgraph) || subgraphName === "r")
+    ) {
+      throw new AuthenticationRequiredError();
+    }
     // Address the subgraph at its real mount path so resolvers and plugins that
     // read the request URL see what an external caller would.
     const url = new URL(entry.path, `http://localhost:${this.port}/`);
@@ -1983,6 +2417,17 @@ export class GraphQLManager {
         body: JSON.stringify({ query, variables }),
       }),
     );
+    if (
+      !response.ok &&
+      response.headers.get("content-type")?.includes("json")
+    ) {
+      const issue = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as { errors?: QueryIssue[] } | null;
+      if (issue?.errors?.some((error) => checkedIssue(error).extensions))
+        throw new SubgraphQueryError(issue.errors);
+    }
     if (!response.ok) {
       // Keep the body: Apollo reports validation failures as a 400 whose only
       // description of what went wrong is in there.
@@ -1996,10 +2441,10 @@ export class GraphQLManager {
 
     const body = (await response.json()) as {
       data?: T;
-      errors?: { message: string }[];
+      errors?: QueryIssue[];
     };
     if (body.errors?.length) {
-      throw new Error(body.errors.map((error) => error.message).join("; "));
+      throw new SubgraphQueryError(body.errors);
     }
     if (!body.data) {
       throw new Error(`Subgraph "${subgraphName}" returned no data`);
@@ -2007,25 +2452,95 @@ export class GraphQLManager {
     return body.data;
   }
 
-  updateRouter = debounce(this._updateRouter.bind(this), 1000);
+  #routerUpdates = Promise.resolve();
+  #retry?: ReturnType<typeof setTimeout>;
+  #routerRevision = 0;
+  #closing?: Promise<void>;
 
-  private async _updateRouter() {
+  #isClosing() {
+    return this.#closing !== undefined;
+  }
+  #latestRefresh = Promise.resolve();
+  readonly #refresh = debounce(() => {
+    // Only a build that has started can supersede a readiness wait.
+    clearTimeout(this.#retry);
+    this.#latestRefresh = this.#queueRefresh(++this.#routerRevision, 0);
+    return this.#latestRefresh;
+  }, 1000);
+
+  updateRouter = (immediate = false) => {
+    if (this.#isClosing()) return Promise.resolve();
+    clearTimeout(this.#retry);
+    return this.#refresh(immediate);
+  };
+
+  readonly #building = new Set<Promise<void>>();
+
+  async #queueRefresh(revision: number, attempt: number): Promise<void> {
+    if (this.#isClosing() || revision !== this.#routerRevision) return;
+    const updating = this.#updateRouter(revision, attempt);
+    this.#building.add(updating);
+    try {
+      await updating;
+    } finally {
+      this.#building.delete(updating);
+    }
+    if (revision !== this.#routerRevision) return this.#latestRefresh;
+  }
+
+  async #updateRouter(revision: number, attempt: number) {
     this.logger.debug("Updating router");
-
     await this.#setupSubgraphs(this.coreSubgraphsMap);
     await this.#setupSubgraphs(this.subgraphs);
 
+    // Handler builds can overlap. Serialize only gateway swaps, so a slow
+    // composition cannot overwrite a newer schema after it has gone live.
+    const run = this.#routerUpdates.then(() => {
+      if (!this.#isClosing() && revision === this.#routerRevision)
+        return this.#compose(revision, attempt);
+    });
+    this.#routerUpdates = run.catch(() => undefined);
+    return run;
+  }
+
+  async #compose(revision: number, attempt: number) {
+    const publications = this.#activePublications();
+    this.#composingPublications = publications;
     try {
       await this.gatewayAdapter.updateSupergraph();
+      if (this.#isClosing()) return;
+      this.#servedPublications = publications;
+      this.#servedSchema = this.gatewayAdapter.supergraphSchema?.();
       this.logger.debug("Updated Apollo Gateway supergraph");
     } catch (error) {
       reportFailure(
         this.#reporting,
         error,
-        "Failed to update Apollo Gateway supergraph: @error",
+        "Failed to update gateway supergraph: @error",
       );
+      // A missed refresh can strand approved fields until the next file edit.
+      // Retry transient failures, bounded so a broken schema doesn't spin.
+      const delay = [1000, 2000, 4000][attempt];
+      if (
+        delay &&
+        (publications.length || this.#servedPublications.length) &&
+        !this.#isClosing() &&
+        revision === this.#routerRevision
+      ) {
+        this.#retry = setTimeout(() => {
+          void runDetached(
+            "Retrying gateway composition",
+            () => this.#queueRefresh(revision, attempt + 1),
+            this.#reporting,
+          );
+        }, delay);
+        this.#retry.unref();
+      }
+    } finally {
+      this.#composingPublications = undefined;
     }
 
+    if (this.#isClosing()) return;
     // Refresh the supergraph-level SSE handler so it picks up
     // any newly registered subscription-enabled subgraphs.
     const superGraphPath = path.posix.join(this.path, "graphql");
@@ -2051,16 +2566,19 @@ export class GraphQLManager {
       // The door's verdict rides along, for the sub-requests the supergraph
       // sends this host's own subgraphs for this request.
       return Promise.resolve<Context>(
-        withContextAuth(
-          {
-            headers,
-            db: this.relationalDb,
-            ...this.getAdditionalContextFields(),
-            driveId,
-            user: authCtx?.user,
-            clients: this.#unboundClients,
-          },
-          authCtx,
+        bindIndexContext(
+          withContextAuth(
+            {
+              headers,
+              db: this.relationalDb,
+              ...this.getAdditionalContextFields(),
+              driveId,
+              user: requestCaller(request),
+              clients: this.#unboundClients,
+            },
+            authCtx,
+          ),
+          request,
         ),
       );
     };
@@ -2075,14 +2593,26 @@ export class GraphQLManager {
         this.#requireAuthMiddleware !== undefined,
       logger: this.logger,
       // `user` comes last, as in the HTTP context: no extra field supplies it.
-      buildContext: (connectionParams, user) => ({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        headers: connectionParams as any,
-        db: this.relationalDb,
-        ...this.getAdditionalContextFields(),
-        user,
-        clients: this.#unboundClients,
-      }),
+      buildContext: (connectionParams, user) => {
+        const request = new Request("http://localhost/");
+        setAuthContext(request, {
+          user,
+          admins: [],
+          auth_enabled: !!this.authService,
+        });
+        this.#indexes.start(request, [], this.#subscriptionStop.signal);
+        return bindIndexContext(
+          {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+            headers: connectionParams as any,
+            db: this.relationalDb,
+            ...this.getAdditionalContextFields(),
+            user,
+            clients: this.#unboundClients,
+          },
+          request,
+        );
+      },
     });
   }
 
@@ -2114,16 +2644,60 @@ export class GraphQLManager {
     return this.#refreshRouter();
   }
 
-  async shutdown(): Promise<void> {
+  shutdown(): Promise<void> {
+    return (this.#closing ??= this.#shutdown());
+  }
+
+  async #shutdown(): Promise<void> {
     this.logger.info("Shutting down GraphQL Manager");
     this.#credentialMonitor?.dispose();
+    clearTimeout(this.#retry);
+    this.#refresh.cancel();
+    // Gate new subscriptions and release the core and merged streams too.
+    // The gateway may wait for HTTP connections to drain in stop().
+    const streams = Array.from(this.#sseStreams.values(), (stream) =>
+      stream.end(),
+    );
+    this.#subscriptionStop.abort();
+    const sockets = this.#closeWebSockets();
+    // Bound external hooks, builds and subscription cleanup together.
+    const teardown = this.#enqueue(async () => {
+      for (const origin of [...this.packageSubgraphs.keys()]) {
+        if (typeof origin === "string") await this.#teardownPackage(origin);
+      }
+    });
+    const drained = Promise.allSettled([
+      teardown,
+      ...this.#building,
+      sockets,
+      ...streams,
+    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), GRAPHQL_SHUTDOWN_GRACE_MS);
+      timer.unref();
+    });
+    const settled = await Promise.race([drained, deadline]);
+    clearTimeout(timer);
+    if (!settled) {
+      this.logger.warn(
+        "GraphQL changes still pending after @ms ms, continuing shutdown",
+        GRAPHQL_SHUTDOWN_GRACE_MS,
+      );
+      if ("clients" in this.wsServer)
+        for (const socket of this.wsServer.clients) socket.terminate();
+    }
 
-    await this.#wsRouter.dispose();
-
-    // Stop all Apollo servers (per-subgraph + federation gateway) via the adapter.
     await this.gatewayAdapter.stop();
+  }
 
-    return new Promise((resolve) => {
+  async #closeWebSockets() {
+    await this.#wsRouter.dispose();
+    // Even a host without a subscription schema may have idle upgrades.
+    if ("clients" in this.wsServer)
+      for (const socket of this.wsServer.clients)
+        socket.close(1001, "Going away");
+    return new Promise<void>((resolve) => {
       this.wsServer.close(() => {
         this.logger.info("WebSocket server closed");
         resolve();
@@ -2162,9 +2736,146 @@ export class GraphQLManager {
     });
   }
 
-  async #setupSubgraphs(subgraphsMap: Map<string, ISubgraph[]>) {
+  async #prepareSubgraph(
+    subgraph: ISubgraph,
+    origin: SubgraphOrigin,
+    replacing = false,
+  ) {
+    const generated = this.#generated();
+    const previousPublication = this.#publications.get(subgraph);
+    if (previousPublication) {
+      const verified = checkSubgraphClass(
+        subgraph,
+        replacing ? "construction" : "setup",
+      );
+      if (verified?.signature !== previousPublication.signature)
+        throw new Error(
+          "PH-DM-INDEX-BINDING: Publication changed after registration.",
+        );
+      if (!this.#indexes.suspended(previousPublication))
+        this.#indexes.validatePublication(verified, replacing);
+    }
+    this.#warnAuthoredScalarResolvers(subgraph);
+    const schema = createSchema(
+      this.cachedDocumentModels,
+      this.#boundResolvers(subgraph),
+      subgraph.typeDefs,
+      this.#schemaOptions(subgraph),
+    );
+
+    const handler = await this.gatewayAdapter.createHandler(
+      schema,
+      this.#makeContextFactory(),
+    );
+    const publication = this.#publications.get(subgraph);
+    const publications = publication ? [publication] : [];
+    const lifetime = handlerLifetime(() => {
+      if (handler.dispose)
+        void runDetached(
+          "Closing subgraph handler",
+          () => handler.dispose?.(),
+          this.#reporting,
+        );
+    });
+    return {
+      release: lifetime.release,
+      generated,
+      mount: (supergraph: string) => {
+        const subgraphPath = this.#getSubgraphPath(subgraph, supergraph);
+        const rawHandler = indexEndpoint(handler, this.#indexes, () => ({
+          schema,
+          publications,
+          current: (selected) => {
+            const entry = this.subgraphHandlerCache.get(subgraphPath);
+            if (!entry || (!selected && entry.generated !== generated))
+              return false;
+            const mounted = entry.subgraph;
+            if (mounted === subgraph) return true;
+            if (this.#originOf(mounted) !== origin) return false;
+            const active = this.#publications.get(mounted);
+            return samePublications(
+              publications,
+              active ? [active] : [],
+              selected,
+            );
+          },
+        }));
+        const previous = this.subgraphHandlerCache.get(subgraphPath);
+        if (
+          previous?.subgraph === subgraph &&
+          previous.generated === generated
+        ) {
+          return;
+        }
+        if (previous) {
+          this.#unmountSubgraph(
+            previous.subgraph,
+            supergraph,
+            previous.subgraph === subgraph,
+          );
+        }
+        const fetchHandler = lifetime.wrap(
+          this.#composeFetchMiddleware(rawHandler),
+        );
+        const route = this.httpAdapter.mount(subgraphPath, fetchHandler);
+        this.subgraphHandlerCache.set(subgraphPath, {
+          handler: fetchHandler,
+          release: lifetime.mount(),
+          schema,
+          subgraph,
+          generated,
+        });
+        this.#setInternalSubgraphHandler(
+          subgraph,
+          subgraphPath,
+          lifetime.wrap(rawHandler),
+        );
+        this.subgraphRouteHandles.set(subgraphPath, route);
+
+        if (subgraph.hasSubscriptions) {
+          const streamSchema = subscriptionSchema(schema, publications);
+          try {
+            this.#wsRouter.attach(this.wsServer, this.#makeWsContextFactory());
+            this.#wsRouter.set(subgraphPath, subgraph, streamSchema);
+            this.logger.debug(
+              `WebSocket subscriptions enabled for ${subgraph.name}`,
+            );
+          } catch (error) {
+            this.logger.error(
+              "Failed to setup websocket for subgraph @name at path @path: @error",
+              subgraph.name,
+              subgraphPath,
+              error,
+            );
+          }
+
+          // Set up SSE (Server-Sent Events) transport alongside WebSocket.
+          // Clients can use SSE by sending POST requests with
+          // Accept: text/event-stream to the /stream sub-path.
+          try {
+            this.#setupSSEHandler(streamSchema, subgraphPath);
+            this.logger.debug(`SSE subscriptions enabled for ${subgraph.name}`);
+          } catch (error) {
+            this.logger.error(
+              "Failed to setup SSE for subgraph @name at path @path: @error",
+              subgraph.name,
+              subgraphPath,
+              error,
+            );
+          }
+        }
+      },
+    };
+  }
+
+  async #setupSubgraphs(
+    subgraphsMap: Map<string, ISubgraph[]>,
+    updated?: ReadonlySet<ISubgraph>,
+  ) {
     for (const [supergraph, subgraphs] of subgraphsMap.entries()) {
       for (const subgraph of subgraphs) {
+        if (updated && !updated.has(subgraph)) continue;
+        if (this.#isClosing()) return;
         this.logger.debug(`Setting up subgraph ${subgraph.name}`);
         const subgraphPath = this.#getSubgraphPath(subgraph, supergraph);
         if (this.#isExcludedForTypes(subgraph)) {
@@ -2194,83 +2905,18 @@ export class GraphQLManager {
             }
           }
 
-          const generated = this.#generated();
-          this.#warnAuthoredScalarResolvers(subgraph);
-          const schema = createSchema(
-            this.cachedDocumentModels,
-            this.#boundResolvers(subgraph),
-            subgraph.typeDefs,
-            this.#schemaOptions(subgraph),
-          );
-
-          const rawHandler = await this.gatewayAdapter.createHandler(
-            schema,
-            this.#makeContextFactory(),
-          );
-          // Superseded meanwhile: the update that change scheduled mounts it.
-          if (!subgraphsMap.get(supergraph)?.includes(subgraph)) continue;
-          if (generated !== this.#generated()) continue;
-          const previous = this.subgraphHandlerCache.get(subgraphPath);
-          if (
-            previous?.subgraph === subgraph &&
-            previous.generated === generated
-          ) {
-            continue;
-          }
-          if (previous) {
-            this.#unmountSubgraph(
-              previous.subgraph,
-              supergraph,
-              previous.subgraph === subgraph,
-            );
-          }
-          const fetchHandler = this.#composeFetchMiddleware(rawHandler);
-          this.subgraphHandlerCache.set(subgraphPath, {
-            handler: fetchHandler,
+          const prepared = await this.#prepareSubgraph(
             subgraph,
-            generated,
-          });
-          this.#setInternalSubgraphHandler(subgraph, subgraphPath, rawHandler);
-          this.subgraphRouteHandles.set(
-            subgraphPath,
-            this.httpAdapter.mount(subgraphPath, fetchHandler),
+            this.#originOf(subgraph),
           );
-
-          if (subgraph.hasSubscriptions) {
-            try {
-              this.#wsRouter.attach(
-                this.wsServer,
-                this.#makeWsContextFactory(),
-              );
-              this.#wsRouter.set(subgraphPath, subgraph, schema);
-              this.logger.debug(
-                `WebSocket subscriptions enabled for ${subgraph.name}`,
-              );
-            } catch (error) {
-              this.logger.error(
-                "Failed to setup websocket for subgraph @name at path @path: @error",
-                subgraph.name,
-                subgraphPath,
-                error,
-              );
-            }
-
-            // Set up SSE (Server-Sent Events) transport alongside WebSocket.
-            // Clients can use SSE by sending POST requests with
-            // Accept: text/event-stream to the /stream sub-path.
-            try {
-              this.#setupSSEHandler(schema, subgraphPath);
-              this.logger.debug(
-                `SSE subscriptions enabled for ${subgraph.name}`,
-              );
-            } catch (error) {
-              this.logger.error(
-                "Failed to setup SSE for subgraph @name at path @path: @error",
-                subgraph.name,
-                subgraphPath,
-                error,
-              );
-            }
+          try {
+            if (this.#isClosing()) return;
+            // Superseded meanwhile: the update that change scheduled mounts it.
+            if (!subgraphsMap.get(supergraph)?.includes(subgraph)) continue;
+            if (prepared.generated !== this.#generated()) continue;
+            prepared.mount(supergraph);
+          } finally {
+            prepared.release();
           }
         } catch (error) {
           this.logger.error(
@@ -2458,6 +3104,61 @@ export class GraphQLManager {
     return definitions;
   }
 
+  #activePublications() {
+    return [...new Set(this.#getSupergraphSubgraphs().values())].flatMap(
+      (subgraph) => {
+        const publication = this.#publications.get(subgraph);
+        return publication ? [publication] : [];
+      },
+    );
+  }
+
+  // A direct endpoint can be live before its fields reach the gateway.
+  // Only mounted members that won their claims can explain this gap.
+  #pendingComposition(served: readonly IndexPublication[]) {
+    const known = new Set(served);
+    let members: Map<string, ISubgraph> | undefined;
+    for (const [path, { subgraph }] of this.subgraphHandlerCache) {
+      const publication = this.#publications.get(subgraph);
+      if (!publication || known.has(publication)) continue;
+      members ??= this.#getSupergraphSubgraphs();
+      if (members.get(path) === subgraph)
+        return () => this.#mountedPublications(known);
+    }
+  }
+
+  #mountedPublications(served: ReadonlySet<IndexPublication>) {
+    const mounted = [];
+    for (const [path, subgraph] of this.#getSupergraphSubgraphs()) {
+      const handler = this.subgraphHandlerCache.get(path);
+      const publication = this.#publications.get(subgraph);
+      if (handler?.subgraph !== subgraph) continue;
+      mounted.push({
+        publication,
+        schema: handler.schema,
+        pending: !!publication && !served.has(publication),
+      });
+    }
+    return mounted;
+  }
+
+  indexTools(user: User | undefined) {
+    return indexToolsFor(this, user, this.#indexes);
+  }
+
+  validateIndexRoutes() {
+    const subgraphs = [
+      ...this.subgraphs.values(),
+      ...this.coreSubgraphsMap.values(),
+    ].flat();
+    this.#indexes.validateRoutes(
+      [...new Set(subgraphs)].flatMap((subgraph) => {
+        const publication = this.#publications.get(subgraph);
+        return publication ? [publication] : [];
+      }),
+    );
+  }
+
   async #createSupergraphGateway() {
     const superGraphPath = path.posix.join(this.path, "graphql");
     const rawHandler: FetchHandler =
@@ -2466,7 +3167,31 @@ export class GraphQLManager {
         this.httpServer,
         this.#makeContextFactory(),
       );
-    const fetchHandler = this.#composeFetchMiddleware(rawHandler);
+    this.#servedPublications = this.#activePublications();
+    this.#servedSchema = this.gatewayAdapter.supergraphSchema?.();
+    const handler = indexEndpoint(rawHandler, this.#indexes, () => {
+      const schema = this.gatewayAdapter.supergraphSchema?.();
+      const publications =
+        schema === this.#servedSchema
+          ? this.#servedPublications
+          : (this.#composingPublications ?? [
+              ...new Set([
+                ...this.#activePublications(),
+                ...this.#servedPublications,
+              ]),
+            ]);
+      return {
+        publications,
+        schema,
+        composing: this.#pendingComposition(publications),
+        current: (selected) =>
+          (!!selected ||
+            (schema === this.#servedSchema &&
+              schema === this.gatewayAdapter.supergraphSchema?.())) &&
+          samePublications(publications, this.#activePublications(), selected),
+      };
+    });
+    const fetchHandler = this.#composeFetchMiddleware(handler);
     this.httpAdapter.mount(superGraphPath, fetchHandler);
 
     // Set up SSE subscriptions at the supergraph level (/graphql/stream).
@@ -2534,7 +3259,7 @@ export class GraphQLManager {
         return;
       }
       this.#setupSSEHandler(
-        mergedSchema,
+        subscriptionSchema(mergedSchema, this.#activePublications()),
         superGraphPath,
         subscriptionOwners(buildable, mergedSchema),
       );
@@ -2559,6 +3284,7 @@ export class GraphQLManager {
     basePath: string,
     tagsOf?: (args: ExecutionArgs) => ReadonlySet<string>,
   ) {
+    if (this.#isClosing()) return;
     const ssePath = basePath + "/stream";
     let streams = this.#sseStreams.get(basePath);
     if (!streams) {
@@ -2568,11 +3294,14 @@ export class GraphQLManager {
     streams.reopen();
     const rawHandler = createGraphQLSSEHandler({
       schema,
-      contextFactory: this.#makeContextFactory(),
+      contextFactory: (request) => {
+        this.#indexes.start(request, [], this.#subscriptionStop.signal);
+        return this.#makeContextFactory()(request);
+      },
       streams,
       tagsOf,
     });
-    const handler = this.#composeFetchMiddleware(rawHandler);
+    const handler = streams.serve(this.#composeFetchMiddleware(rawHandler));
     // Re-created on every router update: replace this path's previous route
     // rather than pile another on top of it, and leave other paths' alone.
     this.#disposeSSERoute(basePath);

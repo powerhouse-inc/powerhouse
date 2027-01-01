@@ -1,6 +1,7 @@
 import {
   credentialBindingOf,
   parsePkhIssuer,
+  watchRecordFiles,
 } from "@powerhousedao/shared/clis/credential-records";
 import {
   HOST_SESSION_SCOPE,
@@ -176,8 +177,8 @@ export class HostSessions {
   // When each session was last noted used, as written to its `.used` file.
   readonly #lastUsed = new Map<string, number>();
   readonly #listeners = new Set<(claim: HostSessionClaim) => void>();
-  #watcher: fs.FSWatcher | undefined;
-  #watchFailed: boolean;
+  #watchEnabled: boolean;
+  #unwatch: (() => void) | undefined;
 
   constructor(options: HostSessionsOptions) {
     this.#dataDir = options.dataDir;
@@ -185,7 +186,7 @@ export class HostSessions {
     this.#logger =
       options.logger ?? childLogger(["reactor-api", "host-sessions"]);
     this.#now = options.now ?? Date.now;
-    this.#watchFailed = options.watch === false;
+    this.#watchEnabled = options.watch !== false;
   }
 
   /** The store's data folder the sessions are kept in. */
@@ -267,13 +268,18 @@ export class HostSessions {
     this.#startWatching();
     return () => {
       this.#listeners.delete(listener);
+      if (!this.#listeners.size) this.#stopWatching();
     };
   }
 
   close(): void {
-    this.#watcher?.close();
-    this.#watcher = undefined;
-    this.#watchFailed = true;
+    this.#watchEnabled = false;
+    this.#stopWatching();
+  }
+
+  #stopWatching(): void {
+    this.#unwatch?.();
+    this.#unwatch = undefined;
   }
 
   // ------------------------------------------------------------ internals
@@ -484,26 +490,15 @@ export class HostSessions {
   }
 
   #startWatching(): void {
-    if (this.#watcher || this.#watchFailed || this.#listeners.size === 0) {
+    if (!this.#watchEnabled || this.#unwatch || !this.#listeners.size) {
       return;
     }
     const dir = hostSessionsDir(this.#dataDir);
     // A host with no session makes no folder: the watch starts with the
     // first session it reads.
-    if (!fs.existsSync(dir)) return;
-    try {
-      this.#watcher = fs.watch(dir, (_event, name) => {
-        const id = /^([0-9a-f]{32})\.json$/.exec(String(name ?? ""))?.[1];
-        if (id && this.#held.has(id)) this.#read(id);
-      });
-      this.#watcher.on("error", () => {
-        this.#watcher?.close();
-        this.#watcher = undefined;
-        this.#watchFailed = true;
-      });
-      this.#watcher.unref();
-    } catch {
-      this.#watchFailed = true;
-    }
+    if (!this.#held.size && !fs.existsSync(dir)) return;
+    this.#unwatch = watchRecordFiles(dir, this.#held, (id) => {
+      this.#read(id);
+    });
   }
 }

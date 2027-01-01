@@ -1,7 +1,6 @@
-import type {
-  ProcessorFactoryBuilder,
-  SubgraphClass,
-} from "@powerhousedao/reactor-api";
+import type { ModelIndexPackage } from "@powerhousedao/reactor";
+import type { ProcessorFactoryBuilder } from "../types.js";
+import type { SubgraphClass } from "../graphql/types.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -34,8 +33,15 @@ export interface PackagePieceEntry {
   entryUrl?: string;
 }
 
+/** One evaluation of the package's document-models entry. */
+export interface DocumentModelEntry {
+  documentModels: DocumentModelModule[];
+  indexPackage?: ModelIndexPackage;
+}
+
 export interface IPackageLoader {
   name: string;
+  loadDocumentModelEntry?(identifier: string): Promise<DocumentModelEntry>;
   loadDocumentModels(
     identifier: string,
     immediate?: boolean,
@@ -72,6 +78,8 @@ export interface ISubscriptionOptions {
 }
 
 export interface ISubscribablePackageLoader extends IPackageLoader {
+  /** Aliases of the same source root share one document-models entry and reload together. */
+  watchRoot?(identifier: string): string | undefined;
   onDocumentModelsChange?(
     identifier: string,
     handler: (documentModels: DocumentModelModule[]) => void,
@@ -117,7 +125,7 @@ export type IPackageManagerOptions = {
   packages?: string[];
   /**
    * Packages loaded for their document models alone: scalars, document
-   * models and upgrade manifests, never subgraphs, processors or pieces, on
+   * models, indexes and upgrade manifests, never subgraphs, processors or pieces, on
    * the first load and on every reload. Each is loaded whether `packages`
    * names it or not; a package in both is loaded models only.
    */
@@ -142,7 +150,9 @@ export interface PowerhouseConfig {
 }
 
 export type PackageManagerResult = {
+  modelSources: ReadonlyMap<string, DocumentModelModule[]>;
   documentModels: DocumentModelModule[];
+  indexPackages: ModelIndexPackage[];
   upgradeManifests: UpgradeManifest<readonly number[]>[];
   subgraphs: Map<string, SubgraphClass[]>;
   scalars: Map<string, ScalarExport[]>;

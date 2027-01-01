@@ -10,6 +10,7 @@ import type {
   WebhookField,
   WebhookSpec,
 } from "./types.js";
+import type { Registration as RouteRegistration } from "./route-service.js";
 import type { IWebhookStore } from "./webhook-store.js";
 import {
   parseWebhookBody,
@@ -40,7 +41,11 @@ export interface WebhookServiceOptions {
   publicUrl?: PublicOrigin;
 }
 
-type Registration = { namespace: string; spec: WebhookSpec };
+type Registration = RouteRegistration & {
+  namespace: string;
+  spec: WebhookSpec;
+  leased: boolean;
+};
 
 /** One host route for `/webhooks/:token`, dispatching by token. The flat path leaks
  * neither package nor document; the namespace lives in the token record, which is also what stops one package's token reaching another's handler. */
@@ -97,20 +102,44 @@ export class WebhookService {
   }
 
   /** The facade a package's HTTP scope exposes as `scope.webhooks`. */
-  scopeFor(namespace: string): IWebhookScope {
+  scopeFor(
+    namespace: string,
+    stage?: (route: RouteRegistration) => void,
+  ): IWebhookScope {
     return {
       hasPublicOrigin: this.hasPublicOrigin,
       register: async (spec: WebhookSpec) => {
         await this.init();
-        const key = `${namespace}|${spec.name}`;
-        this.#registrations.set(key, { namespace, spec });
+        const { name } = spec;
+        const key = `${namespace}|${name}`;
+        // Tokens survive a reload. Only the handler changes ownership when
+        // its subgraph commits, together with the other HTTP routes.
+        const route: Registration = {
+          namespace,
+          spec,
+          leased: !!stage,
+          key: `webhook: ${name}`,
+          current: () => this.#registrations.get(key),
+          mount: () => {
+            const previous = this.#registrations.get(key);
+            if (
+              previous &&
+              previous !== route &&
+              (previous.leased || route.leased)
+            )
+              throw new Error(`Webhook ${name} is already registered`);
+            this.#registrations.set(key, route);
+          },
+          dispose: () => {
+            if (this.#registrations.get(key) === route)
+              this.#registrations.delete(key);
+          },
+        };
+        if (stage) stage(route);
+        else route.mount();
         return {
           endpointFor: async (ownerKey: string) => {
-            const row = await this.#store.ensure(
-              namespace,
-              spec.name,
-              ownerKey,
-            );
+            const row = await this.#store.ensure(namespace, name, ownerKey);
             return {
               token: row.token,
               url: this.urlFor(row.token),
@@ -118,9 +147,9 @@ export class WebhookService {
             };
           },
           revoke: (ownerKey: string) =>
-            this.#store.revoke(namespace, spec.name, ownerKey),
+            this.#store.revoke(namespace, name, ownerKey),
           list: async () =>
-            (await this.#store.list(namespace, spec.name)).map((row) => ({
+            (await this.#store.list(namespace, name)).map((row) => ({
               key: row.ownerKey,
               token: row.token,
               url: this.urlFor(row.token),

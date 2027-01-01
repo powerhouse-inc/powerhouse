@@ -12,10 +12,10 @@ import type {
   IReactorClient,
   IReactorReadClient,
   IReactorWriteClient,
-  InProcessReactorModule,
   IProcessorManager as IReactorProcessorManager,
   ISyncManager,
   InProcessReactorClientModule,
+  ModelIndexPackage,
   ProcessorRecord as ReactorProcessorRecord,
 } from "@powerhousedao/reactor";
 import type { JwtHandler, SyncScopeGate } from "@powerhousedao/reactor";
@@ -142,12 +142,15 @@ import {
 import type { RemoteSyncSource, SubgraphClass } from "./graphql/types.js";
 import { runMigrations } from "./migrations/index.js";
 import { ImportPackageLoader } from "./packages/import-loader.js";
-import { setupEventListeners } from "./packages/package-listeners.js";
+import {
+  setupEventListeners,
+  updateIndexPackages,
+} from "./packages/package-listeners.js";
 import { PackageManager } from "./packages/package-manager.js";
+import type { PackageManagerResult } from "./packages/types.js";
 import type { ScalarRegistry } from "./utils/scalar-types.js";
 import {
   AuthService,
-  type User,
   type CredentialVerifier,
 } from "./services/auth.service.js";
 import {
@@ -163,10 +166,6 @@ import {
   createAuthorizationService,
 } from "./services/authorization.service.js";
 import { DocumentPermissionService } from "./services/document-permission.service.js";
-import {
-  ReadableDocumentsProjection,
-  type ReadableDocumentsLike,
-} from "./services/readable-documents.js";
 import {
   DEFAULT_PERMISSION_CACHE_OPTIONS,
   DEFAULT_PERMISSION_CACHE_TTL_MS,
@@ -188,7 +187,6 @@ import type {
   API,
   IPackageLoader,
   IProcessorHostModule,
-  Processor,
   ProcessorFactoryBuilder,
   ReadinessGate,
 } from "./types.js";
@@ -204,6 +202,7 @@ import type { PGliteLike } from "./pglite/pglite-like.js";
 import {
   openCurrentPgliteForVerify,
   preparePgliteDataDir,
+  ThreadedPGlite,
 } from "./pglite/pglite-node.js";
 
 const defaultLogger = childLogger(["reactor-api", "server"]);
@@ -228,6 +227,7 @@ type Options = {
   /** Route prefix, gateway and public origin. Env is not read: map it at the
    *  edge with `reactorApiConfigFromEnv`. */
   server?: ReactorApiConfig["server"];
+  indexes?: ReactorApiConfig["indexes"];
   /** `enabled` and `admins` win over the `configFile`'s. Env is not read. */
   auth?: {
     enabled?: boolean;
@@ -587,21 +587,12 @@ function resolveAttachmentStoragePath(options: Options): string {
   return path.join(tmpdir(), "reactor-attachments");
 }
 
-/**
- * Initializes the database and analytics store. The returned `closers` are
- * idempotent thunks that release the underlying knex pool and PGlite instance
- * (when on-disk PGlite is in use); callers are expected to run them as part
- * of API teardown so PGlite WAL is flushed and the data-dir lock is released.
- */
 async function initializeDatabaseAndAnalytics(
   dbPath: string | undefined,
   pgliteFactory: PgliteFactory | undefined,
+  lifetime: ApiLifetime,
   logger: ILogger,
-): Promise<{
-  relationalDb: IRelationalDb;
-  analyticsStore: IAnalyticsStore;
-  closers: Array<() => Promise<void>>;
-}> {
+) {
   // getDbClient is synchronous; the on-disk preflight has to run before it.
   if (!pgliteFactory && dbPath && !isPostgresConnectionString(dbPath)) {
     await preparePgliteDataDir(dbPath, {
@@ -610,6 +601,10 @@ async function initializeDatabaseAndAnalytics(
     });
   }
   const { db, knex, pglite } = getDbClient(dbPath, pgliteFactory);
+  lifetime.database.push(...makeDbClosers(knex, pglite, logger));
+  // A cold PGlite open can outlast Knex's single-connection pool timeout.
+  // Keep ownership during the wait so a failed open still releases the store.
+  if (pglite) await pglite.waitReady;
   const relationalDb = createRelationalDb<unknown>(db);
   const analyticsStore = new PostgresAnalyticsStore({
     knex,
@@ -622,7 +617,7 @@ async function initializeDatabaseAndAnalytics(
   return {
     relationalDb,
     analyticsStore,
-    closers: makeDbClosers(knex, pglite, logger),
+    readModelDb: db as Kysely<unknown>,
   };
 }
 
@@ -640,8 +635,10 @@ function makeDbClosers(
   const closers: Array<() => Promise<void>> = [() => knexInstance.destroy()];
   if (pglite) {
     closers.push(async () => {
-      // An aborted instance (ENOSPC PANIC) is not `closed` and its close() rejects.
-      if (pglite.closed) return;
+      // Knex can time out while the worker is checkpointing. ThreadedPGlite
+      // marks itself closed at the start, so join its memoized close even
+      // then. Native PGlite marks completion and rejects a second close.
+      if (pglite.closed && !(pglite instanceof ThreadedPGlite)) return;
       try {
         await pglite.close();
       } catch (err) {
@@ -653,6 +650,7 @@ function makeDbClosers(
 }
 
 type SetupGraphQLManagerOptions = {
+  lifetime: ApiLifetime;
   settings: ServerSettings;
   httpAdapter: IHttpAdapter;
   authFetchMiddleware: AuthFetchMiddleware | undefined;
@@ -679,7 +677,7 @@ type SetupGraphQLManagerOptions = {
   reactorDriveClient?: IDriveClient;
   driveNodes?: IDriveNodeSource;
   syncServingGate?: SyncScopeGate;
-  readableDocuments?: ReadableDocumentsLike;
+  indexes?: ReactorApiConfig["indexes"];
   httpRoutes?: HttpRouteService;
   attachments?: IAttachmentClientProvider;
   inspection?: IReactorInspectionSource;
@@ -693,6 +691,7 @@ type SetupGraphQLManagerOptions = {
  * Sets up the subgraph manager and registers subgraphs
  */
 async function setupGraphQLManager({
+  lifetime,
   settings,
   httpAdapter,
   authFetchMiddleware,
@@ -716,7 +715,7 @@ async function setupGraphQLManager({
   reactorDriveClient,
   driveNodes,
   syncServingGate,
-  readableDocuments,
+  indexes,
   httpRoutes,
   attachments,
   inspection,
@@ -751,7 +750,7 @@ async function setupGraphQLManager({
     reactorDriveClient,
     driveNodes,
     syncServingGate,
-    readableDocuments,
+    indexes,
     httpRoutes,
     attachments,
     inspection,
@@ -760,6 +759,7 @@ async function setupGraphQLManager({
     reportError,
   });
 
+  lifetime.graphqlManager = graphqlManager;
   await graphqlManager.init(
     subgraphs.core,
     authFetchMiddleware,
@@ -775,6 +775,7 @@ async function setupGraphQLManager({
     "graphql",
     false,
   );
+  graphqlManager.validateIndexRoutes();
   if (!hostRefreshesSupergraph) await graphqlManager.updateRouter(true);
 
   return graphqlManager;
@@ -804,6 +805,7 @@ function processorHostOf(
  * Starts the server (HTTP or HTTPS) and attaches WebSocket server
  */
 async function startServer(
+  lifetime: ApiLifetime,
   httpAdapter: IHttpAdapter,
   port: number,
   httpsOptions: Options["https"],
@@ -819,11 +821,13 @@ async function startServer(
 
   const httpServer = await httpAdapter.listen(port, tls, host);
 
+  lifetime.httpServer = httpServer;
   const wsServer = new WebSocketServer({
     server: httpServer,
     path: "/graphql/subscriptions",
   });
 
+  lifetime.wsServer = wsServer;
   logger.info("WebSocket server available at /graphql/subscriptions");
 
   return { httpServer, wsServer };
@@ -863,7 +867,10 @@ type ServerSettings = {
  * Private helper function that sets up common infrastructure before API initialization.
  * This includes auth configuration, database setup, and package manager initialization.
  */
-async function _setupCommonInfrastructure(options: Options): Promise<{
+async function _setupCommonInfrastructure(
+  options: Options,
+  lifetime: ApiLifetime,
+): Promise<{
   listenPort: ListenPort;
   httpAdapter: IHttpAdapter;
   authFetchMiddleware: AuthFetchMiddleware | undefined;
@@ -878,7 +885,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   attachments: AttachmentBuildResult;
   attachmentReferenceIndex: AttachmentReferenceIndexBuildResult;
   packages: PackageManager;
-  dbClosers: Array<() => Promise<void>>;
+  readModelDb: Kysely<unknown>;
   readiness: ReadinessGate;
   httpRoutes: HttpRouteService;
   attachmentReadsFollowDocumentPolicy: boolean;
@@ -1304,30 +1311,25 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     );
   }
 
-  const dbClosers: Array<() => Promise<void>> = [];
   if (credentialVerifier) {
     const verifier = credentialVerifier;
     // Off every request's path: the first pass is an interval away.
     credentialRefresh?.start();
-    dbClosers.push(() => {
+    lifetime.services.push(() => {
       credentialRefresh?.dispose();
       verifier.close();
       hostSessions?.close();
-      return Promise.resolve();
     });
   }
 
   // Initialize database and analytics store
-  const {
-    relationalDb,
-    analyticsStore,
-    closers: analyticsClosers,
-  } = await initializeDatabaseAndAnalytics(
-    options.dbPath,
-    options.pgliteFactory,
-    logger,
-  );
-  dbClosers.push(...analyticsClosers);
+  const { relationalDb, analyticsStore, readModelDb } =
+    await initializeDatabaseAndAnalytics(
+      options.dbPath,
+      options.pgliteFactory,
+      lifetime,
+      logger,
+    );
 
   // Use the provided document permission service, or build one when the env
   // var is set. Building waits for the client initializer, which may hand
@@ -1363,15 +1365,10 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   // Initialize attachment service
   const attachmentStoragePath = resolveAttachmentStoragePath(options);
   await mkdir(attachmentStoragePath, { recursive: true });
-  const {
-    db: attachmentDb,
-    knex: attachmentKnex,
-    pglite: attachmentPglite,
-  } = getDbClient(options.dbPath, options.pgliteFactory);
-  dbClosers.push(...makeDbClosers(attachmentKnex, attachmentPglite, logger));
+  const attachmentDb = readModelDb as Kysely<AttachmentDatabase>;
   const ATTACHMENT_SWEEP_INTERVAL_MS = 60 * 60 * 1000; // hourly
   const attachmentBackend = await createStartupAttachmentBackend({
-    db: attachmentDb as Kysely<AttachmentDatabase>,
+    db: attachmentDb,
     storage: options.attachments?.storage ?? { kind: "filesystem" },
   });
   const attachmentBuilder = new AttachmentBuilder(
@@ -1380,13 +1377,10 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
   ).withReservationSweepMs(ATTACHMENT_SWEEP_INTERVAL_MS);
   if (attachmentBackend) attachmentBuilder.withBackend(attachmentBackend);
   const attachments: AttachmentBuildResult = await attachmentBuilder.build();
+  lifetime.services.push(() => attachments.destroy());
   const attachmentReferenceIndex = await new AttachmentReferenceIndexBuilder(
-    attachmentDb,
+    readModelDb,
   ).build();
-  dbClosers.push(() => {
-    attachments.destroy();
-    return Promise.resolve();
-  });
   logger.info("Attachment service initialized");
 
   // Initialize package manager
@@ -1401,6 +1395,8 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     reportError: options.reportError,
     devProject: options.devProject,
   });
+
+  lifetime.packages = packages;
 
   // Package routes hang off <basePath>/api, webhooks off <basePath>/webhooks.
   // Created here rather than in the GraphQL manager because processors are
@@ -1427,6 +1423,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     publicUrl,
     trustProxy,
   });
+  lifetime.httpRoutes = httpRoutes;
   // The endpoint family serves from a host scope rather than the adapter, so
   // one dispatch path covers package routes and webhooks alike.
   webhooks.attach(
@@ -1523,10 +1520,9 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
       basePath: settings.basePath,
       mcp: options.mcp ?? true,
     });
-    dbClosers.push(() => {
+    lifetime.services.push(() => {
       oauth.dispose();
       metadata.dispose();
-      return Promise.resolve();
     });
     if (!configured) {
       logger.info(
@@ -1556,7 +1552,7 @@ async function _setupCommonInfrastructure(options: Options): Promise<{
     attachments,
     attachmentReferenceIndex,
     packages,
-    dbClosers,
+    readModelDb,
     readiness,
     attachmentReadsFollowDocumentPolicy,
     settings,
@@ -1600,8 +1596,7 @@ async function _setupAPI(
   relationalDb: IRelationalDb,
   analyticsStore: IAnalyticsStore,
   documentPermissionService: DocumentPermissionService | undefined,
-  processors: Map<string, Processor>,
-  subgraphs: Map<string, SubgraphClass[]>,
+  initialPackages: PackageManagerResult,
   options: Options,
   settings: ServerSettings,
   processorApp: ProcessorApp,
@@ -1610,8 +1605,8 @@ async function _setupAPI(
   attachmentReferenceIndex: AttachmentReferenceIndexBuildResult,
   attachmentReferenceProjection: AttachmentReferenceProjectionCapability,
   authorizationConfig: AuthorizationConfig,
+  lifetime: ApiLifetime,
   documentModelRegistry?: IDocumentModelRegistry,
-  dbClosers: Array<() => Promise<void>> = [],
   reactorDriveClient?: IDriveClient,
   syncServingGate?: SyncScopeGate,
   httpRoutes?: HttpRouteService,
@@ -1653,7 +1648,7 @@ async function _setupAPI(
   ) as [string, ProcessorInitializer[]][];
 
   const processorEntries = [
-    ...processors.entries(),
+    ...initialPackages.processors.entries(),
     ...configuredProcessorEntries,
   ] as [string, ProcessorInitializer[]][];
 
@@ -1713,6 +1708,7 @@ async function _setupAPI(
 
   // Start the server
   const { httpServer, wsServer } = await startServer(
+    lifetime,
     httpAdapter,
     listenPort.current,
     options.https,
@@ -1733,25 +1729,6 @@ async function _setupAPI(
   logger.info(
     `Authorization service initialized (policy: ${authorizationConfig.policy})`,
   );
-
-  // The read closure of that policy as a read model (readable_documents in
-  // the relational store), for index subgraphs. Started here so it follows
-  // every permission write and document change from the first one; its
-  // first rebuild runs in the background and the filter fails closed until
-  // it is done.
-  const readableDocuments = new ReadableDocumentsProjection({
-    relationalDb,
-    read: clients.read,
-    permissions: documentPermissionService,
-    config: authorizationConfig,
-    logger: logger.child(["readable-documents"]),
-  });
-  readableDocuments.start().catch((error: unknown) => {
-    logger.error(
-      "The readable-documents read model could not start; index subgraphs serve only admins until it does: @error",
-      error,
-    );
-  });
 
   // Attachment reads are authorized by the document read, the reactor's read
   // gate, and the projected document/ref relationship; the facade owns that
@@ -1803,6 +1780,7 @@ async function _setupAPI(
   }
 
   const graphqlManager = await setupGraphQLManager({
+    lifetime,
     settings,
     httpAdapter,
     authFetchMiddleware,
@@ -1814,7 +1792,7 @@ async function _setupAPI(
     analyticsStore,
     syncManager,
     subgraphs: {
-      extended: subgraphs,
+      extended: initialPackages.subgraphs,
       core: coreSubgraphs,
     },
     scalars: packages.getScalarRegistry(),
@@ -1829,7 +1807,7 @@ async function _setupAPI(
     reactorDriveClient,
     driveNodes,
     syncServingGate,
-    readableDocuments,
+    indexes: options.indexes,
     httpRoutes,
     attachments: attachmentClientProvider,
     inspection,
@@ -1846,7 +1824,7 @@ async function _setupAPI(
     reactorProcessorManager,
     moduleFor,
     documentModelRegistry,
-    { logger, reportError: options.reportError },
+    { initial: initialPackages, logger, reportError: options.reportError },
   );
 
   if (mcpServerEnabled) {
@@ -1878,6 +1856,11 @@ async function _setupAPI(
               read: clients.read,
             }),
             documentPermissionService,
+            ...(options.indexes?.routes?.some(
+              (route) => route.kind === "tool" && route.plans.length > 0,
+            ) && {
+              indexRead: (user) => graphqlManager.indexTools(user),
+            }),
             ...(mcpOAuth ? { oauth: mcpOAuth } : {}),
           },
         ),
@@ -1886,18 +1869,6 @@ async function _setupAPI(
     );
     logger.info(`MCP server available at http://localhost:${boundPort}/mcp`);
   }
-
-  // The read model stops before its database closes: its queued recompute
-  // must not land on a closed pool.
-  dbClosers.unshift(() => readableDocuments.stop());
-  const dispose = buildApiDispose({
-    graphqlManager,
-    httpRoutes,
-    httpServer,
-    wsServer,
-    dbClosers,
-    logger,
-  });
 
   return {
     httpAdapter,
@@ -1922,7 +1893,6 @@ async function _setupAPI(
     // stores in this database.
     authorizationService,
     relationalDb,
-    readableDocuments,
     // Read from the marks whether host sessions are on now: a key a session
     // held signed as one, whatever the host does since.
     hostSessionOfKey: (key) => {
@@ -1935,85 +1905,61 @@ async function _setupAPI(
         : undefined;
     },
     inspection,
-    dispose,
+    dispose: lifetime.dispose,
   };
 }
 
-/**
- * Composes the lifecycle teardown for an API instance. Steps run in
- * dependency order so that draining HTTP/GraphQL surfaces happens before the
- * underlying knex pool and PGlite WAL are released. Each step is wrapped in
- * its own try/catch — one failure must not strand the rest of the chain,
- * since this runs on the way to process exit.
- */
-function buildApiDispose(args: {
-  graphqlManager: GraphQLManager;
+// Startup may fail after listen() but before we have an API to dispose.
+// Register each resource at acquisition and drain in the same order on either path.
+class ApiLifetime {
+  readonly database: Array<() => Promise<void>> = [];
+  readonly services: Array<() => void> = [];
+  packages?: PackageManager;
+  graphqlManager?: GraphQLManager;
   httpRoutes?: HttpRouteService;
-  httpServer: http.Server;
-  wsServer: WebSocketServer;
-  dbClosers: Array<() => Promise<void>>;
-  logger: ILogger;
-}): () => Promise<void> {
-  const {
-    graphqlManager,
-    httpRoutes,
-    httpServer,
-    wsServer,
-    dbClosers,
-    logger,
-  } = args;
-  let disposed = false;
-  return async () => {
-    if (disposed) return;
-    disposed = true;
+  httpServer?: http.Server;
+  wsServer?: WebSocketServer;
+  #closing?: Promise<void>;
+  readonly #logger: ILogger;
 
-    // Before the server closes: every package scope, and the host scopes with
-    // them. Nothing downstream depends on the routes still being mounted, and
-    // a handler answering during teardown is a handler holding a disposed
-    // dependency.
+  constructor(logger: ILogger) {
+    this.#logger = logger;
+  }
+
+  dispose = () => (this.#closing ??= this.#drain());
+
+  async #release(label: string, close: () => void | Promise<void>) {
     try {
-      httpRoutes?.disposeAll();
+      await close();
     } catch (error) {
-      logger.error("API dispose: releasing HTTP routes failed: @error", error);
+      this.#logger.error("API dispose: @resource failed: @error", label, error);
     }
+  }
 
-    try {
-      await graphqlManager.shutdown();
-    } catch (error) {
-      logger.error(
-        "API dispose: graphqlManager.shutdown failed: @error",
-        error,
+  async #drain() {
+    const { packages, graphqlManager, httpRoutes, httpServer, wsServer } = this;
+    await this.#release("package manager", () => packages?.dispose());
+    await this.#release("HTTP routes", () => httpRoutes?.disposeAll());
+    await this.#release("GraphQL manager", () => graphqlManager?.shutdown());
+    if (wsServer) {
+      await this.#release("WebSockets", async () => {
+        for (const client of wsServer.clients) client.terminate();
+        await new Promise<void>((resolve) => wsServer.close(() => resolve()));
+      });
+    }
+    if (httpServer?.listening) {
+      await this.#release(
+        "HTTP server",
+        () =>
+          new Promise<void>((resolve, reject) => {
+            httpServer.close((error) => (error ? reject(error) : resolve()));
+            httpServer.closeAllConnections();
+          }),
       );
     }
-
-    try {
-      for (const client of wsServer.clients) client.terminate();
-      await new Promise<void>((resolve) => wsServer.close(() => resolve()));
-    } catch (error) {
-      logger.error("API dispose: wsServer.close failed: @error", error);
-    }
-
-    if (httpServer.listening) {
-      try {
-        // closeAllConnections forces idle keep-alives shut so close() can resolve;
-        // otherwise SIGINT-driven shutdown stalls until the OS reaps the sockets.
-        httpServer.closeAllConnections();
-        await new Promise<void>((resolve, reject) =>
-          httpServer.close((err) => (err ? reject(err) : resolve())),
-        );
-      } catch (error) {
-        logger.error("API dispose: httpServer.close failed: @error", error);
-      }
-    }
-
-    for (const close of dbClosers) {
-      try {
-        await close();
-      } catch (error) {
-        logger.error("API dispose: db closer failed: @error", error);
-      }
-    }
-  };
+    for (const stop of this.services) await this.#release("service", stop);
+    for (const close of this.database) await this.#release("database", close);
+  }
 }
 
 /**
@@ -2049,6 +1995,7 @@ export interface ClientInitializerDependencies {
   attachmentReferenceWriter: IAttachmentReferenceWriter;
   /** Upgrade manifests exported by the loaded packages, one per type. */
   upgradeManifests: UpgradeManifest<readonly number[]>[];
+  indexPackages: ModelIndexPackage[];
   /** The read-model store, for moving data that used to live there. */
   readModelDb: Kysely<unknown>;
 }
@@ -2067,8 +2014,7 @@ type OwnDocumentPermissions = {
 async function createOwnDocumentPermissionService(
   settings: OwnDocumentPermissions,
   permissionsDb: Kysely<DocumentPermissionDatabase> | undefined,
-  options: Options,
-  dbClosers: Array<() => Promise<void>>,
+  db: Kysely<unknown>,
   logger: ILogger,
 ): Promise<DocumentPermissionService> {
   const cacheOptions = {
@@ -2083,12 +2029,7 @@ async function createOwnDocumentPermissionService(
     return new DocumentPermissionService(permissionsDb, config, cacheOptions);
   }
 
-  const { db, knex, pglite } = getDbClient(
-    options.dbPath,
-    options.pgliteFactory,
-  );
-  dbClosers.push(...makeDbClosers(knex, pglite, logger));
-  await runMigrations(db as Kysely<unknown>);
+  await runMigrations(db);
   logger.info("Document permission migrations completed");
   logger.info(
     `Document permission service initialized on the read-model store (cache TTL ${settings.cacheTtlMs} ms)`,
@@ -2126,6 +2067,29 @@ export async function initializeAndStartAPI(
     documentPermissionService: DocumentPermissionService | undefined;
   }
 > {
+  const lifetime = new ApiLifetime(options.logger ?? defaultLogger);
+  try {
+    const infrastructure = await _setupCommonInfrastructure(options, lifetime);
+    return await startWithInfrastructure(
+      infrastructure,
+      lifetime,
+      clientInitializer,
+      options,
+      processorApp,
+    );
+  } catch (error) {
+    await lifetime.dispose();
+    throw error;
+  }
+}
+
+async function startWithInfrastructure(
+  infrastructure: Awaited<ReturnType<typeof _setupCommonInfrastructure>>,
+  lifetime: ApiLifetime,
+  clientInitializer: Parameters<typeof initializeAndStartAPI>[0],
+  options: Options,
+  processorApp: ProcessorApp,
+) {
   const {
     listenPort,
     httpAdapter,
@@ -2142,13 +2106,13 @@ export async function initializeAndStartAPI(
     attachments,
     attachmentReferenceIndex,
     packages,
-    dbClosers,
+    readModelDb,
     readiness,
     attachmentReadsFollowDocumentPolicy,
     settings,
     hostSessions,
     mcpOAuth,
-  } = await _setupCommonInfrastructure(options);
+  } = infrastructure;
 
   // A request borne by a host session token writes signed by that session;
   // any other caller's writes sign with what the host was handed, if anything.
@@ -2159,8 +2123,8 @@ export async function initializeAndStartAPI(
     : options.delegatedSigner;
   const apiOptions: Options = { ...options, delegatedSigner };
 
-  const { documentModels, upgradeManifests, processors, subgraphs } =
-    await packages.init();
+  const initialPackages = await packages.init();
+  const { documentModels, upgradeManifests, indexPackages } = initialPackages;
 
   const {
     module: reactorClientModule,
@@ -2174,7 +2138,8 @@ export async function initializeAndStartAPI(
   } = await clientInitializer(documentModels, {
     attachmentReferenceWriter: attachmentReferenceIndex.store,
     upgradeManifests,
-    readModelDb: getDbClient(options.dbPath, options.pgliteFactory).db,
+    indexPackages,
+    readModelDb,
   });
 
   const documentPermissionService =
@@ -2183,8 +2148,7 @@ export async function initializeAndStartAPI(
       ? await createOwnDocumentPermissionService(
           ownDocumentPermissions,
           permissionsDb,
-          options,
-          dbClosers,
+          readModelDb,
           options.logger ?? defaultLogger,
         )
       : undefined);
@@ -2215,6 +2179,7 @@ export async function initializeAndStartAPI(
       "DocumentModelRegistry not available from InProcessReactorClientModule",
     );
   }
+  updateIndexPackages(documentModelRegistry, [], indexPackages);
 
   const readModelCoordinator =
     reactorClientModule.reactorModule?.readModelCoordinator;
@@ -2239,8 +2204,7 @@ export async function initializeAndStartAPI(
     relationalDb,
     analyticsStore,
     documentPermissionService,
-    processors,
-    subgraphs,
+    initialPackages,
     apiOptions,
     settings,
     processorApp,
@@ -2249,8 +2213,8 @@ export async function initializeAndStartAPI(
     attachmentReferenceIndex,
     attachmentReferenceProjection,
     authorizationConfig,
+    lifetime,
     documentModelRegistry,
-    dbClosers,
     reactorDriveClient,
     buildSyncServingGate(
       reactorClientModule.reactorModule,

@@ -1,20 +1,26 @@
 import { getConfig } from "@powerhousedao/config/node";
-import type {
-  Processor,
-  ProcessorFactoryBuilder,
-  SubgraphClass,
-} from "@powerhousedao/reactor-api";
+import {
+  assertSameIndexExports,
+  readIndexPackage,
+  type ModelIndexPackage,
+} from "@powerhousedao/reactor";
+import type { Processor, ProcessorFactoryBuilder } from "../types.js";
+import type { SubgraphClass } from "../graphql/types.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
 import { packageJsonExports } from "@powerhousedao/shared/clis/constants";
 import { getCodegenStatusRegistry } from "@powerhousedao/shared/processors";
-import { childLogger } from "document-model";
+import {
+  appendIndexPackages,
+  childLogger,
+  IndexSelectorHistory,
+} from "document-model";
 import EventEmitter from "node:events";
-import type { StatWatcher } from "node:fs";
-import { watchFile } from "node:fs";
+import { unwatchFile, watchFile, type Stats } from "node:fs";
 import type {
+  DocumentModelEntry,
   IPackageLoader,
   IPackageManager,
   IPackageManagerOptions,
@@ -23,6 +29,7 @@ import type {
   PackagePieceEntry,
 } from "./types.js";
 import { baseDocumentModels } from "./base-document-models.js";
+import { IndexPackageError } from "./document-model-detection.js";
 import { warnLegacyAuthoring } from "./legacy-authoring.js";
 import {
   buildScalarRegistry,
@@ -40,7 +47,7 @@ import {
   failedLoadHeader,
   manifestDeclaredSubgraphs,
 } from "./util.js";
-import { runDetached } from "../utils/detached.js";
+import { reportFailure, runDetached } from "../utils/detached.js";
 import {
   REGISTRY_ENTRY_ABSENT,
   REGISTRY_EXTERNAL_DEPS_MISSING,
@@ -128,6 +135,8 @@ const ALREADY_LOGGED = new Set([
 type ScalarLoader = ISubscribablePackageLoader &
   Required<Pick<ISubscribablePackageLoader, "loadScalars">>;
 
+type LoadMode = "init" | "reload";
+
 type PackageKind =
   | "document models"
   | "scalars"
@@ -155,10 +164,10 @@ export function getUniqueDocumentModels(
     for (const model of models) {
       // versions of a document type are distinct modules; keying by type
       // alone would keep only the last version of a versioned model
-      uniqueModels.set(
-        `${model.documentModel.global.id}@${model.version ?? 1}`,
-        model,
-      );
+      const key = `${model.documentModel.global.id}@${model.version ?? 1}`;
+      const prior = uniqueModels.get(key);
+      if (prior) assertSameIndexExports(prior, model);
+      uniqueModels.set(key, model);
     }
   }
 
@@ -181,11 +190,121 @@ export function getUniqueUpgradeManifests(
   return Array.from(uniqueManifests.values());
 }
 
+type ModelSources = {
+  modules: Map<string, DocumentModelModule[]>;
+  indexes: Map<string, ModelIndexPackage>;
+  upgrades: Map<string, UpgradeManifest<readonly number[]>[]>;
+};
+
+function replaceSource<T>(
+  map: Map<string, T>,
+  pkg: string,
+  value: T | undefined,
+) {
+  if (value === undefined) map.delete(pkg);
+  else map.set(pkg, value);
+}
+
+// Match the full conflicting identity. Several package aliases may supply it.
+function claimants(
+  error: unknown,
+  sources: ModelSources,
+  changed: Set<string>,
+): string[] {
+  if (
+    !(error instanceof Error) ||
+    !("code" in error) ||
+    !("path" in error) ||
+    !Array.isArray(error.path)
+  )
+    return [];
+  const identity: readonly unknown[] = error.path;
+  if (error.code === "PH-DM-INDEX-REVISION" && identity.length === 5) {
+    return [...changed].filter((pkg) =>
+      sources.indexes
+        .get(pkg)
+        ?.indexSelectorPrograms?.some(
+          ({ id, revision }) =>
+            revision === identity[4] &&
+            id.every((part, i) => part === identity[i]),
+        ),
+    );
+  }
+  if (error.code !== "PH-DM-INDEX-EXPORT" || identity.length !== 2) return [];
+  const [owner, key] = identity;
+  if (typeof owner !== "string") return [];
+  return [...changed].filter((pkg) => {
+    if (typeof key === "number")
+      return sources.modules
+        .get(pkg)
+        ?.some(
+          (m) =>
+            m.documentModel.global.id === owner && (m.version ?? 1) === key,
+        );
+    const source = sources.indexes.get(pkg);
+    return (
+      source?.packageName === owner &&
+      Object.values(source.indexes ?? {}).some((h) => h.name === key)
+    );
+  });
+}
+
+// Path and name can resolve to one entry. Limit reuse to this pass so a
+// change observed during discovery gets its own evaluation on the next pass.
+function documentEntryReader() {
+  const snapshots = new Map<
+    ISubscribablePackageLoader,
+    Map<string, Promise<DocumentModelEntry>>
+  >();
+  return (
+    loader: ISubscribablePackageLoader,
+    pkg: string,
+  ): Promise<DocumentModelEntry> => {
+    const load = async () =>
+      loader.loadDocumentModelEntry
+        ? loader.loadDocumentModelEntry(pkg)
+        : { documentModels: await loader.loadDocumentModels(pkg) };
+    const root = loader.watchRoot?.(pkg);
+    if (!root) return load();
+    let roots = snapshots.get(loader);
+    if (!roots) {
+      roots = new Map();
+      snapshots.set(loader, roots);
+    }
+    const prior = roots.get(root);
+    if (prior) return prior;
+    const entry = load();
+    roots.set(root, entry);
+    return entry;
+  };
+}
+
+function checkedIndexPackage(
+  pkg: string,
+  source: ModelIndexPackage,
+): ModelIndexPackage {
+  try {
+    const checked = readIndexPackage(source.packageName, { ...source });
+    if (checked) return checked;
+    throw new Error("Empty index package.");
+  } catch (cause) {
+    throw new IndexPackageError(
+      `PH-DM-INDEX-EXPORT: ${pkg}: ${errorText(cause)}`,
+      { cause },
+    );
+  }
+}
+
 export class PackageManager implements IPackageManager {
   private readonly logger = childLogger(["reactor-api", "package-manager"]);
   private loaders: ISubscribablePackageLoader[];
 
   private docModelsMap = new Map<string, DocumentModelModule[]>();
+  private indexPackages = new Map<string, ModelIndexPackage>();
+  private revisions = new IndexSelectorHistory();
+  private selectorRefusals?: Pick<ReadonlySet<string>, "has">;
+  private readonly conflictingSources = new Set<string>();
+  private installIndexes?: (next: ModelIndexPackage[]) => void;
   private upgradeManifestsMap = new Map<
     string,
     UpgradeManifest<readonly number[]>[]
@@ -196,14 +315,14 @@ export class PackageManager implements IPackageManager {
   private loggedScalarRefusals = new Set<string>();
   private processorMap = new Map<string, Processor>();
   private piecesMap = new Map<string, PackagePieceEntry[]>();
-  private configWatcher: StatWatcher | undefined;
-  private unsubscribePackages: (() => void) | undefined;
+  private stopWatchingConfig?: () => void;
+  private disposed = false;
+  private readonly watches = new Map<string, () => void>();
   private subscribedPackages = new Set<string>();
   private removals = 0;
   private removedAt = new Map<string, number>();
   private loadQueue: Promise<unknown> = Promise.resolve();
   private removedPackages = new Set<string>();
-  private debouncedUpdateCallbacks = new Map<string, () => void>();
   private eventEmitter = new EventEmitter<{
     documentModelsChange: [Record<string, DocumentModelModule[]>];
     subgraphsChange: [Map<string, SubgraphClass[]>];
@@ -233,27 +352,58 @@ export class PackageManager implements IPackageManager {
     return packages.filter((pkg) => !this.modelsOnly.has(pkg));
   }
 
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.installIndexes = undefined;
+    this.selectorRefusals = undefined;
+    this.stopWatchingConfig?.();
+    this.stopWatchingConfig = undefined;
+    this.subscribedPackages.clear();
+    this.conflictingSources.clear();
+    this.eventEmitter.removeAllListeners();
+    this.stopUnusedWatches();
+  }
+
   public async init(): Promise<PackageManagerResult> {
-    if (this.options.configFile) {
+    if (this.disposed) throw new Error("Package manager is closed.");
+    if (this.options.configFile && !this.stopWatchingConfig) {
       this.initConfigFileWatcher(this.options.configFile);
     }
 
-    return await this.loadPackages(this.getAllPackageNames());
+    return await this.loadPackages(this.getAllPackageNames(), "init");
   }
 
-  // In call order, so a slower earlier load cannot overwrite a newer one.
-  private loadPackages(packages: string[]): Promise<PackageManagerResult> {
-    const requestedAt = this.removals;
-    const load = this.loadQueue.then(() =>
-      this.loadPackagesNow(packages, requestedAt),
-    );
+  private enqueueLoad<T>(task: () => Promise<T>): Promise<T> {
+    const load = this.loadQueue.then(task);
     this.loadQueue = load.catch(() => undefined);
     return load;
+  }
+
+  private loadPackages(
+    packages: string[],
+    mode: LoadMode = "reload",
+  ): Promise<PackageManagerResult> {
+    const requestedAt = this.removals;
+    return this.enqueueLoad(async () => {
+      // A disk change can land between reading a module and publishing the
+      // initial snapshot. A watcher queues that change behind this load.
+      try {
+        for (const pkg of packages) {
+          if (this.disposed || this.watches.has(pkg)) continue;
+          this.watchPackage(pkg);
+        }
+        return await this.loadPackagesNow(packages, requestedAt, mode);
+      } finally {
+        this.stopUnusedWatches();
+      }
+    });
   }
 
   private async loadPackagesNow(
     requested: string[],
     requestedAt: number,
+    mode: LoadMode,
   ): Promise<PackageManagerResult> {
     this.logger.info("Loading packages: @packages", requested.join(", "));
 
@@ -262,7 +412,8 @@ export class PackageManager implements IPackageManager {
       await this.loadScalars(requested),
       this.scalarsMap,
     );
-    const documentModelLoads = await this.loadDocumentModels(requested);
+    const { models: documentModelLoads, indexPackages } =
+      await this.loadDocumentModels(requested, mode);
     const failed = requested.filter(
       (pkg) => documentModelLoads.get(pkg)?.status === "failed",
     );
@@ -272,6 +423,8 @@ export class PackageManager implements IPackageManager {
     for (const pkg of failed) {
       const manifests = this.upgradeManifestsMap.get(pkg);
       if (manifests) upgradeManifestsMap.set(pkg, manifests);
+      const prior = this.indexPackages.get(pkg);
+      if (prior) indexPackages.set(pkg, prior);
     }
     const documentModelsMap = new Map<string, DocumentModelModule[]>([
       ...baseDocumentModels.map(
@@ -305,6 +458,7 @@ export class PackageManager implements IPackageManager {
     for (const map of [
       scalarsMap,
       documentModelsMap,
+      indexPackages,
       upgradeManifestsMap,
       subgraphsMap,
       processorsMap,
@@ -313,7 +467,18 @@ export class PackageManager implements IPackageManager {
       removed.forEach((pkg) => map.delete(pkg));
     }
     const packages = requested.filter((pkg) => !removed.includes(pkg));
-
+    const documentModels = this.commitModelSources(
+      {
+        modules: documentModelsMap,
+        indexes: indexPackages,
+        upgrades: upgradeManifestsMap,
+      },
+      new Set(packages.filter((pkg) => !failed.includes(pkg))),
+      mode,
+    );
+    for (const pkg of this.conflictingSources) {
+      if (!packages.includes(pkg)) this.conflictingSources.delete(pkg);
+    }
     this.updateScalarsMap(scalarsMap);
     this.upgradeManifestsMap = upgradeManifestsMap;
     this.updatePackagesMap(documentModelsMap);
@@ -322,19 +487,12 @@ export class PackageManager implements IPackageManager {
     this.updatePiecesMap(piecesMap);
     this.warnLegacyAuthoring();
 
-    this.unsubscribePackages?.();
-    this.unsubscribePackages = undefined;
-    this.subscribedPackages = new Set(packages);
-    try {
-      this.unsubscribePackages = this.subscribePackages(packages);
-    } catch (error) {
-      this.logger.error("Failed to subscribe to packages: @error", error);
-    }
+    if (!this.disposed) this.subscribedPackages = new Set(packages);
 
     return {
-      documentModels: getUniqueDocumentModels(
-        ...Array.from(documentModelsMap.values()),
-      ),
+      documentModels,
+      modelSources: documentModelsMap,
+      indexPackages: this.getIndexPackages(),
       upgradeManifests: this.getUniqueUpgradeManifests(),
       subgraphs: subgraphsMap,
       scalars: scalarsMap,
@@ -372,6 +530,7 @@ export class PackageManager implements IPackageManager {
     packages: string[],
     loaders: readonly L[],
     load: (loader: L, pkg: string) => Promise<T[]>,
+    mode: LoadMode = "init",
   ): Promise<Map<string, PackageLoad<T>>> {
     this.logger.debug(`Loading ${kind} from packages: ${packages.join(", ")}`);
     const subPath = subPathOf(kind);
@@ -387,6 +546,12 @@ export class PackageManager implements IPackageManager {
           break;
         } catch (error) {
           failures.push({ loader: loader.name, error });
+          if (error instanceof IndexPackageError) {
+            if (mode === "init") throw error;
+            // A malformed named export is authoritative. Another loader
+            // could otherwise install the package without its restrictions.
+            break;
+          }
           this.logger.debug(
             "[@loader] Failed to load @kind from package @package: @error",
             loader.name,
@@ -423,23 +588,27 @@ export class PackageManager implements IPackageManager {
     return loads;
   }
 
-  private loadDocumentModels(
-    packages: string[],
-  ): Promise<Map<string, PackageLoad<DocumentModelModule>>> {
-    return this.loadEach(
+  private async loadDocumentModels(packages: string[], mode: LoadMode) {
+    const indexPackages = new Map<string, ModelIndexPackage>();
+    const entryFor = documentEntryReader();
+    const models = await this.loadEach(
       "document models",
       packages,
       this.loaders,
       async (loader, pkg) => {
-        const documentModels = await loader.loadDocumentModels(pkg);
+        const { documentModels, indexPackage } = await entryFor(loader, pkg);
         this.logger.info(
           `[${loader.name}] Loaded document models from package @pkg: @documentModels`,
           pkg,
           documentModels.map((dm) => dm.documentModel.global.id),
         );
+        if (indexPackage)
+          indexPackages.set(pkg, checkedIndexPackage(pkg, indexPackage));
         return documentModels;
       },
+      mode,
     );
+    return { models, indexPackages };
   }
 
   /** Upgrade manifests currently loaded across all packages, one per type. */
@@ -623,27 +792,96 @@ export class PackageManager implements IPackageManager {
     return next;
   }
 
-  private async updateDocumentModelsForPackage(pkg: string): Promise<void> {
-    this.logger.debug(`Updating document models for package: ${pkg}`);
-    const load = (await this.loadDocumentModels([pkg])).get(pkg);
-    const documentModelsMap = this.withReload(
-      "document models",
-      this.docModelsMap,
-      pkg,
-      load,
-    );
-    if (!documentModelsMap) return;
-    const upgradeManifests = await this.loadUpgradeManifests([pkg]);
-    if (!this.subscribedPackages.has(pkg)) return;
-    const upgradeManifestsMap = new Map(this.upgradeManifestsMap);
-    const pkgManifests = upgradeManifests.get(pkg) ?? [];
-    if (pkgManifests.length === 0) {
-      upgradeManifestsMap.delete(pkg);
-    } else {
-      upgradeManifestsMap.set(pkg, pkgManifests);
+  private commitModelSources(
+    next: ModelSources,
+    changed: Set<string>,
+    mode: LoadMode,
+  ) {
+    // Every retry restores at least one source. No listener sees a candidate
+    // until both its model exports and the installed registry agree.
+    for (;;) {
+      try {
+        const modules = getUniqueDocumentModels(...next.modules.values());
+        this.commitIndexPackages(next.indexes);
+        for (const pkg of changed) this.conflictingSources.delete(pkg);
+        return modules;
+      } catch (error) {
+        if (mode === "init") throw error;
+        const blocked = claimants(error, next, changed);
+        if (!blocked.length) throw error;
+        for (const pkg of blocked) {
+          changed.delete(pkg);
+          this.conflictingSources.add(pkg);
+          replaceSource(next.modules, pkg, this.docModelsMap.get(pkg));
+          replaceSource(next.indexes, pkg, this.indexPackages.get(pkg));
+          replaceSource(next.upgrades, pkg, this.upgradeManifestsMap.get(pkg));
+          getCodegenStatusRegistry().reportLoad(
+            pkg,
+            "document models",
+            `PH-DM-INDEX-EXPORT: ${errorText(error)}`,
+          );
+        }
+        reportFailure(
+          this.detached,
+          error,
+          "PH-DM-INDEX-EXPORT: Keeping the last compatible models of @packages: @error",
+          blocked.join(", "),
+        );
+      }
     }
-    this.upgradeManifestsMap = upgradeManifestsMap;
-    this.updatePackagesMap(documentModelsMap);
+  }
+
+  private async updateDocumentModelsForPackage(pkg?: string): Promise<void> {
+    // Re-read rejected sources with the next change. Two aliases may have
+    // observed the same edit at different times, or an edit was reverted.
+    const retry = new Set(this.conflictingSources);
+    if (pkg) {
+      retry.add(pkg);
+      for (const loader of this.loaders) {
+        const root = loader.watchRoot?.(pkg);
+        if (!root) continue;
+        for (const name of this.subscribedPackages) {
+          if (loader.watchRoot?.(name) === root) retry.add(name);
+        }
+      }
+    }
+    if (!retry.size) return;
+    const requested = [...retry];
+    const { models, indexPackages } = await this.loadDocumentModels(
+      requested,
+      "reload",
+    );
+    const successful = requested.filter(
+      (name) =>
+        this.subscribedPackages.has(name) &&
+        models.get(name)?.status !== "failed",
+    );
+    const manifests = await this.loadUpgradeManifests(successful);
+    const changed = new Set(
+      successful.filter((name) => this.subscribedPackages.has(name)),
+    );
+    if (!changed.size) return;
+    const next: ModelSources = {
+      modules: new Map(this.docModelsMap),
+      indexes: new Map(this.indexPackages),
+      upgrades: new Map(this.upgradeManifestsMap),
+    };
+    for (const name of changed) {
+      const loaded = models.get(name);
+      const modules = loaded?.status === "loaded" ? loaded.value : [];
+      const upgrades = manifests.get(name);
+      replaceSource(next.modules, name, modules.length ? modules : undefined);
+      replaceSource(next.indexes, name, indexPackages.get(name));
+      replaceSource(
+        next.upgrades,
+        name,
+        upgrades?.length ? upgrades : undefined,
+      );
+    }
+    this.commitModelSources(next, changed, "reload");
+    if (!changed.size) return;
+    this.upgradeManifestsMap = next.upgrades;
+    this.updatePackagesMap(next.modules);
     this.warnLegacyAuthoring();
   }
 
@@ -710,79 +948,84 @@ export class PackageManager implements IPackageManager {
   }
 
   /** Debounced per key so repeated subscribePackages calls reuse one timer. */
-  private getDebouncedUpdateCallback(
-    pkg: string,
-    kind: string,
-    update: () => Promise<void>,
-  ): () => void {
-    const key = `${pkg}:${kind}`;
-    if (!this.debouncedUpdateCallbacks.has(key)) {
-      // A timer still pending for a package dropped since does nothing; the
-      // update re-checks after its load for a drop while the load ran.
-      const updateIfSubscribed = () =>
-        this.subscribedPackages.has(pkg) ? update() : undefined;
-      const debouncedFn = debounce(
-        () => runDetached(`Updating ${key}`, updateIfSubscribed, this.detached),
-        1000,
-      );
-      this.debouncedUpdateCallbacks.set(key, () => {
-        void debouncedFn();
-      });
+  private stopUnusedWatches() {
+    for (const [pkg, stop] of this.watches) {
+      if (this.subscribedPackages.has(pkg)) continue;
+      this.watches.delete(pkg);
+      stop();
     }
-    return this.debouncedUpdateCallbacks.get(key)!;
   }
 
-  private subscribePackages(packages: string[]) {
+  private watchPackage(pkg: string) {
     const unsubs: (() => void)[] = [];
-    for (const pkg of packages) {
-      const onDocumentModels = this.getDebouncedUpdateCallback(
-        pkg,
-        "document-models",
-        () => this.updateDocumentModelsForPackage(pkg),
-      );
-      const onSubgraphs = this.getDebouncedUpdateCallback(
-        pkg,
-        "subgraphs",
-        () => this.updateSubgraphsForPackage(pkg),
-      );
-      const onScalars = this.getDebouncedUpdateCallback(pkg, "scalars", () =>
-        this.updateScalarsForPackage(pkg),
-      );
-      const onProcessors = this.getDebouncedUpdateCallback(
-        pkg,
-        "processors",
-        () => this.updateProcessorsForPackage(pkg),
-      );
-      const onPieces = this.getDebouncedUpdateCallback(pkg, "pieces", () =>
-        this.updatePiecesForPackage(pkg),
-      );
-
-      // A models-only package's code is never loaded, so its changes are not followed.
-      const withCode = !this.modelsOnly.has(pkg);
-      for (const loader of this.loaders) {
-        if (loader.onDocumentModelsChange) {
-          unsubs.push(loader.onDocumentModelsChange(pkg, onDocumentModels));
-        }
-        if (withCode && loader.onSubgraphsChange) {
-          unsubs.push(loader.onSubgraphsChange(pkg, onSubgraphs));
-        }
-        if (loader.onScalarsChange) {
-          unsubs.push(loader.onScalarsChange(pkg, onScalars));
-        }
-        if (withCode && loader.onProcessorsChange) {
-          unsubs.push(loader.onProcessorsChange(pkg, onProcessors));
-        }
-        if (withCode && loader.onPiecesChange) {
-          unsubs.push(loader.onPiecesChange(pkg, onPieces));
-        }
-      }
-    }
-
-    return () => {
+    let active = true;
+    const stop = () => {
+      active = false;
       for (const unsub of unsubs) {
-        unsub();
+        try {
+          unsub();
+        } catch (error) {
+          this.logger.error(
+            "Failed to unsubscribe from package: @error",
+            error,
+          );
+        }
       }
     };
+    const watch = (kind: string, update: () => Promise<void>) => {
+      const reload = () =>
+        this.enqueueLoad(async () => {
+          if (active && this.subscribedPackages.has(pkg)) await update();
+        });
+      const pending = debounce(
+        () => runDetached(`Updating ${pkg}:${kind}`, reload, this.detached),
+        1000,
+      );
+      unsubs.push(() => pending.cancel());
+      return () => {
+        if (active) void pending();
+      };
+    };
+    const models = watch("document-models", () =>
+      this.updateDocumentModelsForPackage(pkg),
+    );
+    const scalars = watch("scalars", () => this.updateScalarsForPackage(pkg));
+    const subgraphs = watch("subgraphs", () =>
+      this.updateSubgraphsForPackage(pkg),
+    );
+    const processors = watch("processors", () =>
+      this.updateProcessorsForPackage(pkg),
+    );
+    const pieces = watch("pieces", () => this.updatePiecesForPackage(pkg));
+
+    try {
+      for (const loader of this.loaders) {
+        if (loader.onDocumentModelsChange) {
+          unsubs.push(loader.onDocumentModelsChange(pkg, models));
+        }
+        if (loader.onScalarsChange) {
+          unsubs.push(loader.onScalarsChange(pkg, scalars));
+        }
+        if (this.modelsOnly.has(pkg)) continue;
+        if (loader.onSubgraphsChange) {
+          unsubs.push(loader.onSubgraphsChange(pkg, subgraphs));
+        }
+        if (loader.onProcessorsChange) {
+          unsubs.push(loader.onProcessorsChange(pkg, processors));
+        }
+        if (loader.onPiecesChange) {
+          unsubs.push(loader.onPiecesChange(pkg, pieces));
+        }
+      }
+      this.watches.set(pkg, stop);
+    } catch (error) {
+      stop();
+      this.logger.error(
+        "Failed to subscribe to package @pkg: @error",
+        pkg,
+        error,
+      );
+    }
   }
 
   private getAllPackageNames(): string[] {
@@ -812,23 +1055,17 @@ export class PackageManager implements IPackageManager {
   }
 
   private initConfigFileWatcher(configFile: string) {
-    if (!this.configWatcher) {
-      this.configWatcher = watchFile(
-        configFile,
-        { interval: 100 },
-        (curr, prev) => {
-          if (curr.mtimeMs === prev.mtimeMs) {
-            return;
-          }
-
-          void runDetached(
-            "Reloading packages from the config file",
-            () => this.loadPackages(this.getAllPackageNames()),
-            this.detached,
-          );
-        },
+    if (this.stopWatchingConfig) return;
+    const reload = (current: Stats, previous: Stats) => {
+      if (this.disposed || current.mtimeMs === previous.mtimeMs) return;
+      void runDetached(
+        "Reloading packages from the config file",
+        () => this.loadPackages(this.getAllPackageNames()),
+        this.detached,
       );
-    }
+    };
+    watchFile(configFile, { interval: 100 }, reload);
+    this.stopWatchingConfig = () => unwatchFile(configFile, reload);
   }
 
   private updatePackagesMap(packagesMap: Map<string, DocumentModelModule[]>) {
@@ -921,6 +1158,46 @@ export class PackageManager implements IPackageManager {
     return new Map(this.piecesMap);
   }
 
+  bindIndexPackages(
+    install: (next: ModelIndexPackage[]) => void,
+    refusals?: Pick<ReadonlySet<string>, "has">,
+  ): void {
+    if (this.disposed) throw new Error("Package manager is closed.");
+    install(this.getIndexPackages());
+    this.installIndexes = install;
+    this.selectorRefusals = refusals;
+  }
+
+  private commitIndexPackages(next: Map<string, ModelIndexPackage>) {
+    // Registry validation must succeed before any new package maps become visible.
+    const packages = [...next.values()];
+    const staged = this.revisions.withPackages(packages, {
+      refused: this.selectorRefusals,
+    });
+    if (this.installIndexes) this.installIndexes(packages);
+    else appendIndexPackages([], packages);
+    this.revisions = staged;
+    this.indexPackages = next;
+  }
+
+  replayChangesSince(initial: PackageManagerResult) {
+    if (this.scalarsMap !== initial.scalars)
+      this.eventEmitter.emit("scalarsChange", this.scalarRegistry);
+    if (this.docModelsMap !== initial.modelSources)
+      this.eventEmitter.emit(
+        "documentModelsChange",
+        Object.fromEntries(this.docModelsMap),
+      );
+    if (this.subgraphsMap !== initial.subgraphs)
+      this.eventEmitter.emit("subgraphsChange", this.subgraphsMap);
+    if (this.processorMap !== initial.processors)
+      this.eventEmitter.emit("processorsChange", this.processorMap);
+  }
+
+  getIndexPackages(): ModelIndexPackage[] {
+    return [...this.indexPackages.values()];
+  }
+
   hasPackage(pkg: string): boolean {
     return this.subscribedPackages.has(pkg);
   }
@@ -928,9 +1205,6 @@ export class PackageManager implements IPackageManager {
   /** Tear down everything `pkg` registered; config reloads leave it out. */
   removePackage(pkg: string): void {
     this.logger.info(`Removing package: ${pkg}`);
-    this.subscribedPackages.delete(pkg);
-    this.removedAt.set(pkg, ++this.removals);
-    this.removedPackages.add(pkg);
     const dropKey = <T>(map: Map<string, T>): Map<string, T> => {
       if (!map.has(pkg)) return map;
       const next = new Map(map);
@@ -938,6 +1212,13 @@ export class PackageManager implements IPackageManager {
       return next;
     };
 
+    this.commitIndexPackages(dropKey(this.indexPackages));
+    this.subscribedPackages.delete(pkg);
+    this.conflictingSources.delete(pkg);
+    this.watches.get(pkg)?.();
+    this.watches.delete(pkg);
+    this.removedAt.set(pkg, ++this.removals);
+    this.removedPackages.add(pkg);
     this.docModelsMap = dropKey(this.docModelsMap);
     this.upgradeManifestsMap = dropKey(this.upgradeManifestsMap);
     this.subgraphsMap = dropKey(this.subgraphsMap);
@@ -949,6 +1230,13 @@ export class PackageManager implements IPackageManager {
     this.updateSubgraphsMap(this.subgraphsMap);
     this.updateProcessorsMap(this.processorMap);
     this.updatePiecesMap(this.piecesMap);
+    if (this.conflictingSources.size) {
+      void runDetached(
+        "Rechecking index declarations after removal",
+        () => this.enqueueLoad(() => this.updateDocumentModelsForPackage()),
+        this.detached,
+      );
+    }
   }
 
   onDocumentModelsChange(

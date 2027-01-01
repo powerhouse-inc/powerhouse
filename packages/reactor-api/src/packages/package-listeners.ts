@@ -1,13 +1,15 @@
+import type { PackageManagerResult } from "./types.js";
 import type {
   IDocumentModelRegistry,
+  ModelIndexPackage,
   IProcessorManager as IReactorProcessorManager,
   ProcessorRecord as ReactorProcessorRecord,
 } from "@powerhousedao/reactor";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import type { ProcessorFactory } from "@powerhousedao/shared/processors";
-import { childLogger, type ILogger } from "document-model";
+import { canonicalIndexJson, childLogger, type ILogger } from "document-model";
 import type { GraphQLManager } from "../graphql/graphql-manager.js";
-import type { IProcessorHostModule } from "../types.js";
+import type { IProcessorHostModule, Processor } from "../types.js";
 import { reportFailure, type ReportError } from "../utils/detached.js";
 import {
   getUniqueDocumentModels,
@@ -15,17 +17,51 @@ import {
 } from "./package-manager.js";
 
 export type PackageListenerOptions = {
+  initial?: PackageManagerResult;
   logger?: ILogger;
   reportError?: ReportError;
 };
 
+export function updateIndexPackages(
+  registry: IDocumentModelRegistry,
+  previous: readonly ModelIndexPackage[],
+  incoming: readonly ModelIndexPackage[],
+) {
+  const keyed = (packages: readonly ModelIndexPackage[]) =>
+    new Map(packages.map((pkg) => [canonicalIndexJson(pkg), pkg]));
+  const active = keyed(registry.getIndexPackages?.() ?? previous);
+  const after = keyed(incoming);
+  // Remove only the exact contributions owned by this loader. Other loaders
+  // may have installed different restrictions or selectors under the same name.
+  const removed = [...keyed(previous)].flatMap(([key, pkg]) =>
+    active.has(key) && !after.has(key) ? [pkg] : [],
+  );
+  const added = [...after].flatMap(([key, pkg]) =>
+    active.has(key) ? [] : [pkg],
+  );
+  if (!added.length && !removed.length) return;
+  if (!removed.length && registry.registerIndexPackages) {
+    registry.registerIndexPackages(...added);
+    return;
+  }
+  if (!registry.replaceIndexPackages)
+    throw new Error(
+      "PH-DM-INDEX-EXPORT: the registry cannot replace package indexes atomically.",
+    );
+  registry.replaceIndexPackages(removed, added);
+}
+
 export function setupEventListeners(
   pkgManager: PackageManager,
   graphqlManager: GraphQLManager,
-  reactorProcessorManager: IReactorProcessorManager,
+  reactorProcessorManager: Pick<
+    IReactorProcessorManager,
+    "registerFactory" | "unregisterFactory"
+  >,
   moduleFor: (packageName: string) => IProcessorHostModule,
   documentModelRegistry?: IDocumentModelRegistry,
   {
+    initial,
     logger = childLogger(["reactor-api", "package-listeners"]),
     reportError,
   }: PackageListenerOptions = {},
@@ -34,11 +70,26 @@ export function setupEventListeners(
   const typesOf = (models: readonly DocumentModelModule[]) =>
     new Set(models.map((m) => m.documentModel.global.id));
   const packagedTypes = new Map(
-    Array.from(pkgManager.getDocumentModels(), ([pkg, models]) => [
-      pkg,
-      typesOf(models),
-    ]),
+    Array.from(
+      initial?.modelSources ?? pkgManager.getDocumentModels(),
+      ([pkg, models]) => [pkg, typesOf(models)],
+    ),
   );
+  if (documentModelRegistry) {
+    const owners = new Set(
+      pkgManager.getIndexPackages().map((pkg) => pkg.packageName),
+    );
+    let installed =
+      initial?.indexPackages ??
+      documentModelRegistry
+        .getIndexPackages?.()
+        .filter((pkg) => owners.has(pkg.packageName)) ??
+      [];
+    pkgManager.bindIndexPackages((next) => {
+      updateIndexPackages(documentModelRegistry, installed, next);
+      installed = next;
+    }, documentModelRegistry.selectorRefusals);
+  }
 
   pkgManager.onDocumentModelsChange(async (packagedModels) => {
     if (documentModelRegistry) {
@@ -137,11 +188,21 @@ export function setupEventListeners(
     }
   });
 
-  let knownProcessorPackages = new Set<string>();
+  // ProcessorManager installs and removes a factory synchronously, then drains
+  // its drives. Never queue a removal behind a drive that may not finish.
+  const building = new Map<string, symbol>();
+  let current = initial?.processors ?? new Map<string, Processor>();
   pkgManager.onProcessorsChange(async (processors) => {
-    // A package gone from the map keeps none of its factories.
-    for (const packageName of knownProcessorPackages) {
-      if (!processors.has(packageName)) {
+    const previous = current;
+    current = processors;
+    const names = new Set([...previous.keys(), ...processors.keys()]);
+    await Promise.all(
+      [...names].map(async (packageName) => {
+        const fns = processors.get(packageName);
+        if (previous.get(packageName) === fns) return;
+        const generation = Symbol();
+        if (fns?.length) building.set(packageName, generation);
+        else building.delete(packageName);
         try {
           await reactorProcessorManager.unregisterFactory(packageName);
         } catch (error) {
@@ -152,76 +213,63 @@ export function setupEventListeners(
             packageName,
           );
         }
-      }
-    }
-    knownProcessorPackages = new Set(processors.keys());
-
-    for (const [packageName, fns] of processors) {
-      try {
-        await reactorProcessorManager.unregisterFactory(packageName);
-      } catch (error) {
-        reportFailure(
-          reporting,
-          error,
-          "Failed to unregister processors of @package: @error",
-          packageName,
+        if (!fns?.length || building.get(packageName) !== generation) return;
+        const factories = await Promise.allSettled(
+          fns.map(async (fn) => fn(moduleFor(packageName))),
         );
-      }
 
-      const factories = await Promise.allSettled(
-        fns.map(async (fn) => fn(moduleFor(packageName))),
-      );
+        const validBuilders: ProcessorFactory[] = [];
+        for (const factory of factories) {
+          if (factory.status === "rejected") {
+            reportFailure(
+              reporting,
+              factory.reason,
+              "Processor factory builder of @package failed: @error",
+              packageName,
+            );
+          } else if (typeof factory.value === "function") {
+            validBuilders.push(factory.value);
+          }
+        }
 
-      const validBuilders: ProcessorFactory[] = [];
-      for (const factory of factories) {
-        if (factory.status === "rejected") {
+        if (building.get(packageName) !== generation) return;
+        building.delete(packageName);
+        if (!validBuilders.length) return;
+
+        try {
+          await reactorProcessorManager.registerFactory(
+            packageName,
+            async (driveHeader) =>
+              (
+                await Promise.all(
+                  validBuilders.map(async (driveFactory) => {
+                    try {
+                      const result = await driveFactory(driveHeader);
+                      return result as unknown as ReactorProcessorRecord[];
+                    } catch (error) {
+                      reportFailure(
+                        reporting,
+                        error,
+                        "Creating a processor of @package for drive @drive failed: @error",
+                        packageName,
+                        driveHeader.id,
+                      );
+                      return [];
+                    }
+                  }),
+                )
+              ).flat(),
+          );
+        } catch (error) {
           reportFailure(
             reporting,
-            factory.reason,
-            "Processor factory builder of @package failed: @error",
+            error,
+            "Failed to register processors of @package: @error",
             packageName,
           );
-        } else if (typeof factory.value === "function") {
-          validBuilders.push(factory.value);
         }
-      }
-
-      if (!validBuilders.length) {
-        continue;
-      }
-
-      try {
-        await reactorProcessorManager.registerFactory(
-          packageName,
-          async (driveHeader) =>
-            (
-              await Promise.all(
-                validBuilders.map(async (driveFactory) => {
-                  try {
-                    const result = await driveFactory(driveHeader);
-                    return result as unknown as ReactorProcessorRecord[];
-                  } catch (error) {
-                    reportFailure(
-                      reporting,
-                      error,
-                      "Creating a processor of @package for drive @drive failed: @error",
-                      packageName,
-                      driveHeader.id,
-                    );
-                    return [];
-                  }
-                }),
-              )
-            ).flat(),
-        );
-      } catch (error) {
-        reportFailure(
-          reporting,
-          error,
-          "Failed to register processors of @package: @error",
-          packageName,
-        );
-      }
-    }
+      }),
+    );
   });
+  if (initial) pkgManager.replayChangesSince(initial);
 }

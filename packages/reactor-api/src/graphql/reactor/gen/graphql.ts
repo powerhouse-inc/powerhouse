@@ -182,6 +182,8 @@ export type ConsistencyCoordinateInput = {
 export type ConsistencyToken = {
   readonly coordinates: ReadonlyArray<ConsistencyCoordinate>;
   readonly createdAtUtcIso: Scalars["String"]["output"];
+  /** An opaque proof for managed reads by the writer. */
+  readonly indexBarrier?: Maybe<Scalars["String"]["output"]>;
   readonly version: Scalars["Int"]["output"];
 };
 
@@ -379,9 +381,12 @@ export type MoveRelationshipResult = {
 export type Mutation = {
   readonly addRelationship: PhDocument;
   readonly addRemoteDrive: Remote;
+  readonly combineIndexBarriers: ReactorWriteBarrier;
   readonly createDocument: PhDocument;
+  readonly createDocumentWithBarrier: ReactorCreateReceipt;
   readonly createEmptyDocument: PhDocument;
   readonly deleteDocument: Scalars["Boolean"]["output"];
+  readonly deleteDocumentWithBarrier: ReactorWriteBarrier;
   readonly deleteDocuments: Scalars["Boolean"]["output"];
   /**
    * Applies actions to a document and waits for the result.
@@ -456,10 +461,20 @@ export type MutationAddRemoteDriveArgs = {
   url: Scalars["String"]["input"];
 };
 
+export type MutationCombineIndexBarriersArgs = {
+  formatVersion: Scalars["Int"]["input"];
+  references: ReadonlyArray<Scalars["String"]["input"]>;
+};
+
 export type MutationCreateDocumentArgs = {
   document: Scalars["JSONObject"]["input"];
   parentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   parentIdentifier?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type MutationCreateDocumentWithBarrierArgs = {
+  document: Scalars["JSONObject"]["input"];
+  parentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
 };
 
 export type MutationCreateEmptyDocumentArgs = {
@@ -471,6 +486,12 @@ export type MutationCreateEmptyDocumentArgs = {
 export type MutationDeleteDocumentArgs = {
   idOrSlug?: InputMaybe<Scalars["String"]["input"]>;
   identifier?: InputMaybe<Scalars["String"]["input"]>;
+  propagate?: InputMaybe<PropagationMode>;
+  signedDelete?: InputMaybe<ActionInput>;
+};
+
+export type MutationDeleteDocumentWithBarrierArgs = {
+  idOrSlug: Scalars["String"]["input"];
   propagate?: InputMaybe<PropagationMode>;
   signedDelete?: InputMaybe<ActionInput>;
 };
@@ -734,7 +755,9 @@ export type Query = {
    * AUTH_EVALUATION_UNSUPPORTED rather than guessing.
    */
   readonly evaluateActions: ActionEvaluations;
+  readonly explainIndex: Scalars["JSONObject"]["output"];
   readonly findDocuments: PhDocumentResultPage;
+  readonly inspectIndexes: Scalars["JSONObject"]["output"];
   readonly jobStatus?: Maybe<JobInfo>;
   readonly peerAgreement: PeerAgreement;
   /**
@@ -749,6 +772,7 @@ export type Query = {
    * would stop receiving those too.
    */
   readonly pollSyncEnvelopes: PollSyncEnvelopesResult;
+  readonly queryIndex: ReactorIndexPage;
   readonly remotes: ReadonlyArray<Remote>;
   readonly syncHolds: ReadonlyArray<SyncHold>;
   readonly syncSessionStatus: SyncSession;
@@ -842,11 +866,20 @@ export type QueryEvaluateActionsArgs = {
   documentIdentifier?: InputMaybe<Scalars["String"]["input"]>;
 };
 
+export type QueryExplainIndexArgs = {
+  probe?: InputMaybe<ReactorIndexProbe>;
+  request: ReactorIndexRequest;
+};
+
 export type QueryFindDocumentsArgs = {
   consistency?: InputMaybe<ConsistencyTokenInput>;
   paging?: InputMaybe<PagingInput>;
   search?: InputMaybe<SearchFilterInput>;
   view?: InputMaybe<ViewFilterInput>;
+};
+
+export type QueryInspectIndexesArgs = {
+  formatVersion: Scalars["Int"]["input"];
 };
 
 export type QueryJobStatusArgs = {
@@ -865,6 +898,10 @@ export type QueryPollSyncEnvelopesArgs = {
   refusals?: InputMaybe<ReadonlyArray<SyncRefusalInput>>;
 };
 
+export type QueryQueryIndexArgs = {
+  request: ReactorIndexRequest;
+};
+
 export type QuerySyncHoldsArgs = {
   documentId?: InputMaybe<Scalars["String"]["input"]>;
   remoteName?: InputMaybe<Scalars["String"]["input"]>;
@@ -874,6 +911,48 @@ export type QueryUndoRedoTargetsArgs = {
   branch?: InputMaybe<Scalars["String"]["input"]>;
   documentIdOrSlug: Scalars["String"]["input"];
   scope?: InputMaybe<Scalars["String"]["input"]>;
+};
+
+export type ReactorCreateReceipt = {
+  readonly document: PhDocument;
+  readonly indexBarrier?: Maybe<Scalars["String"]["output"]>;
+};
+
+/** Exactly one owner: a model version or a package. */
+export type ReactorIndexId = {
+  readonly documentType?: InputMaybe<Scalars["String"]["input"]>;
+  readonly name: Scalars["String"]["input"];
+  readonly packageName?: InputMaybe<Scalars["String"]["input"]>;
+  readonly version?: InputMaybe<Scalars["Int"]["input"]>;
+};
+
+export type ReactorIndexPage = {
+  readonly coverage: Scalars["String"]["output"];
+  readonly nextCursor?: Maybe<Scalars["String"]["output"]>;
+  readonly partial: Scalars["Boolean"]["output"];
+  readonly ranking?: Maybe<Scalars["JSONObject"]["output"]>;
+  readonly results: ReadonlyArray<Scalars["JSONObject"]["output"]>;
+};
+
+export type ReactorIndexProbe = {
+  readonly arm?: InputMaybe<Scalars["Int"]["input"]>;
+  readonly documentId: Scalars["String"]["input"];
+};
+
+/** The host resolves the public ID. Options must match its admitted signature. */
+export type ReactorIndexRequest = {
+  readonly consistencyToken?: InputMaybe<Scalars["String"]["input"]>;
+  readonly formatVersion: Scalars["Int"]["input"];
+  readonly id: ReactorIndexId;
+  readonly kind: Scalars["String"]["input"];
+  readonly options: Scalars["JSONObject"]["input"];
+  readonly planDigest: Scalars["String"]["input"];
+};
+
+/** An initial authorized page, then at most one data-free invalidation. */
+export type ReactorIndexUpdate = {
+  readonly invalidated: Scalars["Boolean"]["output"];
+  readonly page?: Maybe<ReactorIndexPage>;
 };
 
 export type ReactorOperation = {
@@ -928,6 +1007,10 @@ export type ReactorSignerUserInput = {
   readonly networkId: Scalars["String"]["input"];
 };
 
+export type ReactorWriteBarrier = {
+  readonly indexBarrier?: Maybe<Scalars["String"]["output"]>;
+};
+
 /** A sync remote of this host: one drive collection synced with one peer. */
 export type Remote = {
   readonly collectionId: Scalars["String"]["output"];
@@ -973,6 +1056,7 @@ export type SearchFilterInput = {
 export type Subscription = {
   readonly documentChanges: DocumentChangeEvent;
   readonly jobChanges: JobChangeEvent;
+  readonly subscribeIndex: ReactorIndexUpdate;
 };
 
 export type SubscriptionDocumentChangesArgs = {
@@ -982,6 +1066,10 @@ export type SubscriptionDocumentChangesArgs = {
 
 export type SubscriptionJobChangesArgs = {
   jobId: Scalars["String"]["input"];
+};
+
+export type SubscriptionSubscribeIndexArgs = {
+  request: ReactorIndexRequest;
 };
 
 export type SyncEnvelope = {
@@ -1064,6 +1152,106 @@ export type ViewFilterInput = {
   readonly branch?: InputMaybe<Scalars["String"]["input"]>;
   readonly scopes?: InputMaybe<ReadonlyArray<Scalars["String"]["input"]>>;
 };
+
+/** One possible value for a given Enum. Enum values are unique values, not a placeholder for a string or numeric value. However an Enum value is returned in a JSON response as a string. */
+export type __EnumValue = {
+  readonly name: Scalars["String"]["output"];
+  readonly description?: Maybe<Scalars["String"]["output"]>;
+  readonly isDeprecated: Scalars["Boolean"]["output"];
+  readonly deprecationReason?: Maybe<Scalars["String"]["output"]>;
+};
+
+/** Object and Interface types are described by a list of Fields, each of which has a name, potentially a list of arguments, and a return type. */
+export type __Field = {
+  readonly name: Scalars["String"]["output"];
+  readonly description?: Maybe<Scalars["String"]["output"]>;
+  readonly args: ReadonlyArray<__InputValue>;
+  readonly type: __Type;
+  readonly isDeprecated: Scalars["Boolean"]["output"];
+  readonly deprecationReason?: Maybe<Scalars["String"]["output"]>;
+};
+
+/** Object and Interface types are described by a list of Fields, each of which has a name, potentially a list of arguments, and a return type. */
+export type __FieldArgsArgs = {
+  includeDeprecated?: InputMaybe<Scalars["Boolean"]["input"]>;
+};
+
+/** Arguments provided to Fields or Directives and the input fields of an InputObject are represented as Input Values which describe their type and optionally a default value. */
+export type __InputValue = {
+  readonly name: Scalars["String"]["output"];
+  readonly description?: Maybe<Scalars["String"]["output"]>;
+  readonly type: __Type;
+  /** A GraphQL-formatted string representing the default value for this input value. */
+  readonly defaultValue?: Maybe<Scalars["String"]["output"]>;
+  readonly isDeprecated: Scalars["Boolean"]["output"];
+  readonly deprecationReason?: Maybe<Scalars["String"]["output"]>;
+};
+
+/**
+ * The fundamental unit of any GraphQL Schema is the type. There are many kinds of types in GraphQL as represented by the `__TypeKind` enum.
+ *
+ * Depending on the kind of a type, certain fields describe information about that type. Scalar types provide no information beyond a name, description and optional `specifiedByURL`, while Enum types provide their values. Object and Interface types provide the fields they describe. Abstract types, Union and Interface, provide the Object types possible at runtime. List and NonNull types compose other types.
+ */
+export type __Type = {
+  readonly kind: __TypeKind;
+  readonly name?: Maybe<Scalars["String"]["output"]>;
+  readonly description?: Maybe<Scalars["String"]["output"]>;
+  readonly specifiedByURL?: Maybe<Scalars["String"]["output"]>;
+  readonly fields?: Maybe<ReadonlyArray<__Field>>;
+  readonly interfaces?: Maybe<ReadonlyArray<__Type>>;
+  readonly possibleTypes?: Maybe<ReadonlyArray<__Type>>;
+  readonly enumValues?: Maybe<ReadonlyArray<__EnumValue>>;
+  readonly inputFields?: Maybe<ReadonlyArray<__InputValue>>;
+  readonly ofType?: Maybe<__Type>;
+  readonly isOneOf?: Maybe<Scalars["Boolean"]["output"]>;
+};
+
+/**
+ * The fundamental unit of any GraphQL Schema is the type. There are many kinds of types in GraphQL as represented by the `__TypeKind` enum.
+ *
+ * Depending on the kind of a type, certain fields describe information about that type. Scalar types provide no information beyond a name, description and optional `specifiedByURL`, while Enum types provide their values. Object and Interface types provide the fields they describe. Abstract types, Union and Interface, provide the Object types possible at runtime. List and NonNull types compose other types.
+ */
+export type __TypeFieldsArgs = {
+  includeDeprecated?: InputMaybe<Scalars["Boolean"]["input"]>;
+};
+
+/**
+ * The fundamental unit of any GraphQL Schema is the type. There are many kinds of types in GraphQL as represented by the `__TypeKind` enum.
+ *
+ * Depending on the kind of a type, certain fields describe information about that type. Scalar types provide no information beyond a name, description and optional `specifiedByURL`, while Enum types provide their values. Object and Interface types provide the fields they describe. Abstract types, Union and Interface, provide the Object types possible at runtime. List and NonNull types compose other types.
+ */
+export type __TypeEnumValuesArgs = {
+  includeDeprecated?: InputMaybe<Scalars["Boolean"]["input"]>;
+};
+
+/**
+ * The fundamental unit of any GraphQL Schema is the type. There are many kinds of types in GraphQL as represented by the `__TypeKind` enum.
+ *
+ * Depending on the kind of a type, certain fields describe information about that type. Scalar types provide no information beyond a name, description and optional `specifiedByURL`, while Enum types provide their values. Object and Interface types provide the fields they describe. Abstract types, Union and Interface, provide the Object types possible at runtime. List and NonNull types compose other types.
+ */
+export type __TypeInputFieldsArgs = {
+  includeDeprecated?: InputMaybe<Scalars["Boolean"]["input"]>;
+};
+
+/** An enum describing what kind of type a given `__Type` is. */
+export enum __TypeKind {
+  /** Indicates this type is a scalar. */
+  Scalar = "SCALAR",
+  /** Indicates this type is an object. `fields` and `interfaces` are valid fields. */
+  Object = "OBJECT",
+  /** Indicates this type is an interface. `fields`, `interfaces`, and `possibleTypes` are valid fields. */
+  Interface = "INTERFACE",
+  /** Indicates this type is a union. `possibleTypes` is a valid field. */
+  Union = "UNION",
+  /** Indicates this type is an enum. `enumValues` is a valid field. */
+  Enum = "ENUM",
+  /** Indicates this type is an input object. `inputFields` is a valid field. */
+  InputObject = "INPUT_OBJECT",
+  /** Indicates this type is a list. `ofType` is a valid field. */
+  List = "LIST",
+  /** Indicates this type is a non-null. `ofType` is a valid field. */
+  NonNull = "NON_NULL",
+}
 
 export type PhDocumentFieldsFragment = {
   readonly id: string;
@@ -1466,6 +1654,149 @@ export type GetJobStatusQuery = {
     | undefined;
 };
 
+export type GetConsistencyTokenFieldsQueryVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type GetConsistencyTokenFieldsQuery = {
+  readonly __type?:
+    | {
+        readonly fields?:
+          | ReadonlyArray<{ readonly name: string }>
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
+  readonly mutations?:
+    | {
+        readonly fields?:
+          | ReadonlyArray<{ readonly name: string }>
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
+};
+
+export type JobInfoWithBarrierFragment = {
+  readonly id: string;
+  readonly documentId: string;
+  readonly status: string;
+  readonly result?: NonNullable<unknown> | null | undefined;
+  readonly error?: string | null | undefined;
+  readonly errorName?: string | null | undefined;
+  readonly createdAt: string | Date;
+  readonly completedAt?: string | Date | null | undefined;
+  readonly consistencyToken: {
+    readonly indexBarrier?: string | null | undefined;
+    readonly version: number;
+    readonly createdAtUtcIso: string;
+    readonly coordinates: ReadonlyArray<{
+      readonly documentId: string;
+      readonly scope: string;
+      readonly branch: string;
+      readonly operationIndex: number;
+    }>;
+  };
+  readonly meta: {
+    readonly batchId: string;
+    readonly batchJobIds: ReadonlyArray<string>;
+  };
+};
+
+export type GetJobStatusWithBarrierQueryVariables = Exact<{
+  jobId: Scalars["String"]["input"];
+}>;
+
+export type GetJobStatusWithBarrierQuery = {
+  readonly jobStatus?:
+    | {
+        readonly id: string;
+        readonly documentId: string;
+        readonly status: string;
+        readonly result?: NonNullable<unknown> | null | undefined;
+        readonly error?: string | null | undefined;
+        readonly errorName?: string | null | undefined;
+        readonly createdAt: string | Date;
+        readonly completedAt?: string | Date | null | undefined;
+        readonly consistencyToken: {
+          readonly indexBarrier?: string | null | undefined;
+          readonly version: number;
+          readonly createdAtUtcIso: string;
+          readonly coordinates: ReadonlyArray<{
+            readonly documentId: string;
+            readonly scope: string;
+            readonly branch: string;
+            readonly operationIndex: number;
+          }>;
+        };
+        readonly meta: {
+          readonly batchId: string;
+          readonly batchJobIds: ReadonlyArray<string>;
+        };
+      }
+    | null
+    | undefined;
+};
+
+export type InspectIndexesQueryVariables = Exact<{
+  formatVersion: Scalars["Int"]["input"];
+}>;
+
+export type InspectIndexesQuery = {
+  readonly inspectIndexes: NonNullable<unknown>;
+};
+
+export type ExplainIndexQueryVariables = Exact<{
+  request: ReactorIndexRequest;
+  probe?: InputMaybe<ReactorIndexProbe>;
+}>;
+
+export type ExplainIndexQuery = { readonly explainIndex: NonNullable<unknown> };
+
+export type ReactorIndexPageFieldsFragment = {
+  readonly results: ReadonlyArray<NonNullable<unknown>>;
+  readonly coverage: string;
+  readonly partial: boolean;
+  readonly nextCursor?: string | null | undefined;
+  readonly ranking?: NonNullable<unknown> | null | undefined;
+};
+
+export type QueryIndexQueryVariables = Exact<{
+  request: ReactorIndexRequest;
+}>;
+
+export type QueryIndexQuery = {
+  readonly queryIndex: {
+    readonly results: ReadonlyArray<NonNullable<unknown>>;
+    readonly coverage: string;
+    readonly partial: boolean;
+    readonly nextCursor?: string | null | undefined;
+    readonly ranking?: NonNullable<unknown> | null | undefined;
+  };
+};
+
+export type SubscribeIndexSubscriptionVariables = Exact<{
+  request: ReactorIndexRequest;
+}>;
+
+export type SubscribeIndexSubscription = {
+  readonly subscribeIndex: {
+    readonly invalidated: boolean;
+    readonly page?:
+      | {
+          readonly results: ReadonlyArray<NonNullable<unknown>>;
+          readonly coverage: string;
+          readonly partial: boolean;
+          readonly nextCursor?: string | null | undefined;
+          readonly ranking?: NonNullable<unknown> | null | undefined;
+        }
+      | null
+      | undefined;
+  };
+};
+
 export type GetDocumentServedQueryVariables = Exact<{
   idOrSlug: Scalars["String"]["input"];
   view?: InputMaybe<ViewFilterInput>;
@@ -1620,6 +1951,55 @@ export type EvaluateActionsQuery = {
   };
 };
 
+export type CreateDocumentWithBarrierMutationVariables = Exact<{
+  document: Scalars["JSONObject"]["input"];
+  parentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
+}>;
+
+export type CreateDocumentWithBarrierMutation = {
+  readonly createDocumentWithBarrier: {
+    readonly indexBarrier?: string | null | undefined;
+    readonly document: {
+      readonly id: string;
+      readonly slug?: string | null | undefined;
+      readonly name: string;
+      readonly documentType: string;
+      readonly meta?: NonNullable<unknown> | null | undefined;
+      readonly protocolVersions?: NonNullable<unknown> | null | undefined;
+      readonly state: NonNullable<unknown>;
+      readonly createdAtUtcIso: string | Date;
+      readonly lastModifiedAtUtcIso: string | Date;
+      readonly revisionsList: ReadonlyArray<{
+        readonly scope: string;
+        readonly revision: number;
+      }>;
+    };
+  };
+};
+
+export type DeleteDocumentWithBarrierMutationVariables = Exact<{
+  idOrSlug: Scalars["String"]["input"];
+  propagate?: InputMaybe<PropagationMode>;
+  signedDelete?: InputMaybe<ActionInput>;
+}>;
+
+export type DeleteDocumentWithBarrierMutation = {
+  readonly deleteDocumentWithBarrier: {
+    readonly indexBarrier?: string | null | undefined;
+  };
+};
+
+export type CombineIndexBarriersMutationVariables = Exact<{
+  formatVersion: Scalars["Int"]["input"];
+  references: ReadonlyArray<Scalars["String"]["input"]>;
+}>;
+
+export type CombineIndexBarriersMutation = {
+  readonly combineIndexBarriers: {
+    readonly indexBarrier?: string | null | undefined;
+  };
+};
+
 export type CreateDocumentMutationVariables = Exact<{
   document: Scalars["JSONObject"]["input"];
   parentIdOrSlug?: InputMaybe<Scalars["String"]["input"]>;
@@ -1741,6 +2121,77 @@ export type ExecuteBatchMutation = {
         readonly createdAt: string | Date;
         readonly completedAt?: string | Date | null | undefined;
         readonly consistencyToken: {
+          readonly version: number;
+          readonly createdAtUtcIso: string;
+          readonly coordinates: ReadonlyArray<{
+            readonly documentId: string;
+            readonly scope: string;
+            readonly branch: string;
+            readonly operationIndex: number;
+          }>;
+        };
+        readonly meta: {
+          readonly batchId: string;
+          readonly batchJobIds: ReadonlyArray<string>;
+        };
+      };
+    }>;
+  };
+};
+
+export type MutateDocumentAsyncWithBarrierMutationVariables = Exact<{
+  documentIdOrSlug: Scalars["String"]["input"];
+  actions: ReadonlyArray<ActionInput>;
+  branch?: InputMaybe<Scalars["String"]["input"]>;
+}>;
+
+export type MutateDocumentAsyncWithBarrierMutation = {
+  readonly mutateDocumentAsync: {
+    readonly id: string;
+    readonly documentId: string;
+    readonly status: string;
+    readonly result?: NonNullable<unknown> | null | undefined;
+    readonly error?: string | null | undefined;
+    readonly errorName?: string | null | undefined;
+    readonly createdAt: string | Date;
+    readonly completedAt?: string | Date | null | undefined;
+    readonly consistencyToken: {
+      readonly indexBarrier?: string | null | undefined;
+      readonly version: number;
+      readonly createdAtUtcIso: string;
+      readonly coordinates: ReadonlyArray<{
+        readonly documentId: string;
+        readonly scope: string;
+        readonly branch: string;
+        readonly operationIndex: number;
+      }>;
+    };
+    readonly meta: {
+      readonly batchId: string;
+      readonly batchJobIds: ReadonlyArray<string>;
+    };
+  };
+};
+
+export type ExecuteBatchWithBarrierMutationVariables = Exact<{
+  jobs: ReadonlyArray<ExecutionJobInput>;
+}>;
+
+export type ExecuteBatchWithBarrierMutation = {
+  readonly executeBatch: {
+    readonly jobs: ReadonlyArray<{
+      readonly key: string;
+      readonly job: {
+        readonly id: string;
+        readonly documentId: string;
+        readonly status: string;
+        readonly result?: NonNullable<unknown> | null | undefined;
+        readonly error?: string | null | undefined;
+        readonly errorName?: string | null | undefined;
+        readonly createdAt: string | Date;
+        readonly completedAt?: string | Date | null | undefined;
+        readonly consistencyToken: {
+          readonly indexBarrier?: string | null | undefined;
           readonly version: number;
           readonly createdAtUtcIso: string;
           readonly coordinates: ReadonlyArray<{
@@ -2292,6 +2743,12 @@ export type ResolversTypes = ResolversObject<{
   PollSyncEnvelopesResult: ResolverTypeWrapper<PollSyncEnvelopesResult>;
   PropagationMode: PropagationMode;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  ReactorCreateReceipt: ResolverTypeWrapper<ReactorCreateReceipt>;
+  ReactorIndexId: ReactorIndexId;
+  ReactorIndexPage: ResolverTypeWrapper<ReactorIndexPage>;
+  ReactorIndexProbe: ReactorIndexProbe;
+  ReactorIndexRequest: ReactorIndexRequest;
+  ReactorIndexUpdate: ResolverTypeWrapper<ReactorIndexUpdate>;
   ReactorOperation: ResolverTypeWrapper<ReactorOperation>;
   ReactorOperationResultPage: ResolverTypeWrapper<ReactorOperationResultPage>;
   ReactorSigner: ResolverTypeWrapper<ReactorSigner>;
@@ -2300,6 +2757,7 @@ export type ResolversTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ResolverTypeWrapper<ReactorSignerUser>;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  ReactorWriteBarrier: ResolverTypeWrapper<ReactorWriteBarrier>;
   Remote: ResolverTypeWrapper<Remote>;
   RemoteCursor: ResolverTypeWrapper<RemoteCursor>;
   RemoteCursorInput: RemoteCursorInput;
@@ -2379,6 +2837,12 @@ export type ResolversParentTypes = ResolversObject<{
   PeerAgreementMember: PeerAgreementMember;
   PollSyncEnvelopesResult: PollSyncEnvelopesResult;
   Query: Record<PropertyKey, never>;
+  ReactorCreateReceipt: ReactorCreateReceipt;
+  ReactorIndexId: ReactorIndexId;
+  ReactorIndexPage: ReactorIndexPage;
+  ReactorIndexProbe: ReactorIndexProbe;
+  ReactorIndexRequest: ReactorIndexRequest;
+  ReactorIndexUpdate: ReactorIndexUpdate;
   ReactorOperation: ReactorOperation;
   ReactorOperationResultPage: ReactorOperationResultPage;
   ReactorSigner: ReactorSigner;
@@ -2387,6 +2851,7 @@ export type ResolversParentTypes = ResolversObject<{
   ReactorSignerInput: ReactorSignerInput;
   ReactorSignerUser: ReactorSignerUser;
   ReactorSignerUserInput: ReactorSignerUserInput;
+  ReactorWriteBarrier: ReactorWriteBarrier;
   Remote: Remote;
   RemoteCursor: RemoteCursor;
   RemoteCursorInput: RemoteCursorInput;
@@ -2512,6 +2977,11 @@ export type ConsistencyTokenResolvers<
     ContextType
   >;
   createdAtUtcIso?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  indexBarrier?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
   version?: Resolver<ResolversTypes["Int"], ParentType, ContextType>;
 }>;
 
@@ -2829,11 +3299,26 @@ export type MutationResolvers<
     ContextType,
     RequireFields<MutationAddRemoteDriveArgs, "url">
   >;
+  combineIndexBarriers?: Resolver<
+    ResolversTypes["ReactorWriteBarrier"],
+    ParentType,
+    ContextType,
+    RequireFields<
+      MutationCombineIndexBarriersArgs,
+      "formatVersion" | "references"
+    >
+  >;
   createDocument?: Resolver<
     ResolversTypes["PHDocument"],
     ParentType,
     ContextType,
     RequireFields<MutationCreateDocumentArgs, "document">
+  >;
+  createDocumentWithBarrier?: Resolver<
+    ResolversTypes["ReactorCreateReceipt"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationCreateDocumentWithBarrierArgs, "document">
   >;
   createEmptyDocument?: Resolver<
     ResolversTypes["PHDocument"],
@@ -2846,6 +3331,12 @@ export type MutationResolvers<
     ParentType,
     ContextType,
     Partial<MutationDeleteDocumentArgs>
+  >;
+  deleteDocumentWithBarrier?: Resolver<
+    ResolversTypes["ReactorWriteBarrier"],
+    ParentType,
+    ContextType,
+    RequireFields<MutationDeleteDocumentWithBarrierArgs, "idOrSlug">
   >;
   deleteDocuments?: Resolver<
     ResolversTypes["Boolean"],
@@ -3195,11 +3686,23 @@ export type QueryResolvers<
     ContextType,
     RequireFields<QueryEvaluateActionsArgs, "candidates">
   >;
+  explainIndex?: Resolver<
+    ResolversTypes["JSONObject"],
+    ParentType,
+    ContextType,
+    RequireFields<QueryExplainIndexArgs, "request">
+  >;
   findDocuments?: Resolver<
     ResolversTypes["PHDocumentResultPage"],
     ParentType,
     ContextType,
     Partial<QueryFindDocumentsArgs>
+  >;
+  inspectIndexes?: Resolver<
+    ResolversTypes["JSONObject"],
+    ParentType,
+    ContextType,
+    RequireFields<QueryInspectIndexesArgs, "formatVersion">
   >;
   jobStatus?: Resolver<
     Maybe<ResolversTypes["JobInfo"]>,
@@ -3222,6 +3725,12 @@ export type QueryResolvers<
       "channelId" | "outboxAck" | "outboxLatest"
     >
   >;
+  queryIndex?: Resolver<
+    ResolversTypes["ReactorIndexPage"],
+    ParentType,
+    ContextType,
+    RequireFields<QueryQueryIndexArgs, "request">
+  >;
   remotes?: Resolver<
     ReadonlyArray<ResolversTypes["Remote"]>,
     ParentType,
@@ -3243,6 +3752,56 @@ export type QueryResolvers<
     ParentType,
     ContextType,
     RequireFields<QueryUndoRedoTargetsArgs, "documentIdOrSlug">
+  >;
+}>;
+
+export type ReactorCreateReceiptResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["ReactorCreateReceipt"] =
+    ResolversParentTypes["ReactorCreateReceipt"],
+> = ResolversObject<{
+  document?: Resolver<ResolversTypes["PHDocument"], ParentType, ContextType>;
+  indexBarrier?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+}>;
+
+export type ReactorIndexPageResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["ReactorIndexPage"] =
+    ResolversParentTypes["ReactorIndexPage"],
+> = ResolversObject<{
+  coverage?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
+  nextCursor?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+  partial?: Resolver<ResolversTypes["Boolean"], ParentType, ContextType>;
+  ranking?: Resolver<
+    Maybe<ResolversTypes["JSONObject"]>,
+    ParentType,
+    ContextType
+  >;
+  results?: Resolver<
+    ReadonlyArray<ResolversTypes["JSONObject"]>,
+    ParentType,
+    ContextType
+  >;
+}>;
+
+export type ReactorIndexUpdateResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["ReactorIndexUpdate"] =
+    ResolversParentTypes["ReactorIndexUpdate"],
+> = ResolversObject<{
+  invalidated?: Resolver<ResolversTypes["Boolean"], ParentType, ContextType>;
+  page?: Resolver<
+    Maybe<ResolversTypes["ReactorIndexPage"]>,
+    ParentType,
+    ContextType
   >;
 }>;
 
@@ -3325,6 +3884,18 @@ export type ReactorSignerUserResolvers<
   networkId?: Resolver<ResolversTypes["String"], ParentType, ContextType>;
 }>;
 
+export type ReactorWriteBarrierResolvers<
+  ContextType = Context,
+  ParentType extends ResolversParentTypes["ReactorWriteBarrier"] =
+    ResolversParentTypes["ReactorWriteBarrier"],
+> = ResolversObject<{
+  indexBarrier?: Resolver<
+    Maybe<ResolversTypes["String"]>,
+    ParentType,
+    ContextType
+  >;
+}>;
+
 export type RemoteResolvers<
   ContextType = Context,
   ParentType extends ResolversParentTypes["Remote"] =
@@ -3389,6 +3960,13 @@ export type SubscriptionResolvers<
     ParentType,
     ContextType,
     RequireFields<SubscriptionJobChangesArgs, "jobId">
+  >;
+  subscribeIndex?: SubscriptionResolver<
+    ResolversTypes["ReactorIndexUpdate"],
+    "subscribeIndex",
+    ParentType,
+    ContextType,
+    RequireFields<SubscriptionSubscribeIndexArgs, "request">
   >;
 }>;
 
@@ -3542,11 +4120,15 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   PeerAgreementMember?: PeerAgreementMemberResolvers<ContextType>;
   PollSyncEnvelopesResult?: PollSyncEnvelopesResultResolvers<ContextType>;
   Query?: QueryResolvers<ContextType>;
+  ReactorCreateReceipt?: ReactorCreateReceiptResolvers<ContextType>;
+  ReactorIndexPage?: ReactorIndexPageResolvers<ContextType>;
+  ReactorIndexUpdate?: ReactorIndexUpdateResolvers<ContextType>;
   ReactorOperation?: ReactorOperationResolvers<ContextType>;
   ReactorOperationResultPage?: ReactorOperationResultPageResolvers<ContextType>;
   ReactorSigner?: ReactorSignerResolvers<ContextType>;
   ReactorSignerApp?: ReactorSignerAppResolvers<ContextType>;
   ReactorSignerUser?: ReactorSignerUserResolvers<ContextType>;
+  ReactorWriteBarrier?: ReactorWriteBarrierResolvers<ContextType>;
   Remote?: RemoteResolvers<ContextType>;
   RemoteCursor?: RemoteCursorResolvers<ContextType>;
   Revision?: RevisionResolvers<ContextType>;
@@ -3728,6 +4310,39 @@ export function PagingInputSchema(): z.ZodObject<Properties<PagingInput>> {
   });
 }
 
+export function ReactorIndexIdSchema(): z.ZodObject<
+  Properties<ReactorIndexId>
+> {
+  return z.object({
+    documentType: z.string().nullish(),
+    name: z.string(),
+    packageName: z.string().nullish(),
+    version: z.number().nullish(),
+  });
+}
+
+export function ReactorIndexProbeSchema(): z.ZodObject<
+  Properties<ReactorIndexProbe>
+> {
+  return z.object({
+    arm: z.number().nullish(),
+    documentId: z.string(),
+  });
+}
+
+export function ReactorIndexRequestSchema(): z.ZodObject<
+  Properties<ReactorIndexRequest>
+> {
+  return z.object({
+    consistencyToken: z.string().nullish(),
+    formatVersion: z.number(),
+    id: z.lazy(() => ReactorIndexIdSchema()),
+    kind: z.string(),
+    options: z.custom<NonNullable<unknown>>((v) => v != null),
+    planDigest: z.string(),
+  });
+}
+
 export function ReactorSignerAppInputSchema(): z.ZodObject<
   Properties<ReactorSignerAppInput>
 > {
@@ -3885,6 +4500,24 @@ export const JobInfoFieldsFragmentDoc = gql`
       batchId
       batchJobIds
     }
+  }
+`;
+export const JobInfoWithBarrierFragmentDoc = gql`
+  fragment JobInfoWithBarrier on JobInfo {
+    ...JobInfoFields
+    consistencyToken {
+      indexBarrier
+    }
+  }
+  ${JobInfoFieldsFragmentDoc}
+`;
+export const ReactorIndexPageFieldsFragmentDoc = gql`
+  fragment ReactorIndexPageFields on ReactorIndexPage {
+    results
+    coverage
+    partial
+    nextCursor
+    ranking
   }
 `;
 export const DriveNodeFieldsFragmentDoc = gql`
@@ -4141,6 +4774,60 @@ export const GetJobStatusDocument = gql`
   }
   ${JobInfoFieldsFragmentDoc}
 `;
+export const GetConsistencyTokenFieldsDocument = gql`
+  query GetConsistencyTokenFields {
+    __type(name: "ConsistencyToken") {
+      fields {
+        name
+      }
+    }
+    mutations: __type(name: "Mutation") {
+      fields {
+        name
+      }
+    }
+  }
+`;
+export const GetJobStatusWithBarrierDocument = gql`
+  query GetJobStatusWithBarrier($jobId: String!) {
+    jobStatus(jobId: $jobId) {
+      ...JobInfoWithBarrier
+    }
+  }
+  ${JobInfoWithBarrierFragmentDoc}
+`;
+export const InspectIndexesDocument = gql`
+  query InspectIndexes($formatVersion: Int!) {
+    inspectIndexes(formatVersion: $formatVersion)
+  }
+`;
+export const ExplainIndexDocument = gql`
+  query ExplainIndex(
+    $request: ReactorIndexRequest!
+    $probe: ReactorIndexProbe
+  ) {
+    explainIndex(request: $request, probe: $probe)
+  }
+`;
+export const QueryIndexDocument = gql`
+  query QueryIndex($request: ReactorIndexRequest!) {
+    queryIndex(request: $request) {
+      ...ReactorIndexPageFields
+    }
+  }
+  ${ReactorIndexPageFieldsFragmentDoc}
+`;
+export const SubscribeIndexDocument = gql`
+  subscription SubscribeIndex($request: ReactorIndexRequest!) {
+    subscribeIndex(request: $request) {
+      invalidated
+      page {
+        ...ReactorIndexPageFields
+      }
+    }
+  }
+  ${ReactorIndexPageFieldsFragmentDoc}
+`;
 export const GetDocumentServedDocument = gql`
   query GetDocumentServed($idOrSlug: String!, $view: ViewFilterInput) {
     documentServed(idOrSlug: $idOrSlug, view: $view)
@@ -4243,6 +4930,48 @@ export const EvaluateActionsDocument = gql`
     }
   }
 `;
+export const CreateDocumentWithBarrierDocument = gql`
+  mutation CreateDocumentWithBarrier(
+    $document: JSONObject!
+    $parentIdOrSlug: String
+  ) {
+    createDocumentWithBarrier(
+      document: $document
+      parentIdOrSlug: $parentIdOrSlug
+    ) {
+      document {
+        ...PHDocumentFields
+      }
+      indexBarrier
+    }
+  }
+  ${PhDocumentFieldsFragmentDoc}
+`;
+export const DeleteDocumentWithBarrierDocument = gql`
+  mutation DeleteDocumentWithBarrier(
+    $idOrSlug: String!
+    $propagate: PropagationMode
+    $signedDelete: ActionInput
+  ) {
+    deleteDocumentWithBarrier(
+      idOrSlug: $idOrSlug
+      propagate: $propagate
+      signedDelete: $signedDelete
+    ) {
+      indexBarrier
+    }
+  }
+`;
+export const CombineIndexBarriersDocument = gql`
+  mutation CombineIndexBarriers($formatVersion: Int!, $references: [String!]!) {
+    combineIndexBarriers(
+      formatVersion: $formatVersion
+      references: $references
+    ) {
+      indexBarrier
+    }
+  }
+`;
 export const CreateDocumentDocument = gql`
   mutation CreateDocument($document: JSONObject!, $parentIdOrSlug: String) {
     createDocument(document: $document, parentIdOrSlug: $parentIdOrSlug) {
@@ -4309,6 +5038,35 @@ export const ExecuteBatchDocument = gql`
     }
   }
   ${JobInfoFieldsFragmentDoc}
+`;
+export const MutateDocumentAsyncWithBarrierDocument = gql`
+  mutation MutateDocumentAsyncWithBarrier(
+    $documentIdOrSlug: String!
+    $actions: [ActionInput!]!
+    $branch: String
+  ) {
+    mutateDocumentAsync: executeAsync(
+      documentIdOrSlug: $documentIdOrSlug
+      actions: $actions
+      branch: $branch
+    ) {
+      ...JobInfoWithBarrier
+    }
+  }
+  ${JobInfoWithBarrierFragmentDoc}
+`;
+export const ExecuteBatchWithBarrierDocument = gql`
+  mutation ExecuteBatchWithBarrier($jobs: [ExecutionJobInput!]!) {
+    executeBatch(jobs: $jobs) {
+      jobs {
+        key
+        job {
+          ...JobInfoWithBarrier
+        }
+      }
+    }
+  }
+  ${JobInfoWithBarrierFragmentDoc}
 `;
 export const RenameDocumentDocument = gql`
   mutation RenameDocument(
@@ -4702,6 +5460,75 @@ export function getSdk<C>(requester: Requester<C>) {
         options,
       ) as Promise<GetJobStatusQuery>;
     },
+    GetConsistencyTokenFields(
+      variables?: GetConsistencyTokenFieldsQueryVariables,
+      options?: C,
+    ): Promise<GetConsistencyTokenFieldsQuery> {
+      return requester<
+        GetConsistencyTokenFieldsQuery,
+        GetConsistencyTokenFieldsQueryVariables
+      >(
+        GetConsistencyTokenFieldsDocument,
+        variables,
+        options,
+      ) as Promise<GetConsistencyTokenFieldsQuery>;
+    },
+    GetJobStatusWithBarrier(
+      variables: GetJobStatusWithBarrierQueryVariables,
+      options?: C,
+    ): Promise<GetJobStatusWithBarrierQuery> {
+      return requester<
+        GetJobStatusWithBarrierQuery,
+        GetJobStatusWithBarrierQueryVariables
+      >(
+        GetJobStatusWithBarrierDocument,
+        variables,
+        options,
+      ) as Promise<GetJobStatusWithBarrierQuery>;
+    },
+    InspectIndexes(
+      variables: InspectIndexesQueryVariables,
+      options?: C,
+    ): Promise<InspectIndexesQuery> {
+      return requester<InspectIndexesQuery, InspectIndexesQueryVariables>(
+        InspectIndexesDocument,
+        variables,
+        options,
+      ) as Promise<InspectIndexesQuery>;
+    },
+    ExplainIndex(
+      variables: ExplainIndexQueryVariables,
+      options?: C,
+    ): Promise<ExplainIndexQuery> {
+      return requester<ExplainIndexQuery, ExplainIndexQueryVariables>(
+        ExplainIndexDocument,
+        variables,
+        options,
+      ) as Promise<ExplainIndexQuery>;
+    },
+    QueryIndex(
+      variables: QueryIndexQueryVariables,
+      options?: C,
+    ): Promise<QueryIndexQuery> {
+      return requester<QueryIndexQuery, QueryIndexQueryVariables>(
+        QueryIndexDocument,
+        variables,
+        options,
+      ) as Promise<QueryIndexQuery>;
+    },
+    SubscribeIndex(
+      variables: SubscribeIndexSubscriptionVariables,
+      options?: C,
+    ): AsyncIterable<SubscribeIndexSubscription> {
+      return requester<
+        SubscribeIndexSubscription,
+        SubscribeIndexSubscriptionVariables
+      >(
+        SubscribeIndexDocument,
+        variables,
+        options,
+      ) as AsyncIterable<SubscribeIndexSubscription>;
+    },
     GetDocumentServed(
       variables: GetDocumentServedQueryVariables,
       options?: C,
@@ -4791,6 +5618,45 @@ export function getSdk<C>(requester: Requester<C>) {
         options,
       ) as Promise<EvaluateActionsQuery>;
     },
+    CreateDocumentWithBarrier(
+      variables: CreateDocumentWithBarrierMutationVariables,
+      options?: C,
+    ): Promise<CreateDocumentWithBarrierMutation> {
+      return requester<
+        CreateDocumentWithBarrierMutation,
+        CreateDocumentWithBarrierMutationVariables
+      >(
+        CreateDocumentWithBarrierDocument,
+        variables,
+        options,
+      ) as Promise<CreateDocumentWithBarrierMutation>;
+    },
+    DeleteDocumentWithBarrier(
+      variables: DeleteDocumentWithBarrierMutationVariables,
+      options?: C,
+    ): Promise<DeleteDocumentWithBarrierMutation> {
+      return requester<
+        DeleteDocumentWithBarrierMutation,
+        DeleteDocumentWithBarrierMutationVariables
+      >(
+        DeleteDocumentWithBarrierDocument,
+        variables,
+        options,
+      ) as Promise<DeleteDocumentWithBarrierMutation>;
+    },
+    CombineIndexBarriers(
+      variables: CombineIndexBarriersMutationVariables,
+      options?: C,
+    ): Promise<CombineIndexBarriersMutation> {
+      return requester<
+        CombineIndexBarriersMutation,
+        CombineIndexBarriersMutationVariables
+      >(
+        CombineIndexBarriersDocument,
+        variables,
+        options,
+      ) as Promise<CombineIndexBarriersMutation>;
+    },
     CreateDocument(
       variables: CreateDocumentMutationVariables,
       options?: C,
@@ -4846,6 +5712,32 @@ export function getSdk<C>(requester: Requester<C>) {
         variables,
         options,
       ) as Promise<ExecuteBatchMutation>;
+    },
+    MutateDocumentAsyncWithBarrier(
+      variables: MutateDocumentAsyncWithBarrierMutationVariables,
+      options?: C,
+    ): Promise<MutateDocumentAsyncWithBarrierMutation> {
+      return requester<
+        MutateDocumentAsyncWithBarrierMutation,
+        MutateDocumentAsyncWithBarrierMutationVariables
+      >(
+        MutateDocumentAsyncWithBarrierDocument,
+        variables,
+        options,
+      ) as Promise<MutateDocumentAsyncWithBarrierMutation>;
+    },
+    ExecuteBatchWithBarrier(
+      variables: ExecuteBatchWithBarrierMutationVariables,
+      options?: C,
+    ): Promise<ExecuteBatchWithBarrierMutation> {
+      return requester<
+        ExecuteBatchWithBarrierMutation,
+        ExecuteBatchWithBarrierMutationVariables
+      >(
+        ExecuteBatchWithBarrierDocument,
+        variables,
+        options,
+      ) as Promise<ExecuteBatchWithBarrierMutation>;
     },
     RenameDocument(
       variables: RenameDocumentMutationVariables,

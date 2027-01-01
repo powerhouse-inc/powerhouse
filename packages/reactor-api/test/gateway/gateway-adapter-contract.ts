@@ -122,6 +122,15 @@ export function runGatewayAdapterContractTests(
       await expect(h.adapter.stop()).resolves.toBeUndefined();
     });
 
+    it("does not publish a handler that finishes starting after stop()", async () => {
+      await h.adapter.start(httpServer.server);
+      const starting = h.adapter.createHandler(makeSchema(), noopCtx);
+      await Promise.all([
+        expect(starting).rejects.toThrow("Gateway stopped"),
+        h.adapter.stop(),
+      ]);
+    });
+
     it("stop() is safe to call multiple times", async () => {
       await h.adapter.start(httpServer.server);
       await h.adapter.createHandler(makeSchema(), noopCtx);

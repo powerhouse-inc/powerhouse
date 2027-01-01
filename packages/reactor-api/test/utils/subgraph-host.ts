@@ -1,3 +1,5 @@
+import { vi } from "vitest";
+import type { HttpRouteService } from "../../src/http/route-service.js";
 import type { IAnalyticsStore } from "@powerhousedao/analytics-engine-core";
 import type {
   IReactorReadClient,
@@ -11,9 +13,13 @@ import { createClient } from "graphql-ws";
 import type http from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { BaseSubgraph } from "../../src/graphql/base-subgraph.js";
+import type { IndexRoutesConfig } from "../../src/api-config.js";
 import { ApolloGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-apollo.js";
+import { MercuriusGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-mercurius.js";
+import { StitchingGatewayAdapter } from "../../src/graphql/gateway/adapter-gateway-stitching.js";
 import { ExpressHttpAdapter } from "../../src/graphql/gateway/adapter-http-express.js";
 import { createAuthFetchMiddleware } from "../../src/graphql/gateway/auth-middleware.js";
+import type { IHttpAdapter } from "../../src/graphql/gateway/types.js";
 import { GraphQLManager } from "../../src/graphql/graphql-manager.js";
 import type { SubgraphClass } from "../../src/graphql/types.js";
 import type { AuthService } from "../../src/services/auth.service.js";
@@ -41,9 +47,34 @@ export class HostPingSubgraph extends BaseSubgraph {
   override resolvers = { Query: { hostPing: () => "pong" } };
 }
 
+/** Only replay a pure read with an explicit transient build response. */
+export async function readWhenBuilt(read: () => Promise<GraphQLBody>) {
+  return vi.waitUntil(
+    async () => {
+      const response = await read();
+      if (
+        response.errors?.length &&
+        response.errors.every(
+          ({ extensions }) =>
+            extensions?.code === "INDEX_BUILDING" &&
+            extensions.repair === "retryRead" &&
+            extensions.retryable === true,
+        )
+      )
+        return false;
+      return response;
+    },
+    { timeout: 10_000 },
+  );
+}
+
 export type GraphQLBody = {
   data?: unknown;
-  errors?: { message: string; extensions?: { code?: string } }[];
+  errors?: {
+    message: string;
+    path?: readonly (string | number)[];
+    extensions?: { code?: string; repair?: string; retryable?: boolean };
+  }[];
 };
 
 export type SubgraphHostOptions = {
@@ -51,6 +82,11 @@ export type SubgraphHostOptions = {
   logger?: ILogger;
   scalars?: ScalarRegistry;
   core?: SubgraphClass[];
+  httpAdapter?: IHttpAdapter;
+  httpRoutes?: HttpRouteService;
+  gateway?: "apollo" | "stitching" | "mercurius";
+  indexes?: IndexRoutesConfig;
+  readClient?: IReactorReadClient;
 };
 
 // The bearer token is the caller's address.
@@ -74,7 +110,7 @@ const bearerIsAddress = {
  */
 export async function startSubgraphHost(options: SubgraphHostOptions = {}) {
   const logger = options.logger ?? makeHarnessLogger();
-  const httpAdapter = new ExpressHttpAdapter();
+  const httpAdapter = options.httpAdapter ?? new ExpressHttpAdapter();
   const server = (await httpAdapter.listen(
     0,
     undefined,
@@ -82,18 +118,28 @@ export async function startSubgraphHost(options: SubgraphHostOptions = {}) {
   )) as http.Server;
   const { port } = server.address() as { port: number };
   const origin = `http://127.0.0.1:${port}`;
+  const gatewayAdapter =
+    options.gateway === "mercurius"
+      ? new MercuriusGatewayAdapter(logger)
+      : options.gateway === "stitching"
+        ? new StitchingGatewayAdapter(logger)
+        : new ApolloGatewayAdapter(logger);
   const manager = new GraphQLManager({
     path: "/",
     httpServer: server,
     wsServer: new WebSocketServer({ server, path: WS_PATH }),
-    readClient: makeMockReactorClient() as unknown as IReactorReadClient,
+    readClient:
+      options.readClient ??
+      (makeMockReactorClient() as unknown as IReactorReadClient),
+    indexes: options.indexes,
     writeClient: {} as IReactorWriteClient,
     relationalDb: {} as IRelationalDb,
     analyticsStore: {} as IAnalyticsStore,
     syncManager: {} as ISyncManager,
     logger,
     httpAdapter,
-    gatewayAdapter: new ApolloGatewayAdapter(logger),
+    httpRoutes: options.httpRoutes,
+    gatewayAdapter,
     featureFlags: { enableDocumentModelSubgraphs: false },
     port,
     authorizationService:
@@ -121,6 +167,7 @@ export async function startSubgraphHost(options: SubgraphHostOptions = {}) {
 
   return {
     manager,
+    gatewayAdapter,
     logger,
     origin,
     async post(

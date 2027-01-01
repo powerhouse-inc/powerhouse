@@ -1,4 +1,7 @@
-import type { MercuriusGatewayOptions } from "@mercuriusjs/gateway";
+import type {
+  MercuriusGatewayOptions,
+  MercuriusGatewayService,
+} from "@mercuriusjs/gateway";
 import mercuriusGateway from "@mercuriusjs/gateway";
 import Fastify from "fastify";
 import type {
@@ -10,10 +13,23 @@ import type {
 import mercurius from "mercurius";
 import type { MercuriusOptions } from "mercurius";
 import type { ILogger } from "document-model";
-import type { GraphQLSchema } from "graphql";
+import {
+  Kind,
+  parse,
+  print,
+  visit,
+  type DocumentNode,
+  type GraphQLSchema,
+} from "graphql";
+import {
+  HANDED_AUTH_HEADER,
+  handOverContextAuth,
+  loopbackUrl,
+} from "./auth-middleware.js";
 import type http from "node:http";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Context } from "../types.js";
+import { handlerLifetime, SubgraphHandlers } from "./subgraph-handlers.js";
 import type {
   FetchHandler,
   GatewayContextFactory,
@@ -40,11 +56,20 @@ const mercuriusGatewayPlugin =
 
 export class MercuriusGatewayAdapter implements IGatewayAdapter<Context> {
   readonly #logger: ILogger;
-  readonly #subgraphApps: FastifyInstance[] = [];
+  #lifetime = 0;
+  readonly #apps = new SubgraphHandlers();
 
-  #supergraphApp: FastifyInstance | null = null;
+  #supergraph?: {
+    schema: GraphQLSchema;
+    handle: FetchHandler;
+    release: () => void;
+  };
   #getSubgraphs: (() => SubgraphDefinition[]) | null = null;
   #supergraphContextFactory: GatewayContextFactory<Context> | null = null;
+
+  supergraphSchema(): GraphQLSchema | undefined {
+    return this.#supergraph?.schema;
+  }
 
   constructor(logger: ILogger) {
     this.#logger = logger;
@@ -59,9 +84,15 @@ export class MercuriusGatewayAdapter implements IGatewayAdapter<Context> {
     schema: GraphQLSchema,
     contextFactory: GatewayContextFactory<Context>,
   ): Promise<FetchHandler> {
+    const lifetime = this.#lifetime;
     const app = await buildMercuriusApp(schema, contextFactory, this.#logger);
-    this.#subgraphApps.push(app);
-    return buildFetchHandler(app);
+    if (lifetime !== this.#lifetime) {
+      await app.close();
+      throw new Error("Gateway stopped while starting a subgraph.");
+    }
+    return this.#apps.track(buildFetchHandler(app), async () => {
+      await app.close();
+    });
   }
 
   async createSupergraphHandler(
@@ -69,55 +100,71 @@ export class MercuriusGatewayAdapter implements IGatewayAdapter<Context> {
     _httpServer: http.Server,
     contextFactory: GatewayContextFactory<Context>,
   ): Promise<FetchHandler> {
-    if (this.#supergraphApp) {
+    if (this.#supergraph) {
       throw new Error("Supergraph is already running");
     }
     this.#getSubgraphs = getSubgraphs;
     this.#supergraphContextFactory = contextFactory;
-    this.#supergraphApp = await buildGatewayApp(
+    const lifetime = this.#lifetime;
+    const app = await buildGatewayApp(
       getSubgraphs(),
       contextFactory,
       this.#logger,
     );
 
-    // Capture `this` so the returned handler always delegates to the *current*
-    // #supergraphApp, allowing updateSupergraph() to swap it atomically.
-    // eslint-disable-next-line @typescript-eslint/no-this-alias
-    const adapter = this;
-    return (request: Request): Promise<Response> => {
-      if (!adapter.#supergraphApp) {
-        return Promise.resolve(
-          new Response("Gateway not ready", { status: 503 }),
+    if (lifetime !== this.#lifetime) {
+      await app.close();
+      throw new Error("Gateway stopped while starting the supergraph.");
+    }
+    this.#installSupergraph(app);
+    return (request) =>
+      this.#supergraph?.handle(request) ??
+      Promise.resolve(new Response("Gateway not ready", { status: 503 }));
+  }
+
+  #installSupergraph(app: FastifyInstance) {
+    const previous = this.#supergraph;
+    const handler = this.#apps.track(buildFetchHandler(app), async () => {
+      await app.close();
+    });
+    // Closing Fastify destroys federation's HTTP clients even during inject().
+    const lifetime = handlerLifetime(() => {
+      void handler.dispose?.().catch((error: unknown) => {
+        this.#logger.error(
+          "Could not close the retired Mercurius gateway",
+          error,
         );
-      }
-      return requestAls.run(request, () =>
-        injectRequest(adapter.#supergraphApp!, request),
-      );
+      });
+    });
+    this.#supergraph = {
+      schema: app.graphql.schema,
+      handle: lifetime.wrap(handler),
+      release: lifetime.release,
     };
+    previous?.release();
   }
 
   async updateSupergraph(): Promise<void> {
+    const lifetime = this.#lifetime;
     if (!this.#getSubgraphs || !this.#supergraphContextFactory) return;
     const newApp = await buildGatewayApp(
       this.#getSubgraphs(),
       this.#supergraphContextFactory,
       this.#logger,
     );
-    const oldApp = this.#supergraphApp;
-    // Swap atomically — in-flight requests on the old app finish normally.
-    this.#supergraphApp = newApp;
-    if (oldApp) await oldApp.close();
+    if (lifetime !== this.#lifetime) {
+      await newApp.close();
+      return;
+    }
+    this.#installSupergraph(newApp);
   }
 
   async stop(): Promise<void> {
-    await Promise.all(this.#subgraphApps.map((app) => app.close()));
-    this.#subgraphApps.length = 0;
-    if (this.#supergraphApp) {
-      await this.#supergraphApp.close();
-      this.#supergraphApp = null;
-    }
+    this.#lifetime++;
+    this.#supergraph = undefined;
     this.#getSubgraphs = null;
     this.#supergraphContextFactory = null;
+    await this.#apps.stop();
   }
 }
 
@@ -147,18 +194,13 @@ async function buildMercuriusApp(
   await app.register(mercurius, {
     schema,
     graphiql: false,
+    persistedQueryProvider: mercurius.persistedQueryDefaults.automatic(256),
     context: makeContextFn(contextFactory, logger),
-    // Override _Service.sdl to rewrite "type Query/Mutation/Subscription {"
-    // as "extend type …  {" so that @mercuriusjs/gateway v5 (which follows the
-    // Federation v1 convention of using extensionTypeMap) correctly maps root
-    // operation fields to this service during query planning.
+    // External federation clients use the same v1 root declarations.
     resolvers: {
       _Service: {
         sdl: (parent: { sdl?: string }) =>
-          (parent.sdl ?? "").replace(
-            /\btype\s+(Query|Mutation|Subscription)\s*\{/g,
-            "extend type $1 {",
-          ),
+          parent.sdl ? serviceSDL(parse(parent.sdl)) : "",
       },
     },
   } satisfies MercuriusOptions);
@@ -167,11 +209,23 @@ async function buildMercuriusApp(
   return app;
 }
 
-/**
- * Builds a Mercurius federation gateway that composes the given subgraph
- * services. Each service URL must be reachable so that the gateway can fetch
- * its SDL via `_service { sdl }` (Apollo Federation protocol).
- */
+// The Mercurius federation planner looks up root fields in extensionTypeMap.
+function serviceSDL(document: DocumentNode) {
+  return print(
+    visit(document, {
+      ObjectTypeDefinition(node) {
+        if (!["Query", "Mutation", "Subscription"].includes(node.name.value))
+          return;
+        return {
+          ...node,
+          kind: Kind.OBJECT_TYPE_EXTENSION,
+          description: undefined,
+        };
+      },
+    }),
+  );
+}
+
 async function buildGatewayApp(
   subgraphs: SubgraphDefinition[],
   contextFactory: GatewayContextFactory<Context>,
@@ -181,9 +235,31 @@ async function buildGatewayApp(
 
   await app.register(mercuriusGatewayPlugin, {
     gateway: {
-      services: subgraphs.map((s) => ({ name: s.name, url: s.url })),
+      errorHandler(error) {
+        throw error;
+      },
+      // Compose from the checked modules. A managed endpoint hides _service.
+      services: subgraphs.map<MercuriusGatewayService>((s) => ({
+        name: s.name,
+        url: s.url,
+        schema: serviceSDL(s.typeDefs),
+        rewriteHeaders: (
+          headers?: http.IncomingHttpHeaders,
+          context?: object,
+        ) => {
+          if (!loopbackUrl(s.url)) return {};
+          const handover = context && handOverContextAuth(context);
+          return {
+            ...(headers?.authorization && {
+              authorization: headers.authorization,
+            }),
+            ...(handover && { [HANDED_AUTH_HEADER]: handover }),
+          };
+        },
+      })),
     },
     graphiql: false,
+    persistedQueryProvider: mercurius.persistedQueryDefaults.automatic(256),
     context: makeContextFn(contextFactory, logger),
   });
 
@@ -204,7 +280,7 @@ async function injectRequest(
 ): Promise<Response> {
   const body =
     request.method !== "GET" && request.method !== "HEAD"
-      ? await request.text()
+      ? await request.clone().text()
       : undefined;
 
   const headers: Record<string, string> = {};
@@ -221,7 +297,7 @@ async function injectRequest(
       | "PATCH"
       | "POST"
       | "PUT",
-    url: "/graphql",
+    url: "/graphql" + new URL(request.url).search,
     headers,
     payload: body,
   });

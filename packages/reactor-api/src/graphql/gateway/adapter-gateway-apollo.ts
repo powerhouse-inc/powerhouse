@@ -19,7 +19,13 @@ import type { ILogger } from "document-model";
 import type { GraphQLSchema } from "graphql";
 import type http from "node:http";
 import type { Context } from "../types.js";
-import { HANDED_AUTH_HEADER, handOverContextAuth } from "./auth-middleware.js";
+import { SubgraphHandlers } from "./subgraph-handlers.js";
+import {
+  HANDED_AUTH_HEADER,
+  handOverContextAuth,
+  loopbackUrl,
+} from "./auth-middleware.js";
+import { operationBody } from "./operation-body.js";
 import type {
   FetchHandler,
   GatewayContextFactory,
@@ -57,17 +63,6 @@ export function filterComposableSubgraphs(
   });
 }
 
-const LOOPBACK_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
-
-/** Whether a sub-request to `url` stays on this computer (the host's own mount). */
-function loopbackUrl(url: string | undefined): boolean {
-  try {
-    return url !== undefined && LOOPBACK_HOSTNAMES.has(new URL(url).hostname);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Forwards the incoming authorization header to federated subgraph requests,
  * and, to the host's own mount, the door's verdict on the front request
@@ -103,7 +98,14 @@ class AuthenticatedDataSource extends RemoteGraphQLDataSource {
 
 export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
   readonly #logger: ILogger;
-  readonly #servers: ApolloServer<Context>[] = [];
+  #lifetime = 0;
+  readonly #servers = new SubgraphHandlers();
+
+  #gateway?: ApolloGateway;
+
+  supergraphSchema(): GraphQLSchema | undefined {
+    return this.#gateway?.schema;
+  }
 
   #supergraphServer: ApolloServer<Context> | null = null;
   #gatewayOptions: {
@@ -126,6 +128,7 @@ export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
     schema: GraphQLSchema,
     contextFactory: GatewayContextFactory<Context>,
   ): Promise<FetchHandler> {
+    const lifetime = this.#lifetime;
     const server = new ApolloServer<Context>({
       schema,
       logger: this.#logger,
@@ -143,8 +146,14 @@ export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
       ],
     });
     await server.start();
-    this.#servers.push(server);
-    return createApolloFetchHandler(server, contextFactory);
+    if (lifetime !== this.#lifetime) {
+      await server.stop();
+      throw new Error("Gateway stopped while starting a subgraph.");
+    }
+    return this.#servers.track(
+      createApolloFetchHandler(server, contextFactory),
+      () => server.stop(),
+    );
   }
 
   async createSupergraphHandler(
@@ -167,6 +176,7 @@ export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
         new AuthenticatedDataSource(serviceConfig),
     });
 
+    this.#gateway = gateway;
     this.#supergraphServer = new ApolloServer<Context>({
       gateway,
       logger: this.#logger,
@@ -184,12 +194,13 @@ export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
   }
 
   async updateSupergraph(): Promise<void> {
+    const lifetime = this.#lifetime;
     if (!this.#gatewayOptions || !this.#getSubgraphs) {
       // Not yet initialized - no-op.
       return;
     }
     const { supergraphSdl } = await this.#buildSupergraphSdl();
-    this.#gatewayOptions.update(supergraphSdl);
+    if (lifetime === this.#lifetime) this.#gatewayOptions.update(supergraphSdl);
   }
 
   async #buildSupergraphSdl() {
@@ -212,13 +223,14 @@ export class ApolloGatewayAdapter implements IGatewayAdapter<Context> {
   }
 
   async stop(): Promise<void> {
-    await Promise.all(this.#servers.map((s) => s.stop()));
-    this.#servers.length = 0;
+    this.#lifetime++;
+    await this.#servers.stop();
 
     if (this.#supergraphServer) {
       await this.#supergraphServer.stop();
       this.#supergraphServer = null;
     }
+    this.#gateway = undefined;
     this.#gatewayOptions = null;
     this.#getSubgraphs = null;
   }
@@ -240,7 +252,7 @@ export function createApolloFetchHandler(
     let body: unknown = undefined;
     if (request.method !== "GET" && request.method !== "HEAD") {
       try {
-        body = (await request.json()) as unknown;
+        body = await operationBody(request);
       } catch {
         // body may be empty for some requests
       }

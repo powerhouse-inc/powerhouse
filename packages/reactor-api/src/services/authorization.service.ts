@@ -5,6 +5,7 @@ import {
   refusesAdministration,
 } from "./host-session-scope.js";
 import type { OperatorSet } from "./operator-set.js";
+import type { DocumentPermissionSnapshot } from "./permission-cache.js";
 import type {
   DocumentPermissionService,
   GetParentIdsFn,
@@ -138,6 +139,13 @@ export interface IAuthorizationService {
     documentId: CanonicalDocumentId,
     userAddress?: string,
   ): Promise<boolean>;
+
+  /** The host has loaded the complete, current ancestor closure for this decision. */
+  canReadFromSnapshots?(
+    documentId: CanonicalDocumentId,
+    snapshots: ReadonlyMap<string, DocumentPermissionSnapshot>,
+    userAddress?: string,
+  ): boolean | Promise<boolean>;
 
   canWrite(
     documentId: CanonicalDocumentId,
@@ -280,6 +288,25 @@ function satisfies(
   return level !== null && PERMISSION_RANK[level] >= PERMISSION_RANK[required];
 }
 
+export function readableFromSnapshots(
+  documentId: CanonicalDocumentId,
+  snapshots: ReadonlyMap<string, DocumentPermissionSnapshot>,
+  userAddress?: string,
+) {
+  const document = snapshots.get(documentId);
+  if (!document) return false;
+  let protectedPath = false;
+  for (const snapshot of snapshots.values()) {
+    if (snapshot.isProtected) protectedPath = true;
+    if (userAddress && satisfies(snapshot.grantLevel(userAddress), "READ"))
+      return true;
+  }
+  return (
+    !protectedPath ||
+    (!!userAddress && document.ownerAddress === userAddress.toLowerCase())
+  );
+}
+
 /**
  * DOCUMENT_PERMISSIONS: the full per-document protection + grant model.
  *
@@ -309,6 +336,17 @@ class DocumentPermissionsAuthorizationService extends BaseAuthorizationService {
     userAddress?: string,
   ): Promise<boolean> {
     return this.#canAccess(documentId, "READ", userAddress);
+  }
+
+  canReadFromSnapshots(
+    documentId: CanonicalDocumentId,
+    snapshots: ReadonlyMap<string, DocumentPermissionSnapshot>,
+    userAddress?: string,
+  ): boolean {
+    return (
+      this.isSupremeAdmin(userAddress) ||
+      readableFromSnapshots(documentId, snapshots, userAddress)
+    );
   }
 
   canWrite(

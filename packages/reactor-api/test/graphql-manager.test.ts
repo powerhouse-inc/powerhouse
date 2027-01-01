@@ -624,6 +624,7 @@ describe("GraphQLManager", () => {
     name: string,
     field: string,
     value: string,
+    subscribe?: () => AsyncIterable<unknown> | Promise<AsyncIterable<unknown>>,
   ) {
     await manager.registerSubgraphInstance(
       {
@@ -641,10 +642,12 @@ describe("GraphQLManager", () => {
           Query: { [`${field}Info`]: () => value },
           Subscription: {
             [field]: {
-              subscribe: async function* () {
-                await Promise.resolve();
-                yield { [field]: value };
-              },
+              subscribe:
+                subscribe ??
+                async function* () {
+                  await Promise.resolve();
+                  yield { [field]: value };
+                },
             },
           },
         },
@@ -806,6 +809,82 @@ describe("GraphQLManager", () => {
       await unregistering;
 
       expect(disposed).toContain(route);
+    });
+
+    it("does not revive a pending merged SSE subscription when its owner is replaced", async () => {
+      const { manager, mounts } = makeHarness();
+      const opening = Promise.withResolvers<void>();
+      const permit = Promise.withResolvers<void>();
+      const returned = vi.fn();
+      const source = {
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        next: vi
+          .fn()
+          .mockResolvedValueOnce({ done: false, value: { tick: "stale" } })
+          .mockResolvedValue({ done: true }),
+        return: () => {
+          returned();
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      };
+      class DelayedNews {
+        name = "news";
+        hasSubscriptions = true;
+        typeDefs = gql(
+          `type Query { today: String } type Subscription { tick: String }`,
+        );
+        resolvers = {
+          Subscription: {
+            tick: {
+              subscribe: async () => {
+                opening.resolve();
+                await permit.promise;
+                return source;
+              },
+            },
+          },
+        };
+        relationalDb = {} as IRelationalDb;
+        reactorClient = {} as IReactorClient;
+      }
+      await registerStreamSubgraph(manager, "weather", "temp", "sunny");
+      await manager.registerSubgraph(
+        DelayedNews as unknown as SubgraphClass,
+        "graphql",
+        false,
+        "news-pkg",
+      );
+      await initAndFlush(manager);
+      const old = streamOver(
+        mounts.get("/graphql/stream")!,
+        "subscription { tick }",
+      );
+      await opening.promise;
+      const removing = manager.unregisterPackage("news-pkg");
+      await vi.runAllTimersAsync();
+      await removing;
+      await registerStreamSubgraph(manager, "news", "tick", "new");
+      await manager.updateRouter(true);
+      expect(await old).toContain("event: complete");
+      expect(returned).not.toHaveBeenCalled();
+      permit.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await old).not.toContain("stale");
+      expect(source.next).not.toHaveBeenCalled();
+      expect(returned).toHaveBeenCalledOnce();
+      for (const [field, value] of [
+        ["temp", "sunny"],
+        ["tick", "new"],
+      ]) {
+        expect(
+          await streamOver(
+            mounts.get("/graphql/stream")!,
+            `subscription { ${field} }`,
+          ),
+        ).toContain(value);
+      }
     });
 
     it("merges every subscription subgraph into the supergraph stream", async () => {
@@ -1405,6 +1484,36 @@ describe("GraphQLManager", () => {
         ...overrides,
       };
     }
+
+    it("bounds shutdown during a pending setup and discards a late completion", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      const started = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      const onDisconnect = vi.fn().mockResolvedValue(undefined);
+      const sub = await makeSub("slow", {
+        onSetup: () => {
+          started.resolve();
+          return resume.promise;
+        },
+        onDisconnect,
+      });
+      const active = manager.registerSubgraphInstance(sub, "graphql");
+      await started.promise;
+      const shutdown = manager.shutdown();
+      try {
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+      } finally {
+        resume.resolve();
+        await shutdown;
+      }
+      expect(await active).toBeUndefined();
+      expect(onDisconnect).toHaveBeenCalledOnce();
+      expect(
+        await manager.registerSubgraphInstance(sub, "graphql"),
+      ).toBeUndefined();
+    });
 
     it("re-registering the identical instance is a no-op (no onDisconnect, one onSetup)", async () => {
       const { manager } = makeHarness();
@@ -2018,6 +2127,8 @@ describe("GraphQLManager", () => {
       let emit!: (models: Record<string, DocumentModelModule[]>) => void;
       const pkgManager = {
         getDocumentModels: () => new Map([["pkg", initial]]),
+        getIndexPackages: () => [],
+        bindIndexPackages: vi.fn(),
         getUniqueUpgradeManifests: () => [],
         onDocumentModelsChange: (handler: typeof emit) => {
           emit = handler;
@@ -2304,9 +2415,247 @@ describe("GraphQLManager", () => {
     });
   });
 
+  describe("router readiness", () => {
+    it("finishes an immediate composition when a later edit is still debouncing", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      gatewayAdapter.updateSupergraph.mockClear();
+      const ready = manager.updateRouter(true);
+      const edit = manager.updateRouter();
+      await ready;
+      expect(gatewayAdapter.updateSupergraph).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1000);
+      await edit;
+      expect(gatewayAdapter.updateSupergraph).toHaveBeenCalledTimes(2);
+    });
+
+    it("does not signal readiness while the replacement composition is blocked", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      const release = Promise.withResolvers<void>();
+      const composed = vi.fn();
+      gatewayAdapter.updateSupergraph.mockReturnValueOnce(release.promise);
+      const earlier = manager.updateRouter(true).then(composed);
+      const later = manager.updateRouter(true);
+      await vi.advanceTimersByTimeAsync(0);
+      try {
+        expect(composed).not.toHaveBeenCalled();
+      } finally {
+        release.resolve();
+        await Promise.all([earlier, later]);
+      }
+      expect(composed).toHaveBeenCalledOnce();
+    });
+  });
+
   // ── shutdown() ─────────────────────────────────────────────────────────────
 
   describe("shutdown()", () => {
+    it("cancels a pending refresh and does not schedule another after shutdown", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      gatewayAdapter.updateSupergraph.mockClear();
+      const pending = manager.updateRouter();
+      await Promise.all([manager.shutdown(), manager.shutdown(), pending]);
+      await manager.updateRouter(true);
+      await vi.runAllTimersAsync();
+      expect(gatewayAdapter.updateSupergraph).not.toHaveBeenCalled();
+      expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+    });
+
+    it("drains an active composition before stopping the adapter", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      const started = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      gatewayAdapter.updateSupergraph.mockImplementationOnce(() => {
+        started.resolve();
+        return resume.promise;
+      });
+      const active = manager.updateRouter(true);
+      await started.promise;
+      const shutdown = manager.shutdown();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(gatewayAdapter.stop).not.toHaveBeenCalled();
+      resume.resolve();
+      await Promise.all([shutdown, active]);
+      expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+    });
+
+    it("stops the gateway even when a composition never finishes", async () => {
+      const { manager, gatewayAdapter } = makeHarness();
+      await initAndFlush(manager);
+      const started = Promise.withResolvers<void>();
+      const resume = Promise.withResolvers<void>();
+      gatewayAdapter.updateSupergraph.mockImplementationOnce(() => {
+        started.resolve();
+        return resume.promise;
+      });
+      const active = manager.updateRouter(true);
+      await started.promise;
+      const shutdown = manager.shutdown();
+      try {
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+      } finally {
+        resume.resolve();
+        await Promise.all([active, shutdown]);
+      }
+      expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+    });
+
+    it("releases a subscription that fails while producing its next event", async () => {
+      const { manager, mounts } = makeHarness();
+      const source = {
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        next: () => Promise.reject(new Error("producer failed")),
+        return: vi.fn(() =>
+          Promise.resolve({ done: true as const, value: undefined }),
+        ),
+      };
+      await registerStreamSubgraph(
+        manager,
+        "news",
+        "tick",
+        "first",
+        () => source,
+      );
+      await initAndFlush(manager);
+      try {
+        await expect(
+          streamOver(
+            mounts.get("/graphql/news/stream")!,
+            "subscription { tick }",
+          ),
+        ).rejects.toThrow("producer failed");
+        expect(source.return).toHaveBeenCalledOnce();
+      } finally {
+        await manager.shutdown();
+      }
+    });
+
+    it("does not start a new subscription after authentication outlives shutdown", async () => {
+      const { manager, mounts } = makeHarness();
+      const permit = Promise.withResolvers<void>();
+      const subscribe = vi.fn(async function* () {
+        await Promise.resolve();
+        yield { tick: "late" };
+      });
+      await registerStreamSubgraph(manager, "news", "tick", "first", subscribe);
+      const initializing = manager.init([], (handler) => async (request) => {
+        await permit.promise;
+        return handler(request);
+      });
+      await vi.runAllTimersAsync();
+      await initializing;
+      const pending = streamOver(
+        mounts.get("/graphql/news/stream")!,
+        "subscription { tick }",
+      );
+      await manager.shutdown();
+      permit.resolve();
+      await pending;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(subscribe).not.toHaveBeenCalled();
+    });
+
+    it("releases pending SSE requests and rejects new ones while shutting down", async () => {
+      const { manager, mounts } = makeHarness();
+      const started = Promise.withResolvers<void>();
+      const permit = Promise.withResolvers<void>();
+      const source = {
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        next: vi.fn(() =>
+          Promise.resolve({ done: false as const, value: { tick: "late" } }),
+        ),
+        return: vi.fn(() =>
+          Promise.resolve({ done: true as const, value: undefined }),
+        ),
+      };
+      const subscribe = vi.fn(async () => {
+        started.resolve();
+        await permit.promise;
+        return source;
+      });
+      await registerStreamSubgraph(manager, "news", "tick", "first", subscribe);
+      await initAndFlush(manager);
+      const open = () =>
+        mounts.get("/graphql/news/stream")!(
+          new Request("http://localhost/graphql/news/stream", {
+            method: "POST",
+            headers: {
+              accept: "text/event-stream",
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ query: "subscription { tick }" }),
+          }),
+        );
+      const pending = open();
+      await started.promise;
+      try {
+        const stop = manager.shutdown();
+        expect((await pending).status).toBe(503);
+        expect((await open()).status).toBe(503);
+        await stop;
+        expect(subscribe).toHaveBeenCalledOnce();
+      } finally {
+        permit.resolve();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(source.next).not.toHaveBeenCalled();
+      expect(source.return).toHaveBeenCalledOnce();
+    });
+
+    it("completes SSE while a generator is blocked and bounds producer and socket cleanup", async () => {
+      const { manager, gatewayAdapter, mounts, wsServer } = makeHarness();
+      const started = Promise.withResolvers<void>();
+      const unblock = Promise.withResolvers<void>();
+      const finished = vi.fn();
+      await registerStreamSubgraph(
+        manager,
+        "news",
+        "tick",
+        "first",
+        async function* () {
+          try {
+            yield { tick: "first" };
+            started.resolve();
+            await unblock.promise;
+          } finally {
+            finished();
+          }
+        },
+      );
+      await initAndFlush(manager);
+      const socket = { close: vi.fn(), terminate: vi.fn() };
+      Object.assign(wsServer, { clients: new Set([socket]) });
+      const events = streamOver(
+        mounts.get("/graphql/stream")!,
+        "subscription { tick }",
+      );
+      await started.promise;
+      const stop = manager.shutdown();
+      try {
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await events).toContain("event: complete");
+        expect(socket.close).toHaveBeenCalledWith(1001, "Going away");
+        expect(socket.terminate).not.toHaveBeenCalled();
+        expect(gatewayAdapter.stop).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(5000);
+        await stop;
+        expect(socket.terminate).toHaveBeenCalledOnce();
+        expect(gatewayAdapter.stop).toHaveBeenCalledOnce();
+      } finally {
+        unblock.resolve();
+      }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(finished).toHaveBeenCalledOnce();
+    });
+
     it("calls gatewayAdapter.stop()", async () => {
       const { manager, gatewayAdapter } = makeHarness();
       await initAndFlush(manager);

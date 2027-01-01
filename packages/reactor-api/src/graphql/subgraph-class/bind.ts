@@ -1,4 +1,6 @@
 import type { GraphQLResolveInfo } from "graphql";
+import { indexRequest } from "../indexes/context.js";
+import { graphIndexError } from "../indexes/errors.js";
 import type { Context } from "../types.js";
 import type { SubgraphBindings } from "./compile.js";
 import type { Subgraph } from "./subgraph.js";
@@ -40,6 +42,22 @@ export function bindResolvers(
   };
   for (const binding of bindings.values()) {
     switch (binding.kind) {
+      case "index":
+        on(binding.typeName).set(
+          binding.fieldName,
+          async (_, args, request, info) => {
+            try {
+              return await indexRequest(request).executeField(
+                subgraph.name,
+                info.parentType.name + "." + info.fieldName,
+                args,
+              );
+            } catch (error) {
+              throw graphIndexError(error);
+            }
+          },
+        );
+        break;
       case "query":
       case "mutation":
         on(binding.typeName).set(binding.fieldName, (_, args, request, info) =>

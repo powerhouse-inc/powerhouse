@@ -11,7 +11,9 @@
  *     context factory to read into context.driveId
  */
 
+import { print } from "graphql";
 import { beforeEach, describe, expect, it } from "vitest";
+import { GetConsistencyTokenFieldsDocument } from "../src/graphql/reactor/gen/graphql.js";
 import {
   createDriveFetchMiddleware,
   getRequestDriveId,
@@ -160,6 +162,56 @@ describe("createDriveFetchMiddleware", () => {
         variables: { d: { header }, p: parent },
       },
     });
+
+  it("can negotiate receipts on the selected shard before creating a drive", async () => {
+    const handler = createDriveFetchMiddleware(makeCache([]))(next);
+    const discovery = print(GetConsistencyTokenFieldsDocument);
+    const probe = (query: string) =>
+      makeRequest({
+        driveId: "new-drive",
+        body: { operationName: "GetConsistencyTokenFields", query },
+      });
+
+    expect((await handler(probe(discovery))).status).toBe(200);
+    expect(
+      (
+        await handler(
+          probe('query GetConsistencyTokenFields { document(id: "d") { id } }'),
+        )
+      ).status,
+    ).toBe(421);
+    expect(
+      (await handler(probe(discovery.replace("{", '{ document(id: "d"){id} '))))
+        .status,
+    ).toBe(421);
+    expect(nextCalls).toHaveLength(1);
+    expect(getRequestDriveId(nextCalls[0])).toBeUndefined();
+  });
+
+  it("applies the same drive ownership rules to receipt-bearing creation", async () => {
+    const handler = createDriveFetchMiddleware(makeCache([]))(next);
+    const query = CREATE_DOCUMENT.replace(
+      "createDocument(",
+      "createDocumentWithBarrier(",
+    ).replace("{ id }", "{ indexBarrier }");
+    const drive = {
+      id: "new-drive",
+      documentType: "powerhouse/document-drive",
+    };
+    expect(
+      (await handler(createRequest("new-drive", drive, undefined, query)))
+        .status,
+    ).toBe(200);
+    expect(
+      (await handler(createRequest("other-drive", drive, undefined, query)))
+        .status,
+    ).toBe(421);
+    expect(
+      (await handler(createRequest("new-drive", drive, "parent", query)))
+        .status,
+    ).toBe(421);
+    expect(nextCalls).toHaveLength(1);
+  });
 
   it("passes through a cache-miss create of the drive the Drive-Id names, whatever its name", async () => {
     const handler = createDriveFetchMiddleware(makeCache([]))(next);

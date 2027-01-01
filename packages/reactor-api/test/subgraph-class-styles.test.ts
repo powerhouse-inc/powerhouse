@@ -16,7 +16,6 @@ import { transformWithOxc } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseSubgraph } from "../src/graphql/base-subgraph.js";
 import { SubgraphError } from "../src/graphql/subgraph-class/errors.js";
-import { defineIndexSubgraph } from "../src/graphql/index-subgraph.js";
 import type { SchemaBuilder } from "../src/graphql/subgraph-class/schema-builder.js";
 import { Subgraph } from "../src/graphql/subgraph-class/subgraph.js";
 import type { SubgraphArgs, SubgraphClass } from "../src/graphql/types.js";
@@ -169,7 +168,7 @@ class SetupEditsDocument extends Subgraph {
 
 class FutureProtocol extends BaseSubgraph {
   static [SUBGRAPH_PROTOCOL] = {
-    version: 2,
+    version: 3,
     describe: () => ({ diagnostics: [] }),
     validate: () => ({ ok: true }),
   };
@@ -275,33 +274,27 @@ describe("schema-first classes with unrelated statics", () => {
     expect(loggedFailures(current)).toEqual([]);
   });
 
-  it("serves a defineIndexSubgraph class through the same checks", async () => {
-    const Notes = defineIndexSubgraph({
-      name: "notes",
-      typeDefs: gql`
-        type Notes {
-          count(driveId: String!): Int!
-        }
-        type Query {
-          notes: Notes!
-        }
-      `,
-      index: (driveId) => ({ driveId }),
-      access: {
-        scope: { drive: "driveId" },
-        fields: { "Notes.count": { public: true } },
-      },
-      queries: { "Notes.count": ({ db }) => db.driveId.length },
-      resolvers: { Query: { notes: () => ({}) } },
-    });
+  it("rejects prebuilt index classes and subclasses before construction", async () => {
+    const constructed = vi.fn();
+    const retiredIndex = Symbol.for("powerhouse.subgraph.index");
+    class Prior extends BaseSubgraph {
+      static readonly [retiredIndex] = true;
+      constructor(args: SubgraphArgs) {
+        super(args);
+        constructed();
+      }
+    }
+    class Child extends Prior {}
     const current = await start();
-    await current.applyPackage("@acme/index", [Notes as SubgraphClass]);
-    expect(
-      await current.post(
-        "/graphql/notes",
-        '{ notes { count(driveId: "drive-1") } }',
-      ),
-    ).toEqual({ data: { notes: { count: 7 } } });
+    for (const cls of [Prior, Child]) {
+      expect(() => extractSubgraphs({ aliased: { renamed: cls } })).toThrow(
+        "PH-INDEX-MIGRATION-REQUIRED",
+      );
+      await expect(current.manager.registerSubgraph(cls)).rejects.toThrow(
+        "schema.indexQueries",
+      );
+    }
+    expect(constructed).not.toHaveBeenCalled();
   });
 });
 
@@ -365,15 +358,15 @@ describe("refused before construction", () => {
     ],
     [
       FutureProtocol,
-      "Refusing FutureProtocol: it speaks subgraph protocol version 2, but this host supports version 1",
+      "Refusing FutureProtocol: it speaks subgraph protocol version 3, but this host supports versions 1 and 2",
     ],
     [
       MalformedProtocol,
-      "Refusing MalformedProtocol: it speaks a malformed subgraph protocol version 1, but this host supports version 1",
+      "Refusing MalformedProtocol: it speaks a malformed subgraph protocol version 1, but this host supports versions 1 and 2",
     ],
     [
       NonObjectProtocol,
-      "Refusing NonObjectProtocol: it speaks subgraph protocol version undefined, but this host supports version 1",
+      "Refusing NonObjectProtocol: it speaks subgraph protocol version undefined, but this host supports versions 1 and 2",
     ],
     [
       UnnamedBase,

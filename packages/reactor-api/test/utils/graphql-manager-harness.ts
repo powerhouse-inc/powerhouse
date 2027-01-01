@@ -97,7 +97,7 @@ function makeMockGatewayAdapter(): IGatewayAdapter<Context> & {
   start: ReturnType<typeof vi.fn>;
   createHandler: ReturnType<typeof vi.fn>;
   createSupergraphHandler: ReturnType<typeof vi.fn>;
-  updateSupergraph: ReturnType<typeof vi.fn>;
+  updateSupergraph: ReturnType<typeof vi.fn<() => Promise<void>>>;
   stop: ReturnType<typeof vi.fn>;
 } {
   return {
@@ -108,7 +108,7 @@ function makeMockGatewayAdapter(): IGatewayAdapter<Context> & {
     createSupergraphHandler: vi
       .fn()
       .mockResolvedValue(() => Promise.resolve(new Response("supergraph ok"))),
-    updateSupergraph: vi.fn().mockResolvedValue(undefined),
+    updateSupergraph: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     stop: vi.fn().mockResolvedValue(undefined),
   };
 }

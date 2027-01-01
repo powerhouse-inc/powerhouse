@@ -42,7 +42,23 @@ const CONSISTENCY_FIELDS = [
   "findDocuments",
 ];
 
-const ADDED_TYPES = ["ConsistencyCoordinateInput", "ConsistencyTokenInput"];
+const ADDED_TYPES = [
+  "ConsistencyCoordinateInput",
+  "ConsistencyTokenInput",
+  "ReactorIndexId",
+  "ReactorIndexProbe",
+  "ReactorIndexRequest",
+];
+const INDEX_FIELDS = new Set([
+  "ConsistencyToken.indexBarrier",
+  "Query.inspectIndexes",
+  "Query.explainIndex",
+  "Query.queryIndex",
+  "Mutation.createDocumentWithBarrier",
+  "Mutation.deleteDocumentWithBarrier",
+  "Mutation.combineIndexBarriers",
+  "Subscription.subscribeIndex",
+]);
 
 /** The drive node queries, added after the split, and the types they return. */
 const NODE_QUERY_FIELDS = ["driveDescendants", "driveNode", "driveNodes"];
@@ -76,6 +92,7 @@ const REMOTE_DRIVE_TYPES = ["Remote", "SyncSession"];
 
 /** The schema with exactly the allowed additions taken out again. */
 function withoutTheAddition(source: string): GraphQLSchema {
+  let parent = "";
   let inQuery = false;
   let inMutation = false;
   const stripped = visit(parse(source), {
@@ -87,17 +104,29 @@ function withoutTheAddition(source: string): GraphQLSchema {
       NODE_QUERY_TYPES.includes(node.name.value) ? null : undefined,
     ObjectTypeDefinition: {
       enter: (node) => {
+        if (
+          [
+            "ReactorIndexPage",
+            "ReactorIndexUpdate",
+            "ReactorCreateReceipt",
+            "ReactorWriteBarrier",
+          ].includes(node.name.value)
+        )
+          return null;
         if (NODE_QUERY_TYPES.includes(node.name.value)) return null;
         if (REMOTE_DRIVE_TYPES.includes(node.name.value)) return null;
+        parent = node.name.value;
         inQuery = node.name.value === "Query";
         inMutation = node.name.value === "Mutation";
       },
       leave: () => {
+        parent = "";
         inQuery = false;
         inMutation = false;
       },
     },
     FieldDefinition: (node) => {
+      if (INDEX_FIELDS.has(parent + "." + node.name.value)) return null;
       if (inQuery && NODE_QUERY_FIELDS.includes(node.name.value)) {
         return null;
       }
@@ -143,7 +172,7 @@ function fieldTypes(
 }
 
 describe("reactor schema", () => {
-  it("is the baseline plus the consistency argument, the drive node queries, the signed deletes and the remote-drive fields, nothing else", () => {
+  it("is the baseline plus consistency, drive nodes, signed deletes, remote drives and managed indexes", () => {
     // Both sides printed the same way, so a formatter touching the baseline
     // file changes nothing.
     expect(
@@ -178,14 +207,18 @@ describe("reactor schema", () => {
     }
   });
 
-  it("shapes the token input as the token JobInfo returns", () => {
+  it("keeps v1 document inputs while returning an optional index proof on jobs", () => {
     const token = schema.getType("ConsistencyTokenInput");
     const coordinate = schema.getType("ConsistencyCoordinateInput");
     expect(token).toBeInstanceOf(GraphQLInputObjectType);
     expect(coordinate).toBeInstanceOf(GraphQLInputObjectType);
 
+    const { indexBarrier, ...positions } = fieldTypes(
+      schema.getType("ConsistencyToken") as GraphQLObjectType,
+    );
+    expect(indexBarrier).toBe("String");
     expect(fieldTypes(token as GraphQLInputObjectType)).toEqual({
-      ...fieldTypes(schema.getType("ConsistencyToken") as GraphQLObjectType),
+      ...positions,
       coordinates: "[ConsistencyCoordinateInput!]!",
     });
     expect(fieldTypes(coordinate as GraphQLInputObjectType)).toEqual(

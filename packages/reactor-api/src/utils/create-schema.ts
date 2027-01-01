@@ -3,7 +3,7 @@ import {
   type GraphQLResolverMap,
   type GraphQLSchemaModule,
 } from "@apollo/subgraph";
-import type { Context } from "@powerhousedao/reactor-api";
+import type { Context } from "../graphql/types.js";
 import type {
   DocumentModelGlobalState,
   DocumentModelModule,

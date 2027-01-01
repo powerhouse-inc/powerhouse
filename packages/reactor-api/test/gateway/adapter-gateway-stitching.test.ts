@@ -424,6 +424,48 @@ describe("StitchingGatewayAdapter", () => {
     await expect(adapter.stop()).resolves.toBeUndefined();
   });
 
+  it("closes a subgraph that finishes starting after stop()", async () => {
+    const schema = mergeSubgraphSchemas(
+      [
+        {
+          name: "slow",
+          typeDefs: gql`
+            type Query {
+              hello: String
+            }
+          `,
+          url: "http://slow",
+        },
+      ],
+      "last",
+    );
+    const starting = adapter.createHandler(schema, noopCtx);
+    await Promise.all([
+      expect(starting).rejects.toThrow("Gateway stopped"),
+      adapter.stop(),
+    ]);
+  });
+
+  it("keeps the schema retired when a rebuild completes after stop()", async () => {
+    await adapter.createSupergraphHandler(
+      () => [
+        {
+          name: "slow",
+          typeDefs: gql`
+            type Query {
+              hello: String
+            }
+          `,
+          url: "http://slow",
+        },
+      ],
+      httpServer.server,
+      noopCtx,
+    );
+    await Promise.all([adapter.updateSupergraph(), adapter.stop()]);
+    expect(adapter.supergraphSchema()).toBeUndefined();
+  });
+
   it("createHandler serves a subgraph schema via a callable FetchHandler", async () => {
     const { logger } = makeCapturingLogger();
     const sub = new StitchingGatewayAdapter(logger);

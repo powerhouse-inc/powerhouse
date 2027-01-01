@@ -1,5 +1,8 @@
-import type { SubgraphClass } from "@powerhousedao/reactor-api";
-import { isSubgraphBase } from "../graphql/subgraph-class/admission.js";
+import type { SubgraphClass } from "../graphql/types.js";
+import {
+  isSubgraphBase,
+  rejectRetiredSubgraph,
+} from "../graphql/subgraph-class/admission.js";
 import { isSubgraphClass } from "../graphql/utils.js";
 
 /**
@@ -36,6 +39,7 @@ export function extractSubgraphs(
 ): SubgraphClass[] {
   const found: SubgraphClass[] = [];
   const add = (candidate: unknown) => {
+    rejectRetiredSubgraph(candidate);
     if (isSubgraphClass(candidate) && !found.includes(candidate)) {
       found.push(candidate);
     }

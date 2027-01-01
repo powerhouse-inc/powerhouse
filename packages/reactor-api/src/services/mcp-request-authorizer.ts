@@ -1,4 +1,5 @@
 import type {
+  IndexToolRead,
   McpAccess,
   McpChallenge,
   McpGrant,
@@ -16,6 +17,7 @@ import type { DocumentPermissionService } from "./document-permission.service.js
 import { isHostSessionUser, runAsCaller } from "./host-session-scope.js";
 
 export type McpRequestAuthorizerOptions = {
+  readonly indexRead?: (user: User | undefined) => IndexToolRead;
   /** GraphQL's require-authenticated-caller floor: anonymous callers get a 401. */
   requireAuthenticatedCaller: boolean;
   /** Resolves ids the way GraphQL's read checks do. */
@@ -143,6 +145,7 @@ export function createMcpRequestAuthorizer(
       authorized: true,
       subject: user ? { address: user.address, key: user.appKey } : {},
       access: hostAccess(authorizationService, options, user),
+      ...(options.indexRead && { indexRead: options.indexRead(user) }),
       // The session's label its credential signs ("mcp claude-code").
       ...(user?.label ? { label: user.label } : {}),
       ...(writeChallenge ? { writeChallenge } : {}),

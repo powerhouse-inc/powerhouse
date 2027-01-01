@@ -1,4 +1,8 @@
+import { readIndexPackage } from "@powerhousedao/reactor";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
+import { readFileSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import type { DocumentModelEntry } from "./types.js";
 
 /**
  * The one acceptance rule for a package's `document-models` module.
@@ -21,9 +25,45 @@ export function isDocumentModelModule(
   return model !== null && model !== undefined;
 }
 
-/** Collects the document-model modules among a namespace's exports. */
+const indexExports = ["indexes", "indexSelectorPrograms", "indexRestrictions"];
+
 export function extractDocumentModels(
   namespace: Record<string, unknown>,
 ): DocumentModelModule[] {
-  return Object.values(namespace).filter(isDocumentModelModule);
+  return Object.entries(namespace).flatMap(([key, value]) =>
+    !indexExports.includes(key) && isDocumentModelModule(value) ? [value] : [],
+  );
+}
+
+export class IndexPackageError extends Error {}
+
+export function extractDocumentModelEntry(
+  identifier: string,
+  namespace: Record<string, unknown>,
+): DocumentModelEntry {
+  const documentModels = extractDocumentModels(namespace);
+  if (!indexExports.some((key) => key in namespace)) {
+    return { documentModels };
+  }
+  try {
+    const name: unknown = isAbsolute(identifier)
+      ? (
+          JSON.parse(
+            readFileSync(join(identifier, "package.json"), "utf8"),
+          ) as { name?: unknown }
+        ).name
+      : identifier;
+    if (typeof name !== "string")
+      throw new Error("The local package has no name.");
+    const indexPackage = readIndexPackage(name, namespace);
+    return { documentModels, ...(indexPackage && { indexPackage }) };
+  } catch (cause) {
+    throw new IndexPackageError(
+      "PH-DM-INDEX-EXPORT: " +
+        identifier +
+        ": " +
+        (cause instanceof Error ? cause.message : "Invalid package indexes."),
+      { cause },
+    );
+  }
 }

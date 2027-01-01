@@ -50,6 +50,43 @@ input ConsistencyTokenInput {
   coordinates: [ConsistencyCoordinateInput!]!
 }
 
+"Exactly one owner: a model version or a package."
+input ReactorIndexId {
+  documentType: String
+  version: Int
+  packageName: String
+  name: String!
+}
+
+"The host resolves the public ID. Options must match its admitted signature."
+input ReactorIndexRequest {
+  formatVersion: Int!
+  id: ReactorIndexId!
+  planDigest: String!
+  kind: String!
+  options: JSONObject!
+  consistencyToken: String
+}
+
+input ReactorIndexProbe {
+  documentId: String!
+  arm: Int
+}
+
+type ReactorIndexPage {
+  results: [JSONObject!]!
+  coverage: String!
+  partial: Boolean!
+  nextCursor: String
+  ranking: JSONObject
+}
+
+"An initial authorized page, then at most one data-free invalidation."
+type ReactorIndexUpdate {
+  page: ReactorIndexPage
+  invalidated: Boolean!
+}
+
 input DocumentOperationsFilterInput {
   branch: String
   scopes: [String!]
@@ -278,6 +315,8 @@ type ConsistencyToken {
   version: Int!
   createdAtUtcIso: String!
   coordinates: [ConsistencyCoordinate!]!
+  "An opaque proof for managed reads by the writer."
+  indexBarrier: String
 }
 
 "The batch a job was submitted in."
@@ -689,6 +728,13 @@ type SyncSession {
 }
 
 type Query {
+  inspectIndexes(formatVersion: Int!): JSONObject!
+  explainIndex(
+    request: ReactorIndexRequest!
+    probe: ReactorIndexProbe
+  ): JSONObject!
+  queryIndex(request: ReactorIndexRequest!): ReactorIndexPage!
+
   # Get document models for a namespace
   documentModels(
     namespace: String
@@ -872,7 +918,32 @@ type Query {
   driveDescendants(driveId: ID!, root: ID!): [DriveNode!]!
 }
 
+type ReactorCreateReceipt {
+  document: PHDocument!
+  indexBarrier: String
+}
+
+type ReactorWriteBarrier {
+  indexBarrier: String
+}
+
 type Mutation {
+  createDocumentWithBarrier(
+    document: JSONObject!
+    parentIdOrSlug: String
+  ): ReactorCreateReceipt!
+
+  deleteDocumentWithBarrier(
+    idOrSlug: String!
+    propagate: PropagationMode
+    signedDelete: ActionInput
+  ): ReactorWriteBarrier!
+
+  combineIndexBarriers(
+    formatVersion: Int!
+    references: [String!]!
+  ): ReactorWriteBarrier!
+
   # Create a new document
   createDocument(
     document: JSONObject!
@@ -1083,6 +1154,8 @@ type Mutation {
 }
 
 type Subscription {
+  subscribeIndex(request: ReactorIndexRequest!): ReactorIndexUpdate!
+
   # Subscribe to document changes
   documentChanges(
     search: SearchFilterInput

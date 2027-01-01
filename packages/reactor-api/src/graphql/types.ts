@@ -8,9 +8,10 @@ import type {
   JwtHandler,
   SyncScopeGate,
 } from "@powerhousedao/reactor";
-import type { GraphQLManager } from "@powerhousedao/reactor-api";
+import type { GraphQLManager } from "./graphql-manager.js";
 import type { DocumentDriveGlobalState } from "@powerhousedao/shared/document-drive";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
+import type { RouteUser } from "@powerhousedao/shared/processors";
 import type { DocumentNode } from "graphql";
 import type { IHttpScope } from "../http/index.js";
 import type { IAttachmentClientProvider } from "../services/authorized-attachment.service.js";
@@ -19,7 +20,6 @@ import type { IAuthorizationService } from "../services/authorization.service.js
 import type { ICredentialInvalidator } from "../services/auth.service.js";
 import type { DocumentPermissionService } from "../services/document-permission.service.js";
 import type { SyncSessionHandle } from "../services/sync-session.js";
-import type { ReadableDocumentsLike } from "../services/readable-documents.js";
 import type { BaseSubgraph } from "./base-subgraph.js";
 import type { IReactorInspectionSource } from "./inspection/source.js";
 import type { RequestClients } from "./request-clients.js";
@@ -31,19 +31,15 @@ export type {
 
 export type SubgraphClass = typeof BaseSubgraph;
 
+/** A trusted workflow can have an address with no application key. */
+export type GraphQLCaller = Omit<RouteUser, "appKey"> & { appKey?: string };
+
 export type Context = {
   driveId?: string;
   document?: PHDocument;
   headers: IncomingHttpHeaders;
   db: unknown;
-  user?: {
-    address: string;
-    chainId: number;
-    networkId: string;
-
-    /** The did:key of the app instance that issued this request's token. */
-    appKey: string;
-  };
+  user?: GraphQLCaller;
   /**
    * The reactor client halves this operation may use. `read` is always there;
    * `write` only while a mutation executes, and reading it anywhere else
@@ -129,11 +125,6 @@ export type SubgraphArgs = {
    * to the host's permission tables alone.
    */
   syncServingGate?: SyncScopeGate;
-  /**
-   * The readable-documents read model, for an index subgraph's row filter
-   * (`BaseSubgraph.readableFilter`). Absent on a host that does not serve it.
-   */
-  readableDocuments?: ReadableDocumentsLike;
   /**
    * Attachments as the request's caller may use them. Bind per request with
    * `BaseSubgraph.attachmentsFor(ctx)`.

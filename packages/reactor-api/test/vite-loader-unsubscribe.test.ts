@@ -63,6 +63,33 @@ describe("VitePackageLoader unsubscribe", () => {
   );
 
   it.each(subscriptions)(
+    "%s: coalesces saves during a slow load and only publishes the latest result",
+    async (subscribe, dir) => {
+      vi.useFakeTimers();
+      const { vite, watcher, finishLoad } = fakeVite();
+      const loader = VitePackageLoader.build(vite);
+      const handler = vi.fn();
+      const unsubscribe = loader[subscribe](PKG_A, handler);
+      const save = () =>
+        watcher.emit("change", resolve(PKG_A, dir, "index.ts"));
+      save();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(vite.ssrLoadModule).toHaveBeenCalledTimes(1);
+      save();
+      await vi.advanceTimersByTimeAsync(250);
+      save();
+      expect(vite.ssrLoadModule).toHaveBeenCalledTimes(1);
+      finishLoad();
+      await vi.advanceTimersByTimeAsync(25);
+      expect(handler).not.toHaveBeenCalled();
+      await vi.runAllTimersAsync();
+      expect(vite.ssrLoadModule).toHaveBeenCalledTimes(2);
+      expect(handler).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    },
+  );
+
+  it.each(subscriptions)(
     "%s: a reload in flight at unsubscribe does not call the handler",
     async (subscribe, dir) => {
       vi.useFakeTimers();

@@ -6,7 +6,7 @@ import {
   AnalyticsResolvers,
   typedefs,
 } from "@powerhousedao/analytics-engine-graphql";
-import type { Context, SubgraphArgs } from "@powerhousedao/reactor-api";
+import type { Context, SubgraphArgs } from "./types.js";
 import { gql } from "graphql-tag";
 import { BaseSubgraph } from "./base-subgraph.js";
 import { AuthenticationRequiredError, ForbiddenError } from "./errors.js";
