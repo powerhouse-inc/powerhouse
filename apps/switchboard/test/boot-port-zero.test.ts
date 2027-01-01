@@ -24,15 +24,17 @@ function stubLogger(): ILogger {
 const ENV = ["PH_REACTOR_DATABASE_URL"];
 let previousEnv: (readonly [string, string | undefined])[] = [];
 let tempRoots: string[] = [];
-let running: Switchboard[] = [];
+const running: Switchboard[] = [];
 
 beforeEach(() => {
   previousEnv = ENV.map((name) => [name, process.env[name]] as const);
 });
 
+// Each host flushes two independent, on-disk PGlite stores before returning.
 afterEach(async () => {
-  for (const switchboard of running.reverse()) await switchboard.shutdown();
-  running = [];
+  const stopped = await Promise.allSettled(
+    running.splice(0).map((switchboard) => switchboard.shutdown()),
+  );
   for (const [name, value] of previousEnv) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;
@@ -41,7 +43,16 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
   }
   tempRoots = [];
-});
+  for (const result of stopped) {
+    if (result.status === "rejected") throw result.reason;
+  }
+}, 60_000);
+
+async function expectHealthy(port: number) {
+  const response = await fetch(`http://localhost:${port}/health`);
+  await response.text();
+  expect(response.status).toBe(200);
+}
 
 // The reactor database comes from process env, so instances boot one at a time.
 async function boot(): Promise<Switchboard> {
@@ -71,7 +82,7 @@ describe("booting Switchboard on port 0", () => {
     const { port, defaultDriveUrl } = await boot();
 
     expect(port).toBeGreaterThan(0);
-    expect((await fetch(`http://localhost:${port}/health`)).status).toBe(200);
+    await expectHealthy(port);
     const graphql = await fetch(`http://localhost:${port}/graphql`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -90,11 +101,7 @@ describe("booting Switchboard on port 0", () => {
 
     expect(second.port).toBeGreaterThan(0);
     expect(second.port).not.toBe(first.port);
-    expect((await fetch(`http://localhost:${first.port}/health`)).status).toBe(
-      200,
-    );
-    expect((await fetch(`http://localhost:${second.port}/health`)).status).toBe(
-      200,
-    );
+    await expectHealthy(first.port);
+    await expectHealthy(second.port);
   }, 120_000);
 });

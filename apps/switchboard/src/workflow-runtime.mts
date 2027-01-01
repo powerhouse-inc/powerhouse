@@ -45,7 +45,13 @@ import type {
   Principal,
   UserActionSigner,
 } from "@powerhousedao/shared/document-model";
-import type { ILogger } from "document-model";
+import {
+  isIndexError,
+  IndexQueryError,
+  indexTransportError,
+  indexTransportIssue,
+  type ILogger,
+} from "document-model";
 import type { Kysely } from "kysely";
 import {
   callbackUrlOf,
@@ -439,29 +445,32 @@ export function reactorAccessOf(
   };
 }
 
-/**
- * A piece's read of a read-model index, run in process as the run's user
- * through the same GraphQL manager that serves the index over HTTP. The
- * request's caller is the run user's address on the host's own network and
- * chain, what a Renown bearer for that address would carry; the index's
- * access declarations decide from the address.
- *
- * A run with no user (its publish was unsigned or host-signed) is refused
- * before this under enforcement. With enforcement off the host acts for such
- * a run already, signing its writes with its own key, so its index reads are
- * the host's too: the request's caller is the host's signed-in address. A
- * host with no signed-in identity reads anonymously, which the
- * authenticated-caller floor refuses as it would an anonymous HTTP request.
- *
- * A caller the policy gives no rows is refused here. The index would answer it
- * with nothing, which a piece cannot tell from "nothing exists", and an upsert
- * would then create a duplicate of everything: a granter who left ADMINS must
- * stop a run, not double its documents.
- *
- * A run a host session published acts as that session, not as its user: the
- * read runs in the session's scope and its request names the session, so it
- * administers nothing, as the session's own requests do not.
- */
+function failedIndexRead(error: unknown) {
+  if (error && typeof error === "object") {
+    const failure = indexTransportError(
+      "errors" in error ? error.errors : [error],
+    );
+    if (failure) return { data: null, errors: failure.errors };
+    if (
+      "extensions" in error &&
+      error.extensions &&
+      typeof error.extensions === "object" &&
+      "code" in error.extensions &&
+      (error.extensions.code === "UNAUTHENTICATED" ||
+        error.extensions.code === "FORBIDDEN")
+    ) {
+      error = new IndexQueryError("INDEX_DENIED");
+    }
+  }
+  const { message, code, retryable, repair } = isIndexError(error)
+    ? new IndexQueryError(error.code, error.repair === "checkOutcome")
+    : new IndexQueryError("INDEX_UNAVAILABLE");
+  return {
+    data: null,
+    errors: [{ message, extensions: { code, retryable, repair } }],
+  };
+}
+
 export function indexQueryFor(
   manager: Pick<GraphQLManager, "executeSubgraph">,
   clientModule: InProcessReactorClientModule | undefined,
@@ -470,53 +479,80 @@ export function indexQueryFor(
 ): NonNullable<WorkflowEngine.WorkflowRuntimeHostDeps["queryIndex"]> {
   const signer = clientModule?.signer;
   const host = signer?.user as Partial<UserActionSigner> | undefined;
-  const hostKey = signer?.app?.key ?? "";
   const chainId = host?.chainId ?? 1;
   const networkId = host?.networkId ?? "eip155";
-  return (request, runUser) => {
-    const user = runUser
+  const denied = () => failedIndexRead(new IndexQueryError("INDEX_DENIED"));
+  return async (request, runUser, signal, scope) => {
+    if (runUser) {
+      if (!runUser.address || runUser.subject.address !== runUser.address)
+        return denied();
+    } else if (
+      !scope?.hostInitiated ||
+      reactorAccessOf(clientModule).authEnforcement !== false
+    ) {
+      return denied();
+    }
+    const address = runUser ? runUser.address : host?.address;
+    const key = runUser ? runUser.subject.key : signer?.app?.key;
+    const session = key ? hostSessionOfKey?.(key) : undefined;
+    const user: Context["user"] = address
       ? {
-          address: runUser.address,
+          address,
           chainId,
           networkId,
-          appKey: runUser.subject.key ?? hostKey,
-          ...runUserSession(runUser, hostSessionOfKey),
+          ...(key !== undefined && { appKey: key }),
+          ...(session && { via: "host-session", hostSession: session }),
         }
-      : host?.address
-        ? { address: host.address, chainId, networkId, appKey: hostKey }
-        : undefined;
+      : undefined;
     return runAsCaller(
       user,
       async () => {
         if (
           authorization?.config.policy === AuthorizationPolicy.ADMIN_ONLY &&
-          !authorization.isSupremeAdmin(user?.address)
+          (session || !user || !authorization.isSupremeAdmin(user.address))
         ) {
-          return {
-            data: null,
-            errors: [
-              {
-                message: !user
-                  ? "Forbidden: this run has no person behind it, so it reads no index"
-                  : "via" in user
-                    ? `Forbidden: this run acts as a host session of ${user.address}, which administers nothing, so it reads no index`
-                    : `Forbidden: ${user.address} is not an admin of this host, so it reads no index`,
-              },
-            ],
-          };
+          return denied();
         }
-        const result = await manager.executeSubgraph(request.subgraph, {
-          query: request.query,
-          variables: request.variables,
-          user,
-        });
-        return {
-          data:
-            (result.data as Record<string, unknown> | null | undefined) ?? null,
-          ...(result.errors
-            ? { errors: result.errors.map((e) => ({ message: e.message })) }
-            : {}),
-        };
+        try {
+          signal?.throwIfAborted();
+          const result = await manager.executeSubgraph(request.subgraph, {
+            query: request.query,
+            variables: request.variables,
+            user,
+            indexRoute: "workflow",
+            indexMaxPageSize: scope?.maxPageSize,
+            signal,
+          });
+          signal?.throwIfAborted();
+          const errors = result.errors?.map((issue) => {
+            const managed = indexTransportIssue(issue);
+            if (managed) return managed;
+            if (
+              typeof issue.message !== "string" ||
+              !issue.message ||
+              (typeof issue.extensions?.code === "string" &&
+                issue.extensions.code.startsWith("INDEX_"))
+            ) {
+              throw new IndexQueryError("INDEX_UNAVAILABLE");
+            }
+            return { message: issue.message };
+          });
+          if (
+            result.data == null
+              ? !errors?.length
+              : typeof result.data !== "object" || Array.isArray(result.data)
+          ) {
+            throw new IndexQueryError("INDEX_UNAVAILABLE");
+          }
+          return {
+            data: result.data ?? null,
+            ...(errors?.length && { errors }),
+          };
+        } catch (error) {
+          return failedIndexRead(
+            signal?.aborted ? new IndexQueryError("INDEX_TIMEOUT") : error,
+          );
+        }
       },
       "workflow index read",
     );

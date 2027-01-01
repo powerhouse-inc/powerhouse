@@ -28,7 +28,7 @@ import {
   type IWebhookScope,
   type WebhookSpec,
 } from "@powerhousedao/shared/processors";
-import type { ILogger } from "document-model";
+import { IndexQueryError, type ILogger } from "document-model";
 import { Kysely } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -995,6 +995,7 @@ describe("a piece's index query through the host", () => {
     expect(m.executeSubgraph).toHaveBeenCalledWith("key-index", {
       query: request.query,
       variables: request.variables,
+      indexRoute: "workflow",
       user: {
         address: "0xrun",
         chainId: 5,
@@ -1004,11 +1005,25 @@ describe("a piece's index query through the host", () => {
     });
   });
 
-  it("asks as the host itself for a run with no user, and anonymously without an identity", async () => {
+  const scope = { hostInitiated: true, maxPageSize: 7 };
+  const off = {
+    signer,
+    reactorModule: { featureFlags: { authEnforcement: false } },
+  } as unknown as InProcessReactorClientModule;
+  const keyless = { address: "0xrun", subject: { address: "0xrun" } };
+  const denied = {
+    data: null,
+    errors: [
+      {
+        message: new IndexQueryError("INDEX_DENIED").message,
+        extensions: { code: "INDEX_DENIED", repair: "stop", retryable: false },
+      },
+    ],
+  };
+
+  it("uses the recorded host caller or an admitted anonymous caller only with enforcement off", async () => {
     const m = manager();
-    await indexQueryFor(m, {
-      signer,
-    } as unknown as InProcessReactorClientModule)(request, null);
+    await indexQueryFor(m, off)(request, null, undefined, scope);
     expect(sentUser(m)).toEqual({
       address: "0xhost",
       chainId: 5,
@@ -1018,9 +1033,213 @@ describe("a piece's index query through the host", () => {
 
     const anonymous = manager();
     await indexQueryFor(anonymous, {
+      reactorModule: off.reactorModule,
       signer: { app: { key: "did:key:zHost" }, user: {} },
-    } as unknown as InProcessReactorClientModule)(request, null);
+    } as unknown as InProcessReactorClientModule)(
+      request,
+      null,
+      undefined,
+      scope,
+    );
     expect(sentUser(anonymous)).toBeUndefined();
+  });
+
+  it("does not replace a missing run key, and forwards only the host's step bounds", async () => {
+    const m = manager();
+    const controller = new AbortController();
+    const forged = {
+      ...request,
+      user: signer.user,
+      indexRoute: "typed",
+      maxPageSize: 9999,
+      hostInitiated: true,
+    };
+    await indexQueryFor(m, off)(forged, keyless, controller.signal, {
+      ...scope,
+      hostInitiated: false,
+    });
+    expect(sentUser(m)).toEqual({
+      address: "0xrun",
+      chainId: 5,
+      networkId: "eip155",
+    });
+    expect(sentUser(m)).not.toHaveProperty("appKey");
+    expect(m.executeSubgraph).toHaveBeenCalledWith(request.subgraph, {
+      query: request.query,
+      variables: request.variables,
+      signal: controller.signal,
+      user: sentUser(m),
+      indexRoute: "workflow",
+      indexMaxPageSize: 7,
+    });
+  });
+
+  it.each([undefined, true, false])(
+    "rejects missing or conflicting caller evidence before lookup, enforcement=%s",
+    async (authEnforcement) => {
+      const m = manager();
+      const query = indexQueryFor(m, {
+        signer,
+        reactorModule: { featureFlags: { authEnforcement } },
+      } as unknown as InProcessReactorClientModule);
+      expect(await query(request, null)).toEqual(denied);
+      expect(
+        await query(request, { ...keyless, address: "0xdifferent" }),
+      ).toEqual(denied);
+      if (authEnforcement !== false)
+        expect(await query(request, null, undefined, scope)).toEqual(denied);
+      expect(m.executeSubgraph).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves safe errors, execution paths and relative order, and strips provider detail", async () => {
+    const m = manager();
+    const failed = new IndexQueryError("INDEX_INCOMPLETE");
+    const paths = [
+      ["a", "messages", 2, "key"],
+      ["b", "messages", 0],
+    ];
+    m.executeSubgraph.mockResolvedValue({
+      data: null,
+      errors: [
+        {
+          message: "ordinary",
+          extensions: { code: "OTHER", detail: "sensitive" },
+        },
+        ...paths.map((path) => ({
+          message: "sql",
+          path,
+          extensions: { ...failed.toJSON(), driver: "sensitive" },
+        })),
+        {
+          message: "sql",
+          extensions: {
+            ...new IndexQueryError("INDEX_INVALID_QUERY").toJSON(),
+          },
+        },
+      ],
+    });
+    const result = await indexQueryFor(m, off)(request, keyless);
+    expect(result).toEqual({
+      data: null,
+      errors: [
+        { message: "ordinary" },
+        ...paths.map((path) => ({
+          message: failed.message,
+          path,
+          extensions: {
+            code: failed.code,
+            repair: failed.repair,
+            retryable: false,
+          },
+        })),
+        {
+          message: new IndexQueryError("INDEX_INVALID_QUERY").message,
+          extensions: {
+            code: "INDEX_INVALID_QUERY",
+            repair: "inspectSignature",
+            retryable: false,
+          },
+        },
+      ],
+    });
+  });
+
+  it("keeps typed errors when an adapter throws its response, without leaking its cause", async () => {
+    const m = manager();
+    const query = indexQueryFor(m, off);
+    const problem = new IndexQueryError("INDEX_INCOMPLETE");
+    const errors = [
+      ["a", "messages", 3],
+      ["b", "messages", 4],
+    ].map((path) => ({
+      path,
+      message: "private",
+      extensions: { ...problem.toJSON(), detail: "secret" },
+    }));
+    m.executeSubgraph.mockRejectedValueOnce(
+      Object.assign(new Error("driver detail"), { errors }),
+    );
+    const failed = await query(request, keyless);
+    expect(failed).toMatchObject({
+      data: null,
+      errors: errors.map(({ path }) => ({
+        path,
+        message: problem.message,
+        extensions: {
+          code: "INDEX_INCOMPLETE",
+          repair: "checkFailure",
+          retryable: false,
+        },
+      })),
+    });
+    expect(JSON.stringify(failed)).not.toMatch(/private|secret|driver detail/);
+    m.executeSubgraph.mockRejectedValueOnce({
+      extensions: { code: "UNAUTHENTICATED" },
+    });
+    expect(await query(request, keyless)).toEqual(denied);
+    m.executeSubgraph.mockRejectedValueOnce({ code: "INDEX_TIMEOUT" });
+    expect(await query(request, keyless)).toMatchObject({
+      errors: [{ extensions: { code: "INDEX_UNAVAILABLE", retryable: false } }],
+    });
+  });
+
+  it.each([
+    {},
+    { data: null },
+    { data: [] },
+    {
+      data: {},
+      errors: [
+        {
+          message: "provider detail",
+          extensions: { code: "INDEX_TIMEOUT", retryable: false },
+        },
+      ],
+    },
+  ])(
+    "turns malformed answers into a closed transport failure",
+    async (answer) => {
+      const m = manager();
+      m.executeSubgraph.mockResolvedValue(answer);
+      expect(await indexQueryFor(m, off)(request, keyless)).toMatchObject({
+        data: null,
+        errors: [
+          {
+            extensions: {
+              code: "INDEX_UNAVAILABLE",
+              retryable: false,
+              repair: "stop",
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  it("keeps a valid empty result distinct from deadline expiry during execution", async () => {
+    const m = manager();
+    const controller = new AbortController();
+    const data = { mail: { version: "1", messages: [] } };
+    const query = indexQueryFor(m, off);
+    m.executeSubgraph.mockResolvedValueOnce({ data });
+    expect(await query(request, keyless)).toEqual({ data });
+    m.executeSubgraph.mockImplementationOnce(() => {
+      controller.abort();
+      return Promise.resolve({ data });
+    });
+    expect(await query(request, keyless, controller.signal)).toMatchObject({
+      data: null,
+      errors: [
+        {
+          extensions: {
+            code: "INDEX_TIMEOUT",
+            repair: "retryRead",
+            retryable: true,
+          },
+        },
+      ],
+    });
   });
 
   describe("a caller the policy gives no rows", () => {
@@ -1048,9 +1267,7 @@ describe("a piece's index query through the host", () => {
       )(request, runUser);
       expect(m.executeSubgraph).not.toHaveBeenCalled();
       expect(result.data).toBeNull();
-      expect(result.errors?.[0].message).toMatch(
-        /0xrun is not an admin of this host/,
-      );
+      expect(result).toEqual(denied);
     });
 
     it("refuses a run with nobody behind it", async () => {
@@ -1064,7 +1281,7 @@ describe("a piece's index query through the host", () => {
         adminOnly(["0xother"]),
       )(request, null);
       expect(m.executeSubgraph).not.toHaveBeenCalled();
-      expect(result.errors?.[0].message).toMatch(/no person behind it/);
+      expect(result).toEqual(denied);
     });
 
     // The real filter an index answers with, over the rows of a store.
@@ -1152,9 +1369,7 @@ describe("a piece's index query through the host", () => {
         sessionOfKey,
       )(request, sessionRun);
       expect(m.executeSubgraph).not.toHaveBeenCalled();
-      expect(result.errors?.[0].message).toMatch(
-        /acts as a host session of 0xrun, which administers nothing/,
-      );
+      expect(result).toEqual(denied);
       // The admin's own runs still read.
       await indexQueryFor(
         m,
@@ -1220,7 +1435,7 @@ describe("a piece's index query through the host", () => {
         errors: [{ message: "nope", extensions: { code: "X" } }],
       }),
     };
-    const result = await indexQueryFor(m, undefined)(request, null);
+    const result = await indexQueryFor(m, undefined)(request, keyless);
     expect(result).toEqual({ data: null, errors: [{ message: "nope" }] });
   });
 });

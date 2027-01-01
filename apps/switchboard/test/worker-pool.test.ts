@@ -1,5 +1,5 @@
 import type { ILogger } from "document-model";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -242,6 +242,34 @@ describe("buildWorkerDbConfig", () => {
 });
 
 describe("resolveWorkerModelSources", () => {
+  it("preserves the declared owner of local and versioned package indexes", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ph-model-owner-"));
+    const entry = path.join(dir, "models.mjs");
+    try {
+      writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({
+          name: "@example/invoices",
+          exports: { "./document-models": "./models.mjs" },
+        }),
+      );
+      writeFileSync(entry, "export const indexes = {};");
+      const sources = await resolveWorkerModelSources(
+        [dir, "@example/mail@1.2.3"],
+        stubLogger(),
+        {
+          resolveRemote: () => Promise.resolve(entry),
+        },
+      );
+      expect(sources.slice(-2)).toEqual([
+        { filePath: entry, packageName: "@example/invoices" },
+        { filePath: entry, packageName: "@example/mail" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("resolves the base specifiers to existing files", async () => {
     const sources = await resolveWorkerModelSources([], stubLogger());
     expect(sources).toHaveLength(4);

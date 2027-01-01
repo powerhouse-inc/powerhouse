@@ -1,7 +1,6 @@
 // /mcp on a booted Switchboard with document permissions: the official MCP
 // client over HTTP and GraphQL, as callers holding real did:key bearers.
 import { mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { addFolder } from "@powerhousedao/shared/document-drive";
@@ -10,36 +9,7 @@ import type { ILogger } from "document-model";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SwitchboardReactor } from "../src/types.js";
 import { bootSwitchboard } from "./boot-helpers.js";
-
-// The SDK is reactor-mcp's dependency; the switchboard does not declare it.
-const sdk = createRequire(
-  new URL("../../../packages/reactor-mcp/package.json", import.meta.url),
-);
-type ToolResult = {
-  structuredContent?: unknown;
-  isError?: boolean;
-  content?: unknown;
-};
-type McpClient = {
-  connect(transport: unknown): Promise<void>;
-  listTools(): Promise<{ tools: { name: string }[] }>;
-  callTool(request: {
-    name: string;
-    arguments: Record<string, unknown>;
-  }): Promise<ToolResult>;
-  close(): Promise<void>;
-};
-const { Client } = sdk("@modelcontextprotocol/sdk/client/index.js") as {
-  Client: new (info: { name: string; version: string }) => McpClient;
-};
-const { StreamableHTTPClientTransport } = sdk(
-  "@modelcontextprotocol/sdk/client/streamableHttp.js",
-) as {
-  StreamableHTTPClientTransport: new (
-    url: URL,
-    options: { requestInit: RequestInit },
-  ) => unknown;
-};
+import { withMcpClient, type ToolResult } from "./mcp-client.js";
 
 const ADMIN = "0x1111111111111111111111111111111111111111";
 const READER = "0x2222222222222222222222222222222222222222";
@@ -188,7 +158,7 @@ afterAll(async () => {
     else process.env[name] = value;
   }
   await rm(tempRoot, { recursive: true, force: true });
-});
+}, 60_000);
 
 async function withClient<T>(
   caller: Caller,
@@ -196,19 +166,7 @@ async function withClient<T>(
     call: (name: string, args?: object) => Promise<ToolResult>,
   ) => Promise<T>,
 ): Promise<T> {
-  const client = new Client({ name: "boot-mcp-auth", version: "1.0.0" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${base()}/mcp`), {
-      requestInit: { headers: authorization(caller) },
-    }),
-  );
-  try {
-    return await run((name, args = {}) =>
-      client.callTool({ name, arguments: args as Record<string, unknown> }),
-    );
-  } finally {
-    await client.close();
-  }
+  return withMcpClient(base(), authorization(caller), run);
 }
 
 const forbiddenTool = (result: ToolResult) =>

@@ -1,6 +1,7 @@
 import type { ResolvedPlugin } from "@powerhousedao/host-core";
 import type {
   IInspector,
+  IndexHostPolicy,
   InProcessReactorClientModule,
   IReactorClient,
   JwtHandler,
@@ -11,6 +12,7 @@ import type {
 import type {
   AttachmentReferenceProjectionCapability,
   HostValidationMode,
+  IndexRoutesConfig,
 } from "@powerhousedao/reactor-api";
 import type { IErasureService } from "@powerhousedao/reactor-privacy";
 import type { PrivacyOptions } from "./privacy.mjs";
@@ -280,6 +282,13 @@ export type StartServerOptions = {
 
 /** What a switchboard is started with that is not a setting. */
 export type SwitchboardDeps = {
+  /** Policy services for the routes approved by the host's indexes configuration. */
+  indexAccess?: Pick<
+    IndexRoutesConfig,
+    "admit" | "authorize" | "authorizationRevision" | "resolvePolicy"
+  >;
+  /** Storage and visibility policy when Switchboard creates the reactor. */
+  indexPolicy?: IndexHostPolicy;
   logger?: ILogger;
   /** See {@link StartServerOptions.reactor}. */
   reactor?: InProcessReactorClientModule;

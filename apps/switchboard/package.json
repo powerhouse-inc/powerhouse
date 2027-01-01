@@ -137,7 +137,6 @@
     "document-model": "workspace:*",
     "dotenv": "^16.4.7",
     "express": "^4.22.1",
-    "graphql": "catalog:",
     "graphql-tag": "catalog:",
     "kysely": "catalog:",
     "kysely-pglite-dialect": "catalog:",
@@ -154,6 +153,7 @@
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "concurrently": "catalog:",
+    "graphql": "catalog:",
     "nodemon": "catalog:",
     "react": "catalog:",
     "tsdown": "catalog:",
@@ -161,6 +161,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
+    "graphql": "^16",
     "react": ">=19.0.0",
     "vite": "^8.0.0"
   },

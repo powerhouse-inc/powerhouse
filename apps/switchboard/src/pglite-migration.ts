@@ -146,8 +146,7 @@ export async function migratePgliteDir(
 
   try {
     const currentMod = await loadPGliteModule(CURRENT_PG_MAJOR);
-    const CurrentPGlite = (currentMod as unknown as { PGlite: PGliteCtor })
-      .PGlite;
+    const CurrentPGlite = currentMod.PGlite;
     // Stock NodeFS never syncs to the host; one pass after close does.
     const pg = new CurrentPGlite(dataDir, { relaxedDurability: false });
     try {
@@ -161,6 +160,9 @@ export async function migratePgliteDir(
       }
       try {
         await pg.exec(sql);
+        const { finalizePGliteIndexMigration } =
+          await import("@powerhousedao/reactor");
+        await finalizePGliteIndexMigration(pg);
       } catch (execErr) {
         logRestoreFailure(dataDir, sql, execErr, logger);
         throw execErr;

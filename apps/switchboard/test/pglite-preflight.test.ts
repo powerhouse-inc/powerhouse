@@ -1,4 +1,7 @@
 import { createDurableNodeFs } from "@powerhousedao/reactor-api/pglite-node";
+import { runMigrations, type StorageDatabase } from "@powerhousedao/reactor";
+import { Kysely } from "kysely";
+import { PGliteDialect } from "kysely-pglite-dialect";
 import type { ILogger } from "document-model";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -161,6 +164,81 @@ describe("runPglitePreflight", () => {
         expect.stringContaining("Migrating"),
       );
       expect(await countRows(dir, 17)).toBe(ROWS);
+    },
+    BOOT_TIMEOUT,
+  );
+
+  it(
+    "moves managed indexes to the new transaction clock without changing an interrupted retry",
+    async () => {
+      const dir = path.join(root, "indexed");
+      const { PGlite: Legacy } = await loadPGliteModule(16);
+      const Base = await loadNodeFsClass(16);
+      const source = new Legacy({ fs: new Base(dir) });
+      const db = new Kysely<StorageDatabase>({
+        dialect: new PGliteDialect(source),
+      });
+      try {
+        expect((await runMigrations(db, "books")).error).toBeUndefined();
+        await source.exec(`
+          create table public."IndexAdvance" (id int);
+          insert into public."IndexAdvance" values (42);
+          insert into books."IndexCatalog" (generation,identity,digest,binding,plan,status)
+            values ('g','id','digest','binding','{}','active');
+          insert into books."IndexInput" (generation,alias,"documentId",branch,"lastCapture",outcome)
+            values ('g','self','book','main','980001','published');
+          insert into books."IndexAdvance" ("documentId",branch,scope,through,writer)
+            values ('book','main','auth',1,'980001');
+          insert into books."IndexAction" ("operationId",actor,binding,action,request,payload,generation,outcome,"retryCut","retryThrough","retryAfter")
+            values ('op','operator','binding','retry','r','{}','g','running','980003:980005:980003',5,1);
+          insert into books."IndexRetryTicket" (generation,input,entered,departed)
+            values ('g','first','980001',null),('g',null,'980001','980005'),
+              ('g',null,'980001','980002'),('g','concurrent','980003',null),
+              ('g','last','980004',null);
+        `);
+      } finally {
+        await db.destroy();
+        await source.close();
+      }
+      await fs.rm(path.join(dir, "postmaster.pid"), { force: true });
+
+      const majors = await runPglitePreflight({
+        dirs: [dir],
+        migratePglite: true,
+        inMemory: false,
+        logger,
+      });
+      expect(majors.get(dir)).toBe(17);
+      const { PGlite: Current } = await loadPGliteModule(17);
+      const target = new Current(dir);
+      try {
+        const read = async (statement: string) =>
+          (await target.query(statement)).rows;
+        expect(await read('select * from public."IndexAdvance"')).toEqual([
+          { id: 42 },
+        ]);
+        expect(await read('select writer from books."IndexAdvance"')).toEqual(
+          [],
+        );
+        expect(
+          await read('select outcome, "lastCapture" from books."IndexInput"'),
+        ).toEqual([{ outcome: "published", lastCapture: null }]);
+        const tickets = await read(`
+          select pg_visible_in_snapshot(entered,"retryCut"::pg_snapshot)
+            and (departed is null or not pg_visible_in_snapshot(departed,"retryCut"::pg_snapshot)) as original,
+            pg_visible_in_snapshot(entered,pg_current_snapshot())
+            and (departed is null or not pg_visible_in_snapshot(departed,pg_current_snapshot())) as current
+          from books."IndexRetryTicket" join books."IndexAction" using (generation)
+          where ticket>"retryAfter" and ticket<="retryThrough" order by ticket`);
+        expect(tickets).toEqual([
+          { original: true, current: false },
+          { original: false, current: false },
+          { original: false, current: true },
+          { original: true, current: true },
+        ]);
+      } finally {
+        await target.close();
+      }
     },
     BOOT_TIMEOUT,
   );

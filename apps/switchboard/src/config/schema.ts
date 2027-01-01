@@ -23,6 +23,38 @@ const positiveInt = z.number().int().min(1);
 const nonNegative = z.number().min(0);
 const positive = z.number().positive();
 
+const indexName = z.string().min(1);
+const indexId = z.union([
+  z.tuple([indexName, positiveInt, indexName]).readonly(),
+  z.tuple([indexName, indexName]).readonly(),
+]);
+const indexRoute = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("graphql"),
+    fields: z.array(z.tuple([indexName, indexName]).readonly()).readonly(),
+  }),
+  z.strictObject({
+    kind: z.enum(["typed", "workflow", "tool", "routed"]),
+    plans: z.array(indexId).readonly(),
+  }),
+]);
+const indexesSchema = z.strictObject({
+  routes: z.array(indexRoute).readonly().optional(),
+  audiences: z
+    .record(
+      indexName,
+      z.strictObject({ policy: indexName, version: positiveInt }),
+    )
+    .optional(),
+  limits: z
+    .strictObject({
+      fields: positiveInt.optional(),
+      pageSize: positiveInt.optional(),
+      timeoutMs: positiveInt.optional(),
+    })
+    .optional(),
+});
+
 const serverSchema = z.object({
   port: port.default(4001),
   strictPort: z.boolean().default(false),
@@ -357,6 +389,7 @@ const driveSchema = z.looseObject({
 export const switchboardConfigSchema = z.object({
   logLevel: z.enum(SWITCHBOARD_LOG_LEVELS).default("info"),
   server: serverSchema.prefault({}),
+  indexes: indexesSchema.optional(),
   storage: storageSchema.prefault({}),
   protocol: protocolSchema.prefault({}),
   telemetry: telemetrySchema.prefault({}),
@@ -480,7 +513,7 @@ export type ReactorApiSectionsMatch = [
   Assert<
     Pick<
       SwitchboardConfig,
-      "server" | "auth" | "inspection" | "attachments"
+      "server" | "auth" | "inspection" | "attachments" | "indexes"
     > extends ReactorApiConfig
       ? true
       : false

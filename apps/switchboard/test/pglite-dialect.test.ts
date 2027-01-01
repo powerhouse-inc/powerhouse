@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   IN_MEMORY_PGLITE_STORAGE_FACTS,
   PGLITE_PATH_STORAGE_FACTS,
+  PGliteSessionPoisonedError,
+  PGliteStatementTimeoutError,
   POSTGRES_STORAGE_FACTS,
 } from "@powerhousedao/reactor";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -246,14 +248,14 @@ describe("a poisoned reactor PGlite session", () => {
 
     const pglite = new PGlite();
     const dead = new Proxy(pglite, {
-      get(target, prop, receiver) {
+      get(target, prop) {
         if (prop === "query") {
           return (text: string, params?: unknown[]) =>
             /dead_call/.test(text)
               ? new Promise(() => undefined)
               : target.query(text, params);
         }
-        const value = Reflect.get(target, prop, receiver) as unknown;
+        const value = Reflect.get(target, prop) as unknown;
         return typeof value === "function"
           ? (value as (...args: unknown[]) => unknown).bind(target)
           : value;
@@ -266,10 +268,17 @@ describe("a poisoned reactor PGlite session", () => {
       }),
     });
 
-    await expect(sql`select 1 as dead_call`.execute(db)).rejects.toThrow();
-
-    expect(proc.kill).toHaveBeenCalledWith(1234, "SIGTERM");
-    expect(proc.exitCode).toBe(1);
-    await pglite.close();
+    try {
+      const query = sql`select 1 as dead_call`.execute(db);
+      await expect(query).rejects.toBeInstanceOf(PGliteSessionPoisonedError);
+      await expect(query).rejects.toHaveProperty(
+        "cause",
+        expect.any(PGliteStatementTimeoutError),
+      );
+      expect(proc.kill).toHaveBeenCalledExactlyOnceWith(1234, "SIGTERM");
+      expect(proc.exitCode).toBe(1);
+    } finally {
+      await pglite.close();
+    }
   });
 });

@@ -662,6 +662,11 @@ async function captureInSentry(error: unknown): Promise<void> {
   Sentry.captureException(error);
 }
 
+interface OpeningSwitchboard {
+  stores?: StoresOpening;
+  abort?: () => Promise<void>;
+}
+
 async function initServer(
   requestedPort: number,
   options: StartServerOptions,
@@ -669,9 +674,19 @@ async function initServer(
   renown: IRenown | null,
   renownConfig: ResolvedRenownConfig,
   reportError: (error: unknown) => void,
-  /** Filled in once the stores start, for a boot that fails after that. */
-  opening: { stores?: StoresOpening },
+  opening: OpeningSwitchboard,
+  {
+    indexPolicy,
+    indexAccess,
+  }: Pick<SwitchboardDeps, "indexPolicy" | "indexAccess">,
 ) {
+  const indexes = {
+    ...structuredClone(config.indexes),
+    authorizationRevision: indexAccess?.authorizationRevision,
+    admit: indexAccess?.admit,
+    authorize: indexAccess?.authorize,
+    resolvePolicy: indexAccess?.resolvePolicy,
+  };
   const {
     dev,
     packages = [],
@@ -929,6 +944,7 @@ async function initServer(
     {
       attachmentReferenceWriter,
       upgradeManifests,
+      indexPackages,
       readModelDb,
     }: ClientInitializerDependencies,
   ) => {
@@ -1053,6 +1069,8 @@ async function initServer(
       reactorBuilder.withInstrumentedPool(poolInstrumentation);
     }
 
+    if (indexPolicy) reactorBuilder.withIndexPolicy(indexPolicy);
+    reactorBuilder.withModelIndexes(...indexPackages);
     const clientBuilder = new ReactorClientBuilder().withReactorBuilder(
       reactorBuilder,
     );
@@ -1218,6 +1236,13 @@ async function initServer(
       throw error;
     }
 
+    ownedReactorModule = module;
+    if (bootAborted) {
+      await abortBoot();
+      throw new Error(
+        "Switchboard startup stopped while the reactor was opening.",
+      );
+    }
     if (module.reactorModule) {
       const instrumentation = new ReactorInstrumentation(module.reactorModule);
       instrumentation.start();
@@ -1231,7 +1256,6 @@ async function initServer(
       readModel: nodeView,
     });
 
-    ownedReactorModule = module;
     if (legacyRemotesLeft) await stopLegacyRemoteDrives(module, logger);
     if (options.fatalErrorShutdown) {
       installFatalErrorShutdown(logger);
@@ -1262,14 +1286,6 @@ async function initServer(
         "Aborting boot: permission tables backfill failed: @error",
         error,
       );
-      try {
-        await module.reactorModule?.shutdown();
-      } catch (shutdownError) {
-        logger.error(
-          "Aborting boot: reactor shutdown failed: @error",
-          shutdownError,
-        );
-      }
       throw error;
     }
 
@@ -1297,13 +1313,28 @@ async function initServer(
     };
   };
 
+  let vite: ViteDevServer | undefined;
+  let closingVite: Promise<void> | undefined;
+  const closeVite = () =>
+    (closingVite ??= (async () => {
+      try {
+        await vite?.close();
+      } catch (error) {
+        logger.error("Could not close the dev server: @error", error);
+      }
+    })());
+
   // Tear down a partially booted stack in the reactor's own order: reactor
   // first, then the api's HTTP/WS/db handles, then the database pool. An
   // owned reactor goes through its module's shutdown, so the other hooks run
   // too and a later signal joins this teardown instead of repeating it.
-  const abortBoot = async (api: { dispose: () => Promise<void> }) => {
+  let bootAborted = false;
+  const abortBoot = async () => {
+    bootAborted = true;
+    settleInProcessRenown(undefined);
+    const api = apiRef.current;
     let disposed: Promise<void> | undefined;
-    const disposeApi = () => (disposed ??= api.dispose());
+    const disposeApi = () => (disposed ??= api?.dispose() ?? Promise.resolve());
     apiRef.current = { dispose: disposeApi };
     const owned = ownedReactorModule;
     if (owned?.reactorModule) {
@@ -1325,6 +1356,7 @@ async function initServer(
     } catch (error) {
       logger.error("Aborting boot: api dispose failed: @error", error);
     }
+    await closeVite();
   };
 
   // Whether this switchboard serves the renown read model is known once the
@@ -1345,8 +1377,8 @@ async function initServer(
 
   const reporting = { logger, report: reportError };
 
-  // import Vite loader only if dev mode is enabled
-  let vite: ViteDevServer | undefined;
+  // Own Vite as soon as it starts, including failure inside loader construction.
+  opening.abort = abortBoot;
   let viteLoader: VitePackageLoader | undefined;
   if (dev) {
     const { VitePackageLoader, createViteLogger, startViteServer } =
@@ -1447,6 +1479,7 @@ async function initServer(
       https: options.https,
       packageLoaders: packageLoaders.length > 0 ? packageLoaders : undefined,
       packages: packages,
+      indexes,
       modelsOnlyPackages,
       devProject: dev ? basePath : undefined,
       processorConfig: options.processorConfig,
@@ -1500,17 +1533,9 @@ async function initServer(
     // Credentials are checked from the first request, before the router update
     // that readiness waits for: the read model gets its handler now.
     if (!manager.hasSubgraphHandler(RENOWN_READ_MODEL_SUBGRAPH)) {
-      try {
-        await manager.updateRouter(true);
-      } catch (error) {
-        settleInProcessRenown(undefined);
-        await abortBoot(api);
-        throw error;
-      }
+      await manager.updateRouter(true);
     }
     if (!manager.hasSubgraphHandler(RENOWN_READ_MODEL_SUBGRAPH)) {
-      settleInProcessRenown(undefined);
-      await abortBoot(api);
       throw new Error(
         `A loaded package registers the "${RENOWN_READ_MODEL_SUBGRAPH}" subgraph, but it has no handler: credentials cannot be checked against it.`,
       );
@@ -1668,7 +1693,6 @@ async function initServer(
     // Privacy starts ahead of workflows here, so a workflows failure finds
     // it running.
     await (pluginHost.ctx.privacy as RunningPrivacy | undefined)?.stop();
-    await abortBoot(api);
     throw error;
   }
 
@@ -1687,14 +1711,24 @@ async function initServer(
   if (ownedReactorModule?.reactorModule && config.telemetry.memory.enabled) {
     memoryTelemetry.start();
   }
+  const disposeServer = async () => {
+    try {
+      await api.dispose();
+    } finally {
+      await closeVite();
+    }
+  };
   let apiDrained: Promise<void> | undefined;
   const drainApi = () =>
     (apiDrained ??= (async () => {
       stopCatchUpLoad();
       stopTimingLog();
       memoryTelemetry.stop();
-      await pluginHost.observe("onShutdown");
-      await api.dispose();
+      try {
+        await pluginHost.observe("onShutdown");
+      } finally {
+        await disposeServer();
+      }
     })());
   apiRef.current = { dispose: drainApi };
   // An owned reactor's shutdown drains the api through the hook above, in the
@@ -1955,6 +1989,11 @@ export const startSwitchboard = async (
   deps: SwitchboardDeps = {},
 ): Promise<SwitchboardReactor> => {
   assertConfigShape(input);
+  if (deps.reactor && deps.indexPolicy) {
+    throw new Error(
+      "Configure indexPolicy on the supplied reactor before starting Switchboard.",
+    );
+  }
   const configPath = resolveConfigPath(input.configFile);
   const fileConfig = getConfig(configPath);
   // The file's auth lies under the env and the caller, as under the env vars.
@@ -2063,7 +2102,7 @@ export const startSwitchboard = async (
     ((error: unknown) => {
       void captureInSentry(error);
     });
-  const opening: { stores?: StoresOpening } = {};
+  const opening: OpeningSwitchboard = {};
   try {
     return await initServer(
       serverPort,
@@ -2073,8 +2112,10 @@ export const startSwitchboard = async (
       renownConfig,
       reportError,
       opening,
+      deps,
     );
   } catch (e) {
+    await opening.abort?.();
     await opening.stores?.close();
     await captureInSentry(e);
     if (StoredDocumentsRefusedError.isError(e)) {

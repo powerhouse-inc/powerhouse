@@ -232,9 +232,28 @@ export async function resolveWorkerModelSources(
       );
       continue;
     }
-    sources.push({ filePath });
+    const packageName = await sourcePackageName(identifier);
+    sources.push({ filePath, ...(packageName && { packageName }) });
   }
   return sources;
+}
+
+async function sourcePackageName(
+  identifier: string,
+): Promise<string | undefined> {
+  if (!isFsPath(identifier)) {
+    const { packageName } = splitSpecifier(identifier);
+    const version = packageName.indexOf("@", 1);
+    return version < 0 ? packageName : packageName.slice(0, version);
+  }
+  try {
+    const manifest = JSON.parse(
+      await readFile(path.join(identifier, "package.json"), "utf8"),
+    ) as { name?: unknown };
+    return typeof manifest.name === "string" ? manifest.name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 async function resolveRemoteSafely(

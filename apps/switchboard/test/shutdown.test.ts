@@ -5,6 +5,8 @@ import {
   type Database,
   type InProcessReactorClientModule,
 } from "@powerhousedao/reactor";
+import { getDbClient } from "@powerhousedao/reactor-api";
+import { ThreadedPGlite } from "@powerhousedao/reactor-api/pglite-node";
 import type { HostPlugin, ResolvedPlugin } from "@powerhousedao/host-core";
 import type { ILogger } from "document-model";
 import { Kysely } from "kysely";
@@ -121,7 +123,10 @@ describe("SwitchboardReactor.shutdown", () => {
     switchboard = await bootSwitchboard(
       {
         server: { port: 0 },
-        storage: { readModel: { url: join(tempRoot, "read-model") } },
+        storage: {
+          readModel: { url: join(tempRoot, "read-model") },
+          pglite: { workers: true },
+        },
         features: { workflows: false, mcp: false },
         packages: { disableLocal: true },
         identity: { keypairPath: join(tempRoot, "identity.json") },
@@ -250,7 +255,7 @@ describe("SwitchboardReactor.shutdown", () => {
     expect(reactor.destroy).toHaveBeenCalledTimes(1);
   }, 60_000);
 
-  it("drains the api once and leaves a caller-provided reactor running", async () => {
+  it("waits for the read worker once and leaves a caller-provided reactor running", async () => {
     const database = new Kysely<Database>({
       dialect: new PGliteDialect(new PGlite()),
     });
@@ -265,18 +270,42 @@ describe("SwitchboardReactor.shutdown", () => {
     const callerModule = caller.reactorModule;
     if (!callerModule) throw new Error("caller built no reactor module");
 
+    let destroyingPool: Promise<void> | undefined;
     try {
       const sb = await start(caller);
       const kill = vi.spyOn(callerModule.reactor, "kill");
       const dispose = vi.spyOn(apiOf(sb), "dispose");
+      const { knex, pglite } = getDbClient(join(tempRoot, "read-model"), () => {
+        throw new Error("missing read-model store");
+      });
+      if (!(pglite instanceof ThreadedPGlite)) throw new Error("no worker");
+      const exited = vi.fn();
+      pglite.onExit(exited);
+
+      // Simulate Knex's pool reaching its destroy timeout during the checkpoint.
+      const closing = Promise.withResolvers<void>();
+      const close = pglite.close.bind(pglite);
+      vi.spyOn(pglite, "close").mockImplementationOnce(() => {
+        const checkpoint = close();
+        closing.resolve();
+        return checkpoint;
+      });
+      const destroy = knex.destroy.bind(knex);
+      vi.spyOn(knex, "destroy").mockImplementationOnce(() => {
+        destroyingPool = destroy();
+        return closing.promise;
+      });
 
       await Promise.all([sb.shutdown(), sb.shutdown()]);
+      expect(exited).toHaveBeenCalledExactlyOnceWith(null);
+      await sb.shutdown();
 
       expect(dispose).toHaveBeenCalledTimes(1);
       expect(kill).not.toHaveBeenCalled();
+      expect((await caller.read.find({ ids: ["absent"] })).results).toEqual([]);
       expect(await portIsFree(sb.port)).toBe(true);
     } finally {
-      await callerModule.shutdown();
+      await Promise.all([destroyingPool, callerModule.shutdown()]);
     }
   }, 60_000);
 });

@@ -24,6 +24,11 @@ A powerful document-driven server that provides a unified API for managing and s
 - Redis (optional, for caching)
 - PostgreSQL (optional, for persistent storage)
 
+When you embed Switchboard, install `graphql@^16` in the host project. Check
+`pnpm why graphql` if Mercurius fails to recognize schema types. Switchboard,
+Reactor API and Mercurius must load the same GraphQL instance. Remove conflicting
+overrides and deduplicate the lockfile before restarting the host.
+
 ### Local Development
 
 ```bash

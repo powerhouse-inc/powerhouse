@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
+  mergeSwitchboardConfig,
   switchboardConfigLayerSchema,
   switchboardConfigSchema,
   type SwitchboardConfigInput,
@@ -232,5 +233,45 @@ describe("switchboardConfigLayerSchema", () => {
       { io: "input" },
     );
     expect(schema).toMatchObject({ additionalProperties: false });
+  });
+});
+
+describe("host index approvals", () => {
+  const indexes = {
+    routes: [
+      { kind: "typed", plans: [["acme/invoice", 1, "byBalance"]] },
+      { kind: "workflow", plans: [["@acme/billing", "byCountry"]] },
+      { kind: "graphql", fields: [["billing", "BillingQueries.invoices"]] },
+    ],
+    audiences: { finance: { policy: "billing", version: 1 } },
+    limits: { pageSize: 10, fields: 2, timeoutMs: 500 },
+  } as const;
+
+  it("preserves host approvals without creating defaults or merging old approvals", () => {
+    expect(switchboardConfigSchema.parse({}).indexes).toBeUndefined();
+    const layer = switchboardConfigLayerSchema().parse({ indexes });
+    expect(switchboardConfigSchema.parse(layer).indexes).toEqual(indexes);
+    expect(
+      mergeSwitchboardConfig(layer, { indexes: { routes: [] } }).indexes,
+    ).toEqual({ routes: [] });
+  });
+
+  it.each([
+    { routes: [{ kind: "other", plans: [] }] },
+    { routes: [{ kind: "typed", plans: [["acme/invoice", 0, "byBalance"]] }] },
+    { routes: [{ kind: "graphql", fields: [["billing"]] }] },
+    { routes: [{ kind: "graphql", fields: [], plans: [] }] },
+    { audiences: { finance: { policy: "billing" } } },
+    { audiences: { finance: { policy: "billing", version: 0 } } },
+    { limits: { timeoutMs: 0 } },
+    { admit: () => true },
+    { authorize: () => true },
+  ])("rejects malformed or executable approvals in host files %o", (value) => {
+    expect(
+      switchboardConfigLayerSchema().safeParse({ indexes: value }).success,
+    ).toBe(false);
+    expect(switchboardConfigSchema.safeParse({ indexes: value }).success).toBe(
+      false,
+    );
   });
 });
