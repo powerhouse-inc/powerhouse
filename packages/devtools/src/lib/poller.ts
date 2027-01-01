@@ -12,16 +12,25 @@ export type PollRun = (signal: AbortSignal) => Promise<number | undefined>;
 export class Poller {
   #run: PollRun;
   #controller: AbortController | undefined;
-  #timer: ReturnType<typeof setTimeout> | undefined;
+  #timer: { id: ReturnType<typeof setTimeout>; wait: number } | undefined;
   #inFlight = false;
+  #frame: number | undefined;
 
   constructor(run: PollRun) {
     this.#run = run;
   }
 
   start(): void {
+    if (this.#controller) return;
     this.#controller = new AbortController();
-    document.addEventListener("visibilitychange", this.#onVisibilityChange);
+    const { signal } = this.#controller;
+    document.addEventListener("visibilitychange", this.#onVisibilityChange, {
+      signal,
+    });
+    const navigation = "navigation" in window && window.navigation;
+    if (navigation instanceof EventTarget) {
+      navigation.addEventListener("navigate", this.#onNavigate, { signal });
+    }
     void this.#poll();
   }
 
@@ -29,31 +38,56 @@ export class Poller {
     this.#controller?.abort();
     this.#controller = undefined;
     this.#inFlight = false;
-    clearTimeout(this.#timer);
-    document.removeEventListener("visibilitychange", this.#onVisibilityChange);
+    this.#cancelScheduled();
   }
 
+  #cancelScheduled(): void {
+    clearTimeout(this.#timer?.id);
+    this.#timer = undefined;
+    if (this.#frame !== undefined) {
+      cancelAnimationFrame(this.#frame);
+      this.#frame = undefined;
+    }
+  }
+
+  #schedule(wait: number): void {
+    this.#cancelScheduled();
+    const id = setTimeout(() => {
+      // WebKit keeps timers running while it reloads a visible tab. It
+      // resumes frames when the old tab can start requests again.
+      this.#frame = requestAnimationFrame(() => {
+        this.#frame = undefined;
+        void this.#poll();
+      });
+    }, wait);
+    this.#timer = { id, wait };
+  }
+
+  #onNavigate = (event: Event): void => {
+    if ("navigationType" in event && event.navigationType === "reload") {
+      // Firefox can keep painting while a reload interrupts pending reads.
+      if (this.#timer) this.#schedule(this.#timer.wait);
+    }
+  };
+
   #onVisibilityChange = (): void => {
-    if (pageHidden()) clearTimeout(this.#timer);
+    if (pageHidden()) this.#cancelScheduled();
     else void this.#poll();
   };
 
   async #poll(): Promise<void> {
     const controller = this.#controller;
     if (!controller || this.#inFlight || pageHidden()) return;
-    clearTimeout(this.#timer);
+    this.#cancelScheduled();
     this.#inFlight = true;
     const wait = await this.#run(controller.signal);
     if (controller.signal.aborted) return;
     this.#inFlight = false;
     if (wait === undefined) {
       // Showing the page again would get the same answer.
-      document.removeEventListener(
-        "visibilitychange",
-        this.#onVisibilityChange,
-      );
+      this.stop();
     } else if (!pageHidden()) {
-      this.#timer = setTimeout(() => void this.#poll(), wait);
+      this.#schedule(wait);
     }
   }
 }

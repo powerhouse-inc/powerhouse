@@ -6,6 +6,16 @@
 
 const CONTEXT = `Run commands from the project root; without \`ph\` on the PATH, use \`pnpm exec ph-cli\` or \`npx ph-cli\`.`;
 
+export function indexSubgraphPrompt(folder: string, preview: string): string {
+  return [
+    `Review the removed defineIndexSubgraph usage in \`${folder}/\` and the other index subgraphs in this package. Run \`${preview}\` from the package root.`,
+    "Read the fields and diagnostics in the powerhouse.index-migration report. Identify each source, document ID, drive, access rule, order, bound and output column. Keep the exported class names and GraphQL contract.",
+    "Use the previous release in isolation to record the canonical SDL and synthetic caller cases, including saved queries and workflow requests. Never use production data or credentials.",
+    "Stage reviewed model plans and Subgraph classes using schema.indexQueries outside discovery. Run the preview again with `--index-mappings ./migration/indexes.json`. Explain any missing proof or refusal. A mapping cannot override a failed check.",
+    'Show me the diff and the planDigest only for a ready report with schema and operations both passed. Apply only an authorized plan with `ph migrate --subgraphs --json --index-mappings ./migration/indexes.json --expect-plan "$planDigest"`. Verify that a repeat is unchanged and check the release baseline before deploying.',
+  ].join("\n\n");
+}
+
 const BEFORE = [
   `Steps (don't ask me first; stop only where this prompt says to):`,
   `1. If git shows uncommitted changes, stop and tell me.`,

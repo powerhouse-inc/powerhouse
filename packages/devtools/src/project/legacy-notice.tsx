@@ -94,19 +94,21 @@ function Migration({
           onChange={setWay}
         />
         {way === "command" ? (
-          <label
-            data-testid="ph-legacy-dry-run"
-            className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[12px] text-muted-foreground"
-          >
-            <Checkbox
-              checked={dryRun}
-              onCheckedChange={setDryRun}
-              className="size-3.5"
-            />
-            <span>
-              Preview first with <Mono>--dry-run</Mono>
-            </span>
-          </label>
+          migration.previewOnly ? null : (
+            <label
+              data-testid="ph-legacy-dry-run"
+              className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[12px] text-muted-foreground"
+            >
+              <Checkbox
+                checked={dryRun}
+                onCheckedChange={setDryRun}
+                className="size-3.5"
+              />
+              <span>
+                Preview first with <Mono>--dry-run</Mono>
+              </span>
+            </label>
+          )
         ) : (
           <Button
             variant="outline"

@@ -827,18 +827,33 @@ describe("Build › Subgraphs › a legacy subgraph", () => {
     expect(prompt).not.toContain("registerSubgraphInstance");
   });
 
-  it("shows an index subgraph's notice, with no command and no prompt", async () => {
+  it("offers only a package preview and a parity-aware prompt for the removed helper", async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
     serve({ authoring: "legacy", legacyKind: "index-subgraph" });
     await open("subgraphs");
     expect(rowTag()?.title).toBe("Legacy subgraph");
     expect(headerTag()?.textContent).toBe("Legacy subgraph");
-    expect(within(notice()).getByTestId("ph-legacy-note").textContent).toBe(
-      "Built with defineIndexSubgraph, which ph migrate does not convert. It keeps working as it is.",
+    expect(
+      within(notice()).getByTestId("ph-legacy-note").textContent,
+    ).toContain("This host rejects defineIndexSubgraph");
+    expect(within(notice()).getByTestId("ph-command").textContent).toContain(
+      "ph migrate --subgraphs --dry-run --json",
     );
-    expect(within(notice()).queryByTestId("ph-command")).toBeNull();
-    expect(within(notice()).queryByTestId("ph-legacy-way")).toBeNull();
-    expect(within(notice()).queryByTestId("ph-legacy-copy-prompt")).toBeNull();
-    expect(within(notice()).queryByTestId("ph-legacy-prompt")).toBeNull();
+    expect(within(notice()).queryByTestId("ph-legacy-dry-run")).toBeNull();
+    click(
+      within(notice())
+        .getAllByTestId("ph-legacy-way")
+        .find((way) => way.dataset.way === "agent")!,
+    );
+    click(within(notice()).getByTestId("ph-legacy-copy-prompt"));
+    const prompt = writeText.mock.lastCall?.[0];
+    expect(prompt).toContain("subgraphs/invoice-stats/");
+    expect(prompt).toContain("schema.indexQueries");
+    expect(prompt).toContain("synthetic caller");
+    expect(prompt).toContain("--index-mappings");
+    expect(prompt).toContain("--expect-plan");
+    expect(prompt).toContain("schema and operations both passed");
   });
 
   it("offers a plain-object subgraph a prompt to write the class by hand, and no command", async () => {

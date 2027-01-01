@@ -1,6 +1,7 @@
 import type { ProjectDocumentModel, ProjectSubgraph } from "../api.js";
 import {
   documentModelPrompt,
+  indexSubgraphPrompt,
   plainObjectSubgraphPrompt,
   subgraphPrompt,
 } from "./legacy-prompts.js";
@@ -17,6 +18,7 @@ export type LegacyOffer =
   | {
       kind: "command";
       command: (options?: { dryRun: boolean }) => string;
+      previewOnly?: true;
       agentPrompt: string;
     }
   | { kind: "by-hand"; agentPrompt: string }
@@ -32,8 +34,7 @@ export type Legacy = {
 const CONVERT_NOTE =
   "Powerhouse 6.4 is planned to stop loading packages that have one. This notice goes away when DevTools reads the converted files.";
 
-const INDEX_SUBGRAPH_NOTE =
-  "Built with defineIndexSubgraph, which ph migrate does not convert. It keeps working as it is.";
+const INDEX_PREVIEW = "ph migrate --subgraphs --dry-run --json";
 
 const directoryName = (folder: string) =>
   folder.slice(folder.lastIndexOf("/") + 1);
@@ -74,7 +75,16 @@ function subgraphLegacy(subgraph: ProjectSubgraph): Legacy | undefined {
         },
       };
     case "index-subgraph":
-      return { title, note: INDEX_SUBGRAPH_NOTE, offer: { kind: "none" } };
+      return {
+        title,
+        note: "This host rejects defineIndexSubgraph. Preview the whole package to find missing source mappings and check schema and operation parity.",
+        offer: {
+          kind: "command",
+          previewOnly: true,
+          command: () => INDEX_PREVIEW,
+          agentPrompt: indexSubgraphPrompt(folder, INDEX_PREVIEW),
+        },
+      };
     default:
       return subgraph.legacyKind satisfies never;
   }

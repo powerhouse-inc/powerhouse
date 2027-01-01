@@ -41,6 +41,14 @@ async function advance(ms: number) {
   await act(() => vi.advanceTimersByTimeAsync(ms));
 }
 
+async function pollAfter(ms = PROJECT_POLL_MS) {
+  await advance(ms);
+  await act(async () => {
+    vi.advanceTimersToNextFrame();
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
 async function mount(children = <Probe />) {
   const result = render(
     <ProjectProvider apiBase={API}>{children}</ProjectProvider>,
@@ -88,9 +96,9 @@ describe("ProjectProvider", () => {
     const first = view();
     await advance(PROJECT_POLL_MS - 1);
     expect(polls()).toBe(1);
-    await advance(1);
+    await pollAfter(1);
     expect(polls()).toBe(2);
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(polls()).toBe(3);
     expect(view()).toBe(first);
   });
@@ -101,14 +109,14 @@ describe("ProjectProvider", () => {
       revision: "r2",
       editors: { ok: true, items: [INVOICE_EDITOR, CUSTOMER_EDITOR] },
     });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toEqual({ state: "ready", snapshot: server.snapshot });
   });
 
   it("keeps the last snapshot when a poll fails, and says why", async () => {
     await mount();
     server.failure = "network";
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toEqual({
       state: "ready",
       snapshot: snapshot(),
@@ -117,7 +125,7 @@ describe("ProjectProvider", () => {
     });
 
     server.failure = undefined;
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toEqual({ state: "ready", snapshot: snapshot() });
   });
 
@@ -131,7 +139,7 @@ describe("ProjectProvider", () => {
     });
 
     server.failure = undefined;
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toMatchObject({ state: "ready" });
   });
 
@@ -164,20 +172,20 @@ describe("ProjectProvider", () => {
       code: "bad_token",
       message: "The token does not match.",
     };
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toMatchObject({ state: "ready", staleCode: "bad_token" });
     const asked = polls();
     await advance(PROJECT_POLL_MS * 5);
     setVisibility("hidden");
     setVisibility("visible");
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(polls()).toBe(asked);
   });
 
   it("counts a server that never answers as a failed poll, and polls on", async () => {
     await mount();
     server.failure = "hang";
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(polls()).toBe(2);
     await advance(REQUEST_TIMEOUT_MS);
     expect(view()).toEqual({
@@ -188,7 +196,7 @@ describe("ProjectProvider", () => {
     });
 
     server.failure = undefined;
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(polls()).toBe(3);
     expect(view()).toEqual({ state: "ready", snapshot: snapshot() });
   });
@@ -248,7 +256,7 @@ describe("the project hooks", () => {
       revision: "r2",
       editors: { ok: true, items: [INVOICE_EDITOR, CUSTOMER_EDITOR] },
     });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(badges.at(-1)).toEqual({ count: 1, tone: "warn" });
 
     const broken: ProjectEditor = {
@@ -262,7 +270,7 @@ describe("the project hooks", () => {
       revision: "r3",
       editors: { ok: true, items: [INVOICE_EDITOR, CUSTOMER_EDITOR, broken] },
     });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(badges.at(-1)).toEqual({ count: 2, tone: "error" });
   });
 
@@ -286,7 +294,7 @@ describe("the project hooks", () => {
       revision: "r2",
       description: "Edited.",
     });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(requestsTo(fetchMock, route)).toHaveLength(2);
     expect(details.at(-1)).toMatchObject({
       state: "ready",
@@ -306,7 +314,7 @@ describe("the project hooks", () => {
 
     server.snapshot = snapshot({ revision: "r2" });
     server.routeFailures = { [route]: { code: "internal", message: "EMFILE" } };
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(details.at(-1)).toEqual({
       state: "ready",
       data: invoiceDetail(),
@@ -314,12 +322,12 @@ describe("the project hooks", () => {
     });
     expect(requestsTo(fetchMock, route)).toHaveLength(2);
 
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(requestsTo(fetchMock, route)).toHaveLength(3);
 
     server.routeFailures = undefined;
     server.details["acme/invoice"] = invoiceDetail({ revision: "r2" });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(details.at(-1)).toEqual({
       state: "ready",
       data: invoiceDetail({ revision: "r2" }),
@@ -340,7 +348,7 @@ describe("the project hooks", () => {
     expect(details.at(-1)).toEqual({ state: "unavailable", message: "EMFILE" });
 
     server.routeFailures = undefined;
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(details.at(-1)).toEqual({ state: "ready", data: invoiceDetail() });
   });
 
@@ -376,7 +384,7 @@ describe("the project hooks", () => {
         <Probe />
       </ProjectProvider>,
     );
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     const asked = requestsTo(fetchMock, route).length;
 
     details.length = 0;
@@ -403,7 +411,7 @@ describe("the project hooks", () => {
       code: "bad_token",
       message: "The token does not match.",
     };
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(view()).toMatchObject({ state: "ready", staleCode: "bad_token" });
 
     rerender(
@@ -444,7 +452,7 @@ describe("the project hooks", () => {
     expect(requestsTo(fetchMock, route)).toHaveLength(1);
 
     server.snapshot = snapshot({ revision: "r2" });
-    await advance(PROJECT_POLL_MS);
+    await pollAfter();
     expect(requestsTo(fetchMock, route)).toHaveLength(2);
   });
 

@@ -558,6 +558,12 @@ describe("the project snapshot", () => {
     const { root } = project({
       "subgraphs/typed/index.ts": `import { Subgraph } from ${reactorApi};\nexport class TypedSubgraph extends Subgraph {\n  static subgraphName = "typed";\n}\n`,
       "subgraphs/indexed/index.ts": `import { defineIndexSubgraph } from ${reactorApi};\nexport const IndexedSubgraph = defineIndexSubgraph({});\n`,
+      "subgraphs/mixed/helper.ts": `export {defineIndexSubgraph as create} from ${reactorApi};`,
+      "subgraphs/mixed/index.ts": `import { Subgraph } from ${reactorApi};
+import * as legacy from "./helper.js";
+export class Current extends Subgraph { static subgraphName = "mixed"; }
+export const Retired = legacy.create({});
+`,
       "subgraphs/plain/index.ts":
         'export const plain = {\n  name: "plain",\n  typeDefs: "type Query { ok: Boolean }",\n  resolvers: {},\n};\n',
       "subgraphs/helpers/index.ts":
@@ -573,6 +579,7 @@ describe("the project snapshot", () => {
       ]),
     ).toEqual([
       ["subgraphs/indexed", "legacy", "index-subgraph"],
+      ["subgraphs/mixed", "legacy", "index-subgraph"],
       ["subgraphs/note-stats", "legacy", "class"],
       ["subgraphs/plain", "legacy", "plain-object"],
       ["subgraphs/typed", "current", undefined],
