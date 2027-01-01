@@ -9,6 +9,8 @@ A relational processor's static `query(driveId, relationalDb)` returns a read-on
 
 The examples read the `TodoIndex` processor that `ph generate processor --name "Todo Index" --type relationalDb` scaffolds. Its table is `documents`, with the columns `document_id`, `document_type` and `updated_at`.
 
+For a lookup that uses fields from one or more document models, you can [publish an index](07-publish-an-index.md) without a processor.
+
 ## Query the tables
 
 The query builder has `selectFrom`, `selectNoFrom`, `with` and `withRecursive`, typed by the processor's `DB` type. It has no write methods. Only the processor writes its tables.
@@ -28,11 +30,11 @@ export const TodoSearchDocument = ph.object("TodoSearchDocument", {
 ```ts
 // subgraphs/todo-search/index.ts
 import {
-  applyReadableFilter,
   Subgraph,
   type SchemaBuilder,
   type SubgraphSchemaEntry,
 } from "@powerhousedao/reactor-api";
+import type { DocumentDriveDocument } from "@powerhousedao/shared/document-drive";
 import { ph } from "document-model";
 import { TodoIndex } from "../../processors/todo-index/index.js";
 import { TodoSearchDocument } from "./schema.js";
@@ -50,11 +52,20 @@ export class TodoSearchSubgraph extends Subgraph {
           required: true,
         }),
         resolve: async ({ args, request, subgraph }) => {
-          const access = await subgraph.indexAccess(request, args.driveId);
-          const query = TodoIndex.query(args.driveId, subgraph.relationalDb)
+          const handle = await subgraph.assertCanRead(args.driveId, request);
+          const drive = await request.clients.read.get<DocumentDriveDocument>(
+            handle.fetchIdentifier,
+          );
+          const files = drive.state.global.nodes
+            .filter((node) => node.kind === "file")
+            .map((node) => node.id);
+          const ids = await subgraph.filterReadableDocumentIds(files, request);
+          if (ids.length === 0) return [];
+          return TodoIndex.query(drive.header.id, subgraph.relationalDb)
             .selectFrom("documents")
-            .select(["document_id as documentId", "updated_at as updatedAt"]);
-          return applyReadableFilter(query, "document_id", access).execute();
+            .select(["document_id as documentId", "updated_at as updatedAt"])
+            .where("document_id", "in", ids)
+            .execute();
         },
       }),
     ];
@@ -64,32 +75,17 @@ export class TodoSearchSubgraph extends Subgraph {
 
 ## Keep rows to what the caller may read
 
-The query builder doesn't check document permissions. A row from a document the caller may not open is served like any other row. The preceding example filters the rows in two calls:
+The query builder doesn't check permissions. The example assumes each row comes from one document.
 
-1. `subgraph.indexAccess(request, driveId)` returns the caller's filter for that drive. It matches no row when the caller may not read the drive.
-2. `applyReadableFilter(query, column, filter)` adds the filter to the query. `column` is the column that holds the document id.
+1. Call `assertCanRead` on the drive. A refused drive stops the resolver.
+2. Read the drive with `handle.fetchIdentifier`. Collect the IDs of its file nodes, including files in folders.
+3. Call `filterReadableDocumentIds` with those IDs and the request. If the result is empty, return an empty list.
+4. Restrict the query to those IDs before you sort, count, or limit the rows.
 
-Call `indexAccess` once per resolver, and apply its filter to every query the resolver runs. Under the `OPEN` policy, the filter matches every row. See [Check the caller in a subgraph](04-authorization.md) for the policies.
+For a join or a total, check every contributing document before you combine rows. One readable ID on a total can't prove access to its inputs. See [Check the caller in a subgraph](04-authorization.md).
 
 ## Scope the rows to one drive
 
-Switchboard runs one instance of the processor per drive, and every instance receives the operations of the documents in every drive. So the tables of one drive's namespace hold rows for documents of all drives. A query with only `driveId` returns them all.
-
-To keep the documents of one drive, read the drive and keep the rows whose document is a file node in it. Import `DocumentDriveDocument` as a type from `@powerhousedao/shared/document-drive`. Then build the query in the preceding resolver like this:
-
-```ts
-const drive = await subgraph.assertCanRead(args.driveId, request);
-const driveDocument = await request.clients.read.get<DocumentDriveDocument>(
-  drive.fetchIdentifier,
-);
-const fileIds = driveDocument.state.global.nodes
-  .filter((node) => node.kind === "file")
-  .map((node) => node.id);
-if (fileIds.length === 0) return [];
-const query = TodoIndex.query(args.driveId, subgraph.relationalDb)
-  .selectFrom("documents")
-  .select(["document_id as documentId", "updated_at as updatedAt"])
-  .where("document_id", "in", fileIds);
-```
+The processor's namespace can hold rows for documents in other drives. Use the drive's current file nodes to check membership. For files at the root, add `node.parentFolder === null` to the file filter.
 
 To store the rows once instead of once per drive, give the processor one namespace for all drives with `getNamespace`. See [Build a relational processor](../07-processors/03-relational-processors.md).

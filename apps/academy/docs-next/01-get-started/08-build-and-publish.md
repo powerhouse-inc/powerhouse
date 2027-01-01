@@ -65,6 +65,18 @@ Without `--require-approval`, `ph publish` checks an approval that exists and on
 }
 ```
 
+## Release a package with indexes
+
+For a package that [declares an index](../02-document-models/10-add-an-index.md), compare the release with the last approved `dist/index-manifest.json`. This also applies when you remove the last index.
+
+1. Run `ph generate document-model --all` after changing the package exports. If you added a [subgraph](../06-subgraphs/07-publish-an-index.md), run `ph generate subgraph --all` too.
+2. Ask the release operator for the baseline and the accepted release history. For a first release, use the operator's record that the package has no earlier indexes. Set `PH_INDEX_RELEASE_HISTORY` to the history file outside the project. Set `PH_INDEX_RELEASE_LINE` if the release line differs from `default`.
+3. Run `ph model inspect --json --against baseline.json`. Check the changes and the actions for existing callers.
+4. Run `ph build --release --against baseline.json --index-profile deployment.json`. Use the target host's profile. It lists the routes, audience references, capabilities, and limits. Omit `--index-profile` to skip the deployment check.
+5. Keep `dist/index-manifest.json` with the release. With the same history available, run `ph model check --prepack` before you publish.
+
+The build checks the declarations, the Node.js and browser exports, and the package that a consumer installs. A successful build doesn't enable a remote route.
+
 ## Unpublish a version
 
 `ph unpublish` runs `npm unpublish` against the Powerhouse registry, never against npmjs.org:
@@ -86,6 +98,8 @@ ph install @acme/invoicing
 By default, `ph install` adds the package to `packages` in `powerhouse.config.json` with the provider `registry`. Connect loads it from the registry at runtime.
 
 With `--local`, `ph install` also installs the package into `node_modules`, with the provider `local`. A Connect build then bundles it. Use `--local` when the package's subgraphs or processors need native addons or WebAssembly modules. `ph install` warns about such a package.
+
+When you run `ph install --local @acme/invoicing --registry <url>`, the command tells pnpm where to find packages in the `@acme` scope for that install. For later `pnpm install` runs, including CI, add the same registry to the project's `.npmrc`. For example, if `@acme` publishes to the Powerhouse registry, add `@acme:registry=https://registry.vetra.io/`. Leave other scopes on their own registries.
 
 With pnpm, `--allow-build <package>` lets that package run its install scripts during a local install, such as `ph install --local @acme/invoicing --allow-build esbuild`. Repeat it for more packages. Other package managers ignore it, and so does an install without `--local`.
 

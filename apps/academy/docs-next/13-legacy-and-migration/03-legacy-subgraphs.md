@@ -26,10 +26,9 @@ When a project runs in development, Switchboard logs one warning that names its 
 Warning: This project has legacy subgraphs (SearchSubgraph). 6.4 removes support for them. Run `ph migrate --subgraphs` to convert them, or write subgraphs with the Subgraph class (`ph generate subgraph --name <name>`).
 ```
 
-These are not legacy subgraphs:
+A class that extends `Subgraph` uses the current form. `Subgraph` extends `BaseSubgraph`, so check whether `Subgraph` is among the class's ancestors.
 
-- A class that extends `Subgraph`. `Subgraph` extends `BaseSubgraph` itself, so the test is whether `Subgraph` is among the class's ancestors.
-- A subgraph made with `defineIndexSubgraph`. The warning skips it, because its replacement ships in 6.4. `ph migrate --subgraphs` refuses to convert it and says to keep it as it is.
+The host rejects the removed `defineIndexSubgraph` helper. Use [Migrate an index subgraph](05-migrate-index-subgraphs.md) to check the package's source bindings and replay its queries.
 
 ## Keep working on a legacy subgraph
 
@@ -45,7 +44,7 @@ Until you convert it, a legacy subgraph keeps its own rules:
 
 ## Convert to a `Subgraph` class
 
-`ph migrate --subgraphs` converts every legacy subgraph in `subgraphs/` into a class that extends `Subgraph`, with the same schema and resolvers:
+For a legacy subgraph with SDL and a resolver map, `ph migrate --subgraphs` keeps the schema and resolvers in a `Subgraph` class.
 
 ```sh
 ph migrate --subgraphs --dry-run

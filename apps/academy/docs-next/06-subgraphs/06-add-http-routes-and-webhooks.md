@@ -15,7 +15,11 @@ Switchboard serves a route at `<Switchboard URL>/api/<package name>/<path>`. The
 
 ## Add a route to a subgraph
 
-Register routes in `onSetup`, and dispose them in `onDisconnect`. Switchboard calls `onDisconnect` before the new instance's `onSetup`, as when Vetra loads changed code. A route that is still registered makes the second registration of the same method and path throw.
+Register routes in `onSetup` and dispose their handles in `onDisconnect`. When Vetra reloads a package, Switchboard calls the old instance's `onDisconnect` before the new instance's `onSetup`.
+
+For classes that extend `Subgraph`, Switchboard also tracks routes registered during setup. A successful reload releases any of those routes the old instance left behind. If the replacement fails during setup, the previous routes stay available. Two active subgraphs or processors in the same package can't claim the same method and path.
+
+An old route can receive a request after `onDisconnect` runs. Switchboard waits for the other subgraphs in the package to finish setup before restoring a failed replacement. If a handler depends on a resource you close, mark it unavailable before closing it. Return `503` while it is unavailable. Make `onSetup` safe to run again on the same instance and mark the resource ready only after it opens.
 
 ```ts
 // subgraphs/todo-search/index.ts, in the TodoSearchSubgraph class

@@ -10,6 +10,7 @@ import {
 } from "./checks/exports.ts";
 import {
   docsModules,
+  filePathComment,
   importedPackages,
   isTsx,
   locate,
@@ -42,6 +43,10 @@ export type Coverage = { full: number; partial: number; excluded: number };
 export type Snippets = {
   /** The counts the last `--write` recorded. The excluded count can't rise. */
   coverage: Coverage;
+  /** One directory per example project. Each file comes from a page or a fixture under snippets/. */
+  projects?: Record<string, Record<string, string>>;
+  /** The package specifiers consumers import, mapped to a file in a linked example project. */
+  projectImports?: Record<string, string>;
   /** Per page, a file in `verify/` declaring the names earlier steps set up. */
   preludes: Record<string, string>;
   /** Per page, per fence hash: a mode other than `full`. */
@@ -148,6 +153,43 @@ export type SnippetsResult = {
   ms: number;
 };
 
+function linkProjectFiles(
+  modules: Module[],
+  projects: Snippets["projects"] = {},
+) {
+  const fixtures: Module[] = [];
+  for (const [name, files] of Object.entries(projects)) {
+    for (const [path, source] of Object.entries(files)) {
+      const file = `projects/${name}/${path}`;
+      if (
+        !/^[\w-]+$/u.test(name) ||
+        !/^(?:[\w-]+\/)*[\w.-]+\.tsx?$/u.test(path)
+      )
+        throw new Error(`Invalid snippet project path ${file}`);
+      if (/^snippets\/[\w.-]+\.tsx?$/u.test(source)) {
+        fixtures.push({
+          file,
+          page: source,
+          text: readFileSync(join(ACADEMY_DIR, "verify", source), "utf8"),
+          parts: [],
+          preludeLines: 0,
+        });
+        continue;
+      }
+      const example = modules.find(
+        (module) =>
+          module.page === source &&
+          filePathComment(module.parts[0].fence) === path,
+      );
+      if (!example) throw new Error(`Missing // ${path} in ${source}`);
+      if (example.file.startsWith("projects/"))
+        throw new Error(`${source} already supplies ${example.file}`);
+      example.file = file;
+    }
+  }
+  return fixtures;
+}
+
 /**
  * Type-checks every TypeScript fence and maps the diagnostics to page lines.
  * `node verify/snippets.ts` lists each fence's hash and mode;
@@ -176,6 +218,7 @@ export function checkSnippets(
       body: (part) => modeOf(part) !== "full",
     };
   });
+  const fixtures = linkProjectFiles(modules, snippets.projects);
   const parsing: Module[] = [];
   const diagnostics: Diagnostic[] = [];
   for (const module of modules) {
@@ -192,7 +235,7 @@ export function checkSnippets(
       });
     }
   }
-  const checked = typeCheck(parsing);
+  const checked = typeCheck([...parsing, ...fixtures], snippets.projectImports);
   diagnostics.push(...checked.diagnostics);
 
   const findings: Finding[] = [];

@@ -29,6 +29,7 @@ Each version export is a `MaterializedDocumentModelModule` from `document-model`
 | `documentModel` | The model in the stored `powerhouse/document-model` format, which hosts read. |
 | `definition` | The stored definition. |
 | `version` | The version number. |
+| `indexes` | Handles for the [indexes declared on this version](10-add-an-index.md), such as `InvoiceV1.indexes.byStatus`. |
 
 ## Types
 
@@ -49,7 +50,7 @@ Codegen rebuilds these files from every model in the project. Don't edit them.
 
 | File | Exports |
 | --- | --- |
-| `document-models/index.ts` | Each version of each model, such as `InvoiceV1`, and `upgradeManifests`. |
+| `document-models/index.ts` | Each version of each model, such as `InvoiceV1`, and `upgradeManifests`. A package with [package indexes](11-combine-indexes.md) also exports `indexes`. |
 | `document-models/document-models.ts` | `documentModels`: every version of every model. |
 | `document-models/upgrade-manifests.ts` | `upgradeManifests`: the manifest of every model. |
 

@@ -20,7 +20,7 @@ A directory with `gen/` but no `<name>.json` is a legacy document model too. A d
 Legacy document models come from three places:
 
 - models made in Vetra Studio or through `reactor-mcp`, as `powerhouse/document-model` documents in the Vetra drive, which codegen turned into code;
-- `ph generate document-model --document <file>` in 6.3;
+- the former `--document` option of the 6.3 document model generator, which read a model from a file;
 - models created before 6.3.
 
 ## Recognize a legacy subgraph
@@ -29,7 +29,7 @@ A legacy subgraph is a class under `subgraphs/` that extends `BaseSubgraph` but 
 
 ## The warning in development
 
-A host that runs the project in development prints one warning when the project has legacy document models or legacy subgraphs. The hosts are `ph vetra`, `ph run vetra`, `ph switchboard --dev` and `ph run switchboard dev`. The warning names the document type of each legacy document model and the class name of each legacy subgraph:
+A host that runs the project in development prints one warning when the project has legacy document models or legacy subgraphs. For Switchboard, run `ph run switchboard dev`. The warning names the document type of each legacy document model and the class name of each legacy subgraph:
 
 ```text
 Warning: This project has legacy document models (powerhouse/todo) and legacy subgraphs (SearchSubgraph). 6.4 removes support for them. Run `ph migrate --document-models --subgraphs` to convert them, or write document models with defineDocumentModel (`ph generate document-model --name <name>`) and subgraphs with the Subgraph class (`ph generate subgraph --name <name>`).
@@ -39,7 +39,9 @@ Warning: This project has legacy document models (powerhouse/todo) and legacy su
 - With only one kind, the warning names that kind and its `ph migrate` flag.
 - A host prints it once per process and project. Connect's development server prints it once per page load in the browser console, for the legacy document models only.
 
-No warning appears in a production host, a production build of Connect, an installed package, or the CLI commands. A subgraph made with `defineIndexSubgraph` does not count.
+No warning appears in a production host, a production build of Connect, an installed package, or the CLI commands.
+
+The host rejects packages built with the removed `defineIndexSubgraph` helper. [Migrate an index subgraph](05-migrate-index-subgraphs.md) before you install the package on this host.
 
 ## What 6.4 removes
 

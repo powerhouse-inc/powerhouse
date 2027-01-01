@@ -72,8 +72,8 @@ To create a document under a parent, such as a drive, check write access on the 
 - `subgraph.filterReadableDocumentIds(ids, request)` returns the ids or slugs in `ids` that the caller may read, in their order. Use it for ids that come from your own tables.
 - `subgraph.readableByHost(items, request)` returns the items the caller may read. Each item's `id` is a document id, not a slug.
 - `subgraph.canReadDocument(documentId, request)` returns `true` when the caller may read the document. It takes a document id, as `resolveCanonicalDocumentId` returns it, and resolves no slug.
-- For rows of a processor's tables in one drive, use `subgraph.indexAccess` with `applyReadableFilter`. See [Serve processor data from a subgraph](05-serve-processor-data.md).
-- For rows across drives, pass `subgraph.readableFilter(request)` to `applyReadableFilter` instead. It matches every row under `OPEN` and for the addresses in `ADMINS`, and no row for other callers under `ADMIN_ONLY`.
+- For processor rows, check each drive and its file IDs before you select rows. See [Serve processor data from a subgraph](05-serve-processor-data.md).
+- For a managed index, bind the drive argument in `schema.indexQueries`. The host checks the drive and the documents that contribute to each result. See [Migrate an index subgraph](../13-legacy-and-migration/05-migrate-index-subgraphs.md).
 
 ## Read the policy
 

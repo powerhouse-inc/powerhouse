@@ -45,6 +45,66 @@ const empty = {
   fences: {},
 };
 
+describe("linked snippet projects", () => {
+  const definition = page("definition.md", [
+    '// model/index.ts\nexport const value = "open";',
+  ]);
+  const consumer = page("read.md", [
+    '// read.ts\nimport { value } from "demo/model";\nexport const status: "paid" = value;',
+  ]);
+  const pages = [definition, consumer];
+  const docs: Docs = {
+    root: "",
+    pages,
+    files: pages.map((p) => p.path),
+    references: [],
+  };
+
+  it("reports a wrong key on the consuming page with the actual source type", () => {
+    const result = checkSnippets(docs, {
+      ...empty,
+      projectImports: { "demo/model": "demo/model/index.ts" },
+      projects: {
+        demo: {
+          "model/index.ts": definition.path,
+          "read.ts": consumer.path,
+        },
+      },
+    });
+    expect(result.outside).toEqual([]);
+    expect(result.findings).toEqual([
+      expect.objectContaining({
+        page: consumer.path,
+        message: expect.stringContaining("TS2322"),
+        line: consumer.fences[0].line + 3,
+      }),
+    ]);
+  });
+  it.each(["demo/absent.ts", "../model/index.ts"])(
+    "requires the package import to point to a linked file for %s",
+    (file) => {
+      expect(() =>
+        checkSnippets(docs, {
+          ...empty,
+          projectImports: { "demo/model": file },
+          projects: { demo: { "model/index.ts": definition.path } },
+        }),
+      ).toThrow(file);
+    },
+  );
+  it.each(["../read.ts", "absent.ts"])(
+    "refuses an invalid or missing project file %s",
+    (file) => {
+      expect(() =>
+        checkSnippets(docs, {
+          ...empty,
+          projects: { demo: { [file]: consumer.path } },
+        }),
+      ).toThrow(file);
+    },
+  );
+});
+
 describe.skipIf(reportsOnly("snippets"))("the repository's fences", () => {
   it("raise no diagnostic outside the fence files", () => {
     expect(result.outside).toEqual([]);

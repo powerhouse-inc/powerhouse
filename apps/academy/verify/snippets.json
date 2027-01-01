@@ -1,8 +1,28 @@
 {
   "coverage": {
-    "full": 42,
-    "partial": 85,
+    "full": 51,
+    "partial": 84,
     "excluded": 19
+  },
+  "projectImports": {
+    "academy-invoices/document-models": "invoices/document-models/invoice/index.ts"
+  },
+  "projects": {
+    "invoices": {
+      "document-models/invoice/v1/definition.ts": "02-document-models/03-define-the-state.md",
+      "document-models/invoice/v1/errors.ts": "02-document-models/05-operation-errors.md",
+      "document-models/invoice/v1/modules/line-items.ts": "02-document-models/04-add-operations.md",
+      "document-models/invoice/v1/by-status.ts": "02-document-models/10-add-an-index.md",
+      "document-models/invoice/v1/index.ts": "02-document-models/10-add-an-index.md",
+      "document-models/invoice/index.ts": "snippets/invoice.ts",
+      "document-models/customer/index.ts": "snippets/customer.ts",
+      "indexes/index.ts": "02-document-models/11-combine-indexes.md",
+      "preview-invoice.ts": "02-document-models/10-add-an-index.md",
+      "large-orders.ts": "03-documents-and-drives/09-read-an-index.md",
+      "higher-priority.ts": "03-documents-and-drives/09-read-an-index.md",
+      "count-lines.ts": "03-documents-and-drives/09-read-an-index.md",
+      "subgraphs/billing/index.ts": "06-subgraphs/07-publish-an-index.md"
+    }
   },
   "preludes": {
     "02-document-models/05-operation-errors.md": "snippets/model-actions.ts",
@@ -14,7 +34,6 @@
     "04-editors/06-components-and-styling.md": "snippets/components-and-styling.ts",
     "05-drive-apps/02-build-the-drive-app.md": "snippets/build-the-drive-app.ts",
     "06-subgraphs/04-authorization.md": "snippets/authorization.ts",
-    "06-subgraphs/05-serve-processor-data.md": "snippets/serve-processor-data.ts",
     "06-subgraphs/06-add-http-routes-and-webhooks.md": "snippets/processor-factory.ts",
     "07-processors/02-create-a-processor.md": "snippets/processor-factory.ts",
     "07-processors/03-relational-processors.md": "snippets/relational-processors.ts",
@@ -247,11 +266,8 @@
       }
     },
     "06-subgraphs/05-serve-processor-data.md": {
-      "cedcbbabf2e9": {
+      "9781c0911256": {
         "mode": "project-specific"
-      },
-      "2d1c99e86eb8": {
-        "mode": "partial"
       }
     },
     "06-subgraphs/06-add-http-routes-and-webhooks.md": {
@@ -448,6 +464,11 @@
       "53331a2e22cc": {
         "mode": "excluded",
         "reason": "an object member: it parses only inside its object"
+      }
+    },
+    "13-legacy-and-migration/05-migrate-index-subgraphs.md": {
+      "a23c41ee554c": {
+        "mode": "project-specific"
       }
     }
   }

@@ -185,6 +185,8 @@ The rewrite skips test files, and every file outside the model's own directory. 
 
 ## Convert subgraphs
 
+If the package uses `defineIndexSubgraph`, follow [Migrate an index subgraph](05-migrate-index-subgraphs.md) first. The command checks those subgraphs together and blocks writes when a field lacks proof.
+
 ```bash
 ph migrate --subgraphs
 ```

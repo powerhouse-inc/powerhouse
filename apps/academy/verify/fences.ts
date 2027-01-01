@@ -345,10 +345,27 @@ const GLOBAL = /^error TS(?<code>\d+): (?<message>.*)$/;
  * as `@tanstack/react-router` to its CommonJS types and the fences to its ESM
  * types, so the two don't match.
  */
-export function typeCheck(modules: Module[]): {
+export function typeCheck(
+  modules: Module[],
+  projectImports: Record<string, string> = {},
+): {
   diagnostics: Diagnostic[];
   ms: number;
 } {
+  const paths: Record<string, string[]> = {};
+  for (const [specifier, target] of Object.entries(projectImports)) {
+    const file = `projects/${target}`;
+    if (
+      !/^[\w-]+(?:\/[\w-]+)*$/u.test(specifier) ||
+      isWorkspaceSpecifier(specifier) ||
+      !modules.some((module) => module.file === file)
+    ) {
+      throw new Error(
+        `Invalid snippet project import ${specifier} from ${target}`,
+      );
+    }
+    paths[specifier] = [`./src/${file}`];
+  }
   if (modules.length === 0) return { diagnostics: [], ms: 0 };
   const references = referencedDirs();
   assertDeclarations(references);
@@ -365,7 +382,7 @@ export function typeCheck(modules: Module[]): {
     writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
     const config = {
       extends: FENCE_CONFIG,
-      compilerOptions: { tsBuildInfoFile: "fences.tsbuildinfo" },
+      compilerOptions: { paths, tsBuildInfoFile: "fences.tsbuildinfo" },
       include: ["src/**/*", "project.d.ts"],
       references: references.map((path) => ({ path })),
     };

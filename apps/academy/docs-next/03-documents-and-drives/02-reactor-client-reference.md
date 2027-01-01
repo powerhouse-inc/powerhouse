@@ -35,6 +35,8 @@ The types are exported by `@powerhousedao/reactor`: `IReactorReadClient`, `IReac
 
 ## Reads
 
+For a lookup by a field or a computed key, [read an index](09-read-an-index.md). Use `supportsModelIndexes(client.read)` to check for `queryIndex`, `inspectIndexes`, `explainIndex`, and `subscribeIndex`.
+
 | Method | Returns |
 | --- | --- |
 | `get(identifier, view?, signal?, consistencyToken?)` | One document. |

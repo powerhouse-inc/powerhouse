@@ -360,7 +360,7 @@ Initialize a new project
 
 
 ## Generate
-The generate command scaffolds Powerhouse modules. With --dir or --all it updates the barrels, the manifest and the files codegen owns for modules that exist. It keeps the code you write, with one exception: when the `editor.tsx` of an editor or app has no function named `Editor`, it writes the scaffold again over that editor or app.
+Scaffold a Powerhouse module with a subcommand. Run ph generate document-model --all to refresh existing models, their barrels and the manifest. Pass --dir or --all after the subcommand. If an editor or app has no function named Editor in editor.tsx, generation replaces that file with the scaffold.
 
 ## Generate Document Model
 Generate a document model
@@ -803,6 +803,10 @@ Build a Powerhouse package for publishing: a browser bundle and a node bundle of
 document models, scalars, editors, subgraphs and processors, type declarations, and its
 stylesheet.
 
+Managed index releases require --release --against &lt;file&gt; and a release
+authority history selected by PH_INDEX_RELEASE_HISTORY. Supply --index-profile
+&lt;file&gt; with --release to check the intended deployment.
+
 Pieces under pieces/ are built too, each into its own self-contained module under
 dist/node/pieces/&lt;name&gt;, with a descriptor.json and package.json written beside it and
 the piece listed in dist/powerhouse.manifest.json. A piece takes the package's version: an
@@ -817,6 +821,10 @@ can load and still fail at runtime, so don't publish it.
 
 
 ### Options
+**Against** - Compare indexes with the last approved index-manifest.json or a verified first-release absence record - Usage: `--against <str>`
+
+**Index Profile** - Check required routes, audiences, capabilities and limits against a data-only deployment profile - Usage: `--index-profile <str>`
+
 **Out Dir** - Where to output the bundled code - Usage: `--out-dir <str>`
 
 **Default:** `dist`
@@ -1192,6 +1200,10 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 ### Options
 **Version** - The version to migrate to. Accepts a valid semver version or `staging`, `dev`, `next`, `latest`. Defaults to the release channel of the project's installed Powerhouse packages. - Usage: `--version, -v <str>`
 
+**Index Mappings** - With --subgraphs or --subgraph, check a package-relative JSON file of reviewed candidates, column mappings and prior-release parity fixtures. Keep candidates outside subgraphs/ until apply. PH_INDEX_MIGRATION_TIMEOUT_MS sets the staged definition load timeout (default 300000 ms). - Usage: `--index-mappings <str>`
+
+**Expect Plan** - Apply only the reviewed subgraph migration plan with this digest. A changed plan is blocked. Repeat an applied migration to verify that it is unchanged. - Usage: `--expect-plan <str>`
+
 **Subgraph** - Convert only the legacy subgraph in this directory of subgraphs/. Repeat it for more directories. Implies --subgraphs. - Usage: `--subgraph <str>`
 
 **Document Model** - Convert only the legacy document model in this directory of the document models directory. Repeat it for more directories. Implies --document-models. - Usage: `--document-model <str>`
@@ -1204,7 +1216,9 @@ Run migrations. `ph migrate` runs the identity step first (what a project kept o
 ### Flags
 **Force** - Run migrate from the bundled codegen even if the target version cannot be resolved from the npm registry or differs from the installed ph-cli version. - Usage: `--force, -f`
 
-**Subgraphs** - Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. A subgraph built with defineIndexSubgraph, or one that cannot keep the same schema, is left as it is, with the reason. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else. - Usage: `--subgraphs`
+**Subgraphs** - Convert every legacy subgraph under subgraphs/ into a `Subgraph` class, keeping its schema and resolvers. Each resolver becomes a member of the subgraph class that getSchema calls directly. Resolvers read through ctx.clients.read, resolvers of fields only a mutation reaches write through ctx.clients.write, and other code reads through readClient; each reactorClient use with no faithful rewrite stays and is listed. A separate resolver factory module that nothing else imports and that runs no code as it loads moves into index.ts and is removed, with its imports where index.ts imported it; any other stays loaded in its original order. An untouched scaffold lib.ts that nothing imports is removed. Other files that import the subgraph's SDL get it from schema-sdl.ts. Subgraphs that are already `Subgraph` classes are skipped. For the removed defineIndexSubgraph API, run --subgraphs --dry-run --json first. All legacy index fields in the package need verified source mappings, schema and operation parity before migration can write them. An unproven conversion exits 1 with a repair. The project's tsc then checks the converted resolvers against the schema they serve: each call it rejects, because the resolver's own types disagree with the schema, is cast with a ph migrate comment so it runs as before and the project compiles, and is listed to fix. Upgrades no dependencies and regenerates nothing else. - Usage: `--subgraphs`
+
+**Json** - With --subgraphs or --subgraph, write a single powerhouse.index-migration report to stdout. Use --dry-run first and pass its planDigest with --expect-plan to apply a managed change. Save both reports outside the package. Redirecting apply output to a new file inside the package changes the reviewed inputs. - Usage: `--json`
 
 **Strict Resolvers** - With --subgraphs or --subgraph: leave the resolver calls tsc rejects without a cast, so the project does not compile until each resolver's types agree with the schema. They are listed either way. - Usage: `--strict-resolvers`
 
@@ -1236,6 +1250,12 @@ its module is evaluated.
 the release checks, and host validation, which validates every model and the
 package's scalars entry as a host that installed the package would.
 
+Use --against &lt;file&gt; to compare managed indexes with the accepted manifest
+or a verified first-release record. Managed releases require --against and
+operator-supplied PH_INDEX_RELEASE_HISTORY. PH_INDEX_RELEASE_LINE selects the
+release line (default "default"). Use --index-profile &lt;file&gt; to check a target
+deployment's routes, audience references, capabilities and budgets.
+
 --prepack (experimental) loads nothing. It reads the release approval
 `ph build --release` wrote in .ph/build/release-approval.json and exits 0
 when it matches this package, 1 when it does not (missing, unreadable, stale
@@ -1246,7 +1266,7 @@ plain `npm publish` too, add it to package.json, then run
 With --json it prints \{"decision": ..., "reasons": [...]\}.
 
 Exit codes:
-  0  ok, or skipped. Skipped means the package has no document model, so
+  0  ok, or skipped. Skipped means the package has no managed definitions, so
      nothing was checked. Read "status".
   1  invalid. The models were read and at least one is wrong.
   2  failed. The configuration or a module could not be read, the arguments
@@ -1260,6 +1280,14 @@ stderr. When the command cannot run at all, it prints only a message on
 stderr and exits 2.
 
 Experimental: the command, its output and the JSON report can change in any release.
+
+
+
+### Options
+**Against** - Compare indexes with the last approved index-manifest.json or a verified first-release absence record - Usage: `--against <str>`
+
+**Index Profile** - Check required routes, audiences, capabilities and limits against a data-only deployment profile - Usage: `--index-profile <str>`
+
 
 
 
@@ -1281,11 +1309,14 @@ Experimental: the command, its output and the JSON report can change in any rele
 ## Model Inspect
 Describe this package's document models without checking them: for each
 model its digest and compatibility, and for each of its versions the source,
-scopes, scalars and operations. With &lt;documentType&gt;@&lt;version&gt;, describe that
-version only and add its full definition to the JSON report. Writes nothing.
+scopes, scalars, operations and indexes. A full report also lists package
+indexes, restrictions, publications and changes. Use --against &lt;file&gt; with
+PH_INDEX_RELEASE_HISTORY for a verified comparison. With &lt;documentType&gt;@&lt;version&gt;,
+describe that version only and add its full definition to the JSON report.
+Writes nothing.
 
 Exit codes:
-  0  ok, or skipped. Skipped means the package has no document model, so
+  0  ok, or skipped. Skipped means the package has no managed definitions, so
      nothing was checked. Read "status".
   1  invalid. The models were read and at least one is wrong.
   2  failed. The configuration or a module could not be read, the arguments
@@ -1299,6 +1330,12 @@ stderr. When the command cannot run at all, it prints only a message on
 stderr and exits 2.
 
 Experimental: the command, its output and the JSON report can change in any release.
+
+
+
+### Options
+**Against** - Compare indexes with the last approved index-manifest.json or a verified first-release absence record - Usage: `--against <str>`
+
 
 
 
