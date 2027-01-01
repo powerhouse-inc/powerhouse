@@ -66,6 +66,10 @@ export const REMOTE_INFO = {
 
 export const REMOTE_DOCUMENT_TYPES = [DRIVE_TYPE, "powerhouse/document-model"];
 
+const fields = (names: readonly string[]) => ({
+  fields: names.map((name) => ({ name })),
+});
+
 /**
  * The `SwitchboardFacts` answer; `over` replaces parts of it. `onDemand`
  * "unreported" is a Switchboard older than `loadsModelsOnDemand`.
@@ -78,9 +82,6 @@ export function switchboardFacts(
     onDemand?: boolean | "unreported";
   } = {},
 ) {
-  const fields = (names: readonly string[]) => ({
-    fields: names.map((name) => ({ name })),
-  });
   return {
     inspection: {
       info: { ...REMOTE_INFO, access: null, ...over.info },
@@ -134,6 +135,17 @@ export function switchboard(
       unknown
     >;
     switch (received.body.operationName) {
+      case "GetConsistencyTokenFields":
+        // This stub returns coordinate-only receipts, like older Switchboards.
+        return data({
+          __type: fields(["version", "createdAtUtcIso", "coordinates"]),
+          mutations: fields([
+            "createDocument",
+            "execute",
+            "executeAsync",
+            "executeBatch",
+          ]),
+        });
       case "SwitchboardFacts":
         return data(switchboardFacts());
       case "SwitchboardModelLoading":
