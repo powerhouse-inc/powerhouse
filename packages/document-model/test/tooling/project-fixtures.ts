@@ -1,5 +1,6 @@
 import type { DefinitionCheckReport } from "@powerhousedao/shared/document-model";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkProjectDefinitions } from "../../src/definition/tooling/check/check-project-definitions.js";
@@ -14,6 +15,27 @@ import {
   materializeFixturePackage,
   packageRevisionOf,
 } from "./loader-contract.js";
+
+export function linkFixtureFile(
+  target: string,
+  path: string,
+  skip: (reason: string) => void,
+) {
+  try {
+    symlinkSync(target, path, "file");
+  } catch (error) {
+    if (
+      process.platform === "win32" &&
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "EPERM"
+    ) {
+      skip("Windows file symlink privilege is unavailable");
+      return;
+    }
+    throw error;
+  }
+}
 
 /** Imports from the package itself, so Node errors quote its root. */
 const directImporter: TypeScriptSourceImportInterface = {
@@ -45,6 +67,36 @@ export type LoadedFixture = {
   readonly report: DefinitionCheckReport;
 };
 
+// Windows mode bits do not block directory enumeration. Root can also
+// read mode 000 directories. Exercise the same failed read on those hosts.
+function blockListing(paths: readonly string[]) {
+  if (!paths.length) return;
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    for (const path of paths) chmodSync(path, 0o000);
+    return () => {
+      for (const path of paths) chmodSync(path, 0o755);
+    };
+  }
+  const original = fs.readdirSync;
+  fs.readdirSync = new Proxy(original, {
+    apply(target, receiver, args: unknown[]): unknown {
+      const [path] = args;
+      if (typeof path === "string" && paths.includes(path))
+        throw Object.assign(new Error("Permission denied"), {
+          code: "EACCES",
+          syscall: "scandir",
+          path,
+        });
+      return Reflect.apply(target, receiver, args);
+    },
+  });
+  syncBuiltinESMExports();
+  return () => {
+    fs.readdirSync = original;
+    syncBuiltinESMExports();
+  };
+}
+
 export async function loadFixture(
   fixture: string,
   options: {
@@ -59,11 +111,12 @@ export async function loadFixture(
   const locked = (options.unreadable ?? []).map((path) =>
     join(materialized.root, path),
   );
+  let restore: (() => void) | undefined;
   try {
     writeFiles(materialized.root, options.files ?? {});
     const loader = new DefinitionSourceLoader(directImporter);
     const packageRevision = packageRevisionOf(materialized.root);
-    for (const path of locked) chmodSync(path, 0o000);
+    restore = blockListing(locked);
     const project = await loadProjectDefinitions({
       loader,
       configFile: join(
@@ -79,7 +132,7 @@ export async function loadFixture(
     await loader.dispose();
     return { root: materialized.root, project, report };
   } finally {
-    for (const path of locked) chmodSync(path, 0o755);
+    restore?.();
     materialized.dispose();
   }
 }

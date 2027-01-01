@@ -6,6 +6,7 @@ import type {
 import { describeReceived } from "@powerhousedao/shared/definition/kernel";
 import {
   readSubgraphProtocol,
+  verifySubgraphPublication,
   type SubgraphDescription,
   type SubgraphProtocol,
   type SubgraphProtocolRead,
@@ -195,8 +196,8 @@ export function readSubgraphDefinitions(
           code: "PH-SG-PROTOCOL-UNSUPPORTED",
           source,
           path: [],
-          message: `${label} carries subgraph protocol version ${String(read.version)}, and this release reads version 1.`,
-          expected: "protocol version 1",
+          message: `${label} carries subgraph protocol version ${String(read.version)}, and this release reads versions 1 and 2.`,
+          expected: "protocol version 1 or 2",
           received: String(read.version),
           repair:
             "Build the package against the @powerhousedao/reactor-api release this ph-cli belongs to, or update ph-cli.",
@@ -240,7 +241,21 @@ export function readSubgraphDefinitions(
       );
     }
     if (definition?.schemaKind === "typed") {
-      subgraphs.push({ name, source, definition });
+      if (!verifySubgraphPublication(candidate.protocol, definition)) {
+        diagnostics.push(
+          subgraphToolingDiagnostics.create({
+            code: "PH-DM-INDEX-PUBLICATION",
+            source,
+            path: ["indexBindings"],
+            message:
+              "The index bindings on " +
+              label +
+              " are missing, altered, or use the wrong protocol.",
+            repair:
+              "Rebuild the subgraph from its checked indexQueries entries.",
+          }),
+        );
+      } else subgraphs.push({ name, source, definition });
     }
   }
   return { subgraphs, diagnostics };

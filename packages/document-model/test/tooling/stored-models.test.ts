@@ -16,7 +16,7 @@ import {
   materializeFixturePackage,
   packageRevisionOf,
 } from "./loader-contract.js";
-import { storedModel } from "./project-fixtures.js";
+import { linkFixtureFile, storedModel } from "./project-fixtures.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
@@ -71,16 +71,10 @@ describe("readStoredDocumentModels with symlinks", () => {
     symlinkSync(
       join(fixture.root, "models-src", "aliased"),
       join(models, "aliased"),
+      "junction",
     );
     writeModel(join(outside, "escaped"), "escaped", "test/escaped");
-    symlinkSync(join(outside, "escaped"), join(models, "escaped"));
-    writeModel(outside, "leaked", "test/leaked");
-    mkdirSync(join(models, "leaked"));
-    symlinkSync(
-      join(outside, "leaked.json"),
-      join(models, "leaked", "leaked.json"),
-    );
-
+    symlinkSync(join(outside, "escaped"), join(models, "escaped"), "junction");
     const produced = await readStored(fixture.root);
     expect(
       produced.artifacts.map(
@@ -89,6 +83,41 @@ describe("readStoredDocumentModels with symlinks", () => {
     ).toEqual([
       "test/aliased ./document-models/aliased/aliased.json",
       "example/wallet ./document-models/wallet/wallet.json",
+    ]);
+    expect(produced.diagnostics).toEqual([]);
+    // Discovery refuses the escaped directory before any reader sees it.
+    expect(
+      produced.loaded.diagnostics.map(({ code, source }) => [code, source]),
+    ).toEqual([
+      [
+        "PH-CONFIG-SOURCE-OUTSIDE-PACKAGE",
+        { specifier: "./document-models/escaped" },
+      ],
+    ]);
+  });
+
+  it("refuses an individual stored model file linked outside the package", async ({
+    skip,
+  }) => {
+    const fixture = materializeFixturePackage("stored");
+    cleanups.push(fixture.dispose);
+    const outside = realpathSync.native(
+      mkdtempSync(join(tmpdir(), "ph-stored-outside-")),
+    );
+    cleanups.push(() => rmSync(outside, { recursive: true, force: true }));
+    const models = join(fixture.root, "document-models");
+
+    writeModel(outside, "leaked", "test/leaked");
+    mkdirSync(join(models, "leaked"));
+    linkFixtureFile(
+      join(outside, "leaked.json"),
+      join(models, "leaked", "leaked.json"),
+      skip,
+    );
+
+    const produced = await readStored(fixture.root);
+    expect(produced.artifacts.map(({ documentType }) => documentType)).toEqual([
+      "example/wallet",
     ]);
     const outsideDiagnostic = (specifier: `./${string}`) => ({
       code: "PH-CONFIG-SOURCE-OUTSIDE-PACKAGE",
@@ -105,15 +134,6 @@ describe("readStoredDocumentModels with symlinks", () => {
     });
     expect(produced.diagnostics).toEqual([
       outsideDiagnostic("./document-models/leaked/leaked.json"),
-    ]);
-    // Discovery refuses the escaped directory before any reader sees it.
-    expect(
-      produced.loaded.diagnostics.map(({ code, source }) => [code, source]),
-    ).toEqual([
-      [
-        "PH-CONFIG-SOURCE-OUTSIDE-PACKAGE",
-        { specifier: "./document-models/escaped" },
-      ],
     ]);
   });
 });

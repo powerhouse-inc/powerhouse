@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { findUnregisteredDefinitions } from "../../src/definition/tooling/project/unregistered-definitions.js";
-import { writeFiles } from "./project-fixtures.js";
+import { linkFixtureFile, writeFiles } from "./project-fixtures.js";
 
 const roots: string[] = [];
 
@@ -127,6 +127,26 @@ describe("findUnregisteredDefinitions", () => {
     ).toEqual([]);
   });
 
+  it("points to the missing model when another file in the unit is exported", () => {
+    const model = (name: string) =>
+      'import {defineDocumentModel} from "document-model";export const model=defineDocumentModel({id:"demo/' +
+      name +
+      '"});';
+    const root = packageWith({
+      "document-models/stock/v1/gen/a.ts": model("a"),
+      "document-models/stock/v1/gen/b.ts": model("b"),
+    });
+    const result = scan(
+      root,
+      { "./src/models.ts": ["document-models/stock/v1/gen/a.ts"] },
+      "document-models",
+      new Set(["demo/a"]),
+    );
+    expect(result.unregistered.map((d) => d.specifier)).toEqual([
+      "./document-models/stock/v1/gen/b.ts",
+    ]);
+  });
+
   it("reports nothing while a selected source failed to import, since its reach is unknown", () => {
     const root = packageWith({
       "document-models/orders/index.ts": DECLARES,
@@ -190,12 +210,31 @@ describe("findUnregisteredDefinitions", () => {
     const root = packageWith({
       "document-models/orders/orders.test.ts": DECLARES,
       "document-models/orders/__tests__/fixture.ts": DECLARES,
+      "document-models/orders/v1/tests/example.ts": DECLARES,
+      "document-models/orders/v1/examples/definition.ts": DECLARES,
+      "document-models/orders/v1/fixtures/definition.ts": DECLARES,
+      "document-models/orders/document.stories.tsx": DECLARES,
+      "document-models/orders/demo.example.ts": DECLARES,
     });
+    mkdirSync(join(root, "missing"));
     symlinkSync(
+      join(root, "missing"),
+      join(root, "document-models", "gone"),
+      "junction",
+    );
+    rmSync(join(root, "missing"), { recursive: true });
+    expect(units(root)).toEqual([]);
+  });
+
+  it("skips dangling file symlinks", ({ skip }) => {
+    const root = packageWith({
+      "document-models/orders/notes.ts": "export {};",
+    });
+    linkFixtureFile(
       join(root, "missing.ts"),
       join(root, "document-models", "orders", "old.ts"),
+      skip,
     );
-    symlinkSync(join(root, "missing"), join(root, "document-models", "gone"));
     expect(units(root)).toEqual([]);
   });
 
@@ -209,12 +248,18 @@ describe("findUnregisteredDefinitions", () => {
     symlinkSync(
       join(root, "models", "stock"),
       join(root, "document-models", "stock"),
+      "junction",
     );
     symlinkSync(
       join(root, "models", "stock"),
       join(root, "models", "stock", "v1", "loop"),
+      "junction",
     );
-    symlinkSync(join(outside, "notes"), join(root, "document-models", "notes"));
+    symlinkSync(
+      join(outside, "notes"),
+      join(root, "document-models", "notes"),
+      "junction",
+    );
     expect(units(root)).toEqual([
       "./document-models/stock/ -> ./document-models/stock/index.ts",
     ]);

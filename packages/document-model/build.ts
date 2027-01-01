@@ -4,7 +4,14 @@ import { dtsExportList } from "../../tsdown.dts.mjs";
 const dts = { generator: "tsgo", tsconfig: "tsconfig.dts.json" } as const;
 
 await build({
-  entry: ["index.ts", "mock.ts", "scalars.ts"],
+  entry: {
+    index: "./index.ts",
+    mock: "./mock.ts",
+    scalars: "./scalars.ts",
+    "index-selector-host": "./src/index-selector-host/index.ts",
+    "index-selector-worker":
+      "./src/index-selector-host/index-selector-worker.ts",
+  },
   outDir: "dist",
   platform: "neutral",
   clean: true,
@@ -14,7 +21,7 @@ await build({
 });
 
 await build({
-  entry: ["node.mts", "tooling.ts"],
+  entry: ["node.mts", "tooling.ts", "index-declarations.ts"],
   outDir: "dist",
   platform: "node",
   clean: false,

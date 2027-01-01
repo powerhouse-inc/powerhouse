@@ -452,6 +452,29 @@ describe("sortDefinitionDiagnostics", () => {
 });
 
 describe("formatDefinitionDiagnostic", () => {
+  it("prints the complete write location only once and keeps distinct pointers", () => {
+    const hint = "Check the write at ./keys.ts, line 3, column 3.";
+    const diagnostic = catalog.create({
+      code: "PH-DM-DUPLICATE-ACTION",
+      source: { specifier: "./invoice.ts" },
+      path: ["modules"],
+      message: "Two declarations share a key. " + hint,
+      repair: "Give the declarations distinct names.",
+      related: [
+        { source: { specifier: "./keys.ts" }, path: [], message: hint },
+        {
+          source: { specifier: "./other.ts" },
+          path: ["name"],
+          message: "The other declaration.",
+        },
+      ],
+    });
+    const line = formatDefinitionDiagnostic(diagnostic);
+    expect(line.split(hint)).toHaveLength(2);
+    expect(line).toContain("Related: ./other.ts /name: The other declaration.");
+    expect(diagnostic.related).toHaveLength(2);
+  });
+
   it("renders one line with source, definition, pointer, summaries, related, and repair", () => {
     const line = formatDefinitionDiagnostic(
       catalog.create({

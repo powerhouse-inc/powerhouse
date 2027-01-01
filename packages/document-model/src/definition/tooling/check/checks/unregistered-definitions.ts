@@ -5,6 +5,14 @@ import type { DefinitionCheck } from "../types.js";
 function described({ unit, specifier, reason }: UnregisteredDefinition) {
   const entry = `${unit}index.ts`;
   switch (reason) {
+    case "generated-directory":
+      return {
+        message: `${unit} contains legacy generated code (gen/ or v<N>/gen/), so discovery skips the model declared in ${specifier}.`,
+        expected: "one authoring style per model directory",
+        received: "legacy generated code and a model with a definition",
+        repair:
+          "Move the authored model to a separate model directory and export it from that directory's index.ts.",
+      };
     case "stored-directory":
       return {
         message: `${unit} stores a legacy document model's specification, so discovery reads it as a legacy document model and leaves out the document model ${specifier} declares.`,

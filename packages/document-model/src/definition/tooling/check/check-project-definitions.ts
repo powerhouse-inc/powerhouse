@@ -20,6 +20,11 @@ import type {
   LoadedDefinitionProject,
 } from "../report/types.js";
 import type { DefinitionCheck } from "./types.js";
+import { PACKAGE_SOURCE } from "../indexes/contract.js";
+import {
+  reviewProjectIndexes,
+  type IndexReviewOptions,
+} from "../indexes/review.js";
 
 /**
  * @experimental The checks `ph model check` runs on document models. A later
@@ -72,23 +77,47 @@ export async function checkProjectDefinitions<
     readonly checks?: readonly DefinitionCheck<TInput>[];
     readonly definitions?: DefinitionCheckReport["definitions"];
     readonly profile?: DefinitionCheckProfile;
+    readonly indexes?: IndexReviewOptions;
   } = {},
 ): Promise<DefinitionCheckReport> {
   const relocations = project.relocations ?? new Map();
-  const diagnostics = [...project.diagnostics];
+  const profile = options.profile ?? "edit";
+  const indexes =
+    !options.indexes && project.indexReview?.profile === profile
+      ? project.indexReview
+      : reviewProjectIndexes(project, {
+          ...options.indexes,
+          release: profile === "release",
+        });
+  const diagnostics = [...project.diagnostics, ...indexes.diagnostics];
   for (const check of options.checks ?? documentModelChecks) {
     for (const diagnostic of await check.run(project)) {
       diagnostics.push(relocated(diagnostic, relocations));
     }
   }
-  return definitionCheckReport({
-    profile: options.profile ?? "edit",
+  const report = definitionCheckReport({
+    profile,
     sourceSet: project.sourceSet,
     ...(project.skipReason !== undefined && {
       skipReason: project.skipReason,
     }),
     artifacts: project.artifacts,
-    definitions: options.definitions ?? [],
+    definitions: [
+      ...(options.definitions ?? []),
+      ...(indexes.manifest
+        ? [
+            {
+              kind: "package" as const,
+              key: indexes.manifest.packageName,
+              source: PACKAGE_SOURCE,
+              digest: indexes.manifest.catalogDigest,
+            },
+          ]
+        : []),
+    ],
     diagnostics,
   });
+  return indexes.requirements
+    ? { ...report, indexRequirements: indexes.requirements }
+    : report;
 }

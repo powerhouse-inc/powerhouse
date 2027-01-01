@@ -39,6 +39,7 @@ import type {
 import { toolingDiagnostics } from "./diagnostic-codes.js";
 import {
   describeThrown,
+  importFailureRepair,
   readProperty,
   structuredDiagnostics,
 } from "./structured-diagnostics.js";
@@ -421,6 +422,7 @@ function importDiagnostics(
   const structured = structuredDiagnostics(error, source);
   if (structured !== undefined) return structured;
   const unresolved = unresolvedBareImportOf(error);
+  const received = describeThrown(error);
   return [
     toolingDiagnostics.create({
       code: "PH-IMPORT-FAILED",
@@ -434,10 +436,13 @@ function importDiagnostics(
         unresolved === undefined
           ? "an importable TypeScript module"
           : `a project alias or installed dependency resolving ${unresolved}`,
-      received: describeThrown(error),
+      received,
       repair:
         unresolved === undefined
-          ? "Fix this module or one of its imports, then load it again."
+          ? importFailureRepair(
+              received,
+              "Fix this module or one of its imports, then load it again.",
+            )
           : `Check the project tsconfig paths and package dependencies for ${unresolved}. If it is an npm package, list it in package.json and install dependencies.`,
     }),
   ];
@@ -536,18 +541,19 @@ type PackageModule = {
 };
 
 /** The selected sources' containment rules, so a module outside the package is never imported. */
-function containedPackageModule(
-  request: DefinitionSourceSelectionRequest & {
-    readonly specifier: `./${string}`;
-  },
+export function containedPackageModule(
+  {
+    packageRoot,
+    packageRootIdentity,
+  }: { readonly packageRoot: string; readonly packageRootIdentity: string },
+  specifier: DefinitionSource["specifier"],
 ):
   | ({ readonly ok: true } & PackageModule)
   | { readonly ok: false; readonly diagnostic: DefinitionDiagnostic } {
-  const { packageRoot, packageRootIdentity } = packageRoots(request);
-  const normalized = normalizeSpecifier(request.specifier);
+  const normalized = normalizeSpecifier(specifier);
   if (!normalized.ok) {
     return refusedModule(
-      request.specifier,
+      specifier,
       normalized.code,
       normalized.message,
       normalized,
@@ -568,12 +574,12 @@ function containedPackageModule(
   }
   return real.reason === "outside"
     ? refusedModule(
-        request.specifier,
+        specifier,
         "PH-CONFIG-SOURCE-OUTSIDE-PACKAGE",
         "The package module resolves through a symlink that leaves the package root.",
       )
     : refusedModule(
-        request.specifier,
+        specifier,
         "PH-CONFIG-SOURCE-INVALID",
         "The package module path could not be resolved.",
       );
@@ -718,6 +724,15 @@ export class DefinitionSourceLoader {
     }
     checkManifestCoverage(collected);
 
+    const creations =
+      resolution.sourceSet.origin === "discovery"
+        ? resolution.resolved.flatMap(
+            ({ source }) =>
+              this.#importer
+                .modelCreations?.(source.specifier)
+                .map((value) => ({ source, value })) ?? [],
+          )
+        : [];
     const diagnostics = sortDefinitionDiagnostics(collected.diagnostics);
     return {
       packageRoot: resolution.packageRoot,
@@ -728,6 +743,7 @@ export class DefinitionSourceLoader {
         : "ready",
       diagnostics,
       documentModels: sortBySource(collected.documentModels),
+      ...(creations.length && { modelCreations: creations }),
       upgradeManifests: sortBySource(collected.upgradeManifests),
       sourcesWithDefinitions,
     };
@@ -761,7 +777,10 @@ export class DefinitionSourceLoader {
         diagnostics: [revisionDiagnostic(request.packageRevision)],
       };
     }
-    const contained = containedPackageModule(request);
+    const contained = containedPackageModule(
+      packageRoots(request),
+      request.specifier,
+    );
     if (!contained.ok)
       return { ok: false, diagnostics: [contained.diagnostic] };
     await this.#retainRevision(request.packageRevision);

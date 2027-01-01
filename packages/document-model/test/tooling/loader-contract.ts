@@ -5,6 +5,7 @@ import type {
 } from "@powerhousedao/shared/document-model";
 import {
   cpSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -42,11 +43,13 @@ export function materializeFixturePackage(name: string): {
   symlinkSync(
     DOCUMENT_MODEL_PACKAGE,
     join(root, "node_modules", "document-model"),
+    "junction",
   );
   // Project scalar modules import zod, as a real package does.
   symlinkSync(
     realpathSync.native(join(DOCUMENT_MODEL_PACKAGE, "node_modules", "zod")),
     join(root, "node_modules", "zod"),
+    "junction",
   );
   return {
     root,
@@ -424,7 +427,25 @@ export function nodeImporter(): TypeScriptSourceImportInterface {
       let root = roots.get(packageRevision);
       if (root === undefined) {
         root = realpathSync.native(mkdtempSync(join(tmpdir(), "ph-revision-")));
-        cpSync(packageRoot, root, { recursive: true });
+        const dependencies = join(packageRoot, "node_modules");
+        cpSync(packageRoot, root, {
+          recursive: true,
+          filter: (entry, destination) => {
+            if (entry === dependencies) return false;
+            // cpSync turns a junction into a symlink, which requires elevated
+            // privileges on Windows. Preserve the directory link as a junction.
+            if (
+              process.platform === "win32" &&
+              lstatSync(entry).isSymbolicLink() &&
+              statSync(entry).isDirectory()
+            ) {
+              symlinkSync(realpathSync.native(entry), destination, "junction");
+              return false;
+            }
+            return true;
+          },
+        });
+        symlinkSync(dependencies, join(root, "node_modules"), "junction");
         roots.set(packageRevision, root);
       }
       const url = pathToFileURL(join(root, specifier));

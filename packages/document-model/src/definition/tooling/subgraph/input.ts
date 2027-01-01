@@ -7,6 +7,7 @@ import {
   canonicalDigest,
   compareCodeUnits,
 } from "@powerhousedao/shared/definition/kernel";
+import { importFailureRepair } from "../structured-diagnostics.js";
 import { subgraphToolingDiagnostics } from "./diagnostic-codes.js";
 import type { DescribedSubgraph, SubgraphDefinitions } from "./read.js";
 import type { SchemaFirstSubgraphSource } from "./schema-first/sdl-conflicts.js";
@@ -77,7 +78,10 @@ function importFailed({
     message: `${specifier} could not be imported, so the subgraph checks that read it did not run.`,
     expected: "an importable TypeScript module",
     received: reason,
-    repair: "Fix this module or one of its imports, then check again.",
+    repair: importFailureRepair(
+      reason,
+      "Fix this module or one of its imports, then check again.",
+    ),
   });
 }
 

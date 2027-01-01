@@ -5,6 +5,8 @@ import type {
 import type { DefinitionRelocation } from "../adapters/producer.js";
 import type { NormalizedDocumentModelArtifact } from "../adapters/types.js";
 import type { DefinitionSourceSet } from "../definition-source-types.js";
+import type { IndexDeclarations } from "../indexes/contract.js";
+import type { IndexReview } from "../indexes/types.js";
 
 /** A `defineDocumentModel` call under the document models directory that no model entry exports. */
 export type UnregisteredDefinition = {
@@ -16,9 +18,14 @@ export type UnregisteredDefinition = {
   /**
    * `not-exported`: an entry module evaluated the declaring files without
    * exporting the model. `stored-directory`: the directory holds a stored
-   * specification, so discovery reads it as schema-first.
+   * specification. `generated-directory`: the legacy generated layout wins.
+   * Discovery reads both as schema-first.
    */
-  readonly reason: "unreached" | "not-exported" | "stored-directory";
+  readonly reason:
+    | "unreached"
+    | "not-exported"
+    | "stored-directory"
+    | "generated-directory";
 };
 
 /**
@@ -27,6 +34,8 @@ export type UnregisteredDefinition = {
  * more, without changing the runner.
  */
 export type DefinitionCheckInput = {
+  readonly indexDeclarations?: IndexDeclarations;
+  readonly indexReview?: IndexReview;
   readonly sourceSet: DefinitionSourceSet;
   /** Sorted by document type, version and source. */
   readonly artifacts: readonly NormalizedDocumentModelArtifact[];

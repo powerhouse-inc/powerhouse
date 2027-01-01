@@ -14,7 +14,12 @@ import {
   nodeImporter,
   packageRevisionOf,
 } from "./loader-contract.js";
-import { loadFixture, storedModel, writeFiles } from "./project-fixtures.js";
+import {
+  linkFixtureFile,
+  loadFixture,
+  storedModel,
+  writeFiles,
+} from "./project-fixtures.js";
 
 const LEDGER = "./document-models/ledger/index.ts";
 
@@ -58,6 +63,99 @@ describe("document model discovery", () => {
     });
     expect(loaded.status).toBe("ready");
     expect(imported).toEqual([LEDGER]);
+  });
+
+  it.each(["gen", "v1/gen"])(
+    "distinguishes empty %s folders from residual code after applying a migration",
+    async (path) => {
+      const subtree = "document-models/ledger/" + path + "/schema/types";
+      function applyFamily(root: string) {
+        const dir = join(root, "document-models/ledger");
+        renameSync(join(dir, "index.ts"), join(dir, "family.ts"));
+        writeFiles(root, {
+          [LEDGER]: 'export { Ledger } from "./family.js";',
+          "document-models/ledger/v1/version.ts": "export const version = 1;",
+        });
+        mkdirSync(join(root, subtree), { recursive: true });
+      }
+      const empty = await discover(applyFamily);
+      expect(empty.loaded.status).toBe("ready");
+      expect(empty.imported).toEqual([LEDGER]);
+
+      const partial = await discover((root) => {
+        applyFamily(root);
+        writeFiles(root, { [subtree + "/leftover.ts"]: "export {};" });
+      });
+      expect(partial.imported).toEqual([]);
+      expect(partial.codes).toContain("PH-PKG-STORED-SPEC-MISSING");
+    },
+  );
+
+  it.each(["gen", "v1/gen"])(
+    "keeps an empty legacy marker at %s until conversion is complete",
+    async (path) => {
+      const result = await discover((root) => {
+        mkdirSync(join(root, "document-models/ledger", path), {
+          recursive: true,
+        });
+        writeFiles(root, {
+          [LEDGER]: 'throw new Error("legacy entry must not load");',
+          "document-models/ledger/family.ts": "export {};",
+          "document-models/ledger/v1/version.ts": "export const version = 1;",
+          ["document-models/ledger/" + path.replace(/gen$/, "module.ts")]:
+            "export const Ledger = {};",
+        });
+      });
+      expect(result.imported).toEqual([]);
+      expect(result.codes).toContain("PH-PKG-STORED-SPEC-MISSING");
+    },
+  );
+
+  it.each(["gen", "v1/gen"])(
+    "refuses to load an arbitrary entry beside empty %s",
+    async (path) => {
+      const result = await discover((root) => {
+        mkdirSync(join(root, "document-models/ledger", path), {
+          recursive: true,
+        });
+        writeFiles(root, { [LEDGER]: 'export * from "../../lib/catalog.js";' });
+      });
+      expect(result.imported).toEqual([]);
+      expect(result.codes).toContain("PH-PKG-STORED-SPEC-MISSING");
+    },
+  );
+
+  it("explains why adding an entry alone cannot repair a generated directory", async () => {
+    const { report } = await loadFixture("mixed", {
+      files: {
+        "document-models/draft/v1/gen/types.ts": "export {};",
+        "document-models/draft/index.ts":
+          'import {defineDocumentModel} from "document-model";export const draft=defineDocumentModel({id:"demo/draft"});',
+      },
+    });
+    const errors = report.diagnostics.filter((d) => d.severity === "error");
+    expect(errors.map(({ code }) => code)).toEqual([
+      "PH-PKG-DEFINITION-UNREGISTERED",
+    ]);
+    expect(errors[0].repair).toContain("separate model directory");
+  });
+
+  it("checks a hidden re-export without executing its declaration", async () => {
+    const { report } = await loadFixture("mixed", {
+      files: {
+        "document-models/draft/gen/types.ts": "export {};",
+        "document-models/draft/index.ts": 'export * from "../../src/draft.js";',
+        "src/draft.ts":
+          'import {defineDocumentModel} from "document-model";throw Error("must not load"); export const draft=defineDocumentModel({id:"demo/draft"});',
+      },
+    });
+    expect(
+      report.diagnostics
+        .filter((d) => d.severity === "error")
+        .map((d) => [d.code, d.source?.specifier]),
+    ).toEqual([
+      ["PH-PKG-DEFINITION-UNREGISTERED", "./document-models/draft/index.ts"],
+    ]);
   });
 
   it("reads the configured documentModelsDir", async () => {
@@ -127,6 +225,7 @@ describe("document model discovery", () => {
       symlinkSync(
         join(root, "authored-ledger"),
         join(root, "document-models", "ledger"),
+        "junction",
       );
     });
     expect(loaded.status).toBe("ready");
@@ -135,7 +234,11 @@ describe("document model discovery", () => {
 
   it("loads one source for symlinked aliases of the same model directory", async () => {
     const { loaded, imported, codes } = await discover((root) => {
-      symlinkSync("ledger", join(root, "document-models/z-ledger"));
+      symlinkSync(
+        join(root, "document-models/ledger"),
+        join(root, "document-models/z-ledger"),
+        "junction",
+      );
     });
     expect(loaded.status).toBe("ready");
     expect(loaded.documentModels).toHaveLength(1);
@@ -167,6 +270,7 @@ describe("document model discovery", () => {
         symlinkSync(
           join(outside.root, "document-models", "ledger"),
           join(root, "document-models", "elsewhere"),
+          "junction",
         );
       });
       expect(loaded.status).toBe("failed");
@@ -180,14 +284,17 @@ describe("document model discovery", () => {
     }
   });
 
-  it("refuses an entry module symlink that leaves the package", async () => {
+  it("refuses an entry module symlink that leaves the package", async ({
+    skip,
+  }) => {
     const outside = materializeFixturePackage("mixed");
     try {
       const { loaded, imported, codes } = await discover((root) => {
         mkdirSync(join(root, "document-models", "linked"));
-        symlinkSync(
+        linkFixtureFile(
           join(outside.root, "document-models", "ledger", "index.ts"),
           join(root, "document-models", "linked", "index.ts"),
+          skip,
         );
       });
       expect(loaded.status).toBe("failed");

@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { NamedGraphQLTypeDefinition } from "@powerhousedao/shared/document-model";
 import {
   buildSchema,
@@ -192,24 +192,33 @@ describe("the deterministic SDL printer", () => {
   });
 
   it("is byte-identical in a fresh process", () => {
-    const script = resolve(tmpdir(), "cf-printer-fresh-process.ts");
-    const printer = resolve(
-      here,
-      "../../../../shared/definition/kernel/printer.js",
-    );
-    const fixture = resolve(here, "fixtures/printer-wire.js");
-    writeFileSync(
-      script,
-      [
-        `import { printSchemaSegment } from ${JSON.stringify(printer)};`,
-        `import { PRINTER_FIXTURE } from ${JSON.stringify(fixture)};`,
-        "process.stdout.write(printSchemaSegment(PRINTER_FIXTURE));",
-      ].join("\n"),
-    );
-    const printed = execFileSync("pnpm", ["exec", "tsx", script], {
-      cwd: resolve(here, "../../.."),
-      encoding: "utf8",
-    });
-    expect(printed).toBe(segment);
+    const directory = mkdtempSync(resolve(tmpdir(), "cf-printer-"));
+    const script = resolve(directory, "printer.mts");
+    try {
+      const printer = resolve(
+        here,
+        "../../../../shared/definition/kernel/printer.js",
+      );
+      const fixture = resolve(here, "fixtures/printer-wire.js");
+      writeFileSync(
+        script,
+        [
+          `import { printSchemaSegment } from ${JSON.stringify(pathToFileURL(printer).href)};`,
+          `import { PRINTER_FIXTURE } from ${JSON.stringify(pathToFileURL(fixture).href)};`,
+          "process.stdout.write(printSchemaSegment(PRINTER_FIXTURE));",
+        ].join("\n"),
+      );
+      const printed = execFileSync(
+        process.execPath,
+        ["--import", "tsx", script],
+        {
+          cwd: resolve(here, "../../.."),
+          encoding: "utf8",
+        },
+      );
+      expect(printed).toBe(segment);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   }, 60_000);
 });

@@ -4,6 +4,7 @@ import { dslDiagnostics } from "@powerhousedao/shared/definition/dsl/diagnostic-
 import { kernelDiagnostics } from "@powerhousedao/shared/definition/kernel/diagnostic-codes";
 import { modelDiagnostics } from "@powerhousedao/shared/definition/model/diagnostic-codes";
 import { subgraphDiagnostics } from "@powerhousedao/shared/definition/subgraph/diagnostic-codes";
+import { checkDiagnostics } from "../../src/definition/tooling/check/diagnostic-codes.js";
 import { toolingDiagnostics } from "../../src/definition/tooling/diagnostic-codes.js";
 import { subgraphToolingDiagnostics } from "../../src/definition/tooling/subgraph/diagnostic-codes.js";
 
@@ -30,6 +31,27 @@ describe("layer diagnostic catalogs", () => {
       "PH-SCALAR-UNKNOWN",
     ]);
     expect(own(compilerDiagnostics.codes, dslDiagnostics.codes)).toStrictEqual([
+      "PH-DM-INDEX-PATH",
+      "PH-DM-INDEX-REFERENCE",
+      "PH-DM-INDEX-EXPRESSION",
+      "PH-DM-INDEX-SOURCE",
+      "PH-DM-INDEX-ACCESS",
+      "PH-DM-INDEX-GRAIN",
+      "PH-DM-INDEX-ORDER",
+      "PH-DM-INDEX-PUBLICATION",
+      "PH-DM-INDEX-NAME",
+      "PH-DM-INDEX-EXPORT",
+      "PH-DM-INDEX-CYCLE",
+      "PH-DM-INDEX-IDENTITY",
+      "PH-DM-INDEX-INPUT",
+      "PH-DM-INDEX-SELECTOR",
+      "PH-DM-INDEX-REVISION",
+      "PH-DM-INDEX-CAPABILITY",
+      "PH-DM-INDEX-LIMIT",
+      "PH-DM-INDEX-BINDING",
+      "PH-DM-INDEX-COMPATIBILITY",
+      "PH-DM-INDEX-OVERLAP",
+      "PH-DM-INDEX-COVERAGE",
       "PH-DM-DUPLICATE-ACTION",
       "PH-DM-DUPLICATE-NAME",
       "PH-DM-DUPLICATE-ERROR-CODE",
@@ -71,6 +93,7 @@ describe("layer diagnostic catalogs", () => {
         "PH-PKG-DEFINITION-UNRECOGNIZED",
         "PH-PKG-STORED-SPEC-MISSING",
         "PH-PKG-DEFINITION-UNINSPECTABLE",
+        "PH-PKG-DEFINITION-UNREGISTERED",
         "PH-PKG-LOGICAL-COLLISION",
       ],
     );
@@ -113,6 +136,9 @@ describe("layer diagnostic catalogs", () => {
         expect(upper[code]).toBe(entry);
       }
     }
+    expect(checkDiagnostics.codes["PH-PKG-DEFINITION-UNREGISTERED"]).toBe(
+      toolingDiagnostics.codes["PH-PKG-DEFINITION-UNREGISTERED"],
+    );
     const subgraph: Readonly<Record<string, object>> =
       subgraphDiagnostics.codes;
     for (const [code, entry] of Object.entries(compilerDiagnostics.codes)) {

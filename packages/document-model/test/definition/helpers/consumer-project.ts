@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -47,13 +48,14 @@ export function compileConsumer(
       }),
     );
     for (const entry of ["index.ts", "scalars.ts"]) {
-      symlinkSync(join(packageRoot, entry), join(library, entry));
+      copyFileSync(join(packageRoot, entry), join(library, entry));
     }
-    symlinkSync(join(packageRoot, "src"), join(library, "src"));
+    symlinkSync(join(packageRoot, "src"), join(library, "src"), "junction");
     for (const dependency of ["@powerhousedao/shared", "zod", "change-case"]) {
       symlinkSync(
         join(packageRoot, "node_modules", dependency),
         join(modules, dependency),
+        "junction",
       );
     }
     writeFileSync(

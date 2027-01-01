@@ -1,17 +1,21 @@
 import type { DefinitionDiagnostic } from "@powerhousedao/shared/document-model";
-import { DOCUMENT_MODEL_ENTRY_FILES } from "@powerhousedao/shared/clis/definition-sources";
+import {
+  DOCUMENT_MODEL_ENTRY_FILES,
+  DEFINITION_SOURCE_EXTENSION,
+} from "@powerhousedao/shared/clis/definition-sources";
 import {
   pathWithin,
   realPathThroughExistingParent,
 } from "@powerhousedao/shared/clis/real-paths";
 import {
+  existsSync,
   lstatSync,
   readdirSync,
   realpathSync,
   statSync,
   type Stats,
 } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { compareCodeUnits } from "@powerhousedao/shared/definition/kernel";
 import { toolingDiagnostics } from "./diagnostic-codes.js";
 import { describeThrown } from "./structured-diagnostics.js";
@@ -61,27 +65,80 @@ export function packageSpecifier(
   return `./${relative(packageRoot, path).split(sep).join("/")}`;
 }
 
-function statOrUndefined(
-  path: string,
-  stat: typeof statSync = statSync,
-): Stats | undefined {
-  return stat(path, { throwIfNoEntry: false });
+export function isSourcePath(root: string, file: string) {
+  return (
+    DEFINITION_SOURCE_EXTENSION.test(file) &&
+    !/\.d\.[cm]?[jt]sx?$/.test(file) &&
+    !relative(root, file).split(sep).includes("node_modules")
+  );
+}
+
+export function authoredModelSource(root: string, file: string) {
+  return (
+    isSourcePath(root, file) &&
+    existsSync(file) &&
+    pathWithin(root, realpathSync.native(file)) !== null
+  );
+}
+
+/** A missing entry is optional. A link to a missing entry is a broken source. */
+export function definitionPathStat(path: string): Stats | undefined {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  return entry?.isSymbolicLink() ? statSync(path) : entry;
 }
 
 function isDirectory(path: string): boolean {
-  return statOrUndefined(path)?.isDirectory() === true;
+  return definitionPathStat(path)?.isDirectory() === true;
 }
 
-function hasGeneratedSchemaFirstLayout(directory: string): boolean {
-  if (isDirectory(join(directory, "gen"))) return true;
-  return readdirSync(directory).some(
-    (name) => /^v\d+$/.test(name) && isDirectory(join(directory, name, "gen")),
-  );
+function generatedDirectories(directory: string) {
+  const versions = readdirSync(directory)
+    .filter((name) => /^v\d+$/.test(name))
+    .sort(compareCodeUnits);
+  return ["", ...versions]
+    .map((version) => join(directory, version, "gen"))
+    .filter(isDirectory);
+}
+
+// A file-only migration cannot remove directories. Keep the legacy
+// marker unless the family and version entries replaced its modules.
+// Check the layout before loading any project code.
+function migratedFamily(root: string, generated: readonly string[]) {
+  const present = (file: string) =>
+    lstatSync(file, { throwIfNoEntry: false })?.isFile();
+  if (!present(join(root, "family.ts")) || !present(join(root, "index.ts")))
+    return false;
+  const versions = readdirSync(root).filter((name) => /^v\d+$/.test(name));
+  if (
+    !versions.length ||
+    !versions.some((name) => present(join(root, name, "version.ts")))
+  )
+    return false;
+  return generated.every((path) => {
+    const parent = dirname(path);
+    return (
+      (parent === root || present(join(parent, "version.ts"))) &&
+      !lstatSync(join(parent, "module.ts"), { throwIfNoEntry: false }) &&
+      !lstatSync(path).isSymbolicLink() &&
+      !hasGeneratedContent(path)
+    );
+  });
+}
+
+function hasGeneratedContent(directory: string): boolean {
+  const pending = [directory];
+  while (pending.length > 0) {
+    for (const entry of readdirSync(pending.pop()!, { withFileTypes: true })) {
+      if (!entry.isDirectory()) return true;
+      pending.push(join(entry.parentPath, entry.name));
+    }
+  }
+  return false;
 }
 
 function entryFiles(directory: string): readonly string[] {
   return DOCUMENT_MODEL_ENTRY_FILES.filter(
-    (name) => statOrUndefined(join(directory, name))?.isFile() === true,
+    (name) => definitionPathStat(join(directory, name))?.isFile() === true,
   );
 }
 
@@ -148,9 +205,12 @@ export function resolveDocumentModelsDir(
   }
   let stats: Stats | undefined;
   try {
-    stats = statOrUndefined(path);
+    stats = definitionPathStat(path);
   } catch {
-    stats = undefined;
+    return invalid(
+      "The documentModelsDir target could not be read. Check that it exists and any directory link still resolves.",
+      configured,
+    );
   }
   if (stats !== undefined && !stats.isDirectory()) {
     return invalid(
@@ -170,23 +230,28 @@ function classify(
 ): DocumentModelDirectory {
   const at = { name, path };
   const specification = join(path, `${name}.json`);
-  const stored = statOrUndefined(specification, lstatSync) !== undefined;
-  const generated = !stored && hasGeneratedSchemaFirstLayout(path);
-  const entries = stored || generated ? [] : entryFiles(path);
-  if (!stored && !generated && entries.length === 0) {
+  const stored =
+    lstatSync(specification, { throwIfNoEntry: false }) !== undefined;
+  const generatedPaths = generatedDirectories(path);
+  const entries =
+    stored || generatedPaths.length ? undefined : entryFiles(path);
+  if (entries?.length === 0) {
     return { ...at, kind: "none" };
   }
-  const real = realpathSync.native(path);
-  if (pathWithin(packageRootIdentity, real) === null) {
+  const outside = [path, ...generatedPaths].find(
+    (candidate) =>
+      pathWithin(packageRootIdentity, realpathSync.native(candidate)) === null,
+  );
+  if (outside) {
     diagnostics.push(
       toolingDiagnostics.create({
         code: "PH-CONFIG-SOURCE-OUTSIDE-PACKAGE",
-        source: { specifier: packageSpecifier(packageRoot, path) },
+        source: { specifier: packageSpecifier(packageRoot, outside) },
         path: [],
         message:
           "This model directory resolves through a symlink that leaves the package root, so its model is not this package's.",
         expected: "a model directory whose real path stays inside the package",
-        received: packageSpecifier(packageRoot, path),
+        received: packageSpecifier(packageRoot, outside),
         repair:
           "Replace the symlink with a model directory that really lives in this package.",
       }),
@@ -200,7 +265,7 @@ function classify(
       specification: packageSpecifier(packageRoot, specification),
     };
   }
-  if (generated) {
+  if (generatedPaths.length && !migratedFamily(path, generatedPaths)) {
     diagnostics.push(
       toolingDiagnostics.create({
         code: "PH-PKG-STORED-SPEC-MISSING",
@@ -214,8 +279,10 @@ function classify(
     );
     return { ...at, kind: "generated" };
   }
-  if (entries.length > 1) {
-    const found = entries.map((entry) =>
+  const candidates = entries ?? entryFiles(path);
+  if (candidates.length === 0) return { ...at, kind: "none" };
+  if (candidates.length > 1) {
+    const found = candidates.map((entry) =>
       packageSpecifier(packageRoot, join(path, entry)),
     );
     diagnostics.push(
@@ -235,7 +302,7 @@ function classify(
   return {
     ...at,
     kind: "module",
-    entry: packageSpecifier(packageRoot, join(path, entries[0])),
+    entry: packageSpecifier(packageRoot, join(path, candidates[0])),
   };
 }
 
@@ -294,6 +361,6 @@ function unreadable(
     expected: "a readable directory",
     received: describeThrown(error),
     repair:
-      "Fix the permissions of the path, or move it out of the document models directory.",
+      "Restore any missing link target, fix the path permissions, or move it out of the document models directory.",
   });
 }

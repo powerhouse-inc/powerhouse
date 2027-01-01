@@ -60,6 +60,15 @@ describe("definition source loader contract", () => {
   }
 });
 
+function linkOutsideSource(root: string, outside: string, file: string) {
+  if (process.platform === "win32") {
+    symlinkSync(join(outside, "src"), join(root, "src", "linked"), "junction");
+    return `./src/linked/${file}` as const;
+  }
+  symlinkSync(join(outside, "src", file), join(root, "src", "linked.ts"));
+  return "./src/linked.ts" as const;
+}
+
 describe("DefinitionSourceLoader", () => {
   it("produces byte-identical results for two orderings of one selection", async () => {
     const [ordered, reordered] = await Promise.all(
@@ -173,6 +182,23 @@ describe("DefinitionSourceLoader", () => {
     ]);
   });
 
+  it("distinguishes a locked import from a broken definition", async () => {
+    const { diagnostics } = await runLoaderSelection(
+      { fixture: "failures", sources: "throwing.sources.json" },
+      () => ({
+        importModule: () =>
+          Promise.reject(
+            new Error("EBUSY: resource busy or locked, open 'dependency.js'"),
+          ),
+      }),
+    );
+    expect(diagnostics[0]).toMatchObject({
+      code: "PH-IMPORT-FAILED",
+      phase: "import",
+    });
+    expect(diagnostics[0].repair).toContain("locked");
+  });
+
   it("names both sources of a logical collision", async () => {
     const { diagnostics } = await runLoaderSelection(
       { fixture: "collisions", sources: "collisions.sources.json" },
@@ -195,16 +221,17 @@ describe("DefinitionSourceLoader", () => {
     const outside = materializeFixturePackage("control");
     const fixture = materializeFixturePackage("configs");
     try {
-      symlinkSync(
-        join(outside.root, "src", "invoice.ts"),
-        join(fixture.root, "src", "linked.ts"),
+      const specifier = linkOutsideSource(
+        fixture.root,
+        outside.root,
+        "invoice.ts",
       );
       const importer = countingImporter(nodeImporter());
       const result = await new DefinitionSourceLoader(
         importer,
       ).normalizeRequestedSources({
         configFile: join(fixture.root, "powerhouse.config.json"),
-        sources: [{ specifier: "./src/linked.ts" }],
+        sources: [{ specifier }],
         packageRevision: packageRevisionOf(fixture.root),
       });
       expect(result.status).toBe("failed");
@@ -223,16 +250,17 @@ describe("DefinitionSourceLoader", () => {
     const fixture = materializeFixturePackage("configs");
     try {
       const packageRevision = packageRevisionOf(fixture.root);
-      symlinkSync(
-        join(outside.root, "src", "not-written-yet.ts"),
-        join(fixture.root, "src", "linked.ts"),
+      const specifier = linkOutsideSource(
+        fixture.root,
+        outside.root,
+        "not-written-yet.ts",
       );
       const importer = countingImporter(nodeImporter());
       const result = await new DefinitionSourceLoader(
         importer,
       ).normalizeRequestedSources({
         configFile: join(fixture.root, "powerhouse.config.json"),
-        sources: [{ specifier: "./src/linked.ts" }],
+        sources: [{ specifier }],
         packageRevision,
       });
       expect(result.diagnostics.map(({ code }) => code)).toEqual([
@@ -249,11 +277,13 @@ describe("DefinitionSourceLoader", () => {
     const outside = materializeFixturePackage("control");
     const fixture = materializeFixturePackage("control");
     try {
-      mkdirSync(join(fixture.root, "scalars"));
-      symlinkSync(
+      const external = join(outside.root, "scalars");
+      mkdirSync(external);
+      cpSync(
         join(outside.root, "src", "invoice.ts"),
-        join(fixture.root, "scalars", "index.ts"),
+        join(external, "index.ts"),
       );
+      symlinkSync(external, join(fixture.root, "scalars"), "junction");
       const importer = countingImporter(nodeImporter());
       const loader = new DefinitionSourceLoader(importer);
       const imported = async (specifier: `./${string}`) => {
@@ -557,7 +587,11 @@ it("loads the Node tooling entry without graphql", () => {
     for (const name of ["zod", "change-case", "@powerhousedao/shared"]) {
       const target = join(pkg, "node_modules", name);
       mkdirSync(join(target, ".."), { recursive: true });
-      symlinkSync(join(source, "node_modules", name), target);
+      symlinkSync(
+        realpathSync.native(join(source, "node_modules", name)),
+        target,
+        "junction",
+      );
     }
     const peer = join(root, "peer.mjs");
     writeFileSync(peer, 'import "graphql";');

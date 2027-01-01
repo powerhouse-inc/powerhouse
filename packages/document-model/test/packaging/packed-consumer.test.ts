@@ -37,8 +37,14 @@ let scratch: string | undefined;
 let consumer: string;
 let installed: Manifest;
 
-const nodeModule = (name: string) =>
-  join(consumer, "node_modules", ...name.split("/"));
+// Match an isolated install. Hoisting shared or Kysely hides declarations
+// that only work if a consumer can import a transitive dependency directly.
+const nodeModule = (name: string, from = consumer) =>
+  join(from, "node_modules", ...name.split("/"));
+const packed = (name: string) =>
+  name === "document-model"
+    ? nodeModule(name)
+    : nodeModule(name, nodeModule("document-model"));
 
 function resolvedFrom(from: string, name: string): string | undefined {
   for (let directory = from; ; directory = dirname(directory)) {
@@ -50,8 +56,8 @@ function resolvedFrom(from: string, name: string): string | undefined {
   }
 }
 
-function link(name: string, target: string): void {
-  const at = nodeModule(name);
+function link(name: string, target: string, from = consumer): void {
+  const at = nodeModule(name, from);
   if (existsSync(at)) return;
   mkdirSync(dirname(at), { recursive: true });
   symlinkSync(target, at, process.platform === "win32" ? "junction" : "dir");
@@ -75,7 +81,7 @@ beforeAll(() => {
       shell: process.platform === "win32",
     });
     const [tarball] = readdirSync(tarballs);
-    mkdirSync(nodeModule(name), { recursive: true });
+    mkdirSync(packed(name), { recursive: true });
     // Relative POSIX paths: GNU tar reads a drive letter's colon as a remote
     // host and a backslash as part of the name.
     const tarPath = (path: string) =>
@@ -87,14 +93,14 @@ beforeAll(() => {
         tarPath(join(tarballs, tarball)),
         "--strip-components=1",
         "-C",
-        tarPath(nodeModule(name)),
+        tarPath(packed(name)),
       ],
       { cwd: scratch },
     );
   }
   for (const { name, root } of WORKSPACE) {
     const manifest = JSON.parse(
-      readFileSync(join(nodeModule(name), "package.json"), "utf8"),
+      readFileSync(join(packed(name), "package.json"), "utf8"),
     ) as Manifest;
     if (name === "document-model") installed = manifest;
     for (const dependency of Object.keys({
@@ -102,7 +108,7 @@ beforeAll(() => {
       ...manifest.peerDependencies,
     })) {
       const target = resolvedFrom(root, dependency);
-      if (target !== undefined) link(dependency, target);
+      if (target !== undefined) link(dependency, target, packed(name));
     }
   }
   const types = resolvedFrom(WORKSPACE[0].root, "@types/node");
@@ -175,6 +181,51 @@ process.stdout.write(JSON.stringify({ value, resolved }));
 const GRAPHQL = /^(graphql|@graphql-tools\/.*|@apollo\/.*)$/;
 
 describe("the packed document-model", () => {
+  it("ships a standalone selector host and runs the same artifact in offline preview", () => {
+    const { value } = run(`
+const {IndexSelectorHost} = await import("document-model/index-selector-host");
+const {defineDocumentModel, materialize, ph, markModelIndexSelector, projectModelIndex, sealIndexSelectorProgram} = await import("document-model");
+const {previewIndex} = await import("document-model/tooling");
+const program = sealIndexSelectorProgram({
+  id:["test/packed",1,"byScore","select"], revision:1, toolchain:"packed",
+  body:["array",[["get",["slot",0],["literal","score"]]]],
+});
+const review = defineDocumentModel({
+  name:"Review",id:"test/packed",extension:"review",version:1,description:"",author:{name:"Test"},
+  scopes:{global:{schema:ph.object("ReviewState",{fields:{score:ph.Int({required:true})}}),initialValue:{score:81}}},
+});
+const Review = materialize(review.version({
+  modules:[],
+  indexes:({index,doc})=>({
+    byScore:index.compute({
+      key:[ph.Int({required:true})],revision:1,inputs:{score:doc.state.global.score},
+      select:markModelIndexSelector(() => { throw new Error("Called package code"); }, program.programDigest),
+    }),
+  }),
+}));
+const handle = Review.indexes.byScore;
+const doc = Review.utils.createDocument();
+const programs = [program];
+const host = new IndexSelectorHost();
+try {
+  await host.start(programs);
+  const projection = await projectModelIndex(handle, doc, {selectorExecutor:host.bind(programs)});
+  const {id,branch,documentType} = doc.header;
+  const fixture = {header:{id,branch,documentType}, state:{document:{version:1},global:doc.state.global}};
+  const preview = await previewIndex(handle, fixture, undefined, {programs});
+  const limited = await previewIndex(handle, fixture, undefined, {programs,selectorLimits:{outputBytes:2}});
+  return {active:host.available, live:projection.entries[0].key, preview:preview.status === "ok" ? preview.entries[0].key : preview, failure:limited.diagnostics[0]?.code};
+} finally {
+  await host.shutdown();
+}
+`);
+    expect(value).toEqual({
+      active: true,
+      live: [81],
+      preview: [81],
+      failure: "PH-DM-INDEX-LIMIT",
+    });
+  }, 30_000);
   it("contains every file its exports map names but those of ./test, which its build does not emit", () => {
     const missing = Object.entries(installed.exports).flatMap(
       ([subpath, conditions]) =>
@@ -193,7 +244,7 @@ describe("the packed document-model", () => {
     ]);
   });
 
-  it("imports in Node, with ./tooling, and loads no GraphQL implementation", () => {
+  it("loads the model, scalars and general tooling without GraphQL or a compiler", () => {
     const { value, packages } = run(`
 const model = await import("document-model");
 const tooling = await import("document-model/tooling");
@@ -214,6 +265,20 @@ return {
     expect(packages).toContain("document-model");
     expect(packages).toContain("@powerhousedao/shared");
     expect(packages.filter((name) => GRAPHQL.test(name))).toEqual([]);
+    expect(packages).not.toContain("typescript");
+    expect(packages).not.toContain("typescript-5.9");
+  });
+
+  it("resolves index declarations through the dedicated Node entry", () => {
+    const { value } = run(`
+const {createIndexDeclarationResolver} = await import("document-model/tooling/index-declarations");
+const resolve = createIndexDeclarationResolver({
+  root: process.cwd(),
+  files: new Map(),
+  imports: new Map(),
+});
+return resolve({fileName: "missing.ts", start: 0, end: 1}) === undefined;`);
+    expect(value).toBe(true);
   });
 
   it("imports under browser conditions with no Node built-in of its own and no GraphQL implementation", () => {
@@ -231,16 +296,22 @@ return typeof model.baseCreateDocument;`,
     expect(builtinImporters).toEqual(["@noble/hashes", "fflate"]);
   });
 
-  it("typechecks a Node consumer and a browser-bundler consumer against the packed declarations", () => {
+  it("emits Node and browser declarations for consumers with exported index helpers", () => {
     writeFileSync(
       join(consumer, "node-consumer.ts"),
       `import { baseCreateDocument, ph, type PHDocument } from "document-model";
 import { defineScalar } from "document-model/scalars";
+import { IndexSelectorHost } from "document-model/index-selector-host";
 import * as tooling from "document-model/tooling";
+import { createIndexDeclarationResolver } from "document-model/tooling/index-declarations";
 
 export const create: typeof baseCreateDocument = baseCreateDocument;
+export const host = new IndexSelectorHost({ timeoutMs: 1000 });
 export type Document = PHDocument;
 export const toolingExports: readonly string[] = Object.keys(tooling);
+export const resolveDeclaration = createIndexDeclarationResolver({
+  root: process.cwd(), files: new Map(), imports: new Map(),
+});
 export const scalar: typeof defineScalar = defineScalar;
 // @ts-expect-error the authoring types resolve, so a wrong option is refused
 ph.String({ required: "yes" });
@@ -249,9 +320,82 @@ ph.String({ required: "yes" });
     writeFileSync(
       join(consumer, "browser-consumer.ts"),
       `import { baseCreateDocument, type PHDocument } from "document-model";
+import { IndexSelectorHost } from "document-model/index-selector-host";
 
 export const create: typeof baseCreateDocument = baseCreateDocument;
+export const host = new IndexSelectorHost();
 export type Document = PHDocument;
+`,
+    );
+    writeFileSync(
+      join(consumer, "helpers.ts"),
+      `import { defineDocumentModel, ph, type ModelIndexContextOf } from "document-model";
+
+const model = defineDocumentModel({
+  name: "Report", id: "test/report", version: 1,
+  extension: "report", description: "", author: { name: "Test" },
+  scopes: {
+    global: {
+      schema: ph.object("ReportState", { fields: {
+        score: ph.Int({ required: true }),
+        tags: ph.list(ph.String({ required: true }), { required: true }),
+        note: ph.String(),
+        risk: ph.ref(ph.enum("Risk", { values: ["higher", "low"] }), { required: true }),
+      } }),
+      initialValue: { score: 0, tags: [], note: null, risk: "low" },
+    },
+  },
+});
+type Context = ModelIndexContextOf<typeof model>;
+const level = ph.enum("Level", { values: ["higher", "low"] });
+
+export const scoreRef = ({ doc }: Context) => doc.state.global.score;
+export const tagsRef = ({ doc }: Context) => doc.state.global.tags;
+export const riskRef = ({ doc }: Context) => doc.state.global.risk;
+export const isHigh = ({ doc, eb }: Context) => eb(doc.state.global.score, ">", 80);
+export const priority = ({ doc, eb }: Context) =>
+  eb.case().when(doc.state.global.score, ">", 80).then("higher" as const).else("low" as const).end();
+export const expressions = ({ eb }: Context) => eb;
+export const builder = ({ index }: Context) => index;
+export const isNew = (context: Context) => context.eb.or([isHigh(context), context.eb(context.doc.state.global.score, "=", 0)]);
+export const label = ({ eb }: Context) => eb.val("label");
+export const nullableRef = ({ doc }: Context) => doc.state.global.note;
+export const stateRef = ({ doc }: Context) => doc.state.global;
+
+export const byScore = ({ doc, index }: Context) =>
+  index(doc.state.global.score).order(["desc"]);
+export const byTag = ({ doc, index }: Context) => index.each(doc.state.global.tags);
+export const byLevel = ({ doc, index }: Context) =>
+  index.compute({
+    key: [level],
+    inputs: { score: doc.state.global.score },
+    revision: 1,
+    select: ({ score }) => [score > 80 ? "higher" : "low"],
+  });
+
+export const compute = ({ index }: Context) => index.compute;
+export const computeMany = ({ index }: Context) => index.computeMany;
+export const startCase = ({ eb }: Context) => eb.case;
+export const caseBuilder = ({ eb }: Context) => eb.case();
+export const casePredicate = ({ doc, eb }: Context) =>
+  eb.case().when(doc.state.global.score, ">", 80);
+export const firstArm = ({ doc, eb }: Context) =>
+  eb.case().when(doc.state.global.score, ">", 80).then("higher" as const);
+export const bothArms = ({ doc, eb }: Context) =>
+  eb.case().when(doc.state.global.score, ">", 80).then("higher" as const).else("low" as const);
+export const simpleCase = ({ doc, eb }: Context) => eb.case(doc.state.global.score);
+export const each = ({ index }: Context) => index.each;
+export const path = ({ index }: Context) => index.path;
+export const match = ({ index }: Context) => index.match;
+export const pairs = ({ index }: Context) => index.pairs;
+export const coalesce = ({ eb }: Context) => eb.fn.coalesce;
+
+function invalid({ doc, index }: Context) {
+  // @ts-expect-error local state is absent on this model
+  index(doc.state.local.score);
+  // @ts-expect-error the score must use a declared field
+  index(doc.state.global.unknown);
+}
 `,
     );
     const config = (name: string, options: object, include: string) =>
@@ -262,11 +406,14 @@ export type Document = PHDocument;
             target: "ES2022",
             lib: ["ES2022", "DOM"],
             strict: true,
-            noEmit: true,
+            declaration: true,
+            emitDeclarationOnly: true,
+            noEmitOnError: true,
+            outDir: "types",
             skipLibCheck: true,
             ...options,
           },
-          include: [include],
+          include: [include, "helpers.ts"],
         }),
       );
     config(

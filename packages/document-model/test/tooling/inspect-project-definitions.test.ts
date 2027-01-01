@@ -8,6 +8,7 @@ import {
 
 const WALLET_VERSION = {
   version: 1,
+  indexes: [],
   source: { specifier: "./document-models/wallet/wallet.json" },
   scopes: { global: "WalletState", local: null },
   modules: [
@@ -51,10 +52,14 @@ describe("inspectProjectDefinitions", () => {
     const report = inspectProjectDefinitions(project);
     expect(report).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 3,
+      formatVersion: 4,
       status: "ok",
       sourceSet: project.sourceSet,
       families: [{ ...WALLET_FAMILY, digest: project.artifacts[0].digest }],
+      packageIndexes: [],
+      indexRestrictions: [],
+      publications: [],
+      changes: [],
       diagnostics: [],
     });
   });
@@ -138,7 +143,7 @@ describe("inspectProjectDefinitions", () => {
     const wallet = project.artifacts[1];
     expect(selected).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 3,
+      formatVersion: 4,
       status: "ok",
       sourceSet: project.sourceSet,
       families: [{ ...WALLET_FAMILY, digest: wallet.digest }],
@@ -155,7 +160,7 @@ describe("inspectProjectDefinitions", () => {
       }),
     ).toEqual({
       kind: "powerhouse.definition-inspection",
-      formatVersion: 3,
+      formatVersion: 4,
       status: "failed",
       sourceSet: project.sourceSet,
       families: [],

@@ -21,12 +21,6 @@ export const checkDiagnostics = defineDiagnosticCatalog(
       meaning:
         "Two models of one package use different project scalars with one name, and a host declares each scalar once",
     },
-    "PH-PKG-DEFINITION-UNREGISTERED": {
-      severity: "error",
-      phase: "package",
-      meaning:
-        "A document model under the document models directory is exported by no model entry module, so the package leaves it out",
-    },
   },
   toolingDiagnostics,
 );

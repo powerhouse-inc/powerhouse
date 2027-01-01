@@ -1,3 +1,4 @@
+import type { ModelCreation } from "@powerhousedao/shared/definition/internal";
 import type { DocumentModelDirectory } from "./model-directories.js";
 import type {
   DefinitionCheckReport,
@@ -20,6 +21,8 @@ export type DefinitionSourceSet = DefinitionCheckReport["sourceSet"];
 /** @experimental Whether discovery or a caller chose the sources. */
 export type DefinitionSourceOrigin = DefinitionSourceSet["origin"];
 
+export type { ModelCreation };
+
 /**
  * @experimental The loader's one substitutable dependency: something that
  * turns a package-relative TypeScript path into a module namespace. Codegen
@@ -33,6 +36,8 @@ export interface TypeScriptSourceImportInterface {
     readonly signal?: AbortSignal;
   }): Promise<Readonly<Record<string, unknown>>>;
 
+  /** Optional additional evidence from importers that can observe model factories. */
+  modelCreations?(specifier: string): readonly ModelCreation[];
   disposeRevision?(packageRevision?: Sha256Digest): Promise<void> | void;
 }
 
@@ -85,6 +90,10 @@ export type LoadedDefinitionSet = DefinitionSourceResolution & {
   /** What discovery found in each model directory; absent for requested sources. */
   readonly directories?: readonly DocumentModelDirectory[];
   readonly documentModels: readonly LoadedDefinition<DocumentModelModule>[];
+  readonly modelCreations?: readonly {
+    readonly source: DefinitionSource;
+    readonly value: ModelCreation;
+  }[];
   readonly upgradeManifests: readonly LoadedDefinition<
     UpgradeManifest<readonly number[]>
   >[];

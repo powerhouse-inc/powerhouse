@@ -18,6 +18,11 @@
       "import": "./dist/scalars.js",
       "types": "./dist/scalars.d.ts"
     },
+    "./index-selector-host": {
+      "source": "./src/index-selector-host/index.ts",
+      "import": "./dist/index-selector-host.js",
+      "types": "./dist/index-selector-host.d.ts"
+    },
     ".": {
       "source": "./index.ts",
       "import": "./dist/index.js",
@@ -43,6 +48,11 @@
       "node": "./dist/tooling.mjs",
       "types": "./dist/tooling.d.mts"
     },
+    "./tooling/index-declarations": {
+      "source": "./index-declarations.ts",
+      "node": "./dist/index-declarations.mjs",
+      "types": "./dist/index-declarations.d.mts"
+    },
     "./core": {
       "source": "./index.ts",
       "import": "./dist/index.js",
@@ -65,12 +75,14 @@
     "mutative": "^1.0.5",
     "tsdown": "catalog:",
     "tsx": "catalog:",
-    "typescript-5.9": "npm:typescript@5.9.3",
     "vitest": "catalog:"
   },
   "dependencies": {
     "@powerhousedao/shared": "workspace:*",
     "change-case": "catalog:",
+    "get-tsconfig": "catalog:",
+    "resolve.exports": "catalog:",
+    "typescript-5.9": "npm:typescript@5.9.3",
     "zod": "catalog:"
   },
   "peerDependencies": {

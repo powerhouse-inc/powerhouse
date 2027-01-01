@@ -12,6 +12,8 @@ export type {
   NormalizedDocumentModelArtifact,
   NormalizedDocumentModelResult,
 } from "./src/definition/tooling/adapters/types.js";
+export { importFailureRepair } from "./src/definition/tooling/structured-diagnostics.js";
+export { withModelCreations } from "./src/definition/tooling/model-creation.js";
 export { DefinitionSourceLoader } from "./src/definition/tooling/definition-source-loader.js";
 export { resolveDefinitionSelection } from "./src/definition/tooling/definition-source-resolution.js";
 export {
@@ -29,6 +31,7 @@ export type {
   DefinitionSourceSet,
   LoadedDefinition,
   LoadedDefinitionSet,
+  ModelCreation,
   TypeScriptSourceImportInterface,
 } from "./src/definition/tooling/definition-source-types.js";
 export {
@@ -84,3 +87,6 @@ export {
 } from "./src/definition/tooling/subgraph/read.js";
 export type { SchemaFirstSubgraphSource } from "./src/definition/tooling/subgraph/schema-first/sdl-conflicts.js";
 export { schemaFirstSource } from "./src/definition/tooling/subgraph/schema-first/sdl-sources.js";
+export * from "./src/definition/tooling/indexes/index.js";
+export * from "./src/definition/tooling/indexes/preview.js";
+export { loadProjectDeclarations } from "./src/definition/tooling/project/project-definitions.js";

@@ -14,6 +14,13 @@ import {
   toolingDiagnostics,
 } from "./diagnostic-codes.js";
 
+// Source adapters can cross a process boundary and only carry the error text.
+export function importFailureRepair(reason: string, fallback: string): string {
+  return /(?:^|\s)EBUSY:/.test(reason)
+    ? "A file is busy or locked. Wait for other tools to release it, then retry."
+    : fallback;
+}
+
 export function describeThrown(error: unknown): string {
   if (error === null) return "null";
   try {

@@ -8,6 +8,7 @@ import type { DefinitionInspectionReport } from "../inspect/types.js";
 import { definitionStatus, sortedUniqueDiagnostics } from "../report/status.js";
 import type { LoadedDefinitionProject } from "../report/types.js";
 import type { SubgraphCheckInput } from "./input.js";
+import { reviewProjectIndexes } from "../indexes/review.js";
 
 /** @experimental One subgraph, as `ph model inspect` prints it. */
 export type SubgraphInspection =
@@ -64,17 +65,30 @@ export function withSubgraphInspection(
   report: DefinitionInspectionReport,
   subgraphs: SubgraphCheckInput,
 ): SubgraphInspectionReport {
+  const review =
+    project.indexReview ??
+    reviewProjectIndexes(project, { subgraphs: subgraphs.described });
   const diagnostics = sortedUniqueDiagnostics([
     ...report.diagnostics,
+    ...review.diagnostics,
     ...subgraphs.diagnostics,
   ]);
   return {
     ...report,
+    ...(review.manifest && {
+      catalogDigest: review.manifest.catalogDigest,
+      publications: review.manifest.publications,
+      changes: review.changes,
+    }),
     status: definitionStatus({
       ...(project.skipReason !== undefined && {
         skipReason: project.skipReason,
       }),
-      definitions: [...project.artifacts, ...subgraphs.described],
+      definitions: [
+        ...project.artifacts,
+        ...subgraphs.described,
+        ...(review.manifest ? [review.manifest] : []),
+      ],
       diagnostics,
     }),
     diagnostics,

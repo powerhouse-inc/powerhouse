@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { DocumentModelSpecificationDefinition } from "@powerhousedao/shared/document-model";
 import { buildSchema, validateSchema } from "graphql";
 import { describe, expect, it } from "vitest";
@@ -435,20 +435,20 @@ describe("the structured definition builder", () => {
     const again = materialize(invoice.version({ modules: [] }));
     expect(again.definition.model).toStrictEqual(Invoice.definition.model);
     const directory = mkdtempSync(resolve(tmpdir(), "cf-structured-digest-"));
-    const script = resolve(directory, "digest.ts");
+    const script = resolve(directory, "digest.mts");
     writeFileSync(
       script,
       [
-        `import { canonicalDigest } from ${JSON.stringify(resolve(here, "../../../../shared/definition/kernel/primitives.js"))};`,
-        `import { Invoice } from ${JSON.stringify(resolve(here, "../fixtures/invoice.js"))};`,
+        `import { canonicalDigest } from ${JSON.stringify(pathToFileURL(resolve(here, "../../../../shared/definition/kernel/primitives.js")).href)};`,
+        `import { Invoice } from ${JSON.stringify(pathToFileURL(resolve(here, "../fixtures/invoice.js")).href)};`,
         "process.stdout.write(canonicalDigest(Invoice.definition));",
       ].join("\n"),
     );
     let fresh: string;
     try {
       fresh = execFileSync(
-        "pnpm",
-        ["exec", "tsx", "--conditions=source", script],
+        process.execPath,
+        ["--import", "tsx", "--conditions=source", script],
         {
           cwd: resolve(here, "../../.."),
           encoding: "utf8",

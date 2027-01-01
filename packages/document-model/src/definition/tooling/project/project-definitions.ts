@@ -17,7 +17,12 @@ import {
   findLegacyDocumentModels,
   type LegacyDocumentModel,
 } from "./legacy-document-models.js";
-import { findUnregisteredDefinitions } from "./unregistered-definitions.js";
+import { checkDiscoveredModels } from "./unregistered-definitions.js";
+import {
+  type IndexLoadRequest,
+  loadIndexDeclarations,
+  locateIndexDiagnostic,
+} from "../indexes/discovery.js";
 
 /**
  * @experimental A package's document models, loaded once and read by both
@@ -130,40 +135,26 @@ export async function loadProjectDefinitions(request: {
   const produced: ProducedDefinitions[] = [];
   for (const producer of producers) produced.push(await producer(input));
   request.signal?.throwIfAborted();
-  const selectionKnown = !loaded.diagnostics.some(
-    ({ phase, severity }) => phase === "configuration" && severity === "error",
-  );
   const artifacts = produced
     .flatMap((result) => result.artifacts)
     .sort(compareArtifacts);
-  const scan =
-    selectionKnown && modelsDir !== undefined
-      ? findUnregisteredDefinitions({
-          packageRoot,
-          documentModelsDir: modelsDir,
-          sources: loaded.sourceSet.sources,
-          importedFiles,
-          storedUnits: new Set(
-            loaded.sourceSet.stored.map(({ specifier }) =>
-              specifier.replace(/[^/]+$/, ""),
-            ),
-          ),
-          loadedDocumentTypes: new Set([
-            ...loaded.documentModels.map(
-              ({ value }) => value.documentModel.global.id,
-            ),
-            ...loaded.diagnostics.flatMap(({ definition }) =>
-              definition?.kind === "document-model" ? [definition.key] : [],
-            ),
-          ]),
-        })
-      : { unregistered: [], diagnostics: [] };
+  const { indexes, scan } = await loadProjectDeclarations({
+    ...load,
+    loader,
+    loaded,
+    artifacts,
+    importedFiles,
+  });
   return {
     packageRoot,
     sourceSet: loaded.sourceSet,
-    ...(artifacts.length === 0 && {
-      skipReason: "no-document-models" as const,
+    ...(indexes.indexDeclarations && {
+      indexDeclarations: indexes.indexDeclarations,
     }),
+    ...(artifacts.length === 0 &&
+      !indexes.indexDeclarations && {
+        skipReason: "no-document-models" as const,
+      }),
     artifacts,
     relocations: new Map(
       produced.flatMap(({ relocations }) => [...relocations]),
@@ -171,7 +162,10 @@ export async function loadProjectDefinitions(request: {
     diagnostics: sortedUniqueDiagnostics(
       packageRelative(
         [
-          ...loaded.diagnostics,
+          ...loaded.diagnostics.map((diagnostic) =>
+            locateIndexDiagnostic(diagnostic, indexes),
+          ),
+          ...indexes.diagnostics,
           ...produced.flatMap(({ diagnostics }) => diagnostics),
           ...scan.diagnostics,
         ],
@@ -186,4 +180,23 @@ export async function loadProjectDefinitions(request: {
       artifacts,
     }),
   };
+}
+
+/** Inspect every model in the same source graph as its indexes. The TypeScript
+ * program is local to this read and never becomes part of a project report. */
+export async function loadProjectDeclarations(request: IndexLoadRequest) {
+  const { loaded, importedFiles } = request;
+  const { graph, ...indexes } = await loadIndexDeclarations(request);
+  const selectionKnown = !loaded.diagnostics.some(
+    ({ phase, severity }) => phase === "configuration" && severity === "error",
+  );
+  const scan = selectionKnown
+    ? await checkDiscoveredModels(
+        loaded,
+        importedFiles,
+        graph,
+        request.artifacts,
+      )
+    : { unregistered: [], diagnostics: [] };
+  return { indexes, scan };
 }

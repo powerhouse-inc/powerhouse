@@ -103,7 +103,7 @@ describe("readSubgraphDefinitions", () => {
   it("reports an unsupported protocol version by the version it read", () => {
     class Future {
       static [SUBGRAPH_PROTOCOL] = {
-        version: 2,
+        version: 3,
         describe: () => ({ diagnostics: [] }),
         validate: () => ({ ok: true }),
       };
@@ -113,9 +113,9 @@ describe("readSubgraphDefinitions", () => {
       {
         code: "PH-SG-PROTOCOL-UNSUPPORTED",
         severity: "error",
-        received: "2",
+        received: "3",
         message:
-          "Future carries subgraph protocol version 2, and this release reads version 1.",
+          "Future carries subgraph protocol version 3, and this release reads versions 1 and 2.",
       },
     ]);
   });

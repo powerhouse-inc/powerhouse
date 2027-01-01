@@ -11,6 +11,12 @@ import {
 } from "../report/status.js";
 import { logicalCollisionDiagnostics } from "../report/logical-collisions.js";
 import type { LoadedDefinitionProject } from "../report/types.js";
+import { inspectIndex } from "../indexes/description.js";
+import {
+  reviewProjectIndexes,
+  type IndexReviewOptions,
+} from "../indexes/review.js";
+import type { IndexInspection, IndexReview } from "../indexes/types.js";
 import { inspectDiagnostics } from "./diagnostic-codes.js";
 import type {
   DefinitionInspectionReport,
@@ -24,12 +30,14 @@ const MAX_LISTED = 20;
 
 function inspection(
   artifact: NormalizedDocumentModelArtifact,
+  indexes: readonly IndexInspection[],
 ): DocumentModelInspection | undefined {
   const served = servedSpecification(artifact);
   if (served === undefined) return undefined;
   const { specification } = served;
   return {
     version: artifact.version,
+    indexes,
     source: artifact.source,
     scopes: {
       global: specification.state.global.root.name,
@@ -58,6 +66,7 @@ function inspection(
 /** Artifacts that carry one definition, and so one digest, form one family. */
 function families(
   artifacts: readonly NormalizedDocumentModelArtifact[],
+  review: IndexReview,
 ): readonly DocumentModelFamilyInspection[] {
   const grouped = new Map<
     Sha256Digest,
@@ -67,7 +76,16 @@ function families(
     }
   >();
   for (const artifact of artifacts) {
-    const version = inspection(artifact);
+    const indexes =
+      review.manifest?.plans
+        .filter(
+          ({ id }) =>
+            id.length === 3 &&
+            id[0] === artifact.documentType &&
+            id[1] === artifact.version,
+        )
+        .map(inspectIndex) ?? [];
+    const version = inspection(artifact, indexes);
     if (version === undefined) continue;
     const family = grouped.get(artifact.digest);
     if (family === undefined) {
@@ -122,9 +140,15 @@ function unknownSelection(
  */
 export function inspectProjectDefinitions(
   project: LoadedDefinitionProject,
-  options: { readonly selection?: DefinitionInspectionSelection } = {},
+  options: {
+    readonly selection?: DefinitionInspectionSelection;
+    readonly indexes?: IndexReviewOptions;
+  } = {},
 ): DefinitionInspectionReport {
   const artifacts = [...project.artifacts].sort(compareArtifacts);
+  const review =
+    project.indexReview ?? reviewProjectIndexes(project, options.indexes);
+  const { manifest } = review;
   const { selection } = options;
   const selected =
     selection === undefined
@@ -134,26 +158,42 @@ export function inspectProjectDefinitions(
             documentType === selection.documentType &&
             version === selection.version,
         );
-  const diagnostics = sortedUniqueDiagnostics([
-    ...project.diagnostics,
-    ...(selection === undefined
-      ? []
-      : selected.length === 0
-        ? [unknownSelection(selection, artifacts)]
-        : logicalCollisionDiagnostics(project.sourceSet, selected)),
-  ]);
+  const issues = [...project.diagnostics, ...review.diagnostics];
+  if (selection) {
+    // A definition error can prevent the requested version from materializing.
+    const failed = issues.some(
+      ({ definition, severity }) =>
+        severity === "error" &&
+        definition?.kind === "document-model" &&
+        definition.key === selection.documentType &&
+        definition.version === selection.version,
+    );
+    if (selected.length)
+      issues.push(...logicalCollisionDiagnostics(project.sourceSet, selected));
+    else if (!failed) issues.push(unknownSelection(selection, artifacts));
+  }
+  const diagnostics = sortedUniqueDiagnostics(issues);
   return {
     kind: "powerhouse.definition-inspection",
-    formatVersion: 3,
+    formatVersion: 4,
     status: definitionStatus({
       ...(project.skipReason !== undefined && {
         skipReason: project.skipReason,
       }),
-      definitions: artifacts,
+      definitions: manifest ? [...artifacts, manifest] : artifacts,
       diagnostics,
     }),
     sourceSet: project.sourceSet,
-    families: families(selected),
+    families: families(selected, review),
+    ...(manifest && { catalogDigest: manifest.catalogDigest }),
+    ...(selection === undefined && {
+      packageIndexes:
+        manifest?.plans.filter(({ id }) => id.length === 2).map(inspectIndex) ??
+        [],
+      indexRestrictions: manifest?.restrictions ?? [],
+      publications: manifest?.publications ?? [],
+      changes: review.changes,
+    }),
     diagnostics,
     ...(selection !== undefined &&
       selected.length === 1 && { definition: selected[0].definition }),

@@ -26,6 +26,7 @@ import type {
   NormalizedDocumentModelArtifact,
   NormalizedDocumentModelResult,
 } from "./types.js";
+import { readModelIndexes } from "../indexes/contract.js";
 
 type Collector = DefinitionDiagnosticCollector<ToolingDiagnosticCode>;
 
@@ -183,6 +184,14 @@ function artifact(
     collector.add(mismatch);
     return undefined;
   }
+  const { indexes, diagnostics } = readModelIndexes(
+    module.indexes,
+    source,
+    { kind: "document-model", key: documentType, version },
+    [...path, "indexes"],
+    { documentModel: { global: { id: documentType } }, version, definition },
+  );
+  collector.merge(diagnostics);
   return {
     kind: "powerhouse.document-model-artifact",
     source,
@@ -190,6 +199,7 @@ function artifact(
     version,
     definition,
     digest: canonicalDigest(definition),
+    indexes,
     documentModel: module.documentModel as DocumentModelPHState,
   };
 }

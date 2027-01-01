@@ -68,6 +68,22 @@ describe("withSubgraphInspection", () => {
     ]);
   });
 
+  it("distinguishes a locked dependency when reading the staged subgraph", () => {
+    const { input } = subgraphCheckInput({
+      definitions: { subgraphs: [], diagnostics: [] },
+      importFailures: [
+        {
+          specifier: "./subgraphs/index.ts",
+          reason: "Error: EBUSY: resource busy or locked, open 'dependency.js'",
+        },
+      ],
+    });
+    expect(input.diagnostics[0]).toMatchObject({
+      code: "PH-IMPORT-FAILED",
+    });
+    expect(input.diagnostics[0].repair).toContain("locked");
+  });
+
   it("carries the subgraph read diagnostics and their status", () => {
     const thrown = subgraphClass("thrown", () => {
       throw new Error("boom");

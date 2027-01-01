@@ -44,6 +44,12 @@ export const toolingDiagnostics = defineDiagnosticCatalog(
       meaning:
         "A selected export hides its members behind an accessor or a Proxy",
     },
+    "PH-PKG-DEFINITION-UNREGISTERED": {
+      severity: "error",
+      phase: "package",
+      meaning:
+        "A document model under the document models directory is exported by no model entry module, so the package leaves it out",
+    },
     "PH-PKG-LOGICAL-COLLISION": {
       severity: "error",
       phase: "package",

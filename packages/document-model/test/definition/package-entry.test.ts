@@ -39,37 +39,169 @@ function runtimeImports(entry: string): readonly string[] {
 
 describe("the package entry", () => {
   it("exports the authoring surface beside the existing one", () => {
-    const names = Object.keys(definitionEntry).sort();
+    const entry = Object.entries(definitionEntry);
+    const names = entry.map(([name]) => name).sort();
     expect(names).toStrictEqual([
       "DefinitionError",
+      "IndexCandidateProjection",
+      "IndexQueryError",
+      "IndexSelectorHistory",
+      "ModelIndexError",
       "SUBGRAPH_PROTOCOL",
+      "appendIndexPackages",
+      "assertSameIndexExports",
+      "bindModelIndexProgram",
+      "bindPackageIndex",
+      "bindPackageIndexPrograms",
+      "canonicalIndexJson",
+      "captureIndexOptions",
+      "checkIndexSelectorRevision",
+      "compareIndexHits",
       "compileSubgraph",
+      "createIndexSelectorExecutor",
       "createSubgraphEntryBuilders",
+      "decodeIndexCatalog",
+      "decodeIndexExplanation",
+      "decodeIndexPage",
+      "decodeIndexRanking",
+      "defaultIndexLimits",
       "defineDocumentModel",
       "defineDocumentModelFamily",
+      "defineIndex",
+      "effectiveIndexLimits",
+      "encodeIndexKey",
+      "evaluatePackageIndex",
+      "externalFacts",
+      "from",
+      "hasIndexCandidates",
+      "historyBucketBounds",
+      "historySourceFields",
       "hostScalars",
+      "indexCandidateObservations",
+      "indexCandidateTargets",
+      "indexDigest",
+      "indexFailure",
+      "indexHitPosition",
+      "indexHitRetentionBytes",
+      "indexId",
+      "indexReadSignature",
+      "indexSelectorLanguage",
+      "indexTransportError",
+      "indexTransportIssue",
+      "indexTransportRequest",
       "inspectDocumentModelDefinition",
+      "isHistoryBinding",
+      "isIndexError",
+      "isIndexErrorCode",
       "isLegacyDocumentModelModule",
+      "markModelIndexSelector",
+      "matchesIndexQuery",
       "materialize",
+      "normalizeHistoryCut",
+      "normalizeIndexQuery",
+      "normalizeIndexScalar",
+      "operations",
       "operationsByActionType",
+      "permitsIndexDependency",
       "ph",
       "projectDocumentModelGraphQL",
+      "projectIndexSource",
+      "projectModelIndex",
       "projectSubgraphGraphQL",
+      "readIndexPackage",
       "readSubgraphProtocol",
+      "sealIndexPlan",
+      "sealIndexSelectorProgram",
+      "validateIndexAccess",
+      "validateIndexHit",
+      "validateIndexRestrictions",
+      "validateIndexSelectorProgram",
+      "validateModelIndex",
+      "validatePackageIndex",
+      "verifyIndexDigest",
+      "verifySubgraphPublication",
     ]);
-    expect(
-      names.filter(
-        (name) =>
-          documentModel[name as keyof typeof documentModel] !==
-          definitionEntry[name as keyof typeof definitionEntry],
-      ),
-    ).toStrictEqual([]);
+    const library = new Map(Object.entries(documentModel));
+    for (const [name, value] of entry)
+      expect(library.get(name), name).toBe(value);
     expect(typeof documentModel.createReducer).toBe("function");
     expect(typeof documentModel.baseActions).toBe("object");
   });
 
-  it("compiles and runs a model through the package root alone", () => {
-    const { defineDocumentModel, materialize, ph } = documentModel;
+  it("checks selector replacements without committing a discarded proposal", () => {
+    const { IndexSelectorHistory, readIndexPackage, sealIndexSelectorProgram } =
+      documentModel;
+    const source = (
+      revision: number,
+      answer: boolean,
+      toolchain = "compiler",
+    ) =>
+      readIndexPackage("invoices", {
+        indexSelectorPrograms: [
+          sealIndexSelectorProgram({
+            id: ["test/invoice", 1, "byPriority", "select"],
+            revision,
+            toolchain,
+            body: ["array", [["literal", answer]]],
+          }),
+        ],
+      })!;
+    const initial = source(1, false);
+    const active = new IndexSelectorHistory().withPackages([initial]);
+    const refused = new Set([initial.indexSelectorPrograms![0].artifactDigest]);
+    const retry = active
+      .withPackages([initial], { refused })
+      .withPackages([source(1, true)], { refused });
+    expect(() => retry.withPackages([initial], { refused })).toThrow(
+      /revision/,
+    );
+    expect(() => active.withPackages([source(1, true)])).toThrow(/revision/);
+    const correction = source(1, true);
+    const approved = new Set([
+      correction.indexSelectorPrograms![0].artifactDigest,
+    ]);
+    const restored = active.withPackages([correction], { approved });
+    expect(() => restored.withPackages([initial], { approved })).toThrow(
+      /revision/,
+    );
+    expect(() =>
+      active.withPackages([source(1, true, "other")], { approved }),
+    ).toThrow(/revision/);
+    expect(() =>
+      active.withPackages([correction], { refused: approved, approved }),
+    ).toThrow(/revision/);
+    for (const history of [active, new IndexSelectorHistory()]) {
+      for (const pair of [
+        [initial, correction],
+        [correction, initial],
+      ]) {
+        expect(() => history.withPackages(pair, { approved })).toThrow(
+          /revision/,
+        );
+      }
+    }
+    expect(() =>
+      active.withPackages([correction], {
+        approved: new Set([...approved, ...refused]),
+      }),
+    ).toThrow(/revision/);
+    const discarded = active.withPackages([source(2, true)]);
+    const repaired = active.withPackages([source(2, false)]).withPackages([]);
+    expect(() => discarded.withPackages([source(2, false)])).toThrow(
+      /revision/,
+    );
+    expect(() => repaired.withPackages([source(1, true, "other")])).toThrow(
+      /revision/,
+    );
+    expect(() => repaired.withPackages([initial])).not.toThrow();
+    expect(() =>
+      active.withPackages([source(1, false, "other")]),
+    ).not.toThrow();
+  });
+
+  it("compiles and runs a model through the package root alone", async () => {
+    const { defineDocumentModel, materialize, ph, projectModelIndex } =
+      documentModel;
     const model = defineDocumentModel({
       id: "test/entry",
       name: "Entry",
@@ -97,12 +229,23 @@ describe("the package entry", () => {
         }),
       }),
     });
-    const Entry = materialize(model.version({ modules: [titles] }));
+    const Entry = materialize(
+      model.version({
+        modules: [titles],
+        indexes: ({ doc, index, eb }) => ({
+          byTitle: index(eb.fn<string>("lower", [doc.state.global.title])),
+        }),
+      }),
+    );
     const document = Entry.reducer(
       Entry.utils.createDocument(),
       Entry.actions.setTitle({ title: "authored in TypeScript" }),
     );
     expect(document.state.global.title).toBe("authored in TypeScript");
+    const rows = await projectModelIndex(Entry.indexes.byTitle, document);
+    expect(rows.entries.map((hit) => hit.key)).toEqual([
+      ["authored in typescript"],
+    ]);
     expect(Entry.definition.kind).toBe("powerhouse.document-model");
     expect(
       Entry.documentModel.global.specifications[0].state.global.schema,
@@ -145,6 +288,7 @@ describe("the package entry", () => {
     expect(runtimeImports("definition/index.ts")).toStrictEqual([
       "@powerhousedao/shared/document-model",
       "change-case",
+      "kysely",
       "zod",
     ]);
   });
