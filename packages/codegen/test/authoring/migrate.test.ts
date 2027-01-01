@@ -63,6 +63,66 @@ describe("ph migrate", () => {
     );
   });
 
+  it("refuses a second export sharing a model statement before migration writes", async () => {
+    await writeLegacyModel(dir, "ledger");
+    const file = "document-models/index.ts";
+    const entry = read(dir, file);
+    expect(entry).toContain("Ledger as LedgerV1");
+    writeFileSync(
+      join(dir, file),
+      entry.replace(
+        "Ledger as LedgerV1",
+        "Ledger as LedgerV1, helper as helperV1",
+      ),
+    );
+    const before = tree(dir);
+    await expect(
+      migrate("6.2.3-dev.90", dir, { skipInstall: true }),
+    ).rejects.toThrow(/helperV1/);
+    expect(tree(dir)).toStrictEqual(before);
+  });
+
+  it("preserves a helper in place of the generated model export during migration", async () => {
+    await writeLegacyModel(dir, "ledger");
+    const file = "document-models/index.ts";
+    const module = "document-models/ledger/v1/module.ts";
+    writeFileSync(
+      join(dir, module),
+      read(dir, module) + "\nexport const helper = 1;",
+    );
+    writeFileSync(
+      join(dir, file),
+      read(dir, file).replace("Ledger as LedgerV1", "helper as helperV1"),
+    );
+    const before = tree(dir);
+    await expect(
+      migrate("6.2.3-dev.90", dir, { skipInstall: true }),
+    ).rejects.toThrow("helperV1");
+    expect(tree(dir)).toStrictEqual(before);
+  });
+
+  it("updates versioned lists with the Windows paths emitted through 6.2.2", async () => {
+    await writeLegacyModel(dir, "ledger");
+    for (const name of ["document-models", "upgrade-manifests"]) {
+      const file = "document-models/" + name + ".ts";
+      const original = read(dir, file);
+      expect(original).toContain("document-models/ledger/");
+      writeFileSync(
+        join(dir, file),
+        original.replaceAll(
+          "document-models/ledger/",
+          "document-models\\\\ledger\\\\",
+        ),
+      );
+    }
+    await migrate("6.2.3-dev.90", dir, { skipInstall: true });
+    for (const name of ["document-models", "upgrade-manifests"]) {
+      expect(read(dir, "document-models/" + name + ".ts")).toContain(
+        "document-models/ledger/",
+      );
+    }
+  });
+
   it("refuses an authored barrel before any migrate writes", async () => {
     await writeLegacyModel(dir, "subgraph-module");
     writeFileSync(

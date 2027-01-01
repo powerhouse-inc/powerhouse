@@ -6,11 +6,12 @@ import {
   DefinitionSourceLoader,
   type DocumentModelDirectory,
   formatDefinitionDiagnostic,
-  findUnregisteredDefinitions,
+  loadProjectDeclarations,
+  modelIndexExportName,
+  type IndexDeclarations,
   unregisteredDefinitionDiagnostics,
   type LoadedDefinition,
 } from "document-model/tooling";
-import { pascalCase } from "change-case";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { unique } from "remeda";
@@ -29,6 +30,8 @@ export type DeclaredModel = {
   readonly name: string;
   readonly version: number;
   readonly aggregateExportName: string;
+  /** Other direct names for the same instance, checked against migrated entries before publication. */
+  readonly versionAliases?: readonly string[];
 
   readonly source: DefinitionSource;
   readonly binding: ModelBinding | undefined;
@@ -41,6 +44,7 @@ export type DeclaredModel = {
  * specifications itself.
  */
 export type DocumentModelInventory = {
+  readonly indexDeclarations?: IndexDeclarations;
   readonly projectDir: string;
   /** Absolute: the configured directory discovery read. */
   readonly documentModelsDir: string;
@@ -106,22 +110,20 @@ export async function loadDocumentModelInventory(
       );
     }
     const { documentModelsDir, directories = [] } = loaded;
-
-    const scan = findUnregisteredDefinitions({
-      packageRoot: loaded.packageRoot,
-      documentModelsDir,
-      sources: loaded.sourceSet.sources,
+    const artifacts = loaded.documentModels.map(identityOf);
+    const { indexes, scan } = await loadProjectDeclarations({
+      ...request,
+      packageRevision,
+      loader,
+      loaded,
+      artifacts,
       importedFiles: (specifier) => importer.filesImportedBy(specifier),
-      loadedDocumentTypes: new Set(
-        loaded.documentModels.map(({ value }) => value.documentModel.global.id),
-      ),
-      storedUnits: new Set(
-        loaded.sourceSet.stored.map(({ specifier }) =>
-          specifier.replace(/[^/]+$/, ""),
-        ),
-      ),
     });
+
     const scanErrors = [
+      ...indexes.diagnostics.filter(
+        (diagnostic) => diagnostic.severity === "error",
+      ),
       ...scan.diagnostics,
       ...unregisteredDefinitionDiagnostics(scan.unregistered),
     ];
@@ -136,6 +138,7 @@ export async function loadDocumentModelInventory(
 
     const { sources } = loaded.sourceSet;
     const bindings = new Map<unknown, ModelBinding>();
+    const versions = new Map<unknown, ModelBinding[]>();
     const specifiers = unique([
       ...loaded.documentModels.map(({ source }) => source.specifier),
       ...sources.map(({ specifier }) => specifier),
@@ -149,14 +152,31 @@ export async function loadDocumentModelInventory(
       for (const exportName of Object.keys(namespace)
         .filter(isImportableName)
         .sort()) {
-        if (!bindings.has(namespace[exportName])) {
-          bindings.set(namespace[exportName], { specifier, exportName });
+        const value = namespace[exportName];
+        const binding = { specifier, exportName };
+        if (!bindings.has(value)) bindings.set(value, binding);
+        if (/V\d+$/.test(exportName)) {
+          const others = versions.get(value) ?? [];
+          others.push(binding);
+          versions.set(value, others);
         }
       }
     }
 
-    const documentModels = loaded.documentModels.map((loadedModel) => ({
-      ...identityOf(loadedModel),
+    const documentModels = loaded.documentModels.map((loadedModel, i) => ({
+      documentType: artifacts[i].documentType,
+      name: artifacts[i].definition.model.name,
+      version: artifacts[i].version,
+      aggregateExportName: modelIndexExportName(artifacts[i]),
+      versionAliases: versions
+        .get(loadedModel.value)
+        ?.filter(
+          ({ specifier, exportName }) =>
+            specifier === loadedModel.source.specifier &&
+            exportName !== modelIndexExportName(artifacts[i]) &&
+            exportName.endsWith(`V${artifacts[i].version}`),
+        )
+        .map(({ exportName }) => exportName),
       source: loadedModel.source,
       binding: bindings.get(loadedModel.value),
     }));
@@ -172,6 +192,9 @@ export async function loadDocumentModelInventory(
     }
     return {
       projectDir,
+      ...(indexes.indexDeclarations && {
+        indexDeclarations: indexes.indexDeclarations,
+      }),
       documentModelsDir,
       directories,
       sources,
@@ -241,10 +264,5 @@ function identityOf({ source, value }: LoadedDefinition<DocumentModelModule>) {
       ].join("\n"),
     );
   }
-  return {
-    documentType: artifact.documentType,
-    name: artifact.definition.model.name,
-    version: artifact.version,
-    aggregateExportName: `${pascalCase(artifact.definition.model.name)}V${artifact.version}`,
-  };
+  return artifact;
 }

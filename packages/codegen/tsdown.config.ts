@@ -25,6 +25,8 @@ const version =
 export default defineConfig({
   entry: [
     "index.mts",
+    "src/codegen/index-selectors/build.ts",
+    "src/codegen/index-selectors/project.mts",
     "src/templates/index.mts",
     "src/file-builders/index.mts",
     "src/name-builders/index.mts",

@@ -29,6 +29,7 @@ function refusingImportsAfterAbort(
       signal.throwIfAborted();
       return await importer.importModule(request);
     },
+    modelCreations: (specifier) => importer.modelCreations(specifier),
     disposeRevision: (revision) => importer.disposeRevision(revision),
   };
 }
@@ -50,9 +51,14 @@ export async function readProjectDefinitions<R>(
     readonly allowMissingConfig?: boolean;
     readonly signal?: AbortSignal;
     readonly sources?: ReadonlyMap<string, string>;
+    /** Observe physical inputs before Vite reads them, including failed imports. */
+    readonly onSourceRead?: (file: string) => void;
   } = {},
 ): Promise<R> {
-  const importer = new ViteTypeScriptSourceImportAdapter(options.sources);
+  const importer = new ViteTypeScriptSourceImportAdapter(
+    options.sources,
+    options.onSourceRead,
+  );
   const { signal } = options;
   const loader = new DefinitionSourceLoader(
     signal === undefined

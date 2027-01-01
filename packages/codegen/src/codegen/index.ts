@@ -2,6 +2,16 @@ export * from "./features.js";
 export * from "./generate-hosts.js";
 export * from "./generate.js";
 export * from "./get-version.js";
+export { checkIndexSelectorEntry } from "./index-selectors/check-entry.js";
+export {
+  compileIndexSelectors,
+  type CompileIndexSelectorsInput,
+  type CompiledIndexSelectors,
+} from "./index-selectors/index.js";
+export {
+  bindModelIndexSelectors,
+  type BoundIndexSelectors,
+} from "./index-selectors/bind.js";
 export * from "./install-added-dependencies.js";
 export * from "./kysely.js";
 export * from "./migrate.js";
@@ -32,6 +42,18 @@ export {
   generateSubgraph,
   generateSubgraphDir,
 } from "./subgraph-generation.js";
+export {
+  indexMigrationMappings,
+  indexMigrationFixtures,
+  type IndexMigrationMapping,
+  type IndexMigrationFixtures,
+} from "./subgraph-migration/index-inputs.js";
+export {
+  inspectLegacyIndexSources,
+  type LegacyIndexExport,
+  type LegacyIndexSource,
+  type LegacyIndexField,
+} from "./subgraph-migration/index-inventory.js";
 export {
   castResolverTypeErrors,
   migrateSubgraph,

@@ -11,6 +11,14 @@ Codegen writes the first version of Powerhouse modules and keeps a project's exp
 pnpm add @powerhousedao/codegen
 ```
 
+If you call `prepareLiveIndexSelectorSources` from `@powerhousedao/codegen/index-selectors` or use Codegen to load TypeScript definitions, install Vite 8 in the calling package.
+
+```bash
+pnpm add -D vite@^8
+```
+
+The Powerhouse CLI and Studio already include Vite. Static selector compilation with `compileIndexSelectors` works without it.
+
 ## Contributing
 
 1. Fork the repository

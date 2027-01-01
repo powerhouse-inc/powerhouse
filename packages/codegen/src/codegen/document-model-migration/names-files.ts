@@ -272,8 +272,8 @@ export const documentModel = {
         .join("\n")}\n}`,
     );
     emit(
-      `${modelCamel}${plan.pascal}Actions`,
-      `export const ${modelCamel}${plan.pascal}Actions = { ${own.map(({ key }) => key).join(", ")} };`,
+      `${plan.constName}Actions`,
+      `export const ${plan.constName}Actions = { ${own.map(({ key }) => key).join(", ")} };`,
     );
   }
   emit(

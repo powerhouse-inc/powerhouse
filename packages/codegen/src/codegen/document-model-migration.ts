@@ -1,7 +1,7 @@
 import { camelCase, constantCase, pascalCase } from "change-case";
 import { Kind } from "graphql";
 import { posix } from "node:path";
-import { Node, type Project, type SourceFile, SyntaxKind, ts } from "ts-morph";
+import { Node, type Project, type SourceFile, SyntaxKind } from "ts-morph";
 import {
   modelIndexTemplate,
   type DocumentModelTemplateArgs,
@@ -9,6 +9,7 @@ import {
   versionIndexTemplate,
 } from "../templates/scaffold/document-model.js";
 import { formatFileText } from "../utils/format-with-prettier.js";
+import { getModelBinding } from "../utils/syntax-getters.js";
 import {
   MODEL_UTILS,
   namesFilesText,
@@ -126,16 +127,51 @@ async function convert(
     checkOperationScopes(specFile, specification);
   }
   const versions = model.specifications.map(({ version }) => version);
-  const modulePath = `${root}/v${versions[0]}/module.ts`;
+  // The three package barrels refer to the names in the individual
+  // generated files. A version or manifest may have been renamed separately.
+  function legacyBinding(
+    path: string,
+    type: "DocumentModel" | "UpgradeManifest",
+  ) {
+    if (!input.files.has(path)) return undefined;
+    const file = sourceFile(project, input, path);
+    const declaration =
+      getModelBinding(file, type) ??
+      file
+        .getVariableStatements()
+        .find((statement) => statement.isExported())
+        ?.getDeclarations()[0];
+    return declaration && Node.isIdentifier(declaration.getNameNode())
+      ? declaration.getName()
+      : undefined;
+  }
+  const moduleName = (version: number) =>
+    legacyBinding(`${root}/v${version}/module.ts`, "DocumentModel");
+  // Renaming the value in v1/module.ts doesn't rename the generated
+  // types used by reducers. Keep the type prefix and alias the value.
+  const typesPath = `${root}/v${versions[0]}/gen/types.ts`;
+  const aliases = input.files.has(typesPath)
+    ? sourceFile(project, input, typesPath)
+        .getTypeAliases()
+        .map((type) => type.getName())
+    : [];
+  const prefixes = aliases
+    .filter((name) => name.endsWith("PHState"))
+    .map((name) => name.slice(0, -"PHState".length))
+    .filter((prefix) => prefix && aliases.includes(prefix + "Document"));
   const modelPascal =
-    (input.files.has(modulePath)
-      ? sourceFile(project, input, modulePath)
-          .getVariableStatements()
-          .find((statement) => statement.isExported())
-          ?.getDeclarations()[0]
-          ?.getName()
-      : undefined) ?? pascalCase(model.name);
-  const modelCamel = camelCase(modelPascal);
+    prefixes.length === 1
+      ? prefixes[0]
+      : (moduleName(versions[0]) ?? pascalCase(model.name));
+  const manifestPath = `${root}/upgrades/upgrade-manifest.ts`;
+  const legacyManifest = legacyBinding(manifestPath, "UpgradeManifest");
+  // camelCase("P&L Notes") and camelCase("PLNotes") differ. Use the
+  // spelling actually emitted by the previous generator when available.
+  const displayCamel = camelCase(model.name);
+  const modelCamel =
+    legacyManifest === `${displayCamel}UpgradeManifest`
+      ? displayCamel
+      : camelCase(modelPascal);
   const graphQLName = pascalCase(model.name);
   const templateArgs: DocumentModelTemplateArgs = {
     displayName: model.name,
@@ -171,6 +207,7 @@ async function convert(
   const rewritten = new Map<string, string>();
   /** Each name a version's index.ts exports, and the file that defines it. */
   const versionNames = new Map<number, ReadonlyMap<string, string>>();
+  const legacyVersions = new Map<string, string>();
 
   // Every error refusal of every version is reported at once.
   const errorPlans = new Map<number, ConvertedErrors>();
@@ -280,8 +317,12 @@ async function convert(
     const takenFiles = new Set<string>();
     const plans: ModulePlan[] = specification.modules.map((module) => {
       const pascal = pascalCase(module.name);
-      const binding = `${modelCamel}${pascal}Operations`;
-      const reducerFile = byBinding.get(binding);
+      const binding =
+        [modelCamel, displayCamel, camelCase(modelPascal)]
+          .map((prefix) => prefix + pascal)
+          .find((name) => byBinding.has(name + "Operations")) ??
+        modelCamel + pascal;
+      const reducerFile = byBinding.get(binding + "Operations");
       const base =
         reducerFile === undefined
           ? module.name.replace(/[^\w-]+/g, "-").toLowerCase()
@@ -295,7 +336,7 @@ async function convert(
         stored: module,
         key: moduleKey(module.name),
         pascal,
-        constName: `${modelCamel}${pascal}`,
+        constName: binding,
         path: `${dir}/modules/${fileName}.ts`,
         reducerFile,
       };
@@ -533,7 +574,6 @@ async function convert(
           : specifierFor(namesPath, customUtils, "./x.js"),
       latestManifest: version === latest ? manifestName : undefined,
     });
-    written.set(namesPath, names.names);
     written.set(schemaPath, names.schema);
     written.set(
       versionIndex,
@@ -552,6 +592,25 @@ async function convert(
       ...hooksNames.map((name) => [name, hooksPath] as const),
       ...customNames.map((name) => [name, customPath!] as const),
     ]);
+    const oldName = moduleName(version);
+    if (oldName && oldName !== modelPascal) {
+      if (exported.has(oldName)) {
+        refuse(
+          `${dir}/module.ts`,
+          1,
+          `The module name ${oldName} also names a generated version export.`,
+          "Give the document model module a different name before migrating.",
+        );
+      }
+      legacyVersions.set(`${oldName}V${version}`, `${modelPascal}V${version}`);
+      exported.set(oldName, namesPath);
+      written.set(
+        namesPath,
+        names.names + `\nexport { ${modelPascal} as ${oldName} };\n`,
+      );
+    } else {
+      written.set(namesPath, names.names);
+    }
     versionNames.set(version, exported);
     const missing = [...legacyNames.keys()].filter(
       (name) => !exported.has(name),
@@ -602,9 +661,51 @@ async function convert(
   const rootIndex = `${root}/index.ts`;
   const upgradesIndex = `${root}/upgrades/index.ts`;
   const later = versions.slice(1);
+  const familyNames = new Set([
+    modelPascal,
+    manifestName,
+    ...versions.map((version) => `${modelPascal}V${version}`),
+  ]);
+  let manifestAlias = "";
+  if (legacyManifest && legacyManifest !== manifestName) {
+    if (
+      familyNames.has(legacyManifest) ||
+      [
+        "latestVersion",
+        "supportedVersions",
+        ...later.map((v) => `v${v}`),
+      ].includes(legacyManifest)
+    ) {
+      refuse(
+        manifestPath,
+        1,
+        `The manifest name ${legacyManifest} also names a family export.`,
+        "Give the upgrade manifest a different name before migrating.",
+      );
+    }
+    manifestAlias = `\nexport { ${manifestName} as ${legacyManifest} };\n`;
+    familyNames.add(legacyManifest);
+  }
+  // Old consumers may import BookV2 from document-models/index.ts even
+  // when the stored model and its other versions are named Ledger.
+  let versionAliases = "";
+  for (const [alias, original] of legacyVersions) {
+    if (familyNames.has(alias)) {
+      refuse(
+        familyFile,
+        1,
+        `The version alias ${alias} also names a family export.`,
+        "Give the version or manifest a distinct export name before migrating.",
+      );
+    }
+    familyNames.add(alias);
+    versionAliases += `\nexport { ${original} as ${alias} };\n`;
+  }
   written.set(
     familyFile,
-    modelIndexTemplate(templateArgs, versions, "version"),
+    modelIndexTemplate(templateArgs, versions, "version") +
+      manifestAlias +
+      versionAliases,
   );
   // upgrades/index.ts keeps the names it exported besides the manifest.
   const upgradeNames = input.files.has(upgradesIndex)
@@ -616,13 +717,8 @@ async function convert(
       upgradesIndexTemplate(templateArgs, versions),
       upgradeNames,
       later,
-    ),
+    ) + manifestAlias,
   );
-  const familyNames = new Set([
-    modelPascal,
-    manifestName,
-    ...versions.map((version) => `${modelPascal}V${version}`),
-  ]);
   const latestNames = versionNames.get(latest)!;
   const rootNames = input.files.has(rootIndex)
     ? [...exportedNames(sourceFile(project, input, rootIndex)).keys()]
@@ -655,7 +751,7 @@ async function convert(
   for (const path of [
     rootIndex,
     upgradesIndex,
-    `${root}/upgrades/upgrade-manifest.ts`,
+    manifestPath,
     `${root}/upgrades/versions.ts`,
   ]) {
     if (!input.files.has(path)) continue;
@@ -664,7 +760,7 @@ async function convert(
       const transition = /^v(\d+)$/.exec(name);
       if (transition !== null && later.includes(Number(transition[1]))) {
         homes.set(name, `${root}/upgrades/${name}.ts`);
-      } else if (/UpgradeManifest$/.test(name)) {
+      } else if (name === legacyManifest || /UpgradeManifest$/.test(name)) {
         homes.set(name, path === rootIndex ? familyFile : upgradesIndex);
       } else if (familyNames.has(name) && path === rootIndex) {
         homes.set(name, familyFile);

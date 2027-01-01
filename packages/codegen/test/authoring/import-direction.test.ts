@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { importDirectionViolations } from "./import-direction.js";
+import { createImportDirectionCheck } from "./import-direction.js";
 
 const ROOT = fileURLToPath(new URL("../../../..", import.meta.url));
 
@@ -15,11 +15,23 @@ const withLine = (file: string, line: string) => {
 };
 
 describe("codegen import direction", () => {
+  const check = createImportDirectionCheck(ROOT);
+
   it("holds across the kernel in shared, document-model, codegen, ph-cli and the hosts", () => {
-    expect(importDirectionViolations(ROOT)).toStrictEqual([]);
+    expect(check()).toStrictEqual([]);
   }, 60_000);
 
   it.each([
+    [
+      "packages/document-model/src/definition/tooling/indexes/model-registration.ts",
+      'import { createPathsMatcher } from "get-tsconfig";',
+      "packages/document-model/src/definition/tooling/indexes/model-registration.ts -> get-tsconfig: external import not allowed by layer",
+    ],
+    [
+      "packages/document-model/src/definition/tooling/indexes/discovery.ts",
+      'import { imports } from "resolve.exports";',
+      "packages/document-model/src/definition/tooling/indexes/discovery.ts -> resolve.exports: external import not allowed by layer",
+    ],
     [
       "packages/shared/definition/kernel/primitives.ts",
       'import { compileDocumentModel } from "../compiler/compile.js";',
@@ -207,6 +219,11 @@ describe("codegen import direction", () => {
       'import materialize = require("@powerhousedao/shared/definition/runtime/materialize");',
       "packages/document-model/src/definition/tooling/check/types.ts -> @powerhousedao/shared/definition/runtime/materialize: tooling/check reads normalized artifacts, not runtime/model/subgraph",
     ],
+    [
+      "packages/reactor-api/src/types.ts",
+      'import type { GraphQLManager } from "@powerhousedao/reactor-api";',
+      "packages/reactor-api/src/types.ts -> @powerhousedao/reactor-api: import the defining module to avoid bundling the API declarations twice",
+    ],
     // A host imports document-model, never the kernel in shared.
     [
       "packages/reactor-api/src/graphql/subgraph-class/definition.ts",
@@ -232,9 +249,7 @@ describe("codegen import direction", () => {
   ])(
     "reports an injected wrong-direction import in %s",
     (file, line, error) => {
-      expect(importDirectionViolations(ROOT, withLine(file, line))).toContain(
-        error,
-      );
+      expect(check(withLine(file, line))).toContain(error);
     },
     60_000,
   );

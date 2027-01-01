@@ -159,6 +159,66 @@ describe("withTemplateEntries", () => {
 });
 
 describe("the root files of a project", { timeout: 30_000 }, () => {
+  it.each([false, true])(
+    "preserves inherited mappings when scaffolding a child config (baseUrl %s)",
+    async (url) => {
+      const dir = makeTemp();
+      const base = JSON.stringify({
+        compilerOptions: {
+          ...(url && { baseUrl: "../data" }),
+          paths: {
+            "rates/*": url
+              ? ["./*", "../fallback/*"]
+              : ["../data/*", "../fallback/*"],
+            editors: ["../custom.ts"],
+          },
+        },
+      });
+      write(dir, "configs/base.json", base);
+      write(dir, "configs/nearest.json", '{"extends":"./base.json"}');
+      write(
+        dir,
+        "tsconfig.json",
+        '{// local config\n"extends":"./configs/nearest.json"}',
+      );
+      await writeGeneratedProjectRootFiles(dir);
+      const first = read(dir, "tsconfig.json");
+      expect(parse(first)).toMatchObject({
+        compilerOptions: {
+          paths: {
+            "rates/*": url
+              ? ["./*", "../fallback/*"]
+              : ["./data/*", "./fallback/*"],
+            editors: [url ? "../custom.ts" : "./custom.ts"],
+            pieces: [url ? "../pieces/index.ts" : "./pieces/index.ts"],
+          },
+        },
+      });
+      expect(first).toContain("// local config");
+      expect(read(dir, "configs/base.json")).toBe(base);
+      await writeGeneratedProjectRootFiles(dir);
+      expect(read(dir, "tsconfig.json")).toBe(first);
+    },
+  );
+
+  it("respects an explicit child paths block even if the parent supplies aliases", async () => {
+    const dir = makeTemp();
+    write(
+      dir,
+      "base.json",
+      '{"compilerOptions":{"paths":{"rate":["./other.ts"]}}}',
+    );
+    write(
+      dir,
+      "tsconfig.json",
+      '{"extends":"./base.json","compilerOptions":{"paths":{}}}',
+    );
+    await writeGeneratedProjectRootFiles(dir);
+    expect(parse(read(dir, "tsconfig.json"))).not.toHaveProperty(
+      "compilerOptions.paths.rate",
+    );
+  });
+
   it("are all created in a folder that has none", async () => {
     const dir = makeTemp();
 

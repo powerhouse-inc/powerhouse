@@ -5,7 +5,9 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,6 +15,7 @@ import { dirname, join, posix, relative } from "node:path";
 import { Node, Project } from "ts-morph";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  assertDocumentModelBarrelsWritable,
   migrateDocumentModel,
   regenerateDocumentModelBarrels,
   type DocumentModelMigration,
@@ -406,6 +409,174 @@ describe("migrateDocumentModel", () => {
       migration.kind === "converted" &&
       migration.notes.some((note) => note.includes(`${storedName} → ${key}`));
     expect(renamed).toBe(storedName !== key);
+  });
+
+  it.each(["pLNotes", "plNotes"])(
+    "keeps the reducer and manifest spelling %s for a model named P&L Notes",
+    async (camel) => {
+      await implementLedger(dir);
+      for (const [path, text] of sources()) {
+        const renamed = text
+          .replaceAll("Ledger", "PLNotes")
+          .replace(/\bledger(?=[A-Z])/g, camel)
+          .replaceAll('"PLNotes"', '"P&L Notes"');
+        if (text !== renamed) write(path, renamed);
+      }
+      await regenerateDocumentModelBarrels(dir);
+      const manifest = camel + "UpgradeManifest";
+      expect(read(dir, "document-models/upgrade-manifests.ts")).toContain(
+        manifest,
+      );
+      apply(await migrate());
+      assertDocumentModelBarrelsWritable(dir);
+      await regenerateDocumentModelBarrels(dir);
+      expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+      expect(read(dir, model(1) + "/modules/entries.ts")).toContain("trimmed");
+      typeCheck(dir);
+    },
+  );
+
+  it("leaves unchanged package files alone on a conversion retry", async () => {
+    await implementLedger(dir);
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    const file = join(dir, "powerhouse.manifest.json");
+    const time = new Date("2020-01-01T00:00:00.000Z");
+    utimesSync(file, time, time);
+    const before = sources();
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+    expect(sources()).toEqual(before);
+    expect(statSync(file).mtime).toEqual(time);
+  });
+
+  it("loads a migrated model when a file-only caller leaves empty generated folders", async () => {
+    await implementLedger(dir);
+    apply(await migrate());
+    mkdirSync(join(dir, model(1), "gen", "schema"), { recursive: true });
+    await regenerateDocumentModelBarrels(dir);
+    expect(read(dir, "document-models/index.ts")).toContain(
+      "export const LedgerV1",
+    );
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+    typeCheck(dir);
+  });
+
+  it("keeps the original generated type names when the first version value was renamed", async () => {
+    await implementLedger(dir);
+    const entry = model(1) + "/module.ts";
+    write(
+      entry,
+      read(dir, entry).replace("const Ledger =", "const Register ="),
+    );
+    await regenerateDocumentModelBarrels(dir);
+    expect(read(dir, "document-models/index.ts")).toContain(
+      "Register as RegisterV1",
+    );
+    apply(await migrate());
+    await regenerateDocumentModelBarrels(dir);
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+    write(
+      "consumer.ts",
+      [
+        'import {RegisterV1, LedgerV1} from "./document-models/index.js";',
+        'import {Register, type LedgerPHState,type LedgerEntriesOperations} from "./document-models/ledger/v1/index.js";',
+        "export type Before = [LedgerPHState, LedgerEntriesOperations];",
+        "export const same = RegisterV1===LedgerV1 && Register===LedgerV1;",
+      ].join("\n"),
+    );
+    expect((await importSource(dir, "./consumer.ts")).same).toBe(true);
+    typeCheck(dir);
+  });
+
+  it("regenerates after migration with distinct legacy version and manifest names", async () => {
+    await implementLedger(dir);
+    const module = model(2) + "/module.ts";
+    write(module, read(dir, module).replace("const Ledger =", "const Book ="));
+    for (const leaf of ["upgrade-manifest", "index"]) {
+      const path = "document-models/ledger/upgrades/" + leaf + ".ts";
+      write(
+        path,
+        read(dir, path).replaceAll("ledgerUpgradeManifest", "bookManifest"),
+      );
+    }
+    await regenerateDocumentModelBarrels(dir);
+    expect(read(dir, "document-models/index.ts")).toContain("Book as BookV2");
+    expect(read(dir, "document-models/upgrade-manifests.ts")).toContain(
+      "bookManifest",
+    );
+    assertDocumentModelBarrelsWritable(dir);
+    apply(await migrate());
+
+    // A retry in a different process has no list of converted directories.
+    assertDocumentModelBarrelsWritable(dir);
+    await regenerateDocumentModelBarrels(dir, new Set(["ledger"]));
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+    write(
+      "consumer.ts",
+      [
+        'import { BookV2, LedgerV2 as canonicalV2 } from "./document-models/index.js";',
+        'import { LedgerV2, bookManifest as rootManifest } from "./document-models/ledger/index.js";',
+        'import { Book } from "./document-models/ledger/v2/index.js";',
+        'import { bookManifest, ledgerUpgradeManifest } from "./document-models/ledger/upgrades/index.js";',
+        "export const same = Book === LedgerV2 && BookV2 === canonicalV2 && canonicalV2 === LedgerV2 && bookManifest === ledgerUpgradeManifest && rootManifest.documentType === bookManifest.documentType;",
+      ].join("\n"),
+    );
+    expect((await importSource(dir, "./consumer.ts")).same).toBe(true);
+    typeCheck(dir);
+  });
+
+  it("protects live replacements for the converted model's own names", async () => {
+    await implementLedger(dir);
+    apply(await migrate());
+    const original = sources();
+    for (const path of ["module.ts", "index.ts"]) {
+      const entry = model(1) + "/" + path;
+      write(entry, "export const Ledger = { mine: true };\n");
+      expect(() => assertDocumentModelBarrelsWritable(dir)).toThrow("Ledger");
+      await expect(
+        regenerateDocumentModelBarrels(dir, new Set(["ledger"])),
+      ).rejects.toThrow("Ledger");
+      for (const file of [
+        "index.ts",
+        "document-models.ts",
+        "upgrade-manifests.ts",
+      ]) {
+        const barrel = "document-models/" + file;
+        expect(read(dir, barrel)).toEqual(original.get(barrel));
+      }
+      const text = original.get(entry);
+      if (text === undefined) rmSync(join(dir, entry));
+      else write(entry, text);
+    }
+    await regenerateDocumentModelBarrels(dir);
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+  });
+
+  it("recognizes only the converted family's original barrel entries on a later run", async () => {
+    await implementLedger(dir);
+    apply(await migrate());
+    for (const [file, binding, replacement] of [
+      ["index.ts", "Ledger as LedgerV1", "helper as helperV1"],
+      ["document-models.ts", "Ledger", "helper"],
+      ["upgrade-manifests.ts", "ledgerUpgradeManifest", "v2"],
+    ]) {
+      const path = "document-models/" + file;
+      const original = read(dir, path);
+      const edited = original.replaceAll(binding, replacement);
+      expect(edited).not.toBe(original);
+      write(path, edited);
+      await expect(regenerateDocumentModelBarrels(dir)).rejects.toThrow(
+        replacement,
+      );
+      await expect(
+        regenerateDocumentModelBarrels(dir, new Set(["ledger"])),
+      ).rejects.toThrow(replacement);
+      expect(read(dir, path)).toBe(edited);
+      write(path, original);
+    }
+    await regenerateDocumentModelBarrels(dir);
+    expect(await regenerateDocumentModelBarrels(dir)).toEqual([]);
+    typeCheck(dir);
   });
 
   it("selects the imported operations binding rather than a preceding helper object", async () => {

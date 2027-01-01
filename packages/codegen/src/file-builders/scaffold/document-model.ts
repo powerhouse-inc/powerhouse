@@ -1,3 +1,4 @@
+import { generatedPackageEntries } from "../document-model/package-index-exports.js";
 import { camelCase, capitalCase, kebabCase, pascalCase } from "change-case";
 import {
   existsSync,
@@ -122,6 +123,9 @@ export async function scaffoldDocumentModelFiles(
     ...files.map(([path]) => join(projectDir, path)),
     ...["index.ts", "document-models.ts", "upgrade-manifests.ts"].map((name) =>
       join(projectDir, "document-models", name),
+    ),
+    ...generatedPackageEntries(project, projectDir).map(({ file }) =>
+      file.getFilePath(),
     ),
     manifestPath,
   ];

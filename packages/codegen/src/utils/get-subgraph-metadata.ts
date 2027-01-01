@@ -132,16 +132,16 @@ export function getSubgraphMetadata(
     sourceFile,
     subgraphsDir,
   );
+  const legacy = legacySubgraphContent(
+    subgraphsDir,
+    dirName,
+    projectSourceText(project),
+  );
+  if (legacy.kind === "index-subgraph")
+    return { subgraphName, style: "legacy", content: legacy };
   return {
     subgraphName,
     style,
-    content:
-      style === "current"
-        ? { kind: "class" }
-        : legacySubgraphContent(
-            subgraphsDir,
-            dirName,
-            projectSourceText(project),
-          ),
+    content: style === "current" ? { kind: "class" } : legacy,
   };
 }

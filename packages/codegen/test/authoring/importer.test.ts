@@ -256,6 +256,81 @@ describe("project tsconfig paths", () => {
 });
 
 describe("revisions", () => {
+  it("shares a linked Reactor API across revisions while reloading the project's subgraph", async () => {
+    const api = mkdtempSync(join(tmpdir(), "ph-linked-api-"));
+    made.push(api);
+    write(
+      api,
+      "package.json",
+      JSON.stringify({
+        name: "@powerhousedao/reactor-api",
+        type: "module",
+        exports: "./index.js",
+      }),
+    );
+    write(api, "index.js", "export class Subgraph {}");
+    symlinkSync(
+      api,
+      join(dir, "node_modules/@powerhousedao/reactor-api"),
+      "junction",
+    );
+    const specifier = "./subgraphs/index.ts";
+    write(
+      dir,
+      specifier,
+      'import {Subgraph} from "@powerhousedao/reactor-api"; export {Subgraph}; export class Tasks extends Subgraph {}',
+    );
+    const importer = new ViteTypeScriptSourceImportAdapter();
+    const read = (digit: string) =>
+      importer.importModule({
+        packageRoot: dir,
+        specifier,
+        packageRevision: revision(digit),
+      });
+    try {
+      const first = await read("1");
+      const second = await read("2");
+      expect(first.Subgraph).toBeTypeOf("function");
+      expect(first.Subgraph).toBe(second.Subgraph);
+      expect(first.Tasks).not.toBe(second.Tasks);
+    } finally {
+      await importer.disposeRevision();
+    }
+  });
+
+  it("reports the physical public and WASM files without Vite's virtual helper", async () => {
+    write(
+      dir,
+      "entry.ts",
+      'import "/badge.svg";\nimport "./module.wasm?init";\n',
+    );
+    write(dir, "public/badge.svg", "<svg/>");
+    writeFileSync(
+      join(dir, "module.wasm"),
+      Buffer.from("0061736d01000000", "hex"),
+    );
+    const inputs = new Set<string>();
+    const importer = new ViteTypeScriptSourceImportAdapter(undefined, (file) =>
+      inputs.add(file),
+    );
+    try {
+      await importer.importModule({
+        packageRoot: dir,
+        specifier: "./entry.ts",
+        packageRevision: revision("1"),
+      });
+      const expected = ["entry.ts", "public/badge.svg", "module.wasm"]
+        .map((file) => realpathSync.native(join(dir, file)))
+        .sort();
+      expect([...inputs].sort()).toEqual(expected);
+      expect([...importer.filesImportedBy("./entry.ts")].sort()).toEqual(
+        expected,
+      );
+    } finally {
+      await importer.disposeRevision();
+    }
+  });
+
   it("evaluates a given source in place of its file, named through a link or imported with a query", async () => {
     write(dir, "real/limit.ts", "export const limit = 1;\n");
     write(dir, "real/name.ts", 'export const name = "file";\n');

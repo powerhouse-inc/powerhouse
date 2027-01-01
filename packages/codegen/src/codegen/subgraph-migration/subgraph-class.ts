@@ -40,8 +40,9 @@ export function subgraphClass(
         file: path,
         line: content.line,
         reason:
-          "The subgraph is built with defineIndexSubgraph, a legacy subgraph that ph migrate cannot convert yet. Its per-field readable-documents access, which wraps each query handler, has no equivalent in a `Subgraph` class.",
-        repair: "Leave this subgraph as it is. The host serves it unchanged.",
+          "PH-INDEX-MIGRATION-REQUIRED. This package uses the removed defineIndexSubgraph API. Verify all index fields together.",
+        repair:
+          "Run ph migrate --subgraphs --dry-run --json. Map each field to schema.indexQueries and supply parity fixtures with --index-mappings.",
       },
       "index-subgraph",
     );

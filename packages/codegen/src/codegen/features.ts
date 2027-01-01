@@ -12,7 +12,10 @@ import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { type PackageJson, readPackage } from "read-pkg";
 import { writePackage } from "write-package";
-import { subgraphDirStyles } from "../utils/subgraph-style.js";
+import {
+  subgraphDirStyle,
+  subgraphDirStyles,
+} from "../utils/subgraph-style.js";
 import { sortByKey } from "./utils.js";
 
 export type Feature = keyof typeof FEATURE_DEPENDENCIES;
@@ -35,8 +38,7 @@ function hasProcessorWith(processorsDir: string, marker: string): boolean {
   return false;
 }
 
-// A subgraph is a subgraphs/<name>/ whose index.ts or resolvers.ts imports
-// reactor-api; the aggregate subgraphs/index.ts beside them is not one.
+// The aggregate entry can also declare a Subgraph class directly.
 function hasSubgraph(subgraphsDir: string): boolean {
   const entries = readdirSync(subgraphsDir, { withFileTypes: true });
   for (const entry of entries) {
@@ -57,7 +59,8 @@ function hasSubgraph(subgraphsDir: string): boolean {
 }
 
 const hasSubgraphClass = (subgraphsDir: string) =>
-  subgraphDirStyles(subgraphsDir).some(({ style }) => style === "current");
+  subgraphDirStyles(subgraphsDir).some(({ style }) => style === "current") ||
+  subgraphDirStyle(subgraphsDir, ".") === "current";
 
 // The rule planPieces applies, so detection and the build agree: a piece is a
 // pieces/<name>/index.ts, and a bare pieces/index.ts beside none is not one.

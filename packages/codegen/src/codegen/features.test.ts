@@ -293,6 +293,16 @@ describe("subgraph feature", () => {
     expect(detectFeatures(dir)).not.toContain("subgraph");
   });
 
+  it("detects an exported class in the package entry without a subdirectory", () => {
+    const dir = makeProject();
+    mkdirSync(join(dir, "subgraphs"));
+    writeFileSync(
+      join(dir, "subgraphs", "index.ts"),
+      'import { Subgraph as Root } from "@powerhousedao/reactor-api"; export class Search extends Root {}',
+    );
+    expect(detectFeatures(dir)).toContain("subgraph");
+  });
+
   it("is detected from a scaffolded subgraph", async () => {
     const dir = makeProject();
     await scaffoldSubgraph(dir, "Stock");

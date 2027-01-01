@@ -2,7 +2,7 @@ import type { ConfigEntry, Manifest } from "@powerhousedao/shared";
 import { defaultManifest, fileExists } from "@powerhousedao/shared/clis";
 import { ManifestSchema } from "@powerhousedao/shared/document-model";
 import { loadJsonFile } from "load-json-file";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "path";
 import {
   concat,
@@ -39,10 +39,16 @@ function parseManifest(raw: unknown): Manifest {
 
 // Parsing puts keys in the schema's order, so a rewrite changes no key order.
 async function writeManifest(manifestPath: string, manifest: Manifest) {
-  await writeFile(
-    manifestPath,
-    await formatJson("powerhouse.manifest.json", parseManifest(manifest)),
+  const text = await formatJson(
+    "powerhouse.manifest.json",
+    parseManifest(manifest),
   );
+  if (
+    (await fileExists(manifestPath)) &&
+    (await readFile(manifestPath, "utf8")) === text
+  )
+    return;
+  await writeFile(manifestPath, text);
 }
 
 export async function getOrCreateManifestFile(

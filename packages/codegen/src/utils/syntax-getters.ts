@@ -29,12 +29,42 @@ export function getVariableDeclarationByTypeName(
   const declaration = sourceFile.getVariableDeclaration((declaration) => {
     // First try matching the type annotation text (more reliable when types
     // can't be fully resolved, e.g. in external projects with linked deps)
-    const typeAnnotation = declaration.getTypeNode()?.getText() ?? "";
-    if (typeAnnotation.includes(typeName)) return true;
+    const annotation =
+      declaration.getTypeNode() ??
+      declaration
+        .getInitializerIfKind(SyntaxKind.SatisfiesExpression)
+        ?.getTypeNode();
+    if (annotation?.getText().includes(typeName)) return true;
     // Fall back to resolved type text
     return declaration.getType().getText().includes(typeName);
   });
   return declaration;
+}
+
+// A generated model's public value can follow another variable whose type
+// mentions the model, for example Partial<DocumentModelModule<...>>.
+// Prefer the declaration of the model itself over a substring match.
+export function getModelBinding(
+  file: SourceFile,
+  kind: "DocumentModel" | "UpgradeManifest",
+) {
+  const direct = file.getVariableDeclaration((variable) => {
+    const type =
+      variable.getTypeNode() ??
+      variable
+        .getInitializerIfKind(SyntaxKind.SatisfiesExpression)
+        ?.getTypeNode();
+    if (!type || !type.isKind(SyntaxKind.TypeReference)) return false;
+    const target = type.getTypeName();
+    const name = target.isKind(SyntaxKind.QualifiedName)
+      ? target.getRight().getText()
+      : target.getText();
+    return (
+      name === kind ||
+      (kind === "DocumentModel" && name === "DocumentModelModule")
+    );
+  });
+  return direct ?? getVariableDeclarationByTypeName(file, kind);
 }
 
 export function getProperyAssignmentByName(

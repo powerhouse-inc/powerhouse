@@ -398,10 +398,7 @@ export function moduleFileText(
   const found =
     reducer === undefined
       ? undefined
-      : operationsObject(
-          reducer,
-          `${context.modelCamel}${plan.pascal}Operations`,
-        );
+      : operationsObject(reducer, `${plan.constName}Operations`);
   // The reducer file, its path and its operations object, which exist together.
   const source =
     reducer === undefined ||

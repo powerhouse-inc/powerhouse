@@ -3,11 +3,15 @@ import {
   COMMONJS_DEFINITION_SOURCE_REPAIR,
 } from "@powerhousedao/shared/clis/definition-sources";
 import type { Sha256Digest } from "@powerhousedao/shared/document-model";
-import type { TypeScriptSourceImportInterface } from "document-model/tooling";
+import type {
+  ModelCreation,
+  TypeScriptSourceImportInterface,
+} from "document-model/tooling";
+import { modelCreationJournal } from "./model-creations.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -31,7 +35,8 @@ type ViteServer = {
       };
     };
   };
-  ssrLoadModule(url: string): Promise<Record<string, unknown>>;
+  importModule(url: string): Promise<Record<string, unknown>>;
+  takeCreations(): readonly ModelCreation[];
   close(): Promise<void>;
 };
 
@@ -39,6 +44,7 @@ type Environment = {
   readonly server: Promise<ViteServer> | undefined;
   readonly cacheDir: string | undefined;
   readonly sourceFiles: Map<string, readonly string[]>;
+  readonly creations: Map<string, readonly ModelCreation[]>;
 };
 
 /**
@@ -47,16 +53,22 @@ type Environment = {
  */
 export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImportInterface {
   readonly #sources: ReadonlyMap<string, string>;
+  readonly #onSourceRead?: (file: string) => void;
   #revision: Sha256Digest | undefined;
   #environment: Environment = {
     server: undefined,
     cacheDir: undefined,
     sourceFiles: new Map(),
+    creations: new Map(),
   };
 
   /** `sources` holds the text to evaluate instead of a file's own, by package-relative path. */
-  constructor(sources: ReadonlyMap<string, string> = new Map()) {
+  constructor(
+    sources: ReadonlyMap<string, string> = new Map(),
+    onSourceRead?: (file: string) => void,
+  ) {
     this.#sources = sources;
+    this.#onSourceRead = onSourceRead;
   }
 
   async importModule(request: {
@@ -69,22 +81,37 @@ export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImport
       const cacheDir = mkdtempSync(join(tmpdir(), "ph-definition-vite-"));
       this.#revision = request.packageRevision;
       this.#environment = {
-        server: createViteServer(request.packageRoot, cacheDir, this.#sources),
+        server: createViteServer(
+          request.packageRoot,
+          cacheDir,
+          this.#sources,
+          this.#onSourceRead,
+        ),
         cacheDir,
         sourceFiles: new Map(),
+        creations: new Map(),
       };
       await closeEnvironment(superseded);
     }
     const environment = this.#environment;
     const server = await environment.server;
     if (server === undefined) throw new Error("The Vite server was closed.");
-    const { namespace, files } = await importPhysicalModule(
-      server,
-      request.packageRoot,
-      request.specifier,
-    );
-    environment.sourceFiles.set(request.specifier, files);
-    return namespace;
+    try {
+      const { namespace, files } = await importPhysicalModule(
+        server,
+        request.packageRoot,
+        request.specifier,
+      );
+      environment.sourceFiles.set(request.specifier, files);
+      return namespace;
+    } finally {
+      const created = server.takeCreations();
+      if (created.length) environment.creations.set(request.specifier, created);
+    }
+  }
+
+  modelCreations(specifier: string): readonly ModelCreation[] {
+    return this.#environment.creations.get(specifier) ?? [];
   }
 
   filesImportedBy(specifier: string): readonly string[] {
@@ -99,6 +126,7 @@ export class ViteTypeScriptSourceImportAdapter implements TypeScriptSourceImport
       server: undefined,
       cacheDir: undefined,
       sourceFiles: new Map(),
+      creations: new Map(),
     };
     await closeEnvironment(superseded);
   }
@@ -124,7 +152,7 @@ async function importPhysicalModule(
     resolve(packageRoot, ...specifier.slice(2).split("/")),
   );
   const url = pathToFileURL(file).href;
-  // Resolves without evaluating: the module graph entry ssrLoadModule reuses.
+  // Resolve the same graph entry the module runner will evaluate.
   const entry =
     await server.environments.ssr.moduleGraph.ensureEntryFromUrl(url);
   if (entry.file === null || pathToFileURL(entry.file).href !== url) {
@@ -132,14 +160,15 @@ async function importPhysicalModule(
       `Vite would evaluate ${entry.file ?? url} instead of ${file}, so the module was not imported. Vite reads "?" and "#" in a module path as a query or hash; move the package to a path without them.`,
     );
   }
-  const namespace = await server.ssrLoadModule(url);
+  const namespace = await server.importModule(url);
   const seen = new Set<ViteModule>();
   const pending = [entry];
   const files: string[] = [];
   for (const current of pending) {
     if (seen.has(current)) continue;
     seen.add(current);
-    if (current.file !== null) files.push(current.file);
+    const physical = physicalSourceFile(packageRoot, current.file);
+    if (physical) files.push(physical);
     pending.push(...current.importedModules);
   }
   return { namespace, files };
@@ -162,6 +191,19 @@ const PACKAGES_SHARING_MODULE_STATE = [
   "@powerhousedao/shared",
 ];
 
+// Both Vite's load hook and the SSR graph can name virtual helpers and
+// public URLs. Only physical files are inputs to discovery and draft edits.
+function physicalSourceFile(packageRoot: string, id: string | null) {
+  if (!id || id.includes("\0")) return;
+  const file = id.split(/[?#]/, 1)[0];
+  if (!isAbsolute(file)) return;
+  if (existsSync(file)) return realpathSync.native(file);
+  if (file.startsWith("/")) {
+    const asset = join(packageRoot, "public", file);
+    if (existsSync(asset)) return realpathSync.native(asset);
+  }
+}
+
 /**
  * Serves each of `sources` in place of its file. On Windows, Vite can name a
  * module by a short (8.3) or mapped-drive path, so both sides compare as
@@ -170,6 +212,7 @@ const PACKAGES_SHARING_MODULE_STATE = [
 function servedSources(
   packageRoot: string,
   sources: ReadonlyMap<string, string>,
+  onSourceRead?: (file: string) => void,
 ) {
   const texts = new Map(
     [...sources].map(([path, text]) => [
@@ -181,10 +224,10 @@ function servedSources(
     name: "ph-served-sources",
     enforce: "pre" as const,
     load(id: string) {
-      const file = id.split("?")[0];
-      return existsSync(file)
-        ? texts.get(realpathSync.native(file))
-        : undefined;
+      const physical = physicalSourceFile(packageRoot, id);
+      if (!physical) return;
+      onSourceRead?.(physical);
+      return texts.get(physical);
     },
   };
 }
@@ -193,21 +236,77 @@ async function createViteServer(
   packageRoot: string,
   cacheDir: string,
   sources: ReadonlyMap<string, string>,
+  onSourceRead?: (file: string) => void,
 ): Promise<ViteServer> {
-  const { createServer } = await import("vite");
-  return await createServer({
+  const { createServer, createServerModuleRunner } = await import("vite").catch(
+    async (error: unknown) => {
+      // Leave errors from inside an installed Vite to its own loader.
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ERR_MODULE_NOT_FOUND" ||
+        !error.message.startsWith("Cannot find package 'vite'")
+      ) {
+        throw error;
+      }
+      const { DefinitionError } = await import("document-model");
+      throw new DefinitionError([
+        {
+          code: "PH-IMPORT-FAILED",
+          severity: "error",
+          phase: "import",
+          path: [],
+          message:
+            "Codegen needs Vite 8 to load TypeScript definitions. Run pnpm add -D vite@^8 in the package that uses @powerhousedao/codegen.",
+          repair:
+            "Install the optional peer and restart the development server.",
+        },
+      ]);
+    },
+  );
+  const server = await createServer({
     root: packageRoot,
     configFile: false,
     cacheDir,
     logLevel: "silent",
     appType: "custom",
-    ...(sources.size > 0 && {
-      plugins: [servedSources(packageRoot, sources)],
-    }),
+    plugins: [
+      (sources.size > 0 || onSourceRead) &&
+        servedSources(packageRoot, sources, onSourceRead),
+    ],
     server: { middlewareMode: true, hmr: false, watch: null },
     optimizeDeps: { noDiscovery: true },
-    ssr: { external: PACKAGES_SHARING_MODULE_STATE },
+    // A linked Reactor API is still a host dependency. Transforming it
+    // for every revision reloads its dependency graph and produces a
+    // different Subgraph class from the one the host imports.
+    ssr: {
+      external: [
+        ...PACKAGES_SHARING_MODULE_STATE,
+        "@powerhousedao/reactor-api",
+      ],
+    },
     // Project aliases resolve as they do in Connect, which sets the same flag.
     resolve: { dedupe: PACKAGES_SHARING_MODULE_STATE, tsconfigPaths: true },
   });
+  const journal = await modelCreationJournal(
+    realpathSync.native(packageRoot),
+    server.environments.ssr,
+  );
+  const runner = createServerModuleRunner(server.environments.ssr, {
+    evaluator: journal.evaluator,
+    sourcemapInterceptor: false,
+    hmr: false,
+  });
+  return {
+    environments: server.environments,
+    importModule: (url) => runner.import<Record<string, unknown>>(url),
+    takeCreations: journal.takeCreations,
+    async close() {
+      try {
+        await runner.close();
+      } finally {
+        await server.close();
+      }
+    },
+  };
 }

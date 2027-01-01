@@ -56,7 +56,7 @@ export type {
  * @experimental The outcome of converting one schema-first subgraph
  * directory. `no-subgraph-class` is a directory whose `index.ts` declares
  * and exports no class, such as a directory of helpers. `index-subgraph` is
- * one built with `defineIndexSubgraph`, which has no conversion yet.
+ * a package migration requiring source mappings and operation parity.
  */
 export type SubgraphMigration =
   | {

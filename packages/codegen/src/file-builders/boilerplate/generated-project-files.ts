@@ -1,9 +1,15 @@
+import { assertUnlinkedProjectFile } from "@powerhousedao/shared/clis/real-paths";
 import {
   LEGACY_DEV_HOST,
   packageScripts,
   projectFiles,
   writeFileEnsuringDir,
 } from "@powerhousedao/shared/clis";
+import {
+  MODEL_PACKAGE_ENTRIES,
+  hasCodegenBanner,
+} from "@powerhousedao/shared/clis/definition-sources";
+import { packageIndexReexports } from "../document-model/package-index-exports.js";
 import { deriveProjectPorts } from "@powerhousedao/shared/clis/project-ports";
 import {
   buildBoilerplatePackageJson,
@@ -11,6 +17,7 @@ import {
 } from "file-builders";
 import { loadJsonFile } from "load-json-file";
 import { basename, join } from "path";
+import { projectPathDefaults } from "../../utils/project-paths.js";
 import { isDeepStrictEqual } from "util";
 import { writeHostsTypesDts } from "../../codegen/generate-hosts.js";
 import {
@@ -89,8 +96,6 @@ import {
 const TEMPLATES_URL =
   "https://github.com/powerhouse-inc/powerhouse/blob/main/packages/codegen/src/templates/boilerplate";
 
-const CODEGEN_BANNER = "This file is auto-generated and updated by codegen";
-
 const textLines = (text: string) =>
   text
     .split(/\r?\n/)
@@ -129,18 +134,35 @@ async function seedProjectFile(
   reportKeptFile(name, existing, contents, templateFile);
 }
 
+const ownedPaths = [
+  "main.tsx",
+  ...MODEL_PACKAGE_ENTRIES.map(([path]) => path),
+] as const;
+type OwnedPath = (typeof ownedPaths)[number];
+
+/** An authored copy stays untouched, even when linked. Missing files may
+ * still have a linked parent, so check them before migration writes anything. */
+function authoredCopy(projectDir: string, name: OwnedPath) {
+  const contents = readIfExists(join(projectDir, name));
+  if (contents !== undefined && !hasCodegenBanner(contents)) return contents;
+  assertUnlinkedProjectFile(projectDir, name);
+}
+
+export function assertGeneratedProjectEntriesWritable(projectDir: string) {
+  for (const name of ownedPaths) authoredCopy(projectDir, name);
+}
+
 /** Writes a file codegen owns. A copy without the "auto-generated" banner was
  * taken over by the project and stays as it is. */
 async function writeCodegenOwnedFile(
   projectDir: string,
-  name: string,
+  name: OwnedPath,
   contents: string,
   templateFile: string,
 ) {
-  const filePath = join(projectDir, name);
-  const existing = readIfExists(filePath);
-  if (existing === undefined || existing.includes(CODEGEN_BANNER)) {
-    await writeFileEnsuringDir(filePath, contents);
+  const existing = authoredCopy(projectDir, name);
+  if (existing === undefined) {
+    await writeFileEnsuringDir(join(projectDir, name), contents);
     return;
   }
   reportKeptFile(name, existing, contents, templateFile);
@@ -155,12 +177,16 @@ async function writeMergedJsonConfig(
   arrays: readonly MergedJsonArray[],
 ) {
   const filePath = join(projectDir, name);
-  const merged = withTemplateEntries(
-    name,
-    template,
-    readIfExists(filePath),
-    arrays,
-  );
+  const existing = readIfExists(filePath);
+  const defaults =
+    name === "tsconfig.json" && existing
+      ? projectPathDefaults(filePath, template, existing)
+      : undefined;
+  const seeded = defaults
+    ? withTemplateEntries(name, defaults, existing)
+    : undefined;
+  const merged =
+    withTemplateEntries(name, template, seeded ?? existing, arrays) ?? seeded;
   if (merged === undefined) return;
   await writeFileEnsuringDir(filePath, await formatSafe(merged, "json"));
 }
@@ -195,16 +221,17 @@ export async function writeGeneratedProjectRootFiles(projectDir: string) {
     oxfmtConfigTemplate,
     [{ keyPath: ["ignorePatterns"] }],
   );
+  const [rootIndexes, reactorIndexes] = packageIndexReexports(projectDir);
   await writeCodegenOwnedFile(
     projectDir,
     "index.ts",
-    await formatSafe(indexTsTemplate),
+    await formatSafe(indexTsTemplate + rootIndexes),
     "index.ts",
   );
   await writeCodegenOwnedFile(
     projectDir,
     "reactor/index.ts",
-    await formatSafe(reactorTsTemplate),
+    await formatSafe(reactorTsTemplate + reactorIndexes),
     "reactor.ts",
   );
   // An existing style.css keeps the project's rules; only Connect's imports

@@ -18,6 +18,10 @@
       "source": "./index.mts",
       "import": "./dist/index.mjs"
     },
+    "./index-selectors": {
+      "source": "./src/codegen/index-selectors/build.ts",
+      "import": "./dist/src/codegen/index-selectors/build.mjs"
+    },
     "./templates": {
       "source": "./src/templates/index.mts",
       "import": "./dist/src/templates/index.mjs"

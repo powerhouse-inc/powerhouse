@@ -14,6 +14,7 @@ import {
   packageJsonExports,
   packageScripts,
   PEER_EXTERNAL_DEPENDENCIES,
+  POWERHOUSE_CONFIG_FILE,
   projectFiles,
   recordWrites,
   runCmd,
@@ -24,12 +25,18 @@ import {
   VERSIONED_DEV_DEPENDENCIES,
   VERSIONED_PEER_DEPENDENCIES,
 } from "@powerhousedao/shared/clis";
+import { assertUnlinkedProjectFile } from "@powerhousedao/shared/clis/real-paths";
 import {
   assertAgentFilesCommitted,
+  assertGeneratedProjectEntriesWritable,
   MANAGED_AGENT_FILES,
   pinFields,
   writeAllGeneratedProjectFiles,
 } from "file-builders";
+import {
+  checkMigrationSourcePaths,
+  formatDefinitionDiagnostic,
+} from "document-model/tooling";
 import npmFetch from "npm-registry-fetch";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "path";
@@ -57,6 +64,7 @@ import { writePackage } from "write-package";
 import { detectFeatures, type Feature } from "./features.js";
 import {
   legacyModuleDirectories,
+  linkedRegistrations,
   registerProjectModules,
 } from "./document-model-generation.js";
 import { LEGACY_MIGRATION_COMMAND } from "./legacy-input.js";
@@ -550,6 +558,16 @@ export async function migrate(
   const dryRun = options.dryRun ?? false;
   // Before any write, so a stop leaves the project untouched.
   assertVersionedDocumentModels(projectDir);
+  assertGeneratedProjectEntriesWritable(projectDir);
+  // Registration imports models and package indexes after install. Resolve
+  // their paths while preview and apply still see the same untouched project.
+  const diagnostics = await checkMigrationSourcePaths({
+    configFile: join(projectDir, POWERHOUSE_CONFIG_FILE),
+    allowMissingConfig: true,
+  });
+  const errors = diagnostics.filter((item) => item.severity === "error");
+  if (errors.length)
+    throw new Error(errors.map(formatDefinitionDiagnostic).join("\n"));
   try {
     assertAgentFilesCommitted(projectDir, MANAGED_AGENT_FILES);
   } catch (error) {
@@ -557,10 +575,8 @@ export async function migrate(
     if (!dryRun) throw error;
     console.warn(error instanceof Error ? error.message : String(error));
   }
-  assertDocumentModelAggregatesWritable(
-    buildTsMorphProject(projectDir),
-    projectDir,
-  );
+  const existing = buildTsMorphProject(projectDir);
+  assertDocumentModelAggregatesWritable(existing, projectDir);
   const fullyQualifiedVersion =
     await getFullyQualifiedWorkspacePackageVersion(version);
 
@@ -573,9 +589,9 @@ export async function migrate(
     isTruthy,
   );
 
-  // Every write below goes through the write layer (projectFiles), which a
-  // dry run records.
-  const writeProjectFiles = async () => {
+  // Plan once so both modes check the exact files the scaffold would write.
+  // A linked directory is fine when all its files are left to the author.
+  const { result: agentFiles, changes } = await recordWrites(async () => {
     // Read before the first write: the theme migration adds to hosts/.
     const hosts = new Map(
       [
@@ -644,37 +660,47 @@ export async function migrate(
         "Added hosts/ with the plugins this project runs today (review hosts/switchboard/host.js)",
       );
     }
-    const project = buildTsMorphProject(projectDir);
     console.log("Fixing generateMock imports...");
-    for (const sourceFile of project.addSourceFilesAtPaths(
+    for (const sourceFile of existing.addSourceFilesAtPaths(
       join(documentModelsDirOf(projectDir).path, "**/tests/**/*.ts"),
     )) {
       fixGenerateMockImports(sourceFile);
+      if (sourceFile.isSaved()) continue;
+      projectFiles.writeSync(
+        sourceFile.getFilePath(),
+        sourceFile.getFullText(),
+      );
     }
-    return { agentFiles, project };
-  };
+    return agentFiles;
+  });
 
+  for (const { path, after } of changes) {
+    if (after !== undefined) assertUnlinkedProjectFile(projectDir, path);
+  }
+  assertUnlinkedProjectFile(projectDir, "powerhouse.manifest.json");
+  const skipped = linkedRegistrations(projectDir);
+  for (const [root, link] of skipped) {
+    console.warn(
+      `[migrate] Skipping registration for ${root} because ${link} is a symbolic link. Its exports and manifest entries are left alone.`,
+    );
+  }
   if (dryRun) {
-    const { changes } = await recordWrites(async () => {
-      const { project } = await writeProjectFiles();
-      for (const sourceFile of project.getSourceFiles()) {
-        if (sourceFile.isSaved()) continue;
-        projectFiles.writeSync(
-          sourceFile.getFilePath(),
-          sourceFile.getFullText(),
-        );
-      }
-    });
     return {
       changes,
       notRun: [
         ...(options.skipInstall ? [] : ["install the dependencies"]),
-        "update the barrels and the manifest, and the files codegen owns in editors, apps and processors",
+        "load model and index exports, then update the barrels, manifest and files codegen owns in editors, apps and processors. Dynamic exports can fail after project changes. Run ph model check with dependencies installed before applying.",
       ],
     };
   }
 
-  const { agentFiles, project } = await writeProjectFiles();
+  // The preview lists individual deleted files. Remove only the original
+  // config paths, never children reached through a linked directory.
+  removeLegacyLintFormatFiles(projectDir);
+  for (const { path, after } of changes) {
+    if (after !== undefined) projectFiles.writeSync(path, after);
+  }
+  const project = buildTsMorphProject(projectDir);
   if (!options.skipInstall) {
     console.log("Installing dependencies...");
     await installProjectDependencies(projectDir);
@@ -687,7 +713,17 @@ export async function migrate(
     if (notice) console.warn(notice);
   }
   console.log("Updating the barrels and the manifest...");
-  await registerProjectModules(project);
+  // Installation can replace directories. Check again before registration
+  // writes the manifest or any profile, and guard every file ts-morph saves.
+  assertUnlinkedProjectFile(projectDir, "powerhouse.manifest.json");
+  for (const [root, link] of linkedRegistrations(projectDir)) {
+    if (!skipped.has(root)) assertUnlinkedProjectFile(projectDir, link);
+  }
+  await registerProjectModules(project, skipped);
+  for (const file of project.getSourceFiles()) {
+    if (!file.isSaved())
+      assertUnlinkedProjectFile(projectDir, file.getFilePath());
+  }
   await project.save();
   const legacy = legacyModuleDirectories(project);
   if (legacy.length > 0) {

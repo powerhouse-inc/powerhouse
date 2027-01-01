@@ -2,34 +2,80 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { ts } from "ts-morph";
 
-export function importDirectionViolations(
+function memoize<T>(load: (file: string) => T) {
+  const values = new Map<string, T>();
+  return (file: string) => {
+    if (values.has(file)) return values.get(file)!;
+    const value = load(file);
+    values.set(file, value);
+    return value;
+  };
+}
+
+// The suite edits one file in memory at a time. Only immutable disk inputs
+// are shared. Overlay source trees, module resolutions and edges are private
+// to each check, including imports of files that exist only in the overlay.
+export function createImportDirectionCheck(root: string) {
+  const disk = projectSources();
+  return (overlay: ReadonlyMap<string, string> = new Map()) =>
+    importDirectionViolations(root, overlay, disk);
+}
+
+function projectSources() {
+  const read = memoize((file) => readFileSync(file, "utf8"));
+  const parse = memoize((file) =>
+    ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true),
+  );
+  const entries = memoize((dir) =>
+    existsSync(dir) ? readdirSync(dir, { withFileTypes: true }) : [],
+  );
+  const sys = {
+    ...ts.sys,
+    fileExists: memoize((path) => ts.sys.fileExists(path)),
+    directoryExists: memoize((path) => ts.sys.directoryExists(path)),
+    readFile: memoize((path) => ts.sys.readFile(path)),
+    realpath:
+      ts.sys.realpath && memoize((path) => ts.sys.realpath?.(path) ?? path),
+  };
+  const config = memoize((dir) => ts.findConfigFile(dir, sys.fileExists));
+  return { read, parse, entries, config, sys };
+}
+
+function importDirectionViolations(
   root: string,
-  overlay: ReadonlyMap<string, string> = new Map(),
+  overlay: ReadonlyMap<string, string>,
+  disk: ReturnType<typeof projectSources>,
 ): string[] {
-  const read = (file: string) =>
-    overlay.get(file) ?? readFileSync(file, "utf8");
+  const read = (file: string) => overlay.get(file) ?? disk.read(file);
+  const parse = (file: string) =>
+    overlay.has(file)
+      ? ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true)
+      : disk.parse(file);
   const existingParent = (file: string): string => {
     const parent = dirname(file);
     return existsSync(parent) ? parent : existingParent(parent);
   };
+  const additions = [...overlay.keys()]
+    .filter((file) => !existsSync(file))
+    .map((file) => ({ file, dir: existingParent(file) }));
   const walk = (dir: string): string[] => [
-    ...(existsSync(dir)
-      ? readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-          entry.isDirectory()
-            ? walk(join(dir, entry.name))
-            : /\.[mc]?[jt]sx?$/.test(entry.name)
-              ? [join(dir, entry.name)]
-              : [],
-        )
-      : []),
-    ...[...overlay.keys()].filter(
-      (file) => !existsSync(file) && existingParent(file) === dir,
-    ),
+    ...disk
+      .entries(dir)
+      .flatMap((entry) =>
+        entry.isDirectory()
+          ? walk(join(dir, entry.name))
+          : /\.[mc]?[jt]sx?$/.test(entry.name)
+            ? [join(dir, entry.name)]
+            : [],
+      ),
+    ...additions
+      .filter((added) => added.dir === dir)
+      .map((added) => added.file),
   ];
   const isTest = (file: string) =>
     /\.(test|spec)\.[mc]?[jt]sx?$/.test(file) || /__tests__/.test(file);
   const posixPath = (file: string) => file.replaceAll("\\", "/");
-  const rel = (file: string) => posixPath(relative(root, file));
+  const rel = memoize((file) => posixPath(relative(root, file)));
 
   const dm = join(root, "packages/document-model/src");
   const shared = join(root, "packages/shared");
@@ -99,6 +145,7 @@ export function importDirectionViolations(
     root: 0,
     graphql: 1,
     adapters: 2,
+    indexes: 2,
     report: 2,
     "schema-first": 2,
     check: 3,
@@ -164,36 +211,48 @@ export function importDirectionViolations(
     ...generation,
   ];
 
-  const compilerOptions = new Map<string | undefined, ts.CompilerOptions>();
+  const projects = new Map<
+    string | undefined,
+    {
+      options: ts.CompilerOptions;
+      cache: ts.ModuleResolutionCache;
+    }
+  >();
   const host: ts.ModuleResolutionHost = {
-    ...ts.sys,
+    ...disk.sys,
     // TypeScript asks with "/" on Windows too; the overlay's keys use the
     // platform separator.
-    fileExists: (file) => overlay.has(resolve(file)) || ts.sys.fileExists(file),
-    readFile: (file) => overlay.get(resolve(file)) ?? ts.sys.readFile(file),
+    fileExists: (file) =>
+      overlay.has(resolve(file)) || disk.sys.fileExists(file),
+    readFile: (file) => overlay.get(resolve(file)) ?? disk.sys.readFile(file),
   };
   const resolveImport = (file: string, specifier: string) => {
-    const configPath = ts.findConfigFile(dirname(file), (path) =>
-      ts.sys.fileExists(path),
-    );
-    if (!compilerOptions.has(configPath)) {
+    const configPath = disk.config(dirname(file));
+    let project = projects.get(configPath);
+    if (!project) {
       const config: unknown = configPath
-        ? ts.readConfigFile(configPath, (path) => ts.sys.readFile(path)).config
+        ? ts.readConfigFile(configPath, disk.sys.readFile).config
         : {};
-      compilerOptions.set(
-        configPath,
-        ts.parseJsonConfigFileContent(
-          config,
-          ts.sys,
-          configPath ? dirname(configPath) : root,
-        ).options,
+      const { options } = ts.parseJsonConfigFileContent(
+        config,
+        { ...ts.sys, readDirectory: () => [] },
+        configPath ? dirname(configPath) : root,
       );
+      const cache = ts.createModuleResolutionCache(
+        root,
+        (file) =>
+          ts.sys.useCaseSensitiveFileNames ? file : file.toLowerCase(),
+        options,
+      );
+      project = { options, cache };
+      projects.set(configPath, project);
     }
     const resolved = ts.resolveModuleName(
       specifier,
       file,
-      compilerOptions.get(configPath)!,
+      project.options,
       host,
+      project.cache,
     ).resolvedModule?.resolvedFileName;
     // TypeScript answers with "/" on Windows too; the walked files use the
     // platform separator.
@@ -253,12 +312,7 @@ export function importDirectionViolations(
     if (known) return known;
     const origins = new Map<string, string>();
     reexports.set(file, origins);
-    const source = ts.createSourceFile(
-      file,
-      read(file),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = parse(file);
     for (const statement of source.statements) {
       if (
         !ts.isExportDeclaration(statement) ||
@@ -336,7 +390,11 @@ export function importDirectionViolations(
             `${from} and ${to} are siblings; neither imports the other`,
           );
       }
-      if (specifier === "change-case" && !path.endsWith("/compiler/naming.ts"))
+      if (
+        specifier === "change-case" &&
+        !path.endsWith("/compiler/naming.ts") &&
+        !(from === "tooling" && toolingSub(file) === "indexes")
+      )
         fail(file, specifier, "change-case belongs to naming only");
       if (from !== "tooling" && /^(node:|graphql$|ts-morph$)/.test(specifier))
         fail(file, specifier, "Node and heavy dependencies belong to tooling");
@@ -357,6 +415,20 @@ export function importDirectionViolations(
       if (!specifier.startsWith(".")) {
         if (
           !externalAllowed[from]?.test(specifier) &&
+          !(
+            from === "tooling" &&
+            toolingSub(file) === "indexes" &&
+            ["typescript-5.9", "change-case"].includes(specifier)
+          ) &&
+          !(
+            path ===
+              "packages/document-model/src/definition/tooling/indexes/runtime-imports.ts" &&
+            (specifier === "get-tsconfig" || specifier === "resolve.exports")
+          ) &&
+          !(
+            specifier === "kysely" &&
+            path.startsWith("packages/shared/definition/compiler/indexes/")
+          ) &&
           // A test beside the kernel keeps the kernel's rules, plus its runner.
           !(specifier === "vitest" && isTest(file) && inKernel(file))
         )
@@ -375,7 +447,19 @@ export function importDirectionViolations(
             "the kernel reaches only shared/document-model outside itself",
           );
         else if (!typeOnly) {
-          if (from !== "runtime")
+          if (
+            from !== "runtime" &&
+            !(
+              (path ===
+                "packages/shared/definition/compiler/indexes/model/project.ts" ||
+                path ===
+                  "packages/shared/definition/compiler/indexes/relations/sources.ts") &&
+              target === join(sharedModel, "version.ts") &&
+              importedNames(node)?.every(
+                (name) => name === "normalizeDocumentModelVersion",
+              )
+            )
+          )
             fail(
               file,
               specifier,
@@ -600,7 +684,7 @@ export function importDirectionViolations(
   function checkNode(file: string, source: ts.SourceFile, node: ts.Node) {
     const specifier = specifierOf(node);
     if (specifier) checkImport(file, source, node, specifier);
-    if (generationSet.has(file) && !readsLegacyForm(file) && isTextNode(node)) {
+    if (isTextNode(node) && generationSet.has(file) && !readsLegacyForm(file)) {
       const text = node.getText(source);
       if (/\bextends\s+BaseSubgraph\b/.test(text))
         errors.push(
@@ -627,12 +711,7 @@ export function importDirectionViolations(
       errors.push(
         `${rel(file)}: the legacy generator was removed; ph generate only scaffolds`,
       );
-    const source = ts.createSourceFile(
-      file,
-      read(file),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = parse(file);
     checkNode(file, source, source);
   }
 
@@ -735,13 +814,20 @@ export function importDirectionViolations(
     .filter((file) => !isTest(file) && !/\.d\.[mc]?ts$/.test(file));
   const valueGraph = new Map<string, Set<string>>();
   for (const file of edgeFiles) {
-    const source = ts.createSourceFile(
-      file,
-      read(file),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const source = parse(file);
     const visit = (node: ts.Node) => {
+      if (
+        (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
+        file.startsWith(join(root, "packages/reactor-api/src") + sep) &&
+        node.moduleSpecifier &&
+        ts.isStringLiteral(node.moduleSpecifier) &&
+        node.moduleSpecifier.text === "@powerhousedao/reactor-api"
+      )
+        fail(
+          file,
+          node.moduleSpecifier.text,
+          "import the defining module to avoid bundling the API declarations twice",
+        );
       if (
         (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
         node.moduleSpecifier &&

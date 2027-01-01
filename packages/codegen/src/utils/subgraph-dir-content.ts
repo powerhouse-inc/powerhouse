@@ -2,6 +2,7 @@ import { REACTOR_API_PACKAGE } from "@powerhousedao/shared/clis";
 import { readdirSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ts } from "ts-morph";
+import { legacyIndexGraph } from "./legacy-index-source.js";
 import {
   subgraphClassNames,
   readSourceTextFromDisk,
@@ -39,13 +40,15 @@ export function subgraphDirContent(
   dirName: string,
   read: ReadSourceText = readSourceTextFromDisk,
 ): SubgraphDirContent {
+  const legacy = legacySubgraphContent(subgraphsDir, dirName, read);
+  if (legacy.kind === "index-subgraph") return legacy;
   return subgraphClassNames(
     join(subgraphsDir, dirName, "index.ts"),
     subgraphsDir,
     read,
   ).length > 0
     ? { kind: "class" }
-    : legacySubgraphContent(subgraphsDir, dirName, read);
+    : legacy;
 }
 
 /**
@@ -89,8 +92,9 @@ export function legacySubgraphContent(
   const index = dir.index;
   const sf = dir.source(index);
   if (sf === undefined) return { kind: "helpers" };
-  const line = indexSubgraphLine(sf);
-  if (line !== undefined) return { kind: "index-subgraph", line };
+  const { references } = legacyIndexGraph(dirname(subgraphsDir), [index], read);
+  const first = references.find(({ call }) => call) ?? references.at(0);
+  if (first) return { kind: "index-subgraph", line: first.line };
   if (dir.exportsBaseSubgraphClass(index)) return { kind: "legacy-class" };
   const outside = dir.outsideExport(index);
   if (outside !== undefined) return { kind: "legacy-class", outside };
@@ -164,27 +168,6 @@ function importOf(sf: ts.SourceFile, local: string): Import | undefined {
       };
   }
   return undefined;
-}
-
-/** The line of the first call to `defineIndexSubgraph` imported from reactor-api. */
-function indexSubgraphLine(sf: ts.SourceFile): number | undefined {
-  let line: number | undefined;
-  const visit = (node: ts.Node): void => {
-    if (line !== undefined) return;
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
-      const binding = importOf(sf, node.expression.text);
-      if (
-        binding?.specifier === REACTOR_API_PACKAGE &&
-        binding.imported === "defineIndexSubgraph"
-      ) {
-        line = lineOf(sf, node);
-        return;
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  return line;
 }
 
 function extendedExpression(

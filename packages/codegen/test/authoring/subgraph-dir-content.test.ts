@@ -289,3 +289,120 @@ describe("subgraphDirContents", () => {
     ]);
   });
 });
+
+describe("static index subgraph discovery", () => {
+  it.each([
+    [
+      'import * as api from "@powerhousedao/reactor-api";\nconst key = "defineIndexSubgraph";\nexport const Mail = api[key]({});',
+      3,
+    ],
+    [
+      'import * as api from "@powerhousedao/reactor-api";\nexport const Mail = api.defineIndexSubgraph({})',
+      2,
+    ],
+    [
+      'import { defineIndexSubgraph as create } from "@powerhousedao/reactor-api";\nconst make = create;\nexport class Mail extends make({}) {}',
+      3,
+    ],
+    [
+      'import * as api from "@powerhousedao/reactor-api";\nconst {defineIndexSubgraph: make} = api;\nexport const Mail = make({});',
+      3,
+    ],
+    [
+      'const {defineIndexSubgraph: make} = require("@powerhousedao/reactor-api");\nmodule.exports = make({});',
+      2,
+    ],
+    [
+      'const api = require("@powerhousedao/reactor-api");\nmodule.exports = (0, api.defineIndexSubgraph)({});',
+      2,
+    ],
+    [
+      'const api = await import("@powerhousedao/reactor-api");\nexport const Mail = api["defineIndexSubgraph"]({})',
+      2,
+    ],
+    [
+      'import { Subgraph, defineIndexSubgraph } from "@powerhousedao/reactor-api";\nexport class A extends Subgraph {}\nexport const B = defineIndexSubgraph({});',
+      3,
+    ],
+    [
+      'const k = Symbol.for("powerhouse.subgraph.index");\nexport class Mail { static [k] = true; }',
+      1,
+    ],
+    [
+      'export type { IndexQuery as Query } from "@powerhousedao/reactor-api";',
+      1,
+    ],
+    [
+      'export type Query = import("@powerhousedao/reactor-api").IndexQuery<{}>;',
+      1,
+    ],
+    [
+      'import type * as api from "@powerhousedao/reactor-api";\nexport type Query = api.IndexQuery<{}>;',
+      2,
+    ],
+    [
+      'const { IndexAccess: A } = require("@powerhousedao/reactor-api/graphql");',
+      1,
+    ],
+    [
+      'const { defineIndexSubgraph } = await import("@powerhousedao/reactor-api");',
+      1,
+    ],
+  ])("finds a retired reference without executing %s", (source, line) => {
+    const dir = subgraphsOf({ "subgraphs/mail/index.ts": source });
+    expect(subgraphDirContent(dir, "mail")).toEqual({
+      kind: "index-subgraph",
+      line,
+    });
+  });
+
+  it("follows a default, re-export, namespace and subclass across package entries", () => {
+    const dir = subgraphsOf({
+      "package.json": JSON.stringify({
+        name: "app",
+        exports: { "./helpers": "./helpers.ts" },
+      }),
+      "subgraphs/mail/index.ts":
+        'import { Base } from "./base.js"; export class Mail extends Base {}',
+      "subgraphs/mail/base.ts":
+        'import * as make from "app/helpers";\nexport const Base = make.build({});',
+      "helpers.ts": 'export { default as build } from "./factory.js";',
+      "factory.ts":
+        'export { defineIndexSubgraph as default } from "@powerhousedao/reactor-api";',
+    });
+    expect(subgraphDirContent(dir, "mail")).toEqual({
+      kind: "index-subgraph",
+      line: 2,
+    });
+  });
+
+  it("follows path aliases without evaluating code in the barrel", () => {
+    const dir = subgraphsOf({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { paths: { "@local/*": ["./src/*"] } },
+      }),
+      "subgraphs/mail/index.ts": 'export * from "@local/mail";',
+      "src/mail.ts":
+        'throw new Error("do not execute");\nimport * as api from "@powerhousedao/reactor-api";\nexport const Mail = api.defineIndexSubgraph({});',
+    });
+    expect(subgraphDirContent(dir, "mail")).toEqual({
+      kind: "index-subgraph",
+      line: 3,
+    });
+  });
+
+  it("ignores lookalike properties, local functions, strings, and shadows", () => {
+    const dir = subgraphsOf({
+      "subgraphs/mail/index.ts": `import * as actual from "@powerhousedao/reactor-api";
+const defineIndexSubgraph = (x: object) => x;
+const api = { defineIndexSubgraph };
+const other = { for: (marker: string) => marker };
+other.for("powerhouse.subgraph.index");
+type Local = { IndexQuery: {} };
+type LocalQuery = Local["IndexQuery"];
+function make(actual: typeof api) { return actual.defineIndexSubgraph({}); }
+export const value = api.defineIndexSubgraph({ name: "powerhouse.subgraph.index" });`,
+    });
+    expect(subgraphDirContent(dir, "mail")).toEqual({ kind: "helpers" });
+  });
+});

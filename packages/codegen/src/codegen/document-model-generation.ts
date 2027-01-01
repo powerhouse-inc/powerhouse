@@ -3,7 +3,7 @@ import {
   pathWithin,
   realPathThroughExistingParent,
 } from "@powerhousedao/shared/clis/real-paths";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { firstBy, isTruthy, prop, uniqueBy } from "remeda";
 import type { Project } from "ts-morph";
@@ -75,8 +75,13 @@ async function finalizeModels(
   inventory: DocumentModelInventory,
   formerlySchemaFirst: ReadonlySet<string> = new Set(),
 ) {
-  await writeDocumentModelAggregates(project, inventory, formerlySchemaFirst);
+  const changed = await writeDocumentModelAggregates(
+    project,
+    inventory,
+    formerlySchemaFirst,
+  );
   await registerInManifest(inventory);
+  return changed;
 }
 
 async function registerInManifest(inventory: DocumentModelInventory) {
@@ -101,10 +106,10 @@ export function assertDocumentModelBarrelsWritable(projectDir: string): void {
 /**
  * Rewrites the document-models barrels and the manifest's
  * document models from the models discovery finds, as `ph generate` does, and
- * nothing else. Returns the project-relative paths it changed. Throws before
- * writing when a barrel holds statements codegen did not write; the
- * statements it wrote for the `formerlySchemaFirst` model directories, before
- * ph migrate converted them, count as its own.
+ * nothing else. Returns the project-relative paths of the TypeScript files
+ * it changed. Throws before writing when a barrel contains user code.
+ * `formerlySchemaFirst` identifies the previous root module exports of
+ * models converted by ph migrate.
  */
 export async function regenerateDocumentModelBarrels(
   projectDir: string,
@@ -112,15 +117,15 @@ export async function regenerateDocumentModelBarrels(
 ): Promise<string[]> {
   const project = buildTsMorphProject(projectDir);
   const inventory = await inventoryOf(project, formerlySchemaFirst);
-  await finalizeModels(project, inventory, formerlySchemaFirst);
-  const changed = project
-    .getSourceFiles()
-    .filter((file) => !file.isSaved())
+  // Recreating a source file marks it dirty even when its bytes did not
+  // change. Use the writer's comparison to avoid triggering watchers again.
+  const changed = await finalizeModels(project, inventory, formerlySchemaFirst);
+  await Promise.all(changed.map((file) => file.save()));
+  return changed
     .map((file) =>
       relative(projectDir, file.getFilePath()).split(sep).join("/"),
-    );
-  await project.save();
-  return changed;
+    )
+    .sort();
 }
 
 function unknownEditorDocumentType(
@@ -388,23 +393,75 @@ async function writeEditors(
   return found;
 }
 
+// A module list and its manifest section must change together. A linked
+// tree can contain valid authored modules without owning their registration
+// files. Never prune the section as though that tree were empty.
+const registrationRoots = [
+  "document-models",
+  "editors",
+  "subgraphs",
+  "processors",
+  "pieces",
+  "agents",
+  "index.ts",
+] as const;
+type RegistrationRoot = (typeof registrationRoots)[number];
+
+function firstLink(path: string, descend: boolean): string | undefined {
+  const entry = lstatSync(path, { throwIfNoEntry: false });
+  if (entry?.isSymbolicLink()) return path;
+  if (!entry?.isDirectory()) return;
+  for (const child of readdirSync(path, { withFileTypes: true })) {
+    const name = child.name;
+    if (name === "node_modules" || name === ".git") continue;
+    if (child.isSymbolicLink() && (descend || name.endsWith(".ts")))
+      return join(path, name);
+    if (descend && child.isDirectory()) {
+      const found = firstLink(join(path, name), true);
+      if (found) return found;
+    }
+  }
+}
+
+/** Inspect registration separately from the scaffold. It runs after install
+ * and may generate component, processor and profile files within a module. */
+export function linkedRegistrations(projectDir: string) {
+  const skipped = new Map<RegistrationRoot, string>();
+  for (const root of registrationRoots) {
+    const inside =
+      root === "editors" || root === "processors" || root === "agents";
+    const link = firstLink(join(projectDir, root), inside);
+    if (link)
+      skipped.set(root, relative(projectDir, link).split(sep).join("/"));
+  }
+  return skipped;
+}
+
 /**
  * Refreshes the barrels, the manifest and codegen's own files for every
  * module of the project, as `ph migrate` does after it updates the project.
  * Legacy models, their editors and legacy subgraphs stay registered, and
  * their source stays as it is.
  */
-export async function registerProjectModules(project: Project) {
+export async function registerProjectModules(
+  project: Project,
+  skipped: ReadonlyMap<RegistrationRoot, string> = linkedRegistrations(
+    projectPath(project, "."),
+  ),
+) {
   const legacy = legacyModelsOf(project);
   const inventory = await inventoryOf(project);
-  await registerDocumentModels(project, inventory, legacy);
-  await writeEditors(project, inventory, legacy);
-  await generateAllApps(project);
-  await registerAllSubgraphs(project);
-  await generateAllProcessors(project);
-  await generateAllPieces(project);
-  await generateAllAgents(project);
-  syncProjectAiToolsExport(project);
+  if (!skipped.has("document-models"))
+    await registerDocumentModels(project, inventory, legacy);
+  if (!skipped.has("editors")) {
+    await writeEditors(project, inventory, legacy);
+    await generateAllApps(project);
+  }
+  if (!skipped.has("subgraphs")) await registerAllSubgraphs(project);
+  if (!skipped.has("processors")) await generateAllProcessors(project);
+  if (!skipped.has("pieces")) await generateAllPieces(project);
+  if (!skipped.has("agents")) await generateAllAgents(project);
+  if (!skipped.has("index.ts")) syncProjectAiToolsExport(project);
 }
 
 /** The project-relative directories of its legacy document models and subgraphs. */
