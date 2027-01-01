@@ -28,6 +28,7 @@ import type {
 import type { ILogger } from "document-model";
 import type { IRoutableBackend, RouterBackend } from "./backend.js";
 import { ATTEMPT, type RouteDispatcher } from "./dispatcher.js";
+import type { RoutedReceipts } from "./indexes/receipts.js";
 import { jobIdsOfHandle } from "./routing-handles.js";
 import { DEFAULT_BRANCH } from "./types.js";
 
@@ -222,10 +223,12 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
   constructor(
     private readonly dispatcher: RouteDispatcher,
     private readonly drives: BackendDrives,
+    private readonly receipts?: RoutedReceipts,
   ) {}
 
   /** Placed by the input's id or slug; with neither, on the primary. */
   async create(input: DriveInput, signal?: AbortSignal): Promise<WriteHandle> {
+    const session = this.receipts?.capture();
     const backend = await this.placeNewDrive(input);
     const handle = await this.dispatcher.onBackend(
       "drives.create",
@@ -245,7 +248,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
       backend.name,
       "accepted",
     );
-    return handle;
+    return session?.handle(handle, backend.name) ?? handle;
   }
 
   async addFile(
@@ -254,6 +257,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
     parentFolder?: string,
     signal?: AbortSignal,
   ): Promise<WriteHandle> {
+    const session = this.receipts?.capture();
     let owner = "";
     const handle = await this.dispatcher.onCollection(
       "drives.addFile",
@@ -278,7 +282,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
     );
     this.recordJobs(handle, owner);
     this.dispatcher.recordDocument(handle.documentId, owner);
-    return handle;
+    return session?.handle(handle, owner) ?? handle;
   }
 
   addFolder(
@@ -319,6 +323,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
     preferredEditor: string | null,
     signal?: AbortSignal,
   ): Promise<WriteHandle> {
+    const session = this.receipts?.capture();
     let owner = "";
     const handle = await this.dispatcher.onDocument(
       "drives.setPreferredEditorOnNode",
@@ -332,7 +337,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
       ATTEMPT.write,
     );
     this.recordJobs(handle, owner);
-    return handle;
+    return session?.handle(handle, owner) ?? handle;
   }
 
   moveNode(
@@ -364,11 +369,17 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
     );
   }
 
-  private async onDrive<T extends WriteHandle>(
+  private onDrive<T extends WriteHandle>(
     label: string,
     driveIdentifier: string,
     run: (drives: IDriveWriteClient) => Promise<T>,
-  ): Promise<T> {
+  ): Promise<T>;
+  private async onDrive(
+    label: string,
+    driveIdentifier: string,
+    run: (drives: IDriveWriteClient) => Promise<WriteHandle>,
+  ): Promise<WriteHandle> {
+    const session = this.receipts?.capture();
     let owner = "";
     const handle = await this.dispatcher.onCollection(
       label,
@@ -381,7 +392,7 @@ export class RoutingDriveWriteClient implements IDriveWriteClient {
       ATTEMPT.write,
     );
     this.recordJobs(handle, owner);
-    return handle;
+    return session?.handle(handle, owner) ?? handle;
   }
 
   private recordJobs(handle: WriteHandle, backend: string): void {

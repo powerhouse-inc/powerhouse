@@ -9,6 +9,7 @@ import {
   type BatchLoadRequest,
   type BatchLoadResult,
   type BatchWriteHandle,
+  type ConsistencyToken,
   type IReactorWriteClient,
   type JobInfo,
   type MoveRelationshipHandles,
@@ -39,6 +40,7 @@ import {
   CrossBackendRelationshipError,
 } from "./errors.js";
 import { fanInExistence } from "./fan-in.js";
+import { combineRoutedWrites } from "./indexes/barriers.js";
 import { declared, type RoutingContext } from "./routing-context.js";
 import {
   resolveOn,
@@ -185,7 +187,21 @@ export class RoutingWriteClient implements IReactorWriteClient {
   ) {
     this.dispatcher = context.dispatcher;
     this.handles = new RoutingHandles(read);
-    this.drives = new RoutingDriveWriteClient(this.dispatcher, drives);
+    this.drives = new RoutingDriveWriteClient(
+      this.dispatcher,
+      drives,
+      context.receipts,
+    );
+  }
+
+  combineWriteTokens(
+    tokens: readonly ConsistencyToken[],
+    signal?: AbortSignal,
+  ): Promise<ConsistencyToken> {
+    return (
+      this.context.combineWriteTokens?.(tokens, signal) ??
+      combineRoutedWrites(undefined, tokens, signal)
+    );
   }
 
   /**
@@ -266,6 +282,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     parentIdentifier?: string,
     signal?: AbortSignal,
   ): Promise<WriteHandle> {
+    const session = this.context.receipts?.capture();
     const branch = document.header.branch || DEFAULT_BRANCH;
     const { value: handle, backend } = await this.onNewDocument(
       "create",
@@ -303,7 +320,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     );
     this.dispatcher.recordDocument(handle.documentId, backend.name);
     this.recordJobs(handle, backend.name);
-    return handle;
+    return session?.handle(handle, backend.name) ?? handle;
   }
 
   async createEmpty(
@@ -498,6 +515,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     request: BatchExecutionRequest,
     signal?: AbortSignal,
   ): Promise<BatchWriteHandle> {
+    const session = this.context.receipts?.capture();
     const identifiers = request.jobs.map((job) => job.documentId);
     const { value: batch, backend } = await this.dispatcher.onDocuments(
       "executeBatch",
@@ -519,13 +537,14 @@ export class RoutingWriteClient implements IReactorWriteClient {
     for (const handle of Object.values(batch.handles)) {
       this.recordJobs(handle, backend.name);
     }
-    return batch;
+    return session?.batch(batch, backend.name) ?? batch;
   }
 
   async loadBatch(
     request: BatchLoadRequest,
     signal?: AbortSignal,
   ): Promise<BatchLoadResult> {
+    const session = this.context.receipts?.capture();
     const identifiers = request.jobs.map((job) => job.documentId);
     const { value: result, backend } = await this.dispatcher.onDocuments(
       "loadBatch",
@@ -544,7 +563,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
       createdByLoad(request),
     );
     this.recordBatchJobs(result.jobs, backend.name);
-    return result;
+    return session?.submitted(result, backend.name) ?? result;
   }
 
   rename(
@@ -719,6 +738,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     branch?: string,
     signal?: AbortSignal,
   ): Promise<MoveRelationshipHandles> {
+    const session = this.context.receipts?.capture();
     await this.assertSameBackend(
       "moveRelationship",
       sourceParentIdentifier,
@@ -759,7 +779,12 @@ export class RoutingWriteClient implements IReactorWriteClient {
     );
     this.recordJobs(moved.removed, owner);
     this.recordJobs(moved.added, owner);
-    return moved;
+    return session
+      ? {
+          removed: session.handle(moved.removed, owner),
+          added: session.handle(moved.added, owner),
+        }
+      : moved;
   }
 
   deleteDocument(
@@ -799,6 +824,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     parentIdentifier: string | undefined,
     signal: AbortSignal | undefined,
   ): Promise<BatchExecutionResult> {
+    const session = this.context.receipts?.capture();
     const { value: result, backend } = await this.onNewDocument(
       "createAsync",
       document.header.id,
@@ -837,7 +863,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     );
     this.dispatcher.recordDocument(document.header.id, backend.name);
     this.recordBatchJobs(result.jobs, backend.name);
-    return result;
+    return session?.submitted(result, backend.name) ?? result;
   }
 
   /** Submits one job on the document's backend and records where it went. */
@@ -848,6 +874,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     actions: Action[],
     signal?: AbortSignal,
   ): Promise<JobInfo> {
+    const session = this.context.receipts?.capture();
     const key = "job";
     let owner = "";
     const job = await this.dispatcher.onDocument(
@@ -877,7 +904,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
       ATTEMPT.write,
     );
     this.dispatcher.recordJob(job.id, owner);
-    return job;
+    return session?.job(job, owner, true) ?? job;
   }
 
   // Internals
@@ -913,6 +940,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
     viaHalf: (write: IReactorWriteClient) => Promise<WriteHandle>,
     otherwise: (backend: RouterBackend) => Promise<WriteHandle>,
   ): Promise<WriteHandle> {
+    const session = this.context.receipts?.capture();
     let owner = "";
     const handle = await this.dispatcher.onDocument(
       label,
@@ -925,7 +953,7 @@ export class RoutingWriteClient implements IReactorWriteClient {
       ATTEMPT.write,
     );
     this.recordJobs(handle, owner);
-    return handle;
+    return session?.handle(handle, owner) ?? handle;
   }
 
   private deleteOne(

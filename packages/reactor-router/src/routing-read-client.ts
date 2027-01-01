@@ -5,6 +5,7 @@ import {
   type CreateProtocolVersionsOptions,
   type DocumentChangeEvent,
   type DocumentRelationship,
+  type IModelIndexClient,
   type IReactorReadClient,
   type JobInfo,
   type NewDocumentOptions,
@@ -58,6 +59,10 @@ const documentIdentity = (document: PHDocument): string => document.header.id;
  * accept a token and do not wait for it.
  */
 export class RoutingReadClient implements IReactorReadClient {
+  declare readonly queryIndex?: IModelIndexClient["queryIndex"];
+  declare readonly inspectIndexes?: IModelIndexClient["inspectIndexes"];
+  declare readonly explainIndex?: IModelIndexClient["explainIndex"];
+  declare readonly subscribeIndex?: IModelIndexClient["subscribeIndex"];
   readonly drives: RoutingDriveReadClient;
   private readonly dispatcher: RouteDispatcher;
   private readonly reportedExclusions = new Set<string>();
@@ -67,6 +72,7 @@ export class RoutingReadClient implements IReactorReadClient {
     drives: BackendDrives,
   ) {
     this.dispatcher = context.dispatcher;
+    if (context.indexes) Object.assign(this, context.indexes);
     this.drives = new RoutingDriveReadClient(this.dispatcher, drives);
   }
 
@@ -579,25 +585,35 @@ export class RoutingReadClient implements IReactorReadClient {
   // Jobs
 
   async getJobStatus(jobId: string, signal?: AbortSignal): Promise<JobInfo> {
+    const session = this.context.receipts?.capture();
     const found = await this.findJob(jobId, signal);
-    return found?.job ?? unknownJob(jobId);
+    if (!found) return unknownJob(jobId);
+    return session?.job(found.job, found.backend.name) ?? found.job;
   }
 
   async waitForJob(
     job: string | JobInfo,
     signal?: AbortSignal,
   ): Promise<JobInfo> {
+    const session = this.context.receipts?.capture();
     const jobId = typeof job === "string" ? job : job.id;
+    const wait = async (backend: RouterBackend) => {
+      const result = await backend.api.waitForJob(
+        session ? jobId : job,
+        signal,
+      );
+      return session?.job(result, backend.name) ?? result;
+    };
     const remembered = this.dispatcher.table.jobBackend(jobId);
     if (remembered !== "" && this.dispatcher.table.has(remembered)) {
       const backend = this.dispatcher.table.backend(remembered, `job ${jobId}`);
-      return backend.api.waitForJob(job, signal);
+      return wait(backend);
     }
     const found = await this.findJob(jobId, signal);
     if (found === undefined) {
       return unknownJob(jobId);
     }
-    return found.backend.api.waitForJob(job, signal);
+    return wait(found.backend);
   }
 
   subscribe(

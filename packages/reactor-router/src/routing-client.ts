@@ -10,6 +10,7 @@ import {
   type CreateProtocolVersionsOptions,
   type DocumentChangeEvent,
   type DocumentRelationship,
+  type IModelIndexClient,
   type IReactorClient,
   type JobInfo,
   type NewDocumentOptions,
@@ -35,6 +36,13 @@ import type {
 import { childLogger, type ILogger } from "document-model";
 import { RouterBackend, type RoutableBackendConfig } from "./backend.js";
 import { RouteDispatcher } from "./dispatcher.js";
+import { routedIndexes } from "./indexes/client.js";
+import { RoutedReceipts } from "./indexes/receipts.js";
+import {
+  combineRoutedWrites,
+  IndexBarrierCoordinator,
+} from "./indexes/barriers.js";
+import type { RoutingIndexOptions } from "./indexes/types.js";
 import { UnsignedSigner, type RoutingContext } from "./routing-context.js";
 import { BackendDrives, RoutingDriveClient } from "./routing-drive-client.js";
 import { RoutingReadClient } from "./routing-read-client.js";
@@ -48,6 +56,7 @@ import {
 
 export type RoutingClientOptions = RoutingOptions & {
   readonly logger?: ILogger;
+  readonly indexes?: RoutingIndexOptions;
 };
 
 /** What each deprecated facade write points at, for its one-time warning. */
@@ -96,6 +105,10 @@ const DEPRECATED_WRITES = {
  * and rethrow a failure that carries no job.
  */
 export class RoutingReactorClient implements IReactorClient {
+  declare readonly queryIndex?: IModelIndexClient["queryIndex"];
+  declare readonly inspectIndexes?: IModelIndexClient["inspectIndexes"];
+  declare readonly explainIndex?: IModelIndexClient["explainIndex"];
+  declare readonly subscribeIndex?: IModelIndexClient["subscribeIndex"];
   readonly read: RoutingReadClient;
   readonly write: RoutingWriteClient;
   readonly drives: RoutingDriveClient;
@@ -113,8 +126,27 @@ export class RoutingReactorClient implements IReactorClient {
     this.logger = options.logger ?? childLogger(["reactor-router"]);
     const signer = options.signer ?? new UnsignedSigner();
     const registry = options.documentModelModules;
+    const host = options.indexes;
+    const policy = host && {
+      ...host,
+      caller: () => host.caller(),
+      watch: host.watch?.bind(host),
+      barriers:
+        host.barriers ??
+        new IndexBarrierCoordinator({
+          host: host.host,
+          tenant: host.tenant,
+          route: host.route,
+        }),
+    };
+    const indexes = policy && routedIndexes(this.dispatcher.backends, policy);
+    if (indexes) Object.assign(this, indexes);
     const context: RoutingContext = {
       dispatcher: this.dispatcher,
+      indexes,
+      receipts: policy && new RoutedReceipts(policy),
+      combineWriteTokens: (tokens, signal) =>
+        combineRoutedWrites(policy, tokens, signal),
       signer,
       logger: this.logger,
       modules:
@@ -127,7 +159,10 @@ export class RoutingReactorClient implements IReactorClient {
     };
     const drives = new BackendDrives(this.logger, signer);
     this.read = new RoutingReadClient(context, drives);
-    this.write = new RoutingWriteClient(context, this.read, drives);
+    const stageReader = context.receipts
+      ? new RoutingReadClient({ ...context, receipts: undefined }, drives)
+      : this.read;
+    this.write = new RoutingWriteClient(context, stageReader, drives);
     this.drives = new RoutingDriveClient(
       this.read.drives,
       this.write.drives,

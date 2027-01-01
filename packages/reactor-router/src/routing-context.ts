@@ -1,4 +1,6 @@
 import {
+  type IModelIndexClient,
+  type IReactorWriteClient,
   JOB_NOT_FOUND_ERROR_NAME,
   JobStatus,
   type JobInfo,
@@ -15,6 +17,7 @@ import {
   type IRoutableBackend,
   type RouterBackend,
 } from "./backend.js";
+import type { RoutedReceipts } from "./indexes/receipts.js";
 import type { RouteDispatcher } from "./dispatcher.js";
 
 /**
@@ -24,6 +27,9 @@ import type { RouteDispatcher } from "./dispatcher.js";
  */
 export type RoutingContext = {
   readonly dispatcher: RouteDispatcher;
+  readonly indexes?: IModelIndexClient;
+  readonly receipts?: RoutedReceipts;
+  readonly combineWriteTokens?: IReactorWriteClient["combineWriteTokens"];
   readonly signer: ISigner;
   readonly logger: ILogger;
   /** Absent, the primary backend's registry is asked. */

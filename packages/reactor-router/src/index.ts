@@ -97,3 +97,22 @@ export {
   RoutingDriveWriteClient,
 } from "./routing-drive-client.js";
 export { changeKey, subscribeAll } from "./subscribe-mux.js";
+export type * from "./indexes/types.js";
+export { INDEX_INPUT_WITHDRAWN } from "./indexes/types.js";
+export {
+  IndexOwnership,
+  MemoryIndexOwnershipJournal,
+  type IndexOwnershipChange,
+  type IndexOwnershipJournal,
+  type IndexOwnershipParticipant,
+  type IndexOwnershipReceipt,
+  type IndexOwnershipRecord,
+  type IndexOwnershipState,
+  type IndexResource,
+} from "./indexes/ownership.js";
+export {
+  IndexBarrierCoordinator,
+  type IndexBarrierCoordinatorOptions,
+  type IndexBarrierJournal,
+  type RoutedBarrierEvidence,
+} from "./indexes/barriers.js";
