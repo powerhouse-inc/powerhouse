@@ -75,6 +75,12 @@ function decodeKeysetCursor(cursor: string): KeysetCursor {
 }
 
 export class DriveNodeView implements IDriveReadModel {
+  readonly indexSource = {
+    kind: "drive-folder",
+    version: 1,
+    branch: "main",
+  } as const;
+
   constructor(private readonly db: Kysely<ReactorDriveDatabase>) {}
 
   async getNode(

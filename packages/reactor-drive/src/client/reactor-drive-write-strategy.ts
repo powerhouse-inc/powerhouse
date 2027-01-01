@@ -1,6 +1,6 @@
 import {
   addRelationshipAction,
-  mergeConsistencyTokens,
+  mergeWriteConsistencyTokens,
   removeRelationshipAction,
   type BatchExecutionRequest,
   type CopyNodeOptions,
@@ -57,12 +57,15 @@ type FolderRecord = {
  * first failure in the order given, and the receipt carries a token over all.
  */
 class CompositeWriteHandle implements WriteHandle {
+  private mergedToken?: Promise<WriteReceipt["token"]>;
   private writtenReceipt: Promise<WriteReceipt> | undefined;
   private readableReceipt: Promise<WriteReceipt> | undefined;
 
   constructor(
     private readonly primary: WriteHandle,
     private readonly parts: readonly WriteHandle[],
+    private readonly writer: IReactorWriteClient,
+    private readonly signal?: AbortSignal,
   ) {}
 
   get jobId(): string {
@@ -104,9 +107,17 @@ class CompositeWriteHandle implements WriteHandle {
         stage === "written" ? await handle.written : await handle.readable,
       );
     }
+    const tokens = receipts.map((receipt) => receipt.token);
+    this.mergedToken ??=
+      this.writer.combineWriteTokens?.(tokens, this.signal) ??
+      mergeWriteConsistencyTokens(tokens);
+    const token = await this.mergedToken;
     return {
       ...receipts[0],
-      token: mergeConsistencyTokens(receipts.map((receipt) => receipt.token)),
+      ...(token.indexBarrier && {
+        job: { ...receipts[0].job, consistencyToken: token },
+      }),
+      token,
     };
   }
 }
@@ -204,7 +215,12 @@ class ReactorDriveWriteStrategy implements IDriveWriteStrategy {
       ],
     };
     const batch = await this.write.executeBatch(request, signal);
-    return new CompositeWriteHandle(batch.handles.create, [batch.handles.link]);
+    return new CompositeWriteHandle(
+      batch.handles.create,
+      [batch.handles.link],
+      this.write,
+      signal,
+    );
   }
 
   async addFolder(
@@ -277,7 +293,7 @@ class ReactorDriveWriteStrategy implements IDriveWriteStrategy {
           ),
         );
       }
-      return new CompositeWriteHandle(driveHandle, deletes);
+      return new CompositeWriteHandle(driveHandle, deletes, this.write, signal);
     }
 
     const unlinked = await this.write.execute(
@@ -294,7 +310,7 @@ class ReactorDriveWriteStrategy implements IDriveWriteStrategy {
     );
     await unlinked.readable;
     const deleted = await this.write.deleteDocument(nodeId, undefined, signal);
-    return new CompositeWriteHandle(unlinked, [deleted]);
+    return new CompositeWriteHandle(unlinked, [deleted], this.write, signal);
   }
 
   async renameNode(
@@ -539,6 +555,8 @@ class ReactorDriveWriteStrategy implements IDriveWriteStrategy {
     return new CompositeWriteHandle(
       batch.handles.drive,
       fileCreateKeys.map((key) => batch.handles[key]),
+      this.write,
+      signal,
     );
   }
 

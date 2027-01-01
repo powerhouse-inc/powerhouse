@@ -1,0 +1,9 @@
+// Package builds can run before the workspace emits .tsbuild files.
+// Resolve the public declarations of built dependencies for this pass.
+{
+  "extends": "./tsconfig.json",
+  "include": ["index.ts", "src/**/*"],
+  "compilerOptions": {
+    "customConditions": []
+  }
+}

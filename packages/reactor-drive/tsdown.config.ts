@@ -8,7 +8,7 @@ export default defineConfig({
   outDir: "dist",
   outExtensions: () => ({ js: ".js" }),
   clean: true,
-  dts: { generator: "tsgo" },
+  dts: { generator: "tsgo", tsconfig: "tsconfig.dts.json" },
   plugins: [dtsExportList()],
   sourcemap: true,
 });

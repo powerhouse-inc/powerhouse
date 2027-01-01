@@ -27,10 +27,11 @@ import type {
   PurgeDocumentActionInput,
   RemoveRelationshipActionInput,
   SetNameActionInput,
+  UpdateRelationshipActionInput,
   UpgradeDocumentActionInput,
 } from "@powerhousedao/shared/document-model";
 import { childLogger, type ILogger } from "document-model";
-import type { Kysely, Transaction } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 import {
   DRIVE_CHILD_RELATIONSHIP_TYPE,
   REACTOR_DRIVE_DOCUMENT_TYPE,
@@ -44,6 +45,7 @@ import type {
   UpdateFolderActionInput,
 } from "../types.js";
 import { resolveCollision } from "./utils/collisions.js";
+import { registerIndexSource } from "./index-source.js";
 
 export type NodeProcessorDatabase = ReactorDriveDatabase & DocumentViewDatabase;
 
@@ -57,6 +59,7 @@ const NAME_ACTION_TYPES = new Set([
 
 const STRUCTURE_ACTION_TYPES = new Set([
   "ADD_RELATIONSHIP",
+  "UPDATE_RELATIONSHIP",
   "REMOVE_RELATIONSHIP",
   "ADD_FOLDER",
   "UPDATE_FOLDER",
@@ -164,8 +167,65 @@ export class NodeProcessor extends BaseReadModel {
         `Reactor drive migrations failed: ${result.error.message}`,
       );
     }
+    await registerIndexSource(
+      this.driveDb,
+      this.reactorSchema,
+      this.schema,
+      (trx) => this.repairFileMoves(trx),
+    );
     await this.backfillLegacyDrives();
     await super.init();
+  }
+
+  // Earlier processors checkpointed UPDATE_RELATIONSHIP without moving files.
+  // Repair only existing links confirmed by the operation log at that cursor.
+  private async repairFileMoves(
+    trx: Transaction<NodeProcessorDatabase>,
+  ): Promise<void> {
+    const cursor = await trx
+      .selectFrom("ViewState")
+      .select("lastOrdinal")
+      .where("readModelId", "=", this.consumerId)
+      .executeTakeFirst();
+    if (!cursor?.lastOrdinal) return;
+    const nodes = sql.id(this.schema, "DriveNode");
+    const links = sql.id(this.reactorSchema, "DocumentRelationship");
+    const operations = sql.id(this.reactorSchema, "operation_index_operations");
+    let after: { driveId: string; id: string } | undefined;
+    do {
+      const more = after
+        ? sql`and (n."driveId",n.id) > (${after.driveId},${after.id})`
+        : sql``;
+      const batch = await sql<{
+        driveId: string;
+        id: string;
+        metadata: unknown;
+      }>`
+        select n."driveId",n.id,e.metadata
+        from ${nodes} n
+        join ${links} e on e."sourceId"=n."driveId" and e."targetId"=n.id
+        where n.kind='file' and e."relationshipType"=${DRIVE_CHILD_RELATIONSHIP_TYPE}
+          and n."parentFolder" is distinct from e.metadata->>'parentFolderId'
+          ${more}
+          and exists(select 1 from ${operations} o where o."documentId"=n."driveId"
+            and o."documentType"=${REACTOR_DRIVE_DOCUMENT_TYPE}
+            and o.scope='document' and o.branch='main' and o.ordinal<=${cursor.lastOrdinal}
+            and o."deniedReason" is null and o.action->>'type'='UPDATE_RELATIONSHIP'
+            and o.action->'input'->>'relationshipType'=e."relationshipType"
+            and o.action->'input'->>'sourceId'=n."driveId"
+            and o.action->'input'->>'targetId'=n.id
+            and o.action->'input'->'metadata'=e.metadata)
+        order by n."driveId",n.id limit ${BACKFILL_BATCH_SIZE}`.execute(trx);
+      for (const row of batch.rows)
+        await this.updateFileRelationship(
+          trx,
+          row.driveId,
+          row.id,
+          row.metadata,
+        );
+      if (batch.rows.length < BACKFILL_BATCH_SIZE) return;
+      after = batch.rows.at(-1);
+    } while (after);
   }
 
   protected override async commitOperations(
@@ -304,6 +364,7 @@ export class NodeProcessor extends BaseReadModel {
         continue;
       }
       if (STRUCTURE_ACTION_TYPES.has(actionType)) {
+        if (item.operation.error || isDenied(item.operation)) continue;
         if (this.namesPurgedTarget(item, purgedTargets)) continue;
         await this.applyStructureOperation(trx, item);
         continue;
@@ -314,14 +375,14 @@ export class NodeProcessor extends BaseReadModel {
     }
   }
 
-  /** Tombstoned targets of this batch's drive-child ADD_RELATIONSHIPs. */
+  /** Tombstoned targets of this batch's file additions and updates. */
   private async findPurgedTargets(
     trx: Transaction<NodeProcessorDatabase>,
     items: OperationWithContext[],
   ): Promise<Set<string>> {
     const targets: string[] = [];
     for (const item of items) {
-      const target = this.addedChildOf(item);
+      const target = this.linkedChildOf(item);
       if (target !== undefined) targets.push(target);
     }
     return findPurged(this.purgeLookup(trx), targets);
@@ -331,13 +392,17 @@ export class NodeProcessor extends BaseReadModel {
     item: OperationWithContext,
     purgedTargets: Set<string>,
   ): boolean {
-    const target = this.addedChildOf(item);
+    const target = this.linkedChildOf(item);
     return target !== undefined && purgedTargets.has(target);
   }
 
-  private addedChildOf(item: OperationWithContext): string | undefined {
+  private linkedChildOf(item: OperationWithContext): string | undefined {
     const action = item.operation.action;
-    if (action.type !== "ADD_RELATIONSHIP") return undefined;
+    if (
+      action.type !== "ADD_RELATIONSHIP" &&
+      action.type !== "UPDATE_RELATIONSHIP"
+    )
+      return undefined;
     if (item.context.documentType !== REACTOR_DRIVE_DOCUMENT_TYPE) {
       return undefined;
     }
@@ -423,18 +488,43 @@ export class NodeProcessor extends BaseReadModel {
 
     if (action.type === "ADD_RELATIONSHIP") {
       const input = action.input as AddRelationshipActionInput;
-      if (input.relationshipType !== DRIVE_CHILD_RELATIONSHIP_TYPE) return;
+      if (
+        input.relationshipType !== DRIVE_CHILD_RELATIONSHIP_TYPE ||
+        input.sourceId !== driveId
+      )
+        return;
       await this.handleAddFileRelationship(trx, driveId, input);
+      return;
+    }
+
+    if (action.type === "UPDATE_RELATIONSHIP") {
+      const input = action.input as UpdateRelationshipActionInput;
+      if (
+        input.relationshipType !== DRIVE_CHILD_RELATIONSHIP_TYPE ||
+        input.sourceId !== driveId
+      )
+        return;
+      await this.updateFileRelationship(
+        trx,
+        driveId,
+        input.targetId,
+        input.metadata,
+      );
       return;
     }
 
     if (action.type === "REMOVE_RELATIONSHIP") {
       const input = action.input as RemoveRelationshipActionInput;
-      if (input.relationshipType !== DRIVE_CHILD_RELATIONSHIP_TYPE) return;
+      if (
+        input.relationshipType !== DRIVE_CHILD_RELATIONSHIP_TYPE ||
+        input.sourceId !== driveId
+      )
+        return;
       await trx
         .deleteFrom("DriveNode")
         .where("driveId", "=", driveId)
         .where("id", "=", input.targetId)
+        .where("kind", "=", "file")
         .execute();
       return;
     }
@@ -462,6 +552,7 @@ export class NodeProcessor extends BaseReadModel {
         .deleteFrom("DriveNode")
         .where("driveId", "=", driveId)
         .where("id", "=", input.folderId)
+        .where("kind", "=", "folder")
         .execute();
     }
   }
@@ -922,8 +1013,13 @@ export class NodeProcessor extends BaseReadModel {
     driveId: string,
     input: AddRelationshipActionInput,
   ): Promise<void> {
-    const metadata = this.parseFileMetadata(input);
-    const parentFolder = metadata.parentFolderId ?? null;
+    const metadata = this.fileMetadata(input.metadata);
+    if (!metadata) {
+      throw new Error(
+        `ADD_RELATIONSHIP for target ${input.targetId}: missing or invalid drive/child file metadata (expected { kind: "file", parentFolderId, documentType })`,
+      );
+    }
+    const parentFolder = metadata.parentFolderId;
     const documentType = metadata.documentType;
 
     const requestedName =
@@ -1002,6 +1098,39 @@ export class NodeProcessor extends BaseReadModel {
       .execute();
   }
 
+  private async updateFileRelationship(
+    trx: Transaction<NodeProcessorDatabase>,
+    driveId: string,
+    id: string,
+    value: unknown,
+  ) {
+    const metadata = this.fileMetadata(value);
+    if (!metadata) return;
+    const row = await this.findNode(trx, driveId, id);
+    if (row?.kind !== "file") return;
+    const { parentFolderId: parentFolder } = metadata;
+    if (
+      row.parentFolder === parentFolder ||
+      row.documentType !== metadata.documentType
+    )
+      return;
+    const requestedName = row.requestedName;
+    const name = await this.resolveSiblingName(
+      trx,
+      driveId,
+      parentFolder,
+      requestedName,
+      id,
+    );
+    await trx
+      .updateTable("DriveNode")
+      .set({ parentFolder, name, updatedAt: new Date() })
+      .where("driveId", "=", driveId)
+      .where("id", "=", id)
+      .where("kind", "=", "file")
+      .execute();
+  }
+
   private async handleUpdateFolder(
     trx: Transaction<NodeProcessorDatabase>,
     driveId: string,
@@ -1012,6 +1141,7 @@ export class NodeProcessor extends BaseReadModel {
       .selectAll()
       .where("driveId", "=", driveId)
       .where("id", "=", input.folderId)
+      .where("kind", "=", "folder")
       .executeTakeFirst();
     if (!row) return;
 
@@ -1040,6 +1170,7 @@ export class NodeProcessor extends BaseReadModel {
       })
       .where("driveId", "=", driveId)
       .where("id", "=", input.folderId)
+      .where("kind", "=", "folder")
       .execute();
   }
 
@@ -1109,28 +1240,23 @@ export class NodeProcessor extends BaseReadModel {
     return (header ?? rows.at(0))?.name;
   }
 
-  private parseFileMetadata(
-    input: AddRelationshipActionInput,
-  ): DriveChildFileMetadata {
-    const metadata = input.metadata;
+  private fileMetadata(value: unknown): DriveChildFileMetadata | undefined {
+    if (!value || typeof value !== "object") return;
+    const { kind, parentFolderId, documentType, name } = value as Record<
+      string,
+      unknown
+    >;
+    if (kind !== "file" || typeof documentType !== "string") return;
     if (
-      !metadata ||
-      typeof metadata !== "object" ||
-      (metadata as { kind?: unknown }).kind !== "file" ||
-      typeof (metadata as { documentType?: unknown }).documentType !== "string"
-    ) {
-      throw new Error(
-        `ADD_RELATIONSHIP for target ${input.targetId}: missing or invalid drive/child file metadata (expected { kind: "file", parentFolderId, documentType })`,
-      );
-    }
-    const typed = metadata as DriveChildFileMetadata;
+      parentFolderId != null &&
+      (typeof parentFolderId !== "string" || !parentFolderId)
+    )
+      return;
     return {
-      kind: "file",
-      parentFolderId: typed.parentFolderId ?? null,
-      documentType: typed.documentType,
-      ...(typeof typed.name === "string" && typed.name !== ""
-        ? { name: typed.name }
-        : {}),
+      kind,
+      parentFolderId: parentFolderId ?? null,
+      documentType,
+      ...(typeof name === "string" && name !== "" ? { name } : {}),
     };
   }
 
