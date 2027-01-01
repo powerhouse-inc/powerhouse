@@ -26,7 +26,7 @@ export default defineConfig({
   outDir: "dist",
   platform: "neutral",
   clean: true,
-  dts: { generator: "tsgo" },
+  dts: { generator: "tsgo", tsconfig: "tsconfig.dts.json" },
   plugins: [dtsExportList()],
   sourcemap: true,
   deps: {

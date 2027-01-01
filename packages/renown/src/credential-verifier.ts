@@ -10,6 +10,7 @@ import {
   readCredentialRecord,
   readCredentialRecordCheck,
   readCredentialWithdrawal,
+  watchRecordFiles,
   withdrawCredentialRecords,
   writeCredentialWithdrawal,
   type CredentialRecord,
@@ -322,8 +323,8 @@ export function createCredentialVerifier(
   const answers = new Map<string, Answer>();
   const asking = new Map<string, Promise<DelegationCredentialCheck>>();
   const listeners = new Set<(claim: CredentialClaim) => void>();
-  let watcher: fs.FSWatcher | undefined;
-  let watchFailed = options.watch === false;
+  let unwatch: (() => void) | undefined;
+  let closed = false;
   let endpoint: { url: string | undefined; at: number } | undefined;
 
   const report = (error: unknown) => {
@@ -404,31 +405,24 @@ export function createCredentialVerifier(
     notify(record.claim);
   };
 
-  const startWatching = () => {
-    if (watcher || watchFailed) return;
-    try {
-      watcher = fs.watch(recordsDir, (_event, name) => {
-        const id = /^([0-9a-f]{32})\.json$/.exec(String(name ?? ""))?.[1];
-        const record = id ? seen.get(id) : undefined;
-        if (!id || !record) return;
-        void (async () => {
-          const file = credentialRecordFile(dataDir, id);
-          if (stampOf(file)) return;
-          await delay(REAPPEAR_MS);
-          if (!stampOf(file) && seen.get(id) === record) {
-            withdrawnByHand(id, record);
-          }
-        })();
-      });
-      watcher.on("error", () => {
-        watcher?.close();
-        watcher = undefined;
-        watchFailed = true;
-      });
-      watcher.unref();
-    } catch {
-      watchFailed = true;
+  const checkRemoval = async (id: string) => {
+    const record = seen.get(id);
+    if (!record) return;
+    const file = credentialRecordFile(dataDir, id);
+    if (stampOf(file)) return;
+    // A replace can briefly remove the old file. A later eviction, close
+    // or successful read also supersedes this notification.
+    await delay(REAPPEAR_MS);
+    if (!closed && seen.get(id) === record && !stampOf(file)) {
+      withdrawnByHand(id, record);
     }
+  };
+
+  const startWatching = () => {
+    if (closed || options.watch === false || unwatch) return;
+    unwatch = watchRecordFiles(recordsDir, seen, (id) => {
+      void checkRemoval(id).catch(report);
+    });
   };
 
   const readRecord = (file: string): CredentialRecord | undefined => {
@@ -1094,9 +1088,9 @@ export function createCredentialVerifier(
     },
 
     close() {
-      watcher?.close();
-      watcher = undefined;
-      watchFailed = true;
+      closed = true;
+      unwatch?.();
+      unwatch = undefined;
     },
   };
 }

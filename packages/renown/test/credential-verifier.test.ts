@@ -165,6 +165,85 @@ describe("createCredentialVerifier: records", () => {
     );
   });
 
+  it.each(["silent", "unavailable"])(
+    "reports one removal when the record watcher is %s",
+    async (kind) => {
+      const { id } = writeCredentialRecord({
+        dataDir,
+        credential: await issue(),
+        source: "cli",
+      });
+      const v = verifier();
+      const notify = vi.fn();
+      v.onWithdrawn(notify);
+      const nativeWatch = fs.watch;
+      const watch = vi.spyOn(fs, "watch");
+      if (kind === "silent") watch.mockReturnValueOnce(nativeWatch(dataDir));
+      else
+        watch.mockImplementationOnce(() => {
+          throw new Error("Watch unavailable");
+        });
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "setInterval", "clearInterval"],
+      });
+      try {
+        expect((await v.check(claim())).ok).toBe(true);
+        expect(watch).toHaveBeenCalledOnce();
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(notify).not.toHaveBeenCalled();
+        fs.rmSync(credentialRecordFile(dataDir, id));
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(notify).toHaveBeenCalledExactlyOnceWith(claim());
+        expect(readCredentialWithdrawal({ dataDir, id })).toMatchObject({
+          by: "host",
+        });
+        v.close();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        v.close();
+        watch.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(["replace", "evict", "close"])(
+    "does not withdraw a record after %s during a reported gap",
+    async (action) => {
+      const { id } = writeCredentialRecord({
+        dataDir,
+        credential: await issue(),
+        source: "cli",
+      });
+      const file = credentialRecordFile(dataDir, id);
+      const v = verifier();
+      const notify = vi.fn();
+      v.onWithdrawn(notify);
+      const silent = fs.watch(dataDir);
+      const watch = vi.spyOn(fs, "watch").mockReturnValueOnce(silent);
+      vi.useFakeTimers({
+        toFake: ["setTimeout", "setInterval", "clearInterval"],
+      });
+      try {
+        expect((await v.check(claim())).ok).toBe(true);
+        fs.renameSync(file, file + ".tmp");
+        await vi.advanceTimersByTimeAsync(1000);
+        if (action === "replace") fs.renameSync(file + ".tmp", file);
+        if (action === "evict") v.forgetRecord(claim());
+        if (action === "close") v.close();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(notify).not.toHaveBeenCalled();
+        expect(fs.existsSync(credentialWithdrawalFile(dataDir, id))).toBe(
+          false,
+        );
+      } finally {
+        v.close();
+        watch.mockRestore();
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("notes a record's last use beside it, at most hourly", async () => {
     const { id } = writeCredentialRecord({
       dataDir,
