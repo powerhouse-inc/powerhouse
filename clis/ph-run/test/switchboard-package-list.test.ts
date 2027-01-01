@@ -10,9 +10,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { RunnerContext } from "@powerhousedao/host-core";
 import type { SwitchboardConfigInput } from "@powerhousedao/switchboard/config";
-import type * as SwitchboardServer from "@powerhousedao/switchboard/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as switchboardRunner from "../src/runners/switchboard.js";
+// Collect the real environment parser with this module, outside test and hook timeouts.
+import "../src/services/switchboard.js";
 
 /**
  * The package names in a package's switchboard `packages.list` (D5, C1 M2):
@@ -26,10 +27,9 @@ const state = vi.hoisted(() => ({
 }));
 const { NotStarted } = state;
 
-vi.mock("@powerhousedao/switchboard/server", async (importOriginal) => {
-  const actual = await importOriginal<typeof SwitchboardServer>();
+vi.mock("@powerhousedao/switchboard/server", () => {
   return {
-    ...actual,
+    initSwitchboardProcess: vi.fn(),
     startSwitchboard: (config: SwitchboardConfigInput) => {
       state.configs.push(config);
       return Promise.reject(new state.NotStarted("not started"));
@@ -70,7 +70,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  rmSync(base, { recursive: true, force: true, maxRetries: 10 });
+  if (base) rmSync(base, { recursive: true, force: true, maxRetries: 10 });
 });
 
 const host = (list: string[], modelsOnly?: string[]) =>
@@ -200,4 +200,33 @@ describe("a package switchboard's packages.modelsOnly", () => {
     );
     expect(state.configs).toEqual([]);
   });
+});
+
+it("forwards explicit index approvals from this host only", async () => {
+  state.configs.length = 0;
+  const indexes = {
+    routes: [
+      { kind: "typed", plans: [["acme/invoice", 1, "byStatus"]] },
+      { kind: "graphql", fields: [["billing", "BillingQueries.invoices"]] },
+    ],
+    limits: { pageSize: 25 },
+  } as const;
+  const member = host([]);
+  const withIndexes = switchboardRunner.hostSchema.parse({
+    ...member,
+    config: { switchboard: { ...member.config?.switchboard, indexes } },
+  });
+  for (const value of [withIndexes, member]) {
+    await expect(
+      switchboardRunner.run(value, {
+        projectRoot: project,
+        verb: "run",
+        env: {},
+      }),
+    ).rejects.toBeInstanceOf(NotStarted);
+  }
+  expect(state.configs.map((config) => config.indexes)).toEqual([
+    indexes,
+    undefined,
+  ]);
 });
