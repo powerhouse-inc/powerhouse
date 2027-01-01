@@ -1,5 +1,19 @@
 # Release Changelog
 
+## Unreleased breaking change — document model indexes replace `defineIndexSubgraph`
+
+Declare [an index on a document model](apps/academy/docs-next/02-document-models/10-add-an-index.md) to maintain a lookup as documents change. Use `defineIndex` for queries across models and `schema.indexQueries` in a `Subgraph` class to [publish an approved field](apps/academy/docs-next/06-subgraphs/07-publish-an-index.md). Check the declaration with `ph model check --json`.
+
+This build removes `defineIndexSubgraph`, `assertIndexAccessComplete` and their helper types from `@powerhousedao/reactor-api`. An old package importing them will fail to load. Keep that package on its previous host while you [migrate its fields](apps/academy/docs-next/13-legacy-and-migration/05-migrate-index-subgraphs.md).
+
+1. Run `ph migrate --subgraphs --dry-run --json` at the package root. Save the previous schema, operations and expected responses for each caller.
+2. Supply the replacement and fixtures with `--index-mappings`. Review the diff and both parity checks in a fresh preview. Apply that plan with `--expect-plan` and the reviewed digest. Resolve any `PH-INDEX-MIGRATION-REQUIRED` result before cutover.
+3. [Upgrade writers and validate the new projection](docs/specs/document-model-indexes/implementation.md#deployment-checklist). Approve each remote route and check access with the intended callers before switching traffic.
+
+Before upgrading, run `ph migrate --dry-run`. [Migration checks model and index paths](docs/document-model-discovery.md#rules) before installing dependencies or writing files. Move relative runtime imports into the package or import the dependency by its installed name. Use `import type` or `export type` for dependencies needed only at compile time. Keep generated legacy folders separate from authored models.
+
+**Release order.** Publish this removal only after a [compatibility release](docs/specs/document-model-indexes/graphql.md#deployment-sequence) has shipped the deprecation warning and migration path. Earlier versions of `ph migrate` skipped these packages.
+
 ## 🚀 **Unreleased** — `ph generate` no longer writes legacy document models and legacy subgraphs
 
 Codegen now only scaffolds. You write a document model with `defineDocumentModel`, a subgraph as a class that extends `Subgraph`, and a new model version in code. `ph generate` creates the first files with `--name`, and keeps the exports and the manifest up to date.
