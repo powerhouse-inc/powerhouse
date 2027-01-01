@@ -131,6 +131,8 @@ export function switchboard(
       unknown
     >;
     switch (received.body.operationName) {
+      case "GetConsistencyTokenFields":
+        return data({ __type: { fields: [{ name: "coordinates" }] } });
       case "SwitchboardFacts":
         return data(switchboardFacts());
       case "SwitchboardModelLoading":

@@ -281,6 +281,7 @@ describe("GraphQLReactorClient.read", () => {
 
     expect(Object.keys(client.write).sort()).toEqual([
       "addRelationship",
+      "combineWriteTokens",
       "create",
       "deleteDocument",
       "drives",

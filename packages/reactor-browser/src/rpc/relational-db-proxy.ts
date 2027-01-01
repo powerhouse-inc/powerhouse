@@ -1,4 +1,5 @@
 import type { PGliteWithLive } from "@electric-sql/pglite/live";
+import { registerRelationalProxy } from "./relational-driver.js";
 import { createLiveQueryProxy } from "./live-query-proxy.js";
 import type { MessageRouter } from "@powerhousedao/reactor/rpc";
 import { opChannel } from "./op-channel.js";
@@ -46,5 +47,5 @@ export function createRelationalPgliteProxy(
     },
   };
 
-  return proxy as unknown as PGliteWithLive;
+  return registerRelationalProxy(proxy as unknown as PGliteWithLive, router);
 }

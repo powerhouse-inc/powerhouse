@@ -39,6 +39,18 @@ describe("the Switchboard transport under Node", () => {
     expect(inner.mock.calls[0][1]).toBe(init);
   });
 
+  it("preserves explicit credentials on a request or its options", async () => {
+    const inner = spyFetch();
+    const send = withStreamedBodies(inner);
+    const options = { method: "POST", body: "{}" };
+    const url = "http://sb/graphql";
+    await send(url, { ...options, credentials: "include" });
+    await send(new Request(url, { credentials: "include" }), options);
+    for (const [input, init] of inner.mock.calls) {
+      expect(new Request(input, init).credentials).toBe("include");
+    }
+  });
+
   it("sends the default transport's bodies as streams", async () => {
     const original = globalThis.fetch;
     const inner = spyFetch();

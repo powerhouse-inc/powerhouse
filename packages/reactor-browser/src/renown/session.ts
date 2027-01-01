@@ -112,16 +112,20 @@ let inFlightSignIn: Promise<User | undefined> | undefined;
 let inFlightAddress: string | undefined;
 let lastSignedAddress: string | undefined;
 
-// The realtime socket stops retrying an auth refusal, because retrying the same
-// credential cannot change the answer. Only a credential change can, so tell the
-// client when one happens. Read off the ambient client rather than imported, so
-// renown never pulls the graphql-client module graph in, and so a client without
-// the method (the non-GraphQL browser client) is a no-op.
+// The worker proxy fabricates a callable for any property read. Only clients
+// that implement the notification should restart their realtime connection.
+function watchesCredentials(
+  client: object,
+): client is { notifyCredentialsChanged(): void } {
+  return (
+    "notifyCredentialsChanged" in client &&
+    typeof client.notifyCredentialsChanged === "function"
+  );
+}
+
 export function notifyReactorClientCredentialsChanged(): void {
-  const client = getPHStore()?.reactorClient as
-    | { notifyCredentialsChanged?: () => void }
-    | undefined;
-  client?.notifyCredentialsChanged?.();
+  const client = getPHStore()?.reactorClient;
+  if (client && watchesCredentials(client)) client.notifyCredentialsChanged();
 }
 
 export async function completeSignIn(

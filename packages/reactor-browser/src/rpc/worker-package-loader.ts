@@ -1,8 +1,21 @@
-import type { IDocumentModelLoader } from "@powerhousedao/reactor";
+import {
+  hasModelIndexes,
+  isUpgradeManifest,
+  packageManifests,
+  type AnyUpgradeManifest,
+} from "../package-manifests.js";
 import type {
-  DocumentModelModule,
-  UpgradeManifest,
-} from "@powerhousedao/shared/document-model";
+  IDocumentModelLoader,
+  IDocumentModelRegistry,
+} from "@powerhousedao/reactor";
+import {
+  appendIndexPackages,
+  IndexSelectorHistory,
+  assertSameIndexExports,
+  readIndexPackage,
+  type ModelIndexPackage,
+} from "document-model";
+import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { RegistryClient } from "../registry/client.js";
 import type { WorkerPackageSource } from "@powerhousedao/reactor/rpc";
 import { ModuleGraph, type ModuleGraphOptions } from "./module-graph.js";
@@ -21,6 +34,8 @@ export type PackageLoadFailure = {
   name: string;
   url: string;
   error: unknown;
+  /** The import succeeded, but this source is incompatible with the package catalog. */
+  invalidExports?: true;
 };
 
 /** One line for a failed load: the package, its URL and why. */
@@ -84,25 +99,15 @@ function isDocumentModelModule(value: unknown): value is DocumentModelModule {
   );
 }
 
-type AnyUpgradeManifest = UpgradeManifest<readonly number[]>;
-
-function isUpgradeManifest(value: unknown): value is AnyUpgradeManifest {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const candidate = value as { documentType?: unknown; upgrades?: unknown };
-  return (
-    typeof candidate.documentType === "string" &&
-    typeof candidate.upgrades === "object" &&
-    candidate.upgrades !== null
-  );
-}
-
 // Models entries export manifests either as a named array export
 // (`upgradeManifests`) or as individual manifest objects; take both.
-function manifestsOf(namespace: Record<string, unknown>): AnyUpgradeManifest[] {
-  const out: AnyUpgradeManifest[] = [];
-  for (const value of Object.values(namespace)) {
+function manifestsOf(
+  namespace: Record<string, unknown>,
+  managed: boolean,
+): AnyUpgradeManifest[] {
+  const out = packageManifests(namespace.upgradeManifests, managed);
+  for (const [name, value] of Object.entries(namespace)) {
+    if (name === "upgradeManifests") continue;
     if (isUpgradeManifest(value)) {
       out.push(value);
       continue;
@@ -116,25 +121,69 @@ function manifestsOf(namespace: Record<string, unknown>): AnyUpgradeManifest[] {
   return out;
 }
 
+type IndexRegistry = Pick<
+  IDocumentModelRegistry,
+  "replaceIndexPackages" | "selectorRefusals" | "selectorApprovals"
+>;
+
+type FamilyUpdates = {
+  readonly staticModels: readonly DocumentModelModule[];
+  readonly onReplace: (types: string[]) => void;
+};
+
+type PendingLoad = {
+  readonly url: string;
+  readonly owner: string;
+  readonly token: symbol;
+  readonly mode: "load" | "reload" | "repair";
+  readonly result: Promise<SourceReplacement>;
+};
+
+type Contribution = {
+  readonly url: string;
+  readonly models: readonly DocumentModelModule[];
+  readonly manifests: readonly AnyUpgradeManifest[];
+  readonly indexes?: ModelIndexPackage;
+};
+
+function combineSources(sources: ReadonlyMap<string, Contribution>) {
+  const models = new Map<string, DocumentModelModule>();
+  const manifests = new Map<string, AnyUpgradeManifest>();
+  const packages: ModelIndexPackage[] = [];
+  for (const source of sources.values()) {
+    for (const model of source.models) {
+      const key = moduleKey(model);
+      const existing = models.get(key);
+      if (existing) assertSameIndexExports(existing, model);
+      models.set(key, model);
+    }
+    for (const manifest of source.manifests) {
+      manifests.set(manifest.documentType, manifest);
+    }
+    if (source.indexes) packages.push(source.indexes);
+  }
+  return {
+    models,
+    manifests,
+    indexes: Object.freeze(appendIndexPackages([], packages)),
+  };
+}
+
 export class WorkerPackageLoader implements IDocumentModelLoader {
   private readonly cdnUrl: string;
   private readonly importPackage: PackageImporter;
   private readonly resolvePackages: (documentType: string) => Promise<string[]>;
   private readonly moduleGraph: ModuleGraph;
-  // Keyed by `documentType@version`: a type can ship several module versions
-  // side by side, and keying by type alone would evict all but the last.
-  private readonly modulesByKey = new Map<string, DocumentModelModule>();
-  // Keyed by documentType; the registry replaces manifests per type.
-  private readonly manifestsByType = new Map<string, AnyUpgradeManifest>();
-  // What each loaded source contributed, so a reload can remove it first.
-  private readonly keysBySource = new Map<string, Set<string>>();
-  private readonly manifestTypesBySource = new Map<string, Set<string>>();
-  // The URL each key's current modules came from.
-  private readonly loadedUrls = new Map<string, string>();
+  private sources = new Map<string, Contribution>();
+  private combined = combineSources(this.sources);
+  private revisions = new IndexSelectorHistory();
+  private registry?: IndexRegistry;
+  private fixed: readonly ModelIndexPackage[] = [];
   private readonly failures: PackageLoadFailure[] = [];
-  private readonly pendingLoads = new Map<string, Promise<SourceReplacement>>();
-  private readonly generationBySource = new Map<string, number>();
-  private generation = 0;
+  private readonly pendingLoads = new Map<string, PendingLoad>();
+  private readonly repairs = new Map<string, () => void>();
+  private readonly withdrawn = new Set<string>();
+  private families?: FamilyUpdates;
 
   constructor(options: WorkerPackageLoaderOptions) {
     this.cdnUrl = options.cdnUrl.replace(/\/$/, "");
@@ -172,7 +221,14 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   /** Loads URL-addressed packages (local project packages). Idempotent. */
   async loadSources(sources: WorkerPackageSource[]): Promise<void> {
     await Promise.all(
-      sources.map((source) => this.loadFromUrl(sourceKey(source), source.url)),
+      sources.map((source) =>
+        this.loadFromUrl(
+          sourceKey(source),
+          source.url,
+          "load",
+          source.packageName,
+        ),
+      ),
     );
   }
 
@@ -189,10 +245,67 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   ): Promise<{ types: string[]; failures: PackageLoadFailure[] }> {
     const results = await Promise.all(
       sources.map((source) =>
-        this.replaceSource(sourceKey(source), source.url),
+        this.loadFromUrl(
+          sourceKey(source),
+          source.url,
+          "reload",
+          source.packageName,
+        ),
       ),
     );
     return summarize(results);
+  }
+
+  /**
+   * A new tab can already have the corrected project, with no further save
+   * to trigger a reload. Only a refusal from this store can activate its offer.
+   */
+  async offerSelectorRepair(source: WorkerPackageSource): Promise<void> {
+    const key = sourceKey(source);
+    const pending = this.pendingLoads.get(key);
+    if (pending && pending.mode !== "repair") return;
+    this.cancelRepair(key);
+    const current = this.sources.get(key);
+    const refused = this.selectorRefusals;
+    const programs = current?.indexes?.indexSelectorPrograms;
+    if (!refused || !programs?.length || current?.url === source.url) return;
+    if (current?.indexes?.packageName !== (source.packageName ?? source.name))
+      return;
+
+    const repair = () =>
+      this.loadFromUrl(key, source.url, "repair", source.packageName);
+    if (programs.some(({ artifactDigest }) => refused.has(artifactDigest))) {
+      await repair();
+      return;
+    }
+    this.repairs.set(
+      key,
+      refused.subscribe((digest) => {
+        if (programs.some(({ artifactDigest }) => artifactDigest === digest))
+          void repair();
+      }),
+    );
+  }
+
+  private cancelRepair(key: string): void {
+    this.repairs.get(key)?.();
+    this.repairs.delete(key);
+  }
+
+  /** An uninstall retires pending registry imports, never a local source with the same name. */
+  removePackages(names: string[]): void {
+    const next = new Map(this.sources);
+    const types = new Set<string>();
+    for (const name of names) {
+      if (name.startsWith(SOURCE_KEY_PREFIX)) continue;
+      this.withdrawn.add(name);
+      this.pendingLoads.delete(name);
+      for (const model of next.get(name)?.models ?? []) {
+        types.add(model.documentModel.global.id);
+      }
+      next.delete(name);
+    }
+    if (next.size !== this.sources.size) this.commit(next, types);
   }
 
   // On a miss, discover the package(s) for the type and import them on demand.
@@ -204,7 +317,9 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
     const packageNames = await this.resolvePackages(documentType);
     const failuresBefore = this.failures.length;
     await Promise.all(
-      [...new Set(packageNames)].map((name) => this.loadPackage(name)),
+      [...new Set(packageNames)]
+        .filter((spec) => !this.withdrawn.has(packageName(spec)))
+        .map((name) => this.loadPackage(name)),
     );
     const loaded = this.latestForType(documentType);
     if (loaded) {
@@ -218,11 +333,71 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   }
 
   get models(): DocumentModelModule[] {
-    return [...new Set(this.modulesByKey.values())];
+    return [...new Set(this.combined.models.values())];
   }
 
   get upgradeManifests(): AnyUpgradeManifest[] {
-    return [...this.manifestsByType.values()];
+    return [...this.combined.manifests.values()];
+  }
+
+  get selectorApprovals(): IDocumentModelRegistry["selectorApprovals"] {
+    return this.registry?.selectorApprovals;
+  }
+
+  get selectorRefusals(): IDocumentModelRegistry["selectorRefusals"] {
+    return this.registry?.selectorRefusals;
+  }
+
+  get indexPackages(): readonly ModelIndexPackage[] {
+    return this.combined.indexes;
+  }
+
+  /** Catch up any on-demand imports made while the reactor was opening. */
+  bindIndexRegistry(
+    registry: IndexRegistry,
+    installed: readonly ModelIndexPackage[],
+    bundled: readonly ModelIndexPackage[] = [],
+    families?: FamilyUpdates,
+  ) {
+    this.families = families;
+    this.checkBundledModels(this.combined.models);
+    this.fixed = bundled;
+    this.replaceIndexes(registry, installed, this.indexPackages);
+    for (const key of this.repairs.keys()) this.cancelRepair(key);
+    this.registry = registry;
+  }
+
+  private checkBundledModels(models: ReadonlyMap<string, DocumentModelModule>) {
+    for (const model of this.families?.staticModels ?? []) {
+      const other = models.get(moduleKey(model));
+      if (other) assertSameIndexExports(model, other);
+    }
+  }
+
+  private commit(next: Map<string, Contribution>, types: Set<string>) {
+    const combined = combineSources(next);
+    const staged = this.revisions.withPackages(combined.indexes, {
+      refused: this.selectorRefusals,
+    });
+    this.checkBundledModels(combined.models);
+    if (this.registry)
+      this.replaceIndexes(this.registry, this.indexPackages, combined.indexes);
+    this.revisions = staged;
+    this.sources = next;
+    this.combined = combined;
+    // Publish a coherent family before yielding to another import or read.
+    this.families?.onReplace([...types]);
+  }
+
+  private replaceIndexes(
+    registry: IndexRegistry,
+    previous: readonly ModelIndexPackage[],
+    next: readonly ModelIndexPackage[],
+  ) {
+    if (previous === next || (!previous.length && !next.length)) return;
+    if (!registry.replaceIndexPackages)
+      throw new Error("This registry cannot install package indexes.");
+    registry.replaceIndexPackages(previous, [...this.fixed, ...next]);
   }
 
   get loadFailures(): PackageLoadFailure[] {
@@ -232,7 +407,7 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   /** The highest registered version for a type, which is what a bare load resolves to. */
   private latestForType(documentType: string): DocumentModelModule | undefined {
     let latest: DocumentModelModule | undefined;
-    for (const module of this.modulesByKey.values()) {
+    for (const module of this.combined.models.values()) {
       if (module.documentModel.global.id !== documentType) {
         continue;
       }
@@ -270,11 +445,13 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   private loadPackage(spec: string): Promise<SourceReplacement> {
     const name = packageName(spec);
     const url = `${this.cdnUrl}/${spec}/browser/document-models/index.js`;
-    const loaded = this.loadedUrls.get(name);
+    this.withdrawn.delete(name);
+    const loaded = this.sources.get(name)?.url;
     if (loaded !== undefined && (spec === name || loaded === url)) {
+      if (loaded === url) this.pendingLoads.delete(name);
       return Promise.resolve({ status: "unchanged" });
     }
-    return this.loadFromUrl(name, url, loaded !== undefined);
+    return this.loadFromUrl(name, url);
   }
 
   // Concurrent loads of one URL share an import; a separate generation would
@@ -282,58 +459,83 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
   private loadFromUrl(
     key: string,
     url: string,
-    replace = false,
+    mode: PendingLoad["mode"] = "load",
+    owner = packageName(key),
   ): Promise<SourceReplacement> {
-    if (!replace && this.loadedUrls.has(key)) {
+    const reload = mode !== "load";
+    if (reload) this.cancelRepair(key);
+    if (!reload && key.startsWith(SOURCE_KEY_PREFIX) && this.sources.has(key)) {
       return Promise.resolve({ status: "unchanged" });
     }
-    const pendingKey = `${key} ${url}`;
-    let pending = this.pendingLoads.get(pendingKey);
-    if (!pending) {
-      pending = this.replaceSource(key, url).finally(() =>
-        this.pendingLoads.delete(pendingKey),
-      );
-      this.pendingLoads.set(pendingKey, pending);
-    }
-    return pending;
+    const pending = this.pendingLoads.get(key);
+    if (!reload && pending?.url === url && pending.owner === owner)
+      return pending.result;
+    const token = Symbol();
+    const result = this.replaceSource(key, url, owner, token).finally(() => {
+      if (this.pendingLoads.get(key)?.token === token)
+        this.pendingLoads.delete(key);
+    });
+    this.pendingLoads.set(key, { url, owner, token, result, mode });
+    return result;
   }
 
-  // Only the newest call per key commits, and a failed import leaves the
-  // key's previous modules, manifests and loaded state untouched.
+  // Only the newest call per key commits, including when a package is removed
+  // and reinstalled at the same version before the original import completes.
   private async replaceSource(
     key: string,
     url: string,
+    owner: string,
+    token: symbol,
   ): Promise<SourceReplacement> {
-    const generation = ++this.generation;
-    this.generationBySource.set(key, generation);
-    let namespace: Record<string, unknown>;
+    let imported = false;
     try {
-      namespace = await this.importNamespace(key, url);
-    } catch (error) {
-      if (this.generationBySource.get(key) !== generation) {
+      const namespace = await this.importNamespace(key, url);
+      if (this.pendingLoads.get(key)?.token !== token)
         return { status: "stale" };
-      }
-      const failure = { name: packageName(key), url, error };
+
+      // Stage the complete replacement before changing the registry. A malformed
+      // declaration must leave the previous models and their restrictions intact.
+      imported = true;
+      const next = new Map(this.sources);
+      const previous = next.get(key);
+      const models = Object.values(namespace).filter(isDocumentModelModule);
+      if (Array.isArray(namespace.documentModels))
+        for (const model of namespace.documentModels) {
+          if (!isDocumentModelModule(model))
+            throw new Error("Invalid package documentModels entry.");
+          models.push(model);
+        }
+      const indexes = readIndexPackage(owner, namespace);
+      const managed =
+        !!indexes ||
+        !!previous?.indexes ||
+        hasModelIndexes(models) ||
+        hasModelIndexes(previous?.models ?? []);
+      next.set(key, {
+        url,
+        models,
+        manifests: manifestsOf(namespace, managed),
+        indexes,
+      });
+      const types = new Set(
+        [...(previous?.models ?? []), ...models].map(
+          (model) => model.documentModel.global.id,
+        ),
+      );
+      this.commit(next, types);
+      return { status: "replaced", types };
+    } catch (error) {
+      if (this.pendingLoads.get(key)?.token !== token)
+        return { status: "stale" };
+      const failure: PackageLoadFailure = {
+        name: packageName(key),
+        url,
+        error,
+        ...(imported && { invalidExports: true }),
+      };
       this.failures.push(failure);
       return { status: "failed", failure };
     }
-    if (this.generationBySource.get(key) !== generation) {
-      return { status: "stale" };
-    }
-    const types = new Set<string>();
-    for (const removedKey of this.keysBySource.get(key) ?? []) {
-      const removed = this.modulesByKey.get(removedKey);
-      if (removed) types.add(removed.documentModel.global.id);
-      this.modulesByKey.delete(removedKey);
-    }
-    for (const type of this.manifestTypesBySource.get(key) ?? []) {
-      this.manifestsByType.delete(type);
-    }
-    for (const added of this.registerNamespace(key, namespace)) {
-      types.add(added);
-    }
-    this.loadedUrls.set(key, url);
-    return { status: "replaced", types };
   }
 
   // Sources are dev-server or prebuilt worker modules; registry packages leave shared deps bare.
@@ -345,31 +547,6 @@ export class WorkerPackageLoader implements IDocumentModelLoader {
       return this.importPackage(url);
     }
     return this.importPackage(await this.moduleGraph.resolve(url));
-  }
-
-  /** Registers a namespace as the key's whole contribution; returns its module types. */
-  private registerNamespace(
-    key: string,
-    namespace: Record<string, unknown>,
-  ): Set<string> {
-    const keys = new Set<string>();
-    const manifestTypes = new Set<string>();
-    const types = new Set<string>();
-    for (const value of Object.values(namespace)) {
-      if (isDocumentModelModule(value)) {
-        const k = moduleKey(value);
-        this.modulesByKey.set(k, value);
-        keys.add(k);
-        types.add(value.documentModel.global.id);
-      }
-    }
-    for (const manifest of manifestsOf(namespace)) {
-      this.manifestsByType.set(manifest.documentType, manifest);
-      manifestTypes.add(manifest.documentType);
-    }
-    this.keysBySource.set(key, keys);
-    this.manifestTypesBySource.set(key, manifestTypes);
-    return types;
   }
 }
 

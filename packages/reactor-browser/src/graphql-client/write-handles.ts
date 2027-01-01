@@ -159,7 +159,7 @@ export class GraphQLJobWriteHandle implements WriteHandle {
  * A write handle for a write the Switchboard applied before answering: the
  * synchronous `createDocument` and `deleteDocument` mutations name no job. Both
  * stages are settled; `jobId` is empty and the receipt's job is a READ_READY
- * placeholder with an empty token, as the reactor's own settled handle has.
+ * placeholder carrying the receipt token when the host supplies one.
  */
 export class GraphQLSettledWriteHandle implements WriteHandle {
   readonly jobId = "";
@@ -169,11 +169,15 @@ export class GraphQLSettledWriteHandle implements WriteHandle {
   private readonly receipt: WriteReceipt;
   private readonly reader: GraphQLHandleReader;
 
-  constructor(documentId: string, branch: string, reader: GraphQLHandleReader) {
+  constructor(
+    documentId: string,
+    branch: string,
+    reader: GraphQLHandleReader,
+    token: ConsistencyToken = emptyToken(),
+  ) {
     this.documentId = documentId;
     this.branch = branch;
     this.reader = reader;
-    const token = emptyToken();
     this.receipt = {
       job: {
         id: "",

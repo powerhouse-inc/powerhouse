@@ -2,7 +2,8 @@ import {
   DocumentChangeType,
   type DocumentChangeEvent,
 } from "@powerhousedao/reactor";
-import { logger } from "document-model";
+import { IndexQueryError, logger } from "document-model";
+import { complete, handle, options, token } from "./model-index-fixture.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentChangeType as GqlDocumentChangeType } from "../../src/graphql/gen/schema.js";
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
@@ -28,7 +29,11 @@ const ws = vi.hoisted(() => {
     error: (error: unknown) => void;
     complete: () => void;
   };
-  type Payload = { query: string; operationName?: string | null };
+  type Payload = {
+    query: string;
+    operationName?: string | null;
+    variables?: unknown;
+  };
   type Subscription = { payload: Payload; sink: Sink; unsubscribed: boolean };
   type Options = {
     url: string;
@@ -736,5 +741,177 @@ describe("isAuthRefusalClose", () => {
     expect(isAuthRefusalClose(closeEvent(4403, "Forbidden"))).toBe(false);
     expect(isAuthRefusalClose(new Error("connection refused"))).toBe(false);
     expect(isAuthRefusalClose(undefined)).toBe(false);
+  });
+});
+
+describe("managed index subscriptions", () => {
+  const baseline = {
+    data: { subscribeIndex: { invalidated: false, page: complete } },
+  };
+  const changed = {
+    data: { subscribeIndex: { invalidated: true, page: null } },
+  };
+  const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  function start() {
+    const client = new GraphQLReactorClient({
+      url,
+      tokenProvider: () => Promise.resolve("writer"),
+    });
+    const controller = new AbortController();
+    const invalidate = vi.fn();
+    const error = vi.fn();
+    const pending = client.read.subscribeIndex(
+      handle,
+      { ...options, signal: controller.signal, consistencyToken: token },
+      { invalidate, error },
+    );
+    const socket = ws.only();
+    const request = socket.subscriptions[0];
+    return {
+      client,
+      socket,
+      pending,
+      controller,
+      invalidate,
+      error,
+      request,
+      sink: request.sink,
+    };
+  }
+
+  it("hands off the page before a racing one-shot invalidation and authenticates the live socket", async () => {
+    const { pending, socket, request, sink, invalidate, error } = start();
+    expect(socket.options.url).toBe(wsUrl);
+    expect(socket.options).toMatchObject({ retryAttempts: 0 });
+    expect(await socket.options.connectionParams!()).toEqual({
+      authorization: "Bearer writer",
+    });
+    expect(request.payload).toMatchObject({
+      operationName: "SubscribeIndex",
+      variables: {
+        request: { planDigest: "installed", consistencyToken: "writer-only" },
+      },
+    });
+    expect(JSON.stringify(request.payload)).not.toMatch(
+      /private|hidden-parent/,
+    );
+    sink.next(baseline);
+    sink.next(changed);
+    sink.next(changed);
+    sink.complete();
+    const registration = await pending;
+    expect(registration.page.results).toEqual(complete.results);
+    expect(invalidate).not.toHaveBeenCalled();
+    await nextTask();
+    expect(invalidate.mock.calls).toEqual([[]]);
+    expect(error).not.toHaveBeenCalled();
+    expect(request.unsubscribed && socket.disposed).toBe(true);
+    registration.unsubscribe();
+  });
+
+  it.each(["unsubscribe", "abort", "dispose"])(
+    "cancels pending callbacks on %s",
+    async (how) => {
+      const { client, controller, pending, socket, sink, invalidate, error } =
+        start();
+      sink.next(baseline);
+      const registration = await pending;
+      sink.next(changed);
+      if (how === "abort") controller.abort();
+      else if (how === "dispose") client.dispose();
+      else registration.unsubscribe();
+      await nextTask();
+      expect(socket.disposed).toBe(true);
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      registration.unsubscribe();
+    },
+  );
+
+  it("stops without leaking a socket if the first page is canceled", async () => {
+    const { controller, pending, socket, sink, invalidate, error } = start();
+    controller.abort();
+    sink.next(baseline);
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(socket.disposed).toBe(true);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed baseline instead of resolving to an empty subscription", async () => {
+    const { pending, socket, sink } = start();
+    sink.next({
+      data: {
+        subscribeIndex: {
+          invalidated: false,
+          page: { ...complete, partial: null },
+        },
+      },
+    });
+    await expect(pending).rejects.toMatchObject({ code: "INDEX_UNAVAILABLE" });
+    expect(socket.disposed).toBe(true);
+  });
+
+  it("delivers only the terminal managed error on loss of access", async () => {
+    const { pending, socket, sink, error, invalidate } = start();
+    const denied = new IndexQueryError("INDEX_DENIED");
+    sink.next(baseline);
+    await pending;
+    sink.next({
+      data: changed.data,
+      errors: [
+        {
+          message: "private",
+          path: ["live"],
+          extensions: { ...denied.toJSON(), raw: "secret" },
+        },
+      ],
+    });
+    sink.next(changed);
+    await nextTask();
+    expect(socket.disposed).toBe(true);
+    expect(invalidate).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0][0]).toMatchObject({
+      code: "INDEX_DENIED",
+      message: denied.message,
+      path: ["live"],
+    });
+    const failure: unknown = error.mock.calls[0][0];
+    if (!failure || typeof failure !== "object" || !("errors" in failure))
+      throw new Error("Missing managed errors");
+    expect(JSON.stringify(failure.errors)).not.toContain("secret");
+  });
+
+  it.each(["lost", "missing", "unsolicited"])(
+    "requires a fresh registration after a %s response",
+    async (reason) => {
+      const { pending, socket, sink, error, invalidate } = start();
+      sink.next(baseline);
+      await pending;
+      if (reason === "lost") sink.complete();
+      else if (reason === "missing")
+        sink.next({ data: { subscribeIndex: { invalidated: true } } });
+      else sink.next(baseline);
+      await nextTask();
+      expect(socket.disposed).toBe(true);
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(error.mock.calls[0][0]).toMatchObject({
+        code: "INDEX_UNAVAILABLE",
+        retryable: false,
+      });
+    },
+  );
+
+  it("refuses pinned snapshots before opening a socket", async () => {
+    const client = new GraphQLReactorClient({ url });
+    await expect(
+      client.read.subscribeIndex(
+        handle,
+        { ...options, snapshot: true },
+        { invalidate: vi.fn(), error: vi.fn() },
+      ),
+    ).rejects.toMatchObject({ code: "INDEX_INVALID_QUERY" });
+    expect(ws.sockets).toHaveLength(0);
   });
 });

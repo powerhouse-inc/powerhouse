@@ -5,6 +5,7 @@ import type {
 import {
   createReactorClientProxy,
   type MessageRouter,
+  type RpcHello,
   type ReactorIdentity,
   type VersionFingerprint,
 } from "@powerhousedao/reactor/rpc";
@@ -13,6 +14,7 @@ export type ReactorHello = {
   version: VersionFingerprint;
   construct?: unknown;
   packages?: string[];
+  selectorPort?: MessagePort;
 };
 
 export function connectReactorClient(
@@ -22,13 +24,18 @@ export function connectReactorClient(
   registry?: IDocumentModelRegistry,
 ): IReactorClient {
   const client = createReactorClientProxy(router, { onReload, registry });
-  router.post({
+  const message: RpcHello = {
     k: "hello",
     id: "hello",
     version: hello.version,
     construct: hello.construct,
     packages: hello.packages,
-  });
+  };
+  if (hello.selectorPort)
+    router.post({ ...message, selectorPort: hello.selectorPort }, [
+      hello.selectorPort,
+    ]);
+  else router.post(message);
   return client;
 }
 

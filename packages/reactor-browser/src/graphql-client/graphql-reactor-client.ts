@@ -16,6 +16,7 @@ import type {
   IDriveNodeSource,
   IDriveReadClient,
   IDriveWriteClient,
+  IModelIndexClient,
   IReactorWriteClient,
   JobInfo,
   JobResultSummary,
@@ -61,7 +62,7 @@ import type {
   Operation,
   PHDocument,
 } from "document-model";
-import { logger } from "document-model";
+import { IndexQueryError, isIndexError, logger } from "document-model";
 import { print } from "graphql";
 import { GraphQLClient, type Variables } from "graphql-request";
 import { createClient } from "../graphql/client.js";
@@ -71,7 +72,7 @@ import {
   PhDocumentFieldsFragmentDoc,
   type DocumentRelationshipFieldsFragment,
   type GetDocumentQuery,
-  type JobInfoFieldsFragment,
+  type JobInfoWithBarrierFragment,
   type OperationsFilterInput,
   type PagingInput,
   type PhDocumentFieldsFragment,
@@ -122,6 +123,7 @@ import {
   type MutateDocumentWithOperationsVariables,
 } from "./operations.js";
 import { prepareSignedActions, signStampedAction } from "./signing.js";
+import { graphQLModelIndexes, indexResponseError } from "./model-indexes.js";
 import { resolveDocumentModelModule } from "./static-package-manager.js";
 import {
   addRelationshipAction,
@@ -310,7 +312,8 @@ type ChangeListener = {
 const graphQLReactorClientBrand = "__powerhouseGraphQLReactorClient" as const;
 
 /** The read half of {@link GraphQLReactorClient}: the hooks' reads plus `drives`. */
-export interface GraphQLReactorReadClient extends IReactorBrowserReadClient {
+export interface GraphQLReactorReadClient
+  extends IReactorBrowserReadClient, IModelIndexClient {
   /** A drive's nodes from the node queries, for every drive type. */
   readonly drives: IDriveReadClient;
 }
@@ -323,6 +326,7 @@ export interface GraphQLReactorReadClient extends IReactorBrowserReadClient {
 export interface GraphQLReactorWriteClient
   extends
     IReactorBrowserWriteClient,
+    Required<Pick<IReactorWriteClient, "combineWriteTokens">>,
     Pick<
       IReactorWriteClient,
       "rename" | "addRelationship" | "removeRelationship"
@@ -337,7 +341,9 @@ export interface GraphQLReactorWriteClient
  * It fills the same `window.ph` slots the full in-browser reactor client fills,
  * so the reactor-browser hooks cannot tell the two apart.
  */
-export class GraphQLReactorClient implements IReactorBrowserClient {
+export class GraphQLReactorClient
+  implements IReactorBrowserClient, IModelIndexClient
+{
   /** See {@link isGraphQLReactorClient}. */
   readonly [graphQLReactorClientBrand] = true;
 
@@ -365,6 +371,17 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
   /** Set once the Switchboard refused the `document` query's `consistency` argument. */
   private consistencyUnsupported = false;
   private readonly driveNodes: GraphQLDriveNodeSource;
+  private readonly indexSubscriptions = new Set<() => void>();
+  private barrierCapabilities?: {
+    route: string | undefined;
+    job: boolean;
+    mutations: ReadonlySet<string>;
+  };
+
+  readonly queryIndex: IModelIndexClient["queryIndex"];
+  readonly inspectIndexes: IModelIndexClient["inspectIndexes"];
+  readonly explainIndex: IModelIndexClient["explainIndex"];
+  readonly subscribeIndex: IModelIndexClient["subscribeIndex"];
 
   /**
    * The read half: the reads the hooks make. Every method is this client's
@@ -440,8 +457,22 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     // test seam that owns its own transport, not a second endpoint.
     this.subgraphs = new SubgraphSdkRegistry(options.url, middleware, fetch);
     this.driveNodes = new GraphQLDriveNodeSource(this.sdk, driveIdHeaders);
-    this.read = new GraphQLReadHalf(this, this.driveNodes);
+    const indexes = graphQLModelIndexes(this.sdk, {
+      url: this.subscriptionsUrl,
+      tokenProvider: this.tokenProvider,
+      subscriptions: this.indexSubscriptions,
+    });
+    this.queryIndex = indexes.queryIndex.bind(indexes);
+    this.inspectIndexes = indexes.inspectIndexes.bind(indexes);
+    this.explainIndex = indexes.explainIndex.bind(indexes);
+    this.subscribeIndex = indexes.subscribeIndex.bind(indexes);
+    this.read = Object.assign(
+      new GraphQLReadHalf(this, this.driveNodes),
+      indexes,
+    );
     this.write = {
+      combineWriteTokens: (tokens, signal) =>
+        this.combineWriteTokens(tokens, signal),
       execute: (documentIdentifier, branch, actions, signal) =>
         this.submitExecute(documentIdentifier, branch, actions, signal),
       create: (document, parentIdentifier, signal) =>
@@ -921,6 +952,20 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     parentIdentifier?: string,
     signal?: AbortSignal,
   ): Promise<TDocument> {
+    return (
+      await this.createWithReceipt<TDocument>(
+        document,
+        parentIdentifier,
+        signal,
+      )
+    ).document;
+  }
+
+  private async createWithReceipt<TDocument extends PHDocument>(
+    document: PHDocument,
+    parentIdentifier?: string,
+    signal?: AbortSignal,
+  ): Promise<Created<TDocument>> {
     const signer = await this.resolveSigner();
     if (signer) {
       const parent =
@@ -950,27 +995,38 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     }
     // A new top-level drive is pinned to the backend its own id routes to;
     // under a parent it goes where the parent is, which only the hook knows.
-    const result = await this.sdk.CreateDocument(
-      { document, parentIdOrSlug: parentIdentifier },
-      this.driveIdHeaders(
-        {
-          method: "create",
-          documentId: document.header.id || undefined,
-          parentId: parentIdentifier,
-        },
-        isDrive(document) && parentIdentifier === undefined
-          ? document.header.id
-          : undefined,
-      ),
-      signal,
+    const variables = { document, parentIdOrSlug: parentIdentifier };
+    const creatingDrive =
+      isDrive(document) && parentIdentifier === undefined
+        ? document.header.id
+        : undefined;
+    const headers = this.driveIdHeaders(
+      {
+        method: "create",
+        documentId: document.header.id || undefined,
+        parentId: parentIdentifier,
+      },
+      creatingDrive,
     );
-
-    const created = phDocumentFromGetDocument<TDocument>(result.createDocument);
+    const receipt = (await this.supportsCreationBarrier(
+      signal,
+      headers,
+      creatingDrive,
+      "createDocumentWithBarrier",
+    ))
+      ? (await this.sdk.CreateDocumentWithBarrier(variables, headers, signal))
+          .createDocumentWithBarrier
+      : {
+          document: (await this.sdk.CreateDocument(variables, headers, signal))
+            .createDocument,
+          indexBarrier: null,
+        };
+    const created = phDocumentFromGetDocument<TDocument>(receipt.document);
     this.emitChange({
       type: DOCUMENT_CHANGE_TYPE.Created,
       documents: [created],
     });
-    return created;
+    return { document: created, token: tokenFromBarrier(receipt.indexBarrier) };
   }
 
   /**
@@ -986,7 +1042,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     parentId: string | undefined,
     signer: ISigner,
     signal?: AbortSignal,
-  ): Promise<TDocument> {
+  ): Promise<Created<TDocument>> {
     const documentId = document.header.id;
     const branch = document.header.branch || "main";
     await this.assertSlugAvailable(document.header.slug, documentId, signal);
@@ -1017,15 +1073,19 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       signal,
       // A new top-level drive is pinned to the backend its own id routes to.
       isDrive(document) && parentIdentifier === undefined
-        ? documentId
+        ? { driveId: documentId, creating: true }
         : undefined,
     );
-    return this.get<TDocument>(
-      documentId,
-      { branch },
-      signal,
-      settled.create?.consistencyToken,
-    );
+    const token = creationToken(settled);
+    return {
+      document: await this.get<TDocument>(
+        documentId,
+        { branch },
+        signal,
+        token,
+      ),
+      token,
+    };
   }
 
   /**
@@ -1042,7 +1102,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     parentFolder: string | undefined,
     signer: ISigner | undefined,
     signal?: AbortSignal,
-  ): Promise<TDocument> {
+  ): Promise<Created<TDocument>> {
     const documentId = document.header.id;
     const branch = document.header.branch || "main";
     await this.assertSlugAvailable(document.header.slug, documentId, signal);
@@ -1074,8 +1134,9 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       },
       signer,
       signal,
-      drive.id,
+      { driveId: drive.id, creating: false },
     );
+    let token = creationToken(settled);
     if (drive.documentType !== REACTOR_DRIVE_TYPE) {
       const filed = await this.submitExecute(
         drive.id,
@@ -1090,14 +1151,57 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
         ],
         signal,
       );
-      await filed.readable;
+      const receipt = await filed.readable;
+      token = await this.combineWriteTokens(
+        [token, receipt.token],
+        signal,
+        driveIdHeaders(drive.id),
+      );
     }
-    return this.get<TDocument>(
-      documentId,
-      { branch },
-      signal,
-      settled.create?.consistencyToken,
-    );
+    return {
+      document: await this.get<TDocument>(
+        documentId,
+        { branch },
+        signal,
+        token,
+      ),
+      token,
+    };
+  }
+
+  private async combineWriteTokens(
+    tokens: readonly ConsistencyToken[],
+    signal?: AbortSignal,
+    headers?: Record<string, string>,
+  ): Promise<ConsistencyToken> {
+    signal?.throwIfAborted();
+    if (tokens.length === 1) return tokens[0];
+    const positions = combinedPositions(tokens);
+    const references: string[] = [];
+    for (const token of tokens) {
+      if (!token.indexBarrier) return positions;
+      references.push(token.indexBarrier);
+    }
+    if (!references.length) return positions;
+    try {
+      if (
+        !(await this.supportsBarrier(signal, headers, "combineIndexBarriers"))
+      )
+        return positions;
+      const { combineIndexBarriers } = await this.sdk.CombineIndexBarriers(
+        { formatVersion: 1, references },
+        headers,
+        signal,
+      );
+      const proof = combineIndexBarriers.indexBarrier;
+      if (typeof proof !== "string" || !proof.trim())
+        throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+      return { ...positions, indexBarrier: proof };
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (isIndexError(error) && error.repair === "checkOutcome") throw error;
+      throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+    }
   }
 
   /**
@@ -1127,9 +1231,10 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       signal,
     );
     return new GraphQLSettledWriteHandle(
-      created.header.id,
-      created.header.branch || "main",
-      this.handleReader(created.header.id),
+      created.document.header.id,
+      created.document.header.branch || "main",
+      this.handleReader(created.document.header.id),
+      created.token,
     );
   }
 
@@ -1477,12 +1582,12 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     return this.executeBatchAs(request, await this.resolveSigner(), signal);
   }
 
-  /** {@link executeBatch} signed by `signer`; `proven` names its drive. */
+  /** A signed batch may already know the drive that must receive it. */
   private async executeBatchAs(
     request: BatchExecutionRequest,
     signer: ISigner | undefined,
     signal?: AbortSignal,
-    proven?: string,
+    route?: { driveId: string; creating: boolean },
   ): Promise<BatchExecutionResult> {
     const jobInputs = await Promise.all(
       request.jobs.map(async (job, index) => {
@@ -1508,17 +1613,21 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       }),
     );
 
-    const result = await this.batchSdk.ExecuteBatch(
-      { jobs: jobInputs },
-      this.driveIdHeaders(
-        {
-          method: "executeBatch",
-          jobs: jobInputs.map((job) => ({ documentId: job.documentIdOrSlug })),
-        },
-        proven,
-      ),
-      signal,
+    const headers = this.driveIdHeaders(
+      {
+        method: "executeBatch",
+        jobs: jobInputs.map((job) => ({ documentId: job.documentIdOrSlug })),
+      },
+      route?.driveId,
     );
+    const variables = { jobs: jobInputs };
+    const result = (await this.supportsCreationBarrier(
+      signal,
+      headers,
+      route?.creating ? route.driveId : undefined,
+    ))
+      ? await this.batchSdk.ExecuteBatchWithBarrier(variables, headers, signal)
+      : await this.batchSdk.ExecuteBatch(variables, headers, signal);
 
     const jobs: Record<string, JobInfo> = {};
     for (const entry of result.executeBatch.jobs) {
@@ -1534,12 +1643,67 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     return { jobs };
   }
 
+  private async supportsCreationBarrier(
+    signal: AbortSignal | undefined,
+    headers: Record<string, string> | undefined,
+    creatingDrive: string | undefined,
+    mutation?: "createDocumentWithBarrier",
+  ): Promise<boolean> {
+    try {
+      return await this.supportsBarrier(signal, headers, mutation);
+    } catch (error) {
+      signal?.throwIfAborted();
+      // Older shards reject the schema query until this drive exists. The
+      // mutation has not been sent, and retains the original routing header.
+      if (
+        creatingDrive &&
+        GraphQLWrongBackendError.isError(error) &&
+        error.driveId === creatingDrive
+      )
+        return false;
+      throw error;
+    }
+  }
+
+  private async supportsBarrier(
+    signal?: AbortSignal,
+    headers?: Record<string, string>,
+    mutation?:
+      | "createDocumentWithBarrier"
+      | "deleteDocumentWithBarrier"
+      | "combineIndexBarriers",
+  ): Promise<boolean> {
+    if (typeof this.sdk.GetConsistencyTokenFields !== "function") return false;
+    const route = headers?.[DRIVE_ID_HEADER];
+    let capabilities = this.barrierCapabilities;
+    if (!capabilities || capabilities.route !== route) {
+      const { __type, mutations } = await this.sdk.GetConsistencyTokenFields(
+        undefined,
+        headers,
+        signal,
+      );
+      capabilities = {
+        route,
+        job:
+          __type?.fields?.some((field) => field.name === "indexBarrier") ??
+          false,
+        mutations: new Set(mutations?.fields?.map((field) => field.name)),
+      };
+      this.barrierCapabilities = capabilities;
+    }
+    return (
+      capabilities.job && (!mutation || capabilities.mutations.has(mutation))
+    );
+  }
+
   /** The job as `jobStatus` reports it now; `undefined` when it reports none. */
   async getJob(
     jobId: string,
     signal?: AbortSignal,
   ): Promise<JobInfo | undefined> {
-    const result = await this.sdk.GetJobStatus({ jobId }, undefined, signal);
+    const result = (await this.supportsBarrier(signal))
+      ? await this.sdk.GetJobStatusWithBarrier({ jobId }, undefined, signal)
+      : await this.sdk.GetJobStatus({ jobId }, undefined, signal);
     return result.jobStatus ? jobInfoFromGql(result.jobStatus) : undefined;
   }
 
@@ -1562,11 +1726,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     }
     const jobId = typeof jobOrId === "string" ? jobOrId : jobOrId.id;
     for (;;) {
-      const result = await this.sdk.GetJobStatus({ jobId }, undefined, signal);
-      if (!result.jobStatus) {
-        throw new Error(`Job not found: ${jobId}`);
-      }
-      const job = jobInfoFromGql(result.jobStatus);
+      const job = await this.getJobStatus(jobId, signal);
       if (isSettled(job)) {
         return job;
       }
@@ -1893,6 +2053,14 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     propagate?: PropagationMode,
     signal?: AbortSignal,
   ): Promise<void> {
+    await this.deleteWithReceipt(identifier, propagate, signal);
+  }
+
+  private async deleteWithReceipt(
+    identifier: string,
+    propagate?: PropagationMode,
+    signal?: AbortSignal,
+  ): Promise<ConsistencyToken | undefined> {
     const signer = await this.resolveSigner();
     const head = signer ? await this.headOf(identifier, signal) : undefined;
     if (signer && !head) {
@@ -1905,21 +2073,37 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       method: "deleteDocument",
       documentId,
     });
-    if (signer) {
-      const action = deleteDocumentAction(documentId);
-      const signedDelete = await signStampedAction(
-        action,
-        signer,
-        actionSigningTarget(action, documentId, "main"),
-        signal,
-      );
+    const variables = {
+      idOrSlug: documentId,
+      propagate: propagationModeInput(propagate),
+    };
+    const action = signer ? deleteDocumentAction(documentId) : undefined;
+    const signedDelete =
+      action && signer
+        ? toTransportAction(
+            await signStampedAction(
+              action,
+              signer,
+              actionSigningTarget(action, documentId, "main"),
+              signal,
+            ),
+          )
+        : undefined;
+    let token: ConsistencyToken | undefined;
+    if (
+      await this.supportsBarrier(signal, headers, "deleteDocumentWithBarrier")
+    ) {
+      const { deleteDocumentWithBarrier } =
+        await this.sdk.DeleteDocumentWithBarrier(
+          { ...variables, signedDelete },
+          headers,
+          signal,
+        );
+      token = tokenFromBarrier(deleteDocumentWithBarrier.indexBarrier);
+    } else if (signedDelete) {
       try {
         await this.sdk.DeleteDocumentSigned(
-          {
-            idOrSlug: documentId,
-            propagate: propagationModeInput(propagate),
-            signedDelete: toTransportAction(signedDelete),
-          },
+          { ...variables, signedDelete },
           headers,
           signal,
         );
@@ -1931,11 +2115,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
         );
       }
     } else {
-      await this.sdk.DeleteDocument(
-        { idOrSlug: documentId, propagate: propagationModeInput(propagate) },
-        headers,
-        signal,
-      );
+      await this.sdk.DeleteDocument(variables, headers, signal);
     }
 
     this.emitChange({
@@ -1943,6 +2123,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       documents: [],
       context: { childId: documentId },
     });
+    return token;
   }
 
   /**
@@ -2000,6 +2181,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
    * nothing logged.
    */
   dispose(): void {
+    for (const abort of this.indexSubscriptions) abort();
     this.teardownRealtime();
     this.jobSocket?.dispose();
     this.jobSocket = undefined;
@@ -2201,18 +2383,22 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
       await this.resolveSigner(),
       signal,
     );
-    const result = await this.sdk.MutateDocumentAsync(
-      {
-        documentIdOrSlug: documentIdentifier,
-        actions: preparedActions.map(toTransportAction),
-        branch,
-      },
-      this.driveIdHeaders(
-        { method: "execute", documentId: documentIdentifier },
-        isDrive(document) ? document.header.id : undefined,
-      ),
-      signal,
+    const headers = this.driveIdHeaders(
+      { method: "execute", documentId: documentIdentifier },
+      isDrive(document) ? document.header.id : undefined,
     );
+    const variables = {
+      documentIdOrSlug: documentIdentifier,
+      actions: preparedActions.map(toTransportAction),
+      branch,
+    };
+    const result = (await this.supportsBarrier(signal, headers))
+      ? await this.sdk.MutateDocumentAsyncWithBarrier(
+          variables,
+          headers,
+          signal,
+        )
+      : await this.sdk.MutateDocumentAsync(variables, headers, signal);
     const job = jobInfoFromGql(result.mutateDocumentAsync);
     const handle = new GraphQLJobWriteHandle(
       job,
@@ -2235,11 +2421,16 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     parentIdentifier?: string,
     signal?: AbortSignal,
   ): Promise<WriteHandle> {
-    const created = await this.create(document, parentIdentifier, signal);
+    const created = await this.createWithReceipt(
+      document,
+      parentIdentifier,
+      signal,
+    );
     return new GraphQLSettledWriteHandle(
-      created.header.id,
-      created.header.branch || "main",
-      this.handleReader(created.header.id),
+      created.document.header.id,
+      created.document.header.branch || "main",
+      this.handleReader(created.document.header.id),
+      created.token,
     );
   }
 
@@ -2249,11 +2440,12 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
     propagate?: PropagationMode,
     signal?: AbortSignal,
   ): Promise<WriteHandle> {
-    await this.deleteDocument(identifier, propagate, signal);
+    const token = await this.deleteWithReceipt(identifier, propagate, signal);
     return new GraphQLSettledWriteHandle(
       identifier,
       "main",
       this.handleReader(identifier),
+      token,
     );
   }
 
@@ -2557,7 +2749,7 @@ export class GraphQLReactorClient implements IReactorBrowserClient {
  * The read half of {@link GraphQLReactorClient}: every read is the client's
  * own, and nothing that writes is reachable from it.
  */
-class GraphQLReadHalf implements GraphQLReactorReadClient {
+class GraphQLReadHalf implements IReactorBrowserReadClient {
   readonly drives: IDriveReadClient;
 
   constructor(
@@ -3000,12 +3192,18 @@ function documentModelVersion(document: PHDocument): number {
  * Rebuilds a reactor {@link JobInfo} from what the server reported. An unknown
  * job arrives as the reactor's own: FAILED with an empty `documentId`.
  */
-function jobInfoFromGql(job: JobInfoFieldsFragment): JobInfo {
+function jobInfoFromGql(job: JobInfoWithBarrierFragment): JobInfo {
   const token = job.consistencyToken;
   if (token.version !== 1) {
     throw new Error(
       `Job ${job.id} carries consistency token version ${token.version}, which this client cannot read`,
     );
+  }
+  if (
+    token.indexBarrier != null &&
+    (typeof token.indexBarrier !== "string" || !token.indexBarrier.trim())
+  ) {
+    throw new Error("Invalid index write proof");
   }
   const info: JobInfo = {
     id: job.id,
@@ -3015,6 +3213,7 @@ function jobInfoFromGql(job: JobInfoFieldsFragment): JobInfo {
     consistencyToken: {
       version: 1,
       createdAtUtcIso: token.createdAtUtcIso,
+      ...(token.indexBarrier != null && { indexBarrier: token.indexBarrier }),
       coordinates: token.coordinates.map((coordinate) => ({ ...coordinate })),
     },
     meta: {
@@ -3046,6 +3245,54 @@ function jobInfoFromGql(job: JobInfoFieldsFragment): JobInfo {
  */
 const DRIVE_ID_HEADER = "Drive-Id";
 
+type Created<D extends PHDocument> = { document: D; token?: ConsistencyToken };
+
+function combinedPositions(
+  tokens: readonly ConsistencyToken[],
+): ConsistencyToken {
+  const positions = new Map<string, ConsistencyToken["coordinates"][number]>();
+  let createdAtUtcIso = "";
+  for (const token of tokens) {
+    if (token.createdAtUtcIso > createdAtUtcIso)
+      createdAtUtcIso = token.createdAtUtcIso;
+    for (const coordinate of token.coordinates) {
+      const key = JSON.stringify([
+        coordinate.documentId,
+        coordinate.scope,
+        coordinate.branch,
+      ]);
+      const held = positions.get(key);
+      if (!held || coordinate.operationIndex > held.operationIndex)
+        positions.set(key, coordinate);
+    }
+  }
+  return {
+    version: 1,
+    createdAtUtcIso: createdAtUtcIso || new Date().toISOString(),
+    coordinates: [...positions.values()],
+  };
+}
+
+function creationToken(jobs: Record<string, JobInfo>): ConsistencyToken {
+  if (!Object.hasOwn(jobs, "create"))
+    throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+  return jobs.create.consistencyToken;
+}
+
+function tokenFromBarrier(
+  indexBarrier: string | null | undefined,
+): ConsistencyToken | undefined {
+  if (indexBarrier === null) return;
+  if (typeof indexBarrier !== "string" || !indexBarrier.trim())
+    throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+  return {
+    version: 1,
+    createdAtUtcIso: new Date().toISOString(),
+    coordinates: [],
+    indexBarrier,
+  };
+}
+
 function driveIdHeaders(driveId: string): Record<string, string> | undefined {
   return driveId === "" ? undefined : { [DRIVE_ID_HEADER]: driveId };
 }
@@ -3067,7 +3314,16 @@ function withWrongBackendErrors(
 ): SdkFunctionWrapper {
   return async (action, ...rest) => {
     try {
-      return await middleware(action, ...rest);
+      return await middleware(
+        async (headers) => {
+          try {
+            return await action(headers);
+          } catch (error) {
+            throw indexResponseError(error, rest[1] === "mutation") ?? error;
+          }
+        },
+        ...rest,
+      );
     } catch (error) {
       throw wrongBackendErrorOf(error) ?? error;
     }

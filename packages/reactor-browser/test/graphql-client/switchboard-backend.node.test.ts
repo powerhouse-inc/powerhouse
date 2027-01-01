@@ -370,6 +370,36 @@ describe("createSwitchboardBackend request deadline", () => {
 });
 
 describe("createSwitchboardBackend writes", () => {
+  it("reports a refused index receipt check without opening the breaker or sending the write", async () => {
+    const { backend, stub } = await backendOver(
+      {},
+      ({ body }) =>
+        body.operationName === "GetConsistencyTokenFields"
+          ? {
+              status: 401,
+              body: JSON.stringify({ errors: [{ message: "refused" }] }),
+            }
+          : undefined,
+      {
+        tokenProvider: () => Promise.resolve("test-token"),
+        breaker: { failures: 1, openMs: 60_000 },
+      },
+    );
+    await expect(
+      backend.create(driveDocument("drive-1")),
+    ).rejects.toMatchObject({
+      response: { status: 401 },
+    });
+    expect(backend.health?.()).toBe("up");
+    expect(stub.received.map((entry) => entry.body.operationName)).toEqual([
+      "GetConsistencyTokenFields",
+    ]);
+    expect(stub.received[0].headers).toMatchObject({
+      authorization: "Bearer test-token",
+      "drive-id": "drive-1",
+    });
+  });
+
   it("lands a write slower than one request's deadline", async () => {
     let polls = 0;
     const { remote, stub } = await backendOver(

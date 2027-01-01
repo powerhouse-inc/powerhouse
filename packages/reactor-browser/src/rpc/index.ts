@@ -1,3 +1,4 @@
+export { trackWorkerTab } from "./tab-transport.js";
 export {
   createReactorClientProxy,
   createCorrelatedSubscriptions,
@@ -86,6 +87,7 @@ export {
 export {
   isFingerprintMismatchReload,
   ReactorHost,
+  REPLACED_WORKER_RELOAD_REASON,
   RETIRED_WORKER_RELOAD_REASON,
 } from "./reactor-host.js";
 export {

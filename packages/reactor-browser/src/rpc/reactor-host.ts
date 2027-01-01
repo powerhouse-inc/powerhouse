@@ -1,4 +1,13 @@
-import type { IReactorClient } from "@powerhousedao/reactor";
+import { TabTransport } from "./tab-transport.js";
+import type { Kysely } from "kysely";
+import {
+  assertDatabaseDeadline,
+  RelationalPort,
+} from "./relational-transactions.js";
+import type {
+  IDocumentModelRegistry,
+  IReactorClient,
+} from "@powerhousedao/reactor";
 import type {
   AdoptSyncPeerParams,
   RemoveSyncPeerParams,
@@ -16,10 +25,8 @@ import {
   type RpcHello,
   type RpcInspectorOp,
   type RpcLiveSubscribe,
-  type RpcRegisterPackages,
   type RpcRemoveSyncPeer,
   type RpcSyncOp,
-  type RpcUnregisterPackages,
   type VersionFingerprint,
   type WorkerInspectorInfo,
   type WorkerMigrationState,
@@ -31,9 +38,7 @@ import {
 import type { ReactorSessionIdentity } from "./connect-reactor.js";
 import { SYNC_REMOTES_CHANGED_EVENT } from "./sync-manager-proxy.js";
 
-function isDataMessage(
-  msg: ClientMessage,
-): msg is ClientMessage & { id: CorrelationId } {
+function isDataMessage(msg: ClientMessage): boolean {
   return (
     msg.k === "req" ||
     msg.k === "sub" ||
@@ -50,18 +55,35 @@ function isDataMessage(
 /** A rejected adopt still owns the port it moved here, so close it. */
 function closeTransferredPort(msg: ClientMessage): void {
   if (msg.k === "adopt-sync-peer") msg.port.close();
+  if (msg.k === "hello") msg.selectorPort?.close();
+}
+
+interface SelectorAttachment {
+  pause(): void;
+  resume(): void;
+  close(): void;
 }
 
 export type ReactorHostOptions = {
+  /** Announce the owner and require a hello as the first message on each tab port. */
+  requireHello?: boolean;
+  onSelectorPort?: (port: MessagePort) => SelectorAttachment;
   client?: IReactorClient;
   build?: (construct: unknown) => Promise<IReactorClient>;
+  /** A compatible tab joined an existing instance, possibly still opening. */
+  onJoin?: (construct: unknown) => Promise<void>;
   registerPackages?: (
     specs: string[],
     sources?: WorkerPackageSource[],
   ) => Promise<void>;
   unregisterPackages?: (names: string[]) => Promise<void>;
+  /** Read after boot, when the worker's package loader is bound to the store. */
+  selectorRefusals?: () => IDocumentModelRegistry["selectorRefusals"];
+  selectorApprovals?: () => IDocumentModelRegistry["selectorApprovals"];
   onIdentity?: (user: ReactorSessionIdentity | null) => void;
   onSyncOp?: (method: string, args: unknown[]) => Promise<unknown>;
+  /** Supply the worker's shared HardenedPGliteDialect database for all SQL, including leased transactions. */
+  getRelationalDb?: () => Promise<Kysely<unknown>>;
   onDbOp?: (method: string, args: unknown[]) => Promise<unknown>;
   onInspectorOp?: (method: string, args: unknown[]) => Promise<unknown>;
   /** See `localSyncPeerHandlers`, which builds both over the reactor's registry. */
@@ -140,15 +162,28 @@ function hashFlags(flags: string): string {
 }
 
 export const RETIRED_WORKER_RELOAD_REASON = "worker retired";
+export const REPLACED_WORKER_RELOAD_REASON = "worker replaced";
 
 function retiredError(): Error {
   return new Error("This worker was retired; reloading into the current one");
 }
 
+type Retirement = { reason: string; workerGen: string };
+
+interface TabSession {
+  db?: RelationalPort;
+  drain(): void;
+  resume(): void;
+}
+
+function maintenanceError(): Error {
+  return new Error("Worker storage maintenance in progress");
+}
+
 export class ReactorHost {
   private readonly options: ReactorHostOptions;
   private readonly disposers = new Set<() => void>();
-  private readonly clients = new Set<IRpcTransport>();
+  private readonly clients = new Map<TabTransport, TabSession>();
   private clientPromise: Promise<IReactorClient> | null = null;
   // Ops after a failed build get its error until a hello rebuilds.
   private buildFailure: { error: unknown } | null = null;
@@ -156,7 +191,8 @@ export class ReactorHost {
   private readonly ownerId: string;
   private readonly bootedAtMs: number;
   private migrationState: WorkerMigrationState | null = null;
-  private retirement: { reason: string; workerGen: string } | null = null;
+  private retirement: Retirement | null = null;
+  private maintenance?: { reload?: Retirement };
   private reloadSent = false;
 
   constructor(options: ReactorHostOptions) {
@@ -168,19 +204,79 @@ export class ReactorHost {
     }
   }
 
-  connect(transport: IRpcTransport): () => void {
+  connect(channel: IRpcTransport): () => void {
+    const transport = new TabTransport(channel, () => dispose());
+    const watches = new Map<CorrelationId, RpcLiveSubscribe>();
     let server: ReactorHostServer | null = null;
     let ready = false;
+    let disconnected = false;
+    let needsHello = this.options.requireHello === true;
+    let selectors: SelectorAttachment | undefined;
+    let stopRefusals: (() => void) | undefined;
+    let stopApprovals: (() => void) | undefined;
+    const attachSelectors = (port: MessagePort) => {
+      if (
+        selectors ||
+        disconnected ||
+        this.retired ||
+        !this.options.onSelectorPort
+      ) {
+        port.close();
+        return;
+      }
+      selectors = this.options.onSelectorPort(port);
+    };
     const buffer: ClientMessage[] = [];
     const liveSubs = new SubscriptionStore();
     const reply = hostResponder(transport);
+    const db =
+      this.options.getRelationalDb &&
+      new RelationalPort(this.options.getRelationalDb);
+    const session: TabSession = {
+      db,
+      drain() {
+        db?.cancel();
+        liveSubs.drain();
+      },
+      resume: () => {
+        if (
+          disconnected ||
+          transport.paused ||
+          this.maintenance ||
+          this.retired
+        )
+          return;
+        for (const watch of watches.values()) {
+          if (!liveSubs.get(watch.id))
+            void this.handleLiveSubscribe(watch, transport, reply, liveSubs);
+        }
+      },
+    };
 
-    const ensureServer = async (construct?: unknown): Promise<void> => {
-      if (server) {
-        return;
-      }
+    const ensureServer = async (construct?: unknown): Promise<boolean> => {
       const client = await this.resolveClient(construct);
+      if (disconnected) return false;
+      if (server) return true;
       server = new ReactorHostServer(client, transport);
+      stopRefusals = this.options
+        .selectorRefusals?.()
+        ?.subscribe((artifactDigest) => {
+          transport.post({ k: "selector-refused", artifactDigest });
+        });
+      stopApprovals = this.options
+        .selectorApprovals?.()
+        ?.subscribe((artifactDigest) => {
+          transport.post({ k: "selector-approved", artifactDigest });
+        });
+      return true;
+    };
+
+    // Start the hello's imports before this tab's later package changes. Don't
+    // wait for imports to finish: a replacement or removal can cancel one.
+    let opening: Promise<boolean> | undefined;
+    const openForHello = (construct?: unknown) => {
+      opening = ensureServer(construct);
+      return opening;
     };
 
     // Drain only after init (server + package registration) completes, in order.
@@ -188,6 +284,13 @@ export class ReactorHost {
     const drainBuffer = async (): Promise<void> => {
       while (buffer.length > 0) {
         const message = buffer.shift()!;
+        if ((this.maintenance || this.retired) && isDataMessage(message)) {
+          reply.errForKind(
+            message,
+            this.retired ? retiredError() : maintenanceError(),
+          );
+          continue;
+        }
         await server!.handleMessage(message);
       }
       ready = true;
@@ -195,10 +298,75 @@ export class ReactorHost {
 
     const detach = transport.onMessage((message) => {
       const msg = message as ClientMessage;
+      // WebKit can attach an existing tab port to a fresh SharedWorker. The
+      // previous owner's queued messages cannot initialize this one.
+      if (needsHello && msg.k !== "disconnect") {
+        if (msg.k !== "hello") {
+          closeTransferredPort(msg);
+          transport.post({
+            k: "reload",
+            reason: REPLACED_WORKER_RELOAD_REASON,
+          });
+          if (msg.k !== "ping")
+            reply.errForKind(msg, new Error(REPLACED_WORKER_RELOAD_REASON));
+          dispose();
+          transport.close();
+          return;
+        }
+        needsHello = false;
+      }
+      if (msg.k === "ping" && msg.watchTab)
+        transport.watchTab(
+          msg.id,
+          msg.watchWorker
+            ? () =>
+                transport.post({
+                  k: "pong",
+                  id: msg.id,
+                  watchWorker: true,
+                  ownerId: this.ownerId,
+                  bootedAtMs: this.bootedAtMs,
+                })
+            : undefined,
+        );
+      if (msg.k === "disconnect") {
+        dispose();
+        transport.close();
+        return;
+      }
+      if (msg.k === "suspend") {
+        transport.pause();
+        selectors?.pause();
+        session.drain();
+        return;
+      }
+      if (msg.k === "resume") {
+        if (transport.resume() && !this.retired) {
+          selectors?.resume();
+          session.resume();
+        }
+        return;
+      }
+      if (msg.k === "unsub-live") {
+        watches.delete(msg.id);
+        liveSubs.end(msg.id);
+        return;
+      }
+      if (transport.paused) {
+        if (msg.k === "abort" || msg.k === "unsub") {
+          if (msg.k === "unsub") transport.forget(msg.id);
+          void server?.handleMessage(msg);
+        }
+        closeTransferredPort(msg);
+        return;
+      }
       if (msg.k === "ping") {
         transport.post({
           k: "pong",
           id: msg.id,
+          ...(msg.databaseClock && {
+            workerTimeMs: performance.timeOrigin + performance.now(),
+          }),
           ownerId: this.ownerId,
           bootedAtMs: this.bootedAtMs,
         });
@@ -211,21 +379,39 @@ export class ReactorHost {
         return;
       }
       // No reload here: a tab past its poisoned-store budget stays put on purpose.
-      if (this.retirement && isDataMessage(msg)) {
+      if (
+        (this.maintenance || this.retired) &&
+        (isDataMessage(msg) ||
+          (this.maintenance && msg.k === "hello") ||
+          msg.k === "register-packages" ||
+          msg.k === "unregister-packages")
+      ) {
         closeTransferredPort(msg);
-        reply.errForKind(msg, retiredError());
+        reply.errForKind(
+          msg,
+          this.retired ? retiredError() : maintenanceError(),
+        );
         return;
       }
       if (msg.k === "hello") {
-        void this.handleHello(msg, transport, reply, ensureServer, drainBuffer);
+        void this.handleHello(
+          msg,
+          attachSelectors,
+          reply,
+          openForHello,
+          drainBuffer,
+        );
         return;
       }
-      if (msg.k === "register-packages") {
-        void this.handleRegister(msg, reply);
-        return;
-      }
-      if (msg.k === "unregister-packages") {
-        void this.handleUnregister(msg, reply);
+      if (msg.k === "register-packages" || msg.k === "unregister-packages") {
+        void reply.run(msg.id, async () => {
+          await opening;
+          await this.awaitClientReady();
+          if (disconnected) return;
+          if (msg.k === "unregister-packages")
+            return this.options.unregisterPackages?.(msg.names);
+          return this.options.registerPackages?.(msg.specs, msg.sources);
+        });
         return;
       }
       if (msg.k === "identity") {
@@ -238,7 +424,12 @@ export class ReactorHost {
         return;
       }
       if (msg.k === "db-op") {
-        void this.handleOp(msg, this.options.onDbOp, "db", reply);
+        void this.handleOp(
+          msg,
+          db?.request(msg.expiresAtMs) ?? this.options.onDbOp,
+          "db",
+          reply,
+        );
         return;
       }
       if (msg.k === "inspector-op") {
@@ -254,11 +445,8 @@ export class ReactorHost {
         return;
       }
       if (msg.k === "sub-live") {
+        watches.set(msg.id, msg);
         void this.handleLiveSubscribe(msg, transport, reply, liveSubs);
-        return;
-      }
-      if (msg.k === "unsub-live") {
-        liveSubs.end(msg.id);
         return;
       }
       if (msg.k === "admin") {
@@ -272,7 +460,8 @@ export class ReactorHost {
       }
     });
 
-    this.clients.add(transport);
+    this.clients.set(transport, session);
+    if (needsHello) transport.post({ k: "worker-open", ownerId: this.ownerId });
     if (this.migrationState) {
       transport.post({ k: "migration", state: this.migrationState });
     }
@@ -280,7 +469,7 @@ export class ReactorHost {
     if (this.retirement && this.reloadSent) {
       transport.post({ k: "reload", ...this.retirement });
     }
-    if (this.options.client) {
+    if (this.options.client && !this.retired) {
       void ensureServer()
         .then(drainBuffer)
         .catch((error) => {
@@ -289,30 +478,40 @@ export class ReactorHost {
     }
 
     const dispose = () => {
+      if (!this.disposers.delete(dispose)) return;
+      disconnected = true;
+      stopRefusals?.();
+      stopApprovals?.();
+      selectors?.close();
+      transport.clear();
+      watches.clear();
+      buffer.length = 0;
+      db?.close();
       server?.stop();
       detach();
       liveSubs.drain();
       this.clients.delete(transport);
-      this.disposers.delete(dispose);
     };
     this.disposers.add(dispose);
     return dispose;
   }
 
   connectPort(port: MessagePort): () => void {
-    return this.connect(createPortTransport(port));
+    const dispose = this.connect(createPortTransport(port));
+    port.addEventListener("close", dispose, { once: true });
+    return dispose;
   }
 
   // Fan out a reactor bus event to every connected tab, fire-and-forget.
   broadcastBusEvent(eventType: number, event: unknown): void {
-    for (const transport of this.clients) {
+    for (const transport of this.clients.keys()) {
       transport.post({ k: "bus-event", eventType, event });
     }
   }
 
   // Tell every connected tab to reload; `workerGen` makes them adopt one fresh worker name.
   broadcastReload(reason: string, workerGen?: string): void {
-    for (const transport of this.clients) {
+    for (const transport of this.clients.keys()) {
       transport.post({ k: "reload", reason, workerGen });
     }
   }
@@ -323,7 +522,14 @@ export class ReactorHost {
     if (this.retirement) {
       return;
     }
+    // The last tab leaving can kill the worker halfway through its file work.
+    // A final clear/migration result supersedes a fault reported during close.
+    if (this.maintenance) {
+      this.maintenance.reload = { reason, workerGen };
+      return;
+    }
     this.retirement = { reason, workerGen };
+    for (const session of this.clients.values()) session.db?.close();
     const drain = this.options.drainBeforeReload;
     if (!drain || !isFingerprintMismatchReload(reason)) {
       this.sendReload(reason, workerGen);
@@ -360,7 +566,7 @@ export class ReactorHost {
   // Cache + fan out the worker's migration state so tabs drive the banner from it.
   setMigrationState(state: WorkerMigrationState): void {
     this.migrationState = state;
-    for (const transport of this.clients) {
+    for (const transport of this.clients.keys()) {
       transport.post({ k: "migration", state });
     }
   }
@@ -370,7 +576,7 @@ export class ReactorHost {
   }
 
   get connectionCount(): number {
-    return this.disposers.size;
+    return [...this.clients.keys()].filter((client) => !client.paused).length;
   }
 
   private handleAdmin(
@@ -388,6 +594,10 @@ export class ReactorHost {
         });
       }
       reply.err(message.id, retiredError());
+      return;
+    }
+    if (this.maintenance && message.method !== "info") {
+      reply.err(message.id, maintenanceError());
       return;
     }
     if (message.method === "restart") {
@@ -427,7 +637,23 @@ export class ReactorHost {
     reply: IHostResponder,
   ): Promise<void> {
     await reply.run(message.id, async () => {
-      await handler?.();
+      const operation: { reload?: Retirement } = {};
+      this.maintenance = operation;
+      try {
+        for (const session of this.clients.values()) session.drain();
+        if (this.clientPromise) await this.clientPromise;
+        await handler?.();
+      } finally {
+        this.maintenance = undefined;
+        if (operation.reload) {
+          this.retireAndReload(
+            operation.reload.reason,
+            operation.reload.workerGen,
+          );
+        } else {
+          for (const session of this.clients.values()) session.resume();
+        }
+      }
     });
   }
 
@@ -467,13 +693,10 @@ export class ReactorHost {
   }
 
   private async awaitClientReady(): Promise<void> {
-    if (this.clientPromise) {
-      await this.clientPromise;
-      return;
-    }
-    if (this.buildFailure) {
-      throw this.buildFailure.error;
-    }
+    if (this.clientPromise) await this.clientPromise;
+    if (this.retired) throw retiredError();
+    if (this.maintenance) throw maintenanceError();
+    if (this.buildFailure) throw this.buildFailure.error;
   }
 
   private requireHandler<T>(
@@ -492,13 +715,14 @@ export class ReactorHost {
   // A mismatch retires the worker for good: every tab reloads onto one gen.
   private async handleHello(
     message: RpcHello,
-    transport: IRpcTransport,
+    attachSelectors: (port: MessagePort) => void,
     reply: IHostResponder,
-    ensureServer: (construct?: unknown) => Promise<void>,
+    ensureServer: (construct?: unknown) => Promise<boolean>,
     drainBuffer: () => Promise<void>,
   ): Promise<void> {
     if (this.baseline) {
       if (!versionsCompatible(this.baseline, message.version)) {
+        closeTransferredPort(message);
         // Salted per instance: the bare gen can be this worker's own name.
         this.retireAndReload(
           mismatchReason(this.baseline, message.version),
@@ -511,30 +735,19 @@ export class ReactorHost {
       this.baseline = message.version;
     }
     await reply.run(message.id, async () => {
-      await ensureServer(message.construct);
-      if (message.packages && message.packages.length > 0) {
-        await this.options.registerPackages?.(message.packages);
+      if (message.selectorPort) attachSelectors(message.selectorPort);
+      const onJoin = this.clientPromise && this.options.onJoin;
+      if (!(await ensureServer(message.construct))) return;
+      const specs = message.packages;
+      if (onJoin || specs?.length) {
+        await this.awaitClientReady();
+        await Promise.all([
+          specs?.length ? this.options.registerPackages?.(specs) : undefined,
+          onJoin?.(message.construct),
+        ]);
       }
       // Packages are registered; replay buffered data messages in order.
       await drainBuffer();
-    });
-  }
-
-  private async handleRegister(
-    message: RpcRegisterPackages,
-    reply: IHostResponder,
-  ): Promise<void> {
-    await reply.run(message.id, async () => {
-      await this.options.registerPackages?.(message.specs, message.sources);
-    });
-  }
-
-  private async handleUnregister(
-    message: RpcUnregisterPackages,
-    reply: IHostResponder,
-  ): Promise<void> {
-    await reply.run(message.id, async () => {
-      await this.options.unregisterPackages?.(message.names);
     });
   }
 
@@ -553,6 +766,8 @@ export class ReactorHost {
       message.id,
       async () => {
         await this.awaitClientReady();
+        if (message.k === "db-op")
+          assertDatabaseDeadline(message.method, message.expiresAtMs);
         return handler(message.method, message.args);
       },
       (value) => value,
@@ -659,27 +874,31 @@ export class ReactorHost {
     if (!this.requireHandler(handler, message, reply, "live-query")) {
       return;
     }
-    const placeholder = () => undefined;
-    liveSubs.set(message.id, placeholder);
+    // A page can resume and replace the same watch while an earlier
+    // subscribe or unsubscribe is still in flight.
+    let current: () => void = () => undefined;
+    liveSubs.set(message.id, current);
     try {
       await this.awaitClientReady();
       const unsubscribe = await handler(
         message.sql,
         message.params,
         (results) => {
-          transport.post({ k: "event-live", id: message.id, results });
+          if (liveSubs.get(message.id) === current) {
+            transport.post({ k: "event-live", id: message.id, results });
+          }
         },
       );
       // unsub-live raced ahead during the await: tear down, don't leak.
-      if (liveSubs.get(message.id) !== placeholder) {
+      if (liveSubs.get(message.id) !== current) {
         unsubscribe();
         return;
       }
-      liveSubs.set(message.id, unsubscribe);
+      current = unsubscribe;
+      liveSubs.set(message.id, current);
     } catch (error) {
-      if (liveSubs.get(message.id) === placeholder) {
-        liveSubs.delete(message.id);
-      }
+      if (liveSubs.get(message.id) !== current) return;
+      liveSubs.delete(message.id);
       reply.errForKind(message, error);
     }
   }

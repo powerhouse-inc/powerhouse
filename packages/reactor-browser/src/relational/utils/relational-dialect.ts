@@ -1,3 +1,4 @@
+import { relationalProxyDialect } from "../../rpc/relational-driver.js";
 import type { PGlite } from "@electric-sql/pglite";
 import {
   HardenedPGliteDialect,
@@ -7,7 +8,7 @@ import {
 import { Kysely, type Dialect } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 
-/** A query-only proxy (Connect's worker RPC) has no session here to harden; its worker does that. */
+/** A worker proxy reserves transactions on the worker's shared database. */
 export function relationalDialect(
   instance: unknown,
   options: Partial<HardenedPGliteDialectOptions> = {},
@@ -19,7 +20,9 @@ export function relationalDialect(
   ) {
     return new HardenedPGliteDialect(session as PGliteSession, options);
   }
-  return new PGliteDialect(instance as PGlite);
+  return (
+    relationalProxyDialect(instance) ?? new PGliteDialect(instance as PGlite)
+  );
 }
 
 type PoisonListener = (cause: Error) => void;

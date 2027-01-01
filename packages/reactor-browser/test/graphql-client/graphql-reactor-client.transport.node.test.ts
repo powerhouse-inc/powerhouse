@@ -437,6 +437,8 @@ function switchboard({ body }: Received): Reply {
   const variables = (body.variables ?? {}) as Record<string, unknown>;
   const data = (() => {
     switch (body.operationName) {
+      case "GetConsistencyTokenFields":
+        return { __type: { fields: [{ name: "coordinates" }] } };
       case "GetDocument": {
         const id = variables.idOrSlug as string;
         return {

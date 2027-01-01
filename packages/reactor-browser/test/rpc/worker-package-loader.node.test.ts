@@ -1,3 +1,4 @@
+import { sealIndexSelectorProgram } from "document-model";
 import { describe, expect, it, vi } from "vitest";
 import { WorkerPackageLoader } from "../../src/rpc/worker-package-loader.js";
 
@@ -54,6 +55,384 @@ function moduleKeys(loader: WorkerPackageLoader): string[] {
 }
 
 describe("WorkerPackageLoader", () => {
+  it("refuses a changed selector before publishing any part of its source", async () => {
+    const before = fakeModel("test/project");
+    const after = fakeModel("test/project", 2);
+    const program = (value: string, revision: number) =>
+      sealIndexSelectorProgram({
+        id: ["test/project", 1, "byRisk", "select"],
+        toolchain: "test",
+        revision,
+        body: ["array", [["literal", value]]],
+      });
+    const first = program("LOW", 1);
+    const { loader } = loaderOver({
+      current: { documentModels: [before], indexSelectorPrograms: [first] },
+      changed: {
+        documentModels: [before, after],
+        indexSelectorPrograms: [program("HIGHER", 1)],
+      },
+      valid: {
+        documentModels: [before, after],
+        indexSelectorPrograms: [program("HIGHER", 2)],
+      },
+    });
+    const name = "@app/reports";
+    await loader.loadSources([{ name, url: "current" }]);
+    const result = await loader.reloadSources([{ name, url: "changed" }]);
+    expect(result.failures).toMatchObject([{ invalidExports: true }]);
+    expect(loader.models).toEqual([before]);
+    expect(loader.indexPackages[0].indexSelectorPrograms).toEqual([first]);
+    await loader.reloadSources([{ name, url: "valid" }]);
+    expect(loader.models).toEqual([before, after]);
+    const rollback = await loader.reloadSources([{ name, url: "changed" }]);
+    expect(rollback.failures).toMatchObject([{ invalidExports: true }]);
+    expect(loader.indexPackages[0].indexSelectorPrograms?.[0].revision).toBe(2);
+    await loader.reloadSources([{ name, url: "current" }]);
+    expect(loader.models).toEqual([before]);
+  });
+  it("restores the approved selector after a cold worker loaded the refused body", async () => {
+    const program = (value: string) =>
+      sealIndexSelectorProgram({
+        id: ["test/project", 1, "byRisk", "select"],
+        revision: 1,
+        toolchain: "test",
+        body: ["array", [["literal", value]]],
+      });
+    const first = program("LOW");
+    const approved = program("HIGHER");
+    const { loader } = loaderOver({
+      wrong: { indexSelectorPrograms: [first] },
+      fixed: { indexSelectorPrograms: [approved] },
+    });
+    const name = "@app/reports";
+    await loader.loadSources([{ name, url: "wrong" }]);
+    const rejected = new Set([first.artifactDigest]);
+    loader.bindIndexRegistry(
+      {
+        replaceIndexPackages: vi.fn(),
+        selectorRefusals: {
+          has: (digest) => rejected.has(digest),
+          subscribe: () => () => {},
+        },
+      },
+      loader.indexPackages,
+    );
+    const result = await loader.reloadSources([{ name, url: "fixed" }]);
+    expect(result.failures).toEqual([]);
+    expect(loader.indexPackages[0].indexSelectorPrograms).toEqual([approved]);
+    expect(
+      (await loader.reloadSources([{ name, url: "wrong" }])).failures,
+    ).toMatchObject([{ invalidExports: true }]);
+  });
+
+  it.each([
+    "refused",
+    "delayed",
+    "superseded",
+    "removed",
+    "accepted",
+    "concurrent",
+  ] as const)(
+    "only offers a fresh tab's repair for the refused source (%s)",
+    async (timing) => {
+      const program = (value: string, revision = 1) =>
+        sealIndexSelectorProgram({
+          id: ["test/project", 1, "byRisk", "select"],
+          revision,
+          toolchain: "test",
+          body: ["array", [["literal", value]]],
+        });
+      const first = program("LOW");
+      const approved = program("HIGHER");
+      const newest = program("HIGHER", 2);
+      const delayed = deferred();
+      const { loader, importPackage } = loaderOver({
+        initial: { indexSelectorPrograms: [first] },
+        fixed: { indexSelectorPrograms: [approved] },
+        stale: { indexSelectorPrograms: [first] },
+        removed: {},
+        saved: () => delayed.promise,
+      });
+      const name = "ph:project-package";
+      await loader.loadSources([{ name, url: "initial" }]);
+      const rejected = new Set<string>();
+      const listeners = new Set<(digest: string) => void>();
+      const reject = (digest: string) => {
+        rejected.add(digest);
+        for (const listener of listeners) listener(digest);
+      };
+      loader.bindIndexRegistry(
+        {
+          replaceIndexPackages: vi.fn(),
+          selectorRefusals: {
+            has: (digest) => rejected.has(digest),
+            subscribe: (notify) => {
+              listeners.add(notify);
+              for (const digest of rejected) notify(digest);
+              return () => {
+                listeners.delete(notify);
+              };
+            },
+          },
+        },
+        loader.indexPackages,
+      );
+      reject(program("unrelated").artifactDigest);
+      await loader.offerSelectorRepair({ name, url: "stale" });
+      expect(importPackage).toHaveBeenCalledTimes(1);
+      if (timing === "refused") reject(first.artifactDigest);
+      const save =
+        timing === "concurrent"
+          ? loader.reloadSources([{ name, url: "saved" }])
+          : undefined;
+      await loader.offerSelectorRepair({ name, url: "fixed" });
+      if (timing === "accepted") {
+        expect(importPackage).toHaveBeenCalledTimes(1);
+        expect(loader.indexPackages[0].indexSelectorPrograms).toEqual([first]);
+        return;
+      }
+      if (timing === "removed")
+        await loader.reloadSources([{ name, url: "removed" }]);
+      if (timing === "superseded")
+        await loader.reloadSources([{ name, url: "missing" }]);
+      reject(first.artifactDigest);
+      delayed.resolve({ indexSelectorPrograms: [newest] });
+      await save;
+      if (timing === "delayed" || timing === "refused") {
+        await vi.waitFor(() =>
+          expect(loader.indexPackages[0].indexSelectorPrograms).toEqual([
+            approved,
+          ]),
+        );
+        expect(importPackage.mock.calls.flat()).toEqual(
+          timing === "refused"
+            ? ["initial", "stale", "fixed"]
+            : ["initial", "fixed"],
+        );
+      } else {
+        expect(importPackage).not.toHaveBeenCalledWith("fixed");
+        if (timing === "concurrent")
+          expect(loader.indexPackages[0].indexSelectorPrograms).toEqual([
+            newest,
+          ]);
+      }
+      expect(listeners.size).toBe(0);
+    },
+  );
+
+  it("keeps a stable source slot while binding the real owner of an array-only project export", async () => {
+    const model = fakeModel("test/project");
+    const { loader } = loaderOver({
+      dev: { documentModels: [model], indexRestrictions: [] },
+      next: { documentModels: [model], project: model, indexRestrictions: [] },
+    });
+    const source = { name: "ph:project-package", packageName: "@app/reports" };
+    await loader.loadSources([{ ...source, url: "dev" }]);
+    expect(loader.models).toEqual([model]);
+    expect(loader.indexPackages).toMatchObject([
+      { packageName: "@app/reports" },
+    ]);
+    await loader.reloadSources([
+      { ...source, packageName: "@app/new", url: "next" },
+    ]);
+    expect(loader.models).toEqual([model]);
+    expect(loader.indexPackages).toMatchObject([{ packageName: "@app/new" }]);
+  });
+
+  it("applies each valid family with its restrictions even while a sibling import is pending", async () => {
+    const slow = deferred();
+    const { loader } = loaderOver({
+      slow: () => slow.promise,
+      ready: { model: fakeModel("test/now"), indexRestrictions: [] },
+    });
+    const observed: string[][] = [];
+    loader.bindIndexRegistry({ replaceIndexPackages: vi.fn() }, [], [], {
+      staticModels: [],
+      onReplace: (types) =>
+        observed.push([
+          ...types,
+          ...moduleKeys(loader),
+          ...loader.indexPackages.map((p) => p.packageName),
+        ]),
+    });
+    const batch = loader.reloadSources([
+      { name: "s", url: "slow" },
+      { name: "r", url: "ready" },
+    ]);
+    await vi.waitFor(() => expect(loader.indexPackages).toHaveLength(1));
+    expect(observed).toEqual([["test/now", "test/now@1", "r"]]);
+    slow.resolve({});
+    await batch;
+  });
+
+  it("preserves the prior source when a reload conflicts with a bundled model", async () => {
+    const { loader } = loaderOver({
+      valid: { model: fakeModel("test/bundled"), indexRestrictions: [] },
+      invalid: {
+        model: { ...fakeModel("test/bundled"), indexes: { changed: {} } },
+      },
+    });
+    const name = "dev";
+    await loader.loadSources([{ name, url: "valid" }]);
+    const replaceIndexPackages = vi.fn();
+    loader.bindIndexRegistry(
+      { replaceIndexPackages },
+      loader.indexPackages,
+      [],
+      {
+        staticModels: loader.models,
+        onReplace: vi.fn(),
+      },
+    );
+    const result = await loader.reloadSources([{ name, url: "invalid" }]);
+    expect(result.failures).toMatchObject([{ invalidExports: true }]);
+    expect(loader.indexPackages).toHaveLength(1);
+    expect(replaceIndexPackages).not.toHaveBeenCalled();
+  });
+
+  it("withdraws only registry contributions, even during an upgrade and immediate reinstall", async () => {
+    const name = "@app/reports";
+    const first = name + "@1";
+    const second = name + "@2";
+    const delayed = deferred();
+    const pending = vi
+      .fn()
+      .mockImplementationOnce(() => delayed.promise)
+      .mockResolvedValue({
+        model: fakeModel("test/fresh"),
+        indexRestrictions: [],
+      });
+    const { loader } = loaderOver({
+      "https://cdn.test/@app/reports@1/browser/document-models/index.js": {
+        model: fakeModel("test/old"),
+        indexRestrictions: [],
+      },
+      "https://cdn.test/@app/reports@2/browser/document-models/index.js":
+        pending,
+      local: { model: fakeModel("test/local") },
+    });
+    await loader.loadPackages([first]);
+    await loader.loadSources([{ name, url: "local" }]);
+    const replaceIndexPackages = vi.fn();
+    const onReplace = vi.fn();
+    loader.bindIndexRegistry(
+      { replaceIndexPackages },
+      loader.indexPackages,
+      [],
+      {
+        staticModels: [],
+        onReplace,
+      },
+    );
+    const inProgress = loader.updatePackages([second]);
+    await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce());
+    loader.removePackages([name]);
+    expect(moduleKeys(loader)).toEqual(["test/local@1"]);
+    expect(onReplace).toHaveBeenCalledWith(["test/old"]);
+    expect(replaceIndexPackages).toHaveBeenCalledWith(
+      [{ packageName: name, indexRestrictions: [] }],
+      [],
+    );
+    const reinstall = loader.updatePackages([second]);
+    delayed.resolve({ model: fakeModel("test/stale") });
+    expect(await inProgress).toEqual({ types: [], failures: [] });
+    expect(await reinstall).toEqual({ types: ["test/fresh"], failures: [] });
+    expect(moduleKeys(loader)).toEqual(["test/fresh@1", "test/local@1"]);
+    expect(loader.indexPackages).toHaveLength(1);
+    loader.removePackages([name]);
+    loader.removePackages([name]);
+    expect(loader.indexPackages).toEqual([]);
+  });
+
+  it("keeps restrictions and model versions together during source reload", async () => {
+    const name = "@acme/items";
+    const model = fakeModel("test/item");
+    const rule = {
+      documentType: "test/item",
+      version: 1,
+      deny: [["state", "global", "privateField"]],
+    };
+    const { loader } = loaderOver({
+      first: { item: model, indexRestrictions: [rule] },
+      invalid: { item: fakeModel("test/item", 2), indexRestrictions: [{}] },
+      empty: {},
+    });
+    await loader.loadSources([{ name, url: "first" }]);
+    const expected = [{ packageName: name, indexRestrictions: [rule] }];
+    expect(loader.indexPackages).toEqual(expected);
+    const replaceIndexPackages = vi.fn();
+    loader.bindIndexRegistry({ replaceIndexPackages }, loader.indexPackages);
+    replaceIndexPackages.mockClear();
+    const rejected = await loader.reloadSources([{ name, url: "invalid" }]);
+    expect(rejected.failures).toMatchObject([{ invalidExports: true }]);
+    expect(loader.indexPackages).toEqual(expected);
+    expect(loader.models).toEqual([model]);
+    expect(replaceIndexPackages).not.toHaveBeenCalled();
+    await loader.reloadSources([{ name, url: "empty" }]);
+    expect(replaceIndexPackages).toHaveBeenCalledWith(expected, []);
+    expect(loader.indexPackages).toEqual([]);
+    expect(loader.models).toEqual([]);
+  });
+
+  it("restores a shared model and manifest when its second source is removed", async () => {
+    const model = fakeModel("test/item");
+    const firstManifest = manifest("test/item", 2);
+    const first = { item: model, upgradeManifests: [firstManifest] };
+    const { loader } = loaderOver({
+      first,
+      other: {
+        item: fakeModel("test/item"),
+        upgradeManifests: [manifest("test/item", 3)],
+      },
+      empty: {},
+    });
+    await loader.loadSources([{ name: "@acme/one", url: "first" }]);
+    await loader.loadSources([{ name: "@acme/two", url: "other" }]);
+    await loader.reloadSources([{ name: "@acme/two", url: "empty" }]);
+    expect(loader.models).toEqual([model]);
+    expect(loader.upgradeManifests).toEqual([firstManifest]);
+  });
+
+  it("treats a conflicting re-export as a failed load without dropping the first plan", async () => {
+    const model = fakeModel("test/item");
+    const { loader } = loaderOver({
+      first: { item: model },
+      other: { item: { ...model, indexes: { other: {} } } },
+    });
+    await loader.loadSources([{ name: "@acme/one", url: "first" }]);
+    await loader.loadSources([{ name: "@acme/two", url: "other" }]);
+    expect(loader.loadFailures).toMatchObject([
+      { name: "@acme/two", invalidExports: true },
+    ]);
+    expect(loader.models).toEqual([model]);
+  });
+
+  it("installs package metadata when a model is resolved on demand", async () => {
+    const rule = {
+      documentType: "test/on-demand",
+      version: 1,
+      deny: [["state", "global", "name"]],
+    };
+    const { loader } = loaderOver(
+      {
+        "https://cdn.test/@acme/discovery@3.0.0/browser/document-models/index.js":
+          {
+            model: fakeModel("test/on-demand"),
+            indexRestrictions: [rule],
+          },
+      },
+      ["@acme/discovery@3.0.0"],
+    );
+    const replaceIndexPackages = vi.fn();
+    loader.bindIndexRegistry({ replaceIndexPackages }, []);
+    await loader.load("test/on-demand");
+    expect(replaceIndexPackages).toHaveBeenLastCalledWith(
+      [],
+      [{ packageName: "@acme/discovery", indexRestrictions: [rule] }],
+    );
+  });
+
   it("imports each package's document-models subpath at its version and collects models", async () => {
     const urls: string[] = [];
     const loader = new WorkerPackageLoader({

@@ -44,6 +44,40 @@ describe("WorkerPackageLoader sources", () => {
     expect(loader.loadFailures).toEqual([]);
   });
 
+  it("ignores malformed legacy manifests and rejects a malformed indexed replacement as one unit", async () => {
+    const invalid = { upgrades: {} };
+    const { loader } = loaderOver({
+      legacy: { Legacy: model("test/legacy"), upgradeManifests: [invalid] },
+      first: {
+        A: model("test/a"),
+        indexRestrictions: [],
+        upgradeManifests: [manifest("test/a", 2)],
+      },
+      broken: { B: model("test/b"), upgradeManifests: [invalid] },
+    });
+    const report = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      await loader.loadSources([
+        { name: "old", url: "legacy" },
+        { name: "one", url: "first" },
+      ]);
+      expect(loader.loadFailures).toEqual([]);
+      expect(loader.upgradeManifests).toHaveLength(1);
+      const before = loader.models;
+      const result = await loader.reloadSources([
+        { name: "one", url: "broken" },
+      ]);
+      expect(result.failures).toMatchObject([{ invalidExports: true }]);
+      expect(loader.models).toEqual(before);
+      expect(loader.upgradeManifests).toHaveLength(1);
+      expect(loader.indexPackages).toHaveLength(1);
+    } finally {
+      report.mockRestore();
+    }
+  });
+
   it("collects upgrade manifests, named array or individual export", async () => {
     const { loader } = loaderOver({
       "https://host.test/a.js": {

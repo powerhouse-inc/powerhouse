@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { relationalKysely } from "../../src/relational/utils/relational-dialect.js";
 import { createWorkerAdminClient } from "../../src/rpc/admin-client.js";
 import {
   createReactorClientProxy,
@@ -84,6 +85,49 @@ describe("MessageRouter", () => {
     expect(() => router.on("res", () => {})).toThrow();
     expect(() => router.on("err", () => {})).toThrow();
   });
+
+  it.each(["silent", "destroy"])(
+    "discards a cold BEGIN cancelled by %s before a late clock reply",
+    async (reason) => {
+      const { transport, posted, deliver } = createFakeTransport();
+      const router = new MessageRouter();
+      const ping = Promise.withResolvers<string>();
+      router.attach({
+        ...transport,
+        post(message) {
+          transport.post(message);
+          if (message.k === "ping" && message.databaseClock)
+            ping.resolve(message.id);
+        },
+      });
+      const db = relationalKysely<unknown>(createRelationalPgliteProxy(router));
+      const entering = db.startTransaction().execute();
+      const refused = expect(entering).rejects.toThrow(/disconnect|cancelled/);
+      const id = await ping.promise;
+      if (reason === "silent") {
+        router.setReachable(false, "silent");
+        router.setReachable(true);
+      } else {
+        await db.destroy();
+      }
+      deliver({
+        k: "pong",
+        id,
+        ownerId: "store",
+        bootedAtMs: 1,
+        workerTimeMs: 5000,
+      });
+      const begins = posted.filter(
+        (m) => m.k === "db-op" && m.method === "begin",
+      );
+      for (const message of begins)
+        if (message.k === "db-op")
+          deliver({ k: "res", id: message.id, value: message.args[0] });
+      await refused;
+      expect(begins).toHaveLength(0);
+      router.detach();
+    },
+  );
 
   it("settles a request via the composed correlator", async () => {
     const { transport, posted, deliver } = createFakeTransport();

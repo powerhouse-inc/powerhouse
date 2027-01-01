@@ -271,7 +271,7 @@ export function makeAuthMiddleware(
   tokenProvider: BearerTokenProvider,
   options: { url?: string } = {},
 ): SdkFunctionWrapper {
-  return async (action) => {
+  return async (action, operationName) => {
     let target = bearerTargetOf(options.url);
     let token = await tokenProvider(target);
     if (!token) {
@@ -283,6 +283,17 @@ export function makeAuthMiddleware(
       try {
         return await action({ authorization: `Bearer ${token}` });
       } catch (error) {
+        if (
+          [
+            "InspectIndexes",
+            "ExplainIndex",
+            "QueryIndex",
+            "GetConsistencyTokenFields",
+            "CombineIndexBarriers",
+          ].includes(operationName) ||
+          operationName.endsWith("WithBarrier")
+        )
+          throw error;
         const refusal = bearerRefusalOf(error);
         if (first && retriesWithoutAudience(target, refusal)) {
           target = bearerTargetOf(options.url);

@@ -26,6 +26,8 @@ export interface IPackageManager extends IDocumentModelLoader {
   ): Promise<PackageManagerInstallResult[]> | PackageManagerInstallResult[];
   removePackage(name: string): void;
   updateLocalPackage(pkg: DocumentModelLib, version?: string): void;
+  onIndexSelectorRefusal?(artifactDigest: string): void;
+  onIndexSelectorApproval?(artifactDigest: string): void;
   subscribe(handler: IPackagesListener): IPackageListerUnsubscribe;
   getPackageSource: (packageName: string) => RegistryPackageSource | null;
   getPackageVersion: (packageName: string) => string | undefined;

@@ -3,7 +3,7 @@ import type {
   IRelationalQueryBuilder,
   RelationalDbProcessorClass,
 } from "@powerhousedao/shared/processors";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRelationalDb } from "./useRelationalDb.js";
 
 export type QueryCallbackReturnType = {
@@ -33,10 +33,6 @@ const isRelationNotExistError = (error: unknown): boolean => {
   );
 };
 
-type LiveQueryType = {
-  unsubscribe: () => void;
-};
-
 export function useRelationalQuery<Schema, T = unknown, TParams = undefined>(
   ProcessorClass: RelationalDbProcessorClass<Schema>,
   driveId: string,
@@ -50,73 +46,58 @@ export function useRelationalQuery<Schema, T = unknown, TParams = undefined>(
   const [result, setResult] = useState<LiveQueryResults<T> | null>(null);
   const [queryLoading, setQueryLoading] = useState(true);
   const [error, setError] = useState<Error | undefined>(undefined);
-  const retryCount = useRef(0);
-  const retryTimeoutRef = useRef<NodeJS.Timeout>(null);
-
   const relationalDb = useRelationalDb<Schema>();
-
-  const executeLiveQuery = async (
-    sql: string,
-    queryParameters: readonly unknown[] | undefined,
-    retryAttempt = 0,
-  ): Promise<LiveQueryType | null> => {
-    if (!relationalDb.db) {
-      return null;
-    }
-
-    try {
-      const live = await relationalDb.db.live.query<T>(
-        sql,
-        queryParameters ? [...queryParameters] : [],
-        (result) => {
-          setResult(result);
-          setQueryLoading(false);
-          retryCount.current = 0; // Reset retry count on success
-        },
-      );
-
-      return live as LiveQueryType;
-    } catch (err: unknown) {
-      if (isRelationNotExistError(err) && retryAttempt < MAX_RETRIES) {
-        return new Promise((resolve) => {
-          retryTimeoutRef.current = setTimeout(() => {
-            resolve(executeLiveQuery(sql, queryParameters, retryAttempt + 1));
-          }, RETRY_DELAY);
-        });
-      }
-
-      setQueryLoading(false);
-      setError(err instanceof Error ? err : new Error(String(err)));
-      return null;
-    }
-  };
 
   useEffect(() => {
     setError(undefined);
     setQueryLoading(true);
-    retryCount.current = 0;
+    setResult(null);
+    const database = relationalDb.db;
+    if (!database) return;
 
-    if (!relationalDb.db) {
-      return;
+    const builder = ProcessorClass.query(driveId, database);
+    const compiled = queryCallback(builder, parameters);
+    let disposed = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe: (() => Promise<void>) | undefined;
+
+    function close(stop: () => Promise<void>) {
+      void Promise.resolve()
+        .then(stop)
+        .catch((error: unknown) => {
+          console.warn("PGlite live query unsubscribe failed", error);
+        });
     }
 
-    // Use the processor helper to obtain a typed namespaced query builder
-    const db = ProcessorClass.query(driveId, relationalDb.db);
-
-    const compiledQuery = queryCallback(db, parameters);
-    const { sql, parameters: queryParameters } = compiledQuery;
-
-    const liveQueryPromise = executeLiveQuery(sql, queryParameters);
-
-    return () => {
-      if (retryTimeoutRef.current) {
-        clearTimeout(retryTimeoutRef.current);
-      }
-      void liveQueryPromise.then((live) => {
-        if (live?.unsubscribe) {
-          live.unsubscribe();
+    const open = async (attempt: number) => {
+      try {
+        const live = await database.live.query<T>(
+          compiled.sql,
+          compiled.parameters ? [...compiled.parameters] : [],
+          (next) => {
+            if (disposed) return;
+            setResult(next);
+            setQueryLoading(false);
+          },
+        );
+        const stop = () => live.unsubscribe();
+        if (disposed) close(stop);
+        else unsubscribe = stop;
+      } catch (err: unknown) {
+        if (disposed) return;
+        if (isRelationNotExistError(err) && attempt < MAX_RETRIES) {
+          retry = setTimeout(() => void open(attempt + 1), RETRY_DELAY);
+          return;
         }
-      });
+        setQueryLoading(false);
+        setError(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
+    void open(0);
+    return () => {
+      disposed = true;
+      clearTimeout(retry);
+      if (unsubscribe) close(unsubscribe);
     };
   }, [relationalDb.db, ProcessorClass, driveId, queryCallback, parameters]);
 

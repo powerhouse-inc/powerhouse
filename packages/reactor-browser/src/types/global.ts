@@ -60,6 +60,8 @@ export interface WorkerReactorClientModule extends ReactorClientModule {
     sources: WorkerPackageSource[],
     specs?: string[],
   ) => Promise<void>;
+  /** Withdraw installed registry packages by bare name, including pending loads. */
+  unregisterPackages: (names: string[]) => Promise<void>;
 }
 
 export type LOADING = null;

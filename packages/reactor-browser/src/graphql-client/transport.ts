@@ -37,7 +37,7 @@ export function withStreamedBodies(
     // Not `new Blob([body]).stream()`: under Node 24 a Blob's stream keeps the
     // caller's async context alive for good.
     const bytes = new TextEncoder().encode(body);
-    return inner(input, {
+    const streamed = {
       ...init,
       body: new ReadableStream<Uint8Array>({
         start(controller) {
@@ -46,7 +46,12 @@ export function withStreamedBodies(
         },
       }),
       duplex: "half",
-    } as RequestInit);
+    } as RequestInit;
+    // Node 24's fetch can try to replay a stream for HTTP authentication,
+    // turning a 401 into a network error. Bearers use an explicit header.
+    if (isNodeFetch() && !(input instanceof Request))
+      streamed.credentials ??= "omit";
+    return inner(input, streamed);
   };
 }
 

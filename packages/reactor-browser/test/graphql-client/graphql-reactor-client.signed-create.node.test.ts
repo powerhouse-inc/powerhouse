@@ -10,6 +10,10 @@ import { GraphQLOperationNotSupportedError } from "../../src/graphql-client/erro
 import { GraphQLReactorClient } from "../../src/graphql-client/graphql-reactor-client.js";
 import {
   DRIVE_TYPE,
+  data,
+  settledJob,
+  wireDocument,
+  wrongShard,
   serve,
   switchboard,
   type Received,
@@ -82,6 +86,95 @@ const batchJobs = (received: Received[]) =>
       | { jobs: BatchJob[] }
       | undefined
   )?.jobs ?? [];
+
+describe.each([
+  { signed: true, legacy: "ExecuteBatch", receipts: "ExecuteBatchWithBarrier" },
+  {
+    signed: false,
+    legacy: "CreateDocument",
+    receipts: "CreateDocumentWithBarrier",
+  },
+])("new drive via $legacy", ({ signed, legacy, receipts }) => {
+  const drive = () =>
+    withSignaturePolicy(
+      driveDocumentModelModule.utils.createDocument(),
+      "legacy",
+      { id: "drive-new" },
+    );
+  const create = (url: string, fetch?: typeof globalThis.fetch) =>
+    new GraphQLReactorClient({
+      url,
+      fetch,
+      signer: signed ? testSigner().signer : undefined,
+      realtime: false,
+    }).create(drive());
+  it("sends one creation when an older server needs the drive to exist before discovery", async () => {
+    stub = await serve(
+      switchboard({ "drive-new": DRIVE_TYPE }, ({ body }) =>
+        body.operationName === "GetConsistencyTokenFields"
+          ? wrongShard("drive-new")
+          : undefined,
+      ),
+    );
+    await create(stub.url);
+    expect(
+      sent(stub.received, "GetConsistencyTokenFields")[0]?.headers["drive-id"],
+    ).toBe("drive-new");
+    expect(sent(stub.received, legacy)).toHaveLength(1);
+    expect(sent(stub.received, legacy)[0]?.headers["drive-id"]).toBe(
+      "drive-new",
+    );
+    expect(sent(stub.received, receipts)).toHaveLength(0);
+  });
+
+  it("propagates a different drive's refusal before writing", async () => {
+    stub = await serve(
+      switchboard({}, ({ body }) =>
+        body.operationName === "GetConsistencyTokenFields"
+          ? wrongShard("other-drive")
+          : undefined,
+      ),
+    );
+    await expect(create(stub.url)).rejects.toMatchObject({
+      status: 421,
+      driveId: "other-drive",
+    });
+    expect(sent(stub.received, legacy)).toHaveLength(0);
+    expect(sent(stub.received, receipts)).toHaveLength(0);
+  });
+
+  it("never retries a receipt-bearing write on a different mutation", async () => {
+    stub = await serve(
+      switchboard({}, ({ body }) => {
+        if (body.operationName === "GetConsistencyTokenFields") {
+          return data({
+            __type: { fields: [{ name: "indexBarrier" }] },
+            mutations: { fields: [{ name: "createDocumentWithBarrier" }] },
+          });
+        }
+        return body.operationName === receipts
+          ? wrongShard("drive-new")
+          : undefined;
+      }),
+    );
+    // Fetch can repeat a 421 on a fresh connection. Count calls at the SDK
+    // boundary separately from the requests the server may receive.
+    const request = vi.fn(globalThis.fetch);
+    await expect(create(stub.url, request)).rejects.toMatchObject({
+      status: 421,
+      driveId: "drive-new",
+    });
+    const writes = request.mock.calls.filter(([, init]) => {
+      if (typeof init?.body !== "string") return false;
+      return (
+        (JSON.parse(init.body) as Received["body"]).operationName === receipts
+      );
+    });
+    expect(writes).toHaveLength(1);
+    expect(sent(stub.received, receipts).length).toBeGreaterThan(0);
+    expect(sent(stub.received, legacy)).toHaveLength(0);
+  });
+});
 
 describe("a create with a signer", () => {
   it("signs CREATE_DOCUMENT and UPGRADE_DOCUMENT itself and sends them as a batch", async () => {
@@ -247,6 +340,27 @@ describe("a create with a signer", () => {
     expect(sent(received, "ExecuteBatch")).toHaveLength(0);
   });
 
+  it("keeps an existing parent's routing refusal and sends no batch", async () => {
+    stub = await serve(
+      switchboard({ "drive-1": DRIVE_TYPE }, ({ body }) =>
+        body.operationName === "GetConsistencyTokenFields"
+          ? wrongShard("drive-1")
+          : undefined,
+      ),
+    );
+    const { signer } = testSigner();
+    const client = new GraphQLReactorClient({
+      url: stub.url,
+      signer,
+      realtime: false,
+    });
+    await expect(
+      client.create(modelDocument("child"), "drive-1"),
+    ).rejects.toMatchObject({ status: 421 });
+    expect(sent(stub.received, "ExecuteBatch")).toHaveLength(0);
+    expect(sent(stub.received, "ExecuteBatchWithBarrier")).toHaveLength(0);
+  });
+
   it("takes a signer that resolves asynchronously", async () => {
     const { url, received } = await serveStore({ "drive-new": DRIVE_TYPE });
     const { signer, signAction } = testSigner();
@@ -379,5 +493,146 @@ describe("a create without a signer", () => {
 
     expect(sent(received, "CreateDocument")).toHaveLength(1);
     expect(sent(received, "ExecuteBatch")).toHaveLength(0);
+  });
+});
+
+describe("write receipts on a managed Switchboard", () => {
+  async function prepare({
+    signed = true,
+    filed = "filed",
+    combined = "both",
+  }: {
+    signed?: boolean;
+    filed?: string | null;
+    combined?: string | null;
+  } = {}) {
+    const job = (id: string, indexBarrier: string | null) => {
+      const base = settledJob(id);
+      return {
+        ...base,
+        consistencyToken: { ...base.consistencyToken, indexBarrier },
+      };
+    };
+    stub = await serve(
+      switchboard(
+        { "doc-new": MODEL_TYPE, "drive-1": DRIVE_TYPE },
+        ({ body }) => {
+          switch (body.operationName) {
+            case "GetConsistencyTokenFields":
+              return data({
+                __type: { fields: [{ name: "indexBarrier" }] },
+                mutations: {
+                  fields: [
+                    "createDocumentWithBarrier",
+                    "deleteDocumentWithBarrier",
+                    "combineIndexBarriers",
+                  ].map((name) => ({ name })),
+                },
+              });
+            case "CreateDocumentWithBarrier":
+              return data({
+                createDocumentWithBarrier: {
+                  document: wireDocument("doc-new", MODEL_TYPE),
+                  indexBarrier: "created",
+                },
+              });
+            case "DeleteDocumentWithBarrier":
+              return data({
+                deleteDocumentWithBarrier: { indexBarrier: "deleted" },
+              });
+            case "ExecuteBatchWithBarrier":
+              return data({
+                executeBatch: {
+                  jobs: [{ key: "create", job: job("doc-new", "created") }],
+                },
+              });
+            case "MutateDocumentAsyncWithBarrier":
+              return data({ mutateDocumentAsync: job("drive-1", filed) });
+            case "GetJobStatusWithBarrier":
+              return data({ jobStatus: job("drive-1", filed) });
+            case "CombineIndexBarriers":
+              return data({ combineIndexBarriers: { indexBarrier: combined } });
+          }
+        },
+      ),
+    );
+    const client = new GraphQLReactorClient({
+      url: stub.url,
+      signer: signed ? testSigner().signer : () => undefined,
+      realtime: false,
+    });
+    return { client, received: stub.received };
+  }
+
+  it.each([true, false])(
+    "retains both synchronous receipts with signer=%s",
+    async (signed) => {
+      const { client, received } = await prepare({ signed });
+      const create = await client.write.create(modelDocument("doc-new"));
+      expect((await create.readable).token.indexBarrier).toBe("created");
+      expect((await create.written).job.consistencyToken.indexBarrier).toBe(
+        "created",
+      );
+      const deletion = await client.write.deleteDocument("doc-new");
+      expect((await deletion.readable).token.indexBarrier).toBe("deleted");
+      expect((await deletion.written).job.consistencyToken.indexBarrier).toBe(
+        "deleted",
+      );
+      expect(
+        sent(
+          received,
+          signed ? "ExecuteBatchWithBarrier" : "CreateDocumentWithBarrier",
+        ),
+      ).toHaveLength(1);
+      const [request] = sent(received, "DeleteDocumentWithBarrier");
+      expect(
+        Object.hasOwn(request.body.variables as object, "signedDelete"),
+      ).toBe(signed);
+      expect(sent(received, "CreateDocument")).toHaveLength(0);
+      expect(sent(received, "DeleteDocument")).toHaveLength(0);
+    },
+  );
+
+  it("combines the file's creation and filing proofs on the same drive without sending coordinates", async () => {
+    const { client, received } = await prepare();
+    const handle = await client.write.drives.addFile(
+      "drive-1",
+      modelDocument("doc-new"),
+      "folder",
+    );
+    expect((await handle.readable).token.indexBarrier).toBe("both");
+    expect((await handle.written).job.consistencyToken.indexBarrier).toBe(
+      "both",
+    );
+    const [request] = sent(received, "CombineIndexBarriers");
+    expect(request.headers["drive-id"]).toBe("drive-1");
+    expect(request.body.variables).toEqual({
+      formatVersion: 1,
+      references: ["created", "filed"],
+    });
+  });
+
+  it("withholds a partial proof when filing returned no barrier", async () => {
+    const { client, received } = await prepare({ filed: null });
+    const handle = await client.write.create(
+      modelDocument("doc-new"),
+      "drive-1",
+    );
+    expect((await handle.readable).token).not.toHaveProperty("indexBarrier");
+    expect(sent(received, "CombineIndexBarriers")).toHaveLength(0);
+  });
+
+  it("never repeats either write after an uncertain combined receipt", async () => {
+    const { client, received } = await prepare({ combined: null });
+    await expect(
+      client.write.create(modelDocument("doc-new"), "drive-1"),
+    ).rejects.toMatchObject({
+      code: "INDEX_UNAVAILABLE",
+      retryable: false,
+      repair: "checkOutcome",
+    });
+    expect(sent(received, "ExecuteBatchWithBarrier")).toHaveLength(1);
+    expect(sent(received, "MutateDocumentAsyncWithBarrier")).toHaveLength(1);
+    expect(sent(received, "CombineIndexBarriers")).toHaveLength(1);
   });
 });
