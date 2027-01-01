@@ -1,6 +1,7 @@
 import type {
   IDriveClient,
   IDriveWriteClient,
+  IModelIndexClient,
   IReactorClient,
   IReactorWriteClient,
 } from "@powerhousedao/reactor";
@@ -318,6 +319,9 @@ describe("reactor clients", () => {
       WriteHalfMethods | "drives"
     >();
     expectTypeOf<ReactorClient["write"]>().not.toHaveProperty("rename");
+    expectTypeOf<ReactorClient["write"]>().not.toHaveProperty(
+      "combineWriteTokens",
+    );
     expectTypeOf<ReactorReadClient>().not.toHaveProperty("write");
   });
 
@@ -364,7 +368,10 @@ describe("ctx.reactor follows the declaration", () => {
       props: {},
       run(ctx) {
         expectTypeOf<keyof typeof ctx.reactor>().toEqualTypeOf<
-          ReadMethods | "drives" | "query"
+          ReadMethods | "drives" | "query" | "queryIndex"
+        >();
+        expectTypeOf(ctx.reactor.queryIndex).toEqualTypeOf<
+          IModelIndexClient["queryIndex"]
         >();
         expectTypeOf<
           Extract<keyof typeof ctx.reactor, WriteMethods>

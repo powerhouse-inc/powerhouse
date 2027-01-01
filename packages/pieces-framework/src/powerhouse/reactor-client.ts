@@ -3,6 +3,8 @@
 import type {
   IDriveClient,
   IDriveWriteClient,
+  IModelIndexClient,
+  IndexError,
   IReactorClient,
   IReactorWriteClient,
 } from "@powerhousedao/reactor";
@@ -53,6 +55,9 @@ export type RefusedMethods =
   | "getJobStatus"
   | "waitForJob"
   | "subscribe"
+  | "inspectIndexes"
+  | "explainIndex"
+  | "subscribeIndex"
   | "loadBatch"
   | "evaluateActions"
   | "isDocumentIdTaken"
@@ -80,6 +85,7 @@ export type DriveWriteHalfMethods = "addFile" | "addFolder";
 
 // The write half's methods offered to no piece; the host throws for them.
 export type RefusedWriteHalfMethods =
+  | "combineWriteTokens"
   | "isDocumentIdTaken"
   | "describe"
   | "evaluateActions"
@@ -117,7 +123,12 @@ export type Listed<T extends never> = T;
 // The members of a client that no list names.
 export type UnlistedMethods<C> = Exclude<
   keyof C,
-  ReadMethods | WriteMethods | RefusedMethods | "drives" | "write"
+  | ReadMethods
+  | WriteMethods
+  | RefusedMethods
+  | "queryIndex"
+  | "drives"
+  | "write"
 >;
 export type ListedClient = Listed<UnlistedMethods<IReactorClient>>;
 export type UnlistedWriteHalfMethods<C> = Exclude<
@@ -152,11 +163,20 @@ export interface IndexQueryRequest {
 
 export interface IndexQueryResult {
   data?: Record<string, unknown> | null;
-  errors?: { message: string }[];
+  errors?: IndexQueryIssue[];
+}
+
+export interface IndexQueryIssue {
+  readonly message: string;
+  readonly path?: readonly (string | number)[];
+  readonly extensions?: Omit<IndexError, "message">;
 }
 
 /** The read-model query a piece with reactor access may run. */
-export interface IndexQueryMethods {
+export interface IndexQueryMethods extends Pick<
+  IModelIndexClient,
+  "queryIndex"
+> {
   query(
     request: IndexQueryRequest,
     signal?: AbortSignal,

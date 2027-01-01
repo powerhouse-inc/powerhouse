@@ -25,6 +25,7 @@ export type {
   DriveReadMethods,
   DriveWriteHalfMethods,
   DriveWriteMethods,
+  IndexQueryIssue,
   IndexQueryMethods,
   IndexQueryRequest,
   IndexQueryResult,
