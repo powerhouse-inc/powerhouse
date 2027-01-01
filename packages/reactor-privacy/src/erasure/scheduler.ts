@@ -61,7 +61,8 @@ export type ErasureSchedulerOptions = {
   deploymentSecret: DeploymentSecret;
   /** The signer the reactor's executor signs purge markers with. */
   signer: ISigner | undefined;
-  purges: Pick<DocumentPurgeService, "enqueuePurge">;
+  purges: Pick<DocumentPurgeService, "enqueuePurge"> &
+    Partial<Pick<DocumentPurgeService, "erasureComplete" | "erasureConfirmed">>;
   jobs: Pick<IJobTracker, "getJobStatus">;
   /** A purge's completion starts the next tick, so purges run back to back. */
   eventBus?: IEventBus;
@@ -725,6 +726,11 @@ export class ErasureScheduler {
     tombstone: Tombstone,
     from: ErasureItemStatus,
   ): Promise<void> {
+    if (
+      this.options.purges.erasureConfirmed &&
+      !(await this.options.purges.erasureConfirmed(item.documentId))
+    )
+      return;
     const moved = await this.transition(item, from, "purged", {
       markerOrdinal: tombstone.ordinal,
       lastError: null,
@@ -807,6 +813,11 @@ export class ErasureScheduler {
       throw failed instanceof Error ? failed : new Error(messageOf(failed));
     }
 
+    if (
+      this.options.purges.erasureComplete &&
+      !(await this.options.purges.erasureComplete(item.documentId))
+    )
+      return;
     if (await this.transition(item, "purged", "erased", { lastError: null })) {
       item.status = "erased";
     }

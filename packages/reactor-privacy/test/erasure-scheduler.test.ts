@@ -41,6 +41,70 @@ import { failingInitChannels, settled } from "./utils/reactor.js";
 afterEach(teardown);
 
 describe("erasure scheduling [Postgres]", () => {
+  it("waits for durable journal confirmation before purged even after a scheduler restart", async () => {
+    const e = await setup({ markerGraceMs: 1 });
+    const documentId = await createDoc(e);
+    await remove(e, documentId);
+    const { requestId } = await e.service.request([documentId], {
+      requestedBy: ADMIN,
+    });
+    const hold = vi
+      .spyOn(e.host.module.documentPurgeService, "erasureConfirmed")
+      .mockResolvedValue(false);
+    await tickUntil(e, "journal request", () =>
+      Promise.resolve(hold.mock.calls.length > 0),
+    );
+    expect((await item(e, requestId, documentId)).status).toBe("purging");
+    await restart(e, { markerGraceMs: 1 });
+    const resumed = vi
+      .spyOn(e.host.module.documentPurgeService, "erasureConfirmed")
+      .mockResolvedValue(false);
+    e.advance(HOUR);
+    await e.scheduler.tick();
+    expect(resumed).toHaveBeenCalledWith(documentId);
+    expect((await item(e, requestId, documentId)).status).toBe("purging");
+    resumed.mockRestore();
+    await tickUntil(e, "erased", statusIs(e, requestId, documentId, "erased"));
+  });
+
+  it("keeps a purge pending until the history adapter confirms erasure even after marker grace", async () => {
+    const e = await setup({ markerGraceMs: 1 });
+    const documentId = await createDoc(e);
+    await remove(e, documentId);
+    const { requestId } = await e.service.request([documentId], {
+      requestedBy: ADMIN,
+    });
+    const db = e.host.module.database.withSchema("reactor");
+    await db
+      .insertInto("IndexHistoryPurge")
+      .values({
+        documentId,
+        requestId,
+        tenant: "default",
+        adapter: "archive",
+        version: 1,
+        revision: "one",
+        incarnation: "a",
+      })
+      .execute();
+    await tickUntil(e, "purged", statusIs(e, requestId, documentId, "purged"));
+    e.advance(HOUR);
+    await e.scheduler.tick();
+    expect((await item(e, requestId, documentId)).status).toBe("purged");
+    await db
+      .deleteFrom("IndexHistoryPurge")
+      .where("documentId", "=", documentId)
+      .execute();
+    await tickUntil(e, "erased", statusIs(e, requestId, documentId, "erased"));
+    expect(
+      await db
+        .selectFrom("IndexErasure")
+        .selectAll()
+        .where("documentId", "=", documentId)
+        .execute(),
+    ).toEqual([]);
+  });
+
   it("refuses to start with no reactor signer", async () => {
     const e = await setup();
     expect(() =>
