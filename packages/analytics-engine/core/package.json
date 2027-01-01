@@ -27,11 +27,11 @@
     "test": "vitest --run"
   },
   "dependencies": {
+    "@types/luxon": "catalog:",
     "luxon": "catalog:",
     "@powerhousedao/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/luxon": "catalog:",
     "vitest": "catalog:",
     "tsdown": "catalog:"
   },
