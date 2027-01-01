@@ -21,7 +21,7 @@ import type {
   IKeyframeStore,
   IOperationStore,
 } from "../storage/interfaces.js";
-import { passthroughKeyframeStore } from "./passthrough-keyframe-store.js";
+import { passthroughKeyframeStore } from "../storage/passthrough-keyframe-store.js";
 import type {
   IDocumentIntegrityService,
   KeyframeValidationIssue,

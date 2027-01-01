@@ -151,6 +151,8 @@ export class DocumentModelResolver implements IDocumentModelResolver {
         `Loader source resolved no module for document type: ${documentType}`,
       );
     }
+    if (resolved.indexPackages)
+      this.registry.registerIndexPackages?.(...resolved.indexPackages);
     const results = this.registry.registerModules(...resolved.modules);
     for (const result of results) {
       if (

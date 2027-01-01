@@ -1,3 +1,10 @@
+import { canonicalIndexJson, IndexSelectorHistory } from "document-model";
+import {
+  appendIndexPackages,
+  assertSameIndexExports,
+  readIndexPackage,
+  type ModelIndexPackage,
+} from "../indexes/catalog.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -18,11 +25,113 @@ import type {
   RegistrationResult,
 } from "./interfaces.js";
 
+function selectorReceipts() {
+  const digests = new Set<string>();
+  const listeners = new Set<(digest: string) => void>();
+  return {
+    record(digest: string) {
+      if (digests.has(digest)) return;
+      digests.add(digest);
+      for (const notify of listeners) notify(digest);
+    },
+    stream: {
+      has: (digest: string) => digests.has(digest),
+      subscribe(notify: (digest: string) => void) {
+        // Disconnecting a tab cannot stop delivery to other subscribers.
+        const deliver = (digest: string) => {
+          try {
+            notify(digest);
+          } catch {
+            listeners.delete(deliver);
+          }
+        };
+        listeners.add(deliver);
+        for (const digest of digests) {
+          deliver(digest);
+          if (!listeners.has(deliver)) break;
+        }
+        return () => {
+          listeners.delete(deliver);
+        };
+      },
+    },
+  };
+}
+
 /**
  * In-memory implementation of the IDocumentModelRegistry interface.
  * Manages document model modules with version-aware storage and upgrade manifest support.
  */
 export class DocumentModelRegistry implements IDocumentModelRegistry {
+  private packages: ModelIndexPackage[] = [];
+  private revisions = new IndexSelectorHistory();
+  private readonly refusals = selectorReceipts();
+  private readonly approvals = selectorReceipts();
+  readonly selectorRefusals = this.refusals.stream;
+  readonly selectorApprovals = this.approvals.stream;
+
+  recordSelectorRefusal(digest: string) {
+    this.refusals.record(digest);
+  }
+
+  recordSelectorApproval(digest: string) {
+    this.approvals.record(digest);
+  }
+
+  private readonly catalogListeners = new Set<() => void>();
+  onCatalogChanged(callback: () => void) {
+    this.catalogListeners.add(callback);
+    return () => {
+      this.catalogListeners.delete(callback);
+    };
+  }
+
+  private catalogChanged() {
+    for (const listener of this.catalogListeners) listener();
+  }
+  registerIndexPackages(...sources: ModelIndexPackage[]): void {
+    if (sources.length) this.replaceIndexPackages([], sources);
+  }
+
+  replaceIndexPackages(
+    previous: readonly ModelIndexPackage[],
+    sources: readonly ModelIndexPackage[],
+  ): void {
+    const removed = new Set(previous.map((pkg) => canonicalIndexJson(pkg)));
+    const retained = this.packages.filter(
+      (pkg) => !removed.has(canonicalIndexJson(pkg)),
+    );
+    const incoming = sources.flatMap(
+      (source) => readIndexPackage(source.packageName, { ...source }) ?? [],
+    );
+    const next = appendIndexPackages(retained, incoming);
+    if (
+      next.length === this.packages.length &&
+      next.every(
+        (pkg, i) =>
+          pkg === this.packages[i] ||
+          canonicalIndexJson(pkg) === canonicalIndexJson(this.packages[i]),
+      )
+    )
+      return;
+    this.revisions = this.revisions.withPackages(next, {
+      refused: this.selectorRefusals,
+      approved: this.selectorApprovals,
+    });
+    this.packages = next;
+    this.catalogChanged();
+  }
+
+  unregisterIndexPackages(...names: string[]): void {
+    const selected = this.packages.filter((pkg) =>
+      names.includes(pkg.packageName),
+    );
+    if (selected.length) this.replaceIndexPackages(selected, []);
+  }
+  getIndexPackages(): readonly ModelIndexPackage[] {
+    return [...this.packages];
+  }
+
   private modules: DocumentModelModule<any>[] = [];
   private manifests: UpgradeManifest<readonly number[]>[] = [];
 
@@ -40,11 +149,13 @@ export class DocumentModelRegistry implements IDocumentModelRegistry {
           const existingVersion = existing.version ?? 1;
 
           if (existingType === documentType && existingVersion === version) {
+            assertSameIndexExports(existing, module);
             throw new DuplicateModuleError(documentType, version);
           }
         }
 
         this.modules.push(module);
+        this.catalogChanged();
         return { status: "success" as const, item: module };
       } catch (error) {
         return {
@@ -73,6 +184,7 @@ export class DocumentModelRegistry implements IDocumentModelRegistry {
       );
     }
 
+    this.catalogChanged();
     return allFound;
   }
 
@@ -111,6 +223,8 @@ export class DocumentModelRegistry implements IDocumentModelRegistry {
   clear(): void {
     this.modules = [];
     this.manifests = [];
+    this.packages = [];
+    this.catalogChanged();
   }
 
   getSupportedVersions(documentType: string): number[] {

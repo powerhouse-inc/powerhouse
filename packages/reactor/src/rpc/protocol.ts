@@ -1,3 +1,4 @@
+import type { IndexError } from "document-model";
 import type { RejectedOperationOutcome } from "@powerhousedao/shared/document-model";
 import type { JobInfo, SubmittedActionResult } from "../shared/types.js";
 import type { RemoteFilter } from "../sync/types.js";
@@ -5,6 +6,7 @@ import type { RemoteFilter } from "../sync/types.js";
 export type CorrelationId = string;
 
 export type ErrorInfo = {
+  indexError?: IndexError;
   name: string;
   message: string;
   stack?: string;
@@ -44,6 +46,12 @@ export type RpcSubscribe = {
   view?: unknown;
 };
 
+export type RpcIndexEvent = {
+  k: "index-event";
+  id: CorrelationId;
+  error?: IndexError;
+};
+
 export type RpcEvent = { k: "event"; id: CorrelationId; change: unknown };
 
 export type RpcUnsub = { k: "unsub"; id: CorrelationId };
@@ -51,10 +59,9 @@ export type RpcUnsub = { k: "unsub"; id: CorrelationId };
 export type RpcNextPage = { k: "page"; id: CorrelationId; token: string };
 
 // Bumped when the tab<->owner wire protocol changes incompatibly; a tab whose
-// version differs from the owner's baseline is told to reload. 4: the client
-// halves are served as `read.*` and `write.*` methods, and write results carry
-// handles in their wire form.
-export const RPC_PROTOCOL_VERSION = 4;
+// version differs from the owner's baseline is told to reload. Version 5
+// requires an owner clock sample before a timed relational operation.
+export const RPC_PROTOCOL_VERSION = 5;
 
 /**
  * A write handle as a `write.*` method returns it over the wire: what
@@ -64,6 +71,7 @@ export const RPC_PROTOCOL_VERSION = 4;
  */
 export type WireWriteHandle = {
   kind: "write-handle";
+  receiptId?: string;
   jobId: string;
   jobIds: string[];
   documentId: string;
@@ -89,7 +97,10 @@ export type WireBatchWriteHandle = {
  * `__reactor_worker__/packages/` in production.
  */
 export type WorkerPackageSource = {
+  /** Stable reload slot across builds of the same local project. */
   name: string;
+  /** Declared package name if the slot uses an alias. */
+  packageName?: string;
   version?: string;
   url: string;
 };
@@ -109,6 +120,8 @@ export type RpcHello = {
   version: VersionFingerprint;
   construct?: unknown;
   packages?: string[];
+  /** Connect may lend an isolated selector worker after version negotiation. */
+  selectorPort?: MessagePort;
 };
 
 export type RpcRegisterPackages = {
@@ -185,7 +198,10 @@ export type MethodCallMessage<K extends OpKind> = {
 // {driveId,branch} over postMessage and is rehydrated tab-side).
 export type RpcSyncOp = MethodCallMessage<"sync-op">;
 
-export type RpcDbOp = MethodCallMessage<"db-op">;
+export type RpcDbOp = MethodCallMessage<"db-op"> & {
+  /** Deadline on the owner's performance timeline, including time queued on the port. */
+  expiresAtMs?: number;
+};
 
 export type RpcInspectorOp = MethodCallMessage<"inspector-op">;
 
@@ -232,16 +248,35 @@ export type RpcLiveUnsub = { k: "unsub-live"; id: CorrelationId };
 // Liveness heartbeat. The tab pings; the owner answers synchronously (even
 // mid-build/mid-migration) so a silently-evicted worker is detectable. The pong
 // echoes ownerId/bootedAtMs so a respawned (different) instance is identifiable.
-export type RpcPing = { k: "ping"; id: CorrelationId };
+export type RpcPing = {
+  k: "ping";
+  id: CorrelationId;
+  /** Request the owner's time base before posting timed database operations. */
+  databaseClock?: true;
+  /** Watch the Web Lock held by this tab until it leaves. */
+  watchTab?: true;
+  /** Ask the worker to hold a matching lifetime lock until port disposal. */
+  watchWorker?: true;
+};
 
 export type RpcPong = {
   k: "pong";
   id: CorrelationId;
+  watchWorker?: true;
+  /** Owner timeOrigin + now, sampled immediately before replying. */
+  workerTimeMs?: number;
   ownerId: string;
   bootedAtMs: number;
 };
 
+/** A client is permanently relinquishing this transport and its subscriptions. */
+export type RpcDisconnect = { k: "disconnect" };
+/** A cached tab retains its heap. Pause delivery until its pageshow. */
+export type RpcPageCache = { k: "suspend" | "resume" };
+
 export type ClientMessage =
+  | RpcDisconnect
+  | RpcPageCache
   | RpcRequest
   | RpcAbort
   | RpcSubscribe
@@ -267,6 +302,10 @@ export type OwnerMessage =
   | RpcSubError
   | RpcLiveError
   | RpcEvent
+  | RpcIndexEvent
+  | { k: "worker-open"; ownerId: string }
+  | { k: "selector-refused"; artifactDigest: string }
+  | { k: "selector-approved"; artifactDigest: string }
   | RpcReload
   | RpcBusEvent
   | RpcLiveEvent

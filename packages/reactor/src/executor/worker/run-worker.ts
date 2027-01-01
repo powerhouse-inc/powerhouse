@@ -13,7 +13,10 @@ import {
   type BuildWorkerExecutorOptions,
   type WorkerExecutorStack,
 } from "./build-worker-executor.js";
-import { createForwardingLogger } from "./forwarding-logger.js";
+import {
+  createForwardingLogger,
+  forwardWorkerErrors,
+} from "./forwarding-logger.js";
 import { defaultLoadFactory, loadDocumentModelSpec } from "./load-spec.js";
 import type {
   DbConfig,
@@ -176,34 +179,7 @@ export function runWorker(
     pendingPoolSamples = [];
   }
 
-  process.on("uncaughtException", (err: unknown) => {
-    try {
-      post({
-        type: "log",
-        level: "error",
-        message: "worker uncaughtException",
-        args: [errorToInfo(err)],
-        timestamp: Date.now(),
-      });
-    } catch {
-      // nothing left to do
-    }
-    throw err;
-  });
-
-  process.on("unhandledRejection", (reason: unknown) => {
-    try {
-      post({
-        type: "log",
-        level: "error",
-        message: "worker unhandledRejection",
-        args: [errorToInfo(reason)],
-        timestamp: Date.now(),
-      });
-    } catch {
-      // nothing left to do
-    }
-  });
+  const detachErrors = forwardWorkerErrors(logger, "worker");
 
   async function handleInit(msg: InitMessage): Promise<void> {
     workerId = msg.workerId;
@@ -419,6 +395,11 @@ export function runWorker(
   }
 
   parentPort.on("message", handleParentMessage);
+  parentPort.once("close", () => {
+    parentPort.off("message", handleParentMessage);
+    detachErrors();
+    stopPoolReporter();
+  });
 
   // Test-only exports surfaced on a side-channel for unit tests that drive
   // the message loop directly without a real worker_threads parent.

@@ -1,3 +1,10 @@
+import {
+  localWriter,
+  isIndexStoreCurrent,
+  guardLocalEpoch,
+  unavailable,
+} from "../indexes/recovery/fence.js";
+import { declareIndexWriter } from "../indexes/writer.js";
 import type {
   DocumentOperations,
   OperationWithContext,
@@ -23,6 +30,11 @@ import {
   identityFromDocumentState,
   resolvableSlug,
 } from "../shared/document-identity.js";
+import {
+  recordFirstSeed,
+  snapshotMetadata,
+  sourceVersion,
+} from "../indexes/provenance.js";
 import { DOCUMENT_VIEW_READ_MODEL } from "./names.js";
 import type {
   ConsistencyToken,
@@ -31,7 +43,6 @@ import type {
 } from "../shared/types.js";
 import {
   DocumentExistence,
-  type DocumentRevisions,
   type IDocumentView,
   type IOperationStore,
   type ViewFilter,
@@ -174,6 +185,9 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
     fenced?: Transaction<DocumentViewDatabase>,
   ): Promise<void> {
     const write = async (trx: Transaction<Database>) => {
+      const writer = localWriter(this._db);
+      if (writer) await guardLocalEpoch(this._db, trx);
+      let writerDeclared = false;
       for (const item of items) {
         const { operation, context } = item;
         // Its rows went in the purge transaction; the marker writes none back.
@@ -208,6 +222,13 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
           );
         }
 
+        if (!writerDeclared) {
+          await declareIndexWriter(
+            trx,
+            items.map((item) => item.context.documentId),
+          );
+          writerDeclared = true;
+        }
         const operationType = operation.action.type;
 
         // A refused operation holds its index and changes nothing, so it must
@@ -286,6 +307,10 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
           continue;
         }
 
+        const migrated =
+          !denied &&
+          operationType === "UPGRADE_DOCUMENT" &&
+          fullState.__migrated === true;
         let scopesToIndex: Array<[string, unknown]>;
 
         if (operationType === "CREATE_DOCUMENT") {
@@ -303,8 +328,7 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
             initialState?: unknown;
           };
           const scopesVouchedFor =
-            fullState.__migrated === true ||
-            upgradeInput.initialState !== undefined;
+            migrated || (!denied && upgradeInput.initialState !== undefined);
           delete fullState.__migrated;
 
           scopesToIndex = scopesVouchedFor
@@ -363,6 +387,7 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
               "name",
               "isDeleted",
               "snapshotVersion",
+              "metadata",
               "lastOperationOrdinal",
             ])
             .$if(needsExistingContent, (qb) => qb.select("content"))
@@ -379,6 +404,43 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
             continue;
           }
 
+          let firstSeed = false;
+          if (
+            !existingSnapshot &&
+            (scopeName === "global" || scopeName === "local") &&
+            operationType !== "UPGRADE_DOCUMENT"
+          ) {
+            if (denied || operation.error !== undefined) continue;
+            const creation = await trx
+              .selectFrom("DocumentSnapshot")
+              .select(["id", "metadata"])
+              .where("documentId", "=", documentId)
+              .where("branch", "=", branch)
+              .where("scope", "=", "document")
+              .where("lastOperationOrdinal", "<=", ordinal)
+              .forUpdate()
+              .executeTakeFirst();
+            const marked = recordFirstSeed(creation?.metadata, scopeName);
+            if (creation && marked) {
+              firstSeed =
+                marked.indexSource.executed ===
+                sourceVersion(fullState.document);
+              await trx
+                .updateTable("DocumentSnapshot")
+                .set({ metadata: marked })
+                .where("id", "=", creation.id)
+                .execute();
+            }
+          }
+          const metadata = snapshotMetadata(
+            scopeName,
+            existingSnapshot,
+            fullState.document,
+            operation.action,
+            denied || operation.error !== undefined,
+            migrated,
+            firstSeed,
+          );
           const newState = scopeState as Record<string, unknown>;
 
           let slug: string | null = existingSnapshot?.slug ?? null;
@@ -453,6 +515,7 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
                 lastUpdatedAt: new Date(),
                 snapshotVersion: existingSnapshot.snapshotVersion + 1,
                 content: newState,
+                metadata,
                 slug,
                 name,
               })
@@ -476,7 +539,7 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
               lastOperationHash: hash,
               lastOperationOrdinal: ordinal,
               identifiers: null,
-              metadata: null,
+              metadata,
               deletedAt: null,
             };
 
@@ -484,6 +547,7 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
           }
         }
       }
+      if (writer && !isIndexStoreCurrent(this._db)) unavailable();
     };
 
     if (fenced) {
@@ -601,16 +665,23 @@ export class KyselyDocumentView extends BaseReadModel implements IDocumentView {
     }
 
     const foundDocumentIds = [...snapshotsByDocId.keys()];
-    const revisionResults = await Promise.all(
-      foundDocumentIds.map((docId) =>
-        this.operationStore.getRevisions(docId, branch, signal),
-      ),
-    );
-
-    const revisionsByDocId = new Map<string, DocumentRevisions>();
-    for (let i = 0; i < foundDocumentIds.length; i++) {
-      revisionsByDocId.set(foundDocumentIds[i], revisionResults[i]);
-    }
+    const revisionsByDocId = this.operationStore.getRevisionsMany
+      ? await this.operationStore.getRevisionsMany(
+          foundDocumentIds,
+          branch,
+          signal,
+        )
+      : new Map(
+          await Promise.all(
+            foundDocumentIds.map(
+              async (id) =>
+                [
+                  id,
+                  await this.operationStore.getRevisions(id, branch, signal),
+                ] as const,
+            ),
+          ),
+        );
 
     if (signal?.aborted) {
       throw new Error("Operation aborted");

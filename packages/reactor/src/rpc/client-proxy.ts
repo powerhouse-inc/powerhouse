@@ -1,4 +1,11 @@
-import type { DocumentChangeEvent, IReactorClient } from "../client/types.js";
+import { remoteIndexClient } from "./indexes.js";
+import { IndexQueryError } from "document-model";
+import { combineWriteReceipts } from "../client/internal/handles.js";
+import type {
+  DocumentChangeEvent,
+  IReactorClient,
+  WriteReceipt,
+} from "../client/types.js";
 import type { IDocumentModelRegistry } from "../registry/index.js";
 import type {
   ConsistencyToken,
@@ -9,7 +16,7 @@ import type {
 } from "../shared/types.js";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { normalizeDocumentModelVersion } from "@powerhousedao/shared/document-model/version";
-import { fromErrorInfo } from "./error-info.js";
+import { fromErrorInfo, toErrorInfo } from "./error-info.js";
 import type { MessageRouter } from "./message-router.js";
 import { rehydratePage } from "./paging.js";
 import { createCorrelatedSubscriptions } from "./subscription.js";
@@ -72,6 +79,14 @@ export function createReactorClientProxy(
   });
 
   const call = (method: string, args: unknown[]): Promise<unknown> => {
+    const managed =
+      method.startsWith("index.") ||
+      method === "writeBarrier" ||
+      method === "writeReceipt";
+    if (managed && !router.connected)
+      return Promise.reject(
+        new IndexQueryError("INDEX_UNAVAILABLE", method === "writeReceipt"),
+      );
     let abortAt: number | undefined;
     for (let i = 0; i < args.length; i++) {
       if (isAbortSignal(args[i])) {
@@ -88,22 +103,60 @@ export function createReactorClientProxy(
       {
         transform: rehydrate,
         setup: (id) => {
+          const release = managed
+            ? router.rejectOnDisconnect(
+                id,
+                toErrorInfo(
+                  new IndexQueryError(
+                    "INDEX_UNAVAILABLE",
+                    method === "writeReceipt",
+                  ),
+                ),
+              )
+            : undefined;
           if (abortAt === undefined) {
-            return;
+            return release;
           }
           const signal = args[abortAt] as AbortSignal;
-          const sendAbort = () => router.post({ k: "abort", targetId: id });
+          const sendAbort = () => {
+            if (managed)
+              router.cancelRequest(
+                id,
+                new IndexQueryError("INDEX_TIMEOUT", method === "writeReceipt"),
+              );
+            try {
+              router.post({ k: "abort", targetId: id });
+            } catch {
+              // Cancellation is final locally even when the worker port is gone.
+            }
+          };
           if (signal.aborted) {
             sendAbort();
-            return;
+            return release;
           }
           signal.addEventListener("abort", sendAbort, { once: true });
-          return () => signal.removeEventListener("abort", sendAbort);
+          return () => {
+            release?.();
+            signal.removeEventListener("abort", sendAbort);
+          };
         },
       },
     );
   };
 
+  const indexes = remoteIndexClient(router, call);
+  const combineWriteTokens = (
+    tokens: readonly ConsistencyToken[],
+    signal?: AbortSignal,
+  ) =>
+    combineWriteReceipts(tokens, async (parts) => {
+      signal?.throwIfAborted();
+      const reference = await call("writeBarrier", [
+        parts.map((part) => part.indexBarrier),
+        signal,
+      ]);
+      if (typeof reference === "string") return reference;
+    });
   const subscribe = (
     search: SearchFilter,
     callback: ChangeCallback,
@@ -124,6 +177,8 @@ export function createReactorClientProxy(
   // A write's handles are rebuilt tab-side over the read half's methods; see
   // rpc/write-handles.ts for how each stage is waited for.
   const remoteHandles = new RemoteWriteHandles({
+    receipt: (id, stage, signal) =>
+      call("writeReceipt", [id, stage, signal]) as Promise<WriteReceipt>,
     waitForJob: (jobId, signal) =>
       call("read.waitForJob", [jobId, signal]) as Promise<JobInfo>,
     getJobStatus: (jobId, signal) =>
@@ -208,29 +263,30 @@ export function createReactorClientProxy(
   const half = (name: "read" | "write"): unknown => {
     const forward = name === "write" ? writeForwarder : forwarder;
     const halfDrives = drivesOf(`${name}.`, forward);
-    return new Proxy(
-      {},
-      {
-        get(_target, prop) {
-          if (typeof prop !== "string" || prop === "then") {
-            return undefined;
+    return new Proxy(name === "read" ? indexes : {}, {
+      get(_target, prop) {
+        if (typeof prop !== "string" || prop === "then") {
+          return undefined;
+        }
+        if (prop === "drives") {
+          return halfDrives;
+        }
+        if (name === "write" && prop === "combineWriteTokens")
+          return combineWriteTokens;
+        if (name === "read") {
+          if (Object.hasOwn(indexes, prop))
+            return indexes[prop as keyof typeof indexes];
+          if (prop === "subscribe") {
+            return subscribe;
           }
-          if (prop === "drives") {
-            return halfDrives;
+          const local = registryMethod(prop);
+          if (local !== undefined) {
+            return local;
           }
-          if (name === "read") {
-            if (prop === "subscribe") {
-              return subscribe;
-            }
-            const local = registryMethod(prop);
-            if (local !== undefined) {
-              return local;
-            }
-          }
-          return forward(`${name}.${prop}`);
-        },
+        }
+        return forward(`${name}.${prop}`);
       },
-    );
+    });
   };
   const read = half("read");
   const write = half("write");
@@ -243,6 +299,8 @@ export function createReactorClientProxy(
       if (prop === "drives") {
         return drives;
       }
+      if (Object.hasOwn(indexes, prop))
+        return indexes[prop as keyof typeof indexes];
       if (prop === "read") {
         return read;
       }
@@ -260,5 +318,5 @@ export function createReactorClientProxy(
     },
   };
 
-  return new Proxy({}, handler) as unknown as IReactorClient;
+  return new Proxy({ ...indexes }, handler) as unknown as IReactorClient;
 }

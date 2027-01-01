@@ -6,6 +6,8 @@ import {
   recordMigrationRelease,
   type StoreMigrationState,
 } from "../migration-floor.js";
+import { yieldToMain } from "../../shared/utils.js";
+import { StartupYield } from "../kysely/startup-yield.js";
 import type { MigrationResult } from "./types.js";
 
 export const REACTOR_SCHEMA = "reactor";
@@ -42,6 +44,20 @@ import * as migration030 from "./030_index_operation_retracts.js";
 import * as migration031 from "./031_index_created_model_protocol_versions.js";
 import * as migration032 from "./032_create_migration_release.js";
 
+import * as migration033 from "./033_create_model_indexes.js";
+
+import * as migration034 from "./034_create_index_barrier.js";
+import * as migration035 from "./035_create_index_providers.js";
+import * as migration036 from "./036_create_index_history.js";
+import * as migration037 from "./037_create_index_candidates.js";
+import * as migration038 from "./038_create_index_erasure.js";
+import * as migration039 from "./039_create_index_selector_revisions.js";
+import * as migration040 from "./040_create_index_comparison.js";
+import * as migration041 from "./041_create_index_recovery.js";
+import * as migration042 from "./042_create_index_extension_replacement.js";
+import * as migration043 from "./043_require_index_writer.js";
+import * as migration044 from "./044_create_index_local_partition.js";
+
 const migrations = {
   "001_create_operation_table": migration001,
   "002_create_keyframe_table": migration002,
@@ -75,6 +91,18 @@ const migrations = {
   "030_index_operation_retracts": migration030,
   "031_index_created_model_protocol_versions": migration031,
   "032_create_migration_release": migration032,
+  "033_create_model_indexes": migration033,
+  "034_create_index_barrier": migration034,
+  "035_create_index_providers": migration035,
+  "036_create_index_history": migration036,
+  "037_create_index_candidates": migration037,
+  "038_create_index_erasure": migration038,
+  "039_create_index_selector_revisions": migration039,
+  "040_create_index_comparison": migration040,
+  "041_create_index_recovery": migration041,
+  "042_create_index_extension_replacement": migration042,
+  "043_require_index_writer": migration043,
+  "044_create_index_local_partition": migration044,
 };
 
 class ProgrammaticMigrationProvider implements MigrationProvider {
@@ -92,6 +120,10 @@ class ProgrammaticMigrationProvider implements MigrationProvider {
  * A store below `floor` is refused before anything is changed, with a
  * `MigrationFloorError`. An empty store has nothing to migrate, so it is
  * recorded at this release as soon as its schema exists.
+ *
+ * With PGlite all application queries must share this Kysely connection
+ * provider. Raw client queries and transactions from independent drivers
+ * are outside its queue and can join the migration transaction.
  */
 export async function runMigrations(
   db: Kysely<any>,
@@ -101,6 +133,7 @@ export async function runMigrations(
 ): Promise<MigrationResult> {
   let store: StoreMigrationState;
   try {
+    db = db.withPlugin(new StartupYield());
     store = await checkMigrationFloor(db, schema, floor);
   } catch (error) {
     return {
@@ -124,6 +157,8 @@ export async function runMigrations(
     };
   }
 
+  // Kysely removes plugins during migration-table introspection.
+  await yieldToMain();
   const migrator = new Migrator({
     db: db.withSchema(schema),
     provider: new ProgrammaticMigrationProvider(),

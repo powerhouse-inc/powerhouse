@@ -9,7 +9,7 @@ import type {
   IStoreMaintenance,
   KeyframeCleanupRun,
 } from "../../src/admin/keyframe-cleanup-types.js";
-import { passthroughKeyframeStore } from "../../src/admin/passthrough-keyframe-store.js";
+import { passthroughKeyframeStore } from "../../src/storage/passthrough-keyframe-store.js";
 import { KyselyWriteCache } from "../../src/cache/kysely-write-cache.js";
 import type { Database } from "../../src/core/types.js";
 import { CatchUpPriority } from "../../src/processors/catch-up-priority.js";

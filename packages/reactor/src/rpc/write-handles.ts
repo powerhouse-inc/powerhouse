@@ -1,39 +1,31 @@
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import {
   JobBatchHandle,
+  JobSetHandle,
   jobIdsOf,
   NodeHandle,
   placeholderJob,
   WriteHandleFactory,
   type HandleReader,
   type IJobStagePort,
-  type JobSetHandle,
 } from "../client/internal/handles.js";
 import type {
   BatchWriteHandle,
   NodeWriteHandle,
   WriteHandle,
+  WriteReceipt,
 } from "../client/types.js";
 import { settlesStage, type JobStage } from "../shared/awaiter.js";
 import type { ConsistencyToken, JobInfo, ViewFilter } from "../shared/types.js";
 import type { WireBatchWriteHandle, WireWriteHandle } from "./protocol.js";
 
-/**
- * A write handle cannot cross the wire: its stages are promises and its
- * `document()` is a closure. The host sends what identifies the write (the job
- * ids, the target, a drive write's node) and the tab builds a handle of its own
- * over the read half's RPC methods:
- *
- * - `readable` is `read.waitForJob` on the host, which is the host's
- *   event-driven job awaiter (the same JOB_READ_READY subscription an
- *   in-process handle waits on), one request per job.
- * - `written` polls `read.getJobStatus` until the job reaches WRITE_READY
- *   (or later, or FAILED), backing off from 25 ms to 500 ms. The client
- *   surface has no stage wait short of READ_READY to forward to; polling keeps
- *   the wire protocol to plain method calls.
- * - `document()` is `read.get` with the receipt's token.
- */
+/** Composite and caller-bound receipts stay on the submitting host. Other stages use the ordinary job API. */
 export type RemoteReads = {
+  receipt?(
+    id: string,
+    stage: JobStage,
+    signal?: AbortSignal,
+  ): Promise<WriteReceipt>;
   waitForJob(jobId: string, signal?: AbortSignal): Promise<JobInfo>;
   getJobStatus(jobId: string, signal?: AbortSignal): Promise<JobInfo>;
   get<TDocument extends PHDocument>(
@@ -78,10 +70,19 @@ function isWireBatchWriteHandle(value: unknown): value is WireBatchWriteHandle {
   return isObject(value) && value.kind === "batch-write-handle";
 }
 
-function wireHandle(handle: WriteHandle): WireWriteHandle {
+type RegisterHandle = (handle: WriteHandle) => string;
+function wireHandle(
+  handle: WriteHandle,
+  register?: RegisterHandle,
+): WireWriteHandle {
+  const needsReceipt =
+    jobIdsOf(handle).length !== 1 ||
+    !("jobIds" in handle) ||
+    (handle instanceof JobSetHandle && handle.requiresHostReceipt);
   const nodeId = (handle as Partial<NodeWriteHandle>).nodeId;
   return {
     kind: "write-handle",
+    ...(register && needsReceipt && { receiptId: register(handle) }),
     jobId: handle.jobId,
     jobIds: [...jobIdsOf(handle)],
     documentId: handle.documentId,
@@ -95,9 +96,12 @@ function wireHandle(handle: WriteHandle): WireWriteHandle {
  * handle, a batch handle, an array of handles, or an object of handles (a
  * relationship move). Anything else passes through.
  */
-export function writeResultToWire(value: unknown): unknown {
+export function writeResultToWire(
+  value: unknown,
+  register?: RegisterHandle,
+): unknown {
   if (isWriteHandle(value)) {
-    return wireHandle(value);
+    return wireHandle(value, register);
   }
   if (isBatchWriteHandle(value)) {
     const handles: Record<string, WireWriteHandle> = {};
@@ -114,7 +118,7 @@ export function writeResultToWire(value: unknown): unknown {
     return wire;
   }
   if (Array.isArray(value) && value.length > 0 && value.every(isWriteHandle)) {
-    return value.map(wireHandle);
+    return value.map((handle) => wireHandle(handle, register));
   }
   if (isObject(value) && !Array.isArray(value)) {
     const entries = Object.entries(value);
@@ -122,7 +126,7 @@ export function writeResultToWire(value: unknown): unknown {
       return Object.fromEntries(
         entries.map(([key, handle]) => [
           key,
-          wireHandle(handle as WriteHandle),
+          wireHandle(handle as WriteHandle, register),
         ]),
       );
     }
@@ -233,16 +237,51 @@ export class RemoteWriteHandles {
     signal: AbortSignal | undefined,
   ): WriteHandle {
     const handle: WriteHandle =
-      wire.jobIds.length === 0
-        ? this.handles.settled(
-            wire.documentId,
-            wire.branch,
-            this.reader(wire.documentId),
+      wire.receiptId && this.reads.receipt
+        ? this.receiptHandle(
+            wire,
+            this.reads.receipt.bind(this.reads),
+            wire.receiptId,
+            signal,
           )
-        : this.jobHandle(wire, signal);
+        : wire.jobIds.length === 0
+          ? this.handles.settled(
+              wire.documentId,
+              wire.branch,
+              this.reader(wire.documentId),
+            )
+          : this.jobHandle(wire, signal);
     return wire.nodeId === undefined
       ? handle
       : new NodeHandle(handle, wire.nodeId);
+  }
+
+  private receiptHandle(
+    wire: WireWriteHandle,
+    fetchReceipt: NonNullable<RemoteReads["receipt"]>,
+    id: string,
+    signal?: AbortSignal,
+  ): WriteHandle {
+    let written: Promise<WriteReceipt> | undefined;
+    let readable: Promise<WriteReceipt> | undefined;
+    const read = this.reader(wire.documentId);
+    return {
+      jobId: wire.jobId,
+      documentId: wire.documentId,
+      branch: wire.branch,
+      get written() {
+        return (written ??= fetchReceipt(id, "written", signal));
+      },
+      get readable() {
+        return (readable ??= fetchReceipt(id, "readable", signal));
+      },
+      async document<T extends PHDocument>(
+        view?: ViewFilter,
+        readSignal?: AbortSignal,
+      ) {
+        return read<T>(await this.readable, view, readSignal);
+      },
+    };
   }
 
   private jobHandle(

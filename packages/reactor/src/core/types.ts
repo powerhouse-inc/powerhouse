@@ -1,3 +1,9 @@
+import type { IndexRecoveryDatabase } from "../indexes/recovery/index.js";
+import type { IndexDatabase } from "../indexes/schema.js";
+import type { IndexBarrierDatabase } from "../indexes/barrier-schema.js";
+import type { IndexSelectorRevisionDatabase } from "../indexes/selector-schema.js";
+import type { IndexProviderDatabase } from "../indexes/providers/schema.js";
+import type { IndexHistoryTables } from "../indexes/history/schema.js";
 import type { UndoRedoTargets } from "@powerhousedao/shared/document-model";
 import type {
   Action,
@@ -564,7 +570,13 @@ export type ReactorFeatures = { [key: string]: boolean };
 /**
  * Combined database type that includes all schemas
  */
-export type Database = StorageDatabase &
+export type Database = IndexRecoveryDatabase &
+  IndexDatabase &
+  IndexBarrierDatabase &
+  IndexSelectorRevisionDatabase &
+  IndexProviderDatabase &
+  IndexHistoryTables &
+  StorageDatabase &
   DocumentViewDatabase &
   DocumentIndexerDatabase;
 

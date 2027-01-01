@@ -1,3 +1,14 @@
+import {
+  reserveIndexErasure,
+  type PendingIndexErasure,
+  type ReserveIndexErasure,
+} from "../indexes/erasure-intent.js";
+import {
+  guardIndexWrite,
+  indexBarrierCapture,
+  type CaptureIndexBarrier,
+} from "../indexes/barrier.js";
+import { isIndexStoreCurrent, unavailable } from "../indexes/recovery/fence.js";
 import type { Kysely, Transaction } from "kysely";
 import type { CollectionMembershipCache } from "../cache/collection-membership-cache.js";
 import type { DocumentMetaCache } from "../cache/document-meta-cache.js";
@@ -45,6 +56,9 @@ export const NOOP_WRITE_IDENTITY_STORE: IWriteIdentityStore = {
 };
 
 export interface ExecutionStores {
+  captureIndexBarrier?: CaptureIndexBarrier;
+  reserveIndexErasure?: ReserveIndexErasure;
+  erasureConfirmation?: () => PendingIndexErasure | undefined;
   operationStore: IOperationStore;
   operationIndex: IOperationIndex;
   writeCache: IWriteCache;
@@ -111,6 +125,8 @@ export class KyselyExecutionScope implements IExecutionScope {
   ): Promise<T> {
     signal?.throwIfAborted();
     return this.db.transaction().execute(async (trx: Transaction<Database>) => {
+      await guardIndexWrite(this.db, trx);
+      let confirmation: PendingIndexErasure | undefined;
       // A shared lock keeps a live id live until commit; its re-checks are moot.
       const sharedLocked = new Set<string>();
       const liveIds = new Set<string>();
@@ -123,7 +139,12 @@ export class KyselyExecutionScope implements IExecutionScope {
         liveIds,
       );
       const scopedKeyframeStore = this.keyframeStore.withTransaction(trx);
-      return fn({
+      const result = await fn({
+        captureIndexBarrier: indexBarrierCapture(this.db, trx),
+        reserveIndexErasure: reserveIndexErasure(this.db, trx, (pending) => {
+          confirmation = pending;
+        }),
+        erasureConfirmation: () => confirmation,
         operationStore: scopedOperationStore,
         operationIndex: scopedOperationIndex,
         writeCache: this.writeCache.withScopedStores(
@@ -153,6 +174,8 @@ export class KyselyExecutionScope implements IExecutionScope {
         writeIdentity: this.writeIdentityStore.withTransaction(trx),
         purger: new KyselyDocumentPurger(trx),
       });
+      if (!isIndexStoreCurrent(this.db)) unavailable();
+      return result;
     });
   }
 }

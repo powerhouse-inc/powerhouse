@@ -2,7 +2,10 @@ import { ConsoleLogger } from "document-model";
 import type { Kysely } from "kysely";
 import type { MessagePort } from "node:worker_threads";
 import type { Database } from "../../core/types.js";
-import { createForwardingLogger } from "../../executor/worker/forwarding-logger.js";
+import {
+  createForwardingLogger,
+  forwardWorkerErrors,
+} from "../../executor/worker/forwarding-logger.js";
 import type { DbConfig } from "../../executor/worker/protocol.js";
 import { errorToInfo } from "../../executor/worker/sanitize.js";
 import type {
@@ -153,36 +156,7 @@ export function runProjectionWorker(
 
   const logger = createForwardingLogger((msg) => post({ ...msg, shardId }));
 
-  process.on("uncaughtException", (err: unknown) => {
-    try {
-      post({
-        type: "log",
-        shardId,
-        level: "error",
-        message: "projection worker uncaughtException",
-        args: [errorToInfo(err)],
-        timestamp: Date.now(),
-      });
-    } catch {
-      // nothing left to do
-    }
-    throw err;
-  });
-
-  process.on("unhandledRejection", (reason: unknown) => {
-    try {
-      post({
-        type: "log",
-        shardId,
-        level: "error",
-        message: "projection worker unhandledRejection",
-        args: [errorToInfo(reason)],
-        timestamp: Date.now(),
-      });
-    } catch {
-      // nothing left to do
-    }
-  });
+  const detachErrors = forwardWorkerErrors(logger, "projection worker");
 
   function startDepthReporter(intervalMs: number): void {
     if (intervalMs <= 0) {
@@ -408,6 +382,12 @@ export function runProjectionWorker(
   }
 
   parentPort.on("message", handleParentMessage);
+  parentPort.once("close", () => {
+    parentPort.off("message", handleParentMessage);
+    detachErrors();
+    stopPoolReporter();
+    stopDepthReporter();
+  });
 
   const harness = {
     handleParentMessage,

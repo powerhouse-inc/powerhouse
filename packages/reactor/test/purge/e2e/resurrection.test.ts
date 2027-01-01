@@ -718,10 +718,24 @@ describe("resurrection probes [Postgres]", () => {
       (
         await node.module.documentIndexer.getOutgoing("d", ["child"])
       ).results.map((edge) => edge.targetId);
-    await until("a sweep indexes the lost relationship", async () => {
-      results.push(...(await node.module.catchUp.sweepNow()));
-      return (await children()).includes("y");
-    });
+    await until(
+      "a sweep indexes the lost relationship",
+      async () => {
+        results.push(...(await node.module.catchUp.sweepNow()));
+        return (await children()).includes("y");
+      },
+      10_000,
+      async () => ({
+        children: await children(),
+        purgeOrdinal: ordinal,
+        watermark: node.module.settledWatermark.status(),
+        consumers: node.module.catchUp.status().consumers,
+        lastSweep: results.slice(
+          -node.module.catchUp.status().consumers.length,
+        ),
+        openXids: await pg.openXids(),
+      }),
+    );
 
     expect(results.filter((r) => r.blockedAt !== undefined)).toEqual([]);
     expect(await children()).toEqual(["y"]);

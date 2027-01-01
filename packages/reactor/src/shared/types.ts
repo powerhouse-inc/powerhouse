@@ -263,4 +263,6 @@ export type ConsistencyToken = {
   version: 1;
   createdAtUtcIso: string;
   coordinates: ConsistencyCoordinate[];
+  /** Origin-issued reference for managed index reads, independent of public coordinates. */
+  indexBarrier?: string;
 };

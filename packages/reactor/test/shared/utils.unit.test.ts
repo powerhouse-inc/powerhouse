@@ -26,25 +26,38 @@ describe("matchesScope", () => {
 
 describe("yieldToMain", () => {
   afterEach(() => {
-    delete (globalThis as Record<string, unknown>).scheduler;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("uses globalThis.scheduler.yield when available", async () => {
     const yieldFn = vi.fn().mockResolvedValue(undefined);
-    (globalThis as Record<string, unknown>).scheduler = { yield: yieldFn };
+    vi.stubGlobal("scheduler", { yield: yieldFn });
 
     await yieldToMain();
 
     expect(yieldFn).toHaveBeenCalledOnce();
   });
 
-  it("falls back to setTimeout(0) when scheduler is unavailable", async () => {
-    (globalThis as Record<string, unknown>).scheduler = undefined;
-    await expect(yieldToMain()).resolves.toBeUndefined();
+  it("lets I/O advance between startup steps even with the clock stopped", async () => {
+    vi.stubGlobal("scheduler", undefined);
+    vi.useFakeTimers();
+    try {
+      let done = false;
+      const turn = yieldToMain().then(() => {
+        done = true;
+      });
+      await Promise.resolve();
+      expect(done).toBe(false);
+      await turn;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("falls back when scheduler exists but has no yield", async () => {
-    (globalThis as Record<string, unknown>).scheduler = {};
+    vi.stubGlobal("scheduler", {});
     await expect(yieldToMain()).resolves.toBeUndefined();
   });
 });

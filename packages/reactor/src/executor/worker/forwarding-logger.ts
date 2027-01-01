@@ -1,6 +1,6 @@
 import type { ILogger, LoggerErrorHandler } from "document-model";
 import type { LogMessage } from "./protocol.js";
-import { sanitizeArg } from "./sanitize.js";
+import { errorToInfo, sanitizeArg } from "./sanitize.js";
 
 export function createForwardingLogger(
   post: (msg: LogMessage) => void,
@@ -54,5 +54,31 @@ export function createForwardingLogger(
     }) as LoggerErrorHandler,
     child: (childTags) =>
       createForwardingLogger(post, level, [...tags, ...childTags]),
+  };
+}
+
+export function forwardWorkerErrors(
+  logger: ILogger,
+  name: "worker" | "projection worker",
+): () => void {
+  function report(event: string, error: unknown): void {
+    try {
+      logger.error(`${name} ${event}`, errorToInfo(error));
+    } catch {
+      // A serialization failure must not replace the original worker error.
+    }
+  }
+  function uncaught(error: unknown): never {
+    report("uncaughtException", error);
+    throw error;
+  }
+  function unhandled(reason: unknown): void {
+    report("unhandledRejection", reason);
+  }
+  process.on("uncaughtException", uncaught);
+  process.on("unhandledRejection", unhandled);
+  return () => {
+    process.off("uncaughtException", uncaught);
+    process.off("unhandledRejection", unhandled);
   };
 }

@@ -148,7 +148,7 @@ const GROUP_MEMBERSHIP_SCOPE = "global";
  * version-1 policy carries on its own grant list, taken from there rather than
  * restated: raising that cap raises the read fan-out here.
  */
-const MAX_EXAMINED_REFERENCERS = MAX_AUTH_GRANTS;
+export const MAX_EXAMINED_REFERENCERS = MAX_AUTH_GRANTS;
 
 /**
  * How many referencers are probed at once. The reactor's Postgres pool size is
@@ -179,6 +179,12 @@ function authOf(document: PHDocument): PHAuthState | undefined {
   return state?.auth;
 }
 
+/** The ordered prefix of referring policies that can decide a roster read. */
+export interface GroupAudienceRead {
+  readonly groupId: string;
+  readonly documents: readonly string[];
+}
+
 /** Whether a subject may read each scope of one document. */
 export interface IReadGate {
   /**
@@ -193,6 +199,7 @@ export interface IReadGate {
     subject: AuthSubject,
     branch: string,
     signal?: AbortSignal,
+    audiences?: GroupAudienceRead[],
   ): Promise<(scope: string) => boolean>;
 
   /** Reads what one document's decision needs once, then decides per subject. */
@@ -379,8 +386,9 @@ export class ModelReadGate implements IReadGate {
     subject: AuthSubject,
     branch: string,
     signal?: AbortSignal,
+    audiences?: GroupAudienceRead[],
   ): Promise<(scope: string) => boolean> {
-    const decide = await this.prepare(document, branch, signal);
+    const decide = await this.prepare(document, branch, signal, audiences);
     return decide(subject);
   }
 
@@ -388,6 +396,7 @@ export class ModelReadGate implements IReadGate {
     document: PHDocument,
     branch: string,
     signal?: AbortSignal,
+    audiences?: GroupAudienceRead[],
   ): Promise<SubjectScopePredicate> {
     const policy = await this.ownPolicy(document, branch, signal);
 
@@ -404,6 +413,10 @@ export class ModelReadGate implements IReadGate {
       }
 
       const audience = await this.servesGroupTo(subject, referencers);
+      audiences?.push({
+        groupId: document.header.id,
+        documents: await referencers.examined(),
+      });
 
       return (scope: string) =>
         own(scope) || (audience && scope === GROUP_MEMBERSHIP_SCOPE);

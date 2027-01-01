@@ -1,4 +1,4 @@
-import type { IKeyframeStore } from "../storage/interfaces.js";
+import type { IKeyframeStore } from "./interfaces.js";
 
 export const passthroughKeyframeStore: IKeyframeStore = {
   putKeyframe: () => Promise.resolve(),

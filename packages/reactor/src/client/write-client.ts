@@ -21,7 +21,7 @@ import {
   undoRedoActions,
   undoRedoAvailabilityOf,
 } from "@powerhousedao/shared/document-model";
-import type { ILogger } from "document-model";
+import { IndexQueryError, type ILogger } from "document-model";
 import type {
   BatchExecutionRequest,
   BatchExecutionResult,
@@ -31,6 +31,7 @@ import type {
   IReactor,
   UndoRedoTargets,
 } from "../core/types.js";
+import { indexWriteBarriers } from "../indexes/host-api.js";
 import { signActions } from "../core/utils.js";
 import { buildDecisionModel } from "../decision/build-decision-model.js";
 import { SeededStateReader } from "../decision/read-gate.js";
@@ -73,6 +74,7 @@ import { ReadGating } from "./internal/gating.js";
 import {
   awaiterStagePort,
   JobBatchHandle,
+  combineWriteReceipts,
   WriteHandleFactory,
   type HandleReader,
   type JobSetHandle,
@@ -105,6 +107,7 @@ import type {
   WriteHandle,
   WriteTargetDescription,
 } from "./types.js";
+import { authSubjectFromSigner } from "../decision/auth-subject.js";
 import { withAuthScope } from "./util.js";
 
 /** A submitted execute: the accepted job and the id it was stored under. */
@@ -150,6 +153,7 @@ export class ReactorWriteClient
   private readonly handles: WriteHandleFactory;
   private readonly actionEvaluation: ActionEvaluationConfig | undefined;
   private readonly read: ReactorReadClient;
+  private readonly jobAwaiter: ReactorClientParts["jobAwaiter"];
   private readonly baseReducer: BaseReducerResolver;
   // Tail of each (document, scope, branch) undo/redo chain.
   private readonly undoRedoChains = new Map<string, Promise<unknown>>();
@@ -181,6 +185,7 @@ export class ReactorWriteClient
       parts.writeSide,
     );
     this.handles = new WriteHandleFactory(awaiterStagePort(parts.jobAwaiter));
+    this.jobAwaiter = parts.jobAwaiter;
     this.actionEvaluation = parts.actionEvaluation;
     this.read = read;
     this.drives = new DriveWriteClient(
@@ -202,6 +207,20 @@ export class ReactorWriteClient
       (options, signal) =>
         read.createProtocol.select(options, { loadModel: true }, signal),
     );
+  }
+
+  async combineWriteTokens(
+    tokens: readonly ConsistencyToken[],
+    signal?: AbortSignal,
+  ): Promise<ConsistencyToken> {
+    signal?.throwIfAborted();
+    const merged = await combineWriteReceipts(tokens, (parts) => {
+      const barriers = indexWriteBarriers(this.documentView);
+      if (!barriers) throw new IndexQueryError("INDEX_CAPABILITY_MISSING");
+      return barriers.combine(parts, this.gating.readSubject());
+    });
+    signal?.throwIfAborted();
+    return merged;
   }
 
   /**
@@ -420,7 +439,8 @@ export class ReactorWriteClient
           this.read.getDocumentModelModule(documentType),
         submit: (documentId, branch, actions, submitSignal) =>
           this.reactor.execute(documentId, branch, actions, submitSignal),
-        waitForJob: (job, waitSignal) => this.read.waitForJob(job, waitSignal),
+        waitForJob: (job, waitSignal) =>
+          this.jobAwaiter.waitForJob(job.id, waitSignal),
       },
       documentIdentifier,
       toVersion,
@@ -430,6 +450,8 @@ export class ReactorWriteClient
 
     if (outcome.kind === "unchanged") {
       const unchanged = outcome.document;
+      const barriers = indexWriteBarriers(this.documentView);
+      const indexBarrier = await barriers?.unchanged(this.gating.readSubject());
       return this.handles.settled(
         outcome.documentId,
         outcome.branch,
@@ -443,6 +465,7 @@ export class ReactorWriteClient
             { ...view, branch: receipt.branch },
             readSignal,
           ),
+        indexBarrier,
       );
     }
 
@@ -845,7 +868,7 @@ export class ReactorWriteClient
 
     const completedJobs = await Promise.all(
       Object.entries(result.jobs).map(async ([key, jobInfo]) => {
-        const completed = await this.read.waitForJob(jobInfo, signal);
+        const completed = await this.jobAwaiter.waitForJob(jobInfo.id, signal);
         return [key, completed] as const;
       }),
     );
@@ -915,27 +938,30 @@ export class ReactorWriteClient
 
     // The delete's consequences are the host's own work.
     const derived = (part: string) => derivedActionId(action.id, part);
+    const completed: JobInfo[] = [];
     for (const drive of await this.filingDocumentDrives(
       rootId,
       deletion,
       signal,
     )) {
-      await this.complete(
-        await this.reactor.executeBatch(
-          {
-            jobs: [
-              await planNodeRemoval(
-                this.hostSigner,
-                drive,
-                rootId,
-                signal,
-                derived(nodePart(drive)),
-              ),
-            ],
-          },
+      completed.push(
+        ...(await this.complete(
+          await this.reactor.executeBatch(
+            {
+              jobs: [
+                await planNodeRemoval(
+                  this.hostSigner,
+                  drive,
+                  rootId,
+                  signal,
+                  derived(nodePart(drive)),
+                ),
+              ],
+            },
+            signal,
+          ),
           signal,
-        ),
-        signal,
+        )),
       );
     }
 
@@ -963,7 +989,10 @@ export class ReactorWriteClient
       },
       signal,
     );
-    return this.submitDeletion(rootId, plans, signal);
+    return this.submitDeletion(rootId, plans, signal, {
+      completed,
+      subject: { address: signer.user.address, key: signer.app.key },
+    });
   }
 
   async deleteDocuments(
@@ -1246,6 +1275,10 @@ export class ReactorWriteClient
     rootId: string,
     plans: ExecutionJobPlan[],
     signal: AbortSignal | undefined,
+    signed?: {
+      readonly subject: AuthSubject;
+      readonly completed: readonly JobInfo[];
+    },
   ): Promise<WriteHandle> {
     const batchResult = await this.reactor.executeBatch(
       { jobs: plans },
@@ -1254,6 +1287,31 @@ export class ReactorWriteClient
 
     const jobs = Object.values(batchResult.jobs);
     const rootJob = batchResult.jobs[deletePlanKey(rootId)] ?? jobs[0];
+    const barriers = signed && indexWriteBarriers(this.documentView);
+    const bindReceipts =
+      signed && barriers
+        ? async (settled: readonly JobInfo[]) => {
+            const root = settled.find((job) => job.id === rootJob.id);
+            if (!root) throw new IndexQueryError("INDEX_UNAVAILABLE");
+            const derived = [
+              ...signed.completed,
+              ...settled.filter((job) => job !== root),
+            ];
+            const merged = await combineWriteReceipts(
+              [root, ...derived].map((job) => job.consistencyToken),
+              ([primary, ...parts]) =>
+                barriers.combineSignedDelete(
+                  signed.subject,
+                  primary.indexBarrier!,
+                  authSubjectFromSigner(this.hostSigner),
+                  parts.map((part) => part.indexBarrier!),
+                ),
+            );
+            return merged.indexBarrier
+              ? { ...root.consistencyToken, indexBarrier: merged.indexBarrier }
+              : merged;
+          }
+        : undefined;
     return this.handles.forJobs(
       rootJob.id,
       jobs,
@@ -1261,6 +1319,7 @@ export class ReactorWriteClient
       "main",
       signal,
       this.readerById(rootId),
+      bindReceipts,
     );
   }
 
@@ -1359,15 +1418,18 @@ export class ReactorWriteClient
   private async complete(
     batch: BatchExecutionResult,
     signal: AbortSignal | undefined,
-  ): Promise<void> {
+  ): Promise<JobInfo[]> {
+    const completed: JobInfo[] = [];
     for (const job of Object.values(batch.jobs)) {
-      const settled = await this.read.waitForJob(job, signal);
+      const settled = await this.jobAwaiter.waitForJob(job.id, signal);
       if (settled.status === JobStatus.FAILED) {
         throw new Error(
           settled.error?.message ?? `Job ${settled.id} of the delete failed`,
         );
       }
+      completed.push(settled);
     }
+    return completed;
   }
 
   /** As the reactor runs the header; a versionless one is legacy. */

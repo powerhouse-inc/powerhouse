@@ -848,6 +848,28 @@ describe("ReactorClient Versioning Integration Tests", () => {
   });
 });
 
+it("edits a document seeded at v2 when only the v2 module is installed", async () => {
+  const module = await new ReactorClientBuilder()
+    .withReactorBuilder(
+      new ReactorBuilder().withDocumentModelSources([v2Module]),
+    )
+    .withSigner((await TestP256Signer.create()).asISigner())
+    .buildModule();
+  try {
+    const creation = await module.write.create(createV2Document());
+    const { documentId } = await creation.readable;
+    const edit = await module.write.execute(documentId, "main", [
+      v2Actions.setTitle({ title: "Direct v2" }),
+    ]);
+    await edit.readable;
+    const document = await module.read.get<PHDocument<StateV2>>(documentId);
+    expect(document.state.document.version).toBe(2);
+    expect(document.state.global).toEqual({ items: [], title: "Direct v2" });
+  } finally {
+    await module.reactorModule?.shutdown();
+  }
+});
+
 describe("ReactorClient createEmpty with an unversioned module", () => {
   let client: IReactorClient;
   let module: InProcessReactorClientModule;

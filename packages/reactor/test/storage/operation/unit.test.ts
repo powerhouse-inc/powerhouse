@@ -1012,6 +1012,29 @@ describe.each(testFsBackends)("KyselyOperationStore [$name]", ({ backend }) => {
       );
     }
 
+    it("batches heads and maximum timestamps without mixing branches, documents or scopes", async () => {
+      const a = generateId();
+      const b = generateId();
+      const absent = generateId();
+      await writeAt(a, "global", 0, "2026-12-05T00:00:00.000Z");
+      await writeAt(a, "global", 1);
+      await writeAt(a, "local", 0, "2026-11-07T00:00:00.000Z");
+      await writeAt(b, "global", 0, "2026-01-02T03:00:00.000Z");
+      await writeAt(b, "global", 0, "2027-01-02T03:00:00.000Z", "other");
+
+      const byId = await store.getRevisionsMany([a, absent, b, a], "main");
+      expect(byId.size).toBe(3);
+      for (const id of [a, b, absent]) {
+        expect(byId.get(id)).toEqual(await store.getRevisions(id, "main"));
+      }
+      expect(await store.getRevisionsMany([], "main")).toEqual(new Map());
+      const controller = new AbortController();
+      controller.abort();
+      await expect(
+        store.getRevisionsMany([a], "main", controller.signal),
+      ).rejects.toThrow();
+    });
+
     it("returns no revisions for a document with no operations", async () => {
       const revisions = await store.getRevisions(generateId(), "main");
 

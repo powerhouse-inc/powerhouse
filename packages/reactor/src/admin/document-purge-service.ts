@@ -21,6 +21,10 @@ export class DocumentPurgeService {
     private readonly queue: IQueue,
     private readonly jobTracker: IJobTracker,
     private readonly eventBus: IEventBus,
+    private readonly indexes?: {
+      erasureConfirmed(documentId: string): Promise<boolean>;
+      erasureComplete(documentId: string): Promise<boolean>;
+    },
   ) {}
 
   static fromModule(module: InProcessReactorModule): DocumentPurgeService {
@@ -28,7 +32,16 @@ export class DocumentPurgeService {
       module.queue,
       module.jobTracker,
       module.eventBus,
+      module.documentPurgeService,
     );
+  }
+
+  erasureConfirmed(documentId: string): Promise<boolean> {
+    return this.indexes?.erasureConfirmed(documentId) ?? Promise.resolve(true);
+  }
+
+  erasureComplete(documentId: string): Promise<boolean> {
+    return this.indexes?.erasureComplete(documentId) ?? Promise.resolve(true);
   }
 
   /** One purge job per id; resolves once enqueued, not once complete. */

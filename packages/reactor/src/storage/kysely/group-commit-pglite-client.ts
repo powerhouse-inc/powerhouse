@@ -1,7 +1,10 @@
 import { TIMED_OUT, withDeadline } from "../../shared/utils.js";
 import type { IStorageFlusher } from "../storage-flush.js";
 import { StoragePoisonedError } from "../storage-flush.js";
-import type { PGliteSession } from "./pglite-dialect.js";
+import {
+  reserveGroupCommitSession,
+  type PGliteSession,
+} from "./pglite-dialect.js";
 
 /** A PGlite instance; PGlite awaits `syncToFs` after each statement. */
 export type GroupCommitPGliteInstance = PGliteSession & {
@@ -41,8 +44,12 @@ type RunningFlush = { promise: Promise<void>; covers: number };
 
 /** Group-commits PGlite's per-statement sync; see `withGroupCommitPGlite`. */
 export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
+  readonly execProtocol?: PGliteSession["execProtocol"];
+  readonly _runExclusiveQuery?: PGliteSession["_runExclusiveQuery"];
   private readonly options: GroupCommitPGliteClientOptions;
   private readonly deferred: boolean;
+  private readonly session: ReturnType<typeof reserveGroupCommitSession>;
+  private closing?: Promise<void>;
   /** The instance's own `syncToFs`, captured before deferral replaces it. */
   private readonly instanceSync: () => Promise<void>;
   /** Statements started. */
@@ -87,6 +94,13 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
     });
     this.poisonedSignal.catch(() => undefined);
 
+    const protocol = instance.execProtocol?.bind(instance);
+    if (protocol) {
+      this.execProtocol = (message, options) =>
+        this.run(() => protocol(message, options));
+      this._runExclusiveQuery = instance._runExclusiveQuery?.bind(instance);
+    }
+
     const candidate = (instance as { syncToFs?: unknown }).syncToFs;
     this.deferred = typeof candidate === "function";
     this.instanceSync = this.deferred
@@ -97,20 +111,28 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
         "this PGlite session exposes no filesystem sync, so statements keep their own durability",
       );
     }
-    this.setStatementSync(!this.deferred);
+    this.session = reserveGroupCommitSession(
+      instance,
+      this,
+      () => this.poisonCause,
+    );
+    try {
+      this.setStatementSync(!this.deferred);
+    } catch (error) {
+      this.session.release();
+      throw error;
+    }
   }
 
   query(
     sql: string,
     params?: unknown[],
   ): Promise<{ rows: unknown[]; affectedRows?: number }> {
-    const run = () => this.instance.query(sql, params);
-    return this.admittedRuns > 0 ? run() : this.admit(run);
+    return this.run(() => this.instance.query(sql, params));
   }
 
   exec(sql: string): Promise<unknown> {
-    const run = () => this.instance.exec(sql);
-    return this.admittedRuns > 0 ? run() : this.admit(run);
+    return this.run(() => this.instance.exec(sql));
   }
 
   /** Runs a statement past the flush gate; the calls it makes are not gated again. */
@@ -123,6 +145,10 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
       this.admittedRuns -= 1;
       this.endStatement();
     }
+  }
+
+  get closed(): boolean {
+    return this.instance.closed === true;
   }
 
   isInTransaction(): boolean {
@@ -171,7 +197,12 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
   }
 
   /** PGlite's own close relies on the per-statement sync, so it is restored. */
-  async close(): Promise<void> {
+  close(): Promise<void> {
+    this.session.retire();
+    return (this.closing ??= this.finishClose());
+  }
+
+  private async finishClose(): Promise<void> {
     const flushing = this.flush();
     flushing.catch(() => undefined);
     let failure: unknown;
@@ -198,6 +229,7 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
   /** Hands the instance back to per-statement durability, unclosed. */
   restoreStatementSync(): void {
     this.setStatementSync(true);
+    this.session.release();
   }
 
   /** A statement that died in flight would otherwise hold a close forever. */
@@ -208,6 +240,10 @@ export class GroupCommitPGliteClient implements PGliteSession, IStorageFlusher {
 
   private assertHealthy(): void {
     if (this.poisonCause) throw this.poisonCause;
+  }
+
+  private run<T>(execute: () => Promise<T>): Promise<T> {
+    return this.admittedRuns > 0 ? execute() : this.admit(execute);
   }
 
   /** Restores by assignment so a prototype or own-field `syncToFs` both work. */

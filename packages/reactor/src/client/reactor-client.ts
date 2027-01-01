@@ -1,3 +1,5 @@
+import { attachIndexClient } from "../indexes/host-api.js";
+import type { IModelIndexClient } from "../indexes/types.js";
 import { resolveFeatureFlags } from "../core/feature-flags.js";
 import type {
   Action,
@@ -110,6 +112,11 @@ const DEPRECATED_WRITES = {
  * - Wraps subscription interface with ViewFilters
  */
 export class ReactorClient implements IReactorClient {
+  declare readonly queryIndex: IModelIndexClient["queryIndex"];
+  declare readonly explainIndex: IModelIndexClient["explainIndex"];
+  declare readonly inspectIndexes: IModelIndexClient["inspectIndexes"];
+  declare readonly subscribeIndex: IModelIndexClient["subscribeIndex"];
+
   readonly read: ReactorReadClient;
   readonly write: ReactorWriteClient;
   readonly drives: IDriveClient;
@@ -156,6 +163,7 @@ export class ReactorClient implements IReactorClient {
     this.reactor = reactor;
     this.parts = parts;
     this.read = new ReactorReadClient(parts);
+    attachIndexClient(this, parts);
     this.write = new ReactorWriteClient(parts, this.read);
     this.drives = new DriveClientFacade(this.read.drives, this.write.drives);
     this.logger.verbose("ReactorClient initialized");

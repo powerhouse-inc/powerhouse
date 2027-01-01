@@ -11,6 +11,7 @@
  *   (Powerhouse board wiki id: d400d711-f07e-4389-a226-4e9fdd4fa8ba)
  */
 
+import type { IndexLocalWriter } from "../../core/local-worker.js";
 import type { ILogger } from "document-model";
 import { randomUUID } from "node:crypto";
 import type {
@@ -55,6 +56,11 @@ const DEFAULT_SHUTDOWN_GRACE_MS = 5_000;
  * envelope fields the handle fills in itself).
  */
 export type WorkerInitPayload = {
+  indexLocalWriter?: IndexLocalWriter;
+  indexRecoveryWriter?: string;
+  indexBarrierTenant?: string;
+  indexBarrierRoute?: string;
+  indexBarrierLifetimeMs?: number;
   poolConfig: WorkerPoolConfig;
   db: DbConfig;
   models: ModelManifestEntry[];
@@ -183,6 +189,21 @@ export class WorkerHandle implements IExecutorWorker {
       correlationId,
       workerId: this.workerId,
       poolConfig: this.initPayload.poolConfig,
+      ...(this.initPayload.indexLocalWriter && {
+        indexLocalWriter: this.initPayload.indexLocalWriter,
+      }),
+      ...(this.initPayload.indexRecoveryWriter && {
+        indexRecoveryWriter: this.initPayload.indexRecoveryWriter,
+      }),
+      ...(this.initPayload.indexBarrierTenant && {
+        indexBarrierTenant: this.initPayload.indexBarrierTenant,
+      }),
+      ...(this.initPayload.indexBarrierRoute && {
+        indexBarrierRoute: this.initPayload.indexBarrierRoute,
+      }),
+      ...(this.initPayload.indexBarrierLifetimeMs && {
+        indexBarrierLifetimeMs: this.initPayload.indexBarrierLifetimeMs,
+      }),
       db: this.initPayload.db,
       models: this.initPayload.models,
       executorConfig: this.initPayload.executorConfig,

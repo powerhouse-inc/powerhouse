@@ -313,6 +313,38 @@ describe("BaseReadModel catch-up", () => {
       return events;
     }
 
+    it("yields during an unchunked boot rebuild without splitting delivery or advancing the cursor", async () => {
+      await commit(["doc-a", 0], ["doc-a", 1], ["doc-a", 2]);
+      const model = makeModel({
+        rebuildStateOnInit: true,
+        indexing: {
+          commitChunkSize: Number.MAX_SAFE_INTEGER,
+          yieldDeadlineMs: 0,
+        },
+      });
+      const events = trackRebuilds(model);
+      vi.stubGlobal("scheduler", {
+        yield: async () => {
+          // A separate read must be possible on PGlite's single connection.
+          events.push(`yield ${await storedCursor()}`);
+        },
+      });
+      try {
+        await model.init();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(events).toEqual([
+        "rebuild 0",
+        "yield 0",
+        "rebuild 1",
+        "yield 0",
+        "rebuild 2",
+        "commit 1,2,3",
+      ]);
+      expect(await storedCursor()).toBe(3);
+    });
+
     it("commits each chunk of a swept stream before rebuilding the next", async () => {
       const model = makeModel({
         rebuildStateOnInit: true,

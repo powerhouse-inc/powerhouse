@@ -28,7 +28,7 @@ import type {
   ConsistencyCoordinate,
   ConsistencyToken,
 } from "../shared/types.js";
-import { yieldToMain } from "../shared/utils.js";
+import { DEFAULT_YIELD_DEADLINE_MS, yieldToMain } from "../shared/utils.js";
 import { startProgressHeartbeat } from "../utils/progress-heartbeat.js";
 import {
   acquirePurgeLocks,
@@ -42,7 +42,7 @@ import { SKIPPED_DOCUMENT_MARKER, type DocumentViewDatabase } from "./types.js";
 export type ReadModelIndexingConfig = {
   /** Maximum operations committed in a single transaction. */
   commitChunkSize: number;
-  /** Maximum elapsed milliseconds before yielding between chunks. */
+  /** Milliseconds before yielding between rebuilds or commit chunks. */
   yieldDeadlineMs: number;
 };
 
@@ -50,7 +50,7 @@ export type ReadModelIndexingConfig = {
 export const DEFAULT_COMMIT_CHUNK_SIZE = 50;
 
 /** Matches the executor's own default, so both paths yield on the same cadence. */
-export const DEFAULT_READ_MODEL_YIELD_DEADLINE_MS = 50;
+export const DEFAULT_READ_MODEL_YIELD_DEADLINE_MS = DEFAULT_YIELD_DEADLINE_MS;
 
 /**
  * Rows written up to this long before a stored cursor count as written after
@@ -1009,7 +1009,15 @@ export class BaseReadModel implements IReadModel, ICatchUpConsumer {
     const rebuilt: OperationWithContext[] = [];
     const absent: number[] = [];
     const unsupported: number[] = [];
-    for (const item of items) {
+    // A consumer may need one delivery for the entire page. Rebuilding each
+    // state happens before the commit fence, so a yield cannot split delivery.
+    const { yieldDeadlineMs } = this.indexing;
+    let lastYield = performance.now();
+    for (const [i, item] of items.entries()) {
+      if (i > 0 && performance.now() - lastYield >= yieldDeadlineMs) {
+        await yieldToMain();
+        lastYield = performance.now();
+      }
       // The marker has no state to rebuild; its stream has no CREATE_DOCUMENT.
       if (isPurgeMarker(item.operation)) {
         rebuilt.push(item);

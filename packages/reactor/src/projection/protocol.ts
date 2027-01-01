@@ -10,6 +10,7 @@
  *   (Powerhouse board wiki id: eb26f01f-8f68-4918-a6f6-ac7a4679b533)
  */
 
+import type { IndexLocalWriter } from "../core/local-worker.js";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
 import type {
   CatchUpConfig,
@@ -79,6 +80,7 @@ export type ProjectionInitMessage = {
   catchUp: CatchUpConfig;
   /** Omitted = the built-in keyframe rule. */
   keyframes?: KeyframeSettings;
+  indexLocalWriter?: IndexLocalWriter;
   /** What the host runs, so a read model skips a document stored outside it. */
   protocolSupport?: ProtocolSupport;
 };

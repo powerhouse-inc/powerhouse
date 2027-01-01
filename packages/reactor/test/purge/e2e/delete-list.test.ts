@@ -12,6 +12,7 @@ import {
   PURGE_TEST_DOCUMENT_TYPE,
   purgeMarker,
   seedPurgedDocument,
+  seedTombstone,
   signedPurgeMarker,
 } from "../helpers.js";
 import {
@@ -20,6 +21,7 @@ import {
   expectPurged,
   KEPT_TABLES,
   PgDatabase,
+  type IndexTables,
   type ReactorDb,
 } from "./harness.js";
 
@@ -39,8 +41,188 @@ const OTHER = "delete-list-other";
 
 type Table = (name: string) => ReturnType<typeof sql.id>;
 
+const fixture = {
+  generation: "g",
+  alias: "source",
+  branch: "main",
+  documentId: ID,
+};
+const copy = {
+  tenant: "t",
+  adapter: "feed",
+  version: 1,
+  revision: "r",
+  incarnation: "epoch",
+  documentId: ID,
+};
+const indexSeeds = {
+  IndexExtensionChange: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexExtensionChange")
+      .values({ ...fixture, kind: "stream", slot: "global" })
+      .execute(),
+  IndexComparison: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexComparison")
+      .values(fixture)
+      .execute(),
+  IndexInput: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexInput")
+      .values(fixture)
+      .execute(),
+  IndexAdvance: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexAdvance")
+      .values({ documentId: ID, branch: "main", scope: "global", through: 1 })
+      .execute(),
+  IndexCandidateInput: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexCandidateInput")
+      .values({ ...fixture, kind: "drive-folder" })
+      .execute(),
+  IndexCandidateProbe: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexCandidateProbe")
+      .values({
+        id: "probe",
+        generation: "g",
+        branch: "main",
+        binding: "b",
+        lookup: "key",
+        targetAlias: "source",
+        targetId: ID,
+      })
+      .execute(),
+  IndexHistoryStream: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexHistoryStream")
+      .values({
+        ...fixture,
+        scope: "global",
+        origin: "o",
+        position: 0,
+        through: 1,
+        receipt: "r",
+      })
+      .execute(),
+  IndexHistoryCopy: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexHistoryCopy")
+      .values(copy)
+      .execute(),
+  IndexFact: async (raw: ReactorDb) => {
+    const db = raw.withTables<IndexTables>();
+    await db
+      .insertInto("IndexFactCursor")
+      .values({
+        id: "cursor",
+        generation: "g",
+        alias: "source",
+        branch: "main",
+        origin: "o",
+        tenant: "t",
+        adapter: "feed",
+        version: 1,
+        revision: "r",
+        incarnation: "epoch",
+        through: 1,
+        receipt: "r",
+        inventory: "digest",
+      })
+      .execute();
+    await db
+      .insertInto("IndexFact")
+      .values({
+        cursor: "cursor",
+        documentId: ID,
+        factId: "fact",
+        sequence: 1,
+        revision: 1,
+        fields: "private",
+      })
+      .execute();
+  },
+  IndexBarrierPosition: async (raw: ReactorDb) => {
+    const db = raw.withTables<IndexTables>();
+    await db.insertInto("IndexBarrierOrigin").values({ tenant: "t" }).execute();
+    await db
+      .insertInto("IndexBarrier")
+      .values({
+        tenant: "t",
+        reference: "proof",
+        principal: "p",
+        route: "one",
+        origin: "o",
+        kind: "job",
+        expiresAt: new Date(),
+        count: 1,
+        evidence: "e",
+        members: "[]",
+      })
+      .execute();
+    await db
+      .insertInto("IndexBarrierPosition")
+      .values({
+        reference: "proof",
+        position: 0,
+        ordinal: 1,
+        documentId: OTHER,
+        targetId: ID,
+      })
+      .execute();
+  },
+  IndexErasureIntent: async (raw: ReactorDb) => {
+    const db = raw.withTables<IndexTables>();
+    await db.insertInto("IndexExportStore").values({ tenant: "t" }).execute();
+    await db
+      .insertInto("IndexErasureIntent")
+      .values({
+        tenant: "t",
+        documentId: ID,
+        requestId: "test-request",
+        preparedAt: new Date(),
+      })
+      .execute();
+  },
+  IndexProviderOutbox: (db: ReactorDb) =>
+    db
+      .withTables<IndexTables>()
+      .insertInto("IndexProviderOutbox")
+      .values({
+        generation: "g",
+        documentId: ID,
+        alias: "model",
+        resource: "r",
+        tenant: "t",
+        store: "s",
+        incarnation: "i",
+        destination: "d",
+        providerIncarnation: "p",
+        binding: "b",
+        approval: "a",
+        partition: "part",
+        input: "source",
+        inputRevision: "1",
+        revision: 1,
+        evidence: "private",
+        checksum: "hash",
+        status: "pending",
+      })
+      .execute(),
+};
+
 /** One row about ID per table, by the column the purge keys on. */
 const SEEDS: Record<string, (db: ReactorDb, t: Table) => Promise<unknown>> = {
+  ...indexSeeds,
   Operation: (db, t) =>
     sql`insert into ${t("Operation")} ("jobId", "opId", "prevOpId", "documentId",
       "documentType", scope, branch, "timestampUtcMs", index, action, skip, hash)
@@ -124,6 +306,18 @@ describe("the e2e delete list [Postgres]", () => {
     schema = REACTOR_SCHEMA;
     store = new KyselyOperationStore(db as unknown as Kysely<StorageDatabase>);
     cleanup = () => pg.destroy();
+    await db
+      .withTables<IndexTables>()
+      .insertInto("IndexCatalog")
+      .values({
+        generation: "g",
+        identity: "i",
+        digest: "d",
+        binding: "b",
+        plan: "{}",
+        status: "building",
+      })
+      .execute();
     await sql`insert into ${sql.id(schema, "sync_remotes")}
       (name, collection_id, channel_type) values ('r', 'c', 'internal')`.execute(
       db,
@@ -165,6 +359,31 @@ describe("the e2e delete list [Postgres]", () => {
       await expect(expectNoRowsFor(db, ID)).rejects.toThrow();
     },
   );
+
+  it("erases managed payloads in the tombstone transaction and retains only pending cleanup receipts", async () => {
+    const index = db.withTables<IndexTables>();
+    for (const seed of Object.values(indexSeeds)) await seed(db);
+    await seedTombstone(index as unknown as Kysely<StorageDatabase>, ID, 1);
+    await expectNoRowsFor(db, ID);
+    for (const table of [
+      "IndexErasure",
+      "IndexErasureProbe",
+      "IndexErasureReceipt",
+      "IndexHistoryPurge",
+    ] as const) {
+      expect(
+        await index.selectFrom(table).select("documentId").execute(),
+      ).toEqual([{ documentId: ID }]);
+    }
+    expect(
+      await index
+        .selectFrom("IndexProviderOutbox")
+        .select(["status", "receipt", "evidence", "checksum"])
+        .execute(),
+    ).toEqual([
+      { status: "deleting", receipt: null, checksum: null, evidence: "" },
+    ]);
+  });
 
   it("does not count the marker, a hold on document-purge, or a group's referencers", async () => {
     const t: Table = (name) => sql.id(schema, name);

@@ -16,8 +16,8 @@ import type {
   IDocumentView,
 } from "../../storage/interfaces.js";
 import type { EventReads } from "../event-reads.js";
+import { authSubjectFromSigner } from "../../decision/auth-subject.js";
 import {
-  authSubjectFromSigner,
   filterReadableScopes,
   narrowedScopes,
   withAllScopes,

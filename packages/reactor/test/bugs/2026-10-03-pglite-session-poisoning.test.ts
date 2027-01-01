@@ -107,18 +107,20 @@ describe("the shared PGlite session is poisonable and unrecoverable", () => {
     await pg.waitReady;
     await pg.query("create table t (id int primary key)");
 
-    const portalStuck = { value: false };
+    let refusedRollbacks = 0;
     const client = new Proxy(pg, {
-      get(target, prop, receiver) {
+      get(target, prop) {
         if (prop === "query") {
           return async (text: string, params?: unknown[]) => {
-            if (portalStuck.value && /^\s*rollback/i.test(text)) {
+            if (/^\s*rollback/i.test(text)) {
+              refusedRollbacks++;
               throw new Error('cannot drop active portal ""');
             }
             return target.query(text, params);
           };
         }
-        const value = Reflect.get(target, prop, receiver) as unknown;
+        // Native getters such as closed access private fields on the client.
+        const value = Reflect.get(target, prop) as unknown;
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
@@ -129,7 +131,6 @@ describe("the shared PGlite session is poisonable and unrecoverable", () => {
       }),
     });
 
-    portalStuck.value = true;
     const outcome = await db
       .transaction()
       .execute(async (trx) => {
@@ -142,7 +143,10 @@ describe("the shared PGlite session is poisonable and unrecoverable", () => {
       );
 
     expect(outcome.message).toContain("JOB-FAILED");
+    expect(refusedRollbacks).toBe(1);
     expect(pg.isInTransaction()).toBe(false);
+    const { rows } = await sql<{ id: number }>`select id from t`.execute(db);
+    expect(rows).toEqual([]);
     await pg.close();
   });
 

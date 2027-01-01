@@ -1,3 +1,6 @@
+import { admitIndexStore } from "../../src/indexes/recovery/index.js";
+import type { IndexLocalWriter } from "../../src/core/local-worker.js";
+import { localIndexWriter } from "../../src/indexes/local.js";
 import { PGlite } from "@electric-sql/pglite";
 import { defaultCatchUpConfig } from "../../src/catch-up/types.js";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
@@ -148,10 +151,11 @@ describe("buildProjectionStack indexing config", () => {
     await baseDb.destroy();
   });
 
-  async function buildStack() {
+  async function buildStack(indexLocalWriter?: IndexLocalWriter) {
     const init: ProjectionInitMessage = {
       type: "init",
       correlationId: "corr-1",
+      indexLocalWriter,
       shardId: "projection-shard-0",
       shardIndex: 0,
       shardCount: 1,
@@ -176,6 +180,62 @@ describe("buildProjectionStack indexing config", () => {
       },
     });
   }
+
+  it("requires the current device epoch on the projection worker connection", async () => {
+    const session = new AbortController();
+    const lease = await admitIndexStore(
+      baseDb.withSchema(REACTOR_SCHEMA),
+      "west",
+      undefined,
+      {
+        tenant: "west",
+        local: {
+          user: "alice",
+          device: "tablet",
+          session: "active",
+          incarnation: "first",
+          signal: session.signal,
+          ready: () => true,
+          isCurrent: () => true,
+        },
+      },
+    );
+    try {
+      await expect(buildStack()).rejects.toMatchObject({
+        code: "INDEX_UNAVAILABLE",
+      });
+      const ticket = structuredClone(localIndexWriter(lease.local!));
+      await expect(buildStack({ ...ticket, epoch: "0" })).rejects.toMatchObject(
+        { code: "INDEX_UNAVAILABLE" },
+      );
+      const stack = await buildStack(ticket);
+      try {
+        const view = stack.coordinator.preReady[0];
+        await view.indexOperations(makeBatch(generateId(), 1));
+        const stale = generateId();
+        const next = makeBatch(stale, 2).slice(1);
+        session.abort();
+        await expect(view.indexOperations(next)).rejects.toMatchObject({
+          code: "INDEX_UNAVAILABLE",
+        });
+        expect(
+          await baseDb
+            .withSchema(REACTOR_SCHEMA)
+            .selectFrom("DocumentSnapshot")
+            .select("documentId")
+            .where("documentId", "=", stale)
+            .execute(),
+        ).toEqual([]);
+        await expect(buildStack(ticket)).rejects.toMatchObject({
+          code: "INDEX_UNAVAILABLE",
+        });
+      } finally {
+        await stack.shutdown();
+      }
+    } finally {
+      await lease.close();
+    }
+  }, 30000);
 
   it("builds the document view with the host's chunk size", async () => {
     const stack = await buildStack();

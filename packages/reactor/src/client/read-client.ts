@@ -1,3 +1,6 @@
+import { attachIndexClient } from "../indexes/host-api.js";
+import { filterIndexJob } from "../indexes/barrier.js";
+import type { IModelIndexClient } from "../indexes/types.js";
 import type {
   DocumentModelModule,
   Operation,
@@ -59,6 +62,11 @@ import { withAllScopes, withAuthScope } from "./util.js";
  * the read gate, and never enqueues a job.
  */
 export class ReactorReadClient implements IReactorReadClient {
+  declare readonly queryIndex: IModelIndexClient["queryIndex"];
+  declare readonly explainIndex: IModelIndexClient["explainIndex"];
+  declare readonly inspectIndexes: IModelIndexClient["inspectIndexes"];
+  declare readonly subscribeIndex: IModelIndexClient["subscribeIndex"];
+
   readonly drives: IDriveReadClient;
 
   private readonly logger: ILogger;
@@ -102,6 +110,7 @@ export class ReactorReadClient implements IReactorReadClient {
       logger: parts.logger,
     });
     this.drives = new DriveReadClient(this, parts.logger, parts.drives.nodes);
+    attachIndexClient(this, parts);
   }
 
   async getDocumentModelModules(
@@ -581,7 +590,8 @@ export class ReactorReadClient implements IReactorReadClient {
 
   async getJobStatus(jobId: string, signal?: AbortSignal): Promise<JobInfo> {
     this.logger.verbose("getJobStatus(@jobId)", jobId);
-    return this.reactor.getJobStatus(jobId, signal);
+    const job = await this.reactor.getJobStatus(jobId, signal);
+    return filterIndexJob(job, this.gating.readSubject());
   }
 
   async waitForJob(
@@ -590,7 +600,8 @@ export class ReactorReadClient implements IReactorReadClient {
   ): Promise<JobInfo> {
     const id = typeof jobId === "string" ? jobId : jobId.id;
     this.logger.verbose("waitForJob(@id)", id);
-    return this.jobAwaiter.waitForJob(id, signal);
+    const job = await this.jobAwaiter.waitForJob(id, signal);
+    return filterIndexJob(job, this.gating.readSubject());
   }
 
   subscribe(

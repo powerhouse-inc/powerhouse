@@ -16,6 +16,7 @@ import {
 } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
 import { Kysely, PostgresDialect, sql } from "kysely";
+import type { Database as ReactorDatabase } from "../../../src/core/types.js";
 import { Pool } from "pg";
 import { expect, vi } from "vitest";
 import { DriveCollectionId } from "../../../src/cache/operation-index-types.js";
@@ -74,6 +75,10 @@ export const PG_URL =
 export const PURGE_NS = 1_347_571_013;
 
 /** The reactor schema, as the purge and every read model see it. */
+export type IndexTables = Pick<
+  ReactorDatabase,
+  Extract<keyof ReactorDatabase, `Index${string}`>
+>;
 export type ReactorDb = Kysely<
   StorageDatabase & DocumentViewDatabase & DocumentIndexerDatabase
 >;
@@ -123,9 +128,22 @@ export class PgDatabase {
     return this.base.withSchema("reactor") as unknown as ReactorDb;
   }
 
-  async destroy(): Promise<void> {
+  async destroy({ requireDisconnected = false } = {}): Promise<void> {
     try {
       await this.base.destroy();
+      if (requireDisconnected) {
+        // Pool.end can resolve before PostgreSQL observes the last socket close.
+        await vi.waitFor(
+          async () => {
+            const { rows } = await this.admin.query(
+              "select pid, state from pg_stat_activity where datname=$1 and backend_type='client backend'",
+              [this.name],
+            );
+            expect(rows).toEqual([]);
+          },
+          { timeout: 3000, interval: 25 },
+        );
+      }
     } finally {
       await this.admin.query(
         `DROP DATABASE IF EXISTS "${this.name}" WITH (FORCE)`,
@@ -377,13 +395,13 @@ async function countOf(query: {
   return Number((await query.executeTakeFirst())?.n ?? 0);
 }
 
-/** The permission tables (migration 029), outside the storage types. */
-function permissionRowCheck(table: string): RowCheck {
+function documentRowCheck(table: string): RowCheck {
   return {
     table,
     count: (db, id) =>
       countOf(
-        (db as unknown as Kysely<Record<string, { documentId: string }>>)
+        db
+          .withTables<Record<string, { documentId: string }>>()
           .selectFrom(table)
           .select((eb) => eb.fn.countAll<number>().as("n"))
           .where("documentId", "=", id),
@@ -393,6 +411,58 @@ function permissionRowCheck(table: string): RowCheck {
 
 /** Every table the purge deletes from, with the predicate it deletes by. */
 export const DELETE_LIST: RowCheck[] = [
+  documentRowCheck("IndexInput"),
+  documentRowCheck("IndexComparison"),
+  documentRowCheck("IndexExtensionChange"),
+  documentRowCheck("IndexAdvance"),
+  documentRowCheck("IndexCandidateInput"),
+  documentRowCheck("IndexErasureIntent"),
+  documentRowCheck("IndexHistoryStream"),
+  documentRowCheck("IndexHistoryCopy"),
+  documentRowCheck("IndexFact"),
+  {
+    table: "IndexBarrierPosition",
+    count: (db, id) =>
+      countOf(
+        db
+          .withTables<IndexTables>()
+          .selectFrom("IndexBarrierPosition")
+          .select((eb) => eb.fn.countAll<number>().as("n"))
+          .where((eb) =>
+            eb.or([eb("documentId", "=", id), eb("targetId", "=", id)]),
+          ),
+      ),
+  },
+  {
+    table: "IndexCandidateProbe",
+    count: (db, id) =>
+      countOf(
+        db
+          .withTables<IndexTables>()
+          .selectFrom("IndexCandidateProbe")
+          .select((eb) => eb.fn.countAll<number>().as("n"))
+          .where("targetId", "=", id),
+      ),
+  },
+  {
+    table: "IndexProviderOutbox",
+    count: (db, id) =>
+      countOf(
+        db
+          .withTables<IndexTables>()
+          .selectFrom("IndexProviderOutbox")
+          .select((eb) => eb.fn.countAll<number>().as("n"))
+          .where("documentId", "=", id)
+          .where((eb) =>
+            eb.or([
+              eb("status", "!=", "deleting"),
+              eb("receipt", "is not", null),
+              eb("checksum", "is not", null),
+              eb("evidence", "!=", ""),
+            ]),
+          ),
+      ),
+  },
   {
     table: "Operation",
     count: (db, id) =>
@@ -455,9 +525,9 @@ export const DELETE_LIST: RowCheck[] = [
           .where("documentId", "=", id),
       ),
   },
-  permissionRowCheck("DocumentPermission"),
-  permissionRowCheck("OperationUserPermission"),
-  permissionRowCheck("DocumentProtection"),
+  documentRowCheck("DocumentPermission"),
+  documentRowCheck("OperationUserPermission"),
+  documentRowCheck("DocumentProtection"),
   {
     table: "Document",
     count: (db, id) =>
@@ -517,6 +587,12 @@ export const DELETE_LIST: RowCheck[] = [
 
 /** Kept on purpose, or keyed by something other than a document. */
 export const KEPT_TABLES = [
+  // Cleanup receipts survive the tombstone until the independent sinks acknowledge.
+  "IndexHistoryPurge",
+  "IndexErasure",
+  "IndexErasureProbe",
+  "IndexErasureReceipt",
+  "IndexHistoryCleanup",
   "document_collections",
   "document_purges",
   "sync_remotes",

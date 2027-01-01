@@ -1,3 +1,5 @@
+import { mergeIndexBarriers } from "../../indexes/barrier.js";
+import { IndexQueryError } from "document-model";
 import type { PHDocument } from "@powerhousedao/shared/document-model";
 import { createEmptyConsistencyToken } from "../../executor/util.js";
 import {
@@ -91,7 +93,7 @@ export function awaiterStagePort(awaiter: IJobAwaiter): IJobStagePort {
  * One token naming every coordinate of the given ones, keeping the highest
  * operation index per document, scope and branch.
  */
-export function mergeConsistencyTokens(
+function mergeCoordinates(
   tokens: readonly ConsistencyToken[],
 ): ConsistencyToken {
   if (tokens.length === 1) {
@@ -104,7 +106,11 @@ export function mergeConsistencyTokens(
       createdAtUtcIso = token.createdAtUtcIso;
     }
     for (const coordinate of token.coordinates) {
-      const key = `${coordinate.documentId}:${coordinate.scope}:${coordinate.branch}`;
+      const key = JSON.stringify([
+        coordinate.documentId,
+        coordinate.scope,
+        coordinate.branch,
+      ]);
       const held = byKey.get(key);
       if (!held || held.operationIndex < coordinate.operationIndex) {
         byKey.set(key, coordinate);
@@ -116,6 +122,43 @@ export function mergeConsistencyTokens(
     createdAtUtcIso: createdAtUtcIso || new Date().toISOString(),
     coordinates: [...byKey.values()],
   };
+}
+
+export function mergeConsistencyTokens(
+  tokens: readonly ConsistencyToken[],
+): ConsistencyToken {
+  const token = mergeCoordinates(tokens);
+  if (tokens.length < 2) return token;
+  const proof = tokens.find(
+    (entry) => entry.indexBarrier !== undefined,
+  )?.indexBarrier;
+  if (proof === undefined) return token;
+  if (tokens.some((entry) => entry.indexBarrier !== proof))
+    throw new Error(
+      "Use mergeWriteConsistencyTokens for independent managed writes.",
+    );
+  return { ...token, indexBarrier: proof };
+}
+
+export async function mergeWriteConsistencyTokens(
+  tokens: readonly ConsistencyToken[],
+): Promise<ConsistencyToken> {
+  if (tokens.length < 2) return mergeCoordinates(tokens);
+  return combineWriteReceipts(tokens, mergeIndexBarriers);
+}
+
+export async function combineWriteReceipts(
+  tokens: readonly ConsistencyToken[],
+  combine: (tokens: readonly ConsistencyToken[]) => Promise<string | undefined>,
+): Promise<ConsistencyToken> {
+  if (!tokens.length) throw new IndexQueryError("INDEX_CAPABILITY_MISSING");
+  const token = mergeCoordinates(tokens);
+  if (!tokens.some((entry) => entry.indexBarrier !== undefined)) return token;
+  if (tokens.some((entry) => entry.indexBarrier === undefined))
+    throw new IndexQueryError("INDEX_CAPABILITY_MISSING");
+  const indexBarrier = await combine(tokens);
+  if (!indexBarrier) throw new IndexQueryError("INDEX_UNAVAILABLE");
+  return { ...token, indexBarrier };
 }
 
 /**
@@ -144,6 +187,8 @@ function firstFailed(jobs: readonly JobInfo[]): JobInfo | undefined {
   return jobs.find((job) => job.status === JobStatus.FAILED);
 }
 
+type BindReceipts = (jobs: readonly JobInfo[]) => Promise<ConsistencyToken>;
+
 /**
  * A handle over one or more jobs that together make one write: the primary job,
  * whose id is the handle's and whose state the receipt carries, and every job
@@ -165,6 +210,7 @@ export class JobSetHandle implements WriteHandle {
   private readonly reader: HandleReader;
   private readonly settledAtCreation: boolean;
   private readonly settledByStage = new Map<JobStage, Promise<JobInfo[]>>();
+  private mergedToken?: Promise<ConsistencyToken>;
   private writtenReceipt: Promise<WriteReceipt> | undefined;
   private readableReceipt: Promise<WriteReceipt> | undefined;
 
@@ -188,6 +234,7 @@ export class JobSetHandle implements WriteHandle {
     signal: AbortSignal | undefined,
     reader: HandleReader,
     settledAtCreation: boolean,
+    private readonly bindReceipts?: BindReceipts,
   ) {
     if (!jobs.some((job) => job.id === primaryJobId)) {
       throw new Error(`Job ${primaryJobId} is not among the write's jobs`);
@@ -205,6 +252,10 @@ export class JobSetHandle implements WriteHandle {
   /** Every job of the write, the primary among them, in wait order. */
   get jobIds(): readonly string[] {
     return this.jobs.map((job) => job.id);
+  }
+
+  get requiresHostReceipt(): boolean {
+    return this.bindReceipts !== undefined;
   }
 
   get written(): Promise<WriteReceipt> {
@@ -250,9 +301,16 @@ export class JobSetHandle implements WriteHandle {
     if (failed) {
       throw new JobFailedError(failed);
     }
+    this.mergedToken ??= this.bindReceipts
+      ? this.bindReceipts(jobs)
+      : mergeWriteConsistencyTokens(jobs.map((job) => job.consistencyToken));
+    const token = await this.mergedToken;
+    const primary = jobs.find((job) => job.id === this.jobId) ?? jobs[0];
     return {
-      job: jobs.find((job) => job.id === this.jobId) ?? jobs[0],
-      token: mergeConsistencyTokens(jobs.map((job) => job.consistencyToken)),
+      job: token.indexBarrier
+        ? { ...primary, consistencyToken: token }
+        : primary,
+      token,
       documentId: this.documentId,
       branch: this.branch,
     };
@@ -273,11 +331,17 @@ export class SettledWriteHandle implements WriteHandle {
   private readonly receipt: WriteReceipt;
   private readonly reader: HandleReader;
 
-  constructor(documentId: string, branch: string, reader: HandleReader) {
+  constructor(
+    documentId: string,
+    branch: string,
+    reader: HandleReader,
+    indexBarrier?: string,
+  ) {
     this.documentId = documentId;
     this.branch = branch;
     this.reader = reader;
     const token = createEmptyConsistencyToken();
+    if (indexBarrier) token.indexBarrier = indexBarrier;
     this.receipt = {
       job: {
         id: "",
@@ -444,6 +508,7 @@ export class WriteHandleFactory {
     branch: string,
     signal: AbortSignal | undefined,
     reader: HandleReader,
+    bindReceipts?: BindReceipts,
   ): JobSetHandle {
     return new JobSetHandle(
       this.port,
@@ -454,6 +519,7 @@ export class WriteHandleFactory {
       signal,
       reader,
       false,
+      bindReceipts,
     );
   }
 
@@ -481,7 +547,8 @@ export class WriteHandleFactory {
     documentId: string,
     branch: string,
     reader: HandleReader,
+    indexBarrier?: string,
   ): SettledWriteHandle {
-    return new SettledWriteHandle(documentId, branch, reader);
+    return new SettledWriteHandle(documentId, branch, reader, indexBarrier);
   }
 }

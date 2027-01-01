@@ -153,6 +153,8 @@ describe("GqlRequestChannel Connection State", () => {
   });
 
   it("clears requiresAuth once a push succeeds, before any poll", async () => {
+    // Flush the second entry at 500 ms before the retry sends the whole outbox.
+    vi.spyOn(Math, "random").mockReturnValue(0.5);
     let pushes = 0;
     const mockFetch = createMockFetch((body) => {
       if (body.query.includes("touchChannel")) {

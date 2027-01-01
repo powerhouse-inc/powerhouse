@@ -4,7 +4,7 @@ import { documentModelDocumentModelModule } from "document-model";
 import type { Kysely } from "kysely";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { upgradeDocumentAction } from "../../../src/actions/index.js";
-import { passthroughKeyframeStore } from "../../../src/admin/passthrough-keyframe-store.js";
+import { passthroughKeyframeStore } from "../../../src/storage/passthrough-keyframe-store.js";
 import { KyselyWriteCache } from "../../../src/cache/kysely-write-cache.js";
 import { SnapshotPosition } from "../../../src/cache/write-cache-types.js";
 import { DocumentModelRegistry } from "../../../src/registry/implementation.js";

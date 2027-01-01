@@ -1,3 +1,4 @@
+import { yieldToEventLoop } from "./event-loop.js";
 import type { PagingOptions, ViewFilter } from "./types.js";
 
 export function matchesScope(view: ViewFilter = {}, scope: string): boolean {
@@ -9,6 +10,8 @@ export function matchesScope(view: ViewFilter = {}, scope: string): boolean {
   return true;
 }
 
+export const DEFAULT_YIELD_DEADLINE_MS = 50;
+
 export function yieldToMain(): Promise<void> {
   const s = (globalThis as Record<string, unknown>).scheduler as
     | { yield?: () => Promise<void> }
@@ -16,7 +19,18 @@ export function yieldToMain(): Promise<void> {
   if (s?.yield) {
     return s.yield();
   }
-  return new Promise((resolve) => setTimeout(resolve, 0));
+  return yieldToEventLoop();
+}
+
+/** Share a time budget across consecutive units of synchronous or microtask work. */
+export function yieldWhenDue(deadlineMs = DEFAULT_YIELD_DEADLINE_MS) {
+  let next = performance.now() + deadlineMs;
+  return async () => {
+    const now = performance.now();
+    if (now < next) return;
+    next = now + deadlineMs;
+    await yieldToMain();
+  };
 }
 
 const defaultAbortError = (): Error => new Error("Operation aborted");

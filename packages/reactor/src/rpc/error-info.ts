@@ -1,3 +1,4 @@
+import { indexFailure, isIndexError } from "document-model";
 import type { ErrorInfo } from "./protocol.js";
 
 const MAX_STACK_LENGTH = 8 * 1024;
@@ -6,6 +7,14 @@ const MAX_CAUSE_DEPTH = 8;
 export function toErrorInfo(err: unknown, depth = 0): ErrorInfo {
   if (depth > MAX_CAUSE_DEPTH) {
     return { name: "Error", message: "cause chain truncated" };
+  }
+  if (isIndexError(err)) {
+    const safe = indexFailure(err);
+    return {
+      name: safe.name,
+      message: safe.message,
+      indexError: safe.toJSON(),
+    };
   }
   if (err instanceof Error) {
     const info: ErrorInfo = { name: err.name || "Error", message: err.message };
@@ -97,6 +106,7 @@ function safeStringify(value: unknown): string {
 }
 
 export function fromErrorInfo(info: ErrorInfo): Error {
+  if (isIndexError(info.indexError)) return indexFailure(info.indexError);
   const err = new Error(info.message);
   Object.defineProperty(err, "name", {
     value: info.name,

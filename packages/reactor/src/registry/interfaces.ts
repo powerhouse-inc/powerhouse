@@ -1,3 +1,4 @@
+import type { ModelIndexPackage } from "../indexes/catalog.js";
 import type {
   DocumentModelModule,
   UpgradeManifest,
@@ -5,6 +6,11 @@ import type {
   UpgradeTransition,
 } from "@powerhousedao/shared/document-model";
 import type { DocumentModelSource } from "../core/model-sources.js";
+
+interface SelectorReceipts {
+  has(artifactDigest: string): boolean;
+  subscribe(notify: (artifactDigest: string) => void): () => void;
+}
 
 export type RegistrationResult<T> =
   | { status: "success"; item: T }
@@ -31,6 +37,19 @@ export interface IDocumentModelLoader {
  * Supports version-aware module storage and upgrade manifest management.
  */
 export interface IDocumentModelRegistry {
+  /** Store refusals supersede provisional loader observations only. New
+   * subscribers receive earlier refusals from this registry before live ones. */
+  readonly selectorRefusals?: SelectorReceipts;
+  /** Exact artifacts confirmed by the store, including before a tab joins. */
+  readonly selectorApprovals?: SelectorReceipts;
+  registerIndexPackages?(...packages: ModelIndexPackage[]): void;
+  unregisterIndexPackages?(...names: string[]): void;
+  /** Replace only the previously installed contributions after validating the complete result. */
+  replaceIndexPackages?(
+    previous: readonly ModelIndexPackage[],
+    incoming: readonly ModelIndexPackage[],
+  ): void;
+  getIndexPackages?(): readonly ModelIndexPackage[];
   /**
    * Register multiple modules at once.
    * Modules without a version field default to version 1.

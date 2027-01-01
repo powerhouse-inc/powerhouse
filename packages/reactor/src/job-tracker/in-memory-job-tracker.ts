@@ -1,3 +1,4 @@
+import { jobIndexBarrier } from "../indexes/barrier.js";
 import type { IEventBus } from "../events/interfaces.js";
 import {
   ReactorEventTypes,
@@ -80,6 +81,8 @@ export class InMemoryJobTracker implements IJobTracker {
     const job = this.jobs.get(jobId);
     if (job && job.status === JobStatus.RUNNING) {
       const consistencyToken = createConsistencyToken(event.operations);
+      const indexBarrier = jobIndexBarrier(event);
+      if (indexBarrier) consistencyToken.indexBarrier = indexBarrier;
       this.put({
         ...job,
         status: JobStatus.WRITE_READY,

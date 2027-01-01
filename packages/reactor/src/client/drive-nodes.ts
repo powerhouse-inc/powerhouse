@@ -33,6 +33,13 @@ export type DriveNodePage = PagedResults<DriveNodeRecord> & {
  * the write's `readable` stage first.
  */
 export interface IDriveNodeSource {
+  /** Complete, caller-independent membership with transactional capture for managed indexes. */
+  readonly indexSource?: {
+    readonly kind: "drive-folder";
+    readonly version: 1;
+    readonly branch: "main";
+  };
+
   getNode(
     driveId: string,
     nodeId: string,

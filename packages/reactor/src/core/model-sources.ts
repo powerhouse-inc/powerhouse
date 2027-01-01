@@ -1,8 +1,18 @@
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
+import {
+  assertSameIndexExports,
+  readIndexPackage,
+  type ModelIndexPackage,
+} from "../indexes/catalog.js";
+import { resolveModuleFile } from "../executor/worker/load-spec.js";
 import type { ModelManifestEntry } from "../executor/worker/protocol.js";
 
 /** An importable file holding one or more document-model exports. */
-export type FileModelSource = { filePath: string; exportName?: string };
+export type FileModelSource = {
+  filePath: string;
+  exportName?: string;
+  packageName?: string;
+};
 
 /** An importable package specifier holding one or more document-model exports. */
 export type PackageModelSource = {
@@ -22,6 +32,7 @@ export type DocumentModelSource =
   | PackageModelSource;
 
 export type ResolvedModelSources = {
+  indexPackages?: ModelIndexPackage[];
   /** Every resolved module, deduped by `documentType@version`, first wins. */
   modules: DocumentModelModule<any>[];
   /** One entry per model reachable through an importable source. */
@@ -64,13 +75,14 @@ export async function resolveModelSources(
   sources: DocumentModelSource[],
 ): Promise<ResolvedModelSources> {
   const resolved = new Map<string, ResolvedEntry>();
+  const indexPackages: ModelIndexPackage[] = [];
 
   for (const source of sources) {
     if (isDocumentModelModule(source)) {
       addEntry(resolved, { module: source, spec: null });
       continue;
     }
-    for (const entry of await resolveImportableSource(source)) {
+    for (const entry of await resolveImportableSource(source, indexPackages)) {
       addEntry(resolved, entry);
     }
   }
@@ -90,7 +102,12 @@ export async function resolveModelSources(
       moduleOnlyKeys.push(key);
     }
   }
-  return { modules, manifest, moduleOnlyKeys };
+  return {
+    modules,
+    manifest,
+    moduleOnlyKeys,
+    ...(indexPackages.length ? { indexPackages } : {}),
+  };
 }
 
 // First occurrence wins for the module instance; importability is an OR, so
@@ -102,6 +119,7 @@ function addEntry(map: Map<string, ResolvedEntry>, entry: ResolvedEntry): void {
     map.set(key, entry);
     return;
   }
+  assertSameIndexExports(existing.module, entry.module);
   if (!existing.spec && entry.spec) {
     existing.spec = entry.spec;
   }
@@ -109,16 +127,20 @@ function addEntry(map: Map<string, ResolvedEntry>, entry: ResolvedEntry): void {
 
 async function resolveImportableSource(
   source: FileModelSource | PackageModelSource,
+  indexPackages: ModelIndexPackage[],
 ): Promise<ResolvedEntry[]> {
-  const isFile = "filePath" in source;
-  const specifier = isFile
-    ? new URL(`file://${source.filePath}`).href
-    : source.subpath
+  let specifier: string;
+  let moduleRef: { filePath: string } | { packageName: string };
+  if ("filePath" in source) {
+    const file = await resolveModuleFile(source.filePath);
+    specifier = file.href;
+    moduleRef = { filePath: file.filePath };
+  } else {
+    specifier = source.subpath
       ? `${source.packageName}/${source.subpath}`
       : source.packageName;
-  const moduleRef = isFile
-    ? { filePath: source.filePath }
-    : { packageName: specifier };
+    moduleRef = { packageName: specifier };
+  }
 
   let moduleNs: Record<string, unknown>;
   try {
@@ -133,6 +155,8 @@ async function resolveImportableSource(
     );
   }
 
+  const sourceIndexes = readIndexPackage(source.packageName ?? "", moduleNs);
+  if (sourceIndexes) indexPackages.push(sourceIndexes);
   if (source.exportName !== undefined) {
     const value = moduleNs[source.exportName];
     if (!isDocumentModelModule(value)) {
@@ -157,7 +181,7 @@ async function resolveImportableSource(
       });
     }
   }
-  if (entries.length === 0) {
+  if (entries.length === 0 && !sourceIndexes) {
     throw new Error(
       `Document-model source "${describeSource(source)}" has no DocumentModelModule exports`,
     );

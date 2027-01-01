@@ -1,4 +1,15 @@
-import type { DocumentChangeEvent, IReactorClient } from "../client/types.js";
+import { IndexQueryError } from "document-model";
+import {
+  defaultIndexBarrierLifetimeMs,
+  indexBarrierExpiry,
+} from "../indexes/barrier.js";
+import { supportsModelIndexes } from "../indexes/types.js";
+import { serveIndex } from "./indexes.js";
+import type {
+  DocumentChangeEvent,
+  IReactorClient,
+  WriteHandle,
+} from "../client/types.js";
 import type { SearchFilter, ViewFilter } from "../shared/types.js";
 import { hostResponder, type IHostResponder } from "./host-reply.js";
 import { dehydratePage } from "./paging.js";
@@ -25,6 +36,15 @@ export class ReactorHostServer {
   private readonly aborters = new Map<string, AbortController>();
   private readonly subscriptions = new SubscriptionStore();
   private readonly pages = new Map<string, NextPage>();
+  private readonly writes = new Map<
+    string,
+    {
+      handle: WriteHandle;
+      stages: Set<"written" | "readable">;
+      expiresAt: number;
+    }
+  >();
+  private nextReceiptSweep = 0;
   private pageCounter = 0;
   private detach: () => void = () => {};
 
@@ -43,8 +63,10 @@ export class ReactorHostServer {
   stop(): void {
     this.detach();
     this.subscriptions.drain();
+    for (const controller of this.aborters.values()) controller.abort();
     this.aborters.clear();
     this.pages.clear();
+    this.writes.clear();
   }
 
   async handleMessage(message: ClientMessage): Promise<void> {
@@ -81,10 +103,73 @@ export class ReactorHostServer {
       args[message.abortAt] = controller.signal;
     }
     try {
+      if (message.method.startsWith("index.")) {
+        const result = await serveIndex(
+          this.client.read,
+          this.transport,
+          this.subscriptions,
+          message.method,
+          args,
+        );
+        this.reply.ok(message.id, result);
+        return;
+      }
+      if (message.method === "writeReceipt") {
+        const [reference, stage] = args;
+        if (typeof reference !== "string")
+          throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+        const write = this.writes.get(reference);
+        if (
+          !write ||
+          write.expiresAt <= Date.now() ||
+          (stage !== "written" && stage !== "readable")
+        )
+          throw new IndexQueryError("INDEX_UNAVAILABLE", true);
+        const receipt = await write.handle[stage];
+        controller?.signal.throwIfAborted();
+        if (receipt.token.indexBarrier) {
+          write.expiresAt =
+            indexBarrierExpiry(receipt.token.indexBarrier) ?? write.expiresAt;
+        }
+        write.stages.delete(stage);
+        if (!write.stages.size) this.writes.delete(reference);
+        this.reply.ok(message.id, receipt);
+        return;
+      }
+      if (message.method === "writeBarrier") {
+        const [references] = args;
+        if (!this.client.write.combineWriteTokens)
+          throw new IndexQueryError("INDEX_CAPABILITY_MISSING");
+        if (
+          !Array.isArray(references) ||
+          !references.length ||
+          !references.every(
+            (entry): entry is string => typeof entry === "string" && !!entry,
+          )
+        )
+          throw new IndexQueryError("INDEX_UNAVAILABLE");
+        const token = await this.client.write.combineWriteTokens(
+          references.map((indexBarrier) => ({
+            version: 1,
+            coordinates: [],
+            createdAtUtcIso: "",
+            indexBarrier,
+          })),
+          controller?.signal,
+        );
+        if (!token.indexBarrier) throw new IndexQueryError("INDEX_UNAVAILABLE");
+        this.reply.ok(message.id, token.indexBarrier);
+        return;
+      }
       const method = this.resolveMethod(message.method);
       const value = await method(...args);
       const result = message.method.startsWith("write.")
-        ? writeResultToWire(value)
+        ? writeResultToWire(
+            value,
+            supportsModelIndexes(this.client.read)
+              ? (handle) => this.registerWrite(handle)
+              : undefined,
+          )
         : value;
       this.reply.ok(message.id, this.prepareResult(result));
     } catch (error) {
@@ -94,6 +179,23 @@ export class ReactorHostServer {
         this.aborters.delete(message.id);
       }
     }
+  }
+
+  private registerWrite(handle: WriteHandle): string {
+    const now = Date.now();
+    if (now >= this.nextReceiptSweep) {
+      this.nextReceiptSweep = now + 60_000;
+      for (const [reference, write] of this.writes) {
+        if (write.expiresAt <= now) this.writes.delete(reference);
+      }
+    }
+    const id = crypto.randomUUID();
+    this.writes.set(id, {
+      handle,
+      stages: new Set(["written", "readable"]),
+      expiresAt: now + defaultIndexBarrierLifetimeMs,
+    });
+    return id;
   }
 
   private async handlePage(message: RpcNextPage): Promise<void> {

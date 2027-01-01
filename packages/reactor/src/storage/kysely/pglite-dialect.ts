@@ -6,15 +6,22 @@ import type {
   Driver,
   Kysely,
   QueryCompiler,
+  QueryExecutorProvider,
   QueryResult,
   TransactionSettings,
 } from "kysely";
 import { CompiledQuery } from "kysely";
 import { PGliteDialect } from "kysely-pglite-dialect";
 import { TIMED_OUT, withDeadline } from "../../shared/utils.js";
+import {
+  hasTransactionControl,
+  liveQueryTemplate,
+} from "./pglite-transaction-control.js";
 
 /** Structural so importing this module does not pull in the PGlite wasm bundle. */
 export type PGliteSession = {
+  readonly closed?: boolean;
+  readonly waitReady?: Promise<void>;
   query: (
     sql: string,
     params?: unknown[],
@@ -22,6 +29,11 @@ export type PGliteSession = {
   /** Simple-query execution, used for the commit guard and session recovery. */
   exec: (sql: string) => Promise<unknown>;
   isInTransaction: () => boolean;
+  execProtocol?: (
+    message: Uint8Array,
+    options: { syncToFs: boolean },
+  ) => Promise<{ messages: readonly { name: string }[] }>;
+  _runExclusiveQuery?: <T>(run: () => Promise<T>) => Promise<T>;
   /** Runs one statement once the session admits it; the dialect's deadlines start inside. */
   admit?: <T>(run: () => Promise<T>) => Promise<T>;
 };
@@ -141,7 +153,13 @@ function errorOf(error: unknown): Error {
 type StatementGuard = {
   /** Bumped each time a hung statement is escalated. */
   readonly generation: number;
-  runStatement<T>(statement: string, execute: () => Promise<T>): Promise<T>;
+  owns(client: object): client is PGliteSession;
+  assertResponsive(): void;
+  runStatement<T>(
+    statement: string,
+    execute: () => Promise<T>,
+    description?: string,
+  ): Promise<T>;
   recordFailure(
     connection: HardenedPGliteConnection,
     generation: number,
@@ -205,7 +223,72 @@ export class HardenedPGliteDialect implements Dialect {
   }
 }
 
+// A protocol Sync asks PostgreSQL for ReadyForQuery without executing SQL or
+// pulling the WASM runtime into the dialect. START TRANSACTION has no BEGIN tag.
+const syncMessage = Uint8Array.of(83, 0, 0, 0, 4);
+async function sessionIdle(client: PGliteSession): Promise<boolean> {
+  assertOpen(client);
+  if (client.isInTransaction()) return false;
+  if (!client.execProtocol) return true;
+  const check = async () => {
+    assertOpen(client);
+    const response = await client.execProtocol?.(syncMessage, {
+      syncToFs: false,
+    });
+    const ready = response?.messages.findLast(
+      (message) => message.name === "readyForQuery",
+    );
+    return ready !== undefined && "status" in ready && ready.status === "I";
+  };
+  return client._runExclusiveQuery ? client._runExclusiveQuery(check) : check();
+}
+
+type QuerySession = { query: PGliteSession["query"] };
+
+/** Build a format() template from the original query before PGlite substitutes literal dollar signs. */
+export async function getPGliteLiveQueryTemplate(
+  tx: QuerySession,
+  sql: string,
+): Promise<string> {
+  const standard = !sql.includes("\\'") || (await standardStrings(tx));
+  return liveQueryTemplate(sql, standard);
+}
+
+async function standardStrings(client: QuerySession): Promise<boolean> {
+  const { rows } = await client.query("show standard_conforming_strings");
+  const first = rows[0];
+  if (
+    first &&
+    typeof first === "object" &&
+    "standard_conforming_strings" in first
+  ) {
+    if (first.standard_conforming_strings === "on") return true;
+    if (first.standard_conforming_strings === "off") return false;
+  }
+  throw new PGliteSessionError(
+    "Could not determine the PGlite string literal syntax.",
+  );
+}
+
+function assertStatement(text: string, batch = false, standard = true) {
+  if (hasTransactionControl(text, batch, standard))
+    throw new PGliteSessionError(
+      "Use db.transaction() or db.startTransaction() for transaction control.",
+    );
+}
+
 class HardenedPGliteConnection implements DatabaseConnection {
+  released = false;
+  private nativeFailed = false;
+
+  assertLeased() {
+    if (this.released)
+      throw new PGliteSessionError("The connection has been released.");
+    if (this.nativeFailed)
+      throw new PGliteSessionError(
+        "Release this connection after a failed native PGlite operation.",
+      );
+  }
   failure: Error | undefined = undefined;
   rollbackFailure: Error | undefined = undefined;
   transactionOpen = false;
@@ -217,11 +300,88 @@ class HardenedPGliteConnection implements DatabaseConnection {
 
   /** Never retried: a replay could commit alone a write meant for another consumer's transaction. */
   async executeQuery<R>(compiledQuery: CompiledQuery): Promise<QueryResult<R>> {
+    this.assertLeased();
+    assertStatement(compiledQuery.sql);
+    return this.run(compiledQuery.sql, () =>
+      this.inner.executeQuery<R>(compiledQuery),
+    );
+  }
+
+  private assertNativeLease(client: object): asserts client is PGliteSession {
+    this.assertLeased();
+    if (!this.guard.owns(client))
+      throw new PGliteSessionError(
+        "Use the database that owns this PGlite client.",
+      );
+    if (this.transactionOpen)
+      throw new PGliteSessionError(
+        "Native PGlite operations require a separate lease outside a Kysely transaction.",
+      );
+  }
+
+  async requireIdle(client: PGliteSession) {
+    this.assertNativeLease(client);
+    // A pre-existing transaction belongs to somebody else. Never mark this
+    // lease suspect or run recovery on release, even if the check fails.
+    if (
+      !client.execProtocol ||
+      !(await this.guard.runStatement("PGlite idle check", async () => {
+        // The raw protocol does not wait for WASM initialization as query() does.
+        await client.waitReady;
+        return sessionIdle(client);
+      }))
+    )
+      throw new PGliteSessionError(
+        "Offline migration requires a dedicated, idle PGlite client. Finish any transaction before retrying.",
+      );
+  }
+
+  async native<T>(
+    client: object,
+    operation: PGliteNativeOperation,
+    execute: (assertActive: () => void) => Promise<T>,
+  ): Promise<T> {
+    this.assertNativeLease(client);
+    const statement = "sql" in operation ? operation.sql : operation.kind;
+    const checkMode = operation.kind === "exec" && statement.includes("\\'");
+    if ("sql" in operation && !checkMode)
+      assertStatement(statement, operation.kind === "exec");
+    return this.run(
+      statement,
+      async () => {
+        try {
+          if (checkMode) {
+            assertStatement(statement, true, await standardStrings(client));
+            this.guard.assertResponsive();
+          }
+          const result = await execute(() => this.guard.assertResponsive());
+          this.guard.assertResponsive();
+          // exec takes batches and extensions can start transactions internally.
+          // Inspect the actual session while we still own its only lease.
+          if (!(await sessionIdle(client))) {
+            throw new PGliteSessionError(
+              "Native PGlite operation left a transaction open. Use the transaction API for transaction control.",
+            );
+          }
+          return result;
+        } catch (error) {
+          // A pinned db.connection() may catch the error before Kysely releases it.
+          this.nativeFailed = true;
+          throw error;
+        }
+      },
+      "native " + operation.kind,
+    );
+  }
+
+  private async run<T>(
+    statement: string,
+    execute: () => Promise<T>,
+    description?: string,
+  ): Promise<T> {
     const generation = this.guard.generation;
     try {
-      return await this.guard.runStatement(compiledQuery.sql, () =>
-        this.inner.executeQuery<R>(compiledQuery),
-      );
+      return await this.guard.runStatement(statement, execute, description);
     } catch (error) {
       this.guard.recordFailure(this, generation, error);
       throw error;
@@ -232,6 +392,8 @@ class HardenedPGliteConnection implements DatabaseConnection {
     compiledQuery: CompiledQuery,
     chunkSize?: number,
   ): AsyncIterableIterator<QueryResult<R>> {
+    this.assertLeased();
+    assertStatement(compiledQuery.sql);
     const inner = this.inner.streamQuery<R>(compiledQuery, chunkSize);
     return this.deadlinedStream(compiledQuery, inner);
   }
@@ -242,6 +404,7 @@ class HardenedPGliteConnection implements DatabaseConnection {
     inner: AsyncIterableIterator<QueryResult<R>>,
   ): AsyncIterableIterator<QueryResult<R>> {
     for (;;) {
+      this.assertLeased();
       const generation = this.guard.generation;
       let next: IteratorResult<QueryResult<R>>;
       try {
@@ -268,7 +431,90 @@ class HardenedPGliteConnection implements DatabaseConnection {
   }
 }
 
+// A driver's lease queue covers one session, including open transactions
+// between statements. A second queue would run inside the first one's BEGIN.
+type SessionOwner = {
+  fault: () => Error | undefined;
+  onRelease?: () => void;
+};
+const owners = new WeakMap<PGliteSession, SessionOwner>();
+const retired = new WeakSet<PGliteSession>();
+const closing = new WeakSet<object>();
+
+/** Called by a PGlite extension's close hook before draining its active lease. */
+export function markPGliteSessionClosing(client: {
+  readonly closed: boolean;
+  close(): Promise<void>;
+}): void {
+  closing.add(client);
+}
+
+function accepting(session: PGliteSession): boolean {
+  return !closing.has(session) && !session.closed && !retired.has(session);
+}
+
+function assertAccepting(session: PGliteSession) {
+  assertOpen(session);
+  if (closing.has(session))
+    throw new PGliteSessionError("The PGlite client is closing.");
+}
+
+function assertOpen(session: PGliteSession) {
+  if (session.closed === true || retired.has(session))
+    throw new PGliteSessionError(
+      "The PGlite client is closed. Open a new client before creating its database.",
+    );
+}
+
+function claimSession(
+  session: PGliteSession,
+  fault: SessionOwner["fault"],
+): () => void {
+  assertAccepting(session);
+  const current = owners.get(session);
+  if (current) {
+    const cause = current.fault();
+    if (cause) throw new PGliteSessionPoisonedError(cause);
+    throw new PGliteSessionError(
+      "Use one Kysely instance per PGlite client. Share the reactor database, including for raw SQL via queryThroughDialect. Drain users and await db.destroy() before replacing it. With group commit the store owns the client until close.",
+    );
+  }
+  const owner: SessionOwner = { fault };
+  owners.set(session, owner);
+  return () => {
+    if (owners.get(session) !== owner || fault()) return;
+    owners.delete(session);
+    owner.onRelease?.();
+  };
+}
+
+/** Reserve the underlying session before deferring sync, even before Kysely's lazy init. */
+export function reserveGroupCommitSession(
+  raw: PGliteSession,
+  wrapper: PGliteSession,
+  fault: SessionOwner["fault"],
+) {
+  const release = claimSession(
+    raw,
+    () => fault() ?? owners.get(wrapper)?.fault(),
+  );
+  return {
+    release() {
+      const driver = owners.get(wrapper);
+      if (driver) driver.onRelease = release;
+      else release();
+    },
+    retire() {
+      retired.add(raw);
+      retired.add(wrapper);
+    },
+  };
+}
+
 class HardenedPGliteDriver implements Driver, StatementGuard {
+  private releaseSession?: () => void;
+  private leases = 0;
+  private closed = false;
   /** Set when release could not reset the session; each acquire retries the reset. */
   private sessionFault: Error | undefined = undefined;
   /** Lets an abandoned call's late settlement be told apart from current failures. */
@@ -287,14 +533,23 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
     return this.statementGeneration;
   }
 
+  owns(client: object): client is PGliteSession {
+    return client === this.client;
+  }
+
+  assertResponsive(): void {
+    if (this.deadCall !== undefined) {
+      throw new PGliteSessionPoisonedError(this.deadCall);
+    }
+  }
+
   /** Bounds one statement; an expiry is escalated as a poisoned session. */
   async runStatement<T>(
     statement: string,
     execute: () => Promise<T>,
+    description = statement,
   ): Promise<T> {
-    if (this.deadCall !== undefined) {
-      throw new PGliteSessionPoisonedError(this.deadCall);
-    }
+    this.assertResponsive();
     const timeoutMs = this.timeoutFor(statement);
     if (timeoutMs <= 0) {
       return execute();
@@ -302,9 +557,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
 
     // Escalated inside the admission, so the session is poisoned before it is released.
     return this.admitted(async () => {
-      if (this.deadCall !== undefined) {
-        throw new PGliteSessionPoisonedError(this.deadCall);
-      }
+      this.assertResponsive();
       const generation = this.statementGeneration;
       const outcome = await withDeadline(execute(), timeoutMs);
       if (outcome !== TIMED_OUT) {
@@ -312,7 +565,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
       }
 
       throw this.escalateHungStatement(
-        new PGliteStatementTimeoutError(timeoutMs, statement),
+        new PGliteStatementTimeoutError(timeoutMs, description),
         generation,
       );
     });
@@ -335,34 +588,44 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
 
   async init(): Promise<void> {
     await this.inner.init();
+    this.releaseSession ??= claimSession(
+      this.client,
+      () => this.deadCall ?? this.sessionFault,
+    );
   }
 
   async acquireConnection(): Promise<DatabaseConnection> {
+    if (this.closed) throw new PGliteSessionError("PGlite driver closed.");
+    assertAccepting(this.client);
+    this.leases++;
+    try {
+      return await this.acquireLease();
+    } catch (error) {
+      this.leaseEnded();
+      throw error;
+    }
+  }
+
+  private async acquireLease(): Promise<DatabaseConnection> {
     const innerConnection = await this.acquireWithTimeout();
-
-    if (this.deadCall !== undefined) {
-      await this.inner.releaseConnection(innerConnection);
-      throw new PGliteSessionPoisonedError(this.deadCall);
-    }
-
-    if (this.sessionFault !== undefined) {
-      const fault = this.sessionFault;
-      let recovered = false;
-      try {
-        recovered = await this.tryRecoverSession(false);
-      } finally {
+    try {
+      this.assertResponsive();
+      assertAccepting(this.client);
+      if (this.sessionFault !== undefined) {
+        const fault = this.sessionFault;
+        const recovered = await this.tryRecoverSession(false);
+        assertAccepting(this.client);
         if (!recovered) {
-          await this.inner.releaseConnection(innerConnection);
+          this.reportPoisoned(fault);
+          throw new PGliteSessionPoisonedError(fault);
         }
+        this.sessionFault = undefined;
       }
-      if (!recovered) {
-        this.reportPoisoned(fault);
-        throw new PGliteSessionPoisonedError(fault);
-      }
-      this.sessionFault = undefined;
+      return new HardenedPGliteConnection(innerConnection, this);
+    } catch (error) {
+      await this.inner.releaseConnection(innerConnection);
+      throw error;
     }
-
-    return new HardenedPGliteConnection(innerConnection, this);
   }
 
   /** Kysely never rolls back after a failed BEGIN, so an aborted session is reset here. */
@@ -371,6 +634,29 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
     settings: TransactionSettings,
   ): Promise<void> {
     const wrapper = asWrapper(connection);
+    wrapper.assertLeased();
+    try {
+      await this.start(wrapper, settings);
+      // The upstream PGlite driver only forwards isolationLevel.
+      if (settings.accessMode) {
+        const mode =
+          settings.accessMode === "read only" ? "read only" : "read write";
+        await wrapper.executeQuery(
+          CompiledQuery.raw("set transaction " + mode),
+        );
+      }
+    } catch (error) {
+      // startTransaction() cannot release a connection it was never given.
+      // transaction() will release it a second time in its own finally.
+      await this.releaseConnection(wrapper);
+      throw error;
+    }
+  }
+
+  private async start(
+    wrapper: HardenedPGliteConnection,
+    settings: TransactionSettings,
+  ) {
     const generation = this.statementGeneration;
     try {
       await this.runStatement("begin", () =>
@@ -401,6 +687,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
 
   async commitTransaction(connection: DatabaseConnection): Promise<void> {
     const wrapper = asWrapper(connection);
+    wrapper.assertLeased();
     const generation = this.statementGeneration;
     try {
       await this.runStatement(COMMIT_WITH_GUARD, () =>
@@ -420,6 +707,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
   /** Swallowed so the original failure propagates; release resets the session. */
   async rollbackTransaction(connection: DatabaseConnection): Promise<void> {
     const wrapper = asWrapper(connection);
+    wrapper.assertLeased();
     const generation = this.statementGeneration;
     try {
       await this.runStatement("rollback", () =>
@@ -439,11 +727,16 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
 
   async releaseConnection(connection: DatabaseConnection): Promise<void> {
     const wrapper = asWrapper(connection);
-
+    if (wrapper.released) return;
+    wrapper.released = true;
     try {
-      if (wrapper.suspect && this.deadCall === undefined) {
+      if (
+        wrapper.suspect &&
+        this.deadCall === undefined &&
+        accepting(this.client)
+      ) {
         const recovered = await this.tryRecoverSession(wrapper.transactionOpen);
-        if (!recovered) {
+        if (!recovered && accepting(this.client)) {
           this.sessionFault =
             wrapper.rollbackFailure ??
             wrapper.failure ??
@@ -456,11 +749,23 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
       }
     } finally {
       await this.inner.releaseConnection(wrapper.inner);
+      this.leaseEnded();
     }
+  }
+
+  private leaseEnded(): void {
+    this.leases--;
+    if (this.closed) this.releaseOwnership();
+  }
+
+  private releaseOwnership(): void {
+    if (this.leases === 0) this.releaseSession?.();
   }
 
   async destroy(): Promise<void> {
     await this.inner.destroy();
+    this.closed = true;
+    this.releaseOwnership();
   }
 
   private reportPoisoned(cause: Error): void {
@@ -545,6 +850,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
 
   /** Rolls back only when told to or when the probe fails, sparing another consumer's live transaction. */
   private async recoverSession(mustEndTransaction: boolean): Promise<boolean> {
+    if (this.client.closed) return false;
     if (
       !mustEndTransaction &&
       !this.client.isInTransaction() &&
@@ -577,7 +883,7 @@ class HardenedPGliteDriver implements Driver, StatementGuard {
     const timeoutMs = this.options.recoveryTimeoutMs;
     const run = () =>
       this.client.exec(statement).then(
-        () => true,
+        () => (statement === PROBE ? sessionIdle(this.client) : true),
         (error: unknown) => {
           this.options.onDiagnostic("recovery statement failed", error);
           return false;
@@ -624,4 +930,37 @@ export async function queryThroughDialect<DB>(
     CompiledQuery.raw(sql, params ?? []),
   );
   return [...result.rows];
+}
+
+/** Check under the driver's exclusive ownership, before issuing any SQL. */
+export function requireIdlePGliteSession(
+  db: QueryExecutorProvider,
+  client: PGliteSession,
+) {
+  return db
+    .getExecutor()
+    .provideConnection((connection) =>
+      asWrapper(connection).requireIdle(client),
+    );
+}
+
+export type PGliteNativeOperation =
+  | { readonly kind: "query" | "exec"; readonly sql: string }
+  | { readonly kind: "transaction" | "listen" | "unlisten" };
+
+/**
+ * Run a trusted native call on the owning Kysely queue. Call assertActive
+ * before returning from a transaction callback so a late resume rolls back.
+ */
+export function runPGliteOperation<T>(
+  db: QueryExecutorProvider,
+  client: object,
+  operation: PGliteNativeOperation,
+  execute: (assertActive: () => void) => Promise<T>,
+): Promise<T> {
+  return db
+    .getExecutor()
+    .provideConnection((connection) =>
+      asWrapper(connection).native(client, operation, execute),
+    );
 }

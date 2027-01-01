@@ -1,13 +1,16 @@
 import { PGlite } from "@electric-sql/pglite";
 import { Kysely, sql } from "kysely";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createGroupCommitStorage } from "../../../src/storage/kysely/group-commit-storage.js";
 import {
   HardenedPGliteDialect,
   isLongRunningStatement,
+  markPGliteSessionClosing,
   PGliteAcquireTimeoutError,
   PGliteSessionPoisonedError,
   PGliteStatementTimeoutError,
   queryThroughDialect,
+  runPGliteOperation,
   type PGliteSession,
 } from "../../../src/storage/kysely/pglite-dialect.js";
 
@@ -44,6 +47,370 @@ afterEach(async () => {
 });
 
 describe("HardenedPGliteDialect", () => {
+  it("refuses an independent transaction queue on the same session until its owner releases it", async () => {
+    const { db, pg } = await freshDb();
+    const connection = () =>
+      new Kysely<Schema>({ dialect: new HardenedPGliteDialect(pg) });
+    const second = connection();
+    try {
+      await expect(sql`select 2`.execute(second)).rejects.toThrow("one Kysely");
+      expect(
+        (await sql`select 1 as v`.execute(db.withSchema("public"))).rows,
+      ).toEqual([{ v: 1 }]);
+    } finally {
+      await second.destroy();
+      await db.destroy();
+    }
+    const fresh = connection();
+    try {
+      expect((await sql`select 3 as v`.execute(fresh)).rows).toEqual([
+        { v: 3 },
+      ]);
+    } finally {
+      await fresh.destroy();
+    }
+  });
+
+  it("keeps a closing driver's session reserved through its last transaction", async () => {
+    const { db, pg } = await freshDb();
+    const next = new Kysely<Schema>({ dialect: new HardenedPGliteDialect(pg) });
+    try {
+      await db.transaction().execute(async (trx) => {
+        await sql`insert into t values (1)`.execute(trx);
+        await db.destroy();
+        await expect(sql`select * from t`.execute(next)).rejects.toThrow(
+          "one Kysely",
+        );
+      });
+      expect((await sql`select * from t`.execute(next)).rows).toEqual([
+        { id: 1 },
+      ]);
+    } finally {
+      await next.destroy();
+    }
+  });
+
+  it("does not touch the protocol when the session closes before the query lock is granted", async () => {
+    let closed = false;
+    const protocol = vi.fn(() =>
+      Promise.resolve({
+        messages: [{ name: "readyForQuery", status: "I" }],
+      }),
+    );
+    const exec = vi.fn(() => Promise.resolve([]));
+    const client = {
+      get closed() {
+        return closed;
+      },
+      query: () => Promise.resolve({ rows: [] }),
+      exec,
+      execProtocol: protocol,
+      isInTransaction: () => false,
+      _runExclusiveQuery: <T>(run: () => Promise<T>) => {
+        closed = true;
+        return run();
+      },
+    };
+    const { db } = await freshDb(client);
+    await expect(
+      runPGliteOperation(db, client, { kind: "listen" }, () =>
+        Promise.resolve(1),
+      ),
+    ).rejects.toThrow(/closed/);
+    expect(protocol).not.toHaveBeenCalled();
+    expect(exec).not.toHaveBeenCalled();
+    await db.destroy();
+  });
+
+  it("still reports an admitted operation that stalls while a close hook is draining", async () => {
+    const pg = new PGlite();
+    await pg.waitReady;
+    const onPoisoned = vi.fn();
+    const db = new Kysely<Schema>({
+      dialect: new HardenedPGliteDialect(pg, {
+        statementTimeoutMs: 50,
+        onPoisoned,
+        onDiagnostic: vi.fn(),
+      }),
+    });
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const operation = runPGliteOperation(db, pg, { kind: "listen" }, () => {
+      entered.resolve();
+      return resume.promise;
+    });
+    try {
+      await entered.promise;
+      markPGliteSessionClosing(pg);
+      await expect(operation).rejects.toBeInstanceOf(
+        PGliteSessionPoisonedError,
+      );
+      expect(onPoisoned).toHaveBeenCalledExactlyOnceWith(
+        expect.any(PGliteStatementTimeoutError),
+      );
+    } finally {
+      resume.resolve();
+      await db.destroy();
+      await pg.close();
+    }
+  });
+
+  it("refuses an unrelated native client and an existing transaction without invoking either call", async () => {
+    const { pg, db } = await freshDb();
+    const call = vi.fn(() => Promise.resolve(1));
+    await expect(
+      runPGliteOperation(db, {}, { kind: "listen" }, call),
+    ).rejects.toThrow("owns this PGlite");
+    await db.transaction().execute(async (trx) => {
+      await expect(
+        runPGliteOperation(trx, pg, { kind: "transaction" }, call),
+      ).rejects.toThrow("outside a Kysely transaction");
+      await sql`insert into t values (4)`.execute(trx);
+    });
+    expect(call).not.toHaveBeenCalled();
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 4 }]);
+  });
+
+  it.each(["", "; select 1 / 0"])(
+    "isolates an extension that leaves a transaction open%s",
+    async (failure) => {
+      const { pg, db } = await freshDb();
+      const statement =
+        "select 1; /* maintenance */ begin; insert into t values (1)" + failure;
+      await db.connection().execute(async (single) => {
+        await expect(
+          runPGliteOperation(single, pg, { kind: "transaction" }, () =>
+            pg.exec(statement),
+          ),
+        ).rejects.toThrow(failure ? /division by zero/ : /transaction control/);
+        await expect(
+          sql`insert into t values (2)`.execute(single),
+        ).rejects.toThrow(/native/i);
+      });
+      expect(pg.isInTransaction()).toBe(false);
+      await sql`insert into t values (3)`.execute(db);
+      expect(await db.selectFrom("t").selectAll().execute()).toEqual([
+        { id: 3 },
+      ]);
+    },
+  );
+
+  it.each(["", "; select 1 / 0"])(
+    "checks PostgreSQL's own transaction state after a native extension%s",
+    async (failure) => {
+      const { pg, db } = await freshDb();
+      await expect(
+        runPGliteOperation(db, pg, { kind: "transaction" }, () =>
+          pg.exec("start transaction; insert into t values (10)" + failure),
+        ),
+      ).rejects.toThrow(failure ? /division by zero/ : /transaction control/);
+      await sql`insert into t values (20)`.execute(db);
+      await pg.exec("rollback");
+      expect(await db.selectFrom("t").selectAll().execute()).toEqual([
+        { id: 20 },
+      ]);
+    },
+  );
+
+  it("checks the session's string syntax before allowing a batch to start", async () => {
+    const { pg, db } = await freshDb();
+    const run = (text: string) =>
+      runPGliteOperation(db, pg, { kind: "exec", sql: text }, () =>
+        pg.exec(text),
+      );
+    await run("set standard_conforming_strings = off");
+    await expect(run("select 'a\\''; start transaction")).rejects.toThrow(
+      /transaction control/,
+    );
+    await expect(run("select 'a\\';begin' as value")).resolves.toMatchObject([
+      { rows: [{ value: "a';begin" }] },
+    ]);
+    await run("reset standard_conforming_strings");
+    await expect(run("select 'a\\'; start transaction")).rejects.toThrow(
+      /transaction control/,
+    );
+  });
+
+  it("handles long comment separators in ordinary batches and continued strings", async () => {
+    const { pg, db } = await freshDb();
+    const run = (text: string) =>
+      runPGliteOperation(db, pg, { kind: "exec", sql: text }, () =>
+        pg.exec(text),
+      );
+    const divider = "-".repeat(4096);
+    for (const prefix of ["E", ""]) {
+      if (!prefix) await run("set standard_conforming_strings = off");
+      await expect(
+        run(`select ${prefix}'a'${divider}\r\n as value; select 2 as n`),
+      ).resolves.toMatchObject([
+        { rows: [{ value: "a" }] },
+        { rows: [{ n: 2 }] },
+      ]);
+      await expect(
+        run(`select ${prefix}'a'${divider}\n${divider}\n'\\';begin' as value`),
+      ).resolves.toMatchObject([{ rows: [{ value: "a';begin" }] }]);
+      await expect(
+        run(
+          `select ${prefix}'a'${divider}\r\n${divider}\n'b\\''; start transaction`,
+        ),
+      ).rejects.toThrow(/transaction control/);
+    }
+  });
+
+  it("checks every statement before an analytics batch can have side effects", async () => {
+    const { pg, db } = await freshDb();
+    const call = vi.fn(() => Promise.resolve(1));
+    const run = (text: string) =>
+      runPGliteOperation(db, pg, { kind: "exec", sql: text }, call);
+    for (const statement of [
+      "select ';'; /* outer /*inner*/ */ start transaction",
+      "select 1; -- next\n begin transaction; commit",
+      "select $body$;begin$body$; prepare /* x */ transaction 'id'",
+      "select 'a'';b';end work",
+      "select 1; commit and chain",
+      "select 1;rollback",
+      "select 1;abort",
+      "select 1;\vstart transaction",
+      "select E'a'\n'b\\''; start transaction",
+      "select E'a' -- join\r\n'b\\''; commit",
+    ]) {
+      await expect(run(statement)).rejects.toThrow(/transaction control/);
+    }
+    expect(call).not.toHaveBeenCalled();
+
+    for (const statement of [
+      "select 'a'';begin'; select 2",
+      'select ";rollback";select 2',
+      "select $body$;start transaction$body$; select $$;commit$$",
+      String.raw`select E'a\';begin'; select 1`,
+      "select E'a'\n'\\';begin'",
+      "select E'a' -- join\r\n'\\';commit'",
+      "select 1 /* ; end */; -- ;rollback\n select 2",
+      "prepare transaction_count as select 1; execute transaction_count",
+      "create function one() returns int language sql begin atomic select 1; end; select one()",
+    ]) {
+      await expect(run(statement)).resolves.toBe(1);
+    }
+  });
+
+  it("identifies a closed group-commit client before offering ownership advice", async () => {
+    const pg = new PGlite();
+    const storage = createGroupCommitStorage<Schema>({
+      pg,
+      onUnrecoverable: vi.fn(),
+    });
+    await sql`select 1`.execute(storage.db);
+    await storage.db.destroy();
+    const close = vi.spyOn(pg, "close");
+    await Promise.all([storage.close(), storage.close()]);
+    expect(close).toHaveBeenCalledTimes(1);
+    const next = new Kysely<Schema>({ dialect: new HardenedPGliteDialect(pg) });
+    try {
+      await expect(sql`select 1`.execute(next)).rejects.toThrow(
+        /client is closed/i,
+      );
+    } finally {
+      await next.destroy();
+    }
+  });
+
+  it("waits for the group commit driver's last transaction on a failed build", async () => {
+    const pg = new PGlite();
+    const db = new Kysely<Schema>({ dialect: new HardenedPGliteDialect(pg) });
+    open.push({ db, pg });
+    const storage = createGroupCommitStorage<Schema>({
+      pg,
+      onUnrecoverable: () => undefined,
+    });
+    await storage.db.transaction().execute(async (transaction) => {
+      await sql`create table t (id int)`.execute(transaction);
+      await storage.abandon();
+      await expect(sql`select 1`.execute(db)).rejects.toThrow("one Kysely");
+      await sql`insert into t values (1)`.execute(transaction);
+    });
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 1 }]);
+    await db.destroy();
+  });
+
+  it("never lets an unleased inspector hold a transaction across requests", async () => {
+    const { db } = await freshDb();
+    await expect(
+      queryThroughDialect(db, "; -- lead\n /* nested /*inner*/ */ BEGIN"),
+    ).rejects.toThrow(/transaction control/);
+    expect(await queryThroughDialect(db, "select 1 as n")).toEqual([{ n: 1 }]);
+  });
+
+  it("holds the connection through savepoints and refuses an early commit", async () => {
+    const { db } = await freshDb();
+    await db.transaction().execute(async (trx) => {
+      await sql`savepoint point_one`.execute(trx);
+      await sql`insert into t values (1)`.execute(trx);
+      await sql`rollback /*x*/ work to savepoint point_one`.execute(trx);
+      await sql`release savepoint point_one`.execute(trx);
+      await expect(sql`/* try */ commit`.execute(trx)).rejects.toThrow(
+        /transaction control/,
+      );
+      await sql`insert into t values (2)`.execute(trx);
+    });
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 2 }]);
+  });
+
+  it("fences a failed connection before the next transaction receives its session", async () => {
+    const { db } = await freshDb();
+    await db.connection().execute(async (single) => {
+      await expect(
+        single
+          .transaction()
+          .setIsolationLevel("snapshot")
+          .execute(() => Promise.resolve()),
+      ).rejects.toThrow(/snapshot/i);
+      await db.transaction().execute(async (trx) => {
+        await sql`insert into t values (1)`.execute(trx);
+        await expect(
+          sql`insert into t values (2)`.execute(single),
+        ).rejects.toThrow(/released/);
+      });
+    });
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 1 }]);
+  });
+
+  it("honors transaction access mode without leaking it to the next caller", async () => {
+    const { db } = await freshDb();
+    await expect(
+      db
+        .transaction()
+        .setAccessMode("read only")
+        .execute(async (tx) => {
+          await tx.insertInto("t").values({ id: 1 }).execute();
+        }),
+    ).rejects.toThrow(/read-only/);
+    await db.insertInto("t").values({ id: 2 }).execute();
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 2 }]);
+  });
+
+  it("can opt in to a write on a read-only default without changing the default", async () => {
+    const { db } = await freshDb();
+    await sql`set default_transaction_read_only = on`.execute(db);
+    await db
+      .transaction()
+      .setAccessMode("read write")
+      .execute(async (tx) => {
+        await tx.insertInto("t").values({ id: 3 }).execute();
+      });
+    await expect(
+      db.insertInto("t").values({ id: 4 }).execute(),
+    ).rejects.toThrow(/read-only/);
+    expect(await db.selectFrom("t").selectAll().execute()).toEqual([{ id: 3 }]);
+  });
+
+  it("returns the only lease after a rejected controlled transaction start", async () => {
+    const { db } = await freshDb();
+    await expect(
+      db.startTransaction().setIsolationLevel("snapshot").execute(),
+    ).rejects.toThrow(/snapshot/i);
+    expect(await queryThroughDialect(db, "select 1 as n")).toEqual([{ n: 1 }]);
+  });
+
   it("serialises a raw inspector query behind an open transaction", async () => {
     const { db } = await freshDb();
 
@@ -470,6 +837,12 @@ describe("HardenedPGliteDialect statement deadline", () => {
     );
     await expectFastRefusal(db, locked);
     await expectFastRefusal(db, locked);
+    await db.destroy();
+    const next = new Kysely<Schema>({
+      dialect: new HardenedPGliteDialect(locked.session),
+    });
+    await expectFastRefusal(next, locked);
+    await next.destroy();
   });
 
   it("reports a dead session to onPoisoned once", async () => {

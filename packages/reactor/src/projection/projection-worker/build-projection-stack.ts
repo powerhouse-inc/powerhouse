@@ -12,6 +12,7 @@
  * READMODEL_* events back to the host bus via the IPC bridge.
  */
 
+import { attachLocalWorker } from "../../core/local-worker.js";
 import {
   isPurgeMarker,
   type DocumentModelModule,
@@ -253,6 +254,7 @@ export async function buildProjectionStack(
   await loadModelManifest(init.models, loadFactory, registry, logger);
 
   const database = baseDatabase.withSchema(REACTOR_SCHEMA);
+  await attachLocalWorker(database, init.indexLocalWriter);
   const operationStore = new KyselyOperationStore(
     database as unknown as Kysely<StorageDatabase>,
   );

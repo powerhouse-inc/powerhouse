@@ -1,5 +1,6 @@
 import type { ILogger } from "document-model";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getIndexAdmission } from "../../src/indexes/recovery/index.js";
 import { ReactorBuilder } from "../../src/core/reactor-builder.js";
 import type { InProcessReactorModule } from "../../src/core/types.js";
 
@@ -111,6 +112,63 @@ describe("InProcessReactorModule.shutdown", () => {
       });
     return { module: built, kill, destroy, realKill, realDestroy };
   }
+
+  it("releases the index host when only the reactor is killed and keeps database ownership separate", async () => {
+    const unsubscribe = vi.fn();
+    const built = await new ReactorBuilder()
+      .withLogger(recordingLogger())
+      .withIndexPolicy({
+        tenant: "lifecycle-test",
+        revision: "1",
+        onChange: () => unsubscribe,
+      })
+      .buildModule();
+    module = built;
+    const admission = getIndexAdmission(built.database)!;
+    expect(admission.isCurrent()).toBe(true);
+    await built.reactor.kill().completed;
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(admission.isCurrent()).toBe(false);
+    await built.database
+      .selectFrom("IndexCatalog")
+      .select("generation")
+      .limit(1)
+      .execute();
+    await built.shutdown();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops scheduling maintenance even while a shutdown waits on the executor", async () => {
+    const unsubscribe = vi.fn();
+    const built = await new ReactorBuilder()
+      .withLogger(recordingLogger())
+      .withIndexPolicy({
+        tenant: "lifecycle-test",
+        revision: "1",
+        onChange: () => unsubscribe,
+      })
+      .buildModule();
+    module = built;
+    const gate = Promise.withResolvers<void>();
+    const original = built.reactor.kill.bind(built.reactor);
+    vi.spyOn(built.reactor, "kill").mockImplementationOnce(
+      () =>
+        ({
+          isShutdown: true,
+          completed: gate.promise.then(() => original().completed),
+        }) as ReturnType<typeof original>,
+    );
+    const closing = built.shutdown();
+    try {
+      await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalledTimes(1), {
+        timeout: 300,
+      });
+    } finally {
+      gate.resolve();
+      await closing;
+    }
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
 
   it("runs kill, the hooks in order, then destroy, once across repeated and concurrent calls", async () => {
     const exit = vi.spyOn(process, "exit");

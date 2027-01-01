@@ -1,3 +1,4 @@
+import type { IndexLocalWriter } from "../core/local-worker.js";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
 import { childLogger, type ILogger } from "document-model";
 import { randomUUID } from "node:crypto";
@@ -103,6 +104,7 @@ export type ProjectionShardManagerConfig = ProjectionShardHooks & {
   protocolSupport?: ProtocolSupport;
   /** Sent to each shard, so its write cache mints like the host's. */
   keyframes?: KeyframeSettings;
+  indexLocalWriter?: IndexLocalWriter;
   factory: ProjectionWorkerFactory;
   logger: ILogger;
   hostBus: IEventBus;
@@ -288,6 +290,9 @@ export class ProjectionShardManager implements IReadModelCoordinator {
         catchUp: this.config.catchUp,
         protocolSupport: this.config.protocolSupport,
         keyframes: this.config.keyframes,
+        ...(this.config.indexLocalWriter && {
+          indexLocalWriter: this.config.indexLocalWriter,
+        }),
       };
       transport.postMessage(init);
       initPromises.push(initPromise);

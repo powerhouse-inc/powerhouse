@@ -73,6 +73,35 @@ export function extractModuleVersion(doc: PHDocument): number {
   return normalizeDocumentModelVersion(v);
 }
 
+function creationVersion(
+  document: PHDocument,
+  version: number,
+  seed: Operation | undefined,
+  bound: number | undefined,
+): number {
+  if (
+    version === 0 &&
+    seed?.index === 1 &&
+    (bound === undefined || seed.index <= bound) &&
+    !seed.error &&
+    !isDenied(seed) &&
+    seed.action.scope === "document" &&
+    seed.action.type === "UPGRADE_DOCUMENT"
+  ) {
+    const { input } = seed.action as UpgradeDocumentAction;
+    if (
+      input.fromVersion === 0 &&
+      input.documentId === document.header.id &&
+      input.model === document.header.documentType &&
+      Number.isSafeInteger(input.toVersion) &&
+      input.toVersion > 0
+    ) {
+      return input.toVersion;
+    }
+  }
+  return extractModuleVersion(document);
+}
+
 /**
  * Resolves which module version to use for a given operation in phase 2.
  *
@@ -250,10 +279,6 @@ export async function readDocumentScope(
   gate?.assertReadable(documentId, document.header.protocolVersions);
   lastDocumentScopeOperation = createOp;
 
-  let docModule = registry.getModule(
-    documentType,
-    extractModuleVersion(document),
-  );
   const docScopeOps = await operationStore.getSince(
     documentId,
     "document",
@@ -262,6 +287,16 @@ export async function readDocumentScope(
     undefined,
     undefined,
     signal,
+  );
+
+  let docModule = registry.getModule(
+    documentType,
+    creationVersion(
+      document,
+      documentCreateAction.input.version,
+      docScopeOps.results.at(0),
+      documentScopeBound,
+    ),
   );
 
   for (const operation of docScopeOps.results) {

@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { sql } from "kysely";
+import { Kysely, sql } from "kysely";
 import { describe, expect, it } from "vitest";
 import {
   GroupCommitPGliteClient,
@@ -8,6 +8,10 @@ import {
   type GroupCommitPGliteInstance,
 } from "../../../src/storage/kysely/group-commit-pglite-client.js";
 import { createGroupCommitStorage } from "../../../src/storage/kysely/group-commit-storage.js";
+import {
+  HardenedPGliteDialect,
+  runPGliteOperation,
+} from "../../../src/storage/kysely/pglite-dialect.js";
 import { StoragePoisonedError } from "../../../src/storage/storage-flush.js";
 
 /**
@@ -282,6 +286,29 @@ describe("GroupCommitPGliteClient", () => {
 });
 
 describe("GroupCommitPGliteClient over a real PGlite", () => {
+  it("rolls back an unreported native transaction before admitting another writer", async () => {
+    const pg = new PGlite();
+    await pg.waitReady;
+    const client = new GroupCommitPGliteClient(pg);
+    const db = new Kysely({ dialect: new HardenedPGliteDialect(client) });
+    try {
+      await sql`create table t (id int)`.execute(db);
+      const write = () =>
+        runPGliteOperation(db, client, { kind: "transaction" }, () =>
+          client.exec("start transaction; insert into t values (1)"),
+        );
+      await expect(write()).rejects.toThrow(/transaction control/);
+      await sql`insert into t values (2)`.execute(db);
+      expect((await sql`select * from t`.execute(db)).rows).toEqual([
+        { id: 2 },
+      ]);
+      await client.flush();
+    } finally {
+      await db.destroy();
+      await client.close();
+    }
+  });
+
   it("takes PGlite's own per-statement sync away and flushes on demand", async () => {
     const pg = new PGlite();
     await pg.waitReady;

@@ -1,3 +1,4 @@
+import type { IModelIndexClient } from "../indexes/types.js";
 import type {
   UndoRedoAvailability,
   UndoRedoTargets,
@@ -484,6 +485,12 @@ export type WriteTargetDescription = {
  * `*Async` variants of the facade are this half's plain form, so it has none.
  */
 export interface IReactorWriteClient {
+  /** Bind the caller's constituent write receipts to one managed read barrier. */
+  combineWriteTokens?(
+    tokens: readonly ConsistencyToken[],
+    signal?: AbortSignal,
+  ): Promise<ConsistencyToken>;
+
   /** Drive writes. See {@link IDriveWriteClient}. */
   readonly drives: IDriveWriteClient;
 
@@ -762,7 +769,7 @@ export function completesSignedDeletes(
  * is the last parameter so that callers written before it existed keep their
  * positional arguments.
  */
-export interface IReactorReadClient {
+export interface IReactorReadClient extends Partial<IModelIndexClient> {
   /** Drive reads. See {@link IDriveReadClient}. */
   readonly drives: IDriveReadClient;
 

@@ -1,3 +1,11 @@
+import type { IndexLocalWriter } from "../core/local-worker.js";
+import { attachWorkerGrant } from "../indexes/barrier.js";
+import {
+  confirmRecoveryWrite,
+  unconfirmedWrite,
+} from "../indexes/recovery/writes.js";
+import type { Kysely } from "kysely";
+import type { Database } from "../core/types.js";
 import { isPurgeMarker } from "@powerhousedao/shared/document-model";
 import { UNGATED, type BaseReducerResolver } from "../protocol/gate.js";
 import type { ILogger } from "document-model";
@@ -55,7 +63,10 @@ import type {
  * worker's position in the pool and the same value the manager will use
  * for sticky routing (`bucketFor(documentId) === index`).
  */
-export type WorkerFactory = (index: number) => IExecutorWorker;
+export type WorkerFactory = (
+  index: number,
+  indexLocalWriter?: IndexLocalWriter,
+) => IExecutorWorker;
 
 /**
  * Manages a pool of executor workers and dispatches jobs across them with
@@ -105,6 +116,7 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
     jobTimeoutMs: number = 30_000,
     deferredJobTtlMs: number = DEFAULT_DEFERRED_JOB_TTL_MS,
     protocol: BaseReducerResolver = UNGATED,
+    private readonly recoveryDatabase?: Kysely<Database>,
   ) {
     this.jobTimeoutMs = jobTimeoutMs;
     this.deferredJobs = new DeferredJobs(
@@ -293,6 +305,15 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
     try {
       outcome = await worker.execute(handle.job, signal);
     } catch (error) {
+      if (this.recoveryDatabase) {
+        this.activeJobs--;
+        this.failInFlight(
+          handle,
+          toErrorInfo(unconfirmedWrite(this.recoveryDatabase)),
+          workerId,
+        );
+        return;
+      }
       const errorInfo = toErrorInfo(
         error instanceof Error ? error : String(error),
       );
@@ -310,6 +331,29 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
       this.eventBus
         .emit(ReactorEventTypes.SIGNATURE_REFUSED, refusal)
         .catch(() => {});
+    }
+
+    if (this.recoveryDatabase && outcome.result.success) {
+      const event: JobWriteReadyEvent = {
+        jobId: handle.job.id,
+        operations: outcome.writeReady?.operations ?? [],
+        jobMeta: handle.job.meta,
+      };
+      if (
+        !(await confirmRecoveryWrite(
+          this.recoveryDatabase,
+          event,
+          this.jobTimeoutMs,
+        ))
+      ) {
+        this.activeJobs--;
+        this.failInFlight(
+          handle,
+          toErrorInfo(unconfirmedWrite(this.recoveryDatabase)),
+          workerId,
+        );
+        return;
+      }
     }
 
     if (outcome.result.success) {
@@ -337,7 +381,7 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
 
     if (outcome.result.success && outcome.writeReady) {
       this.evictPurged(outcome.writeReady);
-      void this.emitWriteReady(handle.job, outcome.writeReady).catch(
+      const ready = this.emitWriteReady(handle.job, outcome.writeReady).catch(
         (error) => {
           this.logger.error(
             "emitWriteReady failed for job @jobId: @Error",
@@ -346,6 +390,7 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
           );
         },
       );
+      if (this.recoveryDatabase) await ready;
     }
 
     await this.resultHandler.handleResult(handle, outcome.result, {
@@ -403,6 +448,7 @@ export class WorkerPoolJobExecutorManager implements IJobExecutorManager {
       collectionMemberships,
     };
     try {
+      if (payload.indexBarrier) attachWorkerGrant(event, payload.indexBarrier);
       await this.eventBus.emit(ReactorEventTypes.JOB_WRITE_READY, event);
     } catch (error) {
       this.logger.error("Failed to emit JOB_WRITE_READY event: @Error", error);

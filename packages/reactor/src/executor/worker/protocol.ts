@@ -12,7 +12,9 @@
  *   (Powerhouse board wiki id: 64c03e51-1aa4-4fa9-93d8-daa45642484d)
  */
 
+import type { IndexLocalWriter } from "../../core/local-worker.js";
 import type { OperationWithContext } from "@powerhousedao/shared/document-model";
+import type { IndexBarrierGrant } from "../../indexes/barrier.js";
 import type { SignatureRefusedEvent } from "../../events/types.js";
 import type { Job } from "../../queue/types.js";
 import type { JobMeta } from "../../shared/types.js";
@@ -202,6 +204,7 @@ export type WorkerPoolConfig = {
  *   (Powerhouse board wiki id: 64c03e51-1aa4-4fa9-93d8-daa45642484d)
  */
 export type JobWriteReadyPayload = {
+  indexBarrier?: IndexBarrierGrant;
   operations: OperationWithContext[];
   jobMeta: JobMeta;
 };
@@ -218,6 +221,11 @@ export type JobWriteReadyPayload = {
  *   (Powerhouse board wiki id: 64c03e51-1aa4-4fa9-93d8-daa45642484d)
  */
 export type InitMessage = {
+  indexLocalWriter?: IndexLocalWriter;
+  indexRecoveryWriter?: string;
+  indexBarrierTenant?: string;
+  indexBarrierRoute?: string;
+  indexBarrierLifetimeMs?: number;
   type: "init";
   correlationId: string;
   workerId: string;

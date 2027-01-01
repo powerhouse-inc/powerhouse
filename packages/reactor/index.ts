@@ -71,6 +71,8 @@ export {
   JobSetHandle,
   jobIdsOf,
   mergeConsistencyTokens,
+  combineWriteReceipts,
+  mergeWriteConsistencyTokens,
   placeholderJob,
   WriteHandleFactory,
   type HandleReader,
@@ -456,14 +458,18 @@ export {
   DEFAULT_LONG_STATEMENT_TIMEOUT_MS,
   DEFAULT_RECOVERY_TIMEOUT_MS,
   DEFAULT_STATEMENT_TIMEOUT_MS,
+  getPGliteLiveQueryTemplate,
   HardenedPGliteDialect,
   isLongRunningStatement,
+  markPGliteSessionClosing,
   PGliteAbortedTransactionError,
   PGliteAcquireTimeoutError,
   PGliteSessionError,
   PGliteSessionPoisonedError,
   PGliteStatementTimeoutError,
   queryThroughDialect,
+  runPGliteOperation,
+  type PGliteNativeOperation,
   type HardenedPGliteDialectOptions,
   type PGliteSession,
 } from "./src/storage/kysely/pglite-dialect.js";
@@ -552,6 +558,7 @@ export {
 } from "./src/storage/keyframes/keyframe-settings.js";
 
 // Migrations
+export { finalizePGliteIndexMigration } from "./src/indexes/recovery/transaction-clock.js";
 export {
   getMigrationStatus,
   REACTOR_SCHEMA,
@@ -834,3 +841,101 @@ export {
   type ProgressHeartbeatLogger,
   type ProgressHeartbeatOptions,
 } from "./src/utils/progress-heartbeat.js";
+export { supportsModelIndexes } from "./src/indexes/types.js";
+export type * from "./src/indexes/types.js";
+export {
+  IndexQueryError,
+  isIndexError,
+  isIndexErrorCode,
+  indexFailure,
+  defaultIndexLimits,
+} from "document-model";
+export type { IndexErrorCode, IndexError, IndexRepair } from "document-model";
+export type {
+  IndexRecoveryAuthority,
+  IndexRecoveryCommit,
+  IndexRecoveryContext,
+  IndexRecoveryEvidence,
+  IndexRecoveryInventory,
+  IndexRecoveryLease,
+  IndexRecoveryPolicy,
+  IndexRecoveryRequest,
+} from "./src/indexes/recovery/types.js";
+export type { IndexLocalDisposal } from "./src/indexes/local-retirement.js";
+export type { IndexLocalWriter } from "./src/core/local-worker.js";
+export type { IndexLocalIdentity } from "./src/indexes/local.js";
+export { measureIndexRecovery } from "./src/indexes/recovery/inventory.js";
+export {
+  captureIndexProbe,
+  indexFailureProbe,
+  type IndexProbeTarget,
+} from "./src/indexes/probe.js";
+export {
+  embeddedIndexQuery,
+  indexScoringDigest,
+  type IndexEmbeddingProvider,
+} from "./src/indexes/embeddings.js";
+export {
+  assertSameIndexExports,
+  readIndexPackage,
+  type ModelIndexPackage,
+  type IndexHostPolicy,
+  type IndexLocalPartition,
+  type IndexStorageJournal,
+  type IndexStorageWithdrawal,
+} from "./src/indexes/catalog.js";
+export {
+  resolveIndexBarrier,
+  combineIndexBarriers,
+  filterIndexBarrier,
+  revokeIndexBarrier,
+  type IndexBarrierDelegate,
+  type IndexBarrierMapping,
+  type IndexBarrierDelegation,
+  type IndexBarrierOccurrence,
+  type IndexBarrierOrigin,
+  type IndexBarrierPolicy,
+} from "./src/indexes/barrier.js";
+export {
+  bindModelIndexes,
+  captureIndexCatalogRevision,
+  getIndexReadLimits,
+  withdrawReaderIndexCursors,
+  queryIndexForList,
+  queryIndexForCheck,
+  queryIndexForDelivery,
+  subscribeIndexForCheck,
+  subscribeIndexForDelivery,
+  releaseIndexCursor,
+  combineReadIndexBarriers,
+  getInstalledIndexes,
+  resolveIndexReference,
+  openIndexPartition,
+  readIndexCallerJob,
+} from "./src/indexes/reader-api.js";
+export {
+  type IndexPartition,
+  type IndexPartitionInput,
+  type IndexPartitionRead,
+} from "./src/indexes/partition.js";
+export * from "./src/indexes/providers/index.js";
+export type * from "./src/indexes/history/types.js";
+export {
+  initialFactReceipt,
+  nextFactReceipt,
+  occurrenceIdentity,
+  pendingIndexHistoryPurges,
+  drainIndexHistoryPurges,
+} from "./src/indexes/history/index.js";
+export type * from "./src/indexes/admin-types.js";
+export {
+  createIndexAdmin,
+  retireLocalIndexStore,
+} from "./src/indexes/host-api.js";
+
+export type { IndexSelectorHostOptions } from "document-model/index-selector-host";
+
+export {
+  IndexCursorStore,
+  indexRetentionBytes,
+} from "./src/indexes/cursor-store.js";

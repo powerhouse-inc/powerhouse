@@ -1,3 +1,9 @@
+import { PendingIndexErasure } from "../indexes/erasure-intent.js";
+import {
+  confirmRecoveryWrite,
+  localRecoveryDatabase,
+  unconfirmedWrite,
+} from "../indexes/recovery/writes.js";
 import type {
   Action,
   BaseReducerCapabilities,
@@ -84,6 +90,7 @@ import {
 import { findReferencing } from "../storage/find-referencing.js";
 import type { KyselyDocumentPurger } from "../storage/kysely/document-purger.js";
 import {
+  DEFAULT_YIELD_DEADLINE_MS,
   delay,
   TIMED_OUT,
   withDeadline,
@@ -570,7 +577,7 @@ export class SimpleJobExecutor implements IJobExecutor {
       deferredJobTtlMs: config.deferredJobTtlMs ?? DEFAULT_DEFERRED_JOB_TTL_MS,
       retryBaseDelayMs: config.retryBaseDelayMs ?? 100,
       retryMaxDelayMs: config.retryMaxDelayMs ?? 5000,
-      yieldDeadlineMs: config.yieldDeadlineMs ?? 50,
+      yieldDeadlineMs: config.yieldDeadlineMs ?? DEFAULT_YIELD_DEADLINE_MS,
       batchApplies: config.batchApplies ?? true,
       signatureVerification: config.signatureVerification ?? "enforce",
       protocolSupport:
@@ -656,32 +663,49 @@ export class SimpleJobExecutor implements IJobExecutor {
     const postCommitMetaInvalidations: string[] = [];
 
     let outcome: ScopeOutcome;
+    let confirmation: PendingIndexErasure | undefined;
     try {
-      outcome = await this.executionScope.run(async (stores) => {
-        const scoped = await this.executeInScope({
-          job,
-          startTime,
-          stores,
-          signal,
-          touchedStreams,
-          postCommitInvalidations,
-          postCommitMembershipInvalidations,
-          postCommitMetaInvalidations,
-        });
+      const attempt = () =>
+        this.executionScope.run(async (stores) => {
+          const scoped = await this.executeInScope({
+            job,
+            startTime,
+            stores,
+            signal,
+            touchedStreams,
+            postCommitInvalidations,
+            postCommitMembershipInvalidations,
+            postCommitMetaInvalidations,
+          });
 
-        if (!scoped.result.success) {
-          throw new JobRollbackSignal(scoped.result);
-        }
+          if (scoped instanceof PendingIndexErasure) {
+            signal?.throwIfAborted();
+            return scoped;
+          }
+          if (!scoped.result.success) {
+            throw new JobRollbackSignal(scoped.result);
+          }
 
-        await stores.writeIdentity.upsert(
-          writeIdentityRows(scoped.pendingEvent?.operations ?? []),
-        );
+          await stores.writeIdentity.upsert(
+            writeIdentityRows(scoped.pendingEvent?.operations ?? []),
+          );
 
-        // The point of no return: one tick, so a timeout and the COMMIT are exclusive.
-        signal?.throwIfAborted();
-        onCommitting?.();
-        return scoped;
-      }, signal);
+          if (scoped.pendingEvent && stores.captureIndexBarrier) {
+            await stores.captureIndexBarrier(job, scoped.pendingEvent);
+          }
+
+          confirmation = stores.erasureConfirmation?.();
+          // The point of no return: one tick, so a timeout and the COMMIT are exclusive.
+          signal?.throwIfAborted();
+          onCommitting?.();
+          return scoped;
+        }, signal);
+      let executed = await attempt();
+      while (executed instanceof PendingIndexErasure) {
+        await executed.wait(startTime + this.config.jobTimeoutMs, signal);
+        executed = await attempt();
+      }
+      outcome = executed;
     } catch (error) {
       this.evictTouchedStreams(touchedStreams);
 
@@ -705,7 +729,40 @@ export class SimpleJobExecutor implements IJobExecutor {
     }
 
     const { pendingEvent } = outcome;
-    if (pendingEvent && (await this.awaitDurable(job, signal))) {
+    const recovery = pendingEvent && localRecoveryDatabase(pendingEvent);
+    if (confirmation) {
+      try {
+        await confirmation.wait(
+          startTime + this.config.jobTimeoutMs,
+          signal,
+          "confirm",
+        );
+      } catch (error) {
+        if (recovery) throw unconfirmedWrite(recovery);
+        this.logger.error(
+          "Job @JobId committed but erasure confirmation failed, withholding write-ready: @Error",
+          job.id,
+          error,
+        );
+        return outcome.result;
+      }
+    }
+    if (pendingEvent) {
+      if (!(await this.awaitDurable(job, signal))) {
+        if (recovery) throw unconfirmedWrite(recovery);
+        return outcome.result;
+      }
+      if (
+        recovery &&
+        !(await confirmRecoveryWrite(
+          recovery,
+          pendingEvent,
+          this.config.jobTimeoutMs,
+          signal,
+        ))
+      ) {
+        throw unconfirmedWrite(recovery);
+      }
       this.eventBus
         .emit(ReactorEventTypes.JOB_WRITE_READY, pendingEvent)
         .catch((error) => {
@@ -818,7 +875,7 @@ export class SimpleJobExecutor implements IJobExecutor {
    */
   private async executeInScope(
     params: ExecuteInScopeParams,
-  ): Promise<ScopeOutcome> {
+  ): Promise<ScopeOutcome | PendingIndexErasure> {
     const {
       job,
       startTime,
@@ -1207,7 +1264,7 @@ export class SimpleJobExecutor implements IJobExecutor {
   /** A purge job or a marker load: the exclusive lock is the job's only lock. */
   private async executePurge(
     params: ExecuteInScopeParams,
-  ): Promise<ScopeOutcome> {
+  ): Promise<ScopeOutcome | PendingIndexErasure> {
     const { job, startTime, stores } = params;
     const fail = (error: unknown): ScopeOutcome => ({
       result: buildErrorResult(
@@ -1262,7 +1319,7 @@ export class SimpleJobExecutor implements IJobExecutor {
       };
     }
 
-    let commit: PurgeCommit | Error;
+    let commit: PurgeCommit | Error | PendingIndexErasure;
     try {
       commit =
         job.kind === "purge"
@@ -1271,6 +1328,7 @@ export class SimpleJobExecutor implements IJobExecutor {
     } catch (error) {
       return fail(error);
     }
+    if (commit instanceof PendingIndexErasure) return commit;
     if (commit instanceof Error) {
       return fail(commit);
     }
@@ -1286,7 +1344,7 @@ export class SimpleJobExecutor implements IJobExecutor {
   private async preparePurgeJob(
     params: ExecuteInScopeParams,
     purger: KyselyDocumentPurger,
-  ): Promise<PurgeCommit | Error> {
+  ): Promise<PurgeCommit | Error | PendingIndexErasure> {
     const { job, stores, signal } = params;
     const documentId = job.documentId;
     if (!job.purge) {
@@ -1366,6 +1424,11 @@ export class SimpleJobExecutor implements IJobExecutor {
       );
     }
 
+    const waiting = await stores.reserveIndexErasure?.(
+      documentId,
+      job.purge.requestId,
+    );
+    if (waiting) return waiting;
     const marker = await this.signMarker(
       documentId,
       documentType,
@@ -1387,7 +1450,7 @@ export class SimpleJobExecutor implements IJobExecutor {
   private async preparePurgeLoad(
     params: ExecuteInScopeParams,
     purger: KyselyDocumentPurger,
-  ): Promise<PurgeCommit | Error> {
+  ): Promise<PurgeCommit | Error | PendingIndexErasure> {
     const { job, stores, signal } = params;
     const documentId = job.documentId;
     const marker = job.operations.find((operation) =>
@@ -1403,6 +1466,11 @@ export class SimpleJobExecutor implements IJobExecutor {
       return refusal;
     }
 
+    const waiting = await stores.reserveIndexErasure?.(
+      documentId,
+      marker.action.input.requestId,
+    );
+    if (waiting) return waiting;
     const held = await this.heldStreams(purger, documentId);
     let documentType = marker.action.input.documentType;
     let appliedDeletion = held.branches.length > 0;

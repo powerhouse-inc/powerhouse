@@ -274,6 +274,13 @@ export interface IOperationStore {
     signal?: AbortSignal,
   ): Promise<DocumentRevisions>;
 
+  /** Same result as getRevisions for each distinct id, including empty histories. */
+  getRevisionsMany?(
+    documentIds: readonly string[],
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<ReadonlyMap<string, DocumentRevisions>>;
+
   /**
    * The largest operation timestamp in one stream, or undefined when it is empty.
    * Distinct from {@link DocumentRevisions.latestTimestamp}, which maxes over

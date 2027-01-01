@@ -1,3 +1,15 @@
+import type { IndexLocalWriter } from "./local-worker.js";
+import { localIndexWriter } from "../indexes/local.js";
+import {
+  admitIndexStore,
+  getIndexAdmission,
+} from "../indexes/recovery/index.js";
+import { enrollErasureJournals } from "../indexes/erasure-intent.js";
+import { indexHosts } from "../indexes/host-api.js";
+import { installIndexBarriers } from "../indexes/barrier.js";
+import { bindIndexFlusher } from "../indexes/durability.js";
+import { ModelIndexReadModel } from "../indexes/read-model.js";
+import type { IndexHostPolicy, ModelIndexPackage } from "../indexes/catalog.js";
 import type {
   ISigner,
   PeerCapability,
@@ -23,6 +35,7 @@ import { DocumentPurgeService } from "../admin/document-purge-service.js";
 import type { WorkerFactory } from "../executor/worker-pool-job-executor-manager.js";
 import { CollectionMembershipCache } from "../cache/collection-membership-cache.js";
 import { DocumentMetaCache } from "../cache/document-meta-cache.js";
+import { StartupYield } from "../storage/kysely/startup-yield.js";
 import { KyselyOperationIndex } from "../cache/kysely-operation-index.js";
 import { KyselyWriteCache } from "../cache/kysely-write-cache.js";
 import { CatchUpScheduler, isCatchUpConsumer } from "../catch-up/scheduler.js";
@@ -432,6 +445,21 @@ function schemeChannelDescriptor(
 
 export class ReactorBuilder {
   private logger?: ILogger;
+  private readonly indexPackages: ModelIndexPackage[] = [];
+  private indexPolicy: IndexHostPolicy = { revision: "1", tenant: "default" };
+
+  withModelIndexes(...packages: ModelIndexPackage[]): this {
+    this.indexPackages.push(...packages);
+    return this;
+  }
+
+  withIndexPolicy(policy: IndexHostPolicy): this {
+    if (!policy.tenant.trim() || !policy.revision.trim())
+      throw new Error("Index policies require a tenant and revision.");
+    this.indexPolicy = policy;
+    return this;
+  }
+
   private documentModelSources: DocumentModelSource[] = [];
   private upgradeManifests: UpgradeManifest<readonly number[]>[] = [];
   private features: ReactorFeatures = {
@@ -701,6 +729,12 @@ export class ReactorBuilder {
     return this.trustPolicy !== undefined;
   }
 
+  /**
+   * For PGlite pass a single Kysely owner per client. Use that same instance
+   * (or its schema views) for every query, including while the reactor starts.
+   * A second dialect or a raw client call can run inside a migration and
+   * commit or roll back another caller's work.
+   */
   withKysely(kysely: Kysely<Database>): this {
     this.kyselyInstance = kysely;
     return this;
@@ -876,11 +910,34 @@ export class ReactorBuilder {
     const groupCommit = this.groupCommitPGlite
       ? createGroupCommitStorage<Database>(this.groupCommitPGlite)
       : undefined;
+    const firstAssemblyHook = this.shutdownHooks.length;
+    const startup = new StartupYield();
     try {
-      return await this.assembleModule(groupCommit);
+      return await this.assembleModule(groupCommit, startup);
     } catch (error) {
-      groupCommit?.restoreStatementSync();
+      for (const close of this.shutdownHooks
+        .splice(firstAssemblyHook)
+        .reverse()) {
+        try {
+          await close();
+        } catch (closeError) {
+          this.logger?.warn(
+            "Reactor startup cleanup failed: @error",
+            closeError,
+          );
+        }
+      }
+      try {
+        await groupCommit?.abandon();
+      } catch (closeError) {
+        this.logger?.warn(
+          "Group commit startup cleanup failed: @error",
+          closeError,
+        );
+      }
       throw error;
+    } finally {
+      startup.finish();
     }
   }
 
@@ -948,6 +1005,7 @@ export class ReactorBuilder {
 
   private async assembleModule(
     groupCommit: GroupCommitStorage<Database> | undefined,
+    startup: StartupYield,
   ): Promise<InProcessReactorModule> {
     if (!this.logger) {
       this.logger = new ConsoleLogger(["reactor"]);
@@ -1058,6 +1116,10 @@ export class ReactorBuilder {
     this.moduleOnlyModelKeys = resolvedSources.moduleOnlyKeys;
 
     const documentModelRegistry = new DocumentModelRegistry();
+    documentModelRegistry.registerIndexPackages(
+      ...(resolvedSources.indexPackages ?? []),
+      ...this.indexPackages,
+    );
     const protocolGate = createProtocolGate(
       this.executorConfig.protocolSupport ?? {},
       documentModelRegistry,
@@ -1114,11 +1176,29 @@ export class ReactorBuilder {
         throw new Error(`Database migration failed: ${result.error.message}`);
       }
     } else {
-      await checkMigrationFloor(baseDatabase, REACTOR_SCHEMA);
+      await checkMigrationFloor(
+        baseDatabase.withPlugin(startup),
+        REACTOR_SCHEMA,
+      );
     }
     // The schema is no acknowledgment, but nothing would re-pull it.
     await groupCommit?.flusher.flush();
 
+    const scoped = baseDatabase.withSchema(REACTOR_SCHEMA);
+    // Injected stores can also be embedded, even when their engine is unknown.
+    const database =
+      storageFacts.engine === "postgres" ? scoped : scoped.withPlugin(startup);
+    if (groupCommit) bindIndexFlusher(database, groupCommit.flusher);
+    const admission = await admitIndexStore(
+      database,
+      this.indexPolicy.tenant,
+      this.indexPolicy.recovery,
+      this.indexPolicy,
+    );
+    let assembled = false;
+    this.shutdownHooks.push(async () => {
+      if (!assembled) await admission.close(false);
+    });
     const deferredStoredModels = await checkStoredProtocols(
       baseDatabase,
       REACTOR_SCHEMA,
@@ -1127,8 +1207,6 @@ export class ReactorBuilder {
       this.logger,
       (documentType) => protocolGate.registeredModules(documentType),
     );
-
-    const database = baseDatabase.withSchema(REACTOR_SCHEMA);
 
     const operationStore = new KyselyOperationStore(
       database as unknown as Kysely<StorageDatabase>,
@@ -1288,10 +1366,12 @@ export class ReactorBuilder {
           factory = await this.createDefaultWorkerFactory(
             pool.numWorkers,
             pool.db,
+            admission.writer || undefined,
           );
         }
+        const writer = admission.local && localIndexWriter(admission.local);
         const poolManager = new WorkerPoolJobExecutorManager(
-          factory,
+          writer ? (index) => factory(index, writer) : factory,
           eventBus,
           queue,
           jobTracker,
@@ -1301,6 +1381,7 @@ export class ReactorBuilder {
           this.executorConfig.jobTimeoutMs,
           this.executorConfig.deferredJobTtlMs,
           protocolGate,
+          admission.writer ? database : undefined,
         );
         executorManager = poolManager;
         executorStartCount = pool.numWorkers;
@@ -1338,6 +1419,11 @@ export class ReactorBuilder {
       }
     }
 
+    await enrollErasureJournals(database, this.indexPolicy);
+    await installIndexBarriers(database, {
+      tenant: this.indexPolicy.tenant,
+      ...this.indexPolicy.barriers,
+    });
     await executorManager.start(executorStartCount);
 
     // withReadModel + withReadModelFactory models only. Excludes
@@ -1397,6 +1483,26 @@ export class ReactorBuilder {
     } catch (error) {
       startDegraded("document view", error);
     }
+
+    const modelIndexes = new ModelIndexReadModel(
+      database,
+      documentModelRegistry,
+      this.indexPolicy,
+      protocolGate,
+      (issue) =>
+        this.logger?.error(
+          "Selector refused: @code at @path. @reason @repair",
+          issue.code,
+          JSON.stringify(issue.path),
+          issue.message,
+          issue.repair,
+        ),
+    );
+    let closingModule = false;
+    this.shutdownHooks.push(() => modelIndexes.shutdown());
+    await modelIndexes.start(documentView, eventBus);
+    indexHosts.register(documentView);
+    indexHosts.register(database);
 
     const documentIndexerConsistencyTracker = new ConsistencyTracker();
     const documentIndexer = new KyselyDocumentIndexer(
@@ -1501,6 +1607,7 @@ export class ReactorBuilder {
                 hostTrackers,
                 readModelIndexing,
                 false,
+                admission.local && localIndexWriter(admission.local),
               ),
             registerShutdownHook: (hook) => this.shutdownHooks.push(hook),
           })
@@ -1511,6 +1618,7 @@ export class ReactorBuilder {
               hostTrackers,
               readModelIndexing,
               true,
+              admission.local && localIndexWriter(admission.local),
             )
           : new ReadModelCoordinator(eventBus, readModelInstances, [
               subscriptionNotificationReadModel,
@@ -1555,7 +1663,16 @@ export class ReactorBuilder {
       executorManager,
       catchUp,
       [unsubscribeMarkerEviction],
-      [() => processorManager.shutdown()],
+      [
+        () => processorManager.shutdown(),
+        async () => {
+          try {
+            await modelIndexes.shutdown();
+          } finally {
+            if (!closingModule) await admission.close(false);
+          }
+        },
+      ],
       protocolGate,
     );
     const createModelResolver = this.modelResolver;
@@ -1695,6 +1812,7 @@ export class ReactorBuilder {
         queue,
         jobTracker,
         eventBus,
+        modelIndexes,
       ),
       keyframeCleanup,
       storageFacts: { ...storageFacts },
@@ -1702,7 +1820,10 @@ export class ReactorBuilder {
         health: groupCommit.health,
         close: () => groupCommit.close(),
       },
-      shutdown: this.createShutdown(reactor, database),
+      shutdown: this.createShutdown(reactor, database, () => {
+        closingModule = true;
+        return Promise.allSettled([modelIndexes.shutdown(), catchUp.stop()]);
+      }),
     };
     this.shutdownHooks.push(() => keyframeCleanup.shutdown());
 
@@ -1733,6 +1854,7 @@ export class ReactorBuilder {
     }
 
     this.attachMemoryTelemetry(module, eventBus, collectionMembershipCache);
+    assembled = true;
 
     return module;
   }
@@ -1907,6 +2029,7 @@ export class ReactorBuilder {
     >,
     indexing: ReadModelIndexingConfig,
     registerShutdownHook: boolean,
+    indexLocalWriter?: IndexLocalWriter,
   ): Promise<ProjectionShardManager> {
     const parentDb = this.resolveReactorDbConfig();
     const baseDb = config.db ?? parentDb;
@@ -1975,6 +2098,7 @@ export class ReactorBuilder {
     const { ProjectionShardManager } =
       await import("../projection/projection-shard-manager.js");
     const manager = new ProjectionShardManager({
+      indexLocalWriter,
       shardCount: config.shardCount,
       db,
       models,
@@ -2034,6 +2158,7 @@ export class ReactorBuilder {
   private async createDefaultWorkerFactory(
     numWorkers: number,
     db: DbConfig,
+    indexRecoveryWriter?: string,
   ): Promise<WorkerFactory> {
     const [{ WorkerHandle }, { createThreadTransport }, { workerEntryPath }] =
       await Promise.all([
@@ -2049,7 +2174,7 @@ export class ReactorBuilder {
     };
     const models = this.resolvedModelManifest ?? [];
     const logger = this.logger!;
-    return (index: number) => {
+    return (index: number, indexLocalWriter?: IndexLocalWriter) => {
       const workerId = `reactor-worker-${index}`;
       const poolInstrumentation = createForwardingPoolInstrumentation(workerId);
       this.instrumentedPools.push(poolInstrumentation);
@@ -2059,6 +2184,15 @@ export class ReactorBuilder {
         transport: createThreadTransport(workerEntryPath),
         initPayload: {
           poolConfig,
+          indexLocalWriter,
+          indexBarrierTenant: this.indexPolicy.tenant,
+          ...(indexRecoveryWriter && { indexRecoveryWriter }),
+          ...(this.indexPolicy.barriers?.route && {
+            indexBarrierRoute: this.indexPolicy.barriers.route,
+          }),
+          ...(this.indexPolicy.barriers?.lifetimeMs && {
+            indexBarrierLifetimeMs: this.indexPolicy.barriers.lifetimeMs,
+          }),
           db,
           models,
           executorConfig: this.executorConfig,
@@ -2125,6 +2259,7 @@ export class ReactorBuilder {
   private createShutdown(
     reactor: IReactor,
     database: Kysely<Database>,
+    stopMaintenance: () => Promise<unknown>,
   ): () => Promise<void> {
     const logger = this.logger!;
     const hooks = this.shutdownHooks;
@@ -2132,31 +2267,40 @@ export class ReactorBuilder {
 
     const run = async () => {
       try {
-        await reactor.kill().completed;
+        await Promise.all([stopMaintenance(), reactor.kill().completed]);
       } catch (error) {
+        await getIndexAdmission(database)?.close(false);
         logger.error("Shutdown failed waiting for reactor:", error);
         throw error;
       }
 
+      let clean = true;
       for (const hook of hooks) {
         try {
           await hook();
         } catch (error) {
+          clean = false;
           logger.error("Shutdown hook failed:", error);
         }
       }
 
       try {
+        await getIndexAdmission(database)?.close(clean);
+      } finally {
         await database.destroy();
-      } catch (error) {
-        logger.error("Shutdown failed destroying database:", error);
-        throw error;
       }
 
       logger.info("Shutdown complete");
     };
 
-    return () => (shutdown ??= run());
+    return () => {
+      if (!shutdown) {
+        const completion = Promise.withResolvers<void>();
+        shutdown = completion.promise;
+        void run().then(completion.resolve, completion.reject);
+      }
+      return shutdown;
+    };
   }
 
   private attachSignalHandlers(module: InProcessReactorModule): void {

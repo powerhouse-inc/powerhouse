@@ -748,6 +748,50 @@ export class KyselyOperationStore implements IOperationStore {
     };
   }
 
+  async getRevisionsMany(
+    documentIds: readonly string[],
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<ReadonlyMap<string, DocumentRevisions>> {
+    throwIfAborted(signal);
+    const ids = [...new Set(documentIds)];
+    const heads = new Map<string, DocumentRevisions>();
+    for (const id of ids) {
+      heads.set(id, {
+        revision: Object.create(null) as Record<string, number>,
+        latestTimestamp: new Date(0).toISOString(),
+      });
+    }
+    const chunkSize = MAX_BIND_PARAMETERS - 1;
+    for (let start = 0; start < ids.length; start += chunkSize) {
+      throwIfAborted(signal);
+      const rows = await this.queryExecutor
+        .selectFrom("Operation")
+        .select(["documentId", "scope"])
+        .select((eb) => [
+          eb.fn.max("index").as("index"),
+          eb.fn.max("timestampUtcMs").as("latest"),
+        ])
+        .where("documentId", "in", ids.slice(start, start + chunkSize))
+        .where("branch", "=", branch)
+        .groupBy(["documentId", "scope"])
+        .execute();
+      const latest = new Map<string, number>();
+      for (const row of rows) {
+        const head = heads.get(row.documentId);
+        if (!head) continue;
+        head.revision[row.scope] = row.index + 1;
+        const timestamp = new Date(row.latest).getTime();
+        if (timestamp > (latest.get(row.documentId) ?? -Infinity)) {
+          head.latestTimestamp = new Date(timestamp).toISOString();
+          latest.set(row.documentId, timestamp);
+        }
+      }
+    }
+    throwIfAborted(signal);
+    return heads;
+  }
+
   async getStreamLatestTimestamp(
     documentId: string,
     scope: string,

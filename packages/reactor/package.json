@@ -87,6 +87,7 @@
     "kysely-pglite-dialect": "catalog:",
     "@electric-sql/pglite": "catalog:",
     "pg": "catalog:",
+    "@types/pg": "catalog:",
     "@sindresorhus/fnv1a": "catalog:",
     "@powerhousedao/shared": "workspace:*",
     "document-model": "workspace:*"
@@ -94,7 +95,6 @@
   "devDependencies": {
     "@informalsystems/quint": "0.32.0",
     "@types/cross-spawn": "catalog:",
-    "@types/pg": "catalog:",
     "cross-spawn": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "tinybench": "^2.9.0",

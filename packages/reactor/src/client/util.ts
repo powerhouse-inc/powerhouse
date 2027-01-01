@@ -1,13 +1,5 @@
-import type {
-  AuthSubject,
-  ISigner,
-  PHDocument,
-} from "@powerhousedao/shared/document-model";
+import type { PHDocument } from "@powerhousedao/shared/document-model";
 import type { ViewFilter } from "../shared/types.js";
-
-export function authSubjectFromSigner(signer: ISigner): AuthSubject {
-  return { address: signer.user?.address, key: signer.app?.key };
-}
 
 // Ensures a scoped read still fetches the auth scope, so the gate sees the policy.
 export function withAuthScope(view?: ViewFilter): ViewFilter | undefined {

@@ -1,3 +1,5 @@
+export { pauseFor, yieldToEventLoop } from "../shared/event-loop.js";
+
 /** Limits how many processor backfills scan the operation log at once. */
 export interface IBackfillSlots {
   /**
@@ -106,35 +108,3 @@ export const UNLIMITED_BACKFILL_SLOTS: IBackfillSlots = {
   acquire: () => Promise.resolve(() => {}),
   oversubscribed: () => false,
 };
-
-// Captured at load, so a test that fakes timers cannot freeze a backfill.
-const realSetImmediate: ((run: () => void) => unknown) | undefined =
-  typeof globalThis.setImmediate === "function"
-    ? globalThis.setImmediate.bind(globalThis)
-    : undefined;
-const realSetTimeout = globalThis.setTimeout.bind(globalThis);
-const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
-
-/** Lets timers and I/O run before the next backfill page. */
-export function yieldToEventLoop(): Promise<void> {
-  return new Promise((resolve) => {
-    if (realSetImmediate) realSetImmediate(resolve);
-    else realSetTimeout(resolve, 0);
-  });
-}
-
-/** Waits `ms` on the real clock, or until `cancel` aborts. */
-export function pauseFor(ms: number, cancel?: AbortSignal): Promise<void> {
-  if (cancel?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      realClearTimeout(timer);
-      resolve();
-    };
-    const timer = realSetTimeout(() => {
-      cancel?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    cancel?.addEventListener("abort", onAbort, { once: true });
-  });
-}

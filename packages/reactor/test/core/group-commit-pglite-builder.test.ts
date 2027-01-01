@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 import { documentModelDocumentModelModule } from "document-model";
+import { Kysely, sql } from "kysely";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,11 @@ import {
   GroupCommitPGliteClient,
   type GroupCommitPGliteInstance,
 } from "../../src/storage/kysely/group-commit-pglite-client.js";
+import {
+  HardenedPGliteDialect,
+  PGliteSessionError,
+  PGliteSessionPoisonedError,
+} from "../../src/storage/kysely/pglite-dialect.js";
 import { createDocModelDocument } from "../factories.js";
 
 type Controlled = GroupCommitPGliteInstance & {
@@ -400,6 +406,72 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
     });
   });
 
+  it("keeps independent transactions out of migrations and hands a clean session back after rollback", async () => {
+    const pg = await openFresh();
+    const other = new Kysely({ dialect: new HardenedPGliteDialect(pg) });
+    let error: unknown;
+    const query = pg.query;
+    pg.query = async (text, params) => {
+      if (text.includes("create unique index idx_catalog_pinned")) {
+        pg.query = query;
+        await other
+          .transaction()
+          .execute(async (trx) => {
+            await sql`create table app_write (id int)`.execute(trx);
+          })
+          .catch((cause: unknown) => {
+            error = cause;
+          });
+        throw new Error("migration interrupted");
+      }
+      return query(text, params);
+    };
+    try {
+      await expect(builderOver(pg, []).buildModule()).rejects.toThrow(
+        /migration interrupted/,
+      );
+      const check = await sql`select table_name from information_schema.tables
+          where table_name in ('IndexCatalog', 'app_write')`.execute(other);
+      expect(check.rows).toEqual([]);
+      expect(error).toBeInstanceOf(PGliteSessionError);
+    } finally {
+      await other.destroy();
+    }
+    const module = await builderOver(pg, []).buildModule();
+    modules.push(module);
+    expect(pg.closes).toBe(0);
+    await module.shutdown();
+    // The close that restores sync and flushes the store is still pending.
+    await expect(
+      sql`select 1`.execute(
+        new Kysely({ dialect: new HardenedPGliteDialect(pg) }),
+      ),
+    ).rejects.toThrow("one Kysely");
+  });
+
+  it("protects a live driver's durability settings before taking over group commit", async () => {
+    const pg = await openFresh();
+    const db = new Kysely({ dialect: new HardenedPGliteDialect(pg) });
+    const sync = pg.syncToFs;
+    try {
+      await sql`select 1`.execute(db);
+      await expect(builderOver(pg, []).buildModule()).rejects.toThrow(
+        /destroy/,
+      );
+      expect(pg.syncToFs).toBe(sync);
+    } finally {
+      await db.destroy();
+    }
+    const module = await builderOver(pg, []).buildModule();
+    modules.push(module);
+    const deferred = pg.syncToFs;
+    await expect(builderOver(pg, []).buildModule()).rejects.toThrow(
+      /group commit/,
+    );
+    expect(pg.syncToFs).toBe(deferred);
+    await module.shutdown();
+  });
+
   it("hands a poison during build to onUnrecoverable", async () => {
     const pg = await openFresh();
     const unrecoverable: Error[] = [];
@@ -408,6 +480,9 @@ describe("ReactorBuilder.withGroupCommitPGlite", () => {
       builderOver(pg, unrecoverable).buildModule(),
     ).rejects.toThrow();
     expect(unrecoverable).toHaveLength(1);
+    await expect(builderOver(pg, []).buildModule()).rejects.toBeInstanceOf(
+      PGliteSessionPoisonedError,
+    );
     await pg.pg.close();
   });
 

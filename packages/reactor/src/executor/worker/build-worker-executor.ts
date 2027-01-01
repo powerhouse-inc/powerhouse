@@ -1,8 +1,14 @@
+import { attachLocalWorker } from "../../core/local-worker.js";
 import type {
   DocumentModelModule,
   ISigner,
   OperationWithContext,
 } from "@powerhousedao/shared/document-model";
+import {
+  capturedGrant,
+  installIndexBarriers,
+  type IndexBarrierGrant,
+} from "../../indexes/barrier.js";
 import type { ILogger } from "document-model";
 import type { Kysely } from "kysely";
 import { CollectionMembershipCache } from "../../cache/collection-membership-cache.js";
@@ -43,6 +49,7 @@ import { createProtocolGate } from "../../protocol/gate.js";
  * parent re-enriches `collectionMemberships` at emit time.
  */
 export type WorkerWriteReadyCapture = {
+  indexBarrier?: IndexBarrierGrant;
   operations: OperationWithContext[];
   jobMeta: JobMeta;
 };
@@ -157,6 +164,17 @@ export async function buildWorkerExecutor(
   }
 
   const database = baseDatabase.withSchema(REACTOR_SCHEMA);
+  await attachLocalWorker(database, init.indexLocalWriter);
+  if (init.indexBarrierTenant)
+    await installIndexBarriers(
+      database,
+      {
+        tenant: init.indexBarrierTenant,
+        route: init.indexBarrierRoute,
+        lifetimeMs: init.indexBarrierLifetimeMs,
+      },
+      init.indexRecoveryWriter,
+    );
   const operationStore = new KyselyOperationStore(
     database as unknown as Kysely<StorageDatabase>,
   );
@@ -213,7 +231,9 @@ export async function buildWorkerExecutor(
   eventBus.subscribe(
     ReactorEventTypes.JOB_WRITE_READY,
     (_t: number, event: JobWriteReadyEvent) => {
+      const indexBarrier = capturedGrant(event);
       lastWriteReady = {
+        ...(indexBarrier && { indexBarrier }),
         operations: event.operations,
         jobMeta: event.jobMeta,
       };
