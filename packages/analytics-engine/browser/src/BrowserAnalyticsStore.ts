@@ -1,5 +1,4 @@
-import type { PGlite } from "@electric-sql/pglite";
-import type { PGliteWorker } from "@electric-sql/pglite/worker";
+import type { PGliteInterface } from "@electric-sql/pglite";
 import type {
   AnalyticsDimension,
   AnalyticsSeries,
@@ -117,7 +116,7 @@ const initSql = `
 `;
 
 export type BrowserAnalyticsStoreOptions = {
-  pgLite: PGlite | PGliteWorker;
+  pgLite: Pick<PGliteInterface, "query" | "exec" | "close">;
   queryLogger?: SqlQueryLogger;
   resultsLogger?: SqlResultsLogger;
   profiler?: IAnalyticsProfiler;
@@ -129,7 +128,7 @@ export class BrowserAnalyticsStore implements IAnalyticsStore {
   private _pgExecutor: PGLiteQueryExecutor;
   private _profiler: IAnalyticsProfiler;
   private readonly _subscriptionManager = new AnalyticsSubscriptionManager();
-  private _pgLite: PGlite | PGliteWorker;
+  private _pgLite: BrowserAnalyticsStoreOptions["pgLite"];
 
   public constructor({
     pgLite,

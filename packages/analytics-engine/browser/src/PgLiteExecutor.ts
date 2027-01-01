@@ -1,5 +1,4 @@
-import type { PGlite } from "@electric-sql/pglite";
-import type { PGliteWorker } from "@electric-sql/pglite/worker";
+import type { PGliteInterface } from "@electric-sql/pglite";
 import {
   type IAnalyticsProfiler,
   type ISqlExecutor,
@@ -32,7 +31,7 @@ export const parseRawResults = (rawResults: any[]) => {
 
 export class PGLiteQueryExecutor implements ISqlExecutor {
   private _index: number = 0;
-  private _sql: PGlite | PGliteWorker | null = null;
+  private _sql: Pick<PGliteInterface, "exec"> | null = null;
 
   constructor(
     private readonly _profiler: IAnalyticsProfiler,
@@ -42,7 +41,7 @@ export class PGLiteQueryExecutor implements ISqlExecutor {
     //
   }
 
-  init(sql: PGlite | PGliteWorker) {
+  init(sql: Pick<PGliteInterface, "exec">) {
     this._sql = sql;
   }
 
