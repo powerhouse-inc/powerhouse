@@ -1,3 +1,4 @@
+import { readIndexPackage } from "document-model";
 import type { DocumentModelModule } from "@powerhousedao/shared/document-model";
 
 // A `document-models` barrel also exports values that are not models, such as
@@ -30,15 +31,22 @@ export const defaultBundledModelLoaders: BundledModelLoaders = {
   workflow: () => import("@powerhousedao/workflow/document-models"),
 };
 
+export function bundledModels(
+  name: string,
+  namespace: Record<string, unknown>,
+) {
+  const indexes = readIndexPackage(name, namespace);
+  return {
+    models: toDocumentModelModules(Object.values(namespace)),
+    indexes: indexes ? [indexes] : [],
+  };
+}
+
 export async function loadFlaggedDocumentModels(
   flags: BundledModelFlags,
   loaders: BundledModelLoaders = defaultBundledModelLoaders,
-): Promise<DocumentModelModule[]> {
-  const models: DocumentModelModule[] = [];
-  if (flags.workflowsEnabled) {
-    models.push(
-      ...toDocumentModelModules(Object.values(await loaders.workflow())),
-    );
-  }
-  return models;
+) {
+  return flags.workflowsEnabled
+    ? bundledModels("@powerhousedao/workflow", await loaders.workflow())
+    : { models: [], indexes: [] };
 }

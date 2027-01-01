@@ -70,11 +70,7 @@ import {
   RenownCryptoBuilder,
   type RenownCryptoSigner,
 } from "@renown/sdk";
-import {
-  logger,
-  type DocumentModelLib,
-  type UpgradeManifest,
-} from "document-model";
+import { logger, type DocumentModelLib } from "document-model";
 import { initFeatureFlags } from "../feature-flags.js";
 import { pendingSignInFragment } from "../local-sign-in-fragment.js";
 
@@ -130,7 +126,6 @@ import {
 import {
   registryPackageSpec,
   subscribeRegistryPackageChanges,
-  syncRegistryModels,
 } from "../utils/worker-registry-packages.js";
 import { createProcessorHostModule } from "./processor-host-module.js";
 
@@ -139,7 +134,10 @@ import { createProcessorHostModule } from "./processor-host-module.js";
  * event sends the full live list, which we diff to add/remove packages.
  * Best-effort: no-ops when the endpoint is absent (e.g. vite dev).
  */
-function subscribeToPackagesChannel(packageManager: IPackageManager): void {
+function subscribeToPackagesChannel(
+  packageManager: IPackageManager,
+  signal: AbortSignal,
+): void {
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
     return;
   }
@@ -150,6 +148,7 @@ function subscribeToPackagesChannel(packageManager: IPackageManager): void {
     console.debug("[Connect] /__packages subscribe failed:", err);
     return;
   }
+  signal.addEventListener("abort", () => source.close(), { once: true });
   let firstEvent = true;
   source.addEventListener("packages-changed", (event) => {
     try {
@@ -259,8 +258,7 @@ export async function clearReactorStorage() {
   // Its stores die with the page; IndexedDB holds none of them (as in the worker).
   if (REACTOR_STORE_IN_MEMORY) return;
 
-  // Dropping tables in PGlite with relaxedDurability can lose pending IDB
-  // writes on reload; delete the whole DB so startup re-migrates from scratch.
+  // Delete the entire store so startup reruns migrations on an empty database.
   const dbs = await indexedDB.databases();
   const targets = dbs
     .map((d) => d.name)
@@ -287,7 +285,22 @@ export async function createReactor(
   if (store.loading) return;
 
   store.loading = true;
+  const failed = new AbortController();
+  try {
+    await startReactor(localPackage, store, failed.signal);
+  } catch (error) {
+    failed.abort();
+    throw error;
+  } finally {
+    store.loading = false;
+  }
+}
 
+async function startReactor(
+  localPackage: DocumentModelLib | undefined,
+  store: PHStore,
+  failed: AbortSignal,
+) {
   addPHEventHandlers();
 
   setPHToast(toast as PHToastFn);
@@ -354,9 +367,13 @@ export async function createReactor(
     phGlobalConfig.routerBasename ?? "",
     runtimeConfig.packageRegistryUrl ?? null,
   );
-  setVetraPackageManager(packageManager);
+  const packages = setVetraPackageManager(packageManager, {
+    deferRegistry: true,
+  });
+  failed.addEventListener("abort", packages.dispose, { once: true });
   // Until the packages below are in: their routes may serve a deep link.
   const releaseRoutes = holdConnectRoutes();
+  failed.addEventListener("abort", releaseRoutes, { once: true });
   const remotePackages = runtimeConfig.packages
     .filter((p) => p.provider !== "local")
     .map((p) => (p.version ? `${p.packageName}@${p.version}` : p.packageName));
@@ -386,34 +403,10 @@ export async function createReactor(
 
   // Opt-in (connect.packages.liveReload): pick up live publishes without a
   // page reload via the static-mode `/__packages` SSE channel.
-  if (runtimeConfig.connect?.packages?.liveReload) {
-    subscribeToPackagesChannel(packageManager);
+  packages.signal.throwIfAborted();
+  if (runtimeConfig.connect.packages?.liveReload) {
+    subscribeToPackagesChannel(packageManager, packages.signal);
   }
-
-  const loadedDocumentModels = () =>
-    packageManager.packages
-      .flatMap((pkg) => pkg.documentModels)
-      .filter(
-        (module, index, modules) =>
-          // dedupe by documentType and version
-          modules.findIndex(
-            (m) =>
-              m.documentModel.global.id === module.documentModel.global.id &&
-              m.version === module.version,
-          ) === index,
-      );
-  const documentModelModules = loadedDocumentModels();
-
-  const upgradeManifests = packageManager.packages
-    .flatMap((pkg) => pkg.upgradeManifests)
-    .filter(
-      (manifest, index, manifests) =>
-        // dedupe by documentType
-        manifest !== undefined &&
-        manifests.findIndex(
-          (m) => m && m.documentType === manifest.documentType,
-        ) === index,
-    ) as UpgradeManifest<readonly number[]>[];
 
   // auto-installs packages for unknown document types
   const discoveryService =
@@ -520,9 +513,10 @@ export async function createReactor(
     BrowserReactorClientModule | WorkerReactorClientModule
   > => {
     if (!localAsWorker) {
-      return createBrowserReactor(
-        documentModelModules,
-        upgradeManifests,
+      const boot = packages.snapshot;
+      const client = await createBrowserReactor(
+        boot.models,
+        boot.upgradeManifests,
         renown,
         reactorFeatureFlags,
         discoveryService,
@@ -531,11 +525,12 @@ export async function createReactor(
         unsupportedStoredDocuments,
         multiReactor,
         remoteDriveUrl,
+        boot.indexes,
       );
+      if (client.reactorModule)
+        packages.bindRegistry(client.reactorModule.documentModelRegistry, boot);
+      return client;
     }
-    const packageSpecs = packageManager
-      .getRegistryPackages()
-      .map(registryPackageSpec);
     // Silent tab loader (no install prompt; the worker already loaded the model).
     const registryClient = new RegistryClient(packageManager.cdnUrl ?? "");
     const documentModelLoader: IDocumentModelLoader = {
@@ -567,21 +562,36 @@ export async function createReactor(
     };
     // sharedDeps is null in dev / vendor-off builds; packageSources are local
     // models the registry cannot serve (prod prebuilds, or the live dev entry).
-    const [sharedDeps, packagedWorker, packageSources] = await Promise.all([
+    let project = packageManager.localPackage;
+    const [sharedDeps, packagedWorker, sources] = await Promise.all([
       getSharedDeps(),
       resolvePackagedReactorWorker(import.meta.env.BASE_URL),
-      resolveLocalPackageSources(import.meta.env.BASE_URL),
+      resolveLocalPackageSources(
+        import.meta.env.BASE_URL,
+        project?.manifest.name,
+      ),
     ]);
+    // The entry URL and its declaring package must describe the same rebuild
+    // that seeds the worker and tab registries.
+    let packageSources = sources;
+    while (project !== packageManager.localPackage) {
+      project = packageManager.localPackage;
+      packageSources = await resolveLocalPackageSources(
+        import.meta.env.BASE_URL,
+        project?.manifest.name,
+      );
+    }
     const workerSource = selectReactorWorkerSource({
       packaged: isPackagedConnectDist(),
       bundle: packagedWorker,
     });
     if (workerSource.kind === "unavailable") {
-      store.loading = false;
       throw new Error(
         "reactorWorker is enabled but this deployment serves no reactor worker bundle (__reactor_worker__/); rebuild with ph connect build or open with ?reactorClient=in-process",
       );
     }
+    packages.signal.throwIfAborted();
+    const boot = packages.snapshot;
     const workerClient = createWorkerReactorClientModule({
       workerUrl: workerSource.kind === "bundle" ? workerSource.url : undefined,
       workerDigest:
@@ -590,7 +600,9 @@ export async function createReactor(
       namespace: REACTOR_INSTANCE_NAMESPACE,
       relationalNamespace: RELATIONAL_PGLITE_NAME,
       cdnUrl: packageManager.cdnUrl ?? "",
-      packageSpecs,
+      packageSpecs: packageManager
+        .getRegistryPackages()
+        .map(registryPackageSpec),
       sharedImports: sharedDeps?.imports ?? pageSharedImports(),
       workflowsEnabled: connectConfig.workflowsEnabled,
       renownChainId,
@@ -601,8 +613,9 @@ export async function createReactor(
       unsupportedStoredDocuments,
       renownEndpoints,
       ownBackend: remoteDriveUrl,
-      documentModelModules,
-      upgradeManifests,
+      documentModelModules: boot.models,
+      indexPackages: boot.indexes,
+      upgradeManifests: boot.upgradeManifests,
       documentModelLoader,
       renown,
       ensureUser: desktopShell() ? undefined : () => browserIdentity.ensure(),
@@ -611,13 +624,24 @@ export async function createReactor(
         reloadForWorker(reason, () => window.location.reload());
       },
     });
+    failed.addEventListener("abort", workerClient.dispose, { once: true });
+    packages.bindRegistry(
+      workerClient.reactorClientModule.reactorModule.documentModelRegistry,
+      boot,
+    );
     // A watch rebuild replaces the local package (updateLocalPackage); in
     // worker mode the reactor lives in the worker, so forward only that.
-    const { registerPackages } = workerClient.reactorClientModule;
-    subscribeLocalPackageChanges(packageManager, () => {
+    const { registerPackages, unregisterPackages } =
+      workerClient.reactorClientModule;
+    let reload = 0;
+    const stopProject = subscribeLocalPackageChanges(packageManager, () => {
+      const request = ++reload;
       void (async () => {
-        const source = await resolveDevProjectSource(import.meta.env.BASE_URL);
-        if (!source) return;
+        const source = await resolveDevProjectSource(
+          import.meta.env.BASE_URL,
+          packageManager.localPackage?.manifest.name,
+        );
+        if (!source || request !== reload || packages.signal.aborted) return;
         try {
           await registerPackages([source]);
         } catch (error) {
@@ -628,19 +652,34 @@ export async function createReactor(
         }
       })();
     });
-    // Packages installed or updated after boot: the tab's registry and the worker load them.
-    subscribeRegistryPackageChanges(packageManager, (specs) => {
-      syncRegistryModels(
-        workerClient.reactorClientModule.reactorModule.documentModelRegistry,
-        loadedDocumentModels(),
-      );
-      registerPackages([], specs).catch((error: unknown) => {
-        logger.error(
-          "Failed to load packages in the reactor worker: @error",
-          error,
-        );
-      });
-    });
+    // The manager already reconciles the tab's registry in the same update.
+    const stopRegistry = subscribeRegistryPackageChanges(
+      packageManager,
+      (specs) => {
+        registerPackages([], specs).catch((error: unknown) => {
+          logger.error(
+            "Failed to load packages in the reactor worker: @error",
+            error,
+          );
+        });
+      },
+      (names) => {
+        unregisterPackages(names).catch((error: unknown) => {
+          logger.error(
+            "Failed to remove packages in the reactor worker: @error",
+            error,
+          );
+        });
+      },
+    );
+    packages.signal.addEventListener(
+      "abort",
+      () => {
+        stopProject();
+        stopRegistry();
+      },
+      { once: true },
+    );
     // Block boot until the sync manager seeds remotes from the worker, so
     // list()/connection state are warm before consumers first read them.
     // The worker boots only once it owns both stores.
@@ -650,7 +689,6 @@ export async function createReactor(
         [REACTOR_INSTANCE_NAMESPACE, RELATIONAL_PGLITE_NAME],
       );
     } catch (error) {
-      store.loading = false;
       logger.error("Reactor worker failed to start: @error", error);
       throw error;
     }
@@ -672,7 +710,7 @@ export async function createReactor(
       : undefined,
     router: routerSettings,
     signer: renown.signer,
-    documentModelModules: loadedDocumentModels,
+    documentModelModules: () => packages.snapshot.models,
   });
   routerReady(router);
 
@@ -695,6 +733,7 @@ export async function createReactor(
   );
   setDefaultPHGlobalConfig(mergedGlobalConfig);
 
+  packages.signal.throwIfAborted();
   setReactorClientModule(reactorClientModule);
   setReactorClient(appReactorClient);
   // The switchboards this tab reaches: the configured backends by name, and
@@ -918,8 +957,6 @@ export async function createReactor(
       );
     }
   }
-
-  store.loading = false;
 }
 
 type RoutingClient = NonNullable<

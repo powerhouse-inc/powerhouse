@@ -12,7 +12,6 @@ import {
   type ChannelConfig,
   type Database,
   type InspectorAccess,
-  type IReactor,
   type ISyncManager,
   type JwtHandler,
   type ReactorFeatureFlags,
@@ -49,12 +48,10 @@ import {
 import * as commonDocumentModels from "@powerhousedao/powerhouse-vetra-packages/document-models";
 import {
   loadFlaggedDocumentModels,
-  toDocumentModelModules,
+  bundledModels,
 } from "./reactor-worker-models.js";
-import {
-  createWorkerModelRegistrar,
-  type WorkerModelRegistrar,
-} from "./reactor-worker-registry.js";
+import { SelectorWorkers } from "./selector-workers.js";
+import { createWorkerModelRegistrar } from "./reactor-worker-registry.js";
 import { bearerAudiences } from "@renown/sdk/bearer-audience";
 import {
   BrowserKeyStorage,
@@ -76,6 +73,8 @@ import type * as PgLiveModuleNs from "@electric-sql/pglite/live";
 import { ConsoleLogger } from "document-model";
 import { Kysely } from "kysely";
 import { readPgVersionFile } from "./utils/pglite-idb.js";
+import { observeLiveTask } from "./utils/live-subscriptions.js";
+import { loadPgLive, queuedLive } from "./utils/pglite-live.js";
 import {
   coerceMajor,
   CURRENT_PG_MAJOR,
@@ -92,13 +91,13 @@ import {
   writeFileData,
 } from "./utils/pglite-migrate-core.js";
 
+import { PROJECT_PACKAGE_SOURCE_NAME } from "./utils/worker-package-sources.js";
+
 console.info("[reactor.worker] module evaluating");
 
 // Common models the tab bundles as a local package; not CDN-loadable, so the
 // worker imports them directly. Workflow is a flag-gated chunk.
-const commonBundledModels = toDocumentModelModules(
-  Object.values(commonDocumentModels),
-);
+const common = bundledModels("@powerhousedao/vetra", commonDocumentModels);
 
 type WorkerConstruct = {
   namespace: string;
@@ -132,10 +131,9 @@ type WorkerConstruct = {
 };
 
 let loader: WorkerPackageLoader | undefined;
-let registrar: WorkerModelRegistrar | undefined;
 let signer: RenownCryptoSigner | undefined;
 let syncManager: ISyncManager | undefined;
-let reactorInstance: IReactor | undefined;
+let shutdownReactor: ((stopping?: Promise<void>) => Promise<void>) | undefined;
 // The concrete queue: a deploy's drain reads `paused` and the executing jobs,
 // which IQueue lacks.
 let reactorQueue: InMemoryQueue | undefined;
@@ -213,20 +211,10 @@ async function openReactorPglite(namespace: string) {
     );
   }
   const { PGlite } = await loadPGliteModule(major);
-  // Not relaxed: group commit flushes through syncToFs, which a relaxed
-  // instance resolves before the sync has run.
+  // Group commit relies on syncToFs waiting for IndexedDB.
   const pg = new PGlite(storeDataDir(namespace), { relaxedDurability: false });
   await pg.waitReady;
   return { pg, detected };
-}
-
-type PgLiveModule = typeof PgLiveModuleNs;
-
-async function loadPgLive(major: SupportedPgMajor): Promise<PgLiveModule> {
-  if (major === 16) {
-    return import("pglite-legacy-02/live") as unknown as Promise<PgLiveModule>;
-  }
-  return import("@electric-sql/pglite/live");
 }
 
 // Called only after boot, by which point `host` exists.
@@ -251,13 +239,14 @@ async function openRelational(namespace: string): Promise<RelationalStore> {
       loadPGliteModule(major),
       loadPgLive(major),
     ]);
+    // Chrome can terminate the worker as soon as the last tab receives its reply.
     const opened = new PGlite(storeDataDir(namespace), {
-      relaxedDurability: true,
-      extensions: { live },
+      relaxedDurability: false,
+      extensions: { live: queuedLive(live, () => kysely) },
     });
     pg = opened;
     await opened.waitReady;
-    const kysely = new Kysely<unknown>({
+    const kysely: Kysely<unknown> = new Kysely<unknown>({
       dialect: new HardenedPGliteDialect(opened, {
         onPoisoned: onStorePoisoned,
       }),
@@ -344,10 +333,10 @@ async function stopReactorWithin(timeoutMs: number): Promise<void> {
   stopSync();
   const stopping = Promise.allSettled([
     syncStopped,
-    reactorInstance?.kill().completed,
+    shutdownReactor?.(syncStopped),
   ]);
   syncStopped = undefined;
-  reactorInstance = undefined;
+  shutdownReactor = undefined;
   reactorQueue = undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<void>((resolve) => {
@@ -384,8 +373,20 @@ const stores = createWorkerStores({
 
 const workerName = (self as { name?: string }).name ?? "";
 
+const selectors =
+  typeof Worker === "function" ? undefined : new SelectorWorkers();
 const host = new ReactorHost({
+  requireHello: true,
   namespace: workerName,
+  onSelectorPort: selectors && ((port) => selectors.attach(port)),
+  selectorRefusals: () => loader?.selectorRefusals,
+  selectorApprovals: () => loader?.selectorApprovals,
+  onJoin: async (raw) => {
+    const project = (raw as WorkerConstruct | undefined)?.packageSources?.find(
+      (source) => source.name === PROJECT_PACKAGE_SOURCE_NAME,
+    );
+    if (project) await loader?.offerSelectorRepair(project);
+  },
   onRetire: localPeers.retiring(() => stores.retire()),
   drainBeforeReload: () => stores.drain(),
   onAdminRestart: () =>
@@ -459,6 +460,7 @@ const host = new ReactorHost({
       // bundles under __reactor_worker__/packages/ in production.
       await loader.loadSources(construct.packageSources ?? []);
       for (const failure of loader.loadFailures) {
+        if (failure.invalidExports) throw failure.error;
         console.error(
           `[reactor.worker] failed to load package ${failure.name} from ${failure.url}:`,
           failure.error,
@@ -468,10 +470,12 @@ const host = new ReactorHost({
         workflowsEnabled: construct.workflowsEnabled,
       });
       const staticModels = baseDocumentModels.concat(
-        commonBundledModels,
-        flaggedModels,
+        common.models,
+        flaggedModels.models,
       );
       const models = staticModels.concat(loader.models);
+      const staticIndexes = [...common.indexes, ...flaggedModels.indexes];
+      const loadedIndexes = loader.indexPackages;
       phase = "opening pglite stores";
       console.info(`[reactor.worker] boot: ${phase}`);
 
@@ -528,8 +532,17 @@ const host = new ReactorHost({
       };
       phase = "building reactor module";
       console.info(`[reactor.worker] boot: ${phase}`);
+      let stopped = Promise.resolve();
       const reactorBuilder = new ReactorBuilder()
+        .withIndexPolicy({
+          tenant: "default",
+          revision: "1",
+          selectorRevisionConflict: "isolate",
+          selectorWorker: selectors?.spawn,
+        })
+        .withShutdownHook(() => stopped)
         .withDocumentModelSources(models)
+        .withModelIndexes(...staticIndexes, ...loadedIndexes)
         .withExecutorConfig({ featureFlags: construct.featureFlags ?? {} })
         .withJwtHandler(jwtHandler)
         // The tabs hold the refusal handler and the sign-in gate. A pre-F3g
@@ -571,28 +584,39 @@ const host = new ReactorHost({
       }
       const module = await builder.buildModule();
       const registry = module.reactorModule?.documentModelRegistry;
-      registrar = registry
-        ? createWorkerModelRegistrar(registry, staticModels)
-        : undefined;
+      if (registry) {
+        const packages = loader;
+        const registrar = createWorkerModelRegistrar(registry, staticModels);
+        registrar.markRegistered(models);
+        packages.bindIndexRegistry(registry, loadedIndexes, staticIndexes, {
+          staticModels,
+          onReplace(types) {
+            registrar.replaceFamilies(types, packages.models);
+            registrar.syncManifests(packages.upgradeManifests);
+          },
+        });
+        // Discovery can have loaded more models while the reactor was opening.
+        registrar.registerNew(packages.models);
+        registrar.syncManifests(packages.upgradeManifests);
+      }
       const syncModule = module.reactorModule?.syncModule;
       syncManager = syncModule?.syncManager;
       syncInspection = {
         inspector: syncModule?.syncInspector,
         admin: syncModule?.syncAdmin,
       };
-      reactorInstance = module.reactorModule?.reactor;
       const queue = module.reactorModule?.queue;
       reactorQueue = queue instanceof InMemoryQueue ? queue : undefined;
       const rm = module.reactorModule;
       if (rm) {
+        shutdownReactor = (stopping) => {
+          stopped = stopping ?? Promise.resolve();
+          return rm.shutdown();
+        };
         owned.reactorPg = rm.groupCommitStorage ?? pg;
         owned.reactorDb = rm.database;
         inspector = createReactorInspector(rm, { access: INSPECTOR_ACCESS });
       }
-      registrar?.markRegistered(models);
-      // Manifests ride along in the models entries the loader imported; the
-      // builder only saw the modules.
-      registrar?.syncManifests(loader.upgradeManifests);
       for (const type of FORWARDED_EVENT_TYPES) {
         module.eventBus.subscribe(type, (forwardedType, event) =>
           host.broadcastBusEvent(forwardedType, event),
@@ -622,13 +646,6 @@ const host = new ReactorHost({
     }
     const packages = await loader.updatePackages(specs);
     const reloaded = await loader.reloadSources(sources ?? []);
-    if (registrar) {
-      registrar.replaceFamilies(
-        [...packages.types, ...reloaded.types],
-        loader.models,
-      );
-      registrar.syncManifests(loader.upgradeManifests);
-    }
     const failures = [...packages.failures, ...reloaded.failures];
     if (failures.length > 0) {
       throw new AggregateError(
@@ -636,6 +653,10 @@ const host = new ReactorHost({
         `Failed to load package(s): ${failures.map(describeLoadFailure).join("; ")}`,
       );
     }
+  },
+  unregisterPackages: (names) => {
+    loader?.removePackages(names);
+    return Promise.resolve();
   },
   // Read per message: the flag arrives with the construct, after the host exists.
   get onAdoptSyncPeer() {
@@ -708,19 +729,10 @@ const host = new ReactorHost({
         throw new Error(`Unknown sync op: ${method}`);
     }
   },
-  onDbOp: async (method, args) => {
+  getRelationalDb: async () => {
     const store = await relational.get();
-    if (!store) {
-      throw new Error("Relational store not available");
-    }
-    switch (method) {
-      case "query": {
-        const [sql, params] = args as [string, unknown[]];
-        return queryThroughDialect(store.kysely, sql, params);
-      }
-      default:
-        throw new Error(`Unknown db op: ${method}`);
-    }
+    if (!store) throw new Error("Relational store not available");
+    return store.kysely;
   },
   onLiveQuery: async (sql, params, onResults) => {
     const store = await relational.get();
@@ -731,7 +743,7 @@ const host = new ReactorHost({
       onResults(results),
     );
     return () => {
-      void live.unsubscribe();
+      observeLiveTask("unsubscribe", () => live.unsubscribe());
     };
   },
   onInspectorOp: async (method, args) => {
@@ -772,7 +784,7 @@ globalScope.addEventListener("unhandledrejection", (event) => {
 });
 
 globalScope.onconnect = (event) => {
-  const port = event.ports[0];
+  const port = event.ports.at(0);
   if (port) {
     try {
       host.connectPort(port);

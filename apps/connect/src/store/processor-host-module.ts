@@ -17,6 +17,7 @@ import {
   setPGliteDB,
 } from "@powerhousedao/reactor-browser";
 import { getDb } from "../pglite.db.js";
+import { borrowRelationalSession } from "../utils/pglite-live.js";
 
 class NullAttachmentService implements IAttachmentService {
   reserve(): Promise<never> {
@@ -62,7 +63,7 @@ export async function createProcessorHostModule(
       error: null,
     });
     const { store: analyticsStore } = await createAnalyticsStore({
-      pgLite,
+      pgLite: borrowRelationalSession(pgLite, () => relationalDb),
     });
     return {
       ...createReactorHostModuleBase({

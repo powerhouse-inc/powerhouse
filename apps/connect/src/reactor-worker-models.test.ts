@@ -25,13 +25,16 @@ const ids = (models: { documentModel: { global: { id: string } } }[]) =>
 describe("loadFlaggedDocumentModels", () => {
   it("loads nothing, and imports no chunk, with the flag off", async () => {
     const load = loaders();
-    expect(await loadFlaggedDocumentModels({}, load)).toEqual([]);
+    expect(await loadFlaggedDocumentModels({}, load)).toEqual({
+      models: [],
+      indexes: [],
+    });
     expect(load.workflow).not.toHaveBeenCalled();
   });
 
   it("loads the workflow document models only when workflowsEnabled is on", async () => {
     const load = loaders();
-    const models = await loadFlaggedDocumentModels(
+    const { models } = await loadFlaggedDocumentModels(
       { workflowsEnabled: true },
       load,
     );

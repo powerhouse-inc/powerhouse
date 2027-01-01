@@ -1,3 +1,8 @@
+import { offerSelectorWorkers } from "./selector-worker-client.js";
+import {
+  watchWorkerConnection,
+  watchWorkerOwner,
+} from "./worker-connection.js";
 import {
   DocumentModelRegistry,
   DocumentModelResolver,
@@ -5,6 +10,7 @@ import {
   ReactorEventTypes,
   type IDocumentModelLoader,
   type ModelLoadedEvent,
+  type ModelIndexPackage,
   type ReactorFeatureFlags,
   type UnsupportedStoredDocuments,
 } from "@powerhousedao/reactor";
@@ -23,9 +29,11 @@ import {
   MessageRouter,
   postReactorIdentity,
   RPC_PROTOCOL_VERSION,
+  REPLACED_WORKER_RELOAD_REASON,
   SIGNING_IDENTITY_NEEDED_EVENT,
   SYNC_REFUSED_EVENT,
   SyncManagerProxy,
+  trackWorkerTab,
   type ReactorSessionIdentity,
   type VersionFingerprint,
   type WorkerPackageSource,
@@ -36,10 +44,7 @@ import type {
   UpgradeManifest,
 } from "@powerhousedao/shared/document-model";
 import type { IRenown, User } from "@renown/sdk";
-import {
-  getWorkerConnectionStatus,
-  setWorkerConnectionStatus,
-} from "./connection-state.js";
+import { setWorkerConnectionStatus } from "./connection-state.js";
 import {
   adoptWorkerGen,
   readWorkerGen,
@@ -47,10 +52,6 @@ import {
 } from "./reactor-worker-name.js";
 import { getGitSha, getVersion } from "./utils/build-info.js";
 import type { RenownTrustEndpoints } from "./utils/renown-trust.js";
-
-const PING_INTERVAL_MS = 2000;
-const PING_DEADLINE_MS = 3000;
-const MAX_MISSED_PINGS = 2;
 
 export type WorkerReactorClientArgs = {
   namespace: string;
@@ -79,6 +80,7 @@ export type WorkerReactorClientArgs = {
   /** The app's own backend: only its sync refusals open the full-page gate. */
   ownBackend?: string;
   documentModelModules: DocumentModelModule[];
+  indexPackages?: readonly ModelIndexPackage[];
   upgradeManifests: UpgradeManifest<readonly number[]>[];
   documentModelLoader: IDocumentModelLoader;
   renown: IRenown;
@@ -167,6 +169,7 @@ export function toReactorIdentity(
 export function createWorkerReactorClientModule(
   args: WorkerReactorClientArgs,
 ): WorkerReactorClient {
+  let disposed = false;
   const workerUrl = args.workerUrl
     ? new URL(args.workerUrl)
     : new URL("./reactor.worker.js", import.meta.url);
@@ -175,6 +178,7 @@ export function createWorkerReactorClientModule(
   console.info(
     `[reactor-worker] constructing SharedWorker ${workerName} from ${workerUrl.href}`,
   );
+  const router = new MessageRouter();
   const worker = new SharedWorker(workerUrl, {
     name: workerName,
     type: "module",
@@ -186,35 +190,46 @@ export function createWorkerReactorClientModule(
     );
     // A load failure never pongs; report it now instead of making the user
     // wait out the ping deadline for a generic "stopped responding".
+    router.setReachable(false);
     setWorkerConnectionStatus("failed");
   });
   worker.port.onmessageerror = (event) => {
+    router.setReachable(false);
     console.error(
       "[reactor-worker] port message could not be deserialized",
       event,
     );
   };
   const transport = createPortTransport(worker.port);
-  const router = new MessageRouter();
   router.attach(transport);
 
   const documentModelRegistry = new DocumentModelRegistry();
+  for (const kind of ["selector-refused", "selector-approved"] as const) {
+    router.on(kind, ({ artifactDigest }) => {
+      if (
+        typeof artifactDigest !== "string" ||
+        !/^sha256:[a-f0-9]{64}$/.test(artifactDigest)
+      )
+        return;
+      if (kind === "selector-refused")
+        documentModelRegistry.recordSelectorRefusal(artifactDigest);
+      else documentModelRegistry.recordSelectorApproval(artifactDigest);
+    });
+  }
+  documentModelRegistry.registerIndexPackages(...(args.indexPackages ?? []));
   documentModelRegistry.registerModules(...args.documentModelModules);
   documentModelRegistry.registerUpgradeManifests(...args.upgradeManifests);
 
+  const selectors = offerSelectorWorkers();
   const clientProxy = connectReactorClient(
     router,
     {
       version: buildWorkerVersion(args),
       construct: buildWorkerConstruct(args),
       packages: args.packageSpecs,
+      selectorPort: selectors?.port,
     },
-    (reason, nextGen) => {
-      if (nextGen) {
-        adoptWorkerGen(args.namespace, workerGen, nextGen);
-      }
-      args.onReload(reason);
-    },
+    requestReload,
     documentModelRegistry,
   );
 
@@ -244,7 +259,7 @@ export function createWorkerReactorClientModule(
   });
 
   postReactorIdentity(router, toReactorIdentity(args.renown.user));
-  args.renown.on("user", (user) =>
+  const unsubscribeUser = args.renown.on("user", (user) =>
     postReactorIdentity(router, toReactorIdentity(user)),
   );
   // A remote refused one of the worker's sync channels.
@@ -266,9 +281,10 @@ export function createWorkerReactorClientModule(
       .catch((error: unknown) =>
         console.warn("Could not sign anyone in for the worker", error),
       )
-      .finally(() =>
-        postReactorIdentity(router, toReactorIdentity(args.renown.user)),
-      );
+      .finally(() => {
+        if (!disposed)
+          postReactorIdentity(router, toReactorIdentity(args.renown.user));
+      });
   });
 
   const reactorClientModule: WorkerReactorClientModule = {
@@ -286,6 +302,9 @@ export function createWorkerReactorClientModule(
         sources,
       }));
     },
+    unregisterPackages: async (names) => {
+      await router.request((id) => ({ k: "unregister-packages", id, names }));
+    },
     reactorModule: {
       documentModelRegistry,
       syncModule: { syncManager: syncManagerProxy },
@@ -293,46 +312,59 @@ export function createWorkerReactorClientModule(
     },
   };
 
-  let pingCounter = 0;
-  let missedPings = 0;
-  const pingDeadlines = new Map<string, ReturnType<typeof setTimeout>>();
-
-  router.on("pong", (msg) => {
-    const timer = pingDeadlines.get(msg.id);
-    if (timer === undefined) {
-      return;
-    }
-    clearTimeout(timer);
-    pingDeadlines.delete(msg.id);
-    missedPings = 0;
-    setWorkerConnectionStatus("connected");
+  const connection = watchWorkerConnection(router, transport);
+  const stopOwner = watchWorkerOwner(transport, () =>
+    requestReload(REPLACED_WORKER_RELOAD_REASON),
+  );
+  const releaseTab = trackWorkerTab(transport, connection.disconnected);
+  worker.port.addEventListener("close", connection.disconnected, {
+    once: true,
   });
 
-  const pingInterval = setInterval(() => {
-    const id = `ping${++pingCounter}`;
-    const timer = setTimeout(() => {
-      pingDeadlines.delete(id);
-      missedPings += 1;
-      // "failed" (the worker script never loaded) is more specific than
-      // "lost" and must not be downgraded by the ping deadline.
-      if (
-        missedPings >= MAX_MISSED_PINGS &&
-        getWorkerConnectionStatus() !== "failed"
-      ) {
-        setWorkerConnectionStatus("lost");
-      }
-    }, PING_DEADLINE_MS);
-    pingDeadlines.set(id, timer);
-    router.post({ k: "ping", id });
-  }, PING_INTERVAL_MS);
-
   const dispose = () => {
-    clearInterval(pingInterval);
-    for (const timer of pingDeadlines.values()) {
-      clearTimeout(timer);
+    if (disposed) return;
+    disposed = true;
+    window.removeEventListener("pagehide", onPageHide);
+    window.removeEventListener("pageshow", onPageShow);
+    unsubscribeUser();
+    worker.port.removeEventListener("close", connection.disconnected);
+    stopOwner();
+    connection.dispose();
+    selectors?.close();
+    releaseTab();
+    // Closing the local MessagePort may not notify a SharedWorker.
+    router.detach();
+    try {
+      transport.post({ k: "disconnect" });
+    } finally {
+      transport.close();
     }
-    pingDeadlines.clear();
   };
+
+  let reloadRequested = false;
+  function requestReload(reason: string, nextGen?: string) {
+    if (disposed) return;
+    if (reason === REPLACED_WORKER_RELOAD_REASON) {
+      connection.disconnected();
+      dispose();
+      if (reloadRequested) return;
+    }
+    if (nextGen) adoptWorkerGen(args.namespace, workerGen, nextGen);
+    reloadRequested = true;
+    args.onReload(reason);
+  }
+
+  // A cached page resumes the same JS heap, hooks and subscriptions.
+  function onPageHide(event: PageTransitionEvent) {
+    if (!event.persisted) return dispose();
+    connection.pause();
+  }
+  function onPageShow(event: PageTransitionEvent) {
+    if (!event.persisted) return;
+    connection.resume();
+  }
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
 
   return { reactorClientModule, syncManagerProxy, dispose };
 }

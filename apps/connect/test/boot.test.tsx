@@ -3,7 +3,7 @@
 import { render as renderNode, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { bootConnect, type BootDeps } from "../src/boot.js";
+import { bootConnect, loadConnectApp, type BootDeps } from "../src/boot.js";
 
 const Skeleton = () => <div data-testid="skeleton" />;
 
@@ -235,6 +235,50 @@ describe("bootConnect", () => {
 
     expect(root).toBeNull();
     renderNode(h.root.painted[h.root.painted.length - 1]);
-    expect(screen.getByRole("alert").textContent).toContain("chunk 404");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("chunk 404");
+    expect(alert.textContent).toContain("application");
+    expect(alert.textContent).not.toContain("runtime configuration");
+  });
+});
+
+describe("loadConnectApp", () => {
+  it("skips the app graph after a failed boot", async () => {
+    const load = vi.fn();
+    await expect(loadConnectApp(null, load)).resolves.toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("hands the loaded components to the entry for rendering", async () => {
+    const root = fakeRoot();
+    const components = { AppLoader: () => null };
+    await expect(
+      loadConnectApp(root, () => Promise.resolve(components)),
+    ).resolves.toBe(components);
+    expect(root.painted).toEqual([]);
+  });
+
+  it("replaces a stalled skeleton with a reload action if a route import fails", async () => {
+    const h = harness();
+    const booting = bootConnect(h.deps);
+    h.resolveSkeleton();
+    h.resolveConfig();
+    const root = await booting;
+    const failure = new TypeError("Importing a module script failed.");
+    await expect(
+      loadConnectApp(root, () => Promise.reject(failure)),
+    ).resolves.toBeNull();
+
+    expect(h.root.painted).toHaveLength(2);
+    renderNode(h.root.painted[1]);
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("application");
+    expect(alert.textContent).not.toContain("runtime configuration");
+    expect(alert.textContent).toContain(failure.message);
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringContaining("[connect:boot]"),
+      failure,
+    );
   });
 });

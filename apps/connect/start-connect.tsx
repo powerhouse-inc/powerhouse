@@ -3,7 +3,8 @@ import type {
   ModuleNamespace,
 } from "@powerhousedao/connect-core";
 import type { DocumentModelLib } from "@powerhousedao/shared/document-model";
-import { bootConnect } from "./src/boot.js";
+import { bootConnect, loadConnectApp } from "./src/boot.js";
+import { selectorRevisionMessage } from "./src/services/selector-revision-message.js";
 
 // Paint the config-independent skeleton, then bootstrap the runtime config,
 // BEFORE the React tree imports. Any module that imports start-connect.tsx —
@@ -13,10 +14,10 @@ import { bootConnect } from "./src/boot.js";
 // synchronously at module evaluation.
 const root = await bootConnect();
 
-// `null` means startup failed and bootConnect has painted the error state; the
-// app graph must not be imported, since its modules read the config at
-// module-evaluation and would throw.
-const components = root ? await import("./src/components/index.js") : null;
+const components = await loadConnectApp(
+  root,
+  () => import("./src/components/index.js"),
+);
 
 /* Starts your local dev server for Connect.
  *
@@ -54,7 +55,14 @@ export type ImportHmr = ImportMeta & {
 
 function updateLocalPackage(pkg: DocumentModelLib<any> | ModuleNamespace) {
   // window.ph is the bound store; a reactor-browser import would join the boot chunk.
-  window.ph?.vetraPackageManager?.updateLocalPackage(pkg as DocumentModelLib);
+  try {
+    window.ph?.vetraPackageManager?.updateLocalPackage(pkg as DocumentModelLib);
+  } catch (error) {
+    const message = selectorRevisionMessage(error);
+    if (!message) throw error;
+    console.error(`[Connect] PH-DM-INDEX-REVISION ${message}`, error);
+    window.ph?.toast?.(message, { type: "connect-warning" });
+  }
 }
 
 export function startConnect(localPackage: LocalPackageSource) {

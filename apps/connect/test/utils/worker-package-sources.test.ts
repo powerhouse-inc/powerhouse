@@ -83,6 +83,38 @@ describe("resolveDevProjectSource", () => {
     expect(source?.url).toBe(`${ORIGIN}/app/${DEV_PROJECT_MODELS_PATH}?t=1000`);
   });
 
+  it("loads the live entry before a stale build, including on first use in Studio", async () => {
+    installFetch((url) =>
+      url.endsWith("/document-models/index.ts") ||
+      url.endsWith("/dist/browser/document-models/index.js")
+        ? js()
+        : missing(),
+    );
+    const source = await resolveDevProjectSource("/app/", "books");
+    expect(source).toEqual({
+      name: PROJECT_PACKAGE_SOURCE_NAME,
+      packageName: "books",
+      url: ORIGIN + "/app/document-models/index.ts?t=1000",
+    });
+  });
+
+  it("can still load the built entry from a dist-only watch server", async () => {
+    installFetch((url) =>
+      url.endsWith("/dist/browser/document-models/index.js") ? js() : html(),
+    );
+    expect((await resolveDevProjectSource("/"))?.url).toBe(
+      ORIGIN + "/dist/browser/document-models/index.js?t=1000",
+    );
+  });
+
+  it("does not substitute an old build after a project transform failed", async () => {
+    installFetch((url) =>
+      url.endsWith("/document-models/index.ts")
+        ? new Response("", { status: 500 })
+        : js(),
+    );
+    expect(await resolveDevProjectSource("/")).toBeNull();
+  });
   it("rejects an SPA fallback serving index.html with a 200", async () => {
     installFetch(() => html());
 

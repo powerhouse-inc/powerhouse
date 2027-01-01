@@ -180,6 +180,9 @@ async function restoreDumpIntoIdb(idbName: string, sql: string): Promise<void> {
     }
     try {
       await pg.exec(sql);
+      const { finalizePGliteIndexMigration } =
+        await import("@powerhousedao/reactor");
+      await finalizePGliteIndexMigration(pg);
     } catch (execErr) {
       logRestoreFailure(idbName, sql, execErr);
       throw execErr;

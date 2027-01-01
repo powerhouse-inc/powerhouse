@@ -20,6 +20,7 @@ import {
 } from "@powerhousedao/reactor-browser";
 import {
   type GroupCommitPGliteInstance,
+  type ModelIndexPackage,
   LocalChannelFactory,
   LocalChannelPortRegistry,
   type UnsupportedStoredDocuments,
@@ -71,6 +72,7 @@ export async function createBrowserReactor(
   unsupportedStoredDocuments?: UnsupportedStoredDocuments,
   multiReactor = false,
   ownBackend?: string,
+  indexPackages: readonly ModelIndexPackage[] = [],
 ): Promise<BrowserReactorClientModule> {
   const signerConfig = await createConnectSignerConfig(
     renown.signer,
@@ -91,7 +93,13 @@ export async function createBrowserReactor(
   const pg = await getReactorPGlite();
   const logger = new ConsoleLogger(["reactor-client"]);
   const reactorBuilder = new ReactorBuilder()
+    .withIndexPolicy({
+      tenant: "default",
+      revision: "1",
+      selectorRevisionConflict: "isolate",
+    })
     .withDocumentModelSources(documentModelModules)
+    .withModelIndexes(...indexPackages)
     .withUpgradeManifests(upgradeManifests)
     .withExecutorConfig({ featureFlags })
     .withJwtHandler(jwtHandler)

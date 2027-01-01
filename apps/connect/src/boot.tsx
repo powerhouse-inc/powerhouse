@@ -2,6 +2,7 @@
 import "@powerhousedao/connect/fonts.css";
 import type { ComponentType, PropsWithChildren, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { BootError } from "./components/boot-error.js";
 import {
   adoptPrerenderedShell,
   hasPrerenderedShell,
@@ -53,41 +54,6 @@ const defaultDeps: BootDeps = {
   warmModules: () => warmModules(),
   takeSignIn: () => takeSignInFragment(),
 };
-
-/**
- * Shown when startup cannot proceed. Deliberately built from plain elements:
- * this renders precisely when the runtime config is unavailable, so it must
- * not depend on anything that reads it.
- */
-function BootError({ error }: { error: unknown }): ReactNode {
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    <div
-      role="alert"
-      className="flex h-screen flex-col items-center justify-center gap-3 bg-background p-6 text-center"
-    >
-      <h1 className="text-lg font-semibold text-foreground">
-        Connect could not start
-      </h1>
-      <p className="max-w-prose text-sm text-foreground">
-        Its runtime configuration could not be loaded. This is usually temporary
-        — reloading often resolves it.
-      </p>
-      <pre className="max-w-prose overflow-x-auto rounded-sm bg-card px-3 py-2 text-left text-xs text-foreground">
-        {message}
-      </pre>
-      <button
-        type="button"
-        className="rounded-sm bg-card px-4 py-2 text-sm font-medium text-foreground shadow-sm"
-        onClick={() => {
-          window.location.reload();
-        }}
-      >
-        Reload
-      </button>
-    </div>
-  );
-}
 
 /**
  * Paints the skeleton, then waits for the runtime config.
@@ -146,7 +112,7 @@ export async function bootConnect(
     }
   } catch (error) {
     console.error("[connect:boot] the app skeleton failed to load:", error);
-    root.render(<BootError error={error} />);
+    root.render(<BootError stage="application" error={error} />);
     return null;
   }
 
@@ -157,11 +123,26 @@ export async function bootConnect(
       "[connect:boot] the runtime config failed to load:",
       result.error,
     );
-    root.render(<BootError error={result.error} />);
+    root.render(<BootError stage="configuration" error={result.error} />);
     return null;
   }
   // The app imports these modules anyway; warmed, they evaluate in tasks of their own.
   await warmed;
 
   return root;
+}
+
+/** A failed chunk import at the entry point would leave the skeleton up indefinitely. */
+export async function loadConnectApp<T>(
+  root: RenderTarget | null,
+  load: () => Promise<T>,
+): Promise<T | null> {
+  if (!root) return null;
+  try {
+    return await load();
+  } catch (error) {
+    console.error("[connect:boot] the application failed to load:", error);
+    root.render(<BootError stage="application" error={error} />);
+    return null;
+  }
 }

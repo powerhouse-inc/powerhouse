@@ -1,5 +1,8 @@
 import { useRegistryPackages } from "@powerhousedao/connect/hooks";
-import { toast } from "@powerhousedao/connect/services";
+import {
+  selectorRevisionMessage,
+  toast,
+} from "@powerhousedao/connect/services";
 import { PackageManager } from "@powerhousedao/design-system/connect";
 import { useVetraPackageManager } from "@powerhousedao/reactor-browser";
 import React from "react";
@@ -82,9 +85,11 @@ export const ConnectPackageManager: React.FC = () => {
       // Powerhouse package". Map to plain-language copy — never dump the raw
       // API / loader message into the toast.
       const isLikelyNotFound = /failed to fetch|404|not found/i.test(message);
-      const userMessage = isLikelyNotFound
-        ? `Couldn't install "${packageSpec}". It isn't available on this registry or via npm.`
-        : `Couldn't install "${packageSpec}". Please try again.`;
+      const userMessage =
+        selectorRevisionMessage(result.error) ??
+        (isLikelyNotFound
+          ? `Couldn't install "${packageSpec}". It isn't available on this registry or via npm.`
+          : `Couldn't install "${packageSpec}". Please try again.`);
       toast(userMessage, { type: "error" });
     }
   }

@@ -225,3 +225,18 @@ describe("poisoned-store reload budget", () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 });
+
+it("counts worker replacements across reloads and leaves a lost connection after two", async () => {
+  const storage = memoryStorage();
+  const reload = vi.fn();
+  for (let i = 0; i < 3; i++) {
+    await loadPage();
+    budget.reloadForWorker("worker replaced", reload, storage, i);
+    budget.reloadForWorker("worker replaced", reload, storage, i);
+  }
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(connectionState.getWorkerConnectionStatus()).toBe("lost");
+  await loadPage();
+  budget.reloadForWorker("worker replaced", reload, storage, 70_000);
+  expect(reload).toHaveBeenCalledTimes(3);
+});

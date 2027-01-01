@@ -10,6 +10,7 @@ import type {
 } from "@powerhousedao/reactor-browser";
 import {
   BrowserLocalStorage,
+  collectVetraModels,
   type IPackageListerUnsubscribe,
   type IPackageManager,
 } from "@powerhousedao/reactor-browser";
@@ -32,7 +33,10 @@ import {
   PwaConfigSchema,
 } from "@powerhousedao/shared/document-model";
 import { toCdnUrl } from "@powerhousedao/shared/registry/urls";
-import { isLegacyDocumentModelModule } from "document-model";
+import {
+  IndexSelectorHistory,
+  isLegacyDocumentModelModule,
+} from "document-model";
 import { getSharedDeps } from "./shared-deps.js";
 import {
   resolveFragmentAssetUrls,
@@ -146,6 +150,15 @@ export function declareExternalPackagesLayer(): void {
   document.head.prepend(order);
 }
 
+function hasIndexDeclarations(pkg: Partial<DocumentModelLib>) {
+  return (
+    "indexes" in pkg ||
+    "indexRestrictions" in pkg ||
+    "indexSelectorPrograms" in pkg ||
+    pkg.documentModels?.some((model) => model.indexes !== undefined)
+  );
+}
+
 export class BrowserPackageManager implements IPackageManager {
   registryUrl: string | null;
   #storage: BrowserLocalStorage<PackageMeta>;
@@ -155,10 +168,17 @@ export class BrowserPackageManager implements IPackageManager {
   #stylesheets: Map<string, HTMLStyleElement> = new Map();
   /** Takes each package's offered routes out of the router. */
   #routes: Map<string, () => void> = new Map();
-  #localPackage: DocumentModelLib<any> | undefined;
+  #localPackage: PackageWithMeta | undefined;
+  #revisions = new IndexSelectorHistory();
+  #refusedSelectors = new Set<string>();
+  #approvedSelectors = new Set<string>();
+  #pendingRepair?: {
+    blockedBy: readonly string[];
+    proposed: ReadonlySet<string>;
+    project: PackageWithMeta;
+  };
 
   #cdnUrl: string | null;
-  #localPackageVersion: string | undefined;
   #localPackageNames: Set<string> = new Set([LOCAL_PACKAGE_NAME]);
   #legacyAuthoringWarned = false;
   #pwaSyncTimer: ReturnType<typeof setTimeout> | undefined;
@@ -235,7 +255,6 @@ export class BrowserPackageManager implements IPackageManager {
     version?: string,
     loadRoutes?: PackageRoutesLoader,
   ) {
-    this.#localPackageNames.add(name);
     this.#registerPackage({
       name,
       importUrl: null,
@@ -246,25 +265,63 @@ export class BrowserPackageManager implements IPackageManager {
     });
   }
 
+  onIndexSelectorApproval(artifactDigest: string) {
+    if (this.#approvedSelectors.has(artifactDigest)) return;
+    this.#approvedSelectors.add(artifactDigest);
+    if (this.#pendingRepair?.proposed.has(artifactDigest))
+      this.#retryRepair(this.#pendingRepair.project);
+  }
+
+  onIndexSelectorRefusal(artifactDigest: string) {
+    if (this.#refusedSelectors.has(artifactDigest)) return;
+    this.#refusedSelectors.add(artifactDigest);
+    if (this.#pendingRepair?.proposed.has(artifactDigest))
+      this.#pendingRepair = undefined;
+    for (const pkg of this.#packages.values()) {
+      const rejected = pkg.indexSelectorPrograms?.find(
+        (program) => program.artifactDigest === artifactDigest,
+      );
+      if (!rejected) continue;
+      const [model, version, name] = rejected.id;
+      console.error(
+        `[Connect] The store refused ${model}@${version}.${name} at revision ${rejected.revision}. Restore the approved selector or use a higher revision.`,
+      );
+      break;
+    }
+    if (!this.#pendingRepair?.blockedBy.includes(artifactDigest)) return;
+    this.#retryRepair(this.#pendingRepair.project);
+  }
+
+  #retryRepair(project: PackageWithMeta) {
+    try {
+      this.updateLocalPackage(project.loadedPackage, project.version);
+    } catch (error) {
+      // Other selector decisions may still be in transit.
+      if (!this.#pendingRepair)
+        console.error(
+          "[Connect] Could not apply the latest local package.",
+          error,
+        );
+    }
+  }
+
   updateLocalPackage(pkg: DocumentModelLib<any>, version?: string) {
     console.debug("Updating local package:", pkg);
-    this.#localPackage = pkg;
-    this.#registerPackage({
+    const project: PackageWithMeta = {
       name: LOCAL_PACKAGE_NAME,
       stylesheetUrl: null,
       importUrl: null,
       loadedPackage: pkg,
-    });
+      version,
+    };
+    this.#registerPackage(project);
     this.#warnLegacyAuthoring(pkg);
-    if (version) {
-      this.#localPackageVersion = version;
-      this.#notifyPackagesChanged();
-      return;
-    }
+    if (version) return;
     fetchPackageJsonVersion("/package.json")
       .then((fetchedVersion) => {
-        this.#localPackageVersion = fetchedVersion;
-        if (fetchedVersion) this.#notifyPackagesChanged();
+        if (this.#localPackage !== project || !fetchedVersion) return;
+        project.version = fetchedVersion;
+        this.#notifyPackagesChanged();
       })
       .catch(() => {});
   }
@@ -292,7 +349,7 @@ export class BrowserPackageManager implements IPackageManager {
   }
 
   get localPackage(): DocumentModelLib<any> | undefined {
-    return this.#localPackage;
+    return this.#localPackage?.loadedPackage;
   }
 
   get cdnUrl(): string | null {
@@ -305,7 +362,7 @@ export class BrowserPackageManager implements IPackageManager {
       return "common";
     }
     // check if the package has the same name as the local project
-    if (packageName === this.#localPackage?.manifest.name) return "project";
+    if (packageName === this.localPackage?.manifest.name) return "project";
     const packageMeta = this.#storage.get(packageName);
     // if meta does not exist the package is not installed
     if (!packageMeta) return null;
@@ -334,8 +391,8 @@ export class BrowserPackageManager implements IPackageManager {
   }
 
   getPackageVersion(packageName: string): string | undefined {
-    if (packageName === this.#localPackage?.manifest.name) {
-      return this.#localPackageVersion;
+    if (packageName === this.localPackage?.manifest.name) {
+      return this.#localPackage?.version;
     }
     return this.#storage.get(packageName)?.version;
   }
@@ -396,12 +453,6 @@ export class BrowserPackageManager implements IPackageManager {
       if (hasTagOrVersion) {
         packageWithMeta.spec = packageSpec;
       }
-      // Swap stylesheets only once the new package is in hand. If `#loadPackage`
-      // throws above, the old stylesheet stays mounted and the UI keeps
-      // rendering the previous version instead of unstyled markup.
-      if (existingPackage) {
-        this.#unmountStylesheet(bareName);
-      }
       this.#registerPackage(packageWithMeta);
 
       return {
@@ -434,6 +485,10 @@ export class BrowserPackageManager implements IPackageManager {
   removePackage(name: string) {
     this.#syncRoutes(name, undefined);
     this.#packages.delete(name);
+    if (name === LOCAL_PACKAGE_NAME) {
+      this.#pendingRepair = undefined;
+      this.#localPackage = undefined;
+    }
     this.#storage.delete(name);
     this.#unmountStylesheet(name);
     this.#notifyPackagesChanged();
@@ -591,10 +646,60 @@ export class BrowserPackageManager implements IPackageManager {
     const { name, loadedPackage, importUrl, stylesheetUrl, version, spec } =
       packageWithMeta;
 
+    // Validate the whole proposed catalog before replacing the usable package,
+    // its stylesheet, local name, routes or persisted selection.
+    if (name === LOCAL_PACKAGE_NAME) this.#pendingRepair = undefined;
+    const proposed = new Map(this.#packages);
+    proposed.set(name, loadedPackage);
+    const packages = [...proposed.values()];
+    const previous = this.#packages.get(name);
+    let staged = this.#revisions;
+    if (
+      packages.some(hasIndexDeclarations) ||
+      (previous && hasIndexDeclarations(previous))
+    ) {
+      const snapshot = collectVetraModels(
+        packages,
+        previous && new Map([[loadedPackage.manifest.name, previous]]),
+      );
+      staged = this.#revisions.withPackages(snapshot.indexes, {
+        refused: this.#refusedSelectors,
+        approved: this.#approvedSelectors,
+        onConflict: (blockedBy) => {
+          if (name !== LOCAL_PACKAGE_NAME) return;
+          // Keep only the last save. An unchanged selector can still be
+          // isolated while a sibling is being repaired.
+          const proposed = new Set<string>();
+          for (const {
+            artifactDigest,
+          } of loadedPackage.indexSelectorPrograms ?? []) {
+            if (
+              previous?.indexSelectorPrograms?.some(
+                (old) => old.artifactDigest === artifactDigest,
+              )
+            )
+              continue;
+            if (this.#refusedSelectors.has(artifactDigest)) return;
+            proposed.add(artifactDigest);
+          }
+          if (proposed.size)
+            this.#pendingRepair = {
+              blockedBy,
+              proposed,
+              project: packageWithMeta,
+            };
+        },
+      });
+    }
+
+    if (importUrl === null) this.#localPackageNames.add(name);
+    if (name === LOCAL_PACKAGE_NAME) this.#localPackage = packageWithMeta;
+    if (this.#packages.has(name)) this.#unmountStylesheet(name);
     if (stylesheetUrl !== null) {
       this.#mountStylesheet(name, stylesheetUrl);
     }
     this.#syncRoutes(name, loadedPackage, packageWithMeta.loadRoutes);
+    this.#revisions = staged;
     this.#packages.set(name, loadedPackage);
     this.#storage.set(name, {
       name,

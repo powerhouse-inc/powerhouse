@@ -1,11 +1,17 @@
 import type { PGlite } from "@electric-sql/pglite";
 import {
-  HardenedPGliteDialect,
   IN_MEMORY_PGLITE_STORAGE_FACTS,
   PGLITE_IDB_STORAGE_FACTS,
 } from "@powerhousedao/reactor";
-import { createRelationalDb } from "@powerhousedao/shared/processors";
-import { Kysely } from "kysely";
+import {
+  relationalKysely,
+  subscribeRelationalPoisoned,
+} from "@powerhousedao/reactor-browser/relational";
+import {
+  createRelationalDb,
+  type IRelationalDb,
+} from "@powerhousedao/shared/processors";
+import { loadPgLive, queuedLive } from "./utils/pglite-live.js";
 import {
   detectReactorPgMajor,
   detectRelationalPgMajor,
@@ -36,23 +42,27 @@ export const REACTOR_STORAGE_FACTS = REACTOR_STORE_IN_MEMORY
 async function createMainThreadPGlite(
   major: SupportedPgMajor,
   dbName: string,
-  relaxedDurability: boolean,
+  owner?: typeof relationalKysely,
 ): Promise<PGlite> {
-  const { PGlite } = await loadPGliteModule(major);
-  const { live } =
-    major === 16
-      ? await import("pglite-legacy-02/live")
-      : await import("@electric-sql/pglite/live");
+  const [{ PGlite }, { live }] = await Promise.all([
+    loadPGliteModule(major),
+    loadPgLive(major),
+  ]);
   const dataDir = REACTOR_STORE_IN_MEMORY ? "memory://" : `idb://${dbName}`;
-  return new PGlite(dataDir, {
-    relaxedDurability,
-    extensions: { live },
+  const pg = new PGlite(dataDir, {
+    // Both stores must finish syncing before their last caller can leave.
+    relaxedDurability: false,
+    extensions: { live: queuedLive(live, owner) },
   }) as unknown as PGlite;
+  // The tab publishes the live namespace as soon as getDb resolves.
+  if (owner) await pg.waitReady;
+  return pg;
 }
 
 async function createWorkerPGlite(
   major: SupportedPgMajor,
   dbName: string,
+  owner?: typeof relationalKysely,
 ): Promise<PGlite> {
   // dbName is owned here so the namespace matches the other origin-scoped stores.
   const meta = { dbName };
@@ -67,7 +77,7 @@ async function createWorkerPGlite(
     );
     return legacyWorker.PGliteWorker.create(worker, {
       meta,
-      extensions: { live: legacyLive.live },
+      extensions: { live: queuedLive(legacyLive.live, owner) },
     }) as unknown as PGlite;
   }
   const [{ PGliteWorker }, { live }] = await Promise.all([
@@ -79,7 +89,7 @@ async function createWorkerPGlite(
   });
   return PGliteWorker.create(worker, {
     meta,
-    extensions: { live },
+    extensions: { live: queuedLive(live, owner) },
   }) as unknown as PGlite;
 }
 
@@ -107,8 +117,7 @@ type PGliteSingleton = {
 function pgliteSingleton(opts: {
   dbName: string;
   detectMajor: () => Promise<DetectedMajor>;
-  label: string;
-  relaxedDurability: boolean;
+  label: "reactor" | "relational";
 }): PGliteSingleton {
   let cached: Promise<PGlite> | undefined;
   // A second idb:// instance beside one still closing would overwrite its pages.
@@ -124,10 +133,12 @@ function pgliteSingleton(opts: {
             `[${opts.label}] Opening legacy Postgres ${major} data dir. Migrate to PG17 from the banner or the Inspector → Debug tab.`,
           );
         }
+        const owner =
+          opts.label === "relational" ? relationalKysely : undefined;
         // The PGlite worker always opens IndexedDB.
         return PGLITE_USE_WORKER && !REACTOR_STORE_IN_MEMORY
-          ? createWorkerPGlite(major, opts.dbName)
-          : createMainThreadPGlite(major, opts.dbName, opts.relaxedDurability);
+          ? createWorkerPGlite(major, opts.dbName, owner)
+          : createMainThreadPGlite(major, opts.dbName, owner);
       });
       // Don't cache a rejection: let a later call retry a transient IDB/wasm failure.
       cached = pending;
@@ -170,13 +181,10 @@ function pgliteSingleton(opts: {
   };
 }
 
-// Not relaxed: group commit flushes through syncToFs, which a relaxed
-// instance resolves before the sync has run.
 const reactorPGlite = pgliteSingleton({
   dbName: REACTOR_PGLITE_NAME,
   detectMajor: detectReactorPgMajor,
   label: "reactor",
-  relaxedDurability: false,
 });
 export const getReactorPGlite = reactorPGlite.get;
 export const discardReactorPGlite = reactorPGlite.discard;
@@ -185,17 +193,15 @@ const getRelationalPGlite = pgliteSingleton({
   dbName: RELATIONAL_PGLITE_NAME,
   detectMajor: detectRelationalPgMajor,
   label: "relational",
-  relaxedDurability: true,
 }).get;
+
+let relationalDb: IRelationalDb | undefined;
 
 export async function getDb() {
   const pgLite = await getRelationalPGlite();
-  const relationalDb = createRelationalDb(
-    new Kysely({
-      dialect: new HardenedPGliteDialect(pgLite, {
-        onPoisoned: reloadPageForPoisonedStore,
-      }),
-    }),
-  );
+  if (!relationalDb) {
+    relationalDb = createRelationalDb(relationalKysely(pgLite));
+    subscribeRelationalPoisoned(pgLite, reloadPageForPoisonedStore);
+  }
   return { pgLite, relationalDb };
 }

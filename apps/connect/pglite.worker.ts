@@ -13,7 +13,7 @@ worker({
     return Promise.resolve(
       new PGlite({
         fs: idbFs,
-        relaxedDurability: true,
+        relaxedDurability: false,
         extensions: { live },
       }),
     );

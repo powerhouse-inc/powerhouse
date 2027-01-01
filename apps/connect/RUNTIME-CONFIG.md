@@ -26,13 +26,15 @@ The top-level `packageRegistryUrl` is `cliPackageRegistryUrl ?? source.packageRe
 
 ```tsx
 const root = await bootConnect();
-if (root) {
-  const { AppLoader } = await import("./src/components/app-loader.js");
-  root.render(<AppLoader />);
+const components = await loadConnectApp(root, () =>
+  import("./src/components/app-loader.js"),
+);
+if (root && components) {
+  root.render(<components.AppLoader />);
 }
 ```
 
-`bootConnect` starts the config fetch first, then paints the skeleton, or keeps the prerendered shell when `#root` holds one, while the fetch runs. It warms the app's large modules during the wait. When the fetch fails, it renders a "Connect could not start" error with a Reload button and returns `null`, and `main.tsx` doesn't import the app. Modules in the app graph call `getRuntimeConfig()` at module evaluation and throw on an empty cache, so the app graph loads only after the config resolves. The boot module's own imports must not read the config.
+`bootConnect` starts the config fetch first, then paints the skeleton, or keeps the prerendered shell when `#root` holds one, while the fetch runs. It warms the app's large modules during the wait. When the fetch fails, it renders a "Connect could not start" error with a Reload button and returns `null`, and `main.tsx` doesn't import the app. If an application module fails to load after the config is ready, `loadConnectApp` replaces the loading screen with a separate error and a Reload button. Modules in the app graph call `getRuntimeConfig()` at module evaluation and throw on an empty cache, so the app graph loads only after the config resolves. The boot module's own imports must not read the config.
 
 `loadRuntimeConfig` in `apps/connect/src/load-runtime-config.ts` calls core's loader in `packages/connect-core/src/runtime/runtime-config.ts` with Connect's built-in plugins. Core's loader:
 

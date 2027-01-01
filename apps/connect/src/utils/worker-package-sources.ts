@@ -18,22 +18,26 @@ export const WORKER_PACKAGES_MANIFEST = `${WORKER_PACKAGES_DIR}manifest.json`;
  * specifiers to /node_modules/.vite/deps/ URLs, so the result is directly
  * importable from a worker - the dev server is the bundler.
  */
-export const DEV_PROJECT_MODELS_PATH = "dist/browser/document-models/index.js";
+export const DEV_PROJECT_MODELS_PATH = "document-models/index.ts";
+const BUILT_PROJECT_MODELS_PATH = "dist/browser/document-models/index.js";
 
 /** Source name for the project's own package (vetra's local package). */
 export const PROJECT_PACKAGE_SOURCE_NAME = "ph:project-package";
 
 type ManifestEntry = { name: string; version?: string; file: string };
 
-async function probeJavaScript(url: URL): Promise<boolean> {
+async function probeJavaScript(url: URL) {
   try {
     const res = await fetch(url, { method: "HEAD" });
+    if (!res.ok && res.status !== 404) return "failed";
     return isWorkerBundleResponse({
       ok: res.ok,
       contentType: res.headers.get("content-type"),
-    });
+    })
+      ? "found"
+      : "missing";
   } catch {
-    return false;
+    return "failed";
   }
 }
 
@@ -64,15 +68,23 @@ async function fetchManifest(baseUrl: string): Promise<ManifestEntry[]> {
  */
 export async function resolveDevProjectSource(
   baseUrl: string,
+  packageName?: string,
 ): Promise<WorkerPackageSource | null> {
-  const url = joinBase(
-    baseUrl,
-    DEV_PROJECT_MODELS_PATH,
-    window.location.origin,
-  );
-  if (!(await probeJavaScript(url))) return null;
-  url.searchParams.set("t", String(Date.now()));
-  return { name: PROJECT_PACKAGE_SOURCE_NAME, url: url.href };
+  // A watch server may still have yesterday's dist. Prefer the entry used
+  // by the page and only fall back if the server does not serve source.
+  for (const path of [DEV_PROJECT_MODELS_PATH, BUILT_PROJECT_MODELS_PATH]) {
+    const url = joinBase(baseUrl, path, window.location.origin);
+    const state = await probeJavaScript(url);
+    if (state === "failed") return null;
+    if (state === "missing") continue;
+    url.searchParams.set("t", String(Date.now()));
+    return {
+      name: PROJECT_PACKAGE_SOURCE_NAME,
+      ...(packageName && { packageName }),
+      url: url.href,
+    };
+  }
+  return null;
 }
 
 /**
@@ -83,10 +95,11 @@ export async function resolveDevProjectSource(
  */
 export async function resolveLocalPackageSources(
   baseUrl: string,
+  packageName?: string,
 ): Promise<WorkerPackageSource[]> {
   const [manifest, devProject] = await Promise.all([
     fetchManifest(baseUrl),
-    resolveDevProjectSource(baseUrl),
+    resolveDevProjectSource(baseUrl, packageName),
   ]);
   const sources: WorkerPackageSource[] = manifest.map((entry) => ({
     name: entry.name,

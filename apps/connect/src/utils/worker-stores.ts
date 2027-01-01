@@ -154,14 +154,17 @@ export function createWorkerStores({
             "This worker no longer owns its stores; reload into the current one",
           );
         }
-        begin?.();
-        await stopReactor();
-        const release = await closeAll(closer);
         let reason = failed;
         try {
-          reason = await run();
+          begin?.();
+          await stopReactor();
+          const release = await closeAll(closer);
+          try {
+            reason = await run();
+          } finally {
+            release();
+          }
         } finally {
-          release();
           retireWorker(reason);
         }
       }),

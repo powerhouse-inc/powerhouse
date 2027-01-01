@@ -10,7 +10,12 @@ import {
 } from "@powerhousedao/reactor-browser";
 import type { DocumentModelLib } from "@powerhousedao/shared/document-model";
 import { renderHook } from "@testing-library/react";
-import { defineDocumentModel, materialize, ph } from "document-model";
+import {
+  defineDocumentModel,
+  materialize,
+  ph,
+  sealIndexSelectorProgram,
+} from "document-model";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -24,6 +29,10 @@ import {
 // chunk without pulling the package's editors in here.
 vi.mock("@powerhousedao/workflow", () => ({
   manifest: { name: "@powerhousedao/workflow" },
+  indexes: undefined,
+  indexRestrictions: undefined,
+  indexSelectorPrograms: undefined,
+  upgradeManifests: [],
   documentModels: [],
   editors: [],
 }));
@@ -267,6 +276,311 @@ describe("BrowserPackageManager — the development warning for the project's le
       documentModels,
       editors: [],
     }) as unknown as DocumentModelLib;
+
+  it("never announces an old project version with a newly installed index catalog", async () => {
+    const pm = new BrowserPackageManager("test", null);
+    const pending = Promise.withResolvers<Response>();
+    vi.spyOn(globalThis, "fetch").mockReturnValueOnce(pending.promise);
+    const initial = {
+      ...project([modelWithDefinition()]),
+      indexRestrictions: [],
+    };
+    const seen: Array<string | undefined> = [];
+    pm.subscribe(() => seen.push(pm.getPackageVersion("todo-project")));
+    pm.updateLocalPackage(initial, "1.0.0");
+    pm.updateLocalPackage(initial);
+    pm.updateLocalPackage(initial, "3.0.0");
+    pending.resolve(Response.json({ version: "2.0.0" }));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(seen).toEqual(["1.0.0", undefined, "3.0.0"]);
+    expect(pm.getPackageVersion("todo-project")).toBe("3.0.0");
+  });
+
+  it("keeps the installed selector when a local update reuses its revision for different code", () => {
+    const pm = new BrowserPackageManager("test", null);
+    const selector = (value: string, revision: number) =>
+      sealIndexSelectorProgram({
+        id: ["acme/note", 1, "byRisk", "select"],
+        toolchain: "test",
+        revision,
+        body: ["array", [["literal", value]]],
+      });
+    const initial = {
+      ...project([modelWithDefinition()]),
+      indexSelectorPrograms: [selector("LOW", 1)],
+    };
+    pm.updateLocalPackage(initial, "1.0.0");
+    const updated = vi.fn();
+    pm.subscribe(updated);
+    expect(() =>
+      pm.updateLocalPackage(
+        { ...initial, indexSelectorPrograms: [selector("HIGHER", 1)] },
+        "2.0.0",
+      ),
+    ).toThrow(/revision/);
+    expect(pm.localPackage).toBe(initial);
+    expect(pm.getPackageVersion("todo-project")).toBe("1.0.0");
+    expect(updated).not.toHaveBeenCalled();
+    pm.updateLocalPackage(
+      { ...initial, indexSelectorPrograms: [selector("HIGHER", 2)] },
+      "2.0.0",
+    );
+    expect(pm.getPackageVersion("todo-project")).toBe("2.0.0");
+    expect(updated).toHaveBeenCalledOnce();
+    expect(() =>
+      pm.updateLocalPackage(
+        { ...initial, indexSelectorPrograms: [selector("HIGHER", 1)] },
+        "3.0.0",
+      ),
+    ).toThrow(/revision/);
+    expect(pm.getPackageVersion("todo-project")).toBe("2.0.0");
+    expect(updated).toHaveBeenCalledOnce();
+    pm.updateLocalPackage(initial, "1.0.0");
+    expect(pm.localPackage).toBe(initial);
+    expect(updated).toHaveBeenCalledTimes(2);
+  });
+
+  function localSelectors(...values: string[]) {
+    return {
+      ...project([modelWithDefinition()]),
+      indexSelectorPrograms: values.map((value, i) =>
+        sealIndexSelectorProgram({
+          id: ["acme/note", 1, `byRisk${i}`, "select"],
+          toolchain: "test",
+          revision: 1,
+          body: ["array", [["literal", value]]],
+        }),
+      ),
+    };
+  }
+
+  it("requires confirmation of every conflicting selector in the pending project", () => {
+    const pm = new BrowserPackageManager("test", null);
+    const initial = localSelectors("wrong", "stale");
+    const repair = localSelectors("low", "higher");
+    const saved = localSelectors("low", "current");
+    pm.updateLocalPackage(initial, "1");
+    const notify = vi.fn();
+    pm.subscribe(notify);
+    expect(() => pm.updateLocalPackage(repair, "2")).toThrow(/revision/);
+    expect(() => pm.updateLocalPackage(saved, "3")).toThrow(/revision/);
+    const [first, second] = saved.indexSelectorPrograms;
+    pm.onIndexSelectorApproval(
+      localSelectors("no", "no", "unrelated").indexSelectorPrograms[2]
+        .artifactDigest,
+    );
+    pm.onIndexSelectorApproval(first.artifactDigest);
+    expect(pm.localPackage).toBe(initial);
+    expect(notify).not.toHaveBeenCalled();
+    pm.onIndexSelectorApproval(second.artifactDigest);
+    pm.onIndexSelectorApproval(second.artifactDigest);
+    expect(pm.localPackage).toBe(saved);
+    expect(notify).toHaveBeenCalledOnce();
+    expect(() => pm.updateLocalPackage(initial)).toThrow(/revision/);
+    expect(pm.localPackage).toBe(saved);
+  });
+
+  it("can save an exact correction after its approval and ignores an approval after removal", () => {
+    const pm = new BrowserPackageManager("test", null);
+    const wrong = localSelectors("wrong");
+    const approved = localSelectors("approved");
+    pm.updateLocalPackage(wrong, "1");
+    pm.onIndexSelectorApproval(
+      approved.indexSelectorPrograms[0].artifactDigest,
+    );
+    expect(() => pm.updateLocalPackage(localSelectors("another"), "2")).toThrow(
+      /revision/,
+    );
+    pm.updateLocalPackage(approved, "3");
+    expect(pm.localPackage).toBe(approved);
+    const stale = new BrowserPackageManager("test", null);
+    stale.updateLocalPackage(wrong, "1");
+    expect(() => stale.updateLocalPackage(approved, "2")).toThrow(/revision/);
+    stale.removePackage("Local");
+    stale.onIndexSelectorApproval(
+      approved.indexSelectorPrograms[0].artifactDigest,
+    );
+    expect(stale.localPackage).toBeUndefined();
+  });
+
+  it.each([false, true])(
+    "retries only the last project save when both store refusals arrive (reversed %s)",
+    (reverse) => {
+      const pm = new BrowserPackageManager("test", null);
+      const wrong = localSelectors("bad", "old");
+      const superseded = localSelectors("first", "second");
+      const repair = localSelectors("low", "higher");
+      pm.updateLocalPackage(wrong, "1.0.0");
+      const updated = vi.fn();
+      pm.subscribe(updated);
+      expect(() => pm.updateLocalPackage(superseded, "1.0.1")).toThrow(
+        /revision/,
+      );
+      expect(() => pm.updateLocalPackage(repair, "1.0.2")).toThrow(/revision/);
+      pm.onIndexSelectorRefusal(
+        superseded.indexSelectorPrograms[0].artifactDigest,
+      );
+      const order = wrong.indexSelectorPrograms.slice();
+      if (reverse) order.reverse();
+      pm.onIndexSelectorRefusal(order[0].artifactDigest);
+      expect(updated).not.toHaveBeenCalled();
+      expect(pm.localPackage).toBe(wrong);
+      pm.onIndexSelectorRefusal(order[1].artifactDigest);
+      pm.onIndexSelectorRefusal(order[1].artifactDigest);
+      expect(pm.localPackage).toBe(repair);
+      expect(updated).toHaveBeenCalledOnce();
+      expect(pm.getPackageVersion("todo-project")).toBe("1.0.2");
+      expect(() => pm.updateLocalPackage(wrong, "2.0.0")).toThrow(/revision/);
+    },
+  );
+
+  it.each(["removal", "save", "invalid save", "rejected repair"])(
+    "discards a pending selector repair on %s",
+    (reason) => {
+      const pm = new BrowserPackageManager("test", null);
+      const wrong = localSelectors("bad");
+      const repair = localSelectors("low");
+      pm.updateLocalPackage(wrong, "1.0.0");
+      expect(() => pm.updateLocalPackage(repair, "1.0.1")).toThrow(/revision/);
+      if (reason === "removal") pm.removePackage("Local");
+      if (reason === "save") pm.updateLocalPackage(wrong, "1.0.2");
+      if (reason === "invalid save")
+        expect(() =>
+          pm.updateLocalPackage({
+            ...repair,
+            indexRestrictions: [null],
+          } as unknown as DocumentModelLib),
+        ).toThrow();
+      if (reason === "rejected repair")
+        pm.onIndexSelectorRefusal(
+          repair.indexSelectorPrograms[0].artifactDigest,
+        );
+      const current = pm.localPackage;
+      const updated = vi.fn();
+      pm.subscribe(updated);
+      pm.onIndexSelectorRefusal(wrong.indexSelectorPrograms[0].artifactDigest);
+      expect(pm.localPackage).toBe(current);
+      expect(updated).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["rollback", "reinstall", "unchanged sibling"])(
+    "applies the latest save after a late selector refusal during %s",
+    (action) => {
+      const pm = new BrowserPackageManager("test", null);
+      const wrong = localSelectors("bad", "unchanged");
+      const repair = localSelectors("low", "unchanged");
+      pm.updateLocalPackage(wrong, "1.0.0");
+      if (action === "reinstall") pm.removePackage("Local");
+      if (action === "rollback")
+        pm.updateLocalPackage(
+          {
+            ...project([modelWithDefinition()]),
+            indexSelectorPrograms: [
+              sealIndexSelectorProgram({
+                id: ["acme/note", 1, "byRisk0", "select"],
+                toolchain: "test",
+                revision: 2,
+                body: ["array", [["literal", "other"]]],
+              }),
+            ],
+          },
+          "2.0.0",
+        );
+      expect(() => pm.updateLocalPackage(repair, "1.0.1")).toThrow(/revision/);
+      const updated = vi.fn();
+      pm.subscribe(updated);
+      if (action === "unchanged sibling") {
+        pm.onIndexSelectorRefusal(
+          wrong.indexSelectorPrograms[1].artifactDigest,
+        );
+        expect(updated).not.toHaveBeenCalled();
+      }
+      pm.onIndexSelectorRefusal(wrong.indexSelectorPrograms[0].artifactDigest);
+      expect(pm.localPackage).toBe(repair);
+      expect(pm.getPackageVersion("todo-project")).toBe("1.0.1");
+      expect(updated).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("explains a cold store refusal and lets the approved selector replace the rejected body", ({
+    onTestFinished,
+  }) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    onTestFinished(() => {
+      log.mockRestore();
+    });
+    const pm = new BrowserPackageManager("test", null);
+    const source = (answer: string) => ({
+      ...project([modelWithDefinition()]),
+      indexSelectorPrograms: [
+        sealIndexSelectorProgram({
+          id: ["acme/note", 1, "byRisk", "select"],
+          toolchain: "test",
+          revision: 1,
+          body: ["array", [["literal", answer]]],
+        }),
+      ],
+    });
+    const wrong = source("LOW");
+    const fixed = source("HIGHER");
+    pm.updateLocalPackage(wrong, "1.0.0");
+    pm.onIndexSelectorRefusal(wrong.indexSelectorPrograms[0].artifactDigest);
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining("acme/note@1.byRisk at revision 1"),
+    );
+    pm.updateLocalPackage(fixed, "2.0.0");
+    expect(pm.localPackage).toBe(fixed);
+    expect(() => pm.updateLocalPackage(wrong, "3.0.0")).toThrow(/revision/);
+    expect(pm.localPackage).toBe(fixed);
+  });
+
+  it("rejects an invalid index update before changing the project or notifying subscribers", () => {
+    const pm = new BrowserPackageManager("test", null);
+    const valid = {
+      ...project([modelWithDefinition()]),
+      indexRestrictions: [],
+    };
+    pm.updateLocalPackage(valid, "1.0.0");
+    const updated = vi.fn();
+    pm.subscribe(updated);
+    const invalid = {
+      ...valid,
+      indexRestrictions: [{}],
+    } as unknown as DocumentModelLib;
+    expect(() => pm.updateLocalPackage(invalid, "2.0.0")).toThrow();
+    expect(pm.localPackage).toBe(valid);
+    expect(pm.packages).toEqual([valid]);
+    expect(pm.getPackageVersion("todo-project")).toBe("1.0.0");
+    expect(updated).not.toHaveBeenCalled();
+    const broken = {
+      ...project([modelWithDefinition()]),
+      upgradeManifests: [{ upgrades: {} }],
+    } as unknown as DocumentModelLib;
+    expect(() => pm.updateLocalPackage(broken, "2.0.0")).toThrow(
+      /documentType/,
+    );
+    expect(pm.localPackage).toBe(valid);
+    expect(pm.getPackageVersion("todo-project")).toBe("1.0.0");
+    expect(updated).not.toHaveBeenCalled();
+    const fixed = {
+      ...project([modelWithDefinition()]),
+      indexRestrictions: [],
+    };
+    pm.updateLocalPackage(fixed, "2.0.0");
+    expect(pm.localPackage).toBe(fixed);
+  });
+
+  it("keeps a failed local install out of the registry and the local name set", () => {
+    const pm = new BrowserPackageManager("test", null);
+    const invalid = {
+      ...project([]),
+      indexes: { broken: null },
+    } as unknown as DocumentModelLib;
+    expect(() => pm.addLocalPackage("@test/failed", invalid)).toThrow();
+    expect(pm.packages).toEqual([]);
+    expect(pm.getPackageSource("@test/failed")).toBeNull();
+  });
 
   it("warns once per page load, naming only the legacy document models", async () => {
     const pm = new BrowserPackageManager("test", null);

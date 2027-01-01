@@ -166,6 +166,23 @@ describe("worker store lifecycle", () => {
     expect(log).toEqual(["begin", "stop", "files", "retired: storage cleared"]);
   });
 
+  it.each(["stop", "close"])(
+    "retires on an unexpected admin %s failure before touching the files",
+    async (phase) => {
+      const fail = () => Promise.reject(new Error(phase));
+      const { stores, log } = await setup(undefined, undefined, {
+        stopReactor:
+          phase === "stop" ? vi.fn().mockImplementationOnce(fail) : undefined,
+      });
+      const run = vi.fn(() => Promise.resolve("storage cleared"));
+      await expect(
+        stores.runAdmin({ close: fail, run, failed: "clear failed" }),
+      ).rejects.toThrow(phase);
+      expect(log).toContain("retired: clear failed");
+      expect(run).not.toHaveBeenCalled();
+    },
+  );
+
   it("refuses an admin flow once the worker is retired, before it begins", async () => {
     const { stores, retire } = await setup();
     const retiring = retire("storage session poisoned");
@@ -614,7 +631,7 @@ describe("worker after Clear storage", () => {
     // A stopped reactor's queue keeps its unstarted jobs; a re-stop must not wait on them.
     expect(worker).toMatch(/queue: \(\) => reactorQueue,/);
     expect(worker).toMatch(
-      /reactorInstance = undefined;\s*reactorQueue = undefined;/,
+      /shutdownReactor = undefined;\s*reactorQueue = undefined;/,
     );
     expect(worker).toMatch(
       /retireWorker: \(reason\) =>\s*host\.retireAndReload\(reason, crypto\.randomUUID\(\)\)/,

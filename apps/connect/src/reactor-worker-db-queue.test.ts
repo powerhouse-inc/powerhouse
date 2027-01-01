@@ -8,9 +8,14 @@ const WORKER = fileURLToPath(new URL("./reactor.worker.ts", import.meta.url));
 describe("reactor.worker RPC db queries", () => {
   const source = readFileSync(WORKER, "utf8");
 
-  it("routes both store query RPCs through the dialect queue", () => {
-    const routed = source.match(/queryThroughDialect\(/g) ?? [];
-    expect(routed.length).toBe(2);
+  it("passes both worker-owned connections into their dialect queues", () => {
+    expect(source).toContain(
+      "queryThroughDialect(owned.reactorDb, sql, params)",
+    );
+    expect(source).toMatch(
+      /getRelationalDb: async \(\) => \{[^}]*return store\.kysely;/,
+    );
+    expect(source).not.toContain("onDbOp:");
   });
 
   it("never issues RPC SQL at a raw PGlite client", () => {

@@ -11,6 +11,7 @@ import { initTheme } from "@powerhousedao/reactor-browser";
 import type { DocumentModelLib } from "document-model";
 import { type ReactNode } from "react";
 import { loadRuntimeConfig } from "../load-runtime-config.js";
+import { failedAppModule } from "./boot-error.js";
 
 export async function loadComponent(
   localPackage: DocumentModelLib | Promise<DocumentModelLib> | undefined,
@@ -19,7 +20,13 @@ export async function loadComponent(
   await seedPendingPgVersion();
   await Promise.all([detectReactorPgMajor(), detectMigrationMajor()]);
   await loadRuntimeConfig();
-  await createReactor(await localPackage, store);
+  let pkg: DocumentModelLib | undefined;
+  try {
+    pkg = await localPackage;
+  } catch (error) {
+    return failedAppModule(error);
+  }
+  await createReactor(pkg, store);
   return {
     default: ({ children }: { children?: ReactNode }) => {
       initTheme();

@@ -6,6 +6,7 @@ import { PHStoreProvider } from "@powerhousedao/reactor-browser";
 import type { DocumentModelLib } from "document-model";
 import { lazy, StrictMode, Suspense } from "react";
 import AppSkeleton from "./app-skeleton.js";
+import { failedAppModule } from "./boot-error.js";
 import { DetailedFallback, ErrorBoundary } from "./error-boundary.js";
 import { App } from "./app.js";
 import { ConnectionBanner } from "./connection-banner.js";
@@ -30,8 +31,9 @@ export const AppLoader = (props: {
     icons: runtime.drives?.icons,
   };
   const Load = lazy(() =>
-    import("./load.js").then((m) =>
-      m.loadComponent(props.localPackage, phStore),
+    import("./load.js").then(
+      (m) => m.loadComponent(props.localPackage, phStore),
+      failedAppModule,
     ),
   );
   return (

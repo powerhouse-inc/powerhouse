@@ -1,4 +1,7 @@
-import { isFingerprintMismatchReload } from "@powerhousedao/reactor-browser/rpc";
+import {
+  isFingerprintMismatchReload,
+  REPLACED_WORKER_RELOAD_REASON,
+} from "@powerhousedao/reactor-browser/rpc";
 import {
   setWorkerConnectionStatus,
   type WorkerConnectionStatus,
@@ -18,6 +21,11 @@ const POISONED_STORE: Budget = {
 const MISMATCH: Budget = {
   key: "ph-connect:mismatch-reloads",
   quietMs: 60_000,
+};
+
+const REPLACEMENT: Budget = {
+  key: "ph-connect:worker-replacements",
+  quietMs: MISMATCH.quietMs,
 };
 
 type BudgetStorage = Pick<Storage, "getItem" | "setItem">;
@@ -115,6 +123,10 @@ export function reloadForWorker(
 ): void {
   if (reason === POISONED_STORE_RELOAD_REASON) {
     reloadForPoisonedStore(reload, storage, now);
+    return;
+  }
+  if (reason === REPLACED_WORKER_RELOAD_REASON) {
+    reloadWithinBudget(REPLACEMENT, reload, "lost", storage, now);
     return;
   }
   // Two builds served at once retire each other's worker; tabs would bounce forever.

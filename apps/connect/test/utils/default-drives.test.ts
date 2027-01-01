@@ -30,8 +30,10 @@ vi.mock("@powerhousedao/reactor-browser", () => ({
   waitForDocumentReady: vi.fn(),
 }));
 vi.mock("@renown/sdk", () => ({ createSignatureVerifier: vi.fn() }));
-vi.mock("document-model", () => ({ ConsoleLogger: class {} }));
-vi.mock("kysely", () => ({ Kysely: class {} }));
+vi.mock("@powerhousedao/connect-core/runtime", () => ({
+  actionIdsFrom: vi.fn(),
+  caughtUp: vi.fn(),
+}));
 vi.mock("@powerhousedao/reactor", () => ({
   HardenedPGliteDialect: class {},
   ReactorEventTypes: {},
